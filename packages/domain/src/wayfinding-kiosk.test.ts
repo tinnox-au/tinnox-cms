@@ -102,7 +102,7 @@ function visitor(kiosk: WayfindingKiosk = kioskOf()) {
         ? list.rows.map((row) => row.name.map)
         : list.rows.map(
             ({ group, count }) =>
-              `${group.by === 'category' ? group.category : group.kind} ${String(count)}`,
+              `${group.by === 'category' ? group.category : group.by === 'kind' ? group.kind : group.by} ${String(count)}`,
           );
     },
   };

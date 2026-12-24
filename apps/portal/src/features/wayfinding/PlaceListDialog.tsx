@@ -1,0 +1,505 @@
+import {
+  wayfindingRefKey,
+  type WayfindingMapDto,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
+import {
+  applyWayfindingPlaceEdits,
+  type CheckedWayfindingMap,
+  type WayfindingPlaceListMatch,
+} from '@tinnox/domain';
+import { useId, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
+import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
+import { pageInfo } from '../../lib/listView.ts';
+import {
+  editsOf,
+  PLACE_LIST_ACCEPT,
+  placeListSummary,
+  placeRowId,
+  readPlaceFile,
+  readPlaceText,
+  refusedPlaces,
+  roomsOfList,
+  whereOfPlace,
+  viewOf,
+  type PlaceListRead,
+  type PlaceListView,
+} from '../../lib/placeList.ts';
+import { checkStoredDocument, type CheckedHere, type MapFinding } from '../../lib/wayfinding.ts';
+import { PLACE_KIND_LABELS } from '../../lib/wayfindingPlaces.ts';
+import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import {
+  Banner,
+  Button,
+  DataTable,
+  Dialog,
+  Field,
+  Pagination,
+  Segmented,
+  Textarea,
+  useToast,
+  WriteErrorNotice,
+  type DataTableColumn,
+} from '../../ui/index.ts';
+import { MapFindings } from './MapFindings.tsx';
+import { RoomsNotice } from './RoomsNotice.tsx';
+import './wayfinding.css';
+
+/** What a list is held against. */
+export interface PlaceListBase {
+  readonly checked: CheckedWayfindingMap;
+  /** How many versions the page saw the map have when it chose this one (409 `stale`). */
+  readonly versionsSeen: number;
+}
+
+export interface PlaceListDialogProps {
+  readonly map: WayfindingMapDto;
+  /** The version whose places the list changes; null keeps the dialog closed. */
+  readonly base: PlaceListBase | null;
+  readonly onClose: () => void;
+  /** After the server stored the new draft; the dialog has closed. */
+  readonly onSaved: (version: WayfindingVersionDto, checked: CheckedHere) => void;
+  /** Reads the versions again: a save's answer was lost (SCR-11), or another version came first. */
+  readonly onReread: () => void;
+}
+
+interface ListDraft {
+  /** The list as read; `name` is the file's, null for a pasted list. */
+  readonly picked: { readonly name: string | null; readonly read: PlaceListRead } | null;
+  /** The text in the paste field; empty once a file was chosen. */
+  readonly pasted: string;
+  /** The rows to save, by `placeRowId`: every change, until the member takes one out. */
+  readonly kept: ReadonlySet<string>;
+  /**
+   * The places, by reference key, whose rows the member took out of the pasted list before this
+   * one: remembered while this one cannot be read, so that they stay out of the next.
+   */
+  readonly out: ReadonlySet<string>;
+  /** Why the map the rows make was refused, here or by the server. */
+  readonly faults: readonly MapFinding[];
+}
+
+/** What one press of Save sends, and what the page keeps of it once stored. */
+interface ListValue {
+  readonly checked: CheckedWayfindingMap;
+  readonly versionsSeen: number;
+  readonly here: CheckedHere;
+}
+
+const NO_PLACES: ReadonlySet<string> = new Set();
+const START: ListDraft = { picked: null, pasted: '', kept: new Set(), out: NO_PLACES, faults: [] };
+const startDraft = (): ListDraft => START;
+const changed = (draft: ListDraft) => draft.picked !== null;
+
+const PAGE_SIZE = 50;
+const NO_MATCHES: readonly WayfindingPlaceListMatch[] = [];
+const listed = (picked: ListDraft['picked']) =>
+  picked?.read.ok === true ? picked.read.matches : NO_MATCHES;
+
+const SAVE_WORDS: WriteErrorWords = {
+  refused: 'The list was not saved',
+  unconfirmed: 'The save could not be confirmed',
+  reread: 'The versions are read again: look for a new draft there before you save the list again.',
+  stale: {
+    title: 'This map has a newer version',
+    detail:
+      'Another version was added after you opened this list, so nothing was saved. Close this window and press Update from a list again: the list is then compared with the newest version.',
+  },
+};
+
+const NOTHING_HERE: { readonly [V in PlaceListView]: string } = {
+  change: 'No row changes a place.',
+  left: 'Every row fits one place of the map.',
+  same: 'Every row that fits a place changes it.',
+};
+
+const COLUMNS: readonly DataTableColumn<WayfindingPlaceListMatch>[] = [
+  { id: 'row', header: 'Row', numeric: true, cell: (match) => String(match.row) },
+  {
+    id: 'place',
+    header: 'Place',
+    cell: (match) =>
+      'place' in match ? (
+        <span className="tx-wf-list__cell tx-wf-list__cell--place">
+          <span>{match.place.name}</span>
+          <span className="tx-muted">Reference {match.place.ref}</span>
+          <span className="tx-muted">
+            {match.place.code === null
+              ? match.place.level
+              : `${match.place.code}, ${match.place.level}`}
+          </span>
+        </span>
+      ) : (
+        <span className="tx-wf-list__cell tx-wf-list__cell--place">{match.label}</span>
+      ),
+  },
+  {
+    id: 'what',
+    header: 'What happens',
+    cell: (match) => (
+      <span className="tx-wf-list__cell">
+        {'place' in match ? (
+          <>
+            {match.change.name !== undefined && <span>New name: {match.change.name}</span>}
+            {match.change.kind !== undefined && (
+              <span>
+                New use: {PLACE_KIND_LABELS[match.change.kind]}, was{' '}
+                {PLACE_KIND_LABELS[match.place.kind]}
+              </span>
+            )}
+            {match.outcome === 'unchanged' && <span>Stays as it is</span>}
+            {match.notes.map((note) => (
+              <span key={note} className="tx-muted">
+                {note}
+              </span>
+            ))}
+          </>
+        ) : (
+          <>
+            <span>{match.outcome === 'unmatched' ? 'Not matched' : 'Refused'}</span>
+            <span className="tx-muted">{match.message}</span>
+          </>
+        )}
+      </span>
+    ),
+  },
+];
+
+/**
+ * Changes the names and uses of a map's places from a spreadsheet saved as CSV (`map.write`; plan
+ * step 5.6). The file is read in the browser and never sent. Every row is shown with what it would
+ * do before anything is saved, single rows can be taken out, and the rows that are kept make a new
+ * draft, which the server checks as any import and an Admin or Owner publishes.
+ */
+export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: PlaceListDialogProps) {
+  const toast = useToast();
+  const formId = useId();
+  const open = base !== null;
+  const subject = useOpening(open);
+  const [reading, setReading] = useState(false);
+  const [view, setView] = useState<PlaceListView>('change');
+  const [page, setPage] = useState(1);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: startDraft,
+    isDirty: changed,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, ListDraft, ListValue>) =>
+      api.importWayfindingVersion(map.id, value.checked, value.versionsSeen),
+    onSaved: (version, { value }) => {
+      onClose();
+      onSaved(version, value.here);
+      toast.success('Draft saved with the new names and uses', {
+        detail: 'Visitors do not see it until it is published.',
+      });
+    },
+    onFailed: (reason, { draft, value }) => {
+      if (isStale(reason)) onReread();
+      if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
+      if (reason.details.length === 0) return;
+      form.dismissFailure();
+      form.edit({
+        ...draft,
+        faults: refusedPlaces(reason.details, value.checked.map, listed(draft.picked)),
+      });
+    },
+    reread: onReread,
+  });
+  const { picked, pasted, kept, faults } = form.draft;
+  const read = picked?.read ?? null;
+  const matches = listed(picked);
+  const rooms = useMemo(
+    () => (base === null ? [] : roomsOfList(base.checked.map, matches, kept)),
+    [base, matches, kept],
+  );
+  const ready = kept.size > 0 && faults.length === 0 && !reading;
+
+  /**
+   * `out`: the places, by reference key, whose rows the member took out of the list this one
+   * replaces. They stay out, whatever row each is on now.
+   */
+  const show = (
+    name: string | null,
+    text: string,
+    next: PlaceListRead,
+    out: ReadonlySet<string> = NO_PLACES,
+  ) => {
+    const found = next.ok ? next.matches : NO_MATCHES;
+    form.edit({
+      picked: { name, read: next },
+      pasted: text,
+      out,
+      kept: new Set(
+        found.flatMap((match) =>
+          match.outcome === 'change' && !out.has(wayfindingRefKey(match.place.ref))
+            ? [placeRowId(match)]
+            : [],
+        ),
+      ),
+      faults: [],
+    });
+    const views = found.map(viewOf);
+    setView(views.includes('change') ? 'change' : views.includes('left') ? 'left' : 'same');
+    setPage(1);
+  };
+
+  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (form.locked || file === undefined || base === null) return;
+    setReading(true);
+    const next = await readPlaceFile(file, base.checked);
+    setReading(false);
+    show(file.name, '', next);
+    // The same file, once changed, can be chosen again (a browser sends no change event for a
+    // file it still holds). Its name is shown below.
+    input.value = '';
+  };
+
+  const paste = (text: string) => {
+    if (form.locked || reading || base === null) return;
+    if (text.trim() === '') form.edit({ ...START, pasted: text });
+    else {
+      // The same list, a key later: a row taken out is not put back by typing in another, by a
+      // line pasted above it, or by a moment in which the text could not be read (a quotation
+      // mark not yet closed).
+      const before = picked?.name === null ? picked.read : null;
+      const out =
+        before === null
+          ? NO_PLACES
+          : before.ok
+            ? new Set(
+                before.matches.flatMap((match) =>
+                  match.outcome === 'change' && !kept.has(placeRowId(match))
+                    ? [wayfindingRefKey(match.place.ref)]
+                    : [],
+                ),
+              )
+            : form.draft.out;
+      show(null, text, readPlaceText(text, base.checked), out);
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (form.locked || base === null || !ready) return;
+    const result = applyWayfindingPlaceEdits(base.checked, editsOf(matches, kept));
+    if (!result.ok) {
+      form.edit({
+        ...form.draft,
+        faults: result.refusals.map((refusal, at) => ({
+          key: `${String(at)}:${refusal.code}`,
+          ...(refusal.ref === null
+            ? { where: 'The whole map', feature: null }
+            : whereOfPlace(refusal.ref, matches)),
+          message: refusal.message,
+          code: null,
+        })),
+      });
+      return;
+    }
+    form.submit({
+      checked: result.checked,
+      versionsSeen: base.versionsSeen,
+      here: checkStoredDocument(result.checked.map),
+    });
+  };
+
+  const inView = matches.filter((match) => viewOf(match) === view);
+  const info = pageInfo(inView.length, page, PAGE_SIZE);
+  const total = (of: PlaceListView) => matches.filter((match) => viewOf(match) === of).length;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      size="lg"
+      title={`Update the places of ${map.name} from a list`}
+      description="You see what every row changes before anything is saved. Visitors see nothing new until the draft is published."
+      drafts={[form]}
+      testId="wayfinding-place-list-dialog"
+      footer={
+        <>
+          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="submit"
+            form={formId}
+            busy={form.pending}
+            aria-disabled={!ready || undefined}
+            data-testid="wayfinding-place-list-submit"
+          >
+            Save as draft
+          </Button>
+        </>
+      }
+    >
+      <form
+        id={formId}
+        className="tx-stack"
+        noValidate
+        onSubmit={submit}
+        onKeyDown={(event) => {
+          // Enter at a row's box or at "Rows to show" would press "Save as draft" for the form.
+          const { target } = event;
+          if (
+            event.key === 'Enter' &&
+            target instanceof HTMLInputElement &&
+            (target.type === 'checkbox' || target.type === 'radio')
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <WriteErrorNotice failure={form.failure} {...SAVE_WORDS} />
+        <div className="tx-wf-list__help">
+          <p>
+            The first row names the columns. Reference finds a place, or Room code with its Level
+            and Building. Name and Use are what a list changes. A blank cell changes nothing, and a
+            place that is not in the list stays as it is.
+          </p>
+          <p>
+            A list cannot add, remove, move or hide a place, or show a hidden one to visitors. The
+            Audience column of a download says who sees each place, and is not read back.
+          </p>
+          <p>
+            It is for rooms and shops. Do not use a list of staff or other people: their names would
+            be on the map.
+          </p>
+        </div>
+        <Field
+          label="List of places"
+          hint="A CSV file saved as UTF-8, up to 1 MiB and 5,000 rows. It is read in this browser and not uploaded."
+        >
+          {(control) => (
+            <input
+              {...control}
+              // The emptied picker says "No file chosen": the line below says which it took.
+              aria-describedby={
+                picked === null || picked.name === null || reading
+                  ? control['aria-describedby']
+                  : `${control['aria-describedby'] ?? ''} ${formId}-file`.trim()
+              }
+              type="file"
+              accept={PLACE_LIST_ACCEPT}
+              className="tx-wf-file"
+              disabled={form.locked}
+              data-testid="wayfinding-place-list-file"
+              onChange={(event) => {
+                void pick(event);
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label="Or paste the list"
+          hint="Copy the cells in the spreadsheet, with the row that names the columns."
+        >
+          {(control) => (
+            <Textarea
+              {...control}
+              value={pasted}
+              readOnly={form.locked || reading}
+              spellCheck={false}
+              autoComplete="off"
+              data-testid="wayfinding-place-list-paste"
+              onChange={(event) => {
+                paste(event.target.value);
+              }}
+            />
+          )}
+        </Field>
+        <div aria-live="polite" className="tx-stack" data-testid="wayfinding-place-list-result">
+          {reading && <p className="tx-muted">Reading the list…</p>}
+          {!reading && picked !== null && picked.name !== null && (
+            <p className="tx-muted tx-wf-list__file" id={`${formId}-file`}>
+              Last chosen: {picked.name}
+            </p>
+          )}
+          {!reading && read?.ok === false && (
+            <Banner tone="danger" title="This list cannot be used">
+              <p data-testid="wayfinding-place-list-refusal">{read.message}</p>
+            </Banner>
+          )}
+          {!reading && read?.ok === true && (
+            <p data-testid="wayfinding-place-list-summary">
+              {placeListSummary(matches, kept).join(' ')}
+            </p>
+          )}
+          {!reading && read?.ok === true && read.unread.length > 0 && (
+            <p className="tx-muted" data-testid="wayfinding-place-list-unread">
+              Columns not read: {read.unread.slice(0, 10).join(', ')}
+              {read.unread.length > 10 && ` and ${String(read.unread.length - 10)} more`}.
+            </p>
+          )}
+          {faults.length > 0 && (
+            <Banner tone="danger" title="These changes cannot be saved">
+              <p>Take out the rows named below, or correct the list and add it again.</p>
+            </Banner>
+          )}
+        </div>
+        <MapFindings
+          findings={faults}
+          label="What was refused"
+          tone="fault"
+          testId="wayfinding-place-list-faults"
+        />
+        {!reading && <RoomsNotice rooms={rooms} testId="wayfinding-place-list-rooms" />}
+        {!reading && read?.ok === true && (
+          <>
+            <Segmented
+              label="Rows to show"
+              value={view}
+              disabled={form.locked}
+              onChange={(next) => {
+                setView(next);
+                setPage(1);
+              }}
+              options={[
+                { value: 'change', label: `Changes (${String(total('change'))})` },
+                { value: 'left', label: `Left out (${String(total('left'))})` },
+                { value: 'same', label: `Unchanged (${String(total('same'))})` },
+              ]}
+            />
+            {inView.length === 0 ? (
+              <p className="tx-muted">{NOTHING_HERE[view]}</p>
+            ) : (
+              <DataTable
+                caption="Rows of the list"
+                density="compact"
+                columns={COLUMNS}
+                rows={inView.slice((info.page - 1) * PAGE_SIZE, info.page * PAGE_SIZE)}
+                rowId={placeRowId}
+                rowTestId={(match) => `wayfinding-place-list-row-${placeRowId(match)}`}
+                selection={
+                  view === 'change'
+                    ? {
+                        selected: kept,
+                        disabled: form.locked,
+                        onChange: (next) => {
+                          form.edit({ ...form.draft, kept: next, faults: [] });
+                        },
+                        rowLabel: (match) =>
+                          `row ${placeRowId(match)}, ${'place' in match ? match.place.name : ''}`,
+                      }
+                    : undefined
+                }
+                footer={
+                  info.pageCount > 1 ? (
+                    <Pagination info={info} onPageChange={setPage} label="Pages of rows" />
+                  ) : undefined
+                }
+              />
+            )}
+          </>
+        )}
+      </form>
+    </Dialog>
+  );
+}

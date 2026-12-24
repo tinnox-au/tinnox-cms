@@ -161,6 +161,7 @@ describe('the limits and the closed lists of format 2', () => {
       maxNameLength: ABSOLUTE.maxNameLength,
       maxShortNameLength: 8,
       maxCodeLength: 32,
+      maxHoursLength: 120,
       maxRefLength: 64,
       minOrdinal: -20,
       maxOrdinal: 200,
@@ -657,6 +658,23 @@ describe('places, paths and areas', () => {
     // The bounded way in holds the same rules.
     expect(parseWayfindingMapV2(logo('koto-sushi')).ok).toBe(true);
     expect(parseWayfindingMapV2(logo('logos/koto.png')).ok).toBe(false);
+  });
+
+  it('let a place say its opening hours in one line, or leave them out', () => {
+    const hours = (value: unknown) =>
+      changed((map) => {
+        Object.assign(first(map.places.features).properties, { hours: value });
+      });
+    for (const text of ['Mon to Fri 9 am to 5 pm', 'x'.repeat(120)]) {
+      expect(accepts(hours(text)), text).toBe(true);
+      expect(parseWayfindingMapV2(hours(text)).ok).toBe(true);
+    }
+    for (const text of ['', '  ', null, 9, 'x'.repeat(121), 'Mon\nTue', 'Mon \u202e9 to 5']) {
+      expect(accepts(hours(text)), String(text)).toBe(false);
+      expect(parseWayfindingMapV2(hours(text)).ok).toBe(false);
+    }
+    const bare = WayfindingMapV2Schema.parse(changed(() => undefined));
+    expect('hours' in first(bare.places.features).properties).toBe(false);
   });
 });
 

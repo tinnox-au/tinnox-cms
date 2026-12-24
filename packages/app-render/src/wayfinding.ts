@@ -1,4 +1,9 @@
 import {
+  isWayfindingEmergencyKind,
+  WAYFINDING_EMERGENCY_HEADING,
+  WAYFINDING_EMERGENCY_KINDS,
+  WAYFINDING_EMERGENCY_NOTE,
+  wayfindingEmergencyLabel,
   wayfindingRefKey,
   type WayfindingCategoryV2,
   type WayfindingDirectoryRow,
@@ -268,6 +273,66 @@ function labelRank(place: WayfindingScreenLevel['places'][number]): number {
   return symbolOf(place.kind).glyph === '' || place.kind === 'information' ? 1 : 2;
 }
 
+/** Half the side of an emergency place's symbol, in hundredths of the box's shorter side. */
+const SIGN = 2.1;
+/** The most emergency symbols of a level that are kept off one another: a map may have thousands. */
+const SIGNS_APART = 100;
+
+/** An emergency place and where its symbol goes: `spot` is its own place, or the nearest free. */
+interface Sign {
+  readonly place: WayfindingScreenLevel['places'][number];
+  readonly from: readonly [number, number];
+  readonly spot: [number, number];
+}
+
+/**
+ * The emergency places of a level, in their kinds' order, each symbol where nothing of `firm` and
+ * no other of them is under it: at its own place, or as little beside it as that takes.
+ * Where none is free near by (dozens at one spot) it stays at its own place, over the others.
+ */
+function signsOf(
+  level: WayfindingScreenLevel,
+  at: (point: WayfindingScreenPoint) => [number, number],
+  firm: readonly Rect[],
+  { width, height, u }: { width: number; height: number; u: number },
+): Sign[] {
+  const half = (SIGN + 0.2) * u;
+  const taken = [...firm];
+  const rectAt = ([x, y]: readonly [number, number]): Rect => ({
+    x: x - half,
+    y: y - half,
+    w: 2 * half,
+    h: 2 * half,
+  });
+  return WAYFINDING_EMERGENCY_KINDS.flatMap((kind) =>
+    level.places.filter((place) => place.kind === kind),
+  ).map((place, index) => {
+    const from = at(place.at);
+    if (index >= SIGNS_APART) return { place, from, spot: from };
+    let spot = from;
+    const free = ([x, y]: readonly [number, number]): boolean =>
+      x >= half &&
+      x <= width - half &&
+      y >= half &&
+      y <= height - half &&
+      !taken.some((other) => overlaps(rectAt([x, y]), other));
+    search: for (let ring = 0; ring <= 12; ring += 1) {
+      for (let step = 0; step < (ring === 0 ? 1 : 16); step += 1) {
+        const [far, turn] = [(ring * half) / 2, (step * Math.PI) / 8];
+        const next: [number, number] = [
+          from[0] + far * Math.cos(turn),
+          from[1] + far * Math.sin(turn),
+        ];
+        if (!free(next)) continue;
+        spot = next;
+        break search;
+      }
+    }
+    taken.push(rectAt(spot));
+    return { place, from, spot };
+  });
+}
+
 /** The route's line, in hundredths of the box's shorter side. */
 const ROUTE_WIDTH = 1.4;
 
@@ -398,10 +463,12 @@ export function drawMap(
 
   // Labels avoid every symbol and every label placed before them.
   const placed: Rect[] = [];
-  for (const place of level.places) {
+  const drawSymbol = (
+    place: WayfindingScreenLevel['places'][number],
+    [x, y]: readonly [number, number],
+    r: number,
+  ): SVGElement => {
     const symbol = symbolOf(place.kind);
-    const r = symbol.glyph === '' ? 1 * u : 1.7 * u;
-    const [x, y] = at(place.at);
     placed.push({ x: x - r, y: y - r, w: 2 * r, h: 2 * r });
     const mark =
       symbol.shape === 'circle'
@@ -432,6 +499,11 @@ export function drawMap(
       glyph.textContent = symbol.glyph;
       map.append(glyph);
     }
+    return mark;
+  };
+  for (const place of level.places) {
+    if (isWayfindingEmergencyKind(place.kind)) continue;
+    drawSymbol(place, at(place.at), symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u);
   }
 
   // The route's marks: over the symbols, under the labels, which keep clear of them.
@@ -509,13 +581,15 @@ export function drawMap(
   // fewest symbols; with no such side it may cover a symbol or the line.
   const label = (
     text: string,
-    [x, y]: [number, number],
+    [x, y]: readonly [number, number],
     style: {
       size: number;
       bold: boolean;
       gap: number;
       above?: number;
       always: boolean;
+      /** An emergency place's name: it may cover a symbol that is none rather than be left out. */
+      sign?: boolean;
       name?: string;
     },
   ): void => {
@@ -551,6 +625,11 @@ export function drawMap(
       others.filter((other) => overlaps(rect, other)).length;
     const clearOf = (others: readonly Rect[]) =>
       inside.find(({ rect }) => covered(rect, others) === 0);
+    /** The side that covers the fewest symbols and names, and nothing of `firm`. */
+    const leastOver = (): (typeof sides)[number] | undefined =>
+      inside
+        .filter(({ rect }) => covered(rect, firm) === 0)
+        .sort((one, two) => covered(one.rect, placed) - covered(two.rect, placed))[0];
     const offTheLine = (): (typeof sides)[number] | undefined =>
       inside
         .filter(({ rect }) => covered(rect, firm) === 0)
@@ -559,11 +638,12 @@ export function drawMap(
     const side =
       (style.always && widthOf !== null ? offTheLine() : undefined) ??
       clearOf(placed) ??
+      (style.sign === true ? leastOver() : undefined) ??
       (style.always && widthOf !== null ? clearOf(firm) : undefined) ??
       (style.always && (widthOf === null || text === HERE_LABEL) ? sides[2] : undefined);
     if (side === undefined) return;
     placed.push(side.rect);
-    if (style.always) firm.push(side.rect);
+    if (style.always || style.sign === true) firm.push(side.rect);
     const el = svg('text', {
       x: num(side.tx),
       y: num(side.ty),
@@ -587,18 +667,18 @@ export function drawMap(
     }
     map.append(el);
   };
+  const ring = 2.6 * u;
+  let wedge: SVGPathElement | null = null;
   if (hereOnLevel) {
     const [x, y] = at(view.here.at);
-    const ring = 2.6 * u;
     // The way the viewer faces is the top of the screen: a wedge from the mark towards it.
-    map.append(
-      svg('path', {
-        d: `M${num(x - 1.6 * u)} ${num(y - ring)}L${num(x)} ${num(y - ring - 3 * u)}L${num(x + 1.6 * u)} ${num(y - ring)}Z`,
-        fill: COLOURS.here,
-        stroke: COLOURS.halo,
-        'stroke-width': num(0.3 * u),
-      }),
-    );
+    wedge = svg('path', {
+      d: `M${num(x - 1.6 * u)} ${num(y - ring)}L${num(x)} ${num(y - ring - 3 * u)}L${num(x + 1.6 * u)} ${num(y - ring)}Z`,
+      fill: COLOURS.here,
+      stroke: COLOURS.halo,
+      'stroke-width': num(0.3 * u),
+    });
+    map.append(wedge);
     const mark = svg('circle', {
       cx: num(x),
       cy: num(y),
@@ -611,7 +691,16 @@ export function drawMap(
     map.append(mark);
     firm.push({ x: x - ring, y: y - ring - 3 * u, w: 2 * ring, h: 2 * ring + 3 * u });
     placed.push(...firm.slice(-1));
-    label(HERE_LABEL, [x, y], {
+  }
+  // The emergency symbols: their places are settled before any name, and they are drawn after all.
+  const signs = signsOf(level, at, firm, { width, height, u });
+  for (const { spot } of signs) {
+    const r = SIGN * u;
+    firm.push({ x: spot[0] - r, y: spot[1] - r, w: 2 * r, h: 2 * r });
+    placed.push(...firm.slice(-1));
+  }
+  if (hereOnLevel) {
+    label(HERE_LABEL, at(view.here.at), {
       size: 3.4 * u,
       bold: true,
       gap: ring + u,
@@ -621,7 +710,9 @@ export function drawMap(
     });
   }
   if (target !== undefined) {
-    label(cut(target.name, LABEL_MAX), at(target.at), {
+    // Beside an emergency place's symbol, which stands clear of the pin; else beside the place.
+    const sign = signs.find(({ place }) => place === target);
+    label(cut(target.name, LABEL_MAX), sign?.spot ?? at(target.at), {
       size: 3.4 * u,
       bold: true,
       gap: 2.6 * u,
@@ -631,8 +722,20 @@ export function drawMap(
   for (const { at: point, words, name, gap } of marks) {
     label(words, point, { size: 3.4 * u, bold: true, gap, always: true, name });
   }
+  const unnamed = (place: WayfindingScreenLevel['places'][number]): boolean =>
+    !(hereOnLevel && same(place.ref, view.here.ref)) && place !== target;
+  for (const { place, spot } of signs.slice(0, SIGNS_APART)) {
+    if (!unnamed(place)) continue;
+    label(cut(place.name, LABEL_MAX), spot, {
+      size: 2.6 * u,
+      bold: true,
+      gap: (SIGN + 0.6) * u,
+      always: false,
+      sign: true,
+    });
+  }
   const ranked = [...level.places]
-    .filter((place) => !(hereOnLevel && same(place.ref, view.here.ref)) && place !== target)
+    .filter((place) => unnamed(place) && !isWayfindingEmergencyKind(place.kind))
     .sort((a, b) => labelRank(a) - labelRank(b));
   for (const place of ranked) {
     const r = symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u;
@@ -642,6 +745,21 @@ export function drawMap(
       gap: r + 0.6 * u,
       always: false,
     });
+  }
+  // A line from each that is moved far to where it is: under "You are here", which a line across
+  // it would turn into another sign, and none so short that the symbol is as good as at its place.
+  for (const { from, spot } of signs) {
+    if (Math.hypot(spot[0] - from[0], spot[1] - from[1]) < 2 * ring + 3 * u) continue;
+    const points = [from, spot].map((point) => point.map(num).join(',')).join(' ');
+    const tie = stroke(points, symbolOf('aed').fill, 0.5);
+    tie.dataset['wayfinding'] = 'tie';
+    const edge = stroke(points, COLOURS.halo, 1.1);
+    if (wedge === null) map.append(edge, tie);
+    else wedge.before(edge, tie);
+  }
+  // Last, so that nothing is over them; the first kind on top where they are too many to part.
+  for (const { place, spot } of signs.toReversed()) {
+    drawSymbol(place, spot, SIGN * u).dataset['emergency'] = place.kind;
   }
   return lines;
 }
@@ -666,7 +784,7 @@ export function codePicture(content: string): { picture: SVGSVGElement; modules:
   return { picture, modules: size };
 }
 
-/** One row of the directory. */
+/** One row of the directory. An emergency place also says what it is, by its symbol and in words. */
 function directoryRow(
   row: WayfindingDirectoryRow,
   levelName: string,
@@ -691,15 +809,30 @@ function directoryRow(
   name.dataset['wayfinding'] = 'name';
   const detail = div({ ...nowrap, 'font-size': px(sizes.detail), color: COLOURS.panelSoft });
   detail.dataset['wayfinding'] = 'detail';
-  detail.append(isolated(document.createElement('span'), cut(levelName, NAME_MAX)));
+  const what = wayfindingEmergencyLabel(row);
+  if (what !== null) detail.append(document.createTextNode(`${what} · `));
+  const level = isolated(document.createElement('span'), cut(levelName, NAME_MAX));
+  detail.append(level);
+  text.append(name, detail);
   if (row.walkMinutes !== null && row.stepFreeMinutes !== row.walkMinutes) {
     const more =
       row.stepFreeMinutes === null
-        ? ' · No step-free route'
-        : ` · Step-free ${String(row.stepFreeMinutes)} min`;
-    detail.append(document.createTextNode(more));
+        ? 'No step-free route'
+        : `Step-free ${String(row.stepFreeMinutes)} min`;
+    // On a line of its own under what an emergency place is, which leaves it no room.
+    if (what === null) detail.append(document.createTextNode(` · ${more}`));
+    else
+      text.append(
+        div({ ...nowrap, 'font-size': px(sizes.detail), color: COLOURS.panelSoft }, more),
+      );
   }
-  text.append(name, detail);
+  if (isWayfindingEmergencyKind(row.kind)) {
+    // Only the level's name gives way: the words beside it keep their width.
+    setStyles(detail, { display: 'flex', 'white-space': 'pre' });
+    setStyles(level, { 'min-width': '0', overflow: 'hidden' });
+    el.style.setProperty('grid-template-columns', 'auto minmax(0, 1fr) auto auto');
+    el.append(symbolMark(row.kind, 4.6 * u));
+  }
   el.append(text);
   if (row.walkMinutes !== null && row.arrowDegrees !== null) {
     const step = ((Math.round(row.arrowDegrees / 45) % 8) + 8) % 8;
@@ -765,7 +898,8 @@ export function symbolMark(kind: string, side: number): SVGSVGElement {
 
 /**
  * The heading of a group of rows: a category with its swatch and its name, or, for places with
- * no category, a kind with its symbol and its name. Never a colour or a symbol alone.
+ * no category, a kind with its symbol and its name. Never a colour or a symbol alone. The
+ * emergency places have one of their own, with what a visitor must know of them under it.
  */
 function groupHeading(row: WayfindingDirectoryRow, size: number, u: number): HTMLDivElement {
   const el = div({
@@ -776,6 +910,16 @@ function groupHeading(row: WayfindingDirectoryRow, size: number, u: number): HTM
     'font-size': px(size),
     'font-weight': '800',
   });
+  if (isWayfindingEmergencyKind(row.kind)) {
+    el.dataset['wayfinding'] = 'emergency';
+    const words = div({ 'min-width': '0' });
+    words.append(
+      WAYFINDING_EMERGENCY_HEADING,
+      div({ 'font-size': px(2.4 * u), 'font-weight': '600' }, WAYFINDING_EMERGENCY_NOTE),
+    );
+    el.append(words);
+    return el;
+  }
   if (row.category === null) {
     el.dataset['wayfinding'] = 'kind';
     el.append(
@@ -798,8 +942,12 @@ function groupHeading(row: WayfindingDirectoryRow, size: number, u: number): HTM
   return el;
 }
 
-/** What rows share a heading: their category, or for those with none, their kind. */
-const groupOf = (row: WayfindingDirectoryRow): string => row.category ?? `kind ${row.kind}`;
+/**
+ * What rows share a heading: being an emergency place, their category, or for those with none,
+ * their kind.
+ */
+const groupOf = (row: WayfindingDirectoryRow): string =>
+  isWayfindingEmergencyKind(row.kind) ? 'emergency' : (row.category ?? `kind ${row.kind}`);
 
 /** A row to measure a heading by when the directory has none. */
 const SAMPLE_ROW: WayfindingDirectoryRow = {
@@ -818,6 +966,9 @@ export interface WayfindingAppView extends AppView {
   /** False when the plain state is shown, a fault of the drawing included. Settled with `ready`. */
   readonly drawn: boolean;
 }
+
+/** The most of its height the map gives to a directory too low for one row. */
+const MAP_GIVES = 0.15;
 
 /** A page of the directory: the rows it shows, and whether each opens with its heading. */
 type Page = { row: number; heading: boolean }[];
@@ -929,12 +1080,12 @@ function drawScreen(
   pageMark.dataset['wayfinding'] = 'page';
   const foot = div({ flex: 'none', display: 'flex', 'align-items': 'center' });
   panel.append(heading, list, pageMark);
+  const elsewhere = view.code === null ? 'not listed' : 'on the map on your phone';
   if (view.directoryNotListed > 0) {
-    const where = view.code === null ? 'not listed' : 'on the map on your phone';
     panel.append(
       div(
         { flex: 'none', color: COLOURS.panelSoft },
-        `${String(view.directoryNotListed)} more places ${where}`,
+        `${String(view.directoryNotListed)} more ${view.directoryNotListed === 1 ? 'place' : 'places'} ${elsewhere}`,
       ),
     );
   }
@@ -952,13 +1103,15 @@ function drawScreen(
   let disposed = false;
   let drawn = true;
 
-  function layout(width: number, height: number): void {
+  /** `give`: the height the map, above the directory, leaves to a list too low for one row. */
+  function layout(width: number, height: number, give = 0): void {
     clearTimeout(timer);
     fade?.cancel();
     const u = Math.min(width, height) / 100;
     const wide = width >= 1.15 * height;
     const mapW = wide ? Math.round(width * 0.62) : width;
-    const mapH = wide ? height : Math.round(height * 0.58);
+    const ownMapH = wide ? height : Math.round(height * 0.58);
+    const mapH = ownMapH - give;
     setStyles(mapBox, { left: '0', top: '0', width: px(mapW), height: px(mapH) });
     setStyles(panel, {
       left: px(wide ? mapW : 0),
@@ -976,18 +1129,12 @@ function drawScreen(
       'font-size': px(titleSize),
       padding: `${px(0.3 * u)} ${px(1.2 * u)}`,
     });
-    drawMap(map, view, level, show.route ?? null, {
-      width: mapW,
-      height: mapH,
-      top: 2 * u + titleSize * 1.2 + 0.6 * u,
-      u,
-    });
-
     heading.style.setProperty('font-size', px(4 * u));
     pageMark.style.setProperty('font-size', px(2.6 * u));
     if (code !== null) {
       const innerW = (wide ? width - mapW : width) - 6 * u;
-      const side = Math.min(0.4 * innerW, 0.22 * (wide ? height : height - mapH));
+      // Of the directory's own height: the code does not grow with what the map gives.
+      const side = Math.min(0.4 * innerW, 0.22 * (wide ? height : height - ownMapH));
       setStyles(code, { width: px(side), height: px(side) });
       setStyles(foot, { gap: px(2 * u), 'font-size': px(2.8 * u) });
     }
@@ -995,18 +1142,58 @@ function drawScreen(
     const rows = view.directory.map((row) =>
       directoryRow(row, levelNames.get(wayfindingRefKey(row.level)) ?? '', sizes),
     );
+    if (view.emergencyNotListed !== undefined) {
+      // With the last of those listed, so that no page parts them.
+      const last = view.directory.findLastIndex((row) => isWayfindingEmergencyKind(row.kind));
+      const rest = div(
+        { padding: `${px(0.5 * u)} 0`, 'font-size': px(sizes.detail), color: COLOURS.panelSoft },
+        `${String(view.emergencyNotListed)} more emergency ${view.emergencyNotListed === 1 ? 'place' : 'places'} ${elsewhere}`,
+      );
+      rest.dataset['wayfinding'] = 'emergency-rest';
+      const lastRow = rows[last];
+      if (lastRow !== undefined) {
+        const both = div({});
+        both.append(lastRow, rest);
+        rows[last] = both;
+      }
+    }
     // Measured once, in a column, then cut into pages that fit the list's height.
-    const sample = groupHeading(view.directory[0] ?? SAMPLE_ROW, 2.8 * u, u);
-    list.replaceChildren(sample, ...rows);
-    const headingH = sample.offsetHeight;
+    // A heading is one line, but for the emergency places', which has a sentence under it.
+    const isEmergency = (row: WayfindingDirectoryRow) => isWayfindingEmergencyKind(row.kind);
+    const [plain, emergency] = [
+      view.directory.find((row) => !isEmergency(row)) ?? SAMPLE_ROW,
+      view.directory.find(isEmergency),
+    ].map((row) => row && groupHeading(row, 2.8 * u, u));
+    list.replaceChildren(...[plain, emergency].filter((el) => el !== undefined), ...rows);
+    const headingHeights = [plain?.offsetHeight ?? 0, emergency?.offsetHeight ?? 0] as const;
     const heights = rows.map((el) => el.offsetHeight);
     const room = list.clientHeight;
+    // A page shows at least one row, under its heading. Where the list is too low for that (a
+    // square screen with a code, and an emergency place that says three lines), the map above
+    // gives the height: a row cut at the foot would lose the words it was made taller for.
+    const tallest = Math.max(
+      0,
+      ...view.directory.map(
+        (row, index) => headingHeights[isEmergency(row) ? 1 : 0] + (heights[index] ?? 0),
+      ),
+    );
+    if (!wide && give === 0 && tallest > room && tallest - room <= MAP_GIVES * ownMapH) {
+      layout(width, height, Math.ceil(tallest - room));
+      return;
+    }
+    drawMap(map, view, level, show.route ?? null, {
+      width: mapW,
+      height: mapH,
+      top: 2 * u + titleSize * 1.2 + 0.6 * u,
+      u,
+    });
     const pages: Page[] = [];
     let page: Page = [];
     let used = 0;
     let last: string | null = null;
     view.directory.forEach((row, index) => {
       const rowH = heights[index] ?? 0;
+      const headingH = headingHeights[isEmergency(row) ? 1 : 0];
       let opens = groupOf(row) !== last;
       if (page.length > 0 && used + (opens ? headingH : 0) + rowH > room) {
         pages.push(page);

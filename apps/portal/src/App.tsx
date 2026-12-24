@@ -75,6 +75,7 @@ const planned = () => import('./features/planned/PlannedPage.tsx');
 const webPages = () => import('./features/webPages/WebPagesPage.tsx');
 const wayfindingMaps = () => import('./features/wayfinding/WayfindingMapsPage.tsx');
 const wayfindingMap = () => import('./features/wayfinding/WayfindingMapPage.tsx');
+const wayfindingPlaces = () => import('./features/wayfinding/WayfindingPlacesPage.tsx');
 
 /**
  * Mounts a detail page afresh for each object. React Router keeps a route's element mounted
@@ -128,6 +129,7 @@ const ELEMENTS = {
   '/apps': lazyPage(appsPage, (m) => <m.AppsPage />),
   '/apps/wayfinding': lazyPage(wayfindingMaps, (m) => <m.WayfindingMapsPage />),
   '/apps/wayfinding/:id': lazyPage(wayfindingMap, (m) => <m.WayfindingMapPage />),
+  '/apps/wayfinding/:id/places': lazyPage(wayfindingPlaces, (m) => <m.WayfindingPlacesPage />),
   '/apps/:id': lazyPage(appEditor, (m) => <m.AppEditorPage />),
   '/layouts': lazyPage(layoutsPage, (m) => <m.LayoutsPage />),
   '/layouts/:id': lazyPage(layoutEditor, (m) => <m.LayoutEditorPage />),

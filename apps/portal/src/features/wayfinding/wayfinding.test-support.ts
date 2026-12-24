@@ -83,6 +83,30 @@ export function inventedMap(): { format: 2; [layer: string]: unknown } {
   };
 }
 
+/** `map` with a public room drawn round the visitor kiosk, under this name. */
+export function withRoom(map: { format: 2; [layer: string]: unknown }, name: string | null) {
+  const [west, east, south, north] = [135.00024, 135.00034, -30.00004, -30.000003];
+  map['areas'] = fc([
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [west, south],
+            [east, south],
+            [east, north],
+            [west, north],
+            [west, south],
+          ],
+        ],
+      },
+      properties: { ref: 'room', level: 'ground', kind: 'room', name, audience: 'public' },
+    },
+  ]);
+  return map;
+}
+
 /** The same yard as a format 1 map (stage 1A): its roads, places and areas files. */
 export function inventedFormat1(): { roads: unknown; places: unknown; areas: unknown } {
   const road = (from: number, to: number) => ({

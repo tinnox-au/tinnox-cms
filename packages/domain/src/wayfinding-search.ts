@@ -2,15 +2,23 @@
 // find different places for the same words (docs/wayfinding-kiosk-design.md section 4.3; plan
 // record 14.21, choice 1). It reads the places it is given and asks nothing of anyone.
 
+import { wayfindingByName } from './wayfinding-by-name.ts';
+import {
+  wayfindingEmergencyMatch,
+  wayfindingEmergencyNamesNoKind,
+  wayfindingEmergencyRank,
+} from './wayfinding-emergency.ts';
+
+export { wayfindingByName };
+
 /** What the search reads of a place. */
 export interface WayfindingSearchable {
   readonly ref: string;
   readonly name: string;
   readonly code: string | null;
+  /** Its kind: an emergency place is found by what people call it too. */
+  readonly kind?: string;
 }
-
-/** "Dock 2" before "Dock 10", capitals and accents ignored. */
-export const wayfindingByName = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
 
 /** Letters and digits only, lower case, no accents, one space between words. */
 export function normaliseWayfindingSearch(text: string): string {
@@ -42,6 +50,13 @@ const joinedUp = (normal: string): string => normal.replaceAll(' ', '');
  * query with its spaces taken out is found in its name or its code with everything but letters
  * and digits taken out: "314" finds "3.14". Such a match comes after every other, unless it is
  * the whole name or code, which ranks as an exact one.
+ *
+ * An emergency place is also found by what people call its kind ("defib", "first aid"), whatever
+ * its name is, and stands before an equal match that is none (wayfinding-emergency.ts). The one
+ * exception is a search that says "emergency" and no kind: a place found by its kind alone then
+ * stands after every place whose name holds the word whole, and after an equal match by name, so
+ * that the Emergency Department is listed first, however many defibrillators there are. "aed" or
+ * "evacuation" still give the defibrillators and the assembly points first.
  */
 export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
   places: readonly P[],
@@ -54,7 +69,7 @@ export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
   });
 
   /** 0 is the best match; null is none. */
-  const score = (
+  const byName = (
     { name, code, joined }: (typeof ready)[number],
     query: string,
     words: readonly string[],
@@ -71,18 +86,32 @@ export function wayfindingPlaceSearch<P extends WayfindingSearchable>(
     if (name.split(' ').some((part) => part.startsWith(words[0] ?? ''))) return 2;
     return 3;
   };
+  const score = (entry: (typeof ready)[number], query: string, words: readonly string[]) => {
+    const named = byName(entry, query, words);
+    const own = `${entry.name} ${entry.code}`;
+    const called = wayfindingEmergencyMatch(entry.place.kind ?? '', own, query);
+    const value = named === null || called === null ? (named ?? called) : Math.min(named, called);
+    const parts = entry.name.split(' ');
+    const whole = named !== null && words.every((word) => parts.includes(word));
+    // By its name's whole words: before 0, and among themselves as the name alone ranks them.
+    return { value, byKind: named === null, first: whole ? named - 3 : value };
+  };
 
   return (query, limit = WAYFINDING_SEARCH_LIMIT) => {
     const normal = normaliseWayfindingSearch(query);
     if (normal === '') return { matches: [], total: 0 };
     const words = normal.split(' ');
     const scored = ready.flatMap((entry) => {
-      const value = score(entry, normal, words);
-      return value === null ? [] : [{ place: entry.place, value }];
+      const { value, byKind, first } = score(entry, normal, words);
+      return value === null || first === null ? [] : [{ place: entry.place, value, byKind, first }];
     });
+    const anyKind = wayfindingEmergencyNamesNoKind(normal) && scored.some(({ byKind }) => byKind);
+    const rank = anyKind ? 'first' : 'value';
     scored.sort(
       (a, b) =>
-        a.value - b.value ||
+        a[rank] - b[rank] ||
+        (anyKind ? Number(a.byKind) - Number(b.byKind) : 0) ||
+        wayfindingEmergencyRank(a.place.kind ?? '') - wayfindingEmergencyRank(b.place.kind ?? '') ||
         wayfindingByName.compare(a.place.name, b.place.name) ||
         wayfindingByName.compare(a.place.ref, b.place.ref),
     );

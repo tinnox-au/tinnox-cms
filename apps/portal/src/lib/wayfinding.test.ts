@@ -1,8 +1,13 @@
 import { WAYFINDING_V2_LIMITS } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
-import { inventedFormat1, inventedMap } from '../features/wayfinding/wayfinding.test-support.ts';
+import {
+  inventedFormat1,
+  inventedMap,
+  withRoom,
+} from '../features/wayfinding/wayfinding.test-support.ts';
 import {
   checkPickedFiles,
+  checkStoredDocument,
   filesTooLarge,
   findingsFromApi,
   hiddenLines,
@@ -12,6 +17,7 @@ import {
   mapFieldErrors,
   placesByLevel,
   previewLine,
+  publicChange,
   reachLine,
   shortHost,
   type MapFileCheck,
@@ -77,6 +83,24 @@ describe('the import check in the browser (plan 6.2)', () => {
     expect(fault?.message.length).toBeGreaterThan(20);
   });
 
+  it('refuses a downloaded map with a feature that names no layer of it, and judges the rest', () => {
+    const gate = { type: 'Feature', geometry: null, properties: { layer: 'places' } };
+    const read = (features: unknown, format: unknown = 2) => {
+      const map = { type: 'FeatureCollection', format, features };
+      const check = checkPickedFiles([file('map.geojson', map)]);
+      return check.ok ? [] : check.faults;
+    };
+    for (const properties of [{ layer: 'rooms' }, { layer: '__proto__' }, {}, null]) {
+      const [fault] = read([gate, { ...gate, properties }]);
+      expect(fault?.message).toMatch(/^Feature 2 of this file does not say which layer/);
+      expect(fault?.where).toBe('map.geojson');
+    }
+    expect(read([null])[0]?.message).toMatch(/^Feature 1 of this file/);
+    // What the layers hold is the checker's to judge, as for a document.
+    expect(read([gate])[0]?.message).not.toMatch(/of this file/);
+    expect(read([], 3)[0]?.where).toBe('The whole map');
+  });
+
   it('says what to do with what it cannot read', () => {
     const one = (name: string, text: string) => checkPickedFiles([{ name, text }]);
     const faultOf = (check: MapFileCheck) => (check.ok ? null : check.faults[0]);
@@ -103,8 +127,10 @@ describe('the import check in the browser (plan 6.2)', () => {
   });
 
   it('refuses files larger than any map before reading them', () => {
-    expect(filesTooLarge([WAYFINDING_V2_LIMITS.maxDocumentBytes])).toBe(false);
-    expect(filesTooLarge([WAYFINDING_V2_LIMITS.maxDocumentBytes, 1])).toBe(true);
+    // The largest document, downloaded as GeoJSON: 21 bytes more for each of 20,000 features.
+    const largest = WAYFINDING_V2_LIMITS.maxDocumentBytes + 420_000;
+    expect(filesTooLarge([largest])).toBe(false);
+    expect(filesTooLarge([largest, 1])).toBe(true);
   });
 });
 
@@ -175,6 +201,146 @@ describe('the forms', () => {
     expect(shortHost('https://map.tinnox-one.com.au/#t=abc')).toBe('map.tinnox-one.com.au');
     expect(shortHost('http://localhost:5175/#t=abc')).toBe('localhost:5175');
     expect(shortHost('not an address')).toBeNull();
+  });
+});
+
+describe('what a publish changes for visitors: the public part next against the one they see now (T24)', () => {
+  type Loose = Record<
+    'levels' | 'areas' | 'places' | 'paths' | 'connectors',
+    { features: { type: 'Feature'; geometry: unknown; properties: Record<string, unknown> }[] }
+  >;
+  /** The yard with a room round the kiosk, changed by `change`, as the browser checks it. */
+  const yard = (change: (map: Loose) => void = () => undefined) => {
+    const map = withRoom(inventedMap(), 'Store') as unknown as Loose;
+    change(map);
+    return checkStoredDocument(map).preview;
+  };
+  const set = (layer: keyof Loose, index: number, properties: Record<string, unknown>) => {
+    return (map: Loose) => {
+      Object.assign(map[layer].features[index]?.properties ?? {}, properties);
+    };
+  };
+  const both =
+    (...changes: ((map: Loose) => void)[]) =>
+    (map: Loose) => {
+      for (const change of changes) change(map);
+    };
+  const NOTHING = { places: [], renamed: [], areas: [], renamedAreas: [], paths: 0, connectors: 0 };
+
+  it('says nothing of a version that shows what visitors see now', () => {
+    expect(publicChange(yard(), yard())).toEqual(NOTHING);
+    // What a version hides is said elsewhere, as what it takes away.
+    const hidden = both(
+      set('areas', 0, { audience: 'hidden' }),
+      set('places', 1, { audience: 'hidden' }),
+    );
+    expect(publicChange(yard(hidden), yard())).toEqual(NOTHING);
+  });
+
+  it('names a place, and a room, that visitors do not see now, and counts a path', () => {
+    const now = yard(
+      both(set('areas', 0, { audience: 'hidden' }), set('places', 1, { audience: 'hidden' })),
+    );
+    // The plant room at the end of the second path, and that path, are public next.
+    const next = yard(
+      both(set('places', 2, { audience: 'public' }), set('paths', 1, { audience: 'public' })),
+    );
+    const change = publicChange(next, now);
+    // By level and then name.
+    expect(change.places.map(({ ref }) => ref)).toEqual(['plant', 'kiosk']);
+    expect(change.areas).toEqual([{ ref: 'room', label: '“Store” (Ground)' }]);
+    expect([change.paths, change.connectors]).toEqual([1, 0]);
+    expect([change.renamed, change.renamedAreas]).toEqual([[], []]);
+  });
+
+  it('with nothing published, everything public is new: compared with an empty map', () => {
+    const change = publicChange(yard(), null);
+    expect(change.places.map(({ ref }) => ref)).toEqual(['front-gate', 'kiosk']);
+    expect(change.areas).toEqual([{ ref: 'room', label: '“Store” (Ground)' }]);
+    expect([change.paths, change.connectors]).toEqual([1, 0]);
+  });
+
+  it('lists a place with another name, code or level, and a room with another name', () => {
+    const next = yard(
+      both(
+        set('places', 0, { name: 'North gate' }),
+        set('places', 1, { code: 'G.1' }),
+        set('areas', 0, { name: 'Cash office' }),
+      ),
+    );
+    const change = publicChange(next, yard());
+    expect(change.renamed).toEqual([
+      { ref: 'front-gate', from: 'Front gate (Ground)', to: 'North gate (Ground)' },
+      { ref: 'kiosk', from: 'Visitor kiosk (Ground)', to: 'Visitor kiosk G.1 (Ground)' },
+    ]);
+    expect(change.renamedAreas).toEqual([
+      { ref: 'room', from: '“Store” (Ground)', to: '“Cash office” (Ground)' },
+    ]);
+    expect([change.places, change.areas]).toEqual([[], []]);
+    // A level with another name moves every place and room on it.
+    const renamedLevel = publicChange(yard(set('levels', 0, { name: 'Yard' })), yard());
+    expect(renamedLevel.renamed).toHaveLength(2);
+    expect(renamedLevel.renamedAreas).toEqual([
+      { ref: 'room', from: '“Store” (Ground)', to: '“Store” (Yard)' },
+    ]);
+  });
+
+  it('names a room with no name by what it is', () => {
+    expect(publicChange(yard(set('areas', 0, { name: null })), null).areas).toEqual([
+      { ref: 'room', label: 'A room with no name (Ground)' },
+    ]);
+  });
+
+  it('counts a public connector that visitors get only when the level it leads to is shown', () => {
+    // A deck over the yard, hidden with all that is on it, and public stairs up to it: the
+    // public part leaves the stairs out while only one of their levels is public.
+    const deck = (audience: 'public' | 'hidden') => (map: Loose) => {
+      const [ground] = map.levels.features;
+      const [, path] = map.paths.features;
+      const [, , plant] = map.places.features;
+      if (ground === undefined || path === undefined || plant === undefined)
+        throw new Error('yard');
+      map.levels.features.push({
+        type: 'Feature',
+        geometry: ground.geometry,
+        properties: {
+          ...ground.properties,
+          ref: 'deck',
+          ordinal: 1,
+          name: 'Deck',
+          short_name: 'D',
+          audience,
+        },
+      });
+      Object.assign(path.properties, { level: 'deck', audience });
+      Object.assign(plant.properties, { level: 'deck', audience });
+      map.connectors.features.push({
+        type: 'Feature',
+        geometry: {
+          type: 'MultiPoint',
+          coordinates: [
+            [135.0003, -30],
+            [135.0003, -30],
+          ],
+        },
+        properties: {
+          ref: 'stairs',
+          kind: 'stairs',
+          name: null,
+          levels: ['ground', 'deck'],
+          modes: 'walk',
+          step_free: false,
+          direction: 'both',
+          max_height_m: null,
+          audience: 'public',
+        },
+      });
+    };
+    const [now, next] = [yard(deck('hidden')), yard(deck('public'))];
+    expect(now.shown.connectors).toBe(0);
+    const change = publicChange(next, now);
+    expect([change.paths, change.connectors]).toEqual([1, 1]);
+    expect(change.places.map(({ ref }) => ref)).toEqual(['plant']);
   });
 });
 

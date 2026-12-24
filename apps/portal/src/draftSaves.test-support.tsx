@@ -52,6 +52,10 @@ import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
 import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { sessionFor } from './session/session.test-support.tsx';
+import { WayfindingPlacesPage } from './features/wayfinding/WayfindingPlacesPage.tsx';
+import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import {
   inventedMap,
@@ -86,6 +90,7 @@ import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
 import { ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { checkForEditing } from './lib/wayfinding.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
 
@@ -2631,6 +2636,116 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
   ],
+  'features/wayfinding/PlaceEditor.tsx': [
+    {
+      form: 'form',
+      name: 'Edit the places of a wayfinding map',
+      path: '/apps/wayfinding/:id/places',
+      at: `/apps/wayfinding/${WID(101)}/places`,
+      // The page edits only while wayfinding is on for the organisation.
+      element: () => (
+        <AuthenticatedProvider
+          session={sessionFor('owner', {
+            features: { webPages: false, wayfinding: true, directory: true },
+          })}
+        >
+          <WayfindingPlacesPage />
+        </AuthenticatedProvider>
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.getWayfindingMap).mockResolvedValue(wayfindingMap(1));
+        vi.mocked(api.listWayfindingVersions).mockResolvedValue([wayfindingVersion(1)]);
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      // The fields show once a place is chosen in the list.
+      field: (screen) => screen.getByTestId('places-search'),
+      formRoot: (screen) => screen.getByTestId('place-fields'),
+      change: async (screen) => {
+        await screen.getByRole('button', { name: /Visitor kiosk/ }).click();
+        await screen.getByTestId('place-name').fill('Help desk');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('place-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('place-name')),
+      saveButton: (screen) => screen.getByTestId('places-save'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('places-changes').query() !== null,
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'listWayfindingVersions' },
+      refreshesPush: false,
+      guard: 'unsaved',
+      // The map's page opens, where an Admin publishes the draft.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByText(`Landed on /apps/wayfinding/${WID(101)}`))
+          .toBeVisible();
+      },
+    },
+  ],
+  'features/wayfinding/PlaceListDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Update a map’s places from a list',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={
+                open ? { checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 } : null
+              }
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-place-list-file'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-place-list-dialog'),
+      // A list picked and read in the browser: Save is offered once a row changes a place.
+      change: async (screen) => {
+        await userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\nkiosk,Welcome desk\n'], 'a.csv', { type: 'text/csv' }),
+        );
+        await expect.element(screen.getByTestId('wayfinding-place-list-summary')).toBeVisible();
+      },
+      changeAgain: (screen) =>
+        userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\n'], 'other.csv', { type: 'text/csv' }),
+        ),
+      read: (screen) =>
+        screen.getByTestId('wayfinding-place-list-result').query()?.textContent ?? '',
+      saveButton: (screen) => screen.getByTestId('wayfinding-place-list-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('wayfinding-place-list-summary').query() !== null,
+      failureTitle: 'The list was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-place-list-file'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
   'features/wayfinding/PublishMapDialog.tsx': [
     {
       form: 'form',
@@ -2641,6 +2756,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         <Opened
           dialog={(open, onClose) => (
             <PublishMapDialog
+              nowPublishedAt={null}
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}
@@ -2653,6 +2769,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         />
       ),
       serve: (held) => {
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
         vi.mocked(api.publishWayfindingMap).mockImplementation(
           (...args) => held.read(...args) as Promise<WayfindingMapDto>,
         );

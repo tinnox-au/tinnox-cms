@@ -91,7 +91,6 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
 
 ## Done, last 14 days
 
@@ -106,6 +105,7 @@ None.
 | CMS-159 | 24 Dec | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | #303 |
 | CMS-158 | 24 Dec | Review, fix and refactor the layout editor's geometry and Undo history (area A of the editor quality round) | #306 |
 | CMS-157 | 24 Dec | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
+| CMS-138 | 24 Dec | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | #275 |
 | CMS-134 | 24 Dec | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | #280 |
 | CMS-111 | 24 Dec | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | #287 |
 | CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
@@ -152,9 +152,6 @@ None.
 | CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
 | CMS-87 | 11 Dec | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | #162 |
 | CMS-86 | 11 Dec | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | #161 |
-| CMS-80 | 10 Dec | Michael's acceptance of residuals RES-122 (purge) and RES-123 (false play history) recorded in the residual register and threat model | #150 |
-| CMS-71 | 10 Dec | E-mail not a required sign-in attribute (DEC-44): trial run, test pool recreated, verify passes | #142 |
-| CMS-36 | 10 Dec | Seven unaudited writes exempted in D3 (Michael 9 Dec); RES-01 and RES-02 closed; pairing.complete denied row kept | #146 |
 
 ## Parked
 
@@ -226,14 +223,6 @@ from: CMS-27
 **Notes**
 - 24 Nov: The list is REVIEWED_SMTP_HOSTS in apps/api/src/config.ts, empty today. Until a host is added, production refuses any SMTP_HOST and the alert job exits 1 there. Related question for TINNOX: CMS-27.
 
-### CMS-36
-from: CMS-30
-
-**Notes**
-- 24 Nov: Until decided, four tests in tests/integration/display-alerts.test.ts and pairing-and-credentials.test.ts pass these writes through whileUnauditedAllowed, marked undecided. Auditing the alert close needs a new audit action and portal wording.
-- 24 Nov: Also for Michael: step 16 added an audit row for a refused pairing completion (pairing.complete, denied), which closes the residual in threat-model T3. Say if you would rather not have it.
-- 24 Nov: Step 20 kept today's behaviour: both writes now give a named reason and write no audit row. Three more of the same kind to decide: the development seed's rows, a publish refused with 409 idempotency_conflict, and a wrong pairing token under the limit.
-
 ### CMS-37
 
 **Notes**
@@ -301,13 +290,6 @@ from: CMS-59
 **Evidence**
 PRs 212, 213, 231 merged; bench Pi on the YubiKey roots
 
-### CMS-71
-from: CMS-70
-
-**Notes**
-- 9 Dec: 9 Dec: Michael chose option b (DEC-44). Template and verify check changed in draft PR; trial (sso-design section 9 items 1-3) waits for an AWS sign-in on Michael's Mac; test pool recreation needs his OK.
-- 9 Dec: 9 Dec: trial run on two throwaway pools (sso-design 9.1): with e-mail required, an SSO user whose provider sends none is refused; not required, signed in; local sign-in with authenticator works (Michael). Pools and Keycloak realm deleted. Left: recreate the test pool.
-
 ### CMS-72
 from: CMS-59
 
@@ -336,9 +318,6 @@ from: CMS-16
 
 ### CMS-79
 from: CMS-68
-
-### CMS-80
-from: CMS-16
 
 ### CMS-82
 
@@ -689,6 +668,9 @@ On the pull request Semantic SAST ran tinnox/media-tool-argument clean on the re
 ### CMS-138
 from: CMS-136
 
+**Evidence**
+Merged and released to test 23 Dec. On test the login link with prompt=login redirects to Cognito with prompt=login and prompt=none answers 400. Cognito's own form after no access was not tried by hand; Michael closed it on 24 Dec.
+
 ### CMS-139
 
 **Evidence**
@@ -785,6 +767,7 @@ from: CMS-112
 **Notes**
 - 24 Dec: Michael, 24 Dec, 'Accept all': staff may close a path or lift after a licence lapses; a publish that makes a closure cut places off warns and is not refused; a room follows its hidden or renamed place
 - 24 Dec: Michael, 24 Dec, 'Accept all': closures on touch kiosks are a notice and a sign for now; call 000 is a button on the phone map
+- 25 Dec: PR 297 merged (with 298, 299 and 300): place editing, history, export, emergency places and the place list. Three models reviewed it (Opus 5.5, Opus 5.6, Sonnet 5.6) and agreed. Left: PR 301, closures, with the same three reviews
 
 ### CMS-156
 from: CMS-112
