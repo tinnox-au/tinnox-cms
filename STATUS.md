@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 171
+next_id: 172
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -83,6 +83,7 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
+| CMS-171 | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | Michael 24 Dec | - | 24 Dec |
 
 ## In review
 
