@@ -95,7 +95,6 @@ None.
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
 | CMS-134 | Alert confirm page: confirm only on a button press, as the licence page does; activity words 'Alert address confirmed from its link' | Michael 21 Dec | #280 | 23 Dec |
 | CMS-111 | Portal phone and tablet follow-ups: Playback notes line on phones, iPhone notch insets, emergency form focus, /licence at phone width | Michael 18 Dec | #287 | 23 Dec |
-| CMS-157 | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | Michael 23 Dec | #302 | 23 Dec |
 | CMS-159 | Editor review B: the layout draft model (apps/portal/src/lib/layouts.ts), review, fixes and refactor | Michael 23 Dec | #303 | 23 Dec |
 | CMS-161 | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | Michael 23 Dec | #304 | 23 Dec |
 | CMS-160 | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | Michael 23 Dec | #305 | 24 Dec |
@@ -105,6 +104,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-157 | 24 Dec | Flaky YubiKey PIN terminal test: the harness reads what the child left after it exits (Linux race), blocked PR 280 | #302 |
 | CMS-153 | 23 Dec | Schedule editor: true save toast (same sentence as the layout editor) | #278 |
 | CMS-152 | 23 Dec | Layout editor: true save toast (plan question 8, option b) | #276 |
 | CMS-151 | 22 Dec | /review-change command: changed paths mapped to their local checks, AGENTS.md section and human judgements (SAST plan step 11) | #271 |
@@ -783,6 +783,11 @@ from: CMS-112
 - 24 Dec: Portal fixes merged (PR 308). In work: 311 portal simplification, 309 and 312 routes, 307 map format, 310 and 314 server, 315 and 316 phone map, 313 kiosk; each checked by a second model before merging
 - 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later. PR 311 merged
 - 24 Dec: PR 315 merged; PR 319 joins the last corrections of 316, 310, 314, 309, 312 and 307 for one CI run. Left: 313 kiosk
+
+### CMS-157
+
+**Evidence**
+PR 302 merged: the harness reads what the child left; 12,000 runs without a failure on Linux by its author
 
 ### CMS-162
 from: CMS-105
