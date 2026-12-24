@@ -44,6 +44,7 @@ import { createOrg, migratorUrl, type TestOrg } from './support.ts';
 import {
   addressArb,
   ASTRAL,
+  COMMAND,
   CONTROL,
   DIRECTION,
   eventsArb,
@@ -176,18 +177,23 @@ const ADDRESS_CLASSES: readonly (readonly [AllowListName, RegExp])[] = [
     // eslint-disable-next-line no-control-regex -- control characters are what this entry is about
     /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,
   ],
-  ['characters a command line would run', /[$`;|&<>(){}\\"!]/gu],
 ];
 
 /**
  * The entries that explain a refused address the database stored: the contract accepts the
- * address once every character of those classes is replaced by one plain letter.
+ * address once every character of those classes is replaced by one plain letter. Of the characters
+ * a command line would run, each pair names those its own CHECK stores.
  */
 function addressAllowedBy(
   schema: { safeParse: (value: unknown) => { success: boolean } },
   value: string,
+  commandCharacters: RegExp,
 ): AllowListName[] {
-  const used = ADDRESS_CLASSES.filter(([, chars]) => value.match(chars) !== null);
+  const classes: typeof ADDRESS_CLASSES = [
+    ...ADDRESS_CLASSES,
+    ['characters a command line would run', commandCharacters],
+  ];
+  const used = classes.filter(([, chars]) => value.match(chars) !== null);
   if (used.length === 0) return [];
   const plain = used.reduce((text, [, chars]) => text.replace(chars, 'x'), value);
   return schema.safeParse(plain).success ? used.map(([name]) => name) : [];
@@ -203,7 +209,7 @@ const invitePair: Pair<string, string> = {
        VALUES (app_org_id(), 'viewer', $1, $2, $3, now() + interval '14 days')`,
       [`Twin ${randomUUID()}`, email, org.membershipId],
     ),
-  allowedBy: (input) => addressAllowedBy(InviteEmailSchema, input.trim()),
+  allowedBy: (input) => addressAllowedBy(InviteEmailSchema, input.trim(), /[$`;|&<>(){}\\"!]/gu),
 };
 
 const alertPair: Pair<string, string> = {
@@ -216,7 +222,8 @@ const alertPair: Pair<string, string> = {
        VALUES (app_org_id(), $1, $2, $3, now() + interval '1 day')`,
       [email, org.membershipId, randomBytes(32)],
     ),
-  allowedBy: (input) => addressAllowedBy(AlertEmailSchema, input.trim().toLowerCase()),
+  allowedBy: (input) =>
+    addressAllowedBy(AlertEmailSchema, input.trim().toLowerCase(), /[$`|&{}!]/gu),
 };
 
 interface Window {
@@ -380,6 +387,7 @@ describe('twins generators: self-checks', () => {
         NUL: has(['\u0000']),
         'other control': has(CONTROL.slice(1)),
         'text direction': has(DIRECTION),
+        'command character': has(COMMAND),
         'non-ASCII letter': has(NON_ASCII),
         'combining mark': has(['́']),
         'outside the BMP': has(ASTRAL),
@@ -669,6 +677,8 @@ describe('twins: edges and the registers', () => {
       'whitespace only JavaScript calls whitespace',
       'control and text-direction characters',
     ]);
+    // The alert CHECK itself names < > ( ) \ ; and the double quote: nothing excuses them there.
+    expect(alertPair.allowedBy('a<b@example.com')).toEqual([]);
     // The database refuses 'a\u00a0b@nodot' for its shape, so they agree; the entry never sees it.
     expect(invitePair.allowedBy('a\u00a0b@nodot')).toEqual([]);
     expect(await mismatch(invitePair, 'a\u00a0b@nodot')).toBeNull();
