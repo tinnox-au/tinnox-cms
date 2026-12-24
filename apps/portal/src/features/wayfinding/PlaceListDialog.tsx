@@ -8,7 +8,7 @@ import {
   type CheckedWayfindingMap,
   type WayfindingPlaceListMatch,
 } from '@tinnox/domain';
-import { useId, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -180,7 +180,12 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   const formId = useId();
   const open = base !== null;
   const subject = useOpening(open);
-  const [reading, setReading] = useState(false);
+  // The opening a file is being read in: a read still under way when the window is closed is
+  // not the next opening's.
+  const [readingIn, setReadingIn] = useState<string | null>(null);
+  const reading = readingIn === subject;
+  // Counts the picks: the file chosen last is the one shown, whichever read ends last.
+  const picks = useRef(0);
   const [view, setView] = useState<PlaceListView>('change');
   const [page, setPage] = useState(1);
   const form = useDraftSave({
@@ -259,9 +264,12 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     const input = event.target;
     const file = input.files?.[0];
     if (form.locked || file === undefined || base === null) return;
-    setReading(true);
+    picks.current += 1;
+    const mine = picks.current;
+    setReadingIn(subject);
     const next = await readPlaceFile(file, base.checked);
-    setReading(false);
+    if (picks.current !== mine) return;
+    setReadingIn(null);
     show(file.name, '', next);
     // The same file, once changed, can be chosen again (a browser sends no change event for a
     // file it still holds). Its name is shown below.

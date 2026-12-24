@@ -371,6 +371,57 @@ describe('a list of places', () => {
   });
 });
 
+describe('a slow read of a chosen list', () => {
+  /** The first read of a file waits for `finish`; every later one answers at once. */
+  function holdFirstRead(): { finish: () => void } {
+    const read = File.prototype.arrayBuffer;
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(File.prototype, 'arrayBuffer').mockImplementationOnce(async function (this: File) {
+      await held;
+      return read.call(this);
+    });
+    return { finish: () => release?.() };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('never replaces the list chosen after it', async () => {
+    const first = holdFirstRead();
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Desk\n', 'old.csv');
+    await choose('Reference,Name\nkiosk,Counter\n', 'new.csv');
+    await expect.element(dialog.getByText('New name: Counter')).toBeVisible();
+    first.finish();
+    await settle();
+    await expect.element(dialog.getByText('New name: Counter')).toBeVisible();
+    await expect.element(dialog.getByText('Last chosen: new.csv')).toBeVisible();
+    expect(dialog.getByText('New name: Desk').query()).toBeNull();
+  });
+
+  it('shows nothing in the next opening when it ends after the window was closed', async () => {
+    const first = holdFirstRead();
+    const { screen, dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Desk\n', 'old.csv');
+    await expect.element(dialog.getByText('Reading the list…')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await screen.getByTestId('wayfinding-place-list-open').click();
+    await expect.element(dialog.getByTestId('wayfinding-place-list-file')).toBeVisible();
+    expect(dialog.getByText('Reading the list…').query()).toBeNull();
+    first.finish();
+    await settle();
+    expect(dialog.getByText('New name: Desk').query()).toBeNull();
+    expect(dialog.getByTestId('wayfinding-place-list-summary').query()).toBeNull();
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-submit'))
+      .toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
 describe('leaving the list: "Discard what you entered?" (Michael, 24 December 2026)', () => {
   const isOpen = (dialog: Locator) => dialog.query()?.hasAttribute('open') ?? false;
 
