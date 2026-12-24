@@ -668,9 +668,7 @@ describe('import and publish', () => {
     await shows(publish.getByTestId('wayfinding-publish-empty-levels'), 'Roof');
     await expect
       .element(publish.getByTestId('wayfinding-publish-stepped'))
-      .toHaveTextContent(
-        '1 path that visitors use now is no longer step-free. See below how many places still reach each other step-free.',
-      );
+      .toHaveTextContent('1 path that visitors use now is no longer step-free.');
     await expect
       .element(publish.getByText('No place becomes public, but other parts of the map do'))
       .toBeVisible();

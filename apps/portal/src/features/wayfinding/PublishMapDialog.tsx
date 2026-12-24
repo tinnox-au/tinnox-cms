@@ -594,7 +594,7 @@ export function PublishMapDialog({
                 <p data-testid="wayfinding-publish-stepped">
                   {stepped} that visitors use now{' '}
                   {change.steppedPaths + change.steppedConnectors === 1 ? 'is' : 'are'} no longer
-                  step-free. See below how many places still reach each other step-free.
+                  step-free.
                 </p>
               )}
               {renamedAreas.length > 0 && (
