@@ -54,7 +54,8 @@ const LIVE_ROLE = { off: undefined, polite: 'status', assertive: 'alert' } as co
  * The banner's buttons. Pressing one often takes the banner away, and the button with it, which
  * would drop focus to the document (WCAG 2.4.3). Focus then goes back to where it was before it
  * entered the buttons (the Save the notice is about), or, when that has gone too, to the dialog
- * around the banner or the page's `main` landmark. Focus that is anywhere else is left alone.
+ * around the banner or the page's `main` landmark. The page does not scroll to it, and focus that
+ * is anywhere else is left alone.
  */
 function BannerActions({ children }: { readonly children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -71,7 +72,7 @@ function BannerActions({ children }: { readonly children: ReactNode }) {
     return () => {
       buttons.removeEventListener('focusin', onFocusIn);
       if (!buttons.contains(document.activeElement)) return;
-      if (cameFrom?.isConnected === true) cameFrom.focus();
+      if (cameFrom?.isConnected === true) cameFrom.focus({ preventScroll: true });
       // Nothing to go back to, or it takes no focus now (disabled, or in a closed dialog).
       if (buttons.contains(document.activeElement)) {
         (buttons.closest('dialog') ?? mainLandmark())?.focus({ preventScroll: true });

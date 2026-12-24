@@ -67,6 +67,28 @@ describe('WriteErrorNotice: focus when the notice goes with the button that had 
     await expect.element(save).toHaveFocus();
   });
 
+  it('Dismiss does not scroll back to where focus goes: the person has read on since', async () => {
+    const gap = <div style={{ height: 4000 }} />;
+    const screen = await render(
+      <main id="main" tabIndex={-1}>
+        <input aria-label="Name" />
+        {gap}
+        <Form />
+        {gap}
+      </main>,
+    );
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await name.click();
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    dismiss.element().scrollIntoView({ block: 'center' });
+    const readTo = window.scrollY;
+    expect(readTo).toBeGreaterThan(3000);
+    await dismiss.click();
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+    await expect.element(name).toHaveFocus();
+    expect(window.scrollY).toBe(readTo);
+  });
+
   it('Dismiss puts focus on the page when nothing had it before, or that has gone too', async () => {
     const screen = await page(true);
     await screen.getByRole('button', { name: 'Save' }).click();
