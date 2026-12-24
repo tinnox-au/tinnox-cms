@@ -417,7 +417,7 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
     const header = document.querySelector('.tx-page-header');
     if (strip === null || header === null) throw new Error('the notice or the page header is gone');
     await expect.poll(() => strip.getBoundingClientRect().top).toBe(0);
-    // The strip's height reaches the header through the column's --tx-notice-h.
+    // The strip's height reaches the header through the page's --tx-notice-h.
     await expect
       .poll(() => header.getBoundingClientRect().top)
       .toBeCloseTo(strip.getBoundingClientRect().height, 0);
