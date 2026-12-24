@@ -362,10 +362,7 @@ export function PlaceEditor({
         aria-busy={form.pending || opening || undefined}
       >
         {readOnly && (
-          <ReadOnlyNote>
-            You can look at this map’s places. Nothing can be changed while this organisation is
-            read-only.
-          </ReadOnlyNote>
+          <ReadOnlyNote>You can look at this map’s places. Editors make changes.</ReadOnlyNote>
         )}
         <WriteErrorNotice
           failure={form.failure}

@@ -699,12 +699,9 @@ describe('the version it starts from', () => {
     ]);
     const screen = await open(true, LOCKED_LICENCE);
     const editor = screen.getByTestId('place-editor');
+    // The one sentence every read-only note says while the licence stops the change.
     await expect
-      .element(
-        editor.getByText(
-          'You can look at this map’s places. Nothing can be changed while this organisation is read-only.',
-        ),
-      )
+      .element(editor.getByText('This organisation is read-only, so nothing here can be edited.'))
       .toBeVisible();
     expect(screen.getByTestId('places-save').query()).toBeNull();
     // Nothing is on its way: a screen reader is not told to wait.
