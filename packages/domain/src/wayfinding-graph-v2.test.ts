@@ -147,6 +147,39 @@ describe('buildWayfindingGraphV2 on the building fixture', () => {
     expect(big.connectors).toHaveLength(200);
   });
 
+  it('measures from the centre of everything in the map', () => {
+    // The ground level's outline is the widest thing drawn: 120 m west to 60 m east, 60 m each way.
+    const [west, south] = at(-120, -60);
+    const [east, north] = at(60, 60);
+    expect(graph.origin.lon).toBeCloseTo((west + east) / 2, 9);
+    expect(graph.origin.lat).toBeCloseTo((south + north) / 2, 9);
+  });
+
+  it('keeps two paths between the same two junctions as two edges', () => {
+    const twice = buildWayfindingGraphV2(
+      checkedForTest(
+        mapV2({
+          levels: [levelV2('g', 0, box(-10, -10, 60, 30))],
+          places: [placeV2('dock', 'g', 'dock', 'Dock', [0, 0])],
+          paths: [
+            pathV2('g', [
+              [0, 0],
+              [50, 0],
+            ]),
+            pathV2('g', [
+              [0, 0],
+              [25, 20],
+              [50, 0],
+            ]),
+          ],
+        }),
+      ),
+    );
+    expect(twice.nodes).toHaveLength(2);
+    expect(twice.edges).toHaveLength(2);
+    expect(twice.links.map((links) => links.length)).toEqual([2, 2]);
+  });
+
   it('lets every path be left from both ends: the route finder decides who may', () => {
     const road = PATH_V2.road;
     const edge = graph.edges[road];
