@@ -361,6 +361,17 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
   });
 
+  it('puts a zone’s actions button first in the zone’s group, and the group’s Tab order', async () => {
+    const screen = await renderEditor();
+    const group = screen.getByRole('group', { name: 'Main zone' }).element();
+    const actions = screen.getByTestId('layout-zone-0-actions').element();
+    expect(group.querySelector('button, input, select, a')).toBe(actions);
+    await act(screen, 0, 'Split into columns');
+    await screen.getByTestId('layout-zone-0-actions').click();
+    // Reaching a zone's menu selects the zone, as reaching its fields does.
+    await expect.element(screen.getByTestId('layout-zone-0-selected')).toBeVisible();
+  });
+
   it('brings a removed zone and its playlist back with Undo, and removes it again with Redo', async () => {
     const screen = await renderEditor();
     const announcer = screen.getByTestId('layout-editor-announcer');

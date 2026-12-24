@@ -39,6 +39,28 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
     },
   );
 
+  it.each([320, 1100])(
+    'draws a zone’s actions button at the card’s top right, clear of its long name, at %i px',
+    async (width) => {
+      await page.viewport(width, 900);
+      listDisplays.mockResolvedValue([]);
+      const screen = await renderLayoutEditor();
+      await screen.getByTestId('layout-zone-0-name').fill('Opening hours of the whole building');
+      const card = screen.getByTestId('layout-zone-0').element().closest('.tx-layout-zone');
+      const legend = card?.querySelector('legend');
+      if (card === null || !legend) throw new Error('the zone has a card and a legend');
+      const button = screen.getByTestId('layout-zone-0-actions').element().getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(legend);
+      expect(words.getBoundingClientRect().right).toBeLessThanOrEqual(button.left);
+      expect(button.top - card.getBoundingClientRect().top).toBeLessThanOrEqual(20);
+      expect(card.getBoundingClientRect().right - button.right).toBeLessThanOrEqual(20);
+      // Its room is beside the name only: the fields take the card's whole width.
+      const name = screen.getByTestId('layout-zone-0-playlist').element().closest('.tx-field');
+      expect(name?.getBoundingClientRect().right).toBeGreaterThan(button.right - 1);
+    },
+  );
+
   it('keeps the number of a field at least 24 px wide on a touch screen, and a long one inside its field', async () => {
     await page.viewport(320, 900);
     listDisplays.mockResolvedValue([]);

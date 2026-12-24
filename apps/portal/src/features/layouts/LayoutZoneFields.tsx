@@ -117,8 +117,8 @@ function EdgeField({ label, error, edge, sidePx, onChange, onLeave, ...stepper }
 }
 
 /**
- * One zone of the layout editor: a fieldset named after the zone (`zoneTitle`), so its name field,
- * its Playlist select, its four edge Steppers and the link beside them have a name of their own
+ * One zone of the layout editor: a fieldset named after the zone (`zoneTitle`), so its actions
+ * button, its name field, its Playlist select, its four edge Steppers and the link beside them have a name of their own
  * however many zones the layout has. The edges are the keyboard form of the whole editor; the size
  * line says in words what the preview draws. Focus coming into the fieldset selects the zone on
  * the preview.
@@ -148,6 +148,8 @@ export function LayoutZoneFields({
     <div className="tx-layout-zone">
       <fieldset className="tx-layout-zone__fields" data-testid={testId} onFocus={onSelect}>
         <legend className="tx-layout-zone__legend">{zoneTitle(label, zone.name)}</legend>
+        {/* First, as it is drawn: Tab meets it before the fields, inside the zone's group. */}
+        {!readOnly && <div className="tx-layout-zone__actions">{actions}</div>}
         {/* Outside the legend, so the group's name stays the zone's. Always there for an
             editor, so selecting on focus moves no control from under a press. */}
         {!readOnly && (
@@ -213,7 +215,6 @@ export function LayoutZoneFields({
           {sizeLine}
         </p>
       </fieldset>
-      {actions}
     </div>
   );
 }

@@ -36,7 +36,6 @@ export function LayoutZoneActions(props: LayoutZoneActionsProps) {
           // Soft-disabled while locked: focus stays, and neither a click nor a key opens it.
           onKeyDown={locked ? undefined : trigger.onKeyDown}
           aria-disabled={locked || undefined}
-          className="tx-layout-zone__actions"
           icon={Ellipsis}
           label={`Actions for ${label}`}
           data-testid={`layout-zone-${String(index)}-actions`}

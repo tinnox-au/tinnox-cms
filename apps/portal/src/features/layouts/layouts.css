@@ -125,14 +125,11 @@
 }
 
 /*
- * One zone: an inset fill inside the card, its fieldset beside its actions button. Its controls
- * wrap, so a phone never scrolls sideways.
+ * One zone: an inset fill inside the card, its actions button in the top right corner beside the
+ * zone's name. Its controls wrap, so a phone never scrolls sideways.
  */
 .tx-layout-zone {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--s-2);
+  position: relative;
   min-inline-size: 0;
   padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
@@ -186,7 +183,16 @@
   margin-block-start: var(--s-4);
 }
 
+.tx-layout-zone__fields > .tx-layout-zone__actions {
+  position: absolute;
+  inset-block-start: var(--s-4);
+  inset-inline-end: var(--s-5);
+  margin: 0;
+}
+
+/* The actions button's room, so a long name wraps beside it: 40 px on a touch screen, and a gap. */
 .tx-layout-zone__legend {
+  padding-inline-end: 48px;
   color: var(--ink);
   font: 600 15px/20px var(--font-body);
   letter-spacing: -0.01em;
@@ -205,6 +211,10 @@
 @media (max-width: 560px) {
   .tx-layout-zone {
     padding: var(--s-4);
+  }
+
+  .tx-layout-zone__fields > .tx-layout-zone__actions {
+    inset-inline-end: var(--s-4);
   }
 }
 
