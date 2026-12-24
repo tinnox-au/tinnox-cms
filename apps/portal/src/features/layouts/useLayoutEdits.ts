@@ -83,7 +83,10 @@ export interface LayoutEdits {
   readonly labels: readonly string[];
   readonly errors: LayoutErrors;
   readonly showErrors: (errors: LayoutErrors) => void;
-  /** Page state, never saved: the main zone at the start, null for a Viewer. */
+  /**
+   * Page state, never saved: the main zone at the start. Null on a page that opened read-only, also
+   * once it may be edited, until a zone is chosen.
+   */
   readonly selected: number | null;
   readonly select: (index: number) => void;
   /** For the live region; `seq` tells the same words said twice apart. */

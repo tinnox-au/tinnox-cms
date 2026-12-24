@@ -16,7 +16,7 @@ import {
   pairingCodeMinutes,
   pairingRefusalAdvice,
 } from '../../../lib/screenWizard.ts';
-import { useCan, useSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCanOnceGiven, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { ArrowLeft, ArrowRight, ExternalLink, KeyRound } from '../../../ui/icons.ts';
 import { PAIRING_WORDS } from '../../../lib/screenDetail.ts';
 import { refusalOf } from '../../../lib/writeFailure.ts';
@@ -97,7 +97,7 @@ export function PairStep({
   onNext,
 }: PairStepProps) {
   const { limits } = useSession();
-  const canPair = useCan('screen.pair');
+  const canPair = useCanOnceGiven('screen.pair');
   const code = form.draft;
   const busy = form.pending;
   const refusal = refusalOf(form.failure);

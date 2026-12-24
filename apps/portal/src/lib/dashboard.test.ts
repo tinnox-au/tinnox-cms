@@ -192,6 +192,14 @@ describe('screensEmptyText', () => {
       'An editor adds screens and pairs their players. What the players report then shows here.',
     );
   });
+
+  it('says that no screen can be added while the organisation is read-only', () => {
+    for (const canSetup of [true, false]) {
+      expect(screensEmptyText(canSetup, true)).toBe(
+        'This organisation is read-only, so no screen can be added.',
+      );
+    }
+  });
 });
 
 describe('screenCounters', () => {
@@ -583,6 +591,19 @@ describe('pushOverview', () => {
     for (const states of [['changes'], [], ['nothing_assigned']] as PushState[][]) {
       expect(pushOverview(plan(states), 3, false).text).not.toContain('you push');
       expect(pushOverview(plan(states), 3, true).text).toBe(pushOverview(plan(states)).text);
+    }
+  });
+
+  it('says that nothing can be pushed while the organisation is read-only, or nothing at all', () => {
+    const text = (states: PushState[], canPush: boolean) =>
+      pushOverview(plan(states), 3, canPush, null, true).text;
+    for (const canPush of [true, false]) {
+      expect(text(['changes'], canPush)).toBe(
+        'This organisation is read-only, so nothing can be pushed.',
+      );
+      // The card still says "Nothing to push yet".
+      expect(text([], canPush)).toBeNull();
+      expect(text(['nothing_assigned'], canPush)).toBeNull();
     }
   });
 

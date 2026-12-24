@@ -9,6 +9,7 @@ import {
   screensPath,
   type ScreenCounter,
 } from '../../lib/dashboard.ts';
+import { useReadOnlyOrganisation } from '../../session/AuthenticatedSession.tsx';
 import {
   ButtonLink,
   Card,
@@ -35,6 +36,7 @@ interface ScreensCardProps {
  * to its screens. The number of screens is the page subtitle.
  */
 export function ScreensCard({ overview, canSetup }: ScreensCardProps) {
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   return (
     <section
       aria-labelledby="dashboard-screens-title"
@@ -54,7 +56,7 @@ export function ScreensCard({ overview, canSetup }: ScreensCardProps) {
         (overview.data.displays.total === 0 ? (
           <Card>
             <EmptyState variant="inline" level={3} icon={Monitor} title="No screens yet">
-              {screensEmptyText(canSetup)}
+              {screensEmptyText(canSetup, readOnlyOrganisation)}
             </EmptyState>
           </Card>
         ) : (

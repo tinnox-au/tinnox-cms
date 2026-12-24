@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useBlocker, type BlockerFunction } from 'react-router-dom';
 import { leaveStateOf, type AnyDraftSave } from '../hooks/useDraftSave.ts';
 import { LeaveDialog } from './LeaveDialog.tsx';
-import { useReportUnsavedWork } from './UnsavedWork.ts';
+import { useAskBeforeSignOut, useReportUnsavedWork, type AskBeforeLeaving } from './UnsavedWork.ts';
 
 /**
  * Asks before leaving while a draft of the page has unsaved changes or a save that has not
  * answered (FCX-04 in docs/reviews/2026-11-17-frontend-round-2): the router's blocker for links
  * inside the portal, with the "Leave without saving?" dialog, and the browser's own prompt for a
- * reload or a closed tab. A change of the query or the fragment alone is not leaving.
+ * reload or a closed tab. A change of the query or the fragment alone is not leaving. "Sign out"
+ * asks with the same dialog before it signs out, since nothing can be saved after it.
  *
  * `EditorPage` renders it from its required `drafts`, so a page cannot leave it out, and the
  * one blocker a router supports is taken once for all the forms of a page.
@@ -43,12 +44,33 @@ export function DraftLeaveGuard({ drafts }: { readonly drafts: readonly AnyDraft
   );
   const blocker = useBlocker(shouldBlock);
 
+  // The sign-out that waits for the answer to the question.
+  const [signOut, setSignOut] = useState<(() => Promise<boolean>) | null>(null);
+  useAskBeforeSignOut(
+    useCallback<AskBeforeLeaving>(
+      (leave) => {
+        if (!asks()) return false;
+        setSignOut(() => leave);
+        return true;
+      },
+      [asks],
+    ),
+  );
+  // The save answered while the question was open: there is nothing left to ask, and the person
+  // stays. Read after the render from the drafts as they are, like every other decision here.
+  useEffect(() => {
+    if (signOut !== null && !asks()) setSignOut(null);
+  }, [signOut, asks, blocks]);
+  // From "Leave and discard changes" on, unless the sign-out fails: the browser does not ask the
+  // same question again when the portal leaves for the identity provider.
+  const discarded = useRef(false);
+
   // The browser's prompt is listened for while the page shows unsaved changes, and decided, as a
   // navigation is, from the drafts as they are when it comes.
   useEffect(() => {
     if (!blocks) return;
     const warn = (event: BeforeUnloadEvent) => {
-      if (asks()) event.preventDefault();
+      if (asks() && !discarded.current) event.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => {
@@ -61,14 +83,25 @@ export function DraftLeaveGuard({ drafts }: { readonly drafts: readonly AnyDraft
   const asked = blocking.find((state) => state.pending) ?? blocking[0];
   return (
     <LeaveDialog
-      open={blocker.state === 'blocked'}
+      open={blocker.state === 'blocked' || signOut !== null}
       objectName={asked?.name ?? null}
       saving={asked?.pending === true}
       onConfirm={() => {
-        blocker.proceed?.();
+        if (signOut === null) {
+          blocker.proceed?.();
+          return;
+        }
+        // The browser's Back may have been pressed while the question was open: signing out wins.
+        blocker.reset?.();
+        setSignOut(null);
+        discarded.current = true;
+        void signOut().then((left) => {
+          discarded.current = left;
+        });
       }}
       onCancel={() => {
         blocker.reset?.();
+        setSignOut(null);
       }}
     />
   );

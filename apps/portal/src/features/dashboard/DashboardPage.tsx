@@ -131,7 +131,7 @@ export function DashboardPage() {
         <ScreensCard overview={overview} canSetup={canSetup} />
 
         <div className="tx-dashboard-grid">
-          <PushCard />
+          <PushCard statuses={statusViews} />
           <LibraryCard overview={overview} />
           {total !== null && total > 0 && (
             <AttentionCard displays={displays} statuses={statuses} onRetry={data.reloadScreens} />

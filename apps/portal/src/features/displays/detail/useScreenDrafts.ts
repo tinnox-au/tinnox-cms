@@ -24,6 +24,7 @@ import {
   type CanvasFields,
 } from '../../../lib/screenDetailCanvas.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
+import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
@@ -93,7 +94,7 @@ export interface ScreenDraftsOptions {
    * then shows what the server holds, and the form keeps its draft.
    */
   readonly onReread: () => void;
-  /** What the role may not change, decided per section when the page opened. */
+  /** What the member may not change, per section (`useCanOnceGiven`). */
   readonly readOnly: {
     readonly details: boolean;
     readonly canvas: boolean;
@@ -151,6 +152,7 @@ export function useScreenDrafts({
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
   const push = usePush();
+  const refreshSession = useRefreshSession();
   const name = display.name;
 
   const details = useDraftSave({
@@ -300,8 +302,13 @@ export function useScreenDrafts({
     readOnly: readOnly.pairing,
     guard: 'pending',
     save: ({ value }: Submitted<string, string, string>) => api.claimPairing(display.id, value),
+    // The session's licence counts the screens in use.
+    onSavedAnywhere: refreshSession,
     onSaved: onPaired,
-    reread: onReread,
+    reread: () => {
+      onReread();
+      refreshSession();
+    },
   });
 
   return {

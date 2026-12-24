@@ -11,6 +11,7 @@ import {
 } from '../../../lib/displayForm.ts';
 import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
 import { contentStepAction, sameDisplayForm } from '../../../lib/screenWizard.ts';
+import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
@@ -87,6 +88,7 @@ export function useWizardDrafts({
 }: WizardDraftsOptions): WizardDrafts {
   const toast = useToast();
   const push = usePush();
+  const refreshSession = useRefreshSession();
   const subject = displayId ?? 'new';
 
   // A new screen in an organisation with one site starts on that site, as in M0.
@@ -170,8 +172,13 @@ export function useWizardDrafts({
       display === null
         ? Promise.reject(new Error('There is no screen to pair a player with.'))
         : api.claimPairing(display.id, value),
+    // The session's licence counts the screens in use.
+    onSavedAnywhere: refreshSession,
     onSaved: onClaimed,
-    reread: onReread,
+    reread: () => {
+      onReread();
+      refreshSession();
+    },
   });
 
   return { details, pairing, content };

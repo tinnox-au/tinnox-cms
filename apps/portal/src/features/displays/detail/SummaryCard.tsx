@@ -31,8 +31,8 @@ export interface SummaryCardProps {
   readonly onShowPairing: () => void;
   readonly onDelete: () => void;
   /**
-   * The member may pair a player (`screen.pair`, an add the licence must allow), decided when the
-   * page opened, like the Pairing tab that "Pair player" opens.
+   * The member may pair a player (`screen.pair`, an add the licence must allow;
+   * `useCanOnceGiven`), like the Pairing tab that "Pair player" opens.
    */
   readonly canPair: boolean;
   /** The member may revoke the player (`screen.pair`, a removal: allowed while read-only too). */

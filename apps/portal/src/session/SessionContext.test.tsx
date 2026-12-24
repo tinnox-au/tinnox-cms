@@ -11,8 +11,9 @@ import {
   walkBackAndForward,
 } from '../lib/urlMarker.test-support.ts';
 import { leaveTo } from '../lib/urlMarker.ts';
+import { useRefreshSession } from './AuthenticatedSession.tsx';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
-import { sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
+import { LOCKED_LICENCE, sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
 
 const {
   loadSession,
@@ -246,13 +247,16 @@ function AuthErrorProbe() {
   );
 }
 
+/** The signed-in part, with a page's control that changed the screens in use. */
 function Member() {
   const { state } = useSessionState();
+  const refreshSession = useRefreshSession();
   return (
     <p data-testid="member">
       {state.status === 'authenticated'
         ? `${state.session.user.role}:${state.session.user.membershipId}`
         : ''}
+      <button type="button" aria-label="Read again" onClick={refreshSession} />
     </p>
   );
 }
@@ -404,6 +408,22 @@ describe('SessionProvider: the silent refresh', () => {
     await settle();
   });
 
+  it('loads it again for a page, during a refresh too: that one may be older than the change', async () => {
+    const older = deferred<SessionResponse>();
+    const screen = await signedIn(
+      () => older.promise,
+      () => Promise.resolve(VIEWER),
+    );
+    notifyForbidden();
+    expect(loadSession).toHaveBeenCalledTimes(1);
+    await screen.getByRole('button', { name: 'Read again' }).click();
+    expect(loadSession).toHaveBeenCalledTimes(2);
+    await expect.element(screen.getByTestId('member')).toMatchTextContent(/^viewer:/);
+    older.resolve(EDITOR);
+    await settle();
+    await expect.element(screen.getByTestId('member')).toMatchTextContent(/^viewer:/);
+  });
+
   it('loads the session once for several refusals during one refresh', async () => {
     const pending = deferred<SessionResponse>();
     const screen = await signedIn(() => pending.promise);
@@ -440,32 +460,38 @@ describe('SessionProvider: the silent refresh', () => {
     expect(loadSession).toHaveBeenCalledTimes(1);
   });
 
-  it('does not load the session again for refusals that come after it already says read-only', async () => {
-    // A bulk change that meets the gate: the first refusal reads the session, which then says
-    // try-out; the refusals still arriving learn nothing new.
-    loadSession.mockResolvedValue(EDITOR);
-    const screen = await render(
-      <SessionProvider>
-        <Gate />
-        <LicenceProbe />
-      </SessionProvider>,
-    );
-    await expect.element(screen.getByTestId('licence')).toHaveTextContent('active');
-    loadSession.mockClear();
-    loadSession.mockResolvedValue(sessionFor('editor', { licence: TRYOUT_LICENCE }));
-    notifyLicenceRefused();
-    await expect.element(screen.getByTestId('licence')).toHaveTextContent('tryout');
-    await settle();
-    expect(loadSession).toHaveBeenCalledTimes(1);
-    notifyLicenceRefused();
-    notifyLicenceRefused();
-    await settle();
-    expect(loadSession).toHaveBeenCalledTimes(1);
-    // A refusal at the screen limit changes the screens in use: it is always read again.
-    notifyLicenceRefused('licence_limit_reached');
-    await settle();
-    expect(loadSession).toHaveBeenCalledTimes(2);
-  });
+  it.each([
+    ['try-out', TRYOUT_LICENCE],
+    ['locked', LOCKED_LICENCE],
+  ] as const)(
+    'does not load the session again for refusals that come after it already says read-only (%s)',
+    async (_state, licence) => {
+      // A bulk change that meets the gate: the first refusal reads the session, which then says
+      // read-only; the refusals still arriving learn nothing new.
+      loadSession.mockResolvedValue(EDITOR);
+      const screen = await render(
+        <SessionProvider>
+          <Gate />
+          <LicenceProbe />
+        </SessionProvider>,
+      );
+      await expect.element(screen.getByTestId('licence')).toHaveTextContent('active');
+      loadSession.mockClear();
+      loadSession.mockResolvedValue(sessionFor('editor', { licence }));
+      notifyLicenceRefused();
+      await expect.element(screen.getByTestId('licence')).toHaveTextContent(licence.state);
+      await settle();
+      expect(loadSession).toHaveBeenCalledTimes(1);
+      notifyLicenceRefused();
+      notifyLicenceRefused();
+      await settle();
+      expect(loadSession).toHaveBeenCalledTimes(1);
+      // A refusal at the screen limit changes the screens in use: it is always read again.
+      notifyLicenceRefused('licence_limit_reached');
+      await settle();
+      expect(loadSession).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it('loads the session once for licence and role refusals during one refresh', async () => {
     const pending = deferred<SessionResponse>();
@@ -613,17 +639,20 @@ describe('SessionProvider: signing out', () => {
     expect(leaveToSpy).not.toHaveBeenCalled();
   });
 
-  it('leaves for an address leaveTo follows, without the notice', async () => {
+  // The page is cleared then too (Michael, 2026-12-24): the browser keeps a page it leaves in
+  // memory, and its Back button would show the last one again, with what it said.
+  it('leaves for an address leaveTo follows, and clears the page', async () => {
+    let shown: string | null | undefined;
     // Stands in for the page load, which would end the test page.
-    leaveToSpy.mockImplementationOnce(() => true);
-    const screen = await signedInThenSignOut('https://idp.example/logout');
-    await vi.waitFor(() => {
-      expect(clearSession).toHaveBeenCalledTimes(1);
+    leaveToSpy.mockImplementationOnce(() => {
+      shown = document.querySelector('[data-testid="probe"]')?.textContent;
+      return true;
     });
+    const screen = await signedInThenSignOut('https://idp.example/logout');
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:signed_out');
     expect(leaveToSpy.mock.calls).toEqual([['https://idp.example/logout']]);
-    // A notice set after leaving would have rendered by now.
-    await settle();
-    await settle();
-    expect(screen.getByTestId('probe').element()).toHaveTextContent('authenticated');
+    expect(clearSession).toHaveBeenCalledTimes(1);
+    // Only then: a page with files still uploading is still there to have the browser ask.
+    expect(shown).toBe('authenticated');
   });
 });

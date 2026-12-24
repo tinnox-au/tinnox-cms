@@ -73,4 +73,27 @@ describe('the upload queue (UTX-04, D21)', () => {
       expect(uploadMedia).toHaveBeenCalledTimes(2);
     });
   });
+
+  it.each([
+    ['the role', 403, 'forbidden'],
+    ['a read-only organisation', 409, 'licence_required'],
+  ] as const)('fails the waiting files too when %s refuses one', async (_why, status, code) => {
+    const error = new ApiRequestError({ status, code, message: 'Refused.', fromApi: true });
+    endsAs({ kind: 'refused', error });
+    const hook = await renderHook(() => useUploadQueue(LIMITS, () => undefined));
+    await hook.act(() => {
+      hook.result.current.addFiles(['a', 'b', 'c'].map((name) => new File(['x'], `${name}.png`)));
+    });
+    await vi.waitFor(() => {
+      expect(hook.result.current.entries.map((entry) => entry.status)).toEqual([
+        'failed',
+        'failed',
+        'failed',
+      ]);
+    });
+    for (let tick = 0; tick < 5; tick += 1) await settle();
+    // Every file after it would be refused for the same reason: none is sent.
+    expect(uploadMedia).toHaveBeenCalledTimes(1);
+    expect(hook.result.current.entries.map((entry) => entry.error)).toEqual([error, error, error]);
+  });
 });

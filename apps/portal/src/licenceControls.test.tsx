@@ -7,24 +7,32 @@
  * (apps/api/src/auth/permissions.ts, and the pin of KEY_LICENCE in
  * apps/api/src/auth/licence-keys.test.ts).
  */
-import type { LicenceSummary, Role } from '@tinnox/contracts';
+import type { DeliveryStatusView, LicenceSummary, Role } from '@tinnox/contracts';
+import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { usePortalDocument } from './a11y.test-support.ts';
-import { api, apiClient } from './api/index.ts';
+import { ApiRequestError } from './api/client.ts';
+import { api, apiClient, onLicenceRefused } from './api/index.ts';
 import { routes } from './App.tsx';
-import { display, tag } from './dialogScans.test-support.tsx';
+import { display, MEMBER, tag } from './dialogScans.test-support.tsx';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from './pageScans.test-support.tsx';
-import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { wizardPath } from './lib/screenWizard.ts';
+import {
+  AuthenticatedProvider,
+  type AuthenticatedSession,
+} from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
 import {
   ACTIVE_LICENCE,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
   sessionFor,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
   TRYOUT_LICENCE,
 } from './session/session.test-support.tsx';
 import './styles/index.css';
@@ -49,17 +57,19 @@ vi.mock('./api/index.ts', () => {
     apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
     onUnauthenticated: noUnsubscribe,
     onForbidden: noUnsubscribe,
-    onLicenceRefused: noUnsubscribe,
+    onLicenceRefused: vi.fn(noUnsubscribe),
     onSessionChanged: noUnsubscribe,
   };
 });
 
 function SignedIn({ at }: { readonly at: string }) {
   const { state } = useSessionState();
+  // One router for as long as the page is open, as App.tsx has: a session read again keeps it.
+  const [router] = useState(() => createMemoryRouter(routes, { initialEntries: [at] }));
   if (state.status !== 'authenticated') return null;
   return (
     <AuthenticatedProvider session={state.session}>
-      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />
+      <RouterProvider router={router} />
     </AuthenticatedProvider>
   );
 }
@@ -108,6 +118,24 @@ const READ_ONLY = [
   ['locked', LOCKED_LICENCE],
 ] as const;
 
+const ADDRESS_GOES = 'ops@example.com will receive no more screen alerts.';
+const NO_ADDRESS_ADDED = 'This organisation is read-only, so no address can be added now.';
+const REMOVED_PEOPLE = 'Removed people keep their name in the activity history.';
+
+function serveRemovedPerson() {
+  vi.mocked(api.listMembers).mockResolvedValue([
+    MEMBER(1, 'Olive Owner', 'owner'),
+    { ...MEMBER(2, 'Edie Editor', 'editor'), removedAt: '2026-11-01T00:00:00.000Z' },
+  ]);
+}
+
+/** The lists whose row menu offers "Edit" while the editor it opens can be changed. */
+const EDITED_LISTS = [
+  ['a schedule', '/schedules', 'Schedule 1'],
+  ['a layout', '/layouts', 'Layout 1'],
+  ['an app', '/apps', 'Clock 1'],
+] as const;
+
 describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, licence) => {
   it('hides upload in the media library, and keeps deleting a file', async () => {
     const screen = await open('/media', licence);
@@ -136,6 +164,15 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     await schedules.getByRole('button', { name: 'Actions for Schedule 1' }).click();
     expect(await menuItems(schedules)).toContain('Delete');
   });
+
+  it.each(EDITED_LISTS)(
+    'opens %s from its row menu, and offers no Edit',
+    async (_list, at, name) => {
+      const screen = await open(at, licence);
+      await screen.getByRole('button', { name: `Actions for ${name}` }).click();
+      expect(await menuItems(screen)).toEqual(['Open', 'Delete']);
+    },
+  );
 
   it('keeps the Settings rows of the alert addresses and the licence, with its state', async () => {
     const screen = await open('/settings', licence);
@@ -229,6 +266,21 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     expect(screen.getByTestId('settings-tags-new').query()).toBeNull();
     await screen.getByRole('button', { name: 'Actions for tag Ground floor' }).click();
     expect(await menuItems(screen)).toEqual(['Delete']);
+  });
+
+  it('says of a removed alert address that none can be added now, not how to add it again', async () => {
+    const screen = await open('/settings/alerts', licence);
+    await screen.getByTestId('settings-alerts-row-remove').click();
+    await expect
+      .element(screen.getByRole('dialog').getByText(/^ops@example\.com will receive/))
+      .toHaveTextContent(`${ADDRESS_GOES} ${NO_ADDRESS_ADDED}`);
+  });
+
+  it('says of removed people that their name stays, not to invite them again', async () => {
+    serveRemovedPerson();
+    const screen = await open('/users', licence);
+    await screen.getByRole('radio', { name: 'Removed (1)' }).click();
+    await expect.element(screen.getByText(REMOVED_PEOPLE, { exact: true })).toBeVisible();
   });
 });
 
@@ -366,6 +418,29 @@ describe('an active organisation as its Owner', () => {
     expect(wizard.getByTestId('screen-wizard-read-only').query()).toBeNull();
   });
 
+  it.each(EDITED_LISTS)('edits %s from its row menu', async (_list, at, name) => {
+    const screen = await open(at, ACTIVE_LICENCE);
+    await screen.getByRole('button', { name: `Actions for ${name}` }).click();
+    expect(await menuItems(screen)).toEqual(['Edit', 'Delete']);
+  });
+
+  it.each([
+    ['Active', ACTIVE_LICENCE],
+    ['Trial', TRIAL_LICENCE],
+    ['Trial ended', TRIAL_ENDED_LICENCE],
+  ] as const)('reads "%s" on Settings as on the Licence page', async (label, licence) => {
+    for (const [at, part] of [
+      ['/settings', 'settings-row-licence'],
+      ['/licence', 'licence-state'],
+    ] as const) {
+      const screen = await open(at, licence);
+      await expect
+        .element(screen.getByTestId(part).getByText(label, { exact: true }))
+        .toBeVisible();
+      await cleanup();
+    }
+  });
+
   it('writes the screens and the licences the same way, grouped, in the Screens page title', async () => {
     const many = Array.from({ length: 1000 }, (_, index) => display(index + 1));
     vi.mocked(api.listDisplays).mockResolvedValue(many);
@@ -422,6 +497,192 @@ describe('over the screen limit, the words by role (parked screens, section 3.9)
       `Screens parked${PARKED_FACT}`,
     );
   });
+
+  it('counts every parked screen on the dashboard, one with nothing assigned too', async () => {
+    // Reception and Foyer are parked. Foyer has nothing assigned, so the push plan does not say it.
+    const plan = await api.getPushPlan();
+    vi.mocked(api.getPushPlan).mockResolvedValue({
+      ...plan,
+      items: plan.items.map((row) =>
+        row.display.id === ID(2)
+          ? {
+              ...row,
+              state: 'blocked',
+              issues: [{ path: 'playlist', code: 'screen_parked', message: 'Parked.' }],
+            }
+          : row,
+      ),
+    });
+    const statuses = await api.listDisplayStatuses();
+    let answer: (views: DeliveryStatusView[]) => void = () => undefined;
+    vi.mocked(api.listDisplayStatuses).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const screen = await open('/dashboard', OVER_LIMIT_LICENCE);
+    const sentence = screen.getByTestId('dashboard-push-parked');
+    // The plan's count, until the screens' statuses are read.
+    await expect
+      .element(sentence)
+      .toHaveTextContent(
+        '1 screen is parked: more screens are connected than licensed, so nothing new can be pushed to it.',
+      );
+    answer(
+      statuses.map((view) =>
+        view.displayId === ID(1) ? view : { ...view, paired: true, parked: true },
+      ),
+    );
+    await expect
+      .element(sentence)
+      .toHaveTextContent(
+        '2 screens are parked: more screens are connected than licensed, so nothing new can be pushed to them.',
+      );
+  });
+});
+
+/** What a screen's Content card, the dashboard, Users and Alerts say of a change nobody can make. */
+const PUSH_DETAIL = 'What is assigned differs from what this screen was last given.';
+const NO_SCREEN_ADDED = 'This organisation is read-only, so no screen can be added.';
+const RANK_NOTES = {
+  active: 'Only an Owner can change or remove Admins and Owners.',
+  readOnly: 'Only an Owner can remove Admins and Owners.',
+} as const;
+
+/** The push plan with changes waiting for Lobby. */
+async function serveChangesWaiting() {
+  const plan = await api.getPushPlan();
+  vi.mocked(api.getPushPlan).mockResolvedValue({
+    ...plan,
+    items: plan.items.map((row) =>
+      row.display.id === ID(1) ? { ...row, state: 'changes', issues: [] } : row,
+    ),
+  });
+}
+
+function serveExpiredAddress() {
+  vi.mocked(api.listAlertRecipients).mockResolvedValue([
+    {
+      id: ID(60),
+      email: 'old@example.com',
+      status: 'expired',
+      createdAt: '2026-11-01T00:00:00.000Z',
+    },
+  ]);
+}
+
+describe.each(READ_ONLY)('the short hints of a read-only organisation (%s)', (_state, licence) => {
+  it.each(['owner', 'viewer'] as const)(
+    'leave out who assigns and what a push does on the Content card (%s)',
+    async (role) => {
+      await serveChangesWaiting();
+      const assigned = await open(`/screens/${ID(1)}`, licence, role);
+      await expect.element(assigned.getByText(PUSH_DETAIL, { exact: true })).toBeVisible();
+      await cleanup();
+
+      vi.mocked(api.getDisplay).mockResolvedValue(display(1, { name: 'Lobby' }));
+      const empty = await open(`/screens/${ID(1)}`, licence, role);
+      await expect.element(empty.getByText('Nothing assigned', { exact: true })).toBeVisible();
+      // The name alone: no line under it, and no empty one.
+      expect(
+        empty
+          .getByText('Nothing assigned', { exact: true })
+          .element()
+          .parentElement?.querySelectorAll('.tx-screen-detail-note'),
+      ).toHaveLength(0);
+    },
+  );
+
+  it.each(['owner', 'viewer'] as const)(
+    'say on the dashboard that nothing can be pushed (%s)',
+    async (role) => {
+      const screen = await open('/dashboard', licence, role);
+      await expect
+        .element(
+          screen
+            .getByTestId('dashboard-push')
+            .getByText('This organisation is read-only, so nothing can be pushed.', {
+              exact: true,
+            }),
+        )
+        .toBeVisible();
+      expect(screen.getByText(/until (you push|an editor pushes)/).elements()).toEqual([]);
+    },
+  );
+
+  it.each(['owner', 'viewer'] as const)(
+    'say in the screen picker of the playback report that no screen can be added (%s)',
+    async (role) => {
+      vi.mocked(api.listDisplays).mockResolvedValue([]);
+      const screen = await open('/reports/playback', licence, role);
+      await screen.getByTestId('playback-screens-filter').click();
+      await expect
+        .element(screen.getByRole('dialog').getByText(NO_SCREEN_ADDED, { exact: true }))
+        .toBeVisible();
+    },
+  );
+
+  it('say on Users that only an Owner can remove Admins and Owners, to an Admin', async () => {
+    const screen = await open('/users', licence, 'admin');
+    await expect.element(screen.getByText(RANK_NOTES.readOnly, { exact: true })).toBeVisible();
+    expect(screen.getByText(RANK_NOTES.active).elements()).toEqual([]);
+  });
+
+  it('call an alert address that ran out "Expired", with nothing to do about it', async () => {
+    serveExpiredAddress();
+    const screen = await open('/settings/alerts', licence);
+    await expect.element(screen.getByText('old@example.com').first()).toBeInTheDocument();
+    await expect.element(screen.getByText('Expired', { exact: true })).toBeVisible();
+    expect(screen.getByText(/remove and add again/).elements()).toEqual([]);
+  });
+});
+
+describe('the short hints of an active organisation', () => {
+  it('stay as they were, for the role that can act and for the one that cannot', async () => {
+    await serveChangesWaiting();
+    const detail = await open(`/screens/${ID(1)}`, ACTIVE_LICENCE, 'viewer');
+    await expect
+      .element(detail.getByText(`${PUSH_DETAIL} A push sends it.`, { exact: true }))
+      .toBeVisible();
+    await cleanup();
+
+    const dashboard = await open('/dashboard', ACTIVE_LICENCE, 'viewer');
+    await expect
+      .element(dashboard.getByText('Nothing changes on a screen until an editor pushes.'))
+      .toBeVisible();
+    await cleanup();
+
+    const users = await open('/users', ACTIVE_LICENCE, 'admin');
+    await expect.element(users.getByText(RANK_NOTES.active)).toBeVisible();
+    await cleanup();
+
+    serveExpiredAddress();
+    const alerts = await open('/settings/alerts', ACTIVE_LICENCE);
+    await expect.element(alerts.getByText('Expired: remove and add again')).toBeVisible();
+  });
+
+  it.each([
+    ['active', ACTIVE_LICENCE],
+    ['over its screen limit', OVER_LIMIT_LICENCE],
+  ])('says as before how an address and a person come back (%s)', async (_state, licence) => {
+    const alerts = await open('/settings/alerts', licence);
+    await alerts.getByTestId('settings-alerts-row-remove').click();
+    await expect
+      .element(alerts.getByRole('dialog').getByText(/^ops@example\.com will receive/))
+      .toHaveTextContent(`${ADDRESS_GOES} To add it again, its owner must confirm it again.`);
+    await cleanup();
+
+    serveRemovedPerson();
+    const users = await open('/users', licence);
+    await users.getByRole('radio', { name: 'Removed (1)' }).click();
+    await expect
+      .element(
+        users.getByText(`${REMOVED_PEOPLE} To bring someone back, invite them again.`, {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
+  });
 });
 
 describe('a read-only organisation as an Editor', () => {
@@ -437,5 +698,453 @@ describe('a read-only organisation as an Editor', () => {
       'Revoke player, Not paired',
       'Delete screen',
     ]);
+  });
+});
+
+/**
+ * The screens in use come from the session's licence, so a screen that is paired, disconnected or
+ * deleted here must have the session read again: else "Screens parked" stays after the person did
+ * what it asks, until the tab is left and opened again.
+ */
+describe('the licence after a change of the screens in use', () => {
+  const revoked = { revokedRegistrationId: ID(5), cancelledPairingCount: 0 };
+  const lost = new ApiRequestError({
+    status: 0,
+    code: 'network_error',
+    message: 'The server could not be reached.',
+    fromApi: false,
+  });
+
+  /** Opens `at` over the limit; the session's next read answers an organisation within it. */
+  async function openOverLimit(at: string) {
+    const screen = await open(at, OVER_LIMIT_LICENCE);
+    await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    vi.mocked(apiClient.loadSession).mockClear();
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', {
+        licence: { ...OVER_LIMIT_LICENCE, screens: { limit: 20, inUse: 20, drop: null } },
+      }),
+    );
+    return screen;
+  }
+
+  async function chooseFor(screen: Screen, name: string, action: string) {
+    await screen.getByRole('button', { name: `Actions for ${name}` }).click();
+    await screen.getByRole('menuitem', { name: action }).click();
+  }
+
+  async function expectWithinLimit(screen: Screen) {
+    await expect
+      .element(screen.getByTestId('screens-licences'))
+      .toHaveTextContent('Screen licences: 20 of 20 in use.');
+    expect(screen.getByTestId('screens-over-limit').query()).toBeNull();
+    expect(apiClient.loadSession).toHaveBeenCalledTimes(1);
+  }
+
+  it('drops the parked notice when a player is revoked on the Screens page', async () => {
+    vi.mocked(api.revokePlayer).mockResolvedValue(revoked);
+    const screen = await openOverLimit('/screens');
+    await expect.element(screen.getByTestId('screens-over-limit')).toBeVisible();
+    await chooseFor(screen, 'Reception', 'Revoke player');
+    await screen.getByRole('dialog').getByRole('button', { name: 'Revoke player' }).click();
+    await expectWithinLimit(screen);
+  });
+
+  it('reads the push plan again too: another screen may be parked no more', async () => {
+    vi.mocked(api.revokePlayer).mockResolvedValue(revoked);
+    const list = await openOverLimit('/screens');
+    vi.mocked(api.getPushPlan).mockClear();
+    await chooseFor(list, 'Reception', 'Revoke player');
+    await list.getByRole('dialog').getByRole('button', { name: 'Revoke player' }).click();
+    await expect.poll(() => vi.mocked(api.getPushPlan).mock.calls.length).toBe(1);
+    await cleanup();
+
+    const detail = await openOverLimit(`/screens/${ID(1)}?tab=pairing`);
+    await expect.element(detail.getByTestId('screen-detail-revoke')).toBeVisible();
+    vi.mocked(api.getPushPlan).mockClear();
+    await detail.getByTestId('screen-detail-revoke').click();
+    await detail.getByRole('dialog').getByRole('button', { name: 'Cancel pairing' }).click();
+    await expect.poll(() => vi.mocked(api.getPushPlan).mock.calls.length).toBe(1);
+  });
+
+  it('reads it again when the answer to a revocation was lost', async () => {
+    vi.mocked(api.revokePlayer).mockRejectedValue(lost);
+    const screen = await openOverLimit('/screens');
+    await chooseFor(screen, 'Reception', 'Revoke player');
+    await screen.getByRole('dialog').getByRole('button', { name: 'Revoke player' }).click();
+    await expectWithinLimit(screen);
+  });
+
+  it('drops the parked notice when a screen is deleted on the Screens page', async () => {
+    vi.mocked(api.deleteDisplay).mockResolvedValue(undefined);
+    const screen = await openOverLimit('/screens');
+    await chooseFor(screen, 'Reception', 'Delete');
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
+    await expectWithinLimit(screen);
+  });
+
+  it('drops it once when several screens are deleted together', async () => {
+    vi.mocked(api.deleteDisplay).mockResolvedValue(undefined);
+    const screen = await openOverLimit('/screens');
+    await screen.getByRole('checkbox', { name: 'Select Reception' }).click();
+    await screen.getByRole('checkbox', { name: 'Select Foyer' }).click();
+    await screen.getByTestId('screens-bulk-delete').click();
+    await screen
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Delete/ })
+      .click();
+    await expectWithinLimit(screen);
+  });
+
+  it('reads it again when the person refreshes the Screens page', async () => {
+    const screen = await openOverLimit('/screens');
+    await screen.getByTestId('screens-refresh').click();
+    await expectWithinLimit(screen);
+  });
+
+  it.each([
+    ['answered', () => vi.mocked(api.revokePlayer).mockResolvedValue(revoked)],
+    ['whose answer was lost', () => vi.mocked(api.revokePlayer).mockRejectedValue(lost)],
+  ])("reads it again after a revocation %s on the screen's own page", async (_answer, serve) => {
+    serve();
+    const screen = await openOverLimit(`/screens/${ID(1)}?tab=pairing`);
+    await screen.getByTestId('screen-detail-revoke').click();
+    await screen.getByRole('dialog').getByRole('button', { name: 'Cancel pairing' }).click();
+    await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+  });
+
+  it("reads it again after the answer to a deletion was lost on the screen's own page", async () => {
+    vi.mocked(api.deleteDisplay).mockRejectedValue(lost);
+    const screen = await openOverLimit(`/screens/${ID(1)}`);
+    await screen.getByTestId('screen-detail-menu').click();
+    await screen.getByRole('menuitem', { name: 'Delete screen' }).click();
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
+    await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+  });
+
+  it('reads it again when the screen is deleted on its own page', async () => {
+    vi.mocked(api.deleteDisplay).mockResolvedValue(undefined);
+    const screen = await openOverLimit(`/screens/${ID(1)}`);
+    await screen.getByTestId('screen-detail-menu').click();
+    await screen.getByRole('menuitem', { name: 'Delete screen' }).click();
+    await screen.getByTestId('screens-delete-dialog-confirm').click();
+    await expectWithinLimit(screen);
+  });
+
+  it('reads it again when a player is paired in the add-screen wizard', async () => {
+    vi.mocked(api.claimPairing).mockResolvedValue({
+      displayId: ID(1),
+      pairingId: ID(70),
+      replacedRegistrationId: null,
+    });
+    const screen = await openOverLimit(wizardPath(ID(1), 'pair'));
+    await screen.getByTestId('screen-wizard-code').fill('ABCD-2345');
+    await screen.getByTestId('screen-wizard-pair-submit').click();
+    await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+  });
+
+  const PAIRING_FORMS = [
+    ['the wizard', wizardPath(ID(1), 'pair'), 'screen-wizard-code', 'screen-wizard-pair-submit'],
+    [
+      "the screen's page",
+      `/screens/${ID(1)}?tab=pairing`,
+      'screen-detail-pairing-code',
+      'screen-detail-pair',
+    ],
+  ] as const;
+
+  it.each(PAIRING_FORMS)(
+    'reads it again when the answer to a pairing was lost on %s',
+    async (_page, at, code, pair) => {
+      vi.mocked(api.claimPairing).mockRejectedValue(lost);
+      const screen = await openOverLimit(at);
+      await screen.getByTestId(code).fill('ABCD-2345');
+      await screen.getByTestId(pair).click();
+      await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+    },
+  );
+
+  it.each(PAIRING_FORMS)(
+    'reads it again when a pairing is answered after the person left %s',
+    async (_page, at, code, pair) => {
+      let answer: () => void = () => undefined;
+      vi.mocked(api.claimPairing).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = () => {
+              resolve({ displayId: ID(1), pairingId: ID(70), replacedRegistrationId: null });
+            };
+          }),
+      );
+      const screen = await openOverLimit(at);
+      await screen.getByTestId(code).fill('ABCD-2345');
+      await screen.getByTestId(pair).click();
+      await screen.getByRole('link', { name: 'Playlists', exact: true }).click();
+      await screen.getByRole('button', { name: 'Leave and discard changes' }).click();
+      await expect
+        .element(screen.getByRole('heading', { level: 1, name: 'Playlists' }))
+        .toBeVisible();
+      expect(apiClient.loadSession).not.toHaveBeenCalled();
+      answer();
+      await expect.poll(() => vi.mocked(apiClient.loadSession).mock.calls.length).toBe(1);
+    },
+  );
+});
+
+/**
+ * The licence ends while a form is open: the refusal has the session read again, which takes the
+ * key away. The form stays as it is, with the message, what was typed and the control the person
+ * pressed (DisplayWizardPage's rule).
+ */
+describe('a form refused by the licence while it is open', () => {
+  const refused = new ApiRequestError({
+    status: 409,
+    code: 'licence_required',
+    message: 'The licence of this organisation has ended.',
+    fromApi: true,
+  });
+
+  /** What the API client does after the refusal; the session's next read says locked. */
+  async function readLockedSession(screen: Screen) {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', { licence: LOCKED_LICENCE }),
+    );
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('licence_required');
+    await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+  }
+
+  it("keeps the wizard's pairing code, the message and the focus", async () => {
+    vi.mocked(api.claimPairing).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'pair'), ACTIVE_LICENCE);
+    await screen.getByTestId('screen-wizard-code').fill('ABCD-2345');
+    await screen.getByTestId('screen-wizard-pair-submit').click();
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await readLockedSession(screen);
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await expect.element(screen.getByTestId('screen-wizard-code')).toHaveValue('ABCD-2345');
+    await expect.element(screen.getByTestId('screen-wizard-pair-submit')).toHaveFocus();
+  });
+
+  it("keeps the wizard's chosen playlist, the message and the focus", async () => {
+    vi.mocked(api.patchDisplay).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'content'), ACTIVE_LICENCE);
+    const playlist = screen.getByRole('radio', { name: /Playlist 9/ });
+    await playlist.click();
+    const assign = screen.getByRole('button', { name: 'Assign playlist' });
+    await assign.click();
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await readLockedSession(screen);
+    await expect
+      .element(screen.getByText(/The licence of this organisation has ended/))
+      .toBeVisible();
+    await expect.element(playlist).toBeChecked();
+    await expect.element(assign).toHaveFocus();
+  });
+
+  /** TINNOX renewed the licence, and the session is read again. */
+  async function readRenewedSession(screen: Screen) {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', { licence: ACTIVE_LICENCE }),
+    );
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('screen_parked');
+    await expect.element(screen.getByTestId('licence-banner')).not.toBeInTheDocument();
+  }
+
+  it("gives the wizard's Pair step, opened while locked, its form once the licence is renewed, and keeps it", async () => {
+    vi.mocked(api.claimPairing).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'content'), ACTIVE_LICENCE);
+    await expect.element(screen.getByRole('heading', { name: 'Choose content' })).toBeVisible();
+    await readLockedSession(screen);
+    await screen.getByRole('button', { name: 'Back' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Skip for now' })).toBeVisible();
+    expect(screen.getByTestId('screen-wizard-code').query()).toBeNull();
+    await readRenewedSession(screen);
+
+    // Given after the step was opened, it is kept as one given at the start is.
+    await screen.getByTestId('screen-wizard-code').fill('ABCD-2345');
+    await screen.getByTestId('screen-wizard-pair-submit').click();
+    const message = screen.getByText(/The licence of this organisation has ended/);
+    await expect.element(message).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(message).toBeVisible();
+    await expect.element(screen.getByTestId('screen-wizard-code')).toHaveValue('ABCD-2345');
+  });
+
+  it("gives the wizard's Content step, opened while locked, its button once the licence is renewed, and keeps it", async () => {
+    vi.mocked(api.patchDisplay).mockRejectedValue(refused);
+    const screen = await open(wizardPath(ID(1), 'pair'), ACTIVE_LICENCE);
+    await expect.element(screen.getByTestId('screen-wizard-code')).toBeVisible();
+    await readLockedSession(screen);
+    await screen.getByRole('button', { name: 'Skip for now' }).click();
+    await screen.getByRole('radio', { name: /Playlist 9/ }).click();
+    expect(screen.getByTestId('screen-wizard-assign').query()).toBeNull();
+    await readRenewedSession(screen);
+
+    // Given after the step was opened, it is kept as one given at the start is.
+    const assign = screen.getByTestId('screen-wizard-assign');
+    await assign.click();
+    const message = screen.getByText(/The licence of this organisation has ended/);
+    await expect.element(message).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(message).toBeVisible();
+    await expect.element(assign).toHaveFocus();
+  });
+
+  it('says in the open push dialog of an organisation with no screens that none can be added', async () => {
+    vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
+    const screen = await open('/playlists', ACTIVE_LICENCE);
+    await screen.getByTestId('push-button').click();
+    const empty = screen.getByTestId('push-empty');
+    await expect.element(empty.getByText(/^Add a screen and assign/)).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(empty.getByText(NO_SCREEN_ADDED, { exact: true })).toBeVisible();
+  });
+
+  it('says in an open revoke window that no player can be paired now', async () => {
+    const screen = await open(`/screens/${ID(1)}?tab=pairing`, ACTIVE_LICENCE);
+    await screen.getByTestId('screen-detail-revoke').click();
+    const window = screen.getByRole('dialog');
+    await expect.element(window).toBeVisible();
+    expect(window.getByText(/no player can be paired now/).query()).toBeNull();
+    await readLockedSession(screen);
+    await expect.element(window.getByText(/no player can be paired now\.$/)).toBeVisible();
+  });
+
+  it("takes the new tag of a screen's page on a second try, and says so", async () => {
+    vi.mocked(api.createTag).mockRejectedValueOnce(refused);
+    const screen = await open(`/screens/${ID(1)}?tab=tags`, ACTIVE_LICENCE);
+    const search = screen.getByPlaceholder('Search or create a tag');
+    await search.fill('Dinner');
+    const create = screen.getByRole('option', { name: /Create tag/ });
+    await create.click();
+    const message = screen.getByText(/The licence of this organisation has ended/);
+    await expect.element(message).toBeVisible();
+    await readLockedSession(screen);
+    await expect.element(message).toBeVisible();
+    // TINNOX renewed the licence, which this page does not know yet.
+    vi.mocked(api.createTag).mockResolvedValueOnce({
+      id: ID(77),
+      name: 'Dinner',
+      colour: 'sky',
+      scope: 'display',
+      usageCount: 0,
+    });
+    await create.click();
+    await expect.element(screen.getByText('Tag Dinner created and added.')).toBeInTheDocument();
+    await expect.element(search).toHaveValue('');
+  });
+});
+
+/** Every page that opens read-only as a whole: a field locked then, and a control left out. */
+const LOCKED_PAGES = [
+  ['a playlist', `/playlists/${ID(8)}`, 'Playlist name', 'playlist-editor-library'],
+  ['a schedule', `/schedules/${ID(1)}`, 'Name', 'schedule-add-event'],
+  ['a layout', `/layouts/${ID(1)}`, 'Name', 'layout-undo'],
+  ['an app', `/apps/${ID(1)}`, 'Name', null],
+  ['a file', `/media/${ID(1)}`, 'Name', null],
+  ['a screen', `/screens/${ID(1)}`, 'Name', null],
+] as const;
+
+/** What makes such a page editable while it is open: who reads it, before and after. */
+const CAUSES = [
+  [
+    'the licence is renewed',
+    sessionFor('owner', { licence: LOCKED_LICENCE }),
+    sessionFor('owner', { licence: ACTIVE_LICENCE }),
+  ],
+  ['their role is raised', sessionFor('viewer'), sessionFor('editor')],
+] as const;
+
+describe('a page that opened read-only', () => {
+  /** The session as it is read next, when the person comes back to the page. */
+  async function readAgain(session: AuthenticatedSession) {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(session);
+    const asked = vi.mocked(apiClient.loadSession).mock.calls.length;
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('screen_parked');
+    await expect
+      .poll(() => vi.mocked(apiClient.loadSession).mock.calls.length)
+      .toBeGreaterThan(asked);
+  }
+
+  async function openAs(session: AuthenticatedSession, at: string) {
+    const screen = await open(at, session.licence, session.user.role);
+    await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    return screen;
+  }
+
+  describe.each(CAUSES)('once %s', (_cause, before, after) => {
+    it.each(LOCKED_PAGES)('lets %s be edited, and stays so', async (_page, at, label, control) => {
+      serveFiles();
+      const screen = await openAs(before, at);
+      const field = screen.getByRole('textbox', { name: label }).first();
+      await expect.element(field).toHaveAttribute('readonly');
+      expect(screen.getByRole('button', { name: /^Save/ }).elements()).toEqual([]);
+      if (control !== null) expect(screen.getByTestId(control).query()).toBeNull();
+
+      await readAgain(after);
+      await expect.element(field).not.toHaveAttribute('readonly');
+      expect(
+        screen.getByText(/Editors make changes|nothing here can be edited/).query(),
+      ).toBeNull();
+      if (control !== null) await expect.element(screen.getByTestId(control)).toBeVisible();
+      await field.fill('Another name');
+      const save = screen.getByRole('button', { name: /^Save/ }).first();
+      await expect.element(save).toBeVisible();
+
+      // The licence ends again, or the role goes: what was typed stays, and so does the button.
+      await readAgain(before);
+      await expect.element(screen.getByTestId('push-button')).not.toBeInTheDocument();
+      await expect.element(field).toHaveValue('Another name');
+      await expect.element(field).not.toHaveAttribute('readonly');
+      await expect.element(save).toBeVisible();
+    });
+
+    it("lets every tab of a screen's page be edited", async () => {
+      const screen = await openAs(before, `/screens/${ID(1)}`);
+      await expect
+        .element(screen.getByText(/Editors change the screen’s|nothing here can be edited/).first())
+        .toBeVisible();
+      await readAgain(after);
+      for (const [tab] of TAB_NOTES) {
+        await screen.getByRole('tab', { name: tab }).click();
+        await expect.element(screen.getByRole('tabpanel', { name: tab })).toBeVisible();
+        expect(screen.getByText(/^Editors |nothing here can be edited/).elements()).toEqual([]);
+      }
+      // A new tag too, which has a save of its own.
+      vi.mocked(api.createTag).mockResolvedValueOnce({ ...tag(9, 'display'), name: 'Dinner' });
+      await screen.getByRole('tab', { name: 'Tags' }).click();
+      await screen.getByPlaceholder('Search or create a tag').fill('Dinner');
+      await screen.getByRole('option', { name: /Create tag/ }).click();
+      await expect.element(screen.getByText('Tag Dinner created and added.')).toBeInTheDocument();
+    });
+
+    it('says of a file that is still being checked nothing of who can edit it', async () => {
+      serveFiles();
+      const screen = await openAs(before, `/media/${ID(3)}`);
+      const note = screen.getByText(/Editors make changes|nothing here can be edited/);
+      await expect.element(note).toBeVisible();
+      await readAgain(after);
+      await expect.element(note).not.toBeInTheDocument();
+    });
+  });
+
+  it('gives the add-screen page its form once the licence is renewed, and keeps it', async () => {
+    const screen = await openAs(CAUSES[0][1], '/screens/new');
+    const readOnly = screen.getByTestId('screen-wizard-read-only');
+    await expect.element(readOnly).toBeVisible();
+    await readAgain(CAUSES[0][2]);
+    await expect.element(readOnly).not.toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: /name/i }).first();
+    await name.fill('Foyer');
+
+    await readAgain(CAUSES[0][1]);
+    await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+    await expect.element(name).toHaveValue('Foyer');
   });
 });

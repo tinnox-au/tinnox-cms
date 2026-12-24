@@ -793,6 +793,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Parked: the warning tone of its badge, never the danger of blocked content. */
+.tx-playlist-editor-push__row[data-parked] .tx-playlist-editor-push__issues {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
 .tx-playlist-editor-push__actions {
   display: flex;
   flex-wrap: wrap;

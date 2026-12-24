@@ -2,7 +2,7 @@ import type { MediaDto } from '@tinnox/contracts';
 import { useId, type ReactNode } from 'react';
 import { mediaFailureText } from '../../../lib/mediaDetailFacts.ts';
 import { pendingStateText } from '../../../lib/mediaDetailState.ts';
-import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../../session/AuthenticatedSession.tsx';
 import { NOTHING_TO_SAVE } from '../../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { Trash } from '../../../ui/icons.ts';
@@ -35,7 +35,7 @@ const READ_ONLY_STATE_TEXT = {
  */
 export function MediaPendingView({ media, notice }: MediaPendingViewProps) {
   const remove = useMediaDelete({ media, usage: null });
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('media.delete');
   const text = pendingStateText(media.status);
   const failure = media.status === 'failed' ? mediaFailureText(media, readOnly) : null;

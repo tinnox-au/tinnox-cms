@@ -127,6 +127,15 @@ export function licenceRefusalOf(value: unknown): LicenceRefusal | null {
 }
 
 /**
+ * A refusal that every other item and every retry would meet too: by the member's role, or by an
+ * organisation that is read-only (`licence_required`). A run over many items stops at it, or
+ * offers no second try.
+ */
+export function isRefusedForAll(value: unknown): value is ApiRequestError {
+  return isRoleRefusal(value) || licenceRefusalOf(value) === 'licence_required';
+}
+
+/**
  * The code of a refusal by the licence: whether the organisation is not active, at its limit,
  * the screen is parked, or an emergency message is outside the licence's limits.
  */

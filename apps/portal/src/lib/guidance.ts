@@ -21,14 +21,41 @@ export interface Guided {
   readonly action?: string;
   /** Said after the fact, in the action's place, to a role that cannot: who can. */
   readonly otherwise?: string;
+  /** Only a `GuidedByLicence` has it, so that no such entry is read without the licence. */
+  readonly whileReadOnly?: undefined;
 }
+
+/**
+ * A text about a change that nobody can make while the organisation is read-only (try-out or
+ * locked), so neither `action` nor `otherwise` is true then.
+ */
+export interface GuidedByLicence extends Omit<Guided, 'whileReadOnly'> {
+  /** Said then after the fact, in the place of both, to every role. Empty: the fact alone. */
+  readonly whileReadOnly: string;
+}
+
+/** How a sentence starts that says what nobody can do while the organisation is read-only. */
+export const READ_ONLY_SO = 'This organisation is read-only, so';
 
 /**
  * The text for a reader who `mayAct` or not, or null when there is nothing to say to them (a
  * note that only an editor reads). Joined by one space, as the sentences were written by hand.
+ * `readOnlyOrganisation` is `useReadOnlyOrganisation()`: the licence's state, never `mayAct`,
+ * which is false for a Viewer of an active organisation too.
  */
-export function guidanceText(guided: Guided, mayAct: boolean): string | null {
-  const tail = mayAct ? guided.action : guided.otherwise;
+export function guidanceText(guided: Guided, mayAct: boolean): string | null;
+export function guidanceText(
+  guided: Guided | GuidedByLicence,
+  mayAct: boolean,
+  readOnlyOrganisation: boolean,
+): string | null;
+export function guidanceText(
+  guided: Guided | GuidedByLicence,
+  mayAct: boolean,
+  readOnlyOrganisation = false,
+): string | null {
+  const byRole = mayAct ? guided.action : guided.otherwise;
+  const tail = readOnlyOrganisation ? (guided.whileReadOnly ?? byRole) : byRole;
   const text = [guided.fact, tail].filter((part) => part !== undefined && part !== '').join(' ');
   return text === '' ? null : text;
 }
@@ -37,52 +64,76 @@ export function guidanceText(guided: Guided, mayAct: boolean): string | null {
  * `guidanceText` for an entry that has something to say to both readers, as a string. The tests
  * of lib/guidance.test.ts name an entry that does not.
  */
-export function guidanceLine(guided: Guided, mayAct: boolean): string {
-  return guidanceText(guided, mayAct) ?? '';
+export function guidanceLine(guided: Guided, mayAct: boolean): string;
+export function guidanceLine(
+  guided: Guided | GuidedByLicence,
+  mayAct: boolean,
+  readOnlyOrganisation: boolean,
+): string;
+export function guidanceLine(
+  guided: Guided | GuidedByLicence,
+  mayAct: boolean,
+  readOnlyOrganisation = false,
+): string {
+  return guidanceText(guided, mayAct, readOnlyOrganisation) ?? '';
 }
 
 // ---------------------------------------------------------------------------
 // The empty state of each list: what a role that can add one does, and who does it for the rest.
 
-export const SCREENS_EMPTY: Guided = {
+export const SCREENS_EMPTY: GuidedByLicence = {
   fact: '',
   action: 'Add a screen to set its canvas, pair its player, and assign a playlist to it.',
   otherwise: 'An editor adds screens.',
+  whileReadOnly: `${READ_ONLY_SO} no screen can be added.`,
 };
 
-export const PLAYLISTS_EMPTY: Guided = {
+export const PLAYLISTS_EMPTY: GuidedByLicence = {
   fact: '',
   action:
     'A playlist is an ordered set of images and videos. Create one, add media to it, then assign it to a screen and push.',
   otherwise: 'An editor creates playlists.',
+  whileReadOnly: `${READ_ONLY_SO} no playlist can be created.`,
 };
 
-export const SCHEDULES_EMPTY: Guided = {
+export const SCHEDULES_EMPTY: GuidedByLicence = {
   fact: '',
   action:
     'A schedule shows different playlists at different days and times, and a default playlist the rest of the time.',
   otherwise: 'An editor creates schedules.',
+  whileReadOnly: `${READ_ONLY_SO} no schedule can be created.`,
 };
 
-export const LAYOUTS_EMPTY: Guided = {
+export const LAYOUTS_EMPTY: GuidedByLicence = {
   fact: '',
   action: 'A layout splits a screen into two to four zones, each with its own playlist.',
   otherwise: 'An editor creates layouts.',
+  whileReadOnly: `${READ_ONLY_SO} no layout can be created.`,
 };
 
-export const APPS_EMPTY: Guided = {
+export const APPS_EMPTY: GuidedByLicence = {
   fact: '',
   action:
     'Apps show a clock, the date, a countdown, scrolling text, a QR code or a message, drawn by the screen itself.',
   otherwise: 'An editor creates apps.',
+  whileReadOnly: `${READ_ONLY_SO} no app can be created.`,
+};
+
+/** Media, Web pages, with no page stored and the organisation's switch on. */
+export const WEB_PAGES_EMPTY: GuidedByLicence = {
+  fact: '',
+  action: 'Add a web page by its public address, then put it into a playlist like an image.',
+  otherwise: 'An editor adds web pages by their public address.',
+  whileReadOnly: `${READ_ONLY_SO} no web page can be added.`,
 };
 
 /** The media library with no file at all. */
-export const MEDIA_EMPTY: Guided = {
+export const MEDIA_EMPTY: GuidedByLicence = {
   fact: '',
   action:
     'Upload an image, a video or a PDF to start building a playlist. You can also drop files anywhere on this page.',
   otherwise: 'An editor adds media.',
+  whileReadOnly: `${READ_ONLY_SO} no media can be added.`,
 };
 
 /** The media library filtered to one kind that has no file. */
@@ -91,18 +142,21 @@ export const MEDIA_KIND_EMPTY = {
     fact: '',
     action: 'Upload an MP4 video (H.264) and it appears here once the server has checked it.',
     otherwise: 'An editor adds media.',
+    whileReadOnly: `${READ_ONLY_SO} no media can be added.`,
   },
   image: {
     fact: '',
     action: 'Upload a JPEG or PNG image and it appears here once the server has checked it.',
     otherwise: 'An editor adds media.',
+    whileReadOnly: `${READ_ONLY_SO} no media can be added.`,
   },
   document: {
     fact: '',
     action: 'Upload a PDF and it appears here once the server has turned each page into an image.',
     otherwise: 'An editor adds media.',
+    whileReadOnly: `${READ_ONLY_SO} no media can be added.`,
   },
-} as const satisfies Record<MediaKind, Guided>;
+} as const satisfies Record<MediaKind, GuidedByLicence>;
 
 /** The Tags page with no tag of a scope. */
 export const TAGS_EMPTY = {
@@ -110,47 +164,74 @@ export const TAGS_EMPTY = {
     fact: '',
     action: 'Media tags label files in the library, so they can be found and filtered.',
     otherwise: 'An editor adds tags.',
+    whileReadOnly: `${READ_ONLY_SO} no tag can be added.`,
   },
   display: {
     fact: '',
     action: 'Screen tags label screens, so a group of them can be found and filtered.',
     otherwise: 'An editor adds tags.',
+    whileReadOnly: `${READ_ONLY_SO} no tag can be added.`,
   },
-} as const satisfies Record<'media' | 'display', Guided>;
+} as const satisfies Record<'media' | 'display', GuidedByLicence>;
 
 /** Settings, Folders: the fact is the same for everyone. */
-export const FOLDERS_EMPTY: Guided = {
+export const FOLDERS_EMPTY: GuidedByLicence = {
   fact: 'Folders group files in the media library.',
   action: 'Create one there with New folder.',
   otherwise: 'An editor creates them there.',
+  whileReadOnly: '',
 };
 
 /** The screen picker and the push dialog when the organisation has no screen. */
-export const PICKER_NO_SCREENS: Guided = {
+export const PICKER_NO_SCREENS: GuidedByLicence = {
   fact: '',
   action: 'Add a screen first, then come back to choose it.',
   otherwise: 'An editor adds screens.',
+  whileReadOnly: `${READ_ONLY_SO} no screen can be added.`,
 };
 
-export const PUSH_NO_SCREENS: Guided = {
+export const PUSH_NO_SCREENS: GuidedByLicence = {
   fact: '',
   action: 'Add a screen and assign a playlist, a schedule or a layout to it, then push from here.',
   otherwise: 'An editor adds screens.',
+  whileReadOnly: `${READ_ONLY_SO} no screen can be added.`,
 };
 
 // ---------------------------------------------------------------------------
 // The screen's pages.
 
 /** The Content card of a screen: what choosing does, and who may choose. */
-export const SCREEN_CONTENT_NOTE: Guided = {
+export const SCREEN_CONTENT_NOTE: GuidedByLicence = {
   fact: '',
   action: 'Choose a playlist, a schedule or a layout for this screen, then push it.',
   otherwise: 'An editor assigns content.',
+  whileReadOnly: '',
 };
 
 export const SCREEN_CONTENT_DESCRIPTION: Guided = {
   fact: '',
   action: 'Assigning changes nothing on the screen until you push.',
+};
+
+/** Under the list of people, for an Admin. While read-only no role changes, but people still go. */
+export const USERS_RANK_NOTE: GuidedByLicence = {
+  fact: '',
+  action: 'Only an Owner can change or remove Admins and Owners.',
+  whileReadOnly: 'Only an Owner can remove Admins and Owners.',
+};
+
+/** Over the people removed. Nobody can be invited while the organisation is read-only. */
+export const USERS_REMOVED_NOTE: GuidedByLicence = {
+  fact: 'Removed people keep their name in the activity history.',
+  action: 'To bring someone back, invite them again.',
+  whileReadOnly: '',
+};
+
+/** The window that removes an alert address, after what it does: how the address comes back. */
+export const ALERT_ADDRESS_BACK: GuidedByLicence = {
+  fact: '',
+  action: 'To add it again, its owner must confirm it again.',
+  whileReadOnly: `${READ_ONLY_SO} no address can be added now.`,
 };
 
 /** The Alerts tab: who receives them; the role that may manage addresses gets the link instead. */
@@ -240,11 +321,12 @@ export const LAYOUT_BAND_HINT: Guided = {
 // The dashboard.
 
 /** The Screens card while the organisation has no screen. */
-export const DASHBOARD_NO_SCREENS: Guided = {
+export const DASHBOARD_NO_SCREENS: GuidedByLicence = {
   fact: '',
   action: 'Add a screen and pair its player. What the player reports then shows here.',
   otherwise:
     'An editor adds screens and pairs their players. What the players report then shows here.',
+  whileReadOnly: `${READ_ONLY_SO} no screen can be added.`,
 };
 
 /** The last step of the setup list. */
@@ -260,6 +342,7 @@ export const PUSH_CARD = {
     fact: '',
     action: 'Nothing changes on a screen until you push.',
     otherwise: 'Nothing changes on a screen until an editor pushes.',
+    whileReadOnly: `${READ_ONLY_SO} nothing can be pushed.`,
   },
   no_screens: {
     fact: '',
@@ -267,6 +350,7 @@ export const PUSH_CARD = {
       'Add a screen and assign a playlist, a schedule or a layout to it. Its changes then wait here until you push.',
     otherwise:
       'An editor adds screens and assigns content. Changes then wait here until an editor pushes.',
+    whileReadOnly: '',
   },
   nothing_assigned: {
     fact: '',
@@ -274,8 +358,9 @@ export const PUSH_CARD = {
       'Assign a playlist, a schedule or a layout to a screen. Its changes then wait here until you push.',
     otherwise:
       'An editor assigns a playlist, a schedule or a layout to a screen. Its changes then wait here until an editor pushes.',
+    whileReadOnly: '',
   },
-} as const satisfies Record<string, Guided>;
+} as const satisfies Record<string, GuidedByLicence>;
 
 // ---------------------------------------------------------------------------
 // The organisation's licence (docs/licence-phase-1-build-spec.md section 7).

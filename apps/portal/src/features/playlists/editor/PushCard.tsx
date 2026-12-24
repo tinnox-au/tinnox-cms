@@ -214,6 +214,7 @@ export function PushCard({ playlist, dirty, assign }: PushCardProps) {
                 key={row.display.id}
                 className="tx-playlist-editor-push__row"
                 data-state={row.state}
+                data-parked={isParkedPlanRow(row) || undefined}
                 data-testid={`playlist-editor-push-row-${row.display.id}`}
               >
                 <span className="tx-playlist-editor-push__text">
