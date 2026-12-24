@@ -45,6 +45,7 @@ import {
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { ClosurePicker } from './ClosurePicker.tsx';
+import { useAskBeforeDiscard } from './useAskBeforeDiscard.tsx';
 import './wayfinding.css';
 
 export interface AddClosureDialogProps {
@@ -191,6 +192,12 @@ export function AddClosureDialog({
     reread: onReread,
   });
   const { draft } = form;
+  const leaving = useAskBeforeDiscard({
+    entered: form.dirty,
+    onClose,
+    lost: 'Nothing is closed, and what you entered in this window is lost.',
+    testId: 'wayfinding-closure-discard',
+  });
   const choice = choices.status === 'ready' ? choices.data : null;
   // A version published meanwhile may lack what was chosen: only what it has counts.
   const items = choice?.items.filter((item) => draft.chosen.includes(item.key)) ?? [];
@@ -310,199 +317,202 @@ export function AddClosureDialog({
     : `This computer’s time zone (${zone}): the map has no site, or the site’s zone could not be read.`;
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      size="lg"
-      title="Close part of the map"
-      description="Visitors’ phones are routed around what you close, from the start to the end you choose. The map itself does not change."
-      drafts={[form]}
-      testId="wayfinding-closure-dialog"
-      footer={
-        <>
-          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            type="submit"
-            form={formId}
-            busy={form.pending || checking}
-            aria-disabled={choice === null || undefined}
-            data-testid="wayfinding-closure-submit"
-          >
-            {checked === null ? 'Check what it does' : 'Close it'}
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
-        {choices.status === 'loading' && (
-          <SkeletonGroup label="Loading the map">
-            <Skeleton variant="block" height="240px" />
-          </SkeletonGroup>
-        )}
-        {choices.status === 'error' && (
-          <ErrorNotice
-            error={choices.error}
-            title="The published map could not be read"
-            onRetry={onReread}
-          />
-        )}
-        {choice !== null && (
+    <>
+      <Dialog
+        open={open}
+        onClose={leaving.requestClose}
+        size="lg"
+        title="Close part of the map"
+        description="Visitors’ phones are routed around what you close, from the start to the end you choose. The map itself does not change."
+        drafts={[form]}
+        testId="wayfinding-closure-dialog"
+        footer={
           <>
-            <ClosurePicker
-              map={choice}
-              chosen={new Set(items.map((item) => item.key))}
-              closed={closedKeys(closures)}
-              locked={form.locked}
-              onToggle={(key) => {
-                const next = draft.chosen.includes(key)
-                  ? draft.chosen.filter((item) => item !== key)
-                  : [...draft.chosen, key];
-                change({ chosen: next }, 'chosen');
-              }}
-            />
-            <div role="status" data-testid="wayfinding-closure-chosen">
-              {items.length === 0
-                ? 'Nothing chosen yet.'
-                : `Chosen: ${items.map((item) => item.name).join('; ')}.`}
-            </div>
-            {draft.faults.chosen !== undefined && (
-              <p className="tx-field__error" role="alert" tabIndex={-1} data-fault>
-                {draft.faults.chosen}
-              </p>
-            )}
-          </>
-        )}
-        <Field
-          label="Reason"
-          hint="Visitors read it on their phone. There is no text of your own to add."
-          error={draft.faults.reason}
-          required
-        >
-          {(control) => (
-            <Select
-              {...control}
-              value={draft.reason}
-              disabled={form.locked}
-              data-testid="wayfinding-closure-reason"
-              onChange={(event) => {
-                const reason = WAYFINDING_CLOSURE_REASONS.find(
-                  (item) => item === event.target.value,
-                );
-                change({ reason: reason ?? '' }, 'reason');
-              }}
+            <Button onClick={leaving.requestClose} aria-disabled={form.pending || undefined}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              busy={form.pending || checking}
+              aria-disabled={choice === null || undefined}
+              data-testid="wayfinding-closure-submit"
             >
-              <option value="">Choose a reason</option>
-              {WAYFINDING_CLOSURE_REASONS.map((reason) => (
-                <option key={reason} value={reason}>
-                  {CLOSURE_REASON_LABELS[reason]}
-                </option>
-              ))}
-            </Select>
+              {checked === null ? 'Check what it does' : 'Close it'}
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} ref={formRef} className="tx-stack" noValidate onSubmit={submit}>
+          {choices.status === 'loading' && (
+            <SkeletonGroup label="Loading the map">
+              <Skeleton variant="block" height="240px" />
+            </SkeletonGroup>
           )}
-        </Field>
-        <div className="tx-wf-app-facing">
+          {choices.status === 'error' && (
+            <ErrorNotice
+              error={choices.error}
+              title="The published map could not be read"
+              onRetry={onReread}
+            />
+          )}
+          {choice !== null && (
+            <>
+              <ClosurePicker
+                map={choice}
+                chosen={new Set(items.map((item) => item.key))}
+                closed={closedKeys(closures)}
+                locked={form.locked}
+                onToggle={(key) => {
+                  const next = draft.chosen.includes(key)
+                    ? draft.chosen.filter((item) => item !== key)
+                    : [...draft.chosen, key];
+                  change({ chosen: next }, 'chosen');
+                }}
+              />
+              <div role="status" data-testid="wayfinding-closure-chosen">
+                {items.length === 0
+                  ? 'Nothing chosen yet.'
+                  : `Chosen: ${items.map((item) => item.name).join('; ')}.`}
+              </div>
+              {draft.faults.chosen !== undefined && (
+                <p className="tx-field__error" role="alert" tabIndex={-1} data-fault>
+                  {draft.faults.chosen}
+                </p>
+              )}
+            </>
+          )}
           <Field
-            label="From"
-            hint={`Leave it empty to close now. ${zoneWords}`}
-            error={draft.faults.startsAt}
-            optional
-          >
-            {(control) => (
-              <TextInput {...control} {...time('from')} data-testid="wayfinding-closure-from" />
-            )}
-          </Field>
-          <Field
-            label="Until"
-            hint={`It opens again by itself then. At most ${String(WAYFINDING_CLOSURE_MAX_DAYS)} days.`}
-            error={draft.faults.endsAt}
+            label="Reason"
+            hint="Visitors read it on their phone. There is no text of your own to add."
+            error={draft.faults.reason}
             required
           >
             {(control) => (
-              <TextInput {...control} {...time('until')} data-testid="wayfinding-closure-until" />
+              <Select
+                {...control}
+                value={draft.reason}
+                disabled={form.locked}
+                data-testid="wayfinding-closure-reason"
+                onChange={(event) => {
+                  const reason = WAYFINDING_CLOSURE_REASONS.find(
+                    (item) => item === event.target.value,
+                  );
+                  change({ reason: reason ?? '' }, 'reason');
+                }}
+              >
+                <option value="">Choose a reason</option>
+                {WAYFINDING_CLOSURE_REASONS.map((reason) => (
+                  <option key={reason} value={reason}>
+                    {CLOSURE_REASON_LABELS[reason]}
+                  </option>
+                ))}
+              </Select>
             )}
           </Field>
-        </div>
-        {checked !== null && choice !== null && (
-          <section
-            className="tx-stack"
-            aria-labelledby={effectId}
-            data-testid="wayfinding-closure-effect"
-          >
-            <h3 id={effectId} ref={found} tabIndex={-1} className="tx-wf-preview__title">
-              What this closure does
-            </h3>
-            <p data-testid="wayfinding-closure-when">
-              Closed from{' '}
-              {checked.times.startsAt === null ? 'now' : zoneTime(checked.times.startsAt, zone)}{' '}
-              until {zoneTime(checked.times.endsAt, zone)}.
-            </p>
-            <Banner
-              tone={mustConfirm ? 'warn' : 'ok'}
-              title={
-                checked.effect === null
-                  ? 'What this cuts off is not known'
-                  : harms
-                    ? 'This cuts visitors off'
-                    : draft.asked
-                      ? 'The server found more than is shown here'
-                      : 'Every place can still be reached and left'
-              }
+          <div className="tx-wf-app-facing">
+            <Field
+              label="From"
+              hint={`Leave it empty to close now. ${zoneWords}`}
+              error={draft.faults.startsAt}
+              optional
             >
-              {checked.effect === null ? (
-                <p>{EFFECT_UNKNOWN}</p>
-              ) : (
+              {(control) => (
+                <TextInput {...control} {...time('from')} data-testid="wayfinding-closure-from" />
+              )}
+            </Field>
+            <Field
+              label="Until"
+              hint={`It opens again by itself then. At most ${String(WAYFINDING_CLOSURE_MAX_DAYS)} days.`}
+              error={draft.faults.endsAt}
+              required
+            >
+              {(control) => (
+                <TextInput {...control} {...time('until')} data-testid="wayfinding-closure-until" />
+              )}
+            </Field>
+          </div>
+          {checked !== null && choice !== null && (
+            <section
+              className="tx-stack"
+              aria-labelledby={effectId}
+              data-testid="wayfinding-closure-effect"
+            >
+              <h3 id={effectId} ref={found} tabIndex={-1} className="tx-wf-preview__title">
+                What this closure does
+              </h3>
+              <p data-testid="wayfinding-closure-when">
+                Closed from{' '}
+                {checked.times.startsAt === null ? 'now' : zoneTime(checked.times.startsAt, zone)}{' '}
+                until {zoneTime(checked.times.endsAt, zone)}.
+              </p>
+              <Banner
+                tone={mustConfirm ? 'warn' : 'ok'}
+                title={
+                  checked.effect === null
+                    ? 'What this cuts off is not known'
+                    : harms
+                      ? 'This cuts visitors off'
+                      : draft.asked
+                        ? 'The server found more than is shown here'
+                        : 'Every place can still be reached and left'
+                }
+              >
+                {checked.effect === null ? (
+                  <p>{EFFECT_UNKNOWN}</p>
+                ) : (
+                  <>
+                    <ul className="tx-wf-preview__reach">
+                      {effectLines(choice, checked.effect).map((line, index) => (
+                        <li key={index}>{line.text}</li>
+                      ))}
+                    </ul>
+                    <p>{effectBasis(checked.effect)}</p>
+                    {draft.asked && !harms && <p>{SERVER_ASKED}</p>}
+                  </>
+                )}
+              </Banner>
+              <p>
+                {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, true)}
+              </p>
+              {mustConfirm && (
                 <>
-                  <ul className="tx-wf-preview__reach">
-                    {effectLines(choice, checked.effect).map((line, index) => (
-                      <li key={index}>{line.text}</li>
-                    ))}
-                  </ul>
-                  <p>{effectBasis(checked.effect)}</p>
-                  {draft.asked && !harms && <p>{SERVER_ASKED}</p>}
+                  <Checkbox
+                    checked={draft.confirmed}
+                    disabled={form.locked}
+                    label={
+                      checked.effect === null || !harms
+                        ? 'Close it anyway: I have looked at the map, and visitors can still get where they need to and out again.'
+                        : 'Close it anyway: I have read what can no longer be reached or left.'
+                    }
+                    hint="Your confirmation is recorded with the closure."
+                    aria-invalid={draft.faults.confirm !== undefined || undefined}
+                    data-testid="wayfinding-closure-confirm"
+                    onChange={(confirmed) => {
+                      form.edit({ ...draft, confirmed, faults: {} });
+                    }}
+                  />
+                  {draft.faults.confirm !== undefined && (
+                    <p className="tx-field__error" role="alert">
+                      {draft.faults.confirm}
+                    </p>
+                  )}
                 </>
               )}
-            </Banner>
-            <p>
-              {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, true)}
-            </p>
-            {mustConfirm && (
-              <>
-                <Checkbox
-                  checked={draft.confirmed}
-                  disabled={form.locked}
-                  label={
-                    checked.effect === null || !harms
-                      ? 'Close it anyway: I have looked at the map, and visitors can still get where they need to and out again.'
-                      : 'Close it anyway: I have read what can no longer be reached or left.'
-                  }
-                  hint="Your confirmation is recorded with the closure."
-                  aria-invalid={draft.faults.confirm !== undefined || undefined}
-                  data-testid="wayfinding-closure-confirm"
-                  onChange={(confirmed) => {
-                    form.edit({ ...draft, confirmed, faults: {} });
-                  }}
-                />
-                {draft.faults.confirm !== undefined && (
-                  <p className="tx-field__error" role="alert">
-                    {draft.faults.confirm}
-                  </p>
-                )}
-              </>
-            )}
-          </section>
-        )}
-        {(form.failure !== null || checkError !== null) && (
-          <div ref={problem}>
-            <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
-            {checkError !== null && (
-              <ErrorNotice error={checkError} title="What it does could not be worked out" />
-            )}
-          </div>
-        )}
-      </form>
-    </Dialog>
+            </section>
+          )}
+          {(form.failure !== null || checkError !== null) && (
+            <div ref={problem}>
+              <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
+              {checkError !== null && (
+                <ErrorNotice error={checkError} title="What it does could not be worked out" />
+              )}
+            </div>
+          )}
+        </form>
+      </Dialog>
+      {leaving.question}
+    </>
   );
 }

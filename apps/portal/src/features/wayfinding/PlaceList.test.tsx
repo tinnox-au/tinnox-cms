@@ -6,7 +6,7 @@
 import type { WayfindingMapV2, WayfindingVersionDto } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { PLACE_LIST_NOT_UTF8 } from '../../lib/placeList.ts';
@@ -368,6 +368,75 @@ describe('a list of places', () => {
     await expect.element(save).toHaveAttribute('aria-disabled', 'true');
     await dialog.getByRole('checkbox', { name: 'Select row 2, Visitor kiosk' }).click();
     await expect.element(save).not.toHaveAttribute('aria-disabled');
+  });
+});
+
+describe('leaving the list: "Discard what you entered?" (Michael, 24 December 2026)', () => {
+  const isOpen = (dialog: Locator) => dialog.query()?.hasAttribute('open') ?? false;
+
+  it('asks before a window with a list in it is closed, keeps the list on "Keep editing" and drops it on "Discard"', async () => {
+    const { screen, dialog, choose } = await openList();
+    await choose(LIST);
+    await dialog.getByRole('checkbox', { name: 'Select row 2, Front gate' }).click();
+    const summary = dialog.getByTestId('wayfinding-place-list-summary');
+    const question = screen.getByTestId('wayfinding-place-list-discard');
+    const ways = [
+      () => dialog.getByRole('button', { name: 'Cancel' }).click(),
+      () => dialog.getByRole('button', { name: 'Close' }).click(),
+      () => userEvent.type(dialog.getByTestId('wayfinding-place-list-paste'), '{Escape}'),
+    ];
+    for (const leave of ways) {
+      await leave();
+      await expect.element(question.getByText('Discard what you entered?')).toBeVisible();
+      await expect
+        .element(question.getByText('Nothing is saved, and the list in this window is lost.'))
+        .toBeVisible();
+      await question.getByRole('button', { name: 'Keep editing' }).click();
+      await expect.poll(() => isOpen(question)).toBe(false);
+      expect(isOpen(dialog)).toBe(true);
+      // The row taken out is still out.
+      await expect
+        .element(summary)
+        .toHaveTextContent('2 of 3 changes chosen. 2 rows fit no one place.');
+    }
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await question.getByRole('button', { name: 'Discard' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(question)).toBe(false);
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+    // The next opening holds no list.
+    await screen.getByTestId('wayfinding-place-list-open').click();
+    await expect.element(dialog.getByTestId('wayfinding-place-list-file')).toBeVisible();
+    expect(summary.query()).toBeNull();
+  });
+
+  it('asks about a pasted list too, and nothing once the field is emptied or with no list at all', async () => {
+    const { screen, dialog } = await openList();
+    const question = screen.getByTestId('wayfinding-place-list-discard');
+    const paste = dialog.getByTestId('wayfinding-place-list-paste');
+    await paste.fill('Reference\tName\nkiosk\tDesk\n');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(question.getByText('Discard what you entered?')).toBeVisible();
+    await question.getByRole('button', { name: 'Keep editing' }).click();
+    await paste.fill('');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(question)).toBe(false);
+
+    await screen.getByTestId('wayfinding-place-list-open').click();
+    await expect.poll(() => isOpen(dialog)).toBe(true);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(question)).toBe(false);
+  });
+
+  it('closes without a question once the draft was saved', async () => {
+    const { screen, dialog, choose } = await openList();
+    await choose(LIST);
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    await expect.poll(() => isOpen(dialog)).toBe(false);
+    expect(isOpen(screen.getByTestId('wayfinding-place-list-discard'))).toBe(false);
   });
 });
 
