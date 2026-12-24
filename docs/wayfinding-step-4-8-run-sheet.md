@@ -98,7 +98,7 @@ Sit in a wheelchair, or have person B do it on day 2 as well. Come up once from 
 
 | # | Measure or do | Must be | Found | Pass |
 | --- | --- | --- | --- | --- |
-| R1 | Lower edge of the picture above the floor | 800 mm; 850 mm for a panel under 350 mm tall |  |  |
+| R1 | Lower edge of the picture above the floor | 800 mm; 850 mm for a panel under 350 mm tall; 830 mm for an upright panel of 350 to under 385 mm |  |  |
 | R2 | The highest control | Not above 1,200 mm |  |  |
 | R3 | The height of one of each: a row of keys, a row of the list, a paging control, "Done", a level button, "Avoid steps", "Back" | At least one of each between 900 and 1,100 mm |  |  |
 | R4 | Touch every control: search, route, warning. From the front | All, without leaving the seat |  |  |

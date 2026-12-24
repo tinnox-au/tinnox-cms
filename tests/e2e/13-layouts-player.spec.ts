@@ -6,8 +6,8 @@
  * which must never report a CSP violation. Two tests then put a video in the band: a change of
  * canvas while the band is inside it (LYX-01), and a repair of the same publication after the
  * browser evicted it (LYX-02). After them, a free layout of four zones with gaps between them and
- * one zone inset on every side: the API accepts these, the band layouts never make them, and the
- * planned canvas editor will (docs/portal-v2/layout-canvas-editor-plan.md, question 5).
+ * one zone inset on every side: the band layouts never make these, and the canvas editor can
+ * (docs/portal-v2/layout-canvas-editor-plan.md, question 5).
  *
  * Geometry is computed here and not with the player's code: the zone rectangles are worked out
  * by hand, then scaled and turned as the page lays the canvas out. Layouts are made through the

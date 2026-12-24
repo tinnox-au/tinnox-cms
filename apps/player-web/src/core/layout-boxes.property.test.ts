@@ -65,11 +65,8 @@ function placed(layout: StageLayout, stage: Size, box: FloatRect): FloatRect {
   });
 }
 
-/** Thousandths of a pixel, the precision the stage writes to the DOM, as an exact integer. */
-const milli = (value: number): number => Math.round(value * 1000);
-
-/** Two roundings to a thousandth of a pixel: the box's own, and the canvas's it is placed in. */
-const TOLERANCE = 0.002;
+/** Two edges, each rounded to the nearest 1/64 px. */
+const TOLERANCE = 1 / 64 + 1e-9;
 
 function expectNear(actual: FloatRect, expected: FloatRect, what: string): void {
   for (const key of ['x', 'y', 'width', 'height'] as const) {
@@ -197,9 +194,10 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       rotation: 0,
       placement: { kind: 'fitted' },
       prefix: '',
-      canvas: { x: 437.5, y: 0, width: 405, height: 720 },
+      // 437.5 to 842.5, rounded outwards.
+      canvas: { x: 437, y: 0, width: 405.5, height: 720 },
       label: '1080x1920',
-      boxes: new Map([[0, { x: 0, y: 0, width: 405, height: 612 }]]),
+      boxes: new Map([[0, { x: 0.5, y: 0, width: 405, height: 612 }]]),
     });
     // Once the band adopts the new publication it is laid out again, under the main zone.
     const adopted = layoutBoxes(
@@ -211,7 +209,30 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
       stage,
       null,
     );
-    expect(adopted?.boxes.get(1)).toEqual({ x: 0, y: 612, width: 405, height: 108 });
+    expect(adopted?.boxes.get(1)).toEqual({ x: 0.5, y: 612, width: 405, height: 108 });
+  });
+});
+
+describe('layoutBoxes: a canvas that changes on one side only (LYX-01)', () => {
+  it.each([
+    { side: 'height', canvas: { width: 1920, height: 1200 } },
+    { side: 'width', canvas: { width: 2560, height: 1080 } },
+  ])('LYX-01: a band planned for another canvas $side gets no box', ({ canvas }) => {
+    const [, band] = viewsOf({ width: 1920, height: 1080 }, 0, [
+      { x: 0, y: 0, width: 1920, height: 918 },
+      { x: 0, y: 918, width: 1920, height: 162 },
+    ]);
+    const [main] = viewsOf(canvas, 0, [
+      { x: 0, y: 0, width: canvas.width, height: 540 },
+      { x: 0, y: 540, width: canvas.width, height: 540 },
+    ]);
+    if (main === undefined || band === undefined) throw new Error('no views');
+    const views = new Map([
+      [0, main],
+      [1, band],
+    ]);
+    const layout = layoutBoxes(main, views, { width: 1280, height: 720 }, null);
+    expect([...(layout?.boxes.keys() ?? [])]).toEqual([0]);
   });
 });
 
@@ -268,7 +289,31 @@ describe('layoutBoxes: counterexample of the shared-edge property', () => {
     const one = layout?.boxes.get(1);
     const two = layout?.boxes.get(2);
     if (one === undefined || two === undefined) throw new Error('no boxes');
-    expect(milli(one.y + one.height)).toBe(milli(two.y));
+    expect(one.y + one.height).toBe(two.y);
+  });
+
+  it('an upright screen: touching zones leave no line between them once the browser cuts each length to 1/64 px', () => {
+    // Three columns of a 1920x1080 canvas in a 1366x768 window. With edges rounded to a
+    // thousandth of a pixel, Chromium drew the second column up to pixel 696 and the third
+    // from 697: a black line.
+    const views = viewsOf({ width: 1920, height: 1080 }, 0, [
+      { x: 0, y: 0, width: 576, height: 1080 },
+      { x: 576, y: 0, width: 403, height: 1080 },
+      { x: 979, y: 0, width: 941, height: 1080 },
+    ]);
+    const [frame] = views;
+    if (frame === undefined) throw new Error('no views');
+    const layout = layoutBoxes(
+      frame,
+      new Map(views.map((view, n) => [n, view])),
+      { width: 1366, height: 768 },
+      null,
+    );
+    const two = layout?.boxes.get(1);
+    const three = layout?.boxes.get(2);
+    if (two === undefined || three === undefined) throw new Error('no boxes');
+    const inBrowser = (value: number): number => Math.floor(value * 64) / 64;
+    expect(inBrowser(two.x) + inBrowser(two.width)).toBe(inBrowser(three.x));
   });
 });
 
@@ -283,19 +328,25 @@ describe('layoutBoxes: properties (LYX-01)', () => {
         if (layout === null) return;
         const { viewport } = stageTransform(layout.rotation, stage);
         const { canvas } = layout;
-        expect(milli(canvas.x)).toBeGreaterThanOrEqual(0);
-        expect(milli(canvas.y)).toBeGreaterThanOrEqual(0);
-        expect(milli(canvas.x + canvas.width)).toBeLessThanOrEqual(milli(viewport.width));
-        expect(milli(canvas.y + canvas.height)).toBeLessThanOrEqual(milli(viewport.height));
+        expect(canvas.x).toBeGreaterThanOrEqual(0);
+        expect(canvas.y).toBeGreaterThanOrEqual(0);
+        expect(canvas.x + canvas.width).toBeLessThanOrEqual(viewport.width);
+        expect(canvas.y + canvas.height).toBeLessThanOrEqual(viewport.height);
+        // It starts on a whole pixel, so that a turned canvas is not blurred over the edges of its
+        // zones, and is less than a pixel larger than the exact fit for it.
+        expect([canvas.x, canvas.y].filter((value) => !Number.isInteger(value))).toEqual([]);
+        const { scale } = canvasToViewport(frame.canvas, viewport);
+        expect(canvas.width - frame.canvas.width * scale).toBeLessThan(1 + TOLERANCE);
+        expect(canvas.height - frame.canvas.height * scale).toBeLessThan(1 + TOLERANCE);
         for (const [zone, box] of layout.boxes) {
           const view = views.get(zone);
           expect(view, `zone ${zone} has a box but shows nothing`).toBeDefined();
           if (view === undefined) continue;
           expectNear(placed(layout, stage, box), planned(view, stage), `zone ${zone}`);
-          expect(milli(box.x)).toBeGreaterThanOrEqual(0);
-          expect(milli(box.y)).toBeGreaterThanOrEqual(0);
-          expect(milli(box.x + box.width)).toBeLessThanOrEqual(milli(canvas.width));
-          expect(milli(box.y + box.height)).toBeLessThanOrEqual(milli(canvas.height));
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.y).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(canvas.width);
+          expect(box.y + box.height).toBeLessThanOrEqual(canvas.height);
         }
       }),
     );
@@ -328,16 +379,16 @@ describe('layoutBoxes: properties (LYX-01)', () => {
           if (box === undefined) throw new Error(`zone ${n} has no box`);
           return {
             rect,
-            left: milli(box.x),
-            top: milli(box.y),
-            right: milli(box.x + box.width),
-            bottom: milli(box.y + box.height),
+            left: box.x,
+            top: box.y,
+            right: box.x + box.width,
+            bottom: box.y + box.height,
           };
         });
         for (const a of edges) {
           for (const b of edges) {
             if (a === b) continue;
-            // An edge shared in canvas pixels is the same thousandth of a pixel on screen.
+            // An edge shared in canvas pixels is the same edge on screen.
             if (a.rect.x + a.rect.width === b.rect.x) expect(a.right).toBe(b.left);
             if (a.rect.y + a.rect.height === b.rect.y) expect(a.bottom).toBe(b.top);
             const apart =

@@ -181,9 +181,8 @@ export interface DraftSave<D, V = void, S = unknown> extends AnyDraftSave {
    * names it. Until then the draft and the notice stay, so a read that fails loses nothing and
    * the person can load again. An edit, a discard or a save before the re-read answers calls the
    * reload off: the draft stays, still edited from the version it was, and is refused as stale in
-   * turn. `onDropped` runs only when the draft is dropped, for what the page keeps about it (the
-   * layout editor's Undo steps). Given to WriteErrorNotice as `onReload`, which asks first.
-   * False, and nothing is read, while a save is pending.
+   * turn. `onDropped` runs only when the draft is dropped. Given to WriteErrorNotice as `onReload`,
+   * which asks first. False, and nothing is read, while a save is pending.
    */
   readonly reloadCurrent: (onDropped?: () => void) => boolean;
   /**

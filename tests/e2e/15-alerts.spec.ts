@@ -123,9 +123,15 @@ test('[B17] the Owner adds an alert address and its owner confirms it from the e
   try {
     const ownerPage = await owner.newPage();
     await ownerPage.goto(link ?? '');
-    await expect(ownerPage.getByText('Alerts confirmed', { exact: true })).toBeVisible();
+    const confirm = ownerPage.getByRole('button', { name: 'Confirm this address' });
+    await expect(confirm).toBeVisible();
     // The token leaves the address bar (and history) once read.
-    expect(ownerPage.url()).toBe(`${PORTAL_URL}/alerts/confirm`);
+    await expect.poll(() => ownerPage.url()).toBe(`${PORTAL_URL}/alerts/confirm`);
+    // Opening the link confirms nothing: only the press does (CMS-134).
+    await page.reload();
+    await expect(row).toContainText('Waiting for confirmation');
+    await confirm.click();
+    await expect(ownerPage.getByText('Alerts confirmed', { exact: true })).toBeVisible();
   } finally {
     await owner.close();
   }
