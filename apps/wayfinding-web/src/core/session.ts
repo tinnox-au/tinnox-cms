@@ -1249,12 +1249,13 @@ export function formatAge(ms: number): string {
   return seconds < 120 ? `${seconds} s ago` : `${Math.floor(seconds / 60)} min ago`;
 }
 
+// For a visitor on any phone; where the setting is on an iPhone, whose path is the hardest to find.
+const IPHONE_LOCATION = 'Settings > Privacy & Security > Location Services > Safari Websites';
 const DENIED =
-  'Location is blocked for this page. On an iPhone: Settings > Privacy & Security > Location Services must be on, Safari Websites set to "While Using the App", and Precise Location on. Then reload this page and tap ' +
+  `Location is blocked for this page. Allow it for this browser in your phone’s settings (on an iPhone: ${IPHONE_LOCATION}), then reload this page and tap ` +
   SHOW_POSITION +
   ' again.';
-const INSECURE =
-  'Location only works on a secure page. Open the test link that starts with https://, not http://.';
+const INSECURE = 'Location only works on a secure page. Open the link that starts with https://.';
 const UNSUPPORTED = 'This browser cannot share its location.';
 
 function positionLines(
@@ -1294,7 +1295,7 @@ function positionLines(
   const detail = `Accuracy ${formatMetres(fix.accuracyM)} · last fix ${age}`;
   if (isRoughFix(deciding)) {
     return {
-      alert: `Your position is too rough (± ${formatMetres(deciding.accuracyM)}) to route from. On an iPhone: Settings > Privacy & Security > Location Services > Safari Websites, turn on Precise Location, then reload this page.`,
+      alert: `Your position is too rough (± ${formatMetres(deciding.accuracyM)}) to route from. Turn on precise location for this browser in your phone’s settings (on an iPhone: ${IPHONE_LOCATION} > Precise Location), then reload this page.`,
       detail,
     };
   }
@@ -1310,10 +1311,12 @@ function wakeLockNote(state: SessionState): string | null {
     case 'held':
       return 'The screen stays on while this page is open.';
     case 'released':
-    case 'refused':
       return 'The screen may turn off. Tap ' + SHOW_POSITION + ' to keep it on.';
+    case 'refused':
+      // Asked again it would be refused again (a low battery does that): no advice to tap.
+      return 'The screen may turn off: this phone did not let the page keep it on.';
     case 'unsupported':
-      return 'This browser cannot keep the screen on. Set Auto-Lock to Never while testing.';
+      return 'The screen may turn off: this browser cannot keep it on.';
     case 'off':
       return null;
   }
