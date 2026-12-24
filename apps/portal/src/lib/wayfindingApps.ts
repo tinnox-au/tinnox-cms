@@ -466,9 +466,13 @@ const TOO_LARGE_AT_3840 = 2 * TOO_LARGE_AT_1920;
 /** What to measure, beside the size (points K3 and section 7.1). */
 export const PANEL_HINT = `Measure the picture from corner to corner, without the frame. On a 16:9 screen, ${String(SMALLEST_PORTRAIT)} inches or more is supported upright (portrait), and ${String(SMALLEST_LANDSCAPE)} inches or more in landscape. The panel must be under ${String(TOO_LARGE_AT_1920)} inches at 1920 × 1080 pixels, and under ${String(TOO_LARGE_AT_3840)} inches at 3840 × 2160; with fewer pixels, smaller still. Use a panel of 1920 × 1080 pixels or more: at 1280 × 720 in landscape, some sizes near 27 inches take no touch.`;
 
-/** The mounting rule of section 7.3. */
+/**
+ * The mounting rule of section 7.3, with its third height (Michael, 24 December 2026): on an
+ * upright 16:9 panel of 15.8 to 17.4 inches the keys' lift gives way to the map, and 830 mm puts
+ * the keys and "Done" inside 900 to 1,100 mm. The installation page says the same.
+ */
 export const LOWER_EDGE_HINT =
-  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall: that keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
+  'From the floor to the bottom of the picture. Mount the panel at 800 mm; at 850 mm when it is less than 350 mm tall; at 830 mm when it is a 16:9 panel of 15.8 to 17.4 inches standing upright. That keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
 
 export const IDLE_HINT =
   '30 to 180 seconds without a touch. The screen then asks whether anyone is there, and starts again 20 seconds later.';

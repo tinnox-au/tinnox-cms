@@ -14,6 +14,7 @@ import {
   publishedMaps,
   screenDescription,
   appDraftFromDto,
+  LOWER_EDGE_HINT,
   touchSizeNote,
   touchWithWebNote,
   withoutErrorsOf,
@@ -166,6 +167,16 @@ describe('the touch setting in the form', () => {
     });
     const made = newAppBody({ ...filled, idleText: 'x', panelText: 'y' });
     expect(made.ok && 'touch' in made.value).toBe(false);
+  });
+
+  it('gives the three mounting heights: 800 mm, 850 mm for a short panel, 830 mm for an upright 15.8 to 17.4 inch one', () => {
+    // Michael, 24 December 2026: on an upright 16:9 panel of these sizes the keys' lift competes
+    // with the map, and 830 mm puts the keys and "Done" inside 900 to 1,100 mm.
+    expect(LOWER_EDGE_HINT).toContain('Mount the panel at 800 mm');
+    expect(LOWER_EDGE_HINT).toContain('at 850 mm when it is less than 350 mm tall');
+    expect(LOWER_EDGE_HINT).toContain(
+      'at 830 mm when it is a 16:9 panel of 15.8 to 17.4 inches standing upright',
+    );
   });
 
   it('sends the size typed in inches as whole millimetres', () => {
