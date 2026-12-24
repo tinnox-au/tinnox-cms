@@ -23,7 +23,8 @@
  *   touches membership or member_invite, as the API's member changes do. The licence commands
  *   touch neither.
  * Output goes to the staff terminal only; only pending prints people's names and e-mail
- * addresses. The licence commands print the organisation's name and its licences.
+ * addresses. The licence commands print the organisation's name and its licences; set-name,
+ * mfa-reset and restore-owner print its name too.
  */
 import { randomBytes } from 'node:crypto';
 import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
@@ -2110,8 +2111,9 @@ export interface MfaResetResult extends MembershipResult {
 }
 
 /**
- * After staff reset the account at the identity provider: ends the member's sessions and sets
- * the cut-off, so the next sign-in asks for the password and one-time code.
+ * Ends the member's sessions and sets the cut-off, so the next sign-in asks for the password and
+ * one-time code. Staff run it before they reset the account at the identity provider, to read whose
+ * customer it is, and again after it.
  */
 export async function mfaReset(
   pool: MigratorPool,
