@@ -73,6 +73,11 @@ interface ListDraft {
   readonly pasted: string;
   /** The rows to save, by `placeRowId`: every change, until the member takes one out. */
   readonly kept: ReadonlySet<string>;
+  /**
+   * The places, by reference key, whose rows the member took out of the pasted list before this
+   * one: remembered while this one cannot be read, so that they stay out of the next.
+   */
+  readonly out: ReadonlySet<string>;
   /** Why the map the rows make was refused, here or by the server. */
   readonly faults: readonly MapFinding[];
 }
@@ -84,7 +89,8 @@ interface ListValue {
   readonly here: CheckedHere;
 }
 
-const START: ListDraft = { picked: null, pasted: '', kept: new Set(), faults: [] };
+const NO_PLACES: ReadonlySet<string> = new Set();
+const START: ListDraft = { picked: null, pasted: '', kept: new Set(), out: NO_PLACES, faults: [] };
 const startDraft = (): ListDraft => START;
 const changed = (draft: ListDraft) => draft.picked !== null;
 
@@ -221,12 +227,13 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     name: string | null,
     text: string,
     next: PlaceListRead,
-    out: ReadonlySet<string> = new Set(),
+    out: ReadonlySet<string> = NO_PLACES,
   ) => {
     const found = next.ok ? next.matches : NO_MATCHES;
     form.edit({
       picked: { name, read: next },
       pasted: text,
+      out,
       kept: new Set(
         found.flatMap((match) =>
           match.outcome === 'change' && !out.has(wayfindingRefKey(match.place.ref))
@@ -258,15 +265,23 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     if (form.locked || reading || base === null) return;
     if (text.trim() === '') form.edit({ ...START, pasted: text });
     else {
-      // The same list, a key later: a row taken out is not put back by typing in another, nor by
-      // a line pasted above it.
-      const before = picked?.name === null && picked.read.ok ? picked.read.matches : NO_MATCHES;
-      const out = before.flatMap((match) =>
-        match.outcome === 'change' && !kept.has(placeRowId(match))
-          ? [wayfindingRefKey(match.place.ref)]
-          : [],
-      );
-      show(null, text, readPlaceText(text, base.checked), new Set(out));
+      // The same list, a key later: a row taken out is not put back by typing in another, by a
+      // line pasted above it, or by a moment in which the text could not be read (a quotation
+      // mark not yet closed).
+      const before = picked?.name === null ? picked.read : null;
+      const out =
+        before === null
+          ? NO_PLACES
+          : before.ok
+            ? new Set(
+                before.matches.flatMap((match) =>
+                  match.outcome === 'change' && !kept.has(placeRowId(match))
+                    ? [wayfindingRefKey(match.place.ref)]
+                    : [],
+                ),
+              )
+            : form.draft.out;
+      show(null, text, readPlaceText(text, base.checked), out);
     }
   };
 

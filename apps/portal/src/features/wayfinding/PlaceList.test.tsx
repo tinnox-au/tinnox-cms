@@ -218,6 +218,24 @@ describe('a list of places', () => {
     expect(sentPlace('front-gate')).toHaveProperty('name', 'Front gate');
   });
 
+  it('keeps a place out while the pasted text cannot be read for a moment', async () => {
+    const { dialog } = await openList();
+    const field = dialog.getByTestId('wayfinding-place-list-paste');
+    const LIST = 'Reference\tName\nkiosk\tDesk\nfront-gate\tGate 1\n';
+    await field.fill(LIST);
+    await dialog.getByRole('checkbox', { name: /row 3, Front gate/ }).click();
+    // A quotation mark typed and not yet closed: the list cannot be read, and shows no row.
+    await field.fill('Reference\tName\nkiosk\t"Desk\nfront-gate\tGate 1\n');
+    await expect.element(dialog.getByRole('checkbox', { name: /row 3/ })).not.toBeInTheDocument();
+    await field.fill(LIST);
+    await expect
+      .element(dialog.getByRole('checkbox', { name: /row 3, Front gate/ }))
+      .not.toBeChecked();
+    await expect
+      .element(dialog.getByRole('checkbox', { name: /row 2, Visitor kiosk/ }))
+      .toBeChecked();
+  });
+
   it('says what the form is not for, and that a list shows no hidden place', async () => {
     const { dialog } = await openList();
     await expect
