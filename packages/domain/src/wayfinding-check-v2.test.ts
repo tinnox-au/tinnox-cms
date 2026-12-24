@@ -2348,6 +2348,25 @@ const WARNINGS: Record<
     at: [50, 2],
     says: /^Place 2 "r12" is named "Server Room" and is public: the word "server" suggests a room that visitors should not be shown\. If it should stay private, set its "audience" to "hidden", with the paths that lead only to it\.$/,
   },
+  hidden_place_room_public: {
+    map: () => {
+      const map = yard(
+        [road([0, 0], [100, 0])],
+        [
+          placeV2('office', 'ground', 'office', 'Office', [1, 1]),
+          placeV2('r12', 'ground', 'room', 'Quiet Room', [50, 2], { audience: 'hidden' }),
+        ],
+      );
+      map.areas.features.push(
+        areaV2('a1', 'ground', 'room', box(45, 1, 55, 10), { name: 'Quiet Room' }),
+      );
+      return map;
+    },
+    layer: 'areas',
+    featureIndex: 0,
+    at: null,
+    says: /^Area 1 "a1" is named "Quiet Room" and is public, but place 2 "r12" of the same name on its level is hidden, so visitors still see the room and its name\./,
+  },
   place_unreachable: {
     map: () =>
       yard(

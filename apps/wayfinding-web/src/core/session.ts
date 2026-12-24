@@ -1,12 +1,18 @@
 import {
+  isWayfindingEmergencyKind,
+  WAYFINDING_EMERGENCY_CALL,
+  WAYFINDING_NEAREST_WORDS,
   WAYFINDING_V2_LIMITS,
   wayfindingRefKey,
   type WayfindingCoordinate,
+  type WayfindingNearestKind,
 } from '@tinnox/contracts';
 import {
   buildWayfindingGraphV2,
   describeWayfindingRouteV2,
   findWayfindingRouteV2,
+  nearestWayfindingEmergency,
+  type WayfindingNearest,
   WAYFINDING_PLACE_SNAP_M,
   WAYFINDING_V2_ROUTING,
   type CheckedWayfindingMap,
@@ -85,6 +91,12 @@ export const SESSION_LIMITS = Object.freeze({
    * longer than this does count. 5 s is about five fixes, and at 20 km/h about 28 m of road.
    */
   keepBetterFixMs: 5_000,
+  /**
+   * A fix newer than this, when the nearest of a kind is asked for, is where the person is now:
+   * live fixes come about once a second, and in 5 s a person walks about 7 m. An older one may be
+   * from before the page was put away.
+   */
+  freshFixMs: 5_000,
   /** The fixes kept for the trail behind the dot, the current one included. */
   trailLength: 6,
 });
@@ -191,6 +203,48 @@ export type RoutePlan =
   | { readonly kind: 'off_map' }
   | { readonly kind: 'arrived' };
 
+/**
+ * "Nearest defibrillator" was pressed: the destination is then worked out here, not chosen.
+ *
+ * One rule (`withNearest`). An answer rests on three things: what it was worked out from (a place,
+ * or a position of the phone), when that position was taken against when the question was last
+ * put, both by the phone's clock, and the ways it was worked out for (the way of travelling and
+ * what is closed). From these alone:
+ * - The place on the page is what the route finder gives from that start for the ways of now.
+ *   When the ways change it is worked out again: from a position that can be used now, else from
+ *   another start, else from the position of the answer before.
+ * - It is sure when it is from a place, or from a good fix taken since the question was last put
+ *   (`nearestRests`). From less it may change: the page says so, whatever else it says, and it is
+ *   worked out again when a fix comes that says more.
+ * - A sure answer stays, whoever moves: a person who walks to one is not sent to another.
+ * - With nothing to work it out from, the page names no place and says what it needs.
+ *
+ * The question is put again when it is pressed, when the position is chosen as the start again,
+ * when the position is lost for good, and when the ways change.
+ */
+export interface NearestAsked {
+  readonly kind: WayfindingNearestKind;
+  /**
+   * A fix dated at or before this, by the phone's clock, is from before the question was last
+   * put and does not say where the person is now: the page may have been away for minutes. Null
+   * when every fix does. Never compared with the server's time (`fixesCountAfter`).
+   */
+  readonly after: number | null;
+  /**
+   * The position the last answer from one was worked out from. Kept while no position can be
+   * used, so that the answer can be worked out again for other ways.
+   */
+  readonly origin: { readonly fix: Fix; readonly levelRef: string } | null;
+  /** What the answer on the page was worked out for; null while the page has none. */
+  readonly answered: {
+    /** The reference of the place it was found from, or null for `origin`. */
+    readonly from: string | null;
+    readonly travel: string;
+    /** None was found, and not all of a great many were tried. */
+    readonly cut: boolean;
+  } | null;
+}
+
 export interface SessionState {
   readonly site: Site | null;
   /** True when the map files could not be loaded or have faults: there will be no site. */
@@ -203,6 +257,8 @@ export interface SessionState {
   readonly fallbackRef: string | null;
   /** The destination's reference as the map writes it. */
   readonly destinationRef: string | null;
+  /** Set while the destination is the nearest of a kind. */
+  readonly nearest: NearestAsked | null;
   readonly mode: TravelMode;
   /** The vehicle's height in metres, asked once; null until given. */
   readonly heightM: number | null;
@@ -238,13 +294,23 @@ export type SessionEvent =
   | { readonly type: 'map_loaded'; readonly checked: CheckedWayfindingMap }
   /** The map files could not be read, could not be loaded, or have faults. */
   | { readonly type: 'map_failed' }
-  | { readonly type: 'start_chosen'; readonly start: StartChoice | null }
+  /**
+   * `at`, here and below: when it happened by the phone's clock, the one fixes are dated by,
+   * where the page knows it. Fixes are judged by it, and never by the server's time.
+   */
+  | { readonly type: 'start_chosen'; readonly start: StartChoice | null; readonly at?: number }
   | { readonly type: 'destination_chosen'; readonly ref: string | null }
+  /** The way to the nearest place of a kind, from the start as it is or will be. */
+  | {
+      readonly type: 'nearest_chosen';
+      readonly kind: WayfindingNearestKind;
+      readonly at?: number;
+    }
   /** The start and the destination change places (only when `canSwap`). */
   | { readonly type: 'swap_requested' }
-  | { readonly type: 'mode_chosen'; readonly mode: TravelMode }
+  | { readonly type: 'mode_chosen'; readonly mode: TravelMode; readonly at?: number }
   /** The vehicle's height as typed; null or anything but a usable height clears it. */
-  | { readonly type: 'height_set'; readonly heightM: number | null }
+  | { readonly type: 'height_set'; readonly heightM: number | null; readonly at?: number }
   | { readonly type: 'level_shown'; readonly ref: string }
   | { readonly type: 'step_selected'; readonly index: number | null }
   /** The driver asked for the position (or the page came back and started watching again). */
@@ -252,14 +318,18 @@ export type SessionEvent =
   | { readonly type: 'fix_received'; readonly fix: Fix }
   | { readonly type: 'position_failed'; readonly reason: PositionFailure }
   | { readonly type: 'wake_lock_changed'; readonly state: WakeLockState }
-  /** The closures in force, from the open answer; `now` is the time they are judged by. */
+  /**
+   * The closures in force, from the open answer. `now` is the server's time, which closures are
+   * judged by and nothing else is; `at` is the phone's.
+   */
   | {
       readonly type: 'closures_set';
       readonly closures: readonly ClosureWindow[];
       readonly now: number;
+      readonly at?: number;
     }
   /** Time has passed: a closure whose end has come stops closing its paths. */
-  | { readonly type: 'closures_checked'; readonly now: number };
+  | { readonly type: 'closures_checked'; readonly now: number; readonly at?: number };
 
 export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   site: null,
@@ -267,6 +337,7 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   start: null,
   fallbackRef: null,
   destinationRef: null,
+  nearest: null,
   mode: 'walk',
   heightM: null,
   heightTooLow: false,
@@ -540,14 +611,7 @@ export function planRoute(
   }
   // GPS is no use inside a building: the route is shown from the start place, to follow by steps.
   if (isIndoors(site, fix, level.ref)) return fromFallback(true, true) ?? { kind: 'indoors' };
-  const position: WayfindingEndV2 = {
-    kind: 'position',
-    level: level.ref,
-    lon: fix.lon,
-    lat: fix.lat,
-    accuracyM: fix.accuracyM,
-    headingDeg: fix.headingDeg ?? null,
-  };
+  const position = positionEnd(fix, level.ref);
   const placeM = distanceBetweenM([fix.lon, fix.lat], [destination.lon, destination.lat]);
   if (
     fix.accuracyM <= SESSION_LIMITS.weakAccuracyM &&
@@ -632,8 +696,134 @@ function settle(state: SessionState): SessionState {
     : state;
 }
 
+/** The phone's position as a start, on the level it was taken to be on. */
+const positionEnd = (fix: Fix, levelRef: string): WayfindingEndV2 => ({
+  kind: 'position',
+  level: levelRef,
+  lon: fix.lon,
+  lat: fix.lat,
+  accuracyM: fix.accuracyM,
+  headingDeg: fix.headingDeg ?? null,
+});
+
+/**
+ * What an answer from a position rests on, least sure first: a fix from before the question was
+ * last put, a weak fix since, or a good fix since, which is where the person is.
+ */
+export type NearestRests = 'earlier' | 'weak' | 'good';
+const RESTS_ORDER: readonly NearestRests[] = ['earlier', 'weak', 'good'];
+
+function restsOn(fix: Fix, after: number | null): NearestRests {
+  if (after !== null && fix.at <= after) return 'earlier';
+  return qualityOf(fix) === 0 ? 'good' : 'weak';
+}
+
+/**
+ * What the answer on the page rests on, when it is from a position; null when it is from a place
+ * or the page has none. The one place that says how sure an answer is.
+ */
+export function nearestRests(nearest: NearestAsked | null): NearestRests | null {
+  if (nearest === null || nearest.answered?.from !== null || nearest.origin === null) return null;
+  return restsOn(nearest.origin.fix, nearest.after);
+}
+
+/**
+ * `NearestAsked.after` for a question put at `at`, by the phone's clock: a fix of the last
+ * `freshFixMs` before it counts as where the person is. Where the time is not known, no fix that
+ * is here already counts. A fix dated after `at` is from a clock that was set back since: it is
+ * not fresh for that, and none up to its time counts.
+ */
+function fixesCountAfter(state: SessionState, at: number | undefined): number | null {
+  const newest = Math.max(state.fix?.at ?? -Infinity, state.nearest?.origin?.fix.at ?? -Infinity);
+  if (at === undefined || newest > at) return Number.isFinite(newest) ? newest : null;
+  return at - SESSION_LIMITS.freshFixMs;
+}
+
+/** The way of travelling and what is closed, as one text: what an answer is worked out for. */
+const waysOf = (state: Pick<SessionState, 'mode' | 'heightM' | 'closed'>): string =>
+  JSON.stringify([profileOf(state.mode, state.heightM), state.closed]);
+
+/**
+ * `changed` after an event at `at` (the phone's clock) that may have changed the ways: when it
+ * did, the question of the nearest is put again, so its answer for the new ways is sure only
+ * from a fix from then on.
+ */
+function withWaysOf(changed: SessionState, before: SessionState, at: number | undefined) {
+  return changed.nearest === null || waysOf(changed) === waysOf(before)
+    ? changed
+    : { ...changed, nearest: { ...changed.nearest, after: fixesCountAfter(before, at) } };
+}
+
+/** The state with the nearest place asked for as its destination: the rule of `NearestAsked`. */
+function withNearest(state: SessionState): SessionState {
+  const { site, nearest, start } = state;
+  if (site === null || nearest === null) return state;
+  const { kind, after, origin, answered } = nearest;
+  const profile = profileOf(state.mode, state.heightM);
+  const travel = waysOf(state);
+  // No place is named. The position of the answer before is kept for the ways to come.
+  const none = { ...state, destinationRef: null, nearest: { ...nearest, answered: null } };
+  if (start === null || profile === null) return none;
+  const find = (from: WayfindingEndV2) =>
+    nearestWayfindingEmergency(site.graph, { kind, from, profile, closed: state.closed });
+  const found = (
+    { ref, cut }: WayfindingNearest,
+    from: string | null,
+    position: NearestAsked['origin'],
+  ): SessionState => ({
+    ...state,
+    destinationRef: ref,
+    nearest: { kind, after, origin: position, answered: { from, travel, cut: cut === true } },
+  });
+  /** The answer from a position, for the ways of now; null where no path is near it. */
+  const fromPosition = (position: NonNullable<NearestAsked['origin']>): SessionState | null => {
+    const nearestThere = find(positionEnd(position.fix, position.levelRef));
+    return nearestThere.offMap ? null : found(nearestThere, null, position);
+  };
+  if (start.kind === 'gps') {
+    // The answer on the page is from a position, for the ways of now.
+    const stands = answered?.from === null && answered.travel === travel && origin !== null;
+    // A place found from a position stays until a fix says more than the one it rests on: the
+    // next fix, a rough one or none changes nothing. Where none could be reached, the next
+    // position may be past what was in the way.
+    const have =
+      stands && state.destinationRef !== null
+        ? RESTS_ORDER.indexOf(restsOn(origin.fix, after))
+        : -1;
+    const fix = state.decidingFix;
+    if (
+      fix !== null &&
+      !isRoughFix(fix) &&
+      !isIndoors(site, fix, start.levelRef) &&
+      RESTS_ORDER.indexOf(restsOn(fix, after)) > have
+    ) {
+      const here = fromPosition({ fix, levelRef: start.levelRef });
+      if (here !== null) return here;
+    }
+    if (stands && state.destinationRef !== null) return state;
+  }
+  // Another start: the place chosen, or with a position that cannot be used the start before it.
+  const place = placeOf(site, start.kind === 'place' ? start.ref : state.fallbackRef);
+  if (place !== null) {
+    if (answered?.from === place.ref && answered.travel === travel) return state;
+    return found(find(placeEnd(place)), place.ref, start.kind === 'place' ? null : origin);
+  }
+  // Nothing else to start from: the position of the answer before, for the ways of now. Where
+  // that fix is from before the question was last put, the page says that it may change.
+  return (origin === null ? null : fromPosition(origin)) ?? none;
+}
+
+/**
+ * Whether the person has said where they want to go: a place, or the nearest of a kind that is
+ * still to be found. False once it is known that none can be reached.
+ */
+export function destinationAsked(state: Pick<SessionState, 'destinationRef' | 'nearest'>): boolean {
+  return state.destinationRef !== null || state.nearest?.answered === null;
+}
+
 /** The state with its plan worked out again; "arrived" holds only for the same destination. */
-function withPlan(state: SessionState, before: SessionState): SessionState {
+function withPlan(changed: SessionState, before: SessionState): SessionState {
+  const state = withNearest(changed);
   const wasArrived =
     before.plan.kind === 'arrived' && before.destinationRef === state.destinationRef;
   return settle({ ...state, plan: planRoute(state, wasArrived) });
@@ -643,6 +833,7 @@ function withPlan(state: SessionState, before: SessionState): SessionState {
  * A failure that may clear by itself is shown until the next fix. One that cannot (permission
  * denied, no geolocation, not a secure page) ends tracking and forgets the fixes, so the route
  * goes back to the kiosk start, if there is one, instead of following a position that is gone.
+ * The nearest of a kind is then asked again: from that start, else from its last position.
  */
 function positionFailed(state: SessionState, reason: PositionFailure): SessionState {
   switch (reason) {
@@ -660,6 +851,11 @@ function positionFailed(state: SessionState, reason: PositionFailure): SessionSt
           fix: null,
           decidingFix: null,
           trail: [],
+          // The question is put again: no fix from before this counts as where the person is.
+          nearest:
+            state.nearest === null
+              ? null
+              : { ...state.nearest, after: fixesCountAfter(state, undefined), answered: null },
         },
         state,
       );
@@ -693,6 +889,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           start,
           fallbackRef: site.kiosk?.ref ?? null,
           destinationRef: null,
+          nearest: null,
           heightTooLow: false,
           // A map of roads alone has no path to walk: it opens on the vehicle's route.
           mode: site.walkable ? 'walk' : 'vehicle',
@@ -715,8 +912,18 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
         if (level === null) return state;
         // The map shows the level the position is on: the map opens indoors (openingLevel),
         // where the dot is never drawn.
+        // The nearest of a kind is asked again, and waits for a fix from now on to stay.
+        const nearest =
+          state.nearest === null
+            ? null
+            : { ...state.nearest, after: fixesCountAfter(state, event.at), answered: null };
         return withPlan(
-          { ...state, start: { kind: 'gps', levelRef: level.ref }, shownLevel: level.ref },
+          {
+            ...state,
+            start: { kind: 'gps', levelRef: level.ref },
+            shownLevel: level.ref,
+            nearest,
+          },
           state,
         );
       }
@@ -729,14 +936,31 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           );
     }
     case 'destination_chosen': {
-      if (event.ref === null) return withPlan({ ...state, destinationRef: null }, state);
+      if (event.ref === null)
+        return withPlan({ ...state, destinationRef: null, nearest: null }, state);
       const chosen = state.site?.destinations.find(
         (place) => wayfindingRefKey(place.ref) === wayfindingRefKey(event.ref ?? ''),
       );
       return chosen === undefined
         ? state
-        : withPlan({ ...state, destinationRef: chosen.ref }, state);
+        : withPlan({ ...state, destinationRef: chosen.ref, nearest: null }, state);
     }
+    case 'nearest_chosen':
+      return withPlan(
+        {
+          ...state,
+          // A place chosen by its name is no answer to it; the last position is still a start.
+          nearest: {
+            kind: event.kind,
+            after: fixesCountAfter(state, event.at),
+            origin: state.nearest?.origin ?? null,
+            answered: null,
+          },
+          // On foot, wherever the map has a path to walk; "Avoid steps" stays on.
+          mode: state.mode === 'vehicle' && state.site?.walkable === true ? 'walk' : state.mode,
+        },
+        state,
+      );
     case 'swap_requested': {
       if (!canSwap(state)) return state;
       const from = state.start?.kind === 'place' ? state.start.ref : null;
@@ -747,18 +971,21 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           start: to === null ? null : { kind: 'place', ref: to },
           fallbackRef: to ?? state.fallbackRef,
           destinationRef: from,
+          nearest: null,
         },
         state,
       );
     }
     case 'mode_chosen':
-      return event.mode === state.mode ? state : withPlan({ ...state, mode: event.mode }, state);
+      return event.mode === state.mode
+        ? state
+        : withPlan(withWaysOf({ ...state, mode: event.mode }, state, event.at), state);
     case 'height_set': {
       const heightM = usableHeight(event.heightM);
       const tooLow = heightTooLow(event.heightM);
       return heightM === state.heightM && tooLow === state.heightTooLow
         ? state
-        : withPlan({ ...state, heightM, heightTooLow: tooLow }, state);
+        : withPlan(withWaysOf({ ...state, heightM, heightTooLow: tooLow }, state, event.at), state);
     }
     case 'level_shown': {
       const level = levelOf(state.site, event.ref);
@@ -811,9 +1038,9 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
     case 'wake_lock_changed':
       return { ...state, wakeLock: event.state };
     case 'closures_set':
-      return withClosures(state, event.closures, event.now);
+      return withClosures(state, event.closures, event.now, event.at);
     case 'closures_checked':
-      return withClosures(state, state.closures, event.now);
+      return withClosures(state, state.closures, event.now, event.at);
   }
 }
 
@@ -825,6 +1052,7 @@ function withClosures(
   state: SessionState,
   closures: readonly ClosureWindow[],
   now: number,
+  at: number | undefined,
 ): SessionState {
   const live = inForce(closures, now);
   const closed = closedAt(live, now);
@@ -833,7 +1061,8 @@ function withClosures(
       ? state
       : { ...state, closures: live };
   }
-  return withPlan({ ...state, closures: live, closed }, state);
+  // `now` is the server's time: fixes are judged by the phone's, `at`.
+  return withPlan(withWaysOf({ ...state, closures: live, closed }, state, at), state);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -890,7 +1119,10 @@ export interface SessionView {
   /** What the start is called: a place's name, or "your position". */
   readonly startName: string | null;
   readonly destinationRef: string | null;
+  /** Its name, or what was asked for ("Nearest defibrillator") while there is no place yet. */
   readonly destinationName: string | null;
+  /** The number to call, while the way to an emergency place is asked for; null otherwise. */
+  readonly emergencyCall: string | null;
   /** The reference of the level on the map, and the label the picker gives it. */
   readonly shownLevelRef: string | null;
   readonly shownLevelLabel: string | null;
@@ -1098,8 +1330,72 @@ export function noRouteWords(
 const HEIGHT_ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
 const HEIGHT_TOO_LOW = 'Is that in metres? A vehicle is at least 1.5 m high.';
 
-/** What the status says about a plan that came from the fallback place or the position. */
+/** Said where the nearest of a kind cannot be worked out from the phone's position. */
+const POSITION_NOT_USED = 'Your position could not be used. Choose where you are.';
+
+/**
+ * What the page adds to an answer of the nearest that may still change, whatever else it says of
+ * it; null for a sure one, and where the page names no place.
+ */
+function nearestCaveat(state: SessionState): string | null {
+  if (state.destinationRef === null) return null;
+  const rests = nearestRests(state.nearest);
+  if (rests === null || rests === 'good') return null;
+  return rests === 'weak'
+    ? 'GPS is weak, so this may change.'
+    : 'This is from your last position and may change.';
+}
+
+/** What the status says of the nearest asked for, while there is none to go to. */
+function nearestParts(
+  state: SessionState,
+  { kind, answered, origin }: NearestAsked,
+): { status: Parts; detail: Parts | null } {
+  const words = WAYFINDING_NEAREST_WORDS[kind];
+  if (answered === null) {
+    const rough = state.decidingFix !== null && isRoughFix(state.decidingFix);
+    const detail =
+      state.start === null
+        ? 'Choose where you are.'
+        : profileOf(state.mode, state.heightM) === null
+          ? state.heightTooLow
+            ? HEIGHT_TOO_LOW
+            : HEIGHT_ASKED
+          : origin !== null
+            ? // A place was named from a position, and none can be for these ways: not a wait.
+              POSITION_NOT_USED
+            : state.tracking !== 'on'
+              ? `Tap ${SHOW_POSITION} to start the route from where you are.`
+              : rough
+                ? 'Waiting for a more precise position.'
+                : state.fix === null
+                  ? 'Waiting for your position.'
+                  : POSITION_NOT_USED;
+    return { status: P(words.ask), detail: P(detail) };
+  }
+  const hints = [
+    ...(state.mode === 'step_free' ? ['Choose Walking to allow steps.'] : []),
+    ...(state.mode === 'vehicle' ? ['Check the height, or choose Walking.'] : []),
+    ...(state.closed.paths.length + state.closed.connectors.length > 0
+      ? ['Some paths are closed for now.']
+      : []),
+  ];
+  return {
+    status: P(answered.cut ? words.unsure : words.none),
+    detail: hints.length === 0 ? null : P(hints.join(' ')),
+  };
+}
+
+/** What the status says: of the plan, and of an answer of the nearest that may still change. */
 function statusParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
+  const { status, detail } = planParts(state, now);
+  const caveat = nearestCaveat(state);
+  if (caveat === null) return { status, detail };
+  return { status, detail: detail === null ? P(caveat) : [...detail, ...P(` ${caveat}`)] };
+}
+
+/** What the status says about a plan that came from the fallback place or the position. */
+function planParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
   const site = state.site;
   if (site === null) {
     return state.mapFailed
@@ -1107,6 +1403,7 @@ function statusParts(state: SessionState, now: number): { status: Parts; detail:
       : { status: P('Loading the map…'), detail: null };
   }
   const destination = placeOf(site, state.destinationRef);
+  if (destination === null && state.nearest !== null) return nearestParts(state, state.nearest);
   if (destination === null) {
     return {
       status: P(
@@ -1125,7 +1422,10 @@ function statusParts(state: SessionState, now: number): { status: Parts; detail:
   const rough =
     state.tracking === 'on' && state.decidingFix !== null && isRoughFix(state.decidingFix);
   const plan = state.plan;
-  const routeTo = P('Route to ', to);
+  const routeTo =
+    state.nearest === null
+      ? P('Route to ', to)
+      : P(`${WAYFINDING_NEAREST_WORDS[state.nearest.kind].ask}: `, to);
   switch (plan.kind) {
     case 'none':
       return { status: P('Choose where you are going.'), detail: null };
@@ -1159,7 +1459,15 @@ function statusParts(state: SessionState, now: number): { status: Parts; detail:
       }
       return { status: P('You have arrived: ', to), detail: null };
     case 'off_map':
-      return { status: P(NOTHING_NEAR), detail: P('No route to ', to, ' from here.') };
+      return {
+        status: P(NOTHING_NEAR),
+        detail: P(
+          'No route to ',
+          to,
+          // The nearest of a kind has no start to fall back on here: the person gives one.
+          state.nearest === null ? ' from here.' : ' from here. Choose where you are.',
+        ),
+      };
     case 'no_route': {
       const from =
         plan.from === 'kiosk'
@@ -1281,7 +1589,14 @@ export function viewSession(state: SessionState, now: number): SessionView {
     startRef: startPlace?.ref ?? null,
     startName: start?.kind === 'gps' ? 'Your position' : (startPlace?.name ?? null),
     destinationRef: destination?.ref ?? null,
-    destinationName: destination?.name ?? null,
+    destinationName:
+      destination?.name ??
+      (state.nearest === null ? null : WAYFINDING_NEAREST_WORDS[state.nearest.kind].ask),
+    emergencyCall:
+      state.nearest !== null ||
+      (destination !== null && isWayfindingEmergencyKind(destination.kind))
+        ? WAYFINDING_EMERGENCY_CALL
+        : null,
     shownLevelRef: shown?.ref ?? null,
     shownLevelLabel: shown?.label ?? null,
     levelNotes: route === null || shown === null ? [] : routeNotes(route.route, shown.ref, labelOf),

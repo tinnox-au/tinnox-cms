@@ -1,15 +1,16 @@
-import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import type { DisplayDto, LayoutDto, LayoutInput, Role } from '@tinnox/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
-import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
-import { ToastProvider } from '../../ui/index.ts';
-import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
-import { LayoutEditor } from './LayoutEditor.tsx';
+import {
+  banded,
+  LAYOUT,
+  renderLayoutEditor,
+  summary,
+  T,
+  type EditorScreen as Screen,
+} from './layoutEditor.test-support.tsx';
 
 const { getLayout, listDisplays, replaceLayout } = vi.hoisted(() => ({
   getLayout: vi.fn<() => Promise<LayoutDto>>(),
@@ -22,64 +23,8 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
   return { EditorPage: EditorPageFrame };
 });
 
-const T = '2026-12-13T03:00:00.000Z';
 const FRAME = { width: window.innerWidth, height: window.innerHeight };
-
-function summary(n: number): PortalPlaylistSummary {
-  return {
-    id: ID(n),
-    name: `Playlist ${String(n)}`,
-    description: null,
-    itemCount: 1,
-    totalDurationMs: 60_000,
-    kinds: ['image'],
-    previewMediaIds: [],
-    assignedDisplayCount: 0,
-    createdAt: T,
-    updatedAt: T,
-    holdsWebPage: false,
-  };
-}
-
-/** The preset: a main zone over a 15 % band. */
-const LAYOUT: LayoutDto = {
-  id: ID(9),
-  name: 'Foyer band',
-  description: null,
-  zones: [
-    { playlist: { id: ID(1), name: 'Playlist 1' }, x: 0, y: 0, width: 10_000, height: 8500 },
-    { playlist: { id: ID(2), name: 'Playlist 2' }, x: 0, y: 8500, width: 10_000, height: 1500 },
-  ],
-  assignedDisplayCount: 0,
-  createdAt: T,
-  updatedAt: T,
-};
-
-const PUSH: PushContextValue = {
-  plan: null,
-  planError: null,
-  pendingCount: null,
-  refresh: () => undefined,
-  openDialog: () => undefined,
-  openPush: () => undefined,
-  refreshPending: () => undefined,
-};
-
 const PLAYLISTS = [summary(1), summary(2), summary(3)];
-
-/** The layout with the band's top at `top` basis points, at version `updatedAt`. */
-function banded(top: number, updatedAt: string): LayoutDto {
-  const [main, band] = LAYOUT.zones;
-  if (main === undefined || band === undefined) throw new Error('the fixture has two zones');
-  return {
-    ...LAYOUT,
-    updatedAt,
-    zones: [
-      { ...main, height: top },
-      { ...band, y: top, height: 10_000 - top },
-    ],
-  };
-}
 
 /** A screen of `width` × `height`, using the layout `layoutId` (none when null). */
 function display(n: number, width: number, height: number, layoutId: string | null): DisplayDto {
@@ -123,24 +68,15 @@ async function renderEditor(
 ) {
   listDisplays.mockResolvedValue(displays);
   getLayout.mockResolvedValue(LAYOUT);
-  const router = createMemoryRouter(
-    [{ path: '/layouts/:id', element: <LayoutEditor initial={LAYOUT} playlists={playlists} /> }],
-    { initialEntries: [`/layouts/${LAYOUT.id}`] },
-  );
-  const screen = await render(
-    <WithSession role={role}>
-      <ToastProvider>
-        <PushContext value={PUSH}>
-          <RouterProvider router={router} />
-        </PushContext>
-      </ToastProvider>
-    </WithSession>,
-  );
-  await expect.element(screen.getByTestId('layout-zone-0')).toBeVisible();
-  return screen;
+  return renderLayoutEditor({ role, playlists });
 }
 
-type Screen = Awaited<ReturnType<typeof renderEditor>>;
+const STALE = new ApiRequestError({
+  status: 409,
+  code: 'stale',
+  message: 'This layout was saved after the version this change was made on.',
+  fromApi: true,
+});
 
 async function act(screen: Screen, zone: number, item: string) {
   await screen.getByTestId(`layout-zone-${String(zone)}-actions`).click();
@@ -222,20 +158,11 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
 
   it('empties the history when another version is loaded, also after a later save of the name', async () => {
     const theirs = banded(8000, '2026-12-13T03:05:00.000Z');
-    replaceLayout
-      .mockRejectedValueOnce(
-        new ApiRequestError({
-          status: 409,
-          code: 'stale',
-          message: 'This layout was saved after the version this change was made on.',
-          fromApi: true,
-        }),
-      )
-      .mockResolvedValueOnce({
-        ...theirs,
-        name: 'Foyer three',
-        updatedAt: '2026-12-13T03:10:00.000Z',
-      });
+    replaceLayout.mockRejectedValueOnce(STALE).mockResolvedValueOnce({
+      ...theirs,
+      name: 'Foyer three',
+      updatedAt: '2026-12-13T03:10:00.000Z',
+    });
     const screen = await renderEditor();
     const undo = screen.getByTestId('layout-undo');
     await userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}');
@@ -254,6 +181,144 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
       .toHaveAttribute('data-dirty', 'false');
     expect(replaceLayout).toHaveBeenCalledTimes(2);
     await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('empties the history when the version loaded is one a called-off reload already brought', async () => {
+    const theirs = banded(8000, '2026-12-13T03:05:00.000Z');
+    replaceLayout.mockRejectedValueOnce(STALE).mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    const undo = screen.getByTestId('layout-undo');
+    const load = async () => {
+      await screen.getByRole('button', { name: 'Load the current version' }).click();
+      await screen.getByTestId('stale-reload-dialog-confirm').click();
+    };
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await load();
+    // Typing calls the reload off, but the read still answers.
+    await screen.getByTestId('layout-name').fill('Mine');
+    answer(theirs);
+    await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.type(top, '{ArrowUp}');
+    await expect.element(undo).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('layout-save').click();
+
+    getLayout.mockResolvedValue({ ...theirs });
+    await load();
+    await expect.element(top).toHaveValue('80');
+    await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps the steps when the current version cannot be read, since the draft stays', async () => {
+    replaceLayout.mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+
+    let refuse: (reason: Error) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    refuse(new Error('offline'));
+    await expect.element(top).toHaveValue('86');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+  });
+
+  it('keeps the steps when typing calls the reload off and the read brings the version held', async () => {
+    replaceLayout.mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    await screen.getByTestId('layout-name').fill('Mine');
+    answer({ ...LAYOUT });
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Mine');
+  });
+
+  it('keeps the draft and its messages when Save is pressed while the current version is on its way', async () => {
+    replaceLayout.mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    const name = screen.getByTestId('layout-name');
+    await name.fill('Mine');
+    await screen.getByTestId('layout-save').click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Load the current version' }))
+      .toBeVisible();
+    await name.clear();
+
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    await screen.getByTestId('layout-save').click();
+    await expect.element(screen.getByTestId('layout-error-summary')).toBeVisible();
+    answer(banded(8000, '2026-12-13T03:05:00.000Z'));
+    // The read has been taken once the page shows its version's time.
+    await expect
+      .poll(() => screen.container.querySelector('time[datetime="2026-12-13T03:05:00.000Z"]'))
+      .not.toBeNull();
+    await expect.element(name).toHaveValue('');
+    await expect.element(screen.getByTestId('layout-error-summary')).toBeVisible();
+  });
+
+  it('gives a step to each press of a Band height button that takes no focus, as in Safari', async () => {
+    const screen = await renderEditor();
+    const band = screen.getByTestId('layout-band-percent');
+    const press = () => {
+      const button = screen.getByRole('button', { name: 'Increase band height' }).element();
+      if (!(button instanceof HTMLButtonElement)) throw new Error('not a button');
+      button.click();
+    };
+    press();
+    await expect.element(band).toHaveValue('16');
+    await screen.getByTestId('layout-description').fill('A note');
+    press();
+    await expect.element(band).toHaveValue('17');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(band).toHaveValue('16');
+    await expect.element(screen.getByTestId('layout-undo')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('puts focus on Save when the notice of a failed save is dismissed', async () => {
+    replaceLayout.mockRejectedValueOnce(
+      new ApiRequestError({ status: 409, code: 'conflict', message: 'No.', fromApi: true }),
+    );
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-name').fill('Mine');
+    await screen.getByTestId('layout-save').click();
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    await dismiss.click();
+    await expect.element(dismiss).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-save')).toHaveFocus();
   });
 
   it('still draws the main zone while the second zone’s Left edge is empty', async () => {
@@ -423,6 +488,20 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
     await expect.element(playlist).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('drops the band height message when a Fill makes the zones the preset again', async () => {
+    const screen = await renderEditor();
+    const band = screen.getByTestId('layout-band-percent');
+    await band.clear();
+    await screen.getByTestId('layout-save').click();
+    await expect.element(band).toHaveAttribute('aria-invalid', 'true');
+
+    await screen.getByTestId('layout-zone-1-right').fill('50');
+    await act(screen, 1, 'Fill width');
+    await expect.element(band).toHaveValue('15');
+    await expect.element(band).not.toHaveAttribute('aria-invalid');
+    await expect.element(screen.getByTestId('layout-error-summary')).not.toBeInTheDocument();
+  });
+
   it('disables Fill width and Fill height with a hint when there is no gap, and while an edge does not read', async () => {
     const screen = await renderEditor();
     const actions = screen.getByTestId('layout-zone-0-actions');
@@ -539,5 +618,119 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
       )
       .toBeVisible();
     expect(warning.element().textContent).not.toContain('Make it larger');
+  });
+});
+
+describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () => {
+  it('shows a name after the zone’s number in the group and on the preview, and saves it', async () => {
+    replaceLayout.mockResolvedValueOnce(LAYOUT);
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-name').fill('Ticker ');
+    await expect
+      .element(screen.getByRole('group', { name: 'Band · Ticker' }))
+      .toHaveAttribute('data-testid', 'layout-zone-1');
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-1'))
+      .toHaveTextContent('Band · Ticker: Playlist 2');
+    // Naming is no geometry edit: the preset and its field stay.
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+
+    await screen.getByTestId('layout-save').click();
+    expect(replaceLayout).toHaveBeenCalledOnce();
+    const [, body] = replaceLayout.mock.lastCall as unknown as [LayoutDto, LayoutInput];
+    expect(body.zones.map((zone) => zone.name)).toEqual([null, 'Ticker']);
+  });
+
+  it('takes one visit to the name back as one Undo step', async () => {
+    const screen = await renderEditor();
+    const name = screen.getByTestId('layout-zone-0-name');
+    await userEvent.type(name, 'Menu');
+    await screen.getByTestId('layout-zone-1-name').click();
+    await userEvent.type(screen.getByTestId('layout-zone-1-name'), 'Ticker');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(screen.getByTestId('layout-zone-1-name')).toHaveValue('');
+    await expect.element(name).toHaveValue('Menu');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Undone: Band name changed.');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(name).toHaveValue('');
+    await expect.element(screen.getByTestId('layout-undo')).toHaveAttribute('aria-disabled');
+  });
+
+  it('gives a Viewer the names, read-only', async () => {
+    const screen = await renderEditor('viewer');
+    await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveAttribute('readonly');
+  });
+});
+
+describe('LayoutEditor: zone edges in pixels (layout canvas editor plan, question 7)', () => {
+  const inPixels = (screen: Screen) => screen.getByRole('radio', { name: 'Pixels' }).click();
+
+  it('counts in the pixels of the shape in Preview on, and keeps the layout in per cent', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+    const top = screen.getByTestId('layout-zone-1-top');
+    await inPixels(screen);
+    await expect.element(top).toHaveValue('918');
+    await expect
+      .element(screen.getByRole('spinbutton', { name: 'Top (px)' }).first())
+      .toBeVisible();
+    // Choosing the unit changes nothing.
+    await expect
+      .element(screen.getByTestId('layout-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+
+    await top.fill('930');
+    await expect.element(top).toHaveValue('930');
+    await expect
+      .element(screen.getByTestId('layout-zone-1-size'))
+      .toHaveTextContent('100 × 13.89 % · 1920 × 150 px on Screen 2 · 1920 × 1080.');
+    await userEvent.type(top, '{ArrowUp}');
+    await expect.element(top).toHaveValue('931');
+
+    // The same edge on the 192 × 96 LED screen, then in per cent.
+    await screen.getByTestId('layout-preview-shape').selectOptions('Screen 3 · 192 × 96');
+    await expect.element(top).toHaveValue('83');
+    await screen.getByRole('radio', { name: 'Per cent' }).click();
+    await expect.element(top).toHaveValue('86.2');
+  });
+
+  it('keeps what is typed while it does not read, and says so in pixels', async () => {
+    const screen = await renderEditor();
+    await inPixels(screen);
+    const right = screen.getByTestId('layout-zone-0-right');
+    await right.fill('12.5');
+    await expect.element(right).toHaveValue('12.5');
+    await screen.getByTestId('layout-save').click();
+    await expect
+      .element(right)
+      .toHaveAccessibleDescription(/Enter a whole number from 0 to 1920\./);
+    await screen
+      .getByRole('link', { name: 'Main zone, right edge: Enter a whole number from 0 to 1920.' })
+      .click();
+    await expect.element(right).toHaveFocus();
+    await right.fill('1920');
+    await expect.element(right).not.toHaveAttribute('aria-invalid');
+    expect(replaceLayout).not.toHaveBeenCalled();
+  });
+
+  it('shows a side over 10 000 px as typed, and the pixel it gives once the field is left', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, [display(2, 16_384, 1080, LAYOUT.id)]);
+    await inPixels(screen);
+    const right = screen.getByTestId('layout-zone-0-right');
+    await right.clear();
+    await userEvent.type(right, '1234');
+    await expect.element(right).toHaveValue('1234');
+    await screen.getByTestId('layout-name').click();
+    // 1234 of 16 384 px is 753.17 bp; 753 bp is 1233.7 px.
+    await expect.element(right).toHaveValue('1234');
+    await right.fill('5');
+    await screen.getByTestId('layout-name').click();
+    // 5 px is 3.05 bp; 3 bp is 4.9 px. 1 px is 0.61 bp; 1 bp is 1.6 px.
+    await expect.element(right).toHaveValue('5');
+    await right.fill('1');
+    await expect.element(right).toHaveValue('1');
+    await screen.getByTestId('layout-name').click();
+    await expect.element(right).toHaveValue('2');
   });
 });

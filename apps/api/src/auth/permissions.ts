@@ -74,7 +74,9 @@ export type KeyRule =
  * (approval 7).
  * - `active`: refused with 409 licence_required unless the organisation is active, in the
  *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
- * - `always`: never refused for a licence: a removal, and clearing an emergency message.
+ * - `always`: never refused for a licence: a removal, clearing an emergency message, and closing
+ *   part of a wayfinding map (a way that cannot be used is closed for visitors whatever the
+ *   licence: Michael, 24 December 2026).
  * - `route`: the gate lets it through, because the route decides for itself: its refusal must
  *   commit an audit row (sending an emergency message, within the licence's limits while
  *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12; and the
@@ -380,6 +382,21 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     all('map.link'),
     'always',
     'wayfinding.link_revoke',
+  ),
+  // Closures (step 5.2): an Editor closes a path or a lift for a time, at once and with no
+  // publish (threat T29). Ending one is a removal, as revoking a link. Adding one is allowed
+  // while read-only too, as sending an emergency message is: "After a licence lapses: staff can
+  // still close a path or lift." (Michael, 24 December 2026). Nothing else of a map opens with it.
+  [`GET ${ROUTES.wayfindingMapClosuresPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapClosuresPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.closure_add',
+  ),
+  [`POST ${ROUTES.wayfindingClosureClearPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.closure_clear',
   ),
 } satisfies Record<string, RouteRule>);
 

@@ -41,25 +41,34 @@ import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { DeleteWebPageDialog } from './features/webPages/DeleteWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
 import { AddWayfindingAppDialog } from './features/wayfinding/AddWayfindingAppDialog.tsx';
+import { CompareVersionDialog } from './features/wayfinding/CompareVersionDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
 import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
 import { DeleteMapDialog } from './features/wayfinding/DeleteMapDialog.tsx';
 import { DeleteWayfindingAppDialog } from './features/wayfinding/DeleteWayfindingAppDialog.tsx';
 import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
+import { ExportMapDialog } from './features/wayfinding/ExportMapDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { LinkCodeDialog } from './features/wayfinding/LinkCodeDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
+import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
+import { EndAllClosuresDialog } from './features/wayfinding/EndAllClosuresDialog.tsx';
+import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
 import { RevokeLinkDialog } from './features/wayfinding/RevokeLinkDialog.tsx';
 import { WithdrawMapDialog } from './features/wayfinding/WithdrawMapDialog.tsx';
 import {
   inventedMap,
   inventedPreview,
+  inventedHall,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
   WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
+import { useAskBeforeDiscard } from './features/wayfinding/useAskBeforeDiscard.tsx';
 import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
 import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
 import { ClearEmergencyDialog } from './features/emergency/ClearEmergencyDialog.tsx';
@@ -105,6 +114,8 @@ import type { AuditNames } from './lib/auditView.ts';
 import { NO_APP_ERRORS } from './lib/apps.ts';
 import { PARKED_CHOOSER_NOTE } from './lib/emergency.ts';
 import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { checkForEditing } from './lib/wayfinding.ts';
+import { closureMapOf } from './lib/wayfindingClosures.ts';
 import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
@@ -146,7 +157,7 @@ export interface DialogScan {
 /** What a scan's `ready` can query: the page the dialog is rendered in. */
 export interface ScreenLocators {
   getByRole: (
-    role: 'dialog' | 'button' | 'heading' | 'textbox' | 'list' | 'checkbox',
+    role: 'dialog' | 'button' | 'heading' | 'textbox' | 'list' | 'checkbox' | 'radio',
     options?: { name?: string | RegExp },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
@@ -160,6 +171,22 @@ export interface ScreenLocators {
  */
 export interface DialogEntry {
   readonly scans: readonly [DialogScan, ...DialogScan[]];
+}
+
+/** A form's Cancel with something entered: what opens the discard question of the long forms. */
+function DiscardQuestionHost() {
+  const leaving = useAskBeforeDiscard({
+    entered: true,
+    onClose: () => undefined,
+    lost: 'The Wayfinding app is not added, and what you entered in this window is lost.',
+    testId: 'wayfinding-app-add-discard',
+  });
+  return (
+    <>
+      <Button onClick={leaving.requestClose}>Cancel</Button>
+      {leaving.question}
+    </>
+  );
 }
 
 export const T = '2026-11-14T03:00:00.000Z';
@@ -189,6 +216,30 @@ const WAYFINDING_APP_MAPS = {
   fetchedAt: 0,
 } as const;
 /** What the app dialogs read of the chosen map: its document and its links. */
+function serveClosures(): void {
+  vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
+}
+
+const closureDialog = () => (
+  <Host>
+    <AddClosureDialog
+      map={wayfindingMap(1, { publishedVersionId: WID(201) })}
+      choices={{
+        status: 'ready',
+        data: closureMapOf(inventedHall()),
+        refreshError: null,
+        fetchedAt: 0,
+      }}
+      closures={[wayfindingClosure(1, { connectorRefs: ['stairs'], pathRefs: ['west'] })]}
+      zone="Australia/Sydney"
+      zoneOfSite
+      onClose={noop}
+      onAdded={noop}
+      onReread={noop}
+    />
+  </Host>
+);
+
 function serveWayfindingApp(): void {
   vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
   vi.mocked(api.listWayfindingLinks).mockResolvedValue([
@@ -208,7 +259,7 @@ const PUSH: PushContextValue = {
 };
 
 /** The signed-in frame every dialog may need: a session, toasts, the push plan and a router. */
-function Host({ children }: { readonly children: ReactNode }) {
+export function Host({ children }: { readonly children: ReactNode }) {
   return (
     <WithSession role="owner">
       <ToastProvider>
@@ -290,8 +341,22 @@ export function layout(n: number): LayoutDto {
     name: `Layout ${String(n)}`,
     description: null,
     zones: [
-      { playlist: { id: ID(8), name: 'Menu' }, x: 0, y: 0, width: 10_000, height: 8500 },
-      { playlist: { id: ID(9), name: 'Ticker' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+      {
+        playlist: { id: ID(8), name: 'Menu' },
+        name: null,
+        x: 0,
+        y: 0,
+        width: 10_000,
+        height: 8500,
+      },
+      {
+        playlist: { id: ID(9), name: 'Ticker' },
+        name: null,
+        x: 0,
+        y: 8500,
+        width: 10_000,
+        height: 1500,
+      },
     ],
     assignedDisplayCount: 0,
     createdAt: T,
@@ -1384,6 +1449,25 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       },
     ],
   },
+  'features/wayfinding/useAskBeforeDiscard.tsx': {
+    scans: [
+      {
+        // The question a long form asks before it closes: here by itself, since a scan judges
+        // one open dialog; WayfindingApps.test.tsx holds it over the Add and Edit forms.
+        dialog: 'ConfirmDialog',
+        name: 'wayfinding discard question',
+        element: () => (
+          <Host>
+            <DiscardQuestionHost />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Cancel' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Discard what you entered?'),
+      },
+    ],
+  },
   'features/wayfinding/EditWayfindingAppDialog.tsx': {
     scans: [
       {
@@ -1546,17 +1630,107 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       },
     ],
   },
+  'features/wayfinding/PlaceListDialog.tsx': {
+    scans: [
+      {
+        dialog: 'PlaceListDialog',
+        name: 'wayfinding place list dialog',
+        element: () => (
+          <Host>
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={{ checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 }}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PlaceListDialog',
+        name: 'wayfinding place list dialog, rows listed',
+        element: () => (
+          <Host>
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={{ checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 }}
+              onClose={noop}
+              onSaved={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+        act: async () => {
+          const input = document.querySelector('[data-testid="wayfinding-place-list-file"]');
+          if (!(input instanceof HTMLInputElement)) throw new Error('no file input');
+          await userEvent.upload(
+            input,
+            new File(['Reference,Name,Phone\nkiosk,Welcome desk,\nnowhere,Lost room,\n'], 'a.csv', {
+              type: 'text/csv',
+            }),
+          );
+        },
+        ready: (screen) => screen.getByText('New name: Welcome desk'),
+      },
+    ],
+  },
   'features/wayfinding/PublishMapDialog.tsx': {
     scans: [
       {
         dialog: 'PublishMapDialog',
         name: 'wayfinding publish dialog',
+        serve: () => {
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+          serveClosures();
+        },
         element: () => (
           <Host>
             <PublishMapDialog
+              nowPublishedAt={null}
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: inventedPreview() }}
               links={[]}
+              zone="Australia/Sydney"
+              onClose={noop}
+              onPublished={noop}
+              onStale={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PublishMapDialog',
+        name: 'wayfinding publish dialog, an earlier version again and what it leaves without a place',
+        serve: () => {
+          // What visitors see now has a loading dock.
+          const map = inventedMap();
+          const { features } = map['places'] as { features: { properties: object }[] };
+          const dock = structuredClone(features[0]!);
+          Object.assign(dock.properties, { ref: 'dock', name: 'Loading dock' });
+          features.push(dock);
+          vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(map);
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([
+            wayfindingApp(5, { name: 'Loading dock screen', mapId: WID(101), hereRef: 'dock' }),
+          ]);
+          serveClosures();
+        },
+        ready: (screen) => screen.getByText('Loading dock screen'),
+        element: () => (
+          <Host>
+            <PublishMapDialog
+              nowPublishedAt={null}
+              map={wayfindingMap(1, { publishedVersionId: WID(202) })}
+              target={{
+                version: wayfindingVersion(1, {
+                  status: 'earlier',
+                  publishedAt: '2026-12-19T02:00:00.000Z',
+                }),
+                checked: inventedPreview(),
+              }}
+              links={[wayfindingLink(1, { label: 'Dock sign', startRef: 'dock' })]}
+              zone="Australia/Sydney"
               onClose={noop}
               onPublished={noop}
               onStale={noop}
@@ -1570,19 +1744,107 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'wayfinding publish dialog, preview read from the server',
         serve: () => {
           vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+          serveClosures();
         },
         ready: (screen) => screen.getByText('Left out as hidden'),
         element: () => (
           <Host>
             <PublishMapDialog
+              nowPublishedAt={null}
               map={wayfindingMap(1)}
               target={{ version: wayfindingVersion(1), checked: null }}
               links={[]}
+              zone="Australia/Sydney"
               onClose={noop}
               onPublished={noop}
               onStale={noop}
               onReread={noop}
             />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'PublishMapDialog',
+        name: 'wayfinding publish dialog, closures it would open again',
+        serve: () => {
+          vi.mocked(api.getWayfindingVersionDocument).mockImplementation((_map, version) => {
+            const hall = inventedHall();
+            if (version !== WID(202)) {
+              const { features } = hall['paths'] as { features: { properties: object }[] };
+              Object.assign(features[0]!.properties, { ref: 'west-a' });
+              Object.assign(features[1]!.properties, { ref: 'upper' });
+              Object.assign(features[3]!.properties, { ref: 'east' });
+            }
+            return Promise.resolve(hall);
+          });
+          vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+          vi.mocked(api.listWayfindingClosures).mockResolvedValue({
+            items: [
+              wayfindingClosure(1, { connectorRefs: [], pathRefs: ['west', 'east'] }),
+              wayfindingClosure(2),
+            ],
+            startRefs: [],
+          });
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-publish-kept'),
+        element: () => (
+          <Host>
+            <PublishMapDialog
+              map={wayfindingMap(1, { publishedVersionId: WID(202) })}
+              target={{ version: wayfindingVersion(1), checked: null }}
+              links={[]}
+              zone="Australia/Sydney"
+              nowPublishedAt={null}
+              onClose={noop}
+              onPublished={noop}
+              onStale={noop}
+              onReread={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/CompareVersionDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CompareVersionDialog',
+        name: 'wayfinding compare versions dialog',
+        serve: () => {
+          // By version, not by turn: StrictMode reads both twice.
+          vi.mocked(api.getWayfindingVersionDocument).mockImplementation((_map, version) => {
+            const map = inventedMap();
+            if (version === WID(201)) (map['paths'] as { features: unknown[] }).features.pop();
+            return Promise.resolve(map);
+          });
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-compare-lines'),
+        element: () => (
+          <Host>
+            <CompareVersionDialog
+              version={wayfindingVersion(1)}
+              published={wayfindingVersion(2, { status: 'published' })}
+              onClose={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/ExportMapDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ExportMapDialog',
+        name: 'wayfinding download dialog, IMDF with its fields refused',
+        act: async (screen) => {
+          await screen.getByRole('radio', { name: 'IMDF' }).click();
+          await screen.getByTestId('wayfinding-export-submit').click();
+        },
+        ready: (screen) => screen.getByText('Choose the kind of venue.'),
+        element: () => (
+          <Host>
+            <ExportMapDialog map={wayfindingMap(1)} version={wayfindingVersion(1)} onClose={noop} />
           </Host>
         ),
       },
@@ -1683,6 +1945,76 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               onClose={noop}
               onRevoked={noop}
               returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- closures of a wayfinding map (step 5.2) ----
+  'features/wayfinding/AddClosureDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AddClosureDialog',
+        name: 'close part of a wayfinding map dialog',
+        element: closureDialog,
+        ready: (screen) => screen.getByTestId('wayfinding-closure-picture'),
+      },
+      {
+        dialog: 'AddClosureDialog',
+        name: 'close part of a wayfinding map dialog, what it cuts off',
+        serve: serveClosures,
+        element: closureDialog,
+        act: async (screen) => {
+          await screen.getByTestId('wayfinding-closure-item-connector:lift').click();
+          await screen.getByTestId('wayfinding-closure-reason').selectOptions('works');
+          await screen
+            .getByTestId('wayfinding-closure-until')
+            .fill(`${String(new Date().getUTCFullYear() + 1)}-01-10T09:00`);
+          await screen.getByTestId('wayfinding-closure-submit').click();
+          await screen.getByTestId('wayfinding-closure-confirm').click();
+        },
+        ready: (screen) => screen.getByTestId('wayfinding-closure-effect'),
+      },
+    ],
+  },
+  'features/wayfinding/EndClosureDialog.tsx': {
+    scans: [
+      {
+        dialog: 'EndClosureDialog',
+        name: 'end wayfinding closure dialog',
+        element: () => (
+          <Host>
+            <EndClosureDialog
+              closure={wayfindingClosure(1)}
+              map={closureMapOf(inventedHall())}
+              closures={[wayfindingClosure(1), wayfindingClosure(2)]}
+              zone="Australia/Sydney"
+              onClose={noop}
+              onEnded={noop}
+              returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/wayfinding/EndAllClosuresDialog.tsx': {
+    scans: [
+      {
+        dialog: 'EndAllClosuresDialog',
+        name: 'end all wayfinding closures dialog',
+        element: () => (
+          <Host>
+            <EndAllClosuresDialog
+              closures={[
+                wayfindingClosure(1),
+                wayfindingClosure(2, { state: 'coming', connectorRefs: [], pathRefs: ['west'] }),
+              ]}
+              map={closureMapOf(inventedHall())}
+              onClose={noop}
+              onEnded={noop}
             />
           </Host>
         ),

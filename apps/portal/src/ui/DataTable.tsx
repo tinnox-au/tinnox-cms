@@ -59,6 +59,8 @@ export interface DataTableSelection<T> {
   readonly rowLabel: (row: T) => string;
   /** Rows that cannot be selected get no checkbox. Default: every row can. */
   readonly isSelectable?: (row: T) => boolean;
+  /** Shows the checkboxes as they are and takes no change, for a form that is saving. */
+  readonly disabled?: boolean;
 }
 
 export interface DataTableProps<T> {
@@ -85,6 +87,13 @@ export interface DataTableProps<T> {
   readonly density?: 'default' | 'compact';
   /** `data-testid` for each body row. */
   readonly rowTestId?: (row: T) => string;
+  /**
+   * A line across the whole row, under it, shown only while the table is phone-narrow (its card
+   * under 480 px; styles/table.css): notes that a column cannot hold there without taking the
+   * name's width. The column that holds them on a wider table hides its own copy under the same
+   * container query, so they are said once at every width. `null` gives the row no line.
+   */
+  readonly narrowRowNote?: (row: T) => ReactNode;
   readonly className?: string;
 }
 
@@ -259,6 +268,7 @@ export function DataTable<T>({
   footer,
   density = 'default',
   rowTestId,
+  narrowRowNote,
   className,
 }: DataTableProps<T>) {
   const captionId = useId();
@@ -312,7 +322,7 @@ export function DataTable<T>({
                   <Checkbox
                     checked={summary === 'all'}
                     mixed={summary === 'some'}
-                    disabled={selectableIds.length === 0}
+                    disabled={selectableIds.length === 0 || selection.disabled === true}
                     aria-label="Select all rows on this page"
                     onChange={() => {
                       selection.onChange(toggleAll(selectableIds, selection.selected));
@@ -407,51 +417,61 @@ export function DataTable<T>({
               const id = rowId(row);
               const selected = selection?.selected.has(id) ?? false;
               const selectable = selection?.isSelectable?.(row) ?? true;
+              const note = narrowRowNote?.(row) ?? null;
               return (
-                <tr
-                  key={id}
-                  data-row=""
-                  data-selected={selected ? '' : undefined}
-                  data-testid={rowTestId?.(row)}
-                >
-                  {selection !== undefined && (
-                    <td className="tx-table__cell--select">
-                      {selectable && (
-                        <Checkbox
-                          checked={selected}
-                          aria-label={`Select ${selection.rowLabel(row)}`}
-                          onChange={(_checked, event) => {
-                            const native: Event = event.nativeEvent;
-                            const range = 'shiftKey' in native && native.shiftKey === true;
-                            selection.onChange(
-                              range
-                                ? selectRange(
-                                    selectableIds,
-                                    selection.selected,
-                                    lastToggled.current,
-                                    id,
-                                  )
-                                : toggleOne(selection.selected, id),
-                            );
-                            lastToggled.current = id;
-                          }}
-                        />
-                      )}
-                    </td>
+                <Fragment key={id}>
+                  <tr
+                    data-row=""
+                    data-selected={selected ? '' : undefined}
+                    data-testid={rowTestId?.(row)}
+                  >
+                    {selection !== undefined && (
+                      <td className="tx-table__cell--select">
+                        {selectable && (
+                          <Checkbox
+                            checked={selected}
+                            disabled={selection.disabled}
+                            aria-label={`Select ${selection.rowLabel(row)}`}
+                            onChange={(_checked, event) => {
+                              const native: Event = event.nativeEvent;
+                              const range = 'shiftKey' in native && native.shiftKey === true;
+                              selection.onChange(
+                                range
+                                  ? selectRange(
+                                      selectableIds,
+                                      selection.selected,
+                                      lastToggled.current,
+                                      id,
+                                    )
+                                  : toggleOne(selection.selected, id),
+                              );
+                              lastToggled.current = id;
+                            }}
+                          />
+                        )}
+                      </td>
+                    )}
+                    {columns.map((column) => (
+                      <td
+                        key={column.id}
+                        className={cellClass(column) || undefined}
+                        data-priority={priorityOf(column)}
+                      >
+                        {column.cell(row)}
+                      </td>
+                    ))}
+                    {rowActions !== undefined && (
+                      <td className="tx-table__cell--actions">{rowActions(row)}</td>
+                    )}
+                  </tr>
+                  {note !== null && (
+                    <tr className="tx-table__note-row" data-selected={selected ? '' : undefined}>
+                      <td colSpan={columnCount}>
+                        <div className="tx-table__note">{note}</div>
+                      </td>
+                    </tr>
                   )}
-                  {columns.map((column) => (
-                    <td
-                      key={column.id}
-                      className={cellClass(column) || undefined}
-                      data-priority={priorityOf(column)}
-                    >
-                      {column.cell(row)}
-                    </td>
-                  ))}
-                  {rowActions !== undefined && (
-                    <td className="tx-table__cell--actions">{rowActions(row)}</td>
-                  )}
-                </tr>
+                </Fragment>
               );
             })}
           </tbody>

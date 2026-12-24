@@ -1081,7 +1081,7 @@ describe('the playback report (CMS-16 step 4)', () => {
         ['count(*)::int AS n', `${EXPORT}?kind=detail&${range}`],
         // The summary file's first screen is read before the first byte.
         [
-          'GROUP BY r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date',
+          'GROUP BY t.media_id, t.app_id, (t.starts_at AT TIME ZONE b.tz)::date',
           `${EXPORT}?kind=summary&${range}`,
         ],
       ] as const) {
@@ -1123,7 +1123,7 @@ describe('the playback report (CMS-16 step 4)', () => {
       for (const [statement, path] of [
         ['AS ended_key', `${EXPORT}?kind=detail&${range}&displayId=${first.displayId}`],
         [
-          'GROUP BY r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date',
+          'GROUP BY t.media_id, t.app_id, (t.starts_at AT TIME ZONE b.tz)::date',
           `${EXPORT}?kind=summary&${range}`,
         ],
       ] as const) {

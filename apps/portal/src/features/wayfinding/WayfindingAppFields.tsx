@@ -2,11 +2,10 @@ import {
   ABSOLUTE,
   WAYFINDING_V2_CATEGORIES,
   type WayfindingAppDto,
-  type WayfindingCategoryV2,
   type WayfindingLinkDto,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { placeLabel } from '../../lib/wayfinding.ts';
@@ -15,6 +14,7 @@ import {
   CATEGORY_LABELS,
   chooseMapDraft,
   FACING_POINTS,
+  facingOf,
   IDLE_HINT,
   LOWER_EDGE_HINT,
   NO_PUBLISHED_MAPS,
@@ -31,8 +31,10 @@ import {
   type AppErrors,
   type WayfindingAppDraft,
 } from '../../lib/wayfindingApps.ts';
+import { RefreshCw } from '../../ui/icons.ts';
 import {
   Banner,
+  Button,
   Checkbox,
   Field,
   FieldGroup,
@@ -58,9 +60,12 @@ export interface WayfindingAppFieldsProps {
   readonly stored: WayfindingAppDto | null;
   /**
    * Changes whenever the dialog has found its maps or places out of date (the API refused the map
-   * or the place): the map's places and links are read again, the draft is kept.
+   * or the place): the map's places and links are read again, the draft is kept, and so is what
+   * was read until the answer, so the refused field can take focus meanwhile.
    */
   readonly readSeq: number;
+  /** Reads the maps, and the chosen map's places and links, again: a read of them failed. */
+  readonly onReadAgain: () => void;
 }
 
 /** The value of the place option for a place that is no longer on the published map. */
@@ -76,12 +81,87 @@ export function focusFirstInvalid(form: HTMLElement | null): void {
   });
 }
 
+/** A read with no good answer to its last try: the first one failed, or a later one did. */
+const readFailed = (state: LoadState<unknown>): boolean =>
+  state.status === 'error' || (state.status === 'ready' && state.refreshError !== null);
+
+interface ReadAgainProps {
+  /** The read of the choices of the field this stands under. */
+  readonly state: LoadState<unknown>;
+  /** Reads them again; the draft is kept. */
+  readonly onClick: () => void;
+  /**
+   * The field that takes focus when this one goes, with the button in it, because the read found
+   * its map no longer published.
+   */
+  readonly elseFocus?: RefObject<HTMLElement | null>;
+}
+
+/**
+ * Under a field whose choices could not be read: "Try again", busy from its press until that
+ * read has answered. A second failure is said. Once the read succeeds the button goes; if it
+ * still had focus, focus goes to the field it stood under, and focus the member put elsewhere
+ * meanwhile, or took off, is left alone. It stays mounted under its field and draws nothing
+ * while the read is good.
+ */
+function ReadAgain({ state, onClick, elseFocus }: ReadAgainProps) {
+  const box = useRef<HTMLDivElement>(null);
+  // Whether the button has focus. A button that is taken away sends no blur, so this still
+  // holds after the answer that removed it.
+  const focused = useRef(false);
+  // The state as it was at the press: the read is on its way until the state is another.
+  const [pressed, setPressed] = useState<LoadState<unknown> | null>(null);
+  const failed = readFailed(state);
+  const answered = pressed !== null && pressed !== state;
+  useEffect(() => {
+    if (!answered || failed) return;
+    setPressed(null);
+    if (!focused.current) return;
+    focused.current = false;
+    box.current?.parentElement?.querySelector<HTMLElement>('select')?.focus();
+  }, [answered, failed]);
+  useEffect(
+    () => () => {
+      if (focused.current) elseFocus?.current?.focus();
+    },
+    [elseFocus],
+  );
+  return (
+    <div ref={box}>
+      {failed && (
+        <>
+          <Button
+            size="sm"
+            icon={RefreshCw}
+            busy={pressed === state}
+            onFocus={() => {
+              focused.current = true;
+            }}
+            onBlur={() => {
+              focused.current = false;
+            }}
+            onClick={() => {
+              setPressed(state);
+              onClick();
+            }}
+          >
+            Try again
+          </Button>
+          <p className="tx-field__hint" role="status">
+            {answered ? 'That did not work either. Check the connection, then try again.' : ''}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 const NO_LINKS: readonly WayfindingLinkDto[] = [];
 const NO_MAPS: readonly WayfindingMapDto[] = [];
 
 /** The point of the compass a typed number is, or `other`. */
 function pointValue(text: string): string {
-  const degrees = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : null;
+  const degrees = facingOf(text);
   return FACING_POINTS.some((point) => point.degrees === degrees) ? String(degrees) : 'other';
 }
 
@@ -100,6 +180,7 @@ export function WayfindingAppFields({
   maps,
   stored,
   readSeq,
+  onReadAgain,
 }: WayfindingAppFieldsProps) {
   const all = maps.status === 'ready' ? maps.data : NO_MAPS;
   const choices = useMemo(() => publishedMaps(all), [all]);
@@ -109,9 +190,8 @@ export function WayfindingAppFields({
     draft.mapId !== '' && chosen === null && stored !== null && draft.mapId === stored.mapId;
   const gone = unavailable && maps.status === 'ready';
 
-  const edit = (change: Partial<WayfindingAppDraft>) => {
-    onChange({ ...draft, ...change });
-  };
+  // The map's own field: it takes focus when the fields of the chosen map go under a retry.
+  const mapField = useRef<HTMLSelectElement>(null);
 
   return (
     <div className="tx-stack">
@@ -133,7 +213,7 @@ export function WayfindingAppFields({
             data-autofocus
             data-testid="wayfinding-app-name"
             onChange={(event) => {
-              edit({ name: event.target.value });
+              onChange({ ...draft, name: event.target.value });
             }}
           />
         )}
@@ -148,7 +228,7 @@ export function WayfindingAppFields({
             readOnly={locked}
             data-testid="wayfinding-app-description"
             onChange={(event) => {
-              edit({ description: event.target.value });
+              onChange({ ...draft, description: event.target.value });
             }}
           />
         )}
@@ -160,16 +240,19 @@ export function WayfindingAppFields({
           error={errors.mapId}
           hint={
             maps.status === 'error'
-              ? 'The maps could not be loaded. Close this window and try again.'
-              : maps.status === 'ready' && choices.length === 0 && !unavailable
-                ? NO_PUBLISHED_MAPS
-                : 'One of your published maps. The screen shows the version published now, pinned when the playlist is pushed.'
+              ? 'The maps could not be loaded. Try again below: what you typed is kept.'
+              : maps.status === 'ready' && maps.refreshError !== null
+                ? 'The maps could not be read again, so these are the maps read before. Try again below.'
+                : maps.status === 'ready' && choices.length === 0 && !unavailable
+                  ? NO_PUBLISHED_MAPS
+                  : 'One of your published maps. The screen shows the version published now, pinned when the playlist is pushed.'
           }
           required
         >
           {(control) => (
             <Select
               {...control}
+              ref={mapField}
               value={chosen !== null || unavailable ? draft.mapId : ''}
               disabled={locked || maps.status !== 'ready'}
               data-testid="wayfinding-app-map"
@@ -194,17 +277,21 @@ export function WayfindingAppFields({
             </Select>
           )}
         </Field>
+        <ReadAgain state={maps} onClick={onReadAgain} />
       </div>
 
       {chosen !== null && chosen.publishedVersionId !== null && (
         <ChosenMap
-          key={`${chosen.id}:${chosen.publishedVersionId}:${String(readSeq)}`}
+          key={chosen.id}
           map={chosen}
           versionId={chosen.publishedVersionId}
+          readSeq={readSeq}
           draft={draft}
           errors={errors}
           locked={locked}
           onChange={onChange}
+          onReadAgain={onReadAgain}
+          mapField={mapField}
         />
       )}
     </div>
@@ -214,23 +301,40 @@ export function WayfindingAppFields({
 interface ChosenMapProps {
   readonly map: WayfindingMapDto;
   readonly versionId: string;
+  readonly readSeq: number;
   readonly draft: WayfindingAppDraft;
   readonly errors: AppErrors;
   readonly locked: boolean;
   readonly onChange: (next: WayfindingAppDraft) => void;
+  readonly onReadAgain: () => void;
+  readonly mapField: RefObject<HTMLElement | null>;
 }
 
 /**
  * Everything that depends on the chosen map: its public places and links, read when the map is
- * chosen (mounted under a key of the map and its published version, so another map starts from
- * loading), the place, the direction, the categories, the link, touch, and the preview with its
- * words.
+ * chosen (mounted under a key of the map, so another map starts from loading), and read again
+ * in place when the map's published version or `readSeq` changes: what was read stays until the
+ * answer, so the fields keep their focus, and a re-read that fails is said beside what it left.
+ * Then the place, the direction, the categories, the link, touch, and the preview with its words.
  */
-function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMapProps) {
-  const part = usePublicPart(map.id, versionId);
+function ChosenMap({
+  map,
+  versionId,
+  readSeq,
+  draft,
+  errors,
+  locked,
+  onChange,
+  onReadAgain,
+  mapField,
+}: ChosenMapProps) {
+  const part = usePublicPart(map.id, versionId, readSeq);
   const loadLinks = useCallback(
-    (signal: AbortSignal) => api.listWayfindingLinks(map.id, signal),
-    [map.id],
+    (signal: AbortSignal) => {
+      void readSeq;
+      return api.listWayfindingLinks(map.id, signal);
+    },
+    [map.id, readSeq],
   );
   const links = useLoad(loadLinks).state;
   const places = part.status === 'ready' ? part.data.places : null;
@@ -247,13 +351,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
   const linkNotOffered =
     draft.linkId !== '' && !activeLinks.some((item) => item.id === draft.linkId);
 
-  // A stable list: a new array would work the directory out again.
-  const categories = useMemo<readonly WayfindingCategoryV2[]>(
-    () => draft.categories,
-    [draft.categories],
-  );
-  const facing = /^\d{1,3}$/.test(draft.facingText.trim()) ? Number(draft.facingText.trim()) : null;
-  const facingValid = facing !== null && facing <= 359;
+  const facing = facingOf(draft.facingText);
   const code = link !== undefined && link.revokedAt === null ? link.address : null;
   // A link chosen whose address is not known yet, or never will be, is not "no code".
   const codeState: ScreenWords['code'] =
@@ -268,9 +366,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
             : 'none';
   const ready = part.status === 'ready' ? part.data : null;
   const shown =
-    ready !== null && place !== undefined && facing !== null && facingValid
-      ? { ready, place, facing }
-      : null;
+    ready !== null && place !== undefined && facing !== null ? { ready, place, facing } : null;
 
   return (
     <>
@@ -280,10 +376,12 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
           error={errors.hereRef}
           hint={
             part.status === 'error'
-              ? 'The places could not be read. Close this window and try again.'
-              : placeGone
-                ? 'The place this screen stands at is no longer on the published map. Choose another.'
-                : 'The place the screen stands at, by name and level. Only places visitors see are offered.'
+              ? 'The places could not be read. Try again below: what you typed is kept.'
+              : part.status === 'ready' && part.refreshError !== null
+                ? 'The places could not be read again, so these are the places read before. Try again below.'
+                : placeGone
+                  ? 'The place this screen stands at is no longer on the published map. Choose another.'
+                  : 'The place the screen stands at, by name and level. Only places visitors see are offered.'
           }
           required
         >
@@ -317,6 +415,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
             </Select>
           )}
         </Field>
+        <ReadAgain state={part} onClick={onReadAgain} elseFocus={mapField} />
       </div>
 
       <div className="tx-wf-app-facing" data-testid="wayfinding-app-facing-field">
@@ -405,8 +504,10 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
           error={errors.linkId}
           hint={
             links.status === 'error'
-              ? 'The links could not be read. Close this window and try again; until then the code cannot be changed.'
-              : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
+              ? 'The links could not be read. Try again below: until they are read the code cannot be changed.'
+              : links.status === 'ready' && links.refreshError !== null
+                ? 'The links could not be read again, so these are the links read before. Try again below.'
+                : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
           }
         >
           {(control) => (
@@ -439,6 +540,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
             </Select>
           )}
         </Field>
+        <ReadAgain state={links} onClick={onReadAgain} elseFocus={mapField} />
       </div>
 
       <TouchFields draft={draft} errors={errors} locked={locked} onChange={onChange} />
@@ -468,7 +570,7 @@ function ChosenMap({ map, versionId, draft, errors, locked, onChange }: ChosenMa
               document={shown.ready.document}
               hereRef={shown.place.ref}
               facingDegrees={shown.facing}
-              categories={categories}
+              categories={draft.categories}
               code={code}
               onListed={setListed}
             />

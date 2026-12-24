@@ -168,7 +168,10 @@ export const ROUTES = Object.freeze({
   /** GET, PATCH (rename, retitle, site; refused 409 while switched off), DELETE (hides it). */
   wayfindingMapPattern: '/api/wayfinding/maps/:id',
   wayfindingMap: (id: string) => `/api/wayfinding/maps/${enc(id)}`,
-  /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
+  /**
+   * GET: the map's versions, newest first, never a document. POST: import one (the body is the
+   * document; `?versionsSeen=` for an edited map, 409 `stale` when another version came since).
+   */
   wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
   wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
   /**
@@ -193,6 +196,15 @@ export const ROUTES = Object.freeze({
   /** POST: revoke a link (map.link); 404 once it is revoked. */
   wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
   wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,
+  /**
+   * Closures of a map's paths and connectors (step 5.2). GET: in force, to come and just ended.
+   * POST: add one (201); it acts on the public map at once.
+   */
+  wayfindingMapClosuresPattern: '/api/wayfinding/maps/:id/closures',
+  wayfindingMapClosures: (id: string) => `/api/wayfinding/maps/${enc(id)}/closures`,
+  /** POST: end a closure before its time, or before it began. */
+  wayfindingClosureClearPattern: '/api/wayfinding/closures/:id/clear',
+  wayfindingClosureClear: (id: string) => `/api/wayfinding/closures/${enc(id)}/clear`,
   /**
    * Wayfinding apps (CMS-117; docs/wayfinding-plan.md section 6.5): a map on a screen. GET: every
    * member reads them (also while wayfinding is switched off). POST: create one (201).

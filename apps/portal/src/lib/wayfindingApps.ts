@@ -16,6 +16,7 @@ import {
   type WayfindingMapDto,
 } from '@tinnox/contracts';
 import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
+import { countLabel } from './listView.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 
@@ -33,14 +34,15 @@ export const SCREENS_KEEP_NOTE =
 export const APP_MAP_GONE =
   'This app’s map was withdrawn or deleted, so the app cannot be changed, its name and description too, until it names a published map. Choose one below.';
 
-/** The sentence of a screen with no map published yet: nothing to choose from. */
+/**
+ * The sentence of a form with no map published yet: nothing to choose from. The form is for
+ * `content.write` and publishing for an Admin or Owner (W4), so it says who publishes and gives
+ * no instruction.
+ */
 export const NO_PUBLISHED_MAPS =
-  'None of your maps is published yet. Import and publish a map first, then come back.';
+  'None of your maps is published yet. A Wayfinding app shows a published map: once a map is imported, an Admin or Owner publishes it on the map’s page.';
 
-const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
-
-export const wayfindingAppCount = (n: number): string => plural(n, 'Wayfinding app');
+export const wayfindingAppCount = (n: number): string => countLabel(n, 'Wayfinding app');
 
 /** What the notice on a map's page says, and whether it offers the push. */
 export interface ScreensNoticeWords {
@@ -237,7 +239,8 @@ export interface AppFields {
 
 const FACING_PROBLEM = 'Enter a whole number of degrees from 0 to 359.';
 
-function facingOf(text: string): number | null {
+/** The whole degrees a text says, 0 to 359, or null when it says none. */
+export function facingOf(text: string): number | null {
   const trimmed = text.trim();
   if (!/^\d{1,3}$/.test(trimmed)) return null;
   const degrees = Number(trimmed);
@@ -463,9 +466,15 @@ const TOO_LARGE_AT_3840 = 2 * TOO_LARGE_AT_1920;
 /** What to measure, beside the size (points K3 and section 7.1). */
 export const PANEL_HINT = `Measure the picture from corner to corner, without the frame. On a 16:9 screen, ${String(SMALLEST_PORTRAIT)} inches or more is supported upright (portrait), and ${String(SMALLEST_LANDSCAPE)} inches or more in landscape. The panel must be under ${String(TOO_LARGE_AT_1920)} inches at 1920 × 1080 pixels, and under ${String(TOO_LARGE_AT_3840)} inches at 3840 × 2160; with fewer pixels, smaller still. Use a panel of 1920 × 1080 pixels or more: at 1280 × 720 in landscape, some sizes near 27 inches take no touch.`;
 
-/** The mounting rule of section 7.3. */
+/**
+ * The mounting rule of section 7.3, with its third height (Michael, 24 December 2026): on an
+ * upright panel 350 mm to under 385 mm tall the keys' lift gives way to the map, and 830 mm puts
+ * the keys and "Done" inside 900 to 1,100 mm. The bounds are the installation page's
+ * (docs/wayfinding-kiosk-installation.md, section 2); for a 16:9 panel they are 15.9 to 17.3
+ * inches. A change of the layout's lift is these numbers.
+ */
 export const LOWER_EDGE_HINT =
-  'From the floor to the bottom of the picture. Mount the panel at 800 mm, or at 850 mm when it is less than 350 mm tall: that keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
+  'From the floor to the bottom of the picture. Mount the panel at 800 mm; at 850 mm when it is less than 350 mm tall; at 830 mm when it stands upright and is 350 to under 385 mm tall (a 16:9 panel of 15.9 to 17.3 inches). That keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
 
 export const IDLE_HINT =
   '30 to 180 seconds without a touch. The screen then asks whether anyone is there, and starts again 20 seconds later.';
@@ -497,9 +506,9 @@ export function touchSizeNote(panelText: string): string | null {
 }
 
 /**
- * Said in the playlist and the layout editor when their content holds a map with touch on and a
- * web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every role. `held` is
- * what each playlist of the content holds.
+ * Said in the playlist and the layout editor when their content holds a Wayfinding app with
+ * touch on and a web page, which a push refuses (`wayfinding_touch_with_web`): a fact for every
+ * role. `held` is what each playlist of the content holds.
  */
 export function touchWithWebNote(
   content: 'playlist' | 'layout',
@@ -508,7 +517,7 @@ export function touchWithWebNote(
   const both =
     held.some((one) => one.holdsWebPage === true) && held.some((one) => one.holdsTouchMap === true);
   return both
-    ? `This ${content} holds a map with touch on and a web page. A push is refused while it holds both.`
+    ? `This ${content} holds a Wayfinding app with touch on and a web page. A push is refused while it holds both.`
     : null;
 }
 
@@ -542,8 +551,11 @@ const CODE_WORDS: Readonly<Record<ScreenWords['code'], string>> = {
 export function screenDescription(words: ScreenWords): string {
   if (words.directory === null) return `${words.mapName}. The screen cannot show this map.`;
   const { rows, notListed } = words.directory;
-  const more = notListed > 0 ? ` (${String(notListed)} more are on the map)` : '';
-  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${plural(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
+  const more =
+    notListed > 0
+      ? ` (${String(notListed)} more ${notListed === 1 ? 'is' : 'are'} on the map)`
+      : '';
+  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${countLabel(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
 }
 
 // ----------------------------------------------------------------------------- layouts
@@ -551,10 +563,11 @@ export function screenDescription(words: ScreenWords): string {
 /**
  * Said where maps play in more than one zone of a layout: a push is refused
  * (`wayfinding_in_two_zones`; Michael, 22 December 2026). Each map is a full drawing with its
- * own directory, heavy on a small device, and one is what a visitor reads.
+ * own directory, heavy on a small device, and one is what a visitor reads. What plays is named
+ * as everywhere else, a Wayfinding app (24 December 2026).
  */
 export const MAPS_IN_TWO_ZONES =
-  'Maps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds a map.';
+  'Wayfinding apps can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds one.';
 
 /** How many zones of a layout play a playlist that holds a map. */
 export function wayfindingZoneCount(

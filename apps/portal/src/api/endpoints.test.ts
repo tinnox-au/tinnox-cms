@@ -25,14 +25,20 @@ import {
   type ScheduleSummaryDto,
   type TagDto,
 } from '@tinnox/contracts';
-import { permissionsOf } from '@tinnox/domain';
+import { checkWayfindingMapV2, permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
+import {
+  inventedMap,
+  wayfindingClosure,
+  wayfindingVersion,
+} from '../features/wayfinding/wayfinding.test-support.ts';
 import { app, ID, webPage, wayfindingApp } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
+import { checkForEditing } from '../lib/wayfinding.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const DISPLAY = '22222222-2222-4222-8222-222222222222';
@@ -198,8 +204,9 @@ const layout: LayoutDto = {
   id: LAYOUT,
   name: 'Menu with band',
   description: null,
-  zones: layoutInput.zones.map(({ playlistId, ...box }) => ({
+  zones: layoutInput.zones.map(({ playlistId, name = null, ...box }) => ({
     playlist: { id: playlistId, name: 'Reception loop' },
+    name,
     ...box,
   })),
   assignedDisplayCount: 1,
@@ -1280,6 +1287,40 @@ describe('endpoints: emergency messages (CMS-14, the routes of build step 3)', (
   });
 });
 
+describe('endpoints: closures of a wayfinding map (step 5.2)', () => {
+  const closure = wayfindingClosure(1);
+  const { mapId } = closure;
+
+  it('lists with GET, adds with POST under the map, ends with POST under the closure', async () => {
+    const answer = { items: [closure], startRefs: ['kiosk'] };
+    const listed = await harness(answer);
+    expect(await listed.api.listWayfindingClosures(mapId)).toEqual(answer);
+    expect(listed.last().method).toBe('GET');
+    expect(listed.last().path).toBe(`/api/wayfinding/maps/${mapId}/closures`);
+
+    const body = {
+      versionId: ID(4),
+      pathRefs: ['west'],
+      connectorRefs: [],
+      reason: 'works' as const,
+      startsAt: null,
+      endsAt: closure.endsAt,
+      confirmsCutOff: false,
+    };
+    const added = await harness(closure, 201);
+    expect(await added.api.createWayfindingClosure(mapId, body)).toEqual(closure);
+    expect(added.last().method).toBe('POST');
+    expect(added.last().path).toBe(`/api/wayfinding/maps/${mapId}/closures`);
+    expect(added.last().body).toEqual(body);
+    expect(added.last().headers[HEADERS.csrf]).toBe(CSRF);
+
+    const ended = await harness(closure);
+    await ended.api.clearWayfindingClosure(closure.id);
+    expect(ended.last().method).toBe('POST');
+    expect(ended.last().path).toBe(`/api/wayfinding/closures/${closure.id}/clear`);
+  });
+});
+
 describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
   const made = wayfindingApp(6);
 
@@ -1318,6 +1359,17 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
     expect(deleted.last().path).toBe(`/api/wayfinding/apps/${made.id}`);
   });
 
+  it('sends a version with how many the page saw, and without the count for a plain import', async () => {
+    const checked = checkForEditing(inventedMap()).checked;
+    const { api, last } = await harness(wayfindingVersion(3), 201);
+    await api.importWayfindingVersion(made.mapId, checked, 2);
+    expect(last().method).toBe('POST');
+    expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions?versionsSeen=2`);
+    expect(last().body).toEqual(checked.map);
+    await api.importWayfindingVersion(made.mapId, checked);
+    expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions`);
+  });
+
   it('reads the screens that show a map with GET at /api/wayfinding/maps/:id/screens', async () => {
     const answer = {
       current: 1,
@@ -1334,6 +1386,22 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
     const screens = Array.from({ length: 6 }, (_, n) => ({ id: ID(n + 1), name: `Screen ${n}` }));
     const { api } = await harness({ current: 0, older: 6, olderScreens: screens });
     await expect(api.getWayfindingMapScreens(made.mapId)).rejects.toThrow();
+  });
+});
+
+describe('endpoints: a new version of a wayfinding map (CMS-155)', () => {
+  const made = wayfindingVersion(7);
+  const check = checkWayfindingMapV2(inventedMap());
+  if (!check.ok) throw new Error('the invented map passes the checker');
+
+  it('posts the document alone, and names the versions seen only when a page gives them', async () => {
+    const first = await harness(made);
+    expect(await first.api.importWayfindingVersion(made.mapId, check.checked)).toEqual(made);
+    expect(first.last().method).toBe('POST');
+    expect(first.last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions`);
+    const second = await harness(made);
+    await second.api.importWayfindingVersion(made.mapId, check.checked, 0);
+    expect(second.last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions?versionsSeen=0`);
   });
 });
 

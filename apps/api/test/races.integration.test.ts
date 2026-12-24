@@ -35,18 +35,21 @@
  *     delete undoes what the first one did to the screen's player. No constraint and no guard
  *     is raised. The describe's comment says why the alert check has no race there.
  *  5. Two saves of one playlist, schedule or layout from the same version (D24, step 41c): the
- *     second waits for the first one's row lock and answers 409 stale, in both orders; one
- *     person's two saves in a row go through; the version is compared at millisecond precision.
+ *     second waits for the first one's row lock and answers 409 stale, in both orders; one person's
+ *     two in a row go through; versions compare by the millisecond. A layout's save and deletion.
  *  6. A push of a Wayfinding app, and an edit of one, against each change to what they read: a
  *     publish of its map (one that keeps the screen's place and one that hides it), a withdrawal
  *     and a deletion of the map, and a revocation of its link, in both orders
  *     (docs/wayfinding-plan.md sections 14.19 and 14.20). The describe's comment says which
  *     locks decide, and why an edit and a revocation do not meet.
+ *  7. A closure of a map's paths (step 5.2) against a publish and a deletion of the map and
+ *     against another closure, also at the ceiling, and two that end one closure.
  *
  * Rule 2 (AGENTS.md): two of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
  */
 import { randomUUID } from 'node:crypto';
+import { ROUTES } from '@tinnox/contracts';
 import { CONSTRAINTS, type ConstraintName } from '@tinnox/db';
 import type { Pool, PoolClient } from '@tinnox/db/testing';
 import pg from 'pg';
@@ -54,6 +57,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
   appItem,
+  asMigratorIn,
   assignPlaylist,
   CLOCK,
   createApp,
@@ -81,12 +85,14 @@ import {
   switchWebPages,
   versionOf,
   waitForLockWaiters,
+  wayfindingClosureBody,
   wayfindingTestMap,
   withoutWaitingFor,
   webPageBody,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
+  type PublishedWayfindingMap,
   type StatementMatcher,
   type TestApp,
   type TestOrg,
@@ -2143,6 +2149,63 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
   });
 });
 
+describe('a save of a layout against its deletion', () => {
+  /** A layout of two zones, a save that gives it three, and its deletion. */
+  async function savedAndDeleted() {
+    const main = await createPlaylist(owner, 'Main of a layout saved and deleted');
+    const band = await createPlaylist(owner, 'Band of a layout saved and deleted');
+    const layout = await createLayout(owner, 'Two zones, then three', layoutZones(main, band));
+    const path = `/api/layouts/${layout.id}`;
+    const zones = [0, 1, 2].map((n) => ({
+      playlistId: n === 0 ? main : band,
+      x: n * 3000,
+      y: 0,
+      width: 3000,
+      height: 10_000,
+    }));
+    return {
+      id: layout.id,
+      save: () =>
+        send(owner, 'PUT', path, {
+          name: 'Three zones',
+          zones,
+          expectedUpdatedAt: layout.updatedAt,
+        }),
+      remove: () => send(owner, 'DELETE', path),
+    };
+  }
+
+  it('the save first: the deletion waits, and records the three zones it deleted, not the two it would have found', async () => {
+    const layout = await savedAndDeleted();
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(layout.save, layout.remove);
+    expect([won.status, lost.status]).toEqual([200, 204]);
+    const rows = await administrator<{ action: string; zones: number }>(
+      `SELECT action, (detail->>'zoneCount')::int AS zones
+         FROM public.audit_event WHERE id > $1::bigint ORDER BY id`,
+      [mark],
+    );
+    expect(rows).toEqual([
+      { action: 'layout.update', zones: 3 },
+      { action: 'layout.delete', zones: 3 },
+    ]);
+    expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(0);
+  });
+
+  it('the deletion first: the save waits, then answers 404 and writes nothing', async () => {
+    const layout = await savedAndDeleted();
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(layout.remove, layout.save);
+    expect(won.status).toBe(204);
+    expect(await answered(lost)).toEqual({
+      error: 'not_found',
+      message: 'The layout was not found.',
+    });
+    expect(await auditRowsAfter(mark)).toEqual(['layout.delete:success']);
+    expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(0);
+  });
+});
+
 /**
  * A Wayfinding app names a map, a place and a link, none of them by a foreign key (0030): a push
  * and a save of the app each read them again, under locks (docs/wayfinding-plan.md sections 14.19
@@ -2403,5 +2466,123 @@ describe('a map on a screen, against a change to its map or its link (CMS-117)',
         });
       },
     );
+  });
+});
+
+describe('a closure of a wayfinding map against another change (step 5.2)', () => {
+  const add = (
+    map: PublishedWayfindingMap,
+    changes: Readonly<Record<string, unknown>> = {},
+  ): Promise<Response> =>
+    send(
+      owner,
+      'POST',
+      ROUTES.wayfindingMapClosures(map.mapId),
+      wayfindingClosureBody(map.versionId, changes),
+    );
+  const publishNext = (
+    map: PublishedWayfindingMap,
+    versionId: string,
+    more: object = {},
+  ): Promise<Response> =>
+    send(owner, 'POST', ROUTES.wayfindingMapPublish(map.mapId), {
+      versionId,
+      replacesVersionId: map.versionId,
+      confirmation: 'public_and_safe_1',
+      ...more,
+    });
+  const closuresOf = async (map: PublishedWayfindingMap): Promise<number> =>
+    (
+      await administrator<{ n: number }>(
+        'SELECT count(*)::int AS n FROM public.wayfinding_closure WHERE map_id = $1',
+        [map.mapId],
+      )
+    )[0]?.n ?? 0;
+
+  it('[B27.9] a publish that is committing: the closure waits, and is refused as stale', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed while published');
+    const next = await importWayfindingVersion(owner, map.mapId);
+    const { won, lost } = await race(
+      () => publishNext(map, next),
+      () => add(map),
+    );
+    expect(won.status).toBe(200);
+    await expectError(lost, 'stale');
+    expect(await closuresOf(map)).toBe(0);
+  });
+
+  it('[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused', async () => {
+    const map = await publishedWayfindingMap(owner, 'Published while closed');
+    // What it closes is on this version too: only the member who publishes does not know of it.
+    const next = await importWayfindingVersion(owner, map.mapId);
+    const { won, lost } = await race(
+      () => add(map),
+      () => publishNext(map, next, { closuresSeen: [] }),
+    );
+    expect(won.status).toBe(201);
+    const closure = (await won.json()) as { id: string };
+    expect((await expectError(lost, 'conflict')).details).toMatchObject([{ path: 'closuresSeen' }]);
+    // Shown it, the member publishes: the way stays closed, so there is nothing to accept.
+    const again = await publishNext(map, next, { closuresSeen: [closure.id] });
+    expect(again.status).toBe(200);
+  });
+
+  it('a deletion of the map that is committing: the closure waits, and answers 404', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed while deleted');
+    const { won, lost } = await race(
+      () => send(owner, 'DELETE', ROUTES.wayfindingMap(map.mapId)),
+      () => add(map),
+    );
+    expect(won.status).toBe(204);
+    await expectError(lost, 'not_found');
+    expect(await closuresOf(map)).toBe(0);
+  });
+
+  it('another closure of the same time that is committing: the second is judged with it, so it is stale', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed twice');
+    const { won, lost } = await race(
+      () => add(map),
+      () => add(map, { reason: 'event' }),
+      { locktype: 'advisory' },
+    );
+    expect(won.status).toBe(201);
+    await expectError(lost, 'stale');
+    expect(await closuresOf(map)).toBe(1);
+  });
+
+  it('two that would each be the last allowed: one is added, the other finds the map full', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed fifty times');
+    const inHours = (from: number) => ({
+      startsAt: new Date(Date.now() + from * 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + (from + 1) * 3_600_000).toISOString(),
+    });
+    await asMigratorIn(org.orgId, async (client) => {
+      await client.query(
+        `INSERT INTO wayfinding_closure
+           (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+         SELECT $1, $2, '{corridor}', '{}', 'works', now() + interval '20 days',
+                now() + interval '21 days', $3 FROM generate_series(1, 49)`,
+        [org.orgId, map.mapId, org.membershipId],
+      );
+    });
+    const { won, lost } = await race(
+      () => add(map, inHours(1)),
+      () => add(map, inHours(5)),
+      { locktype: 'advisory' },
+    );
+    expect(won.status).toBe(201);
+    expect((await expectError(lost, 'conflict')).message).toContain('50 closures');
+    expect(await closuresOf(map)).toBe(50);
+  });
+
+  it('two that end the same closure: one ends it, the other answers 404, one audit row', async () => {
+    const map = await publishedWayfindingMap(owner, 'Ended twice');
+    const id = await created(add(map));
+    const mark = await newestAuditRow();
+    const end = (): Promise<Response> => send(owner, 'POST', ROUTES.wayfindingClosureClear(id));
+    const { won, lost } = await race(end, end);
+    expect(won.status).toBe(200);
+    await expectError(lost, 'not_found');
+    expect(await auditRowsAfter(mark)).toEqual(['wayfinding.closure_clear:success']);
   });
 });

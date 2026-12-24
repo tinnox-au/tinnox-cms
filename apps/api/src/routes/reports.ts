@@ -8,9 +8,14 @@
  * - A date range is days on each screen's own clock, its site's zone (decision G): each screen's
  *   records are read from local midnight of `from` to local midnight after `to`, and the
  *   summary's days are local days of the screen each record came from.
+ * - The summary and its file are added up from the running totals the database keeps beside the
+ *   records (play_quarter and play_day, migration 0032, section 5.7), never from the records:
+ *   100 screens and 31 days are 13 million of those. The detail file reads the records. A
+ *   record and its totals are written in one statement, so the two agree (held by test) for every
+ *   day within the retention; section 5.7 has the edges past it.
  * - The screens: those named (each must be a screen of the organisation, deleted or not: an id
  *   of another organisation answers the 404 of an id never issued), or, when none is named,
- *   every screen that is not deleted plus every deleted screen with records in the range.
+ *   every screen that is not deleted plus every deleted screen with totals in the range.
  *   Deleted screens stay in the report (section 7.2), so they count against the 100 too, and the
  *   answer's `screens` list can never pass its cap.
  * - Only records with `obscured: 'none'` count in plays and time on screen; time under an
@@ -77,9 +82,11 @@ import { createInFlightLimit } from '../in-flight.ts';
 import {
   BOUNDS,
   BOUNDS_ONCE,
+  DAY_BOUNDS,
   DETAIL_EXTENT_HEAD,
   DETAIL_EXTENT_TAIL,
-  RECORDS_IN_BOUNDS,
+  QUARTERS_IN_BOUNDS,
+  TOTALS_IN_BOUNDS,
 } from '../playback-sql.ts';
 import { bigintToNumber, iso, isoOrNull } from '../db-helpers.ts';
 import { HttpError, notFound, parseInput } from '../errors.ts';
@@ -136,40 +143,53 @@ const SCREEN_COLUMNS = `d.id, d.name, d.deleted_at IS NOT NULL AS deleted, ${ZON
 /**
  * Section 3.6: the record's "time uncertain" mark, stored on it by step 3 when it is written
  * (`isPlayTimeUncertain` of the contract: the clock was not the server's, or the batch's
- * `sentAt` and the receive time differ by more than two minutes). The summary, the summary file
- * and the detail file all read this one column, so they cannot disagree.
+ * `sentAt` and the receive time differ by more than two minutes). The detail file reads it, and
+ * the totals count it (migration 0032), so the files cannot disagree.
  */
 const UNCERTAIN = `r.time_uncertain`;
 
 /**
- * The figures of a summary row or a summary file row (decision F): only `none` counts; the
- * obscured time is apart; first and last are of the counted records.
+ * The figures of a summary row or a summary file row, added up from the totals (`t`: a block of
+ * play_quarter or play_day, migration 0032). Decision F is in the totals already: only `none`
+ * counts in plays, time, first, last and uncertain; the obscured time is apart.
  */
-const FIGURES = `COALESCE(sum(r.plays) FILTER (WHERE r.obscured = 'none'), 0) AS plays,
-  COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'none'), 0) AS on_screen_ms,
-  COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'emergency'), 0) AS emergency_ms,
-  COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'slate'), 0) AS slate_ms,
-  COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'hidden'), 0) AS hidden_ms,
-  COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured <> 'none'), 0) AS obscured_ms,
-  min(r.ended_at) FILTER (WHERE r.obscured = 'none') AS first_ended_at,
-  max(r.ended_at) FILTER (WHERE r.obscured = 'none') AS last_ended_at,
-  count(*) FILTER (WHERE r.obscured = 'none' AND ${UNCERTAIN}) AS uncertain_records`;
+const FIGURES = `sum(t.plays) AS plays, sum(t.on_screen_ms) AS on_screen_ms,
+  sum(t.emergency_ms) AS emergency_ms, sum(t.slate_ms) AS slate_ms,
+  sum(t.hidden_ms) AS hidden_ms,
+  sum(t.emergency_ms + t.slate_ms + t.hidden_ms) AS obscured_ms,
+  min(t.first_ended_at) AS first_ended_at, max(t.last_ended_at) AS last_ended_at,
+  sum(t.uncertain_records) AS uncertain_records`;
 
-/** The key columns of each grouping, in the order display, media, app, day. */
-const GROUP_KEYS: Readonly<Record<PlaybackGroupBy, { select: SqlFragment; group: SqlFragment }>> = {
+/** The totals of a figure over the whole range, and of a figure per local day. */
+const WHOLE_RANGE = { bounds: DAY_BOUNDS, from: TOTALS_IN_BOUNDS };
+const PER_DAY = { bounds: BOUNDS, from: QUARTERS_IN_BOUNDS };
+
+/**
+ * The key columns of each grouping, in the order display, media, app, day, and the totals it is
+ * added up from.
+ */
+const GROUP_KEYS: Readonly<
+  Record<
+    PlaybackGroupBy,
+    { select: SqlFragment; group: SqlFragment; totals: { bounds: SqlFragment; from: SqlFragment } }
+  >
+> = {
   screen_item: {
-    select: sql`r.display_id, r.media_id, r.app_id, NULL::text AS day`,
-    group: sql`r.display_id, r.media_id, r.app_id`,
+    select: sql`t.display_id, t.media_id, t.app_id, NULL::text AS day`,
+    group: sql`t.display_id, t.media_id, t.app_id`,
+    totals: WHOLE_RANGE,
   },
   item: {
-    select: sql`NULL::uuid AS display_id, r.media_id, r.app_id, NULL::text AS day`,
-    group: sql`r.media_id, r.app_id`,
+    select: sql`NULL::uuid AS display_id, t.media_id, t.app_id, NULL::text AS day`,
+    group: sql`t.media_id, t.app_id`,
+    totals: WHOLE_RANGE,
   },
-  // The local day on the clock of the record's own screen.
+  // The local day on the clock of the block's own screen.
   day: {
     select: sql`NULL::uuid AS display_id, NULL::uuid AS media_id, NULL::uuid AS app_id,
-        (r.ended_at AT TIME ZONE b.tz)::date::text AS day`,
-    group: sql`(r.ended_at AT TIME ZONE b.tz)::date`,
+        (t.starts_at AT TIME ZONE b.tz)::date::text AS day`,
+    group: sql`(t.starts_at AT TIME ZONE b.tz)::date`,
+    totals: PER_DAY,
   },
 };
 
@@ -186,7 +206,7 @@ const FIGURES_AGAIN = `sum(x.plays) AS plays, sum(x.on_screen_ms) AS on_screen_m
 /**
  * A document's pages under their document (CMS-17 section 6.1): each page is a media row of its
  * own and its records arrive as any image's, so the summary, grouped by the record's item first
- * (`x`, still an index-only scan of the records), names the page's document instead with one join
+ * (`x`, still an index-only scan of the totals), names the page's document instead with one join
  * on `document_id`, then adds the rows of one document together. Read under row-level security:
  * a page row of another organisation is never found, and an id that names no page is kept. A
  * page asked for by its own id (`mediaId`, as the detail file names it) stays itself.
@@ -203,19 +223,20 @@ const ITEM_OR_DOCUMENT = `COALESCE(pg.document_id, x.media_id)`;
 
 /**
  * `AND r.media_id = $n` or `AND r.app_id = $n` when one item was asked for; nothing otherwise.
+ * `of` is what the statement calls its rows: `r` for records, `t` for totals.
  * A document asked for is its pages' records (CMS-17 section 6.1), read through the document
  * under row-level security, once per statement.
  */
-function itemFilter(query: Filters, values: unknown[]): SqlFragment {
+function itemFilter(query: Filters, values: unknown[], of: SqlFragment): SqlFragment {
   if (query.mediaId !== undefined) {
     const id = sqlParameter(values.push(query.mediaId));
-    return sql`AND r.media_id = ANY(ARRAY(
+    return sql`AND ${of}.media_id = ANY(ARRAY(
       SELECT ${id}::uuid
       UNION ALL
       SELECT p.id FROM media p WHERE p.org_id = app_org_id() AND p.document_id = ${id}::uuid))`;
   }
   if (query.appId !== undefined) {
-    return sql`AND r.app_id = ${sqlParameter(values.push(query.appId))}::uuid`;
+    return sql`AND ${of}.app_id = ${sqlParameter(values.push(query.appId))}::uuid`;
   }
   return sql``;
 }
@@ -246,7 +267,7 @@ function screenOf(row: ScreenRow): Screen {
 /**
  * The screens of the request, ordered by name. Named screens must all be the organisation's
  * (404 otherwise, the same for another organisation's id and one never issued); with none
- * named, every screen not deleted and every deleted one with records in the range, refused
+ * named, every screen not deleted and every deleted one with totals in the range, refused
  * above 100 (section 7.3).
  */
 async function screensOf(tx: OrgReadTx, query: Filters): Promise<Screen[]> {
@@ -264,10 +285,10 @@ async function screensOf(tx: OrgReadTx, query: Filters): Promise<Screen[]> {
     `SELECT ${SCREEN_COLUMNS}
      WHERE d.org_id = app_org_id()
        AND (d.deleted_at IS NULL OR EXISTS (
-         SELECT 1 FROM play_record r
-         WHERE r.org_id = d.org_id AND r.display_id = d.id
-           AND r.ended_at >= ($1::date::timestamp AT TIME ZONE ${ZONE})
-           AND r.ended_at < (($2::date + 1)::timestamp AT TIME ZONE ${ZONE})))
+         SELECT 1 FROM play_quarter t
+         WHERE t.org_id = d.org_id AND t.display_id = d.id
+           AND t.starts_at >= ($1::date::timestamp AT TIME ZONE ${ZONE})
+           AND t.starts_at < (($2::date + 1)::timestamp AT TIME ZONE ${ZONE})))
      ORDER BY d.name, d.id
      LIMIT $3`,
     [query.from, query.to, PLAYBACK_MAX_DISPLAYS + 1],
@@ -413,9 +434,12 @@ async function nameItems(
       );
       const kindOf = new Map(kinds.rows.map((row) => [row.media_id, row.kind]));
       for (const id of unknown) {
+        // No record left to read it from: the totals are kept up to a day longer than the records
+        // (housekeeping.ts). The row still has to be shown, so it is called an image.
+        const kind = kindOf.get(id);
         cache.set(mediaKey(id), {
           ref: {
-            type: mediaKind(kindOf.get(id) ?? null),
+            type: kind === undefined ? 'image' : mediaKind(kind),
             id,
             name: null,
             deleted: true,
@@ -548,16 +572,16 @@ async function summaryRows(
 ): Promise<{ rows: SummaryRow[]; more: boolean }> {
   if (screens.length === 0) return { rows: [], more: false };
   const values = boundsValues(screens, query);
-  const filter = itemFilter(query, values);
+  const filter = itemFilter(query, values, sql`t`);
   const join = pageDocument(query, values);
   const keys = GROUP_KEYS[query.groupBy];
   const limit = sqlParameter(values.push(PLAYBACK_SUMMARY_MAX_ROWS + 1));
   const { rows } = await tx.query<SummaryRow>(
-    `WITH ${BOUNDS}
+    `WITH ${keys.totals.bounds}
      SELECT x.display_id, ${ITEM_OR_DOCUMENT} AS media_id, x.app_id, x.day, ${FIGURES_AGAIN}
      FROM (
        SELECT ${keys.select}, ${FIGURES}
-       ${RECORDS_IN_BOUNDS}
+       ${keys.totals.from}
        WHERE true ${filter}
        GROUP BY ${keys.group}
      ) x
@@ -657,7 +681,7 @@ async function* detailPages(
       after?.id ?? null,
       PLAYBACK_EXPORT_PAGE_ROWS,
     ];
-    const filter = itemFilter(query, values);
+    const filter = itemFilter(query, values, sql`r`);
     const { rows } = await readOrg(ctx.db, orgId, (tx) =>
       tx.query<DetailRow>(
         `SELECT r.id, r.ended_at::text AS ended_key, r.received_at, r.ended_at,
@@ -753,17 +777,17 @@ async function summaryScreenLines(
 ): Promise<string> {
   const lines = await readOrg(ctx.db, orgId, async (tx) => {
     const values: unknown[] = [[screen.ref.id], [screen.ref.timeZone], query.from, query.to];
-    const filter = itemFilter(query, values);
+    const filter = itemFilter(query, values, sql`t`);
     const join = pageDocument(query, values);
     const { rows } = await tx.query<SummaryFileRow>(
       `WITH ${BOUNDS}
        SELECT ${ITEM_OR_DOCUMENT} AS media_id, x.app_id, x.day, ${FIGURES_AGAIN}
        FROM (
-         SELECT r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date::text AS day,
+         SELECT t.media_id, t.app_id, (t.starts_at AT TIME ZONE b.tz)::date::text AS day,
            ${FIGURES}
-         ${RECORDS_IN_BOUNDS}
+         ${QUARTERS_IN_BOUNDS}
          WHERE true ${filter}
-         GROUP BY r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date
+         GROUP BY t.media_id, t.app_id, (t.starts_at AT TIME ZONE b.tz)::date
        ) x
        ${join}
        GROUP BY ${ITEM_OR_DOCUMENT}, x.app_id, x.day
@@ -845,7 +869,7 @@ async function detailExtent(
 ): Promise<{ count: number; maxId: string | null }> {
   if (screens.length === 0) return { count: 0, maxId: null };
   const values = boundsValues(screens, query);
-  const filter = itemFilter(query, values);
+  const filter = itemFilter(query, values, sql`r`);
   const limit = sqlParameter(values.push(PLAYBACK_DETAIL_MAX_ROWS + 1));
   const { rows } = await tx.query<{ n: number; max_id: string | null }>(
     `${DETAIL_EXTENT_HEAD} ${filter} LIMIT ${limit} ${DETAIL_EXTENT_TAIL}`,

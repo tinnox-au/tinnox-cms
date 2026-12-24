@@ -52,12 +52,14 @@ import {
 import { BEFORE_ALERTS_A, BEFORE_ALERTS_B, INVITE_EMAIL } from './levels/seed-0013.ts';
 import { RECIPIENTS } from './levels/seed-0014.ts';
 import { DELETED_DISPLAY } from './levels/seed-0017.ts';
+import { BATCHES } from './levels/seed-0021.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
 import { WEB_PAGE } from './levels/seed-0024.ts';
 import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
 import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
 import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import { DIRECTORY } from './levels/seed-0031.ts';
+import { PLAYS } from './levels/seed-0032.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -70,10 +72,12 @@ import { appPool } from './support.ts';
 
 /**
  * Rows a migration writes itself, by level and table; every other table keeps its row count
- * across every migration. 0012 audits the cancellation of 0011's claims once per screen.
+ * across every migration. 0012 audits the cancellation of 0011's claims once per screen. 0032
+ * adds up the two records of 0021, 100 days apart, by quarter hour and by day.
  */
 const ROWS_WRITTEN_BY: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   '0012': { audit_event: 2 },
+  '0032': { play_quarter: 2, play_day: 2 },
 };
 
 type Counts = Record<string, number>;
@@ -186,7 +190,7 @@ describe('the chain from 0004 to the newest migration', () => {
     }
   });
 
-  it('accounts for every row: what the seeders planted and what 0012 wrote', async () => {
+  it('accounts for every row: what the seeders planted and what 0012 and 0032 wrote', async () => {
     expect(await counts(reader())).toEqual({
       alert_recipient: 2,
       app: 4,
@@ -201,8 +205,8 @@ describe('the chain from 0004 to the newest migration', () => {
       emergency_target: 1,
       folder: 1,
       heartbeat_log: 1,
-      layout: 1,
-      layout_zone: 2,
+      layout: 2,
+      layout_zone: 4,
       licence_grant: 5,
       login_state: 0,
       media: 4,
@@ -212,8 +216,10 @@ describe('the chain from 0004 to the newest migration', () => {
       organization: 7,
       pairing_claim_failure: 0,
       pairing_session: 9,
-      play_batch: 2,
-      play_record: 2,
+      play_batch: 3,
+      play_day: 4,
+      play_quarter: 4,
+      play_record: 4,
       player_channel: 1,
       player_registration: 2,
       player_release: 2,
@@ -456,13 +462,15 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT layout_id, position, playlist_id, x_bp, y_bp, width_bp, height_bp FROM layout_zone ORDER BY position',
+        'SELECT layout_id, position, playlist_id, name, x_bp, y_bp, width_bp, height_bp FROM layout_zone WHERE layout_id = $1 ORDER BY position',
+        [LAYOUT],
       ),
     ).toEqual([
       {
         layout_id: LAYOUT,
         position: 0,
         playlist_id: A4.playlist1,
+        name: null,
         x_bp: 0,
         y_bp: 0,
         width_bp: 10000,
@@ -472,6 +480,7 @@ describe('what each migration did to the seeded rows', () => {
         layout_id: LAYOUT,
         position: 1,
         playlist_id: A4.playlist2,
+        name: null,
         x_bp: 0,
         y_bp: 8500,
         width_bp: 10000,
@@ -821,6 +830,64 @@ describe('what each migration did to the seeded rows', () => {
         opens,
       })),
     );
+  });
+
+  it('0032 adds up the records from before it, and its trigger those seed-0032 planted after it', async () => {
+    for (const [table, block] of [
+      ['play_quarter', '15 minutes'],
+      ['play_day', '1 day'],
+    ] as const) {
+      const figures = `t.org_id, t.display_id, t.media_id, t.app_id, t.plays::int, t.on_screen_ms::int,
+        t.emergency_ms::int, (t.slate_ms + t.hidden_ms)::int AS other_ms, t.uncertain_records::int`;
+      const item = { org_id: A4.org, display_id: A4.published, media_id: A4.media, app_id: null };
+      const counted = { plays: 1, on_screen_ms: 5000, emergency_ms: 0 };
+      const rest = { other_ms: 0, uncertain_records: 0 };
+      // Each record of 0021 is alone in its block, and is that block's first and last.
+      expect(
+        await rows(
+          `SELECT b.batch_id, ${figures}
+           FROM play_batch b JOIN play_record r ON r.batch = b.id
+           JOIN ${table} t ON t.first_ended_at = r.ended_at AND t.last_ended_at = r.ended_at
+            AND t.starts_at <= r.ended_at AND t.starts_at > r.ended_at - $2::interval
+           WHERE b.batch_id = ANY ($1) ORDER BY b.batch_id`,
+          [Object.values(BATCHES), block],
+        ),
+        table,
+      ).toEqual(
+        Object.values(BATCHES)
+          .sort()
+          .map((batch) => ({ batch_id: batch, ...item, ...counted, ...rest })),
+      );
+      const midnight = new Date('2026-09-01T00:00:00Z');
+      expect(
+        await rows(
+          `SELECT t.starts_at, t.first_ended_at, t.last_ended_at, ${figures}
+           FROM ${table} t WHERE t.starts_at BETWEEN $1 AND $2 ORDER BY t.starts_at`,
+          ['2026-08-31T00:00:00Z', midnight],
+        ),
+        table,
+      ).toEqual([
+        {
+          starts_at: new Date(`2026-08-31T${table === 'play_day' ? '00:00' : '23:45'}:00Z`),
+          first_ended_at: new Date(PLAYS.before),
+          last_ended_at: new Date(PLAYS.before),
+          ...item,
+          ...counted,
+          ...rest,
+        },
+        // Under an emergency message: time apart, and no first or last.
+        {
+          starts_at: midnight,
+          first_ended_at: null,
+          last_ended_at: null,
+          ...item,
+          plays: 0,
+          on_screen_ms: 0,
+          emergency_ms: 7000,
+          ...rest,
+        },
+      ]);
+    }
   });
 });
 

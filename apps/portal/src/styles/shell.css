@@ -388,15 +388,16 @@
 
 /* ---------- Navigation drawer (under 900 px) ---------- */
 
+/* Its surface runs under a notch on the left; the sidebar in it starts beside the notch. */
 .tx-drawer {
   position: fixed;
   inset: 0 auto 0 0;
-  inline-size: min(304px, calc(100vw - 56px));
+  inline-size: calc(min(304px, 100vw - 56px) + env(safe-area-inset-left, 0px));
   max-inline-size: none;
   block-size: 100dvh;
   max-block-size: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 env(safe-area-inset-left, 0px);
   border: 0;
   overflow: hidden;
   background: var(--bg);

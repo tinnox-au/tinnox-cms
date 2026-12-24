@@ -1,3 +1,4 @@
+import { WAYFINDING_CONNECTOR_KINDS } from '@tinnox/contracts';
 import { describeWayfindingRouteV2, findWayfindingRouteV2 } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { siteOf } from './session.ts';
@@ -91,6 +92,40 @@ describe('where the route meets a level', () => {
     expect(partsText(routeNotes(ROUTE, 'b1', labelOf)[0] ?? [])).toBe(
       'Your route is not on this level. It starts on Ground.',
     );
+  });
+
+  it('names a connector that has no name by what it is, for every kind the format has', () => {
+    const words = {
+      lift: 'the lift',
+      stairs: 'the stairs',
+      escalator: 'the escalator',
+      ramp: 'the ramp',
+      travelator: 'the travelator',
+      entrance: 'the entrance',
+    } as const;
+    // The table above is the whole list: a kind added to the format fails here, not on a phone.
+    expect(Object.keys(words).sort()).toEqual([...WAYFINDING_CONNECTOR_KINDS].sort());
+    for (const kind of WAYFINDING_CONNECTOR_KINDS) {
+      const unnamed = {
+        ...ROUTE,
+        changes: ROUTE.changes.map((change) => ({ ...change, kind, name: null })),
+      };
+      expect(partsText(routeNotes(unnamed, 'g', labelOf)[0] ?? [])).toBe(
+        `Your route continues on Level 2 by ${words[kind]}.`,
+      );
+      // With a name, the kind and then the name, as a name: never the two run together.
+      const named = {
+        ...ROUTE,
+        changes: ROUTE.changes.map((change) => ({ ...change, kind, name: 'North' })),
+      };
+      expect(routeNotes(named, 'g', labelOf)[0]).toEqual([
+        { kind: 'text', text: 'Your route continues on ' },
+        { kind: 'name', text: 'Level 2' },
+        { kind: 'text', text: ` by the ${kind}, ` },
+        { kind: 'name', text: 'North' },
+        { kind: 'text', text: '.' },
+      ]);
+    }
   });
 
   it('says nothing about a route that stays on the level', () => {

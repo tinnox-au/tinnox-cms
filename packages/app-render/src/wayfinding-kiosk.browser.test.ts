@@ -108,6 +108,41 @@ const groupList = (noMatch = false): Groups => ({
     return { group, count: 26, action: { kind: 'group', group } };
   }),
 });
+/** The groups of a map with emergency places, as the engine gives them: `found` is reachable. */
+const emergencyGroups = (found = true): Groups => {
+  const group = { by: 'emergency' } as const;
+  return {
+    ...groupList(),
+    nearest: [
+      { kind: 'aed', action: found ? { kind: 'place', ref: 'aed' } : null },
+      { kind: 'first_aid', action: found ? { kind: 'place', ref: 'aid' } : null },
+    ],
+    rows: [{ group, count: 3, action: { kind: 'group', group } }, ...groupList().rows],
+  };
+};
+/** `MAP` with a defibrillator and a first aid room, whose name says what it is. */
+const EMERGENCY_MAP: WayfindingScreenView = {
+  ...MAP,
+  levels: MAP.levels.map((level) =>
+    level.ref === 'l1'
+      ? level
+      : {
+          ...level,
+          places: [
+            ...level.places,
+            { ref: 'aed', name: 'Lobby', kind: 'aed', category: null, at: [5, 5] },
+            { ref: 'aid', name: 'First Aid', kind: 'first_aid', category: null, at: [-5, 5] },
+          ],
+        },
+  ),
+};
+const emergencyRows = (...rows: [ref: string, name: string][]) =>
+  rows.map(([ref, name]) => ({
+    name: { map: name },
+    level: { map: 'Ground' },
+    action: { kind: 'place', ref } as const,
+  }));
+
 const placeList = (
   names: readonly string[],
   more: Partial<Extract<WayfindingKioskFindView['list'], { of: 'places' }>> = {},
@@ -214,6 +249,14 @@ const routeOf = (more: Partial<WayfindingKioskRouteView> = {}): WayfindingKioskR
   warning: null,
   ...more,
 });
+
+/** The way to the nearest defibrillator where the nearest without steps is another. */
+const nearestUpSteps = (on: boolean): WayfindingKioskRouteView =>
+  routeOf({
+    map: EMERGENCY_MAP,
+    to: { ...routeOf().to, ref: 'aed' },
+    avoidSteps: { on, action: { kind: 'avoid_steps', on: !on }, times: null, other: true },
+  });
 
 const warningOf = (secondsLeft = 20) => ({ secondsLeft, stay: { kind: 'stay' } }) as const;
 
@@ -927,6 +970,66 @@ describe('renderWayfindingKiosk: its words', () => {
       ['Food and drink', 'All groups', 'Scan for the way on your phone'],
     ],
     [
+      'the nearest of each kind, first',
+      findOf({ list: emergencyGroups() }),
+      [
+        'Nearest defibrillator',
+        'Nearest first aid',
+        'In an emergency, call 000.',
+        'Emergency and first aid',
+      ],
+    ],
+    [
+      'none that can be reached',
+      findOf({ list: emergencyGroups(false) }),
+      [
+        'There is no route to a defibrillator from here.',
+        'There is no route to first aid from here.',
+      ],
+    ],
+    [
+      'none found where not all were tried',
+      findOf({
+        list: { ...emergencyGroups(false), nearest: [{ kind: 'aed', action: null, unsure: true }] },
+      }),
+      ['No route to a defibrillator was found.'],
+    ],
+    [
+      'the emergency group',
+      findOf({
+        map: EMERGENCY_MAP,
+        allGroups: { kind: 'all_groups' },
+        list: placeList([], {
+          group: { by: 'emergency' },
+          rows: emergencyRows(['aed', 'Lobby'], ['aid', 'First Aid']),
+        }),
+      }),
+      [
+        'Emergency and first aid',
+        'In an emergency, call 000. This map may be out of date.',
+        'Defibrillator (AED) · ',
+      ],
+    ],
+    [
+      'a route to a defibrillator',
+      routeOf({ map: EMERGENCY_MAP, to: { ...routeOf().to, ref: 'aed' }, route: steps }),
+      [
+        'Defibrillator (AED) · ',
+        'In an emergency, call 000.',
+        'Done clears this route from the screen.',
+      ],
+    ],
+    [
+      'the nearest up steps, with another on the flat',
+      nearestUpSteps(false),
+      ['Avoid steps goes to another defibrillator.', 'Avoid steps: off'],
+    ],
+    [
+      'the other one',
+      nearestUpSteps(true),
+      ['This is another defibrillator, the nearest without steps.', 'Avoid steps: on'],
+    ],
+    [
       'a group of one, counted',
       findOf({
         list: {
@@ -981,6 +1084,36 @@ describe('renderWayfindingKiosk: its words', () => {
     const m = await mount([restOf(), view], { panel: panelOf(43, 1920, 'portrait') });
     const shown = words(m);
     for (const sentence of said) expect(shown).toContain(sentence);
+  });
+
+  it.each(
+    // On 15.6 inches no group's name is whole beside "All groups" and "Done".
+    [21.5, 24, 32, 43].flatMap((inches) => [
+      panelOf(inches, 1920, 'portrait'),
+      panelOf(inches, 1920, 'landscape'),
+    ]),
+  )('heads the emergency group with whole words, $name', async (panel) => {
+    for (const font of Object.values(FONTS)) {
+      const list = placeList([], {
+        group: { by: 'emergency' },
+        rows: emergencyRows(['aed', 'Lobby']),
+      });
+      const m = await mount(
+        [restOf(), findOf({ map: EMERGENCY_MAP, allGroups: { kind: 'all_groups' }, list })],
+        { panel, font },
+      );
+      // The "+" is the symbol's.
+      expect(get(m, 'typed').textContent).toMatch(/^\+Emergency( and first aid)?$/);
+      m.drawing.dispose();
+    }
+  });
+
+  it('says 000 on the first page of the groups, whatever the panel', async () => {
+    for (const panel of [panelOf(15.6, 1920, 'portrait'), PANEL, panelOf(43, 1920, 'landscape')]) {
+      const m = await mount([restOf(), findOf({ list: emergencyGroups() })], { panel });
+      expect(words(m)).toContain('In an emergency, call 000.');
+      expect(has(m, 'nearest-aed') && has(m, 'nearest-first_aid')).toBe(true);
+    }
   });
 
   it('invites at rest', async () => {
@@ -1436,6 +1569,28 @@ const MEASURED: Record<string, WayfindingKioskView> = {
     list: placeList([LONG], { group: { by: 'category', category: 'health' } }),
   }),
   route: routeOf(),
+  'the nearest of each kind': findOf({ list: emergencyGroups() }),
+  'none that can be reached': findOf({ list: emergencyGroups(false) }),
+  'the emergency group': findOf({
+    map: EMERGENCY_MAP,
+    allGroups: { kind: 'all_groups' },
+    list: placeList([], {
+      group: { by: 'emergency' },
+      rows: emergencyRows(['aed', LONG], ['aid', 'First Aid']),
+    }),
+  }),
+  'a long route to a defibrillator': routeOf({
+    map: EMERGENCY_MAP,
+    to: { ref: 'aed', name: { map: `${LONG} at ${LONG}` }, level: { map: LONG }, levelRef: 'g' },
+  }),
+  'the nearest up steps': {
+    ...nearestUpSteps(false),
+    to: { ref: 'aed', name: { map: `${LONG} at ${LONG}` }, level: { map: LONG }, levelRef: 'g' },
+  },
+  'the other one': {
+    ...nearestUpSteps(true),
+    to: { ref: 'aed', name: { map: `${LONG} at ${LONG}` }, level: { map: LONG }, levelRef: 'g' },
+  },
   'a long route': routeOf({
     to: { ...routeOf().to, name: { map: `${LONG} at ${LONG}` }, level: { map: LONG } },
     avoidSteps: {
@@ -1521,7 +1676,7 @@ describe.each(PANELS)('renderWayfindingKiosk on $name', (panel) => {
         expect(at(first).bottom, `${name}: ${first} over ${second}`).toBeGreaterThan(
           at(second).top,
         );
-      const row = boxes.find((box) => box.id.startsWith('row-'))?.id ?? '';
+      const row = boxes.find((box) => /^(row|nearest)-/.test(box.id))?.id ?? '';
       if (view.screen === 'find') {
         below('done', row);
         if (boxes.some((box) => box.id === 'list-next')) {
@@ -1544,8 +1699,7 @@ describe.each(PANELS)('renderWayfindingKiosk on $name', (panel) => {
 
       // Section 7.3: one of each kind between 900 and 1,100 mm above the floor.
       if (panelHeightMm >= 350) {
-        const kinds =
-          view.screen === 'find' ? ['key-', 'row-', 'done'] : ['done', 'back', 'level-'];
+        const kinds = view.screen === 'find' ? ['key-', row, 'done'] : ['done', 'back', 'level-'];
         for (const kind of [...kinds, 'list-', 'steps-n', 'avoid', 'all-', 'clear']) {
           const some = boxes.filter((box) => box.id.startsWith(kind));
           if (some.length === 0) continue;
@@ -1708,6 +1862,152 @@ describe('renderWayfindingKiosk: contrast', () => {
         expect(ratio(pressed.edge, beside), id).toBeGreaterThanOrEqual(3);
         expect(look(), id).toEqual(before);
       }
+    }
+  });
+});
+
+describe('renderWayfindingKiosk: at the edges of what the player does with it', () => {
+  /** A finger's event with the time the browser gives it, `ms` after now. */
+  function fingerAt(type: string, [x, y]: Point, ms: number, id = 1): void {
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: id,
+      pointerType: 'touch',
+      isPrimary: id === 1,
+      clientX: x,
+      clientY: y,
+    });
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() + ms });
+    (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(event);
+  }
+
+  it('takes no press of more than five seconds when its own timer is late', async () => {
+    const m = await mount([restOf(), findOf()]);
+    // A page that was busy: the lift is handed over before the timer that was due.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const q = middle(get(m, 'key-Q'));
+    fingerAt('pointerdown', q, 0);
+    fingerAt('pointerup', q, 7100);
+    expect(m.sent).toEqual([]);
+    // The finger is forgotten all the same: the next one is the first.
+    tap(middle(get(m, 'key-W')), 2);
+    expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+  });
+
+  it('lets the next finger press when one has been down for more than five seconds and its timer is late', async () => {
+    const m = await mount([restOf(), findOf()]);
+    // A stuck finger on a page that was busy: its timer has not run when the next one comes.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fingerAt('pointerdown', middle(get(m, 'key-Q')), 0, 1);
+    const w = middle(get(m, 'key-W'));
+    fingerAt('pointerdown', w, 7000, 2);
+    fingerAt('pointerup', w, 7100, 2);
+    expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+    // The stuck one presses nothing when it lifts at last.
+    fingerAt('pointerup', middle(get(m, 'key-Q')), 9000, 1);
+    expect(m.sent.length).toBe(1);
+  });
+
+  it('gives each finger its own five seconds: the timer of one that lifted forgets no later one', async () => {
+    const m = await mount([restOf(), findOf()]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    tap(middle(get(m, 'key-Q')));
+    vi.advanceTimersByTime(1000);
+    const w = middle(get(m, 'key-W'));
+    finger('pointerdown', w);
+    // Past the first finger's five seconds, and inside this one's.
+    vi.advanceTimersByTime(4500);
+    finger('pointerup', w);
+    expect(m.sent).toEqual([
+      { kind: 'key', key: 'Q' },
+      { kind: 'key', key: 'W' },
+    ]);
+  });
+
+  it('[B29.2] leaves nothing of a session in a box that has no size when it ends', async () => {
+    const m = await mount([restOf()]);
+    const before = written(m);
+    m.drawing.update(routeOf({ to: { ...routeOf().to, name: { map: 'Marker Shop' } } }));
+    expect(written(m)).toMatch(/Marker Shop/);
+    // The stage hides a zone's box (`hidden`), and the session ends while it is hidden.
+    m.host.style.setProperty('display', 'none');
+    m.drawing.update(restOf());
+    expect(written(m)).not.toMatch(/marker/i);
+    expect(controls(m)).toEqual([]);
+    // Shown again, it is the resting screen as it was before anyone came.
+    m.host.style.removeProperty('display');
+    await vi.waitFor(() => {
+      expect(written(m)).toBe(before);
+    });
+    expect(m.faults).not.toHaveBeenCalled();
+  });
+
+  it('stays hidden while the layer it is in is hidden: at rest, after a session and after a fault', async () => {
+    const m = await mount([restOf()]);
+    // As the player holds a layer that is being prepared (`.layer.pending`).
+    m.host.style.setProperty('visibility', 'hidden');
+    const shown = (): Element[] =>
+      [m.host, ...m.host.querySelectorAll('*')].filter(
+        (el) => getComputedStyle(el).visibility !== 'hidden',
+      );
+    m.drawing.update(restOf(mapOf({ level: 'Ground floor' })));
+    expect(shown()).toEqual([]);
+    m.drawing.update(findOf());
+    m.drawing.update(restOf());
+    expect(shown()).toEqual([]);
+    m.drawing.update({ ...findOf(), keys: null } as unknown as WayfindingKioskView);
+    expect(m.faults).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual([]);
+  });
+
+  // Only a level's button changes the level (design note 3.1 and 3.4): whatever gives way for
+  // room, the levels beside the one that shows must stay, or the others cannot be reached.
+  it.each([
+    ['three wide names', ['BASEMENT', 'GROUND M', 'MEZZANIN']],
+    [
+      'three names of eight Chinese characters',
+      ['地下一层停车场区', '一层购物中心大厅', '二层美食广场餐厅'],
+    ],
+    ['five wide names', ['WWWWWWWW', 'MMMMMMMM', 'WMWMWMWM', 'MWMWMWMW', 'WWWWMMMM']],
+  ])('keeps every level of the route in reach of every other: %s', async (_what, shorts) => {
+    // A building of as many levels as the route has names.
+    const map: WayfindingScreenView = {
+      ...MAP,
+      levels: shorts.map((_, n) => {
+        const level = MAP.levels[n % MAP.levels.length];
+        if (level === undefined) throw new Error('the map has no level');
+        return { ...level, ref: `l${String(n)}` };
+      }),
+    };
+    for (const panel of [
+      panelOf(15.6, 1920, 'portrait'),
+      panelOf(18.5, 1920, 'portrait'),
+      panelOf(18.5, 1920, 'landscape'),
+      panelOf(21.5, 1920, 'landscape'),
+      panelOf(24, 1920, 'portrait'),
+    ]) {
+      const m = await mount([restOf(map)], { panel });
+      for (const showing of shorts.keys()) {
+        const levels = shorts.map((short, n) => ({
+          ref: `l${String(n)}`,
+          name: { map: `${short} of the building` },
+          shortName: { map: short },
+          showing: n === showing,
+          action: { kind: 'level', ref: `l${String(n)}` } as const,
+        }));
+        m.drawing.update(routeOf({ map, route: foundOf({ levels }) }));
+        expect(has(m, 'levels'), `${panel.name}, showing ${String(showing)}`).toBe(true);
+        const offered = controls(m).flatMap((el) => {
+          const id = el.dataset['kiosk'] ?? '';
+          return id.startsWith('level-') ? [Number(id.slice('level-'.length))] : [];
+        });
+        const beside = [showing - 1, showing, showing + 1].filter((n) => n in shorts);
+        expect(offered, `${panel.name}, showing ${String(showing)}`).toEqual(
+          expect.arrayContaining(beside),
+        );
+      }
+      expect(m.faults, panel.name).not.toHaveBeenCalled();
     }
   });
 });

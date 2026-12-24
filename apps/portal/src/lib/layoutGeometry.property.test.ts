@@ -7,7 +7,17 @@ import {
 } from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { dragged, fillBox, merged, splitBox, type Handle } from './layoutGeometry.ts';
+import { zoneRect } from '@tinnox/domain';
+import {
+  dragged,
+  fillBox,
+  merged,
+  mergeTargets,
+  pixelsOf,
+  splitBox,
+  unitsFromPixels,
+  type Handle,
+} from './layoutGeometry.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 
 // Plan section 8.1, and D11: every run draws a fresh seed, and a failure prints the seed and the
@@ -74,6 +84,39 @@ const insetArb = fc
     }),
   );
 
+/** 2 to 4 zones anywhere, as typing can leave them: they may overlap, often by a hairline. */
+const typedArb = fc.array(
+  fc
+    .record({
+      x: fc.integer({ min: 0, max: LAYOUT_UNITS - 1 }),
+      y: fc.integer({ min: 0, max: LAYOUT_UNITS - 1 }),
+      width: fc.integer({ min: 1, max: LAYOUT_UNITS }),
+      height: fc.integer({ min: 1, max: LAYOUT_UNITS }),
+    })
+    .map((box) => ({
+      ...box,
+      width: Math.min(box.width, LAYOUT_UNITS - box.x),
+      height: Math.min(box.height, LAYOUT_UNITS - box.y),
+    })),
+  { minLength: 2, maxLength: 4 },
+);
+
+/** A tiling with one edge of one zone typed again: most edges still meet, and zones often overlap. */
+const retypedArb = fc
+  .tuple(tilingArb, fc.nat(), fc.constantFrom('x', 'right', 'y', 'bottom'), fc.nat())
+  .map(([boxes, zone, edge, at]) => {
+    const n = zone % boxes.length;
+    const { x, y, width, height } = boxes[n]!;
+    const [right, bottom] = [x + width, y + height];
+    const typed = {
+      x: { x: at % right, y, width: right - (at % right), height },
+      right: { x, y, width: 1 + (at % (LAYOUT_UNITS - x)), height },
+      y: { x, y: at % bottom, width, height: bottom - (at % bottom) },
+      bottom: { x, y, width, height: 1 + (at % (LAYOUT_UNITS - y)) },
+    }[edge];
+    return boxes.with(n, typed);
+  });
+
 const splitOrRemoveArb = fc.record({
   op: fc.constantFrom('columns' as const, 'rows' as const, 'remove' as const),
   zone: fc.nat(),
@@ -105,7 +148,31 @@ describe('layout generators: self-checks', () => {
   });
 });
 
+/** The pairs of zones that overlap, by index. */
+function overlapping(boxes: readonly LayoutBox[]): string[] {
+  return boxes.flatMap((a, i) =>
+    boxes.flatMap((b, j) => (j > i && rectsOverlap(a, b) ? [`${i} ${j}`] : [])),
+  );
+}
+
 describe('splitBox and merged: properties', () => {
+  it('a remove from typed zones makes no overlap and shrinks no zone', () => {
+    fc.assert(
+      fc.property(retypedArb, fc.nat(), (start, zone) => {
+        const n = zone % start.length;
+        const rest = start.filter((_, k) => k !== n);
+        const after = merged(start, n);
+        expect(overlapping(rest)).toEqual(expect.arrayContaining(overlapping(after)));
+        const grew = mergeTargets(start, n)?.zones.map((k) => (k > n ? k - 1 : k)) ?? [];
+        after.forEach((box, k) => {
+          if (!grew.includes(k)) expect(box).toEqual(rest[k]);
+          else expect(box.width * box.height).toBeGreaterThan(rest[k]!.width * rest[k]!.height);
+        });
+      }),
+      { numRuns: 500 },
+    );
+  });
+
   it('any sequence of splits and removes keeps a valid layout, and a full tiling full', () => {
     fc.assert(
       fc.property(fc.oneof(tilingArb, insetArb), opsArb, (start, ops) => {
@@ -232,6 +299,22 @@ describe('dragged: properties', () => {
     );
   });
 
+  it('a drag of typed zones makes no overlap, stays inside, and keeps the least sizes', () => {
+    fc.assert(
+      fc.property(typedArb, dragArb, optionsArb, (start, drag, options) => {
+        const n = drag.zone % start.length;
+        const after = dragged(start, n, drag.handle, drag.dx, drag.dy, options);
+        expect(overlapping(start)).toEqual(expect.arrayContaining(overlapping(after)));
+        after.forEach((box, k) => {
+          expect(Math.min(box.x, box.y)).toBeGreaterThanOrEqual(0);
+          expect(Math.max(box.x + box.width, box.y + box.height)).toBeLessThanOrEqual(LAYOUT_UNITS);
+          expect(box.width).toBeGreaterThanOrEqual(Math.min(options.min.x, start[k]!.width));
+          expect(box.height).toBeGreaterThanOrEqual(Math.min(options.min.y, start[k]!.height));
+        });
+      }),
+    );
+  });
+
   it("a move keeps every zone's size", () => {
     fc.assert(
       fc.property(fc.oneof(tilingArb, insetArb), dragArb, optionsArb, (start, drag, options) => {
@@ -262,6 +345,22 @@ describe('fillBox: properties', () => {
           if (k === n) return;
           if (!rectsOverlap(box, other)) expect(rectsOverlap(grown, other), String(k)).toBe(false);
         });
+      }),
+    );
+  });
+});
+
+describe('pixels', () => {
+  it('give the pixel back for every whole pixel of a side up to 10 000 px, as a push rounds it', () => {
+    const onSide = fc
+      .integer({ min: ABSOLUTE.minCanvasSidePx, max: LAYOUT_UNITS })
+      .chain((side) => fc.record({ side: fc.constant(side), px: fc.nat({ max: side }) }));
+    fc.assert(
+      fc.property(onSide, ({ side, px }) => {
+        const units = unitsFromPixels(px, side);
+        expect(pixelsOf(units, side)).toBe(px);
+        const area = { x: 0, y: 0, width: side, height: side };
+        if (units > 0) expect(zoneRect(area, { ...WHOLE, width: units }).width).toBe(px);
       }),
     );
   });

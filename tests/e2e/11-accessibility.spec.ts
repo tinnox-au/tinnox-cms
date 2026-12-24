@@ -155,6 +155,10 @@ const SCANS = {
   '/apps': { name: 'apps', heading: 'Apps' },
   '/apps/wayfinding': { name: 'wayfinding maps', heading: 'Wayfinding' },
   '/apps/wayfinding/:id': { name: 'wayfinding map', heading: `ZZ a11y map ${runId}` },
+  '/apps/wayfinding/:id/places': {
+    name: 'wayfinding places',
+    heading: `Edit places of ZZ a11y map ${runId}`,
+  },
   '/apps/:id': { name: 'app editor', heading: `ZZ a11y clock ${runId}` },
   '/layouts': { name: 'layouts', heading: 'Layouts' },
   '/layouts/:id': { name: 'layout editor', heading: `ZZ a11y layout ${runId}` },
@@ -258,6 +262,8 @@ for (const scheme of ['light', 'dark'] as const) {
       try {
         const visitor = await context.newPage();
         await visitor.goto(`${PORTAL_URL}/alerts/confirm#not-a-valid-code`);
+        // The page sends the code only on this press (CMS-134).
+        await visitor.getByRole('button', { name: 'Confirm this address' }).click();
         await expect(
           visitor.getByText('This link is not valid any more', { exact: true }),
         ).toBeVisible();
@@ -305,6 +311,7 @@ const VIEWER_WALK = {
   // Every member reads the maps (org.read, CMS-116).
   '/apps/wayfinding': 'the page',
   '/apps/wayfinding/:id': 'the page',
+  '/apps/wayfinding/:id/places': 'the Forbidden page',
   '/apps/:id': 'the page',
   '/layouts': 'the page',
   '/layouts/:id': 'the page',
@@ -454,6 +461,11 @@ const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
     at: ['/apps/:id', 'app editor, low contrast', '/layouts/:id'],
     name: /^Preview on$/,
     reason: 'An editor’s preview shape; the preview is never saved.',
+  },
+  {
+    at: ['/layouts/:id'],
+    name: /^Zone edges in$/,
+    reason: 'The unit the zones’ edges are shown in, per cent or pixels; it is never saved.',
   },
 ];
 

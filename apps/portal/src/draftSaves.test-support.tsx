@@ -30,6 +30,7 @@ import type {
   SiteDto,
   TagDto,
   WayfindingAppDto,
+  WayfindingClosureDto,
   WayfindingLinkDto,
   WayfindingMapDto,
   WayfindingVersionDto,
@@ -46,16 +47,25 @@ import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { CARLOW_HOUSE } from './features/apps/directoryFixtures.ts';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
+import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
 import { AddWayfindingAppDialog } from './features/wayfinding/AddWayfindingAppDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
 import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
+import { EndAllClosuresDialog } from './features/wayfinding/EndAllClosuresDialog.tsx';
+import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
 import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { sessionFor } from './session/session.test-support.tsx';
+import { WayfindingPlacesPage } from './features/wayfinding/WayfindingPlacesPage.tsx';
+import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import {
+  inventedHall,
   inventedMap,
   inventedPreview,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
@@ -86,6 +96,8 @@ import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
 import { ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { checkForEditing } from './lib/wayfinding.ts';
+import { closureMapOf } from './lib/wayfindingClosures.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
 
@@ -406,8 +418,22 @@ const LAYOUT: LayoutDto = {
   name: 'Foyer band',
   description: null,
   zones: [
-    { playlist: { id: ID(7), name: 'Foyer loop' }, x: 0, y: 0, width: 10_000, height: 8500 },
-    { playlist: { id: ID(8), name: 'Menu board' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+    {
+      playlist: { id: ID(7), name: 'Foyer loop' },
+      name: null,
+      x: 0,
+      y: 0,
+      width: 10_000,
+      height: 8500,
+    },
+    {
+      playlist: { id: ID(8), name: 'Menu board' },
+      name: null,
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    },
   ],
   assignedDisplayCount: 0,
   createdAt: T,
@@ -626,6 +652,17 @@ const WINTER = (args: readonly unknown[]): FolderDto => ({
 
 /** The reread a host gives a form: its page's `reload`, which the unknown-outcome cases count. */
 export const hostReread = vi.fn<() => void>();
+
+const ONE_CLOSURE = [wayfindingClosure(1)];
+/** A closure's end: the dialog asks about a year further off. */
+const NEXT_YEAR = String(new Date().getUTCFullYear() + 1);
+/** What can be closed on an invented map's published version, as the page gives it (step 5.2). */
+const HALL = {
+  status: 'ready',
+  data: closureMapOf(inventedHall()),
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
 
 /** A dialog open as its page opens it, closed by its own `onClose` (Cancel, Escape, close button). */
 function Opened({
@@ -1142,11 +1179,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({
         ...LAYOUT,
         zones: (bodyOf(args, 1) as Parameters<typeof api.replaceLayout>[1]).zones.map(
-          ({ playlistId, ...box }) => ({
+          ({ playlistId, name = null, ...box }) => ({
             playlist: {
               id: playlistId,
               name: PLAYLISTS.find((p) => p.id === playlistId)?.name ?? '',
             },
+            name,
             ...box,
           }),
         ),
@@ -1166,6 +1204,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           zones: [
             {
               playlist: { id: ID(7), name: 'Foyer loop' },
+              name: null,
               x: 0,
               y: 0,
               width: 10_000,
@@ -1173,6 +1212,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
             },
             {
               playlist: { id: ID(8), name: 'Menu board' },
+              name: null,
               x: 0,
               y: 8000,
               width: 10_000,
@@ -2614,6 +2654,116 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
   ],
+  'features/wayfinding/PlaceEditor.tsx': [
+    {
+      form: 'form',
+      name: 'Edit the places of a wayfinding map',
+      path: '/apps/wayfinding/:id/places',
+      at: `/apps/wayfinding/${WID(101)}/places`,
+      // The page edits only while wayfinding is on for the organisation.
+      element: () => (
+        <AuthenticatedProvider
+          session={sessionFor('owner', {
+            features: { webPages: false, wayfinding: true, directory: true },
+          })}
+        >
+          <WayfindingPlacesPage />
+        </AuthenticatedProvider>
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.getWayfindingMap).mockResolvedValue(wayfindingMap(1));
+        vi.mocked(api.listWayfindingVersions).mockResolvedValue([wayfindingVersion(1)]);
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      // The fields show once a place is chosen in the list.
+      field: (screen) => screen.getByTestId('places-search'),
+      formRoot: (screen) => screen.getByTestId('place-fields'),
+      change: async (screen) => {
+        await screen.getByRole('button', { name: /Visitor kiosk/ }).click();
+        await screen.getByTestId('place-name').fill('Help desk');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('place-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('place-name')),
+      saveButton: (screen) => screen.getByTestId('places-save'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('places-changes').query() !== null,
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'listWayfindingVersions' },
+      refreshesPush: false,
+      guard: 'unsaved',
+      // The map's page opens, where an Admin publishes the draft.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByText(`Landed on /apps/wayfinding/${WID(101)}`))
+          .toBeVisible();
+      },
+    },
+  ],
+  'features/wayfinding/PlaceListDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Update a map’s places from a list',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={
+                open ? { checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 } : null
+              }
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-place-list-file'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-place-list-dialog'),
+      // A list picked and read in the browser: Save is offered once a row changes a place.
+      change: async (screen) => {
+        await userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\nkiosk,Welcome desk\n'], 'a.csv', { type: 'text/csv' }),
+        );
+        await expect.element(screen.getByTestId('wayfinding-place-list-summary')).toBeVisible();
+      },
+      changeAgain: (screen) =>
+        userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\n'], 'other.csv', { type: 'text/csv' }),
+        ),
+      read: (screen) =>
+        screen.getByTestId('wayfinding-place-list-result').query()?.textContent ?? '',
+      saveButton: (screen) => screen.getByTestId('wayfinding-place-list-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('wayfinding-place-list-summary').query() !== null,
+      failureTitle: 'The list was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-place-list-file'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
   'features/wayfinding/PublishMapDialog.tsx': [
     {
       form: 'form',
@@ -2624,9 +2774,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         <Opened
           dialog={(open, onClose) => (
             <PublishMapDialog
+              nowPublishedAt={null}
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}
+              zone="Australia/Sydney"
               onClose={onClose}
               onPublished={() => undefined}
               onStale={() => undefined}
@@ -2636,6 +2788,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         />
       ),
       serve: (held) => {
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
         vi.mocked(api.publishWayfindingMap).mockImplementation(
           (...args) => held.read(...args) as Promise<WayfindingMapDto>,
         );
@@ -2710,6 +2864,171 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       leave: leaveByRouter,
       settled: async (screen) => {
         await expect.element(screen.getByTestId('wayfinding-link-label')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/AddClosureDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Close part of a wayfinding map',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <AddClosureDialog
+              map={open ? wayfindingMap(1, { publishedVersionId: WID(201) }) : null}
+              choices={HALL}
+              closures={[]}
+              zone="Australia/Sydney"
+              zoneOfSite
+              onClose={onClose}
+              onAdded={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
+        vi.mocked(api.createWayfindingClosure).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingClosureDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-closure-reason'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-closure-dialog'),
+      // The whole journey to the save: what, why, until when, what it does, and the confirmation.
+      change: async (screen) => {
+        await screen.getByTestId('wayfinding-closure-item-connector:lift').click();
+        await screen.getByTestId('wayfinding-closure-reason').selectOptions('works');
+        await screen.getByTestId('wayfinding-closure-until').fill(`${NEXT_YEAR}-01-10T09:00`);
+        await screen.getByTestId('wayfinding-closure-submit').click();
+        await screen.getByTestId('wayfinding-closure-confirm').click();
+      },
+      changeAgain: (screen) =>
+        screen.getByTestId('wayfinding-closure-reason').selectOptions('cleaning'),
+      read: (screen) => valueOf(screen.getByTestId('wayfinding-closure-reason')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-closure-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/closures`: the closure as sent.
+      answer: (args) => {
+        expect(bodyOf(args, 1)).toEqual({
+          versionId: WID(201),
+          pathRefs: [],
+          connectorRefs: ['lift'],
+          reason: 'works',
+          startsAt: null,
+          endsAt: `${NEXT_YEAR}-01-09T22:00:00.000Z`,
+          confirmsCutOff: true,
+        });
+        return wayfindingClosure(1, { reason: 'works' });
+      },
+      unsaved: (screen) => valueOf(screen.getByTestId('wayfinding-closure-reason')) !== '',
+      failureTitle: 'Nothing was closed',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-closure-reason'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/EndClosureDialog.tsx': [
+    {
+      form: 'form',
+      name: 'End a wayfinding map closure',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EndClosureDialog
+              closure={open ? wayfindingClosure(1) : null}
+              map={HALL.data}
+              closures={[]}
+              zone="Australia/Sydney"
+              onClose={onClose}
+              onEnded={hostReread}
+              returnFocus="opener"
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.clearWayfindingClosure).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingClosureDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-end-closure-confirm'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-end-closure-dialog'),
+      // Nothing is typed: the one press is the change and the save.
+      sentByChange: true,
+      change: (screen) => screen.getByTestId('wayfinding-end-closure-confirm').click(),
+      changeAgain: (screen) => screen.getByTestId('wayfinding-end-closure-confirm').click(),
+      read: () => 'North lift',
+      saveButton: (screen) => screen.getByTestId('wayfinding-end-closure-confirm'),
+      answer: () => wayfindingClosure(1, { state: 'ended' }),
+      unsaved: (screen) => screen.getByText('The closure was not ended').query() !== null,
+      failureTitle: 'The closure was not ended',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-end-closure-confirm'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/EndAllClosuresDialog.tsx': [
+    {
+      form: 'form',
+      name: 'End all closures of a wayfinding map',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EndAllClosuresDialog
+              closures={open ? ONE_CLOSURE : null}
+              map={HALL.data}
+              onClose={onClose}
+              onEnded={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.clearWayfindingClosure).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingClosureDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-end-all-closures-dialog'),
+      // Nothing is typed: the one press is the change and the save.
+      sentByChange: true,
+      change: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm').click(),
+      changeAgain: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm').click(),
+      read: () => 'North lift',
+      saveButton: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm'),
+      answer: () => wayfindingClosure(1, { state: 'ended' }),
+      unsaved: (screen) => screen.getByText('The closure was not ended').query() !== null,
+      failureTitle: 'The closure was not ended',
+      afterFailure: () => 'North lift',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-end-all-closures-confirm'))
+          .not.toBeInTheDocument();
       },
     },
   ],

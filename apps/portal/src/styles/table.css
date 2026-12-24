@@ -77,8 +77,46 @@
   padding-block: 6px;
 }
 
-.tx-table tbody tr:last-child td {
+.tx-table tbody tr:last-child td,
+.tx-table tbody tr:has(+ .tx-table__note-row:last-child) td {
   border-block-end: 0;
+}
+
+/*
+ * A row's note line (`narrowRowNote`, ui/DataTable.tsx): drawn only in a phone-narrow table
+ * (below), as the second part of its row, which hands it the hairline. Its content adds nothing
+ * to the table's intrinsic width (`contain`), so a long note wraps in the card and never moves a
+ * column or makes the table scroll.
+ */
+.tx-table__note-row {
+  display: none;
+}
+
+.tx-table tbody .tx-table__note-row td {
+  block-size: auto;
+  padding-block: 0 var(--s-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.tx-table__note {
+  contain: inline-size;
+  display: grid;
+  gap: 2px;
+  text-wrap: pretty;
+}
+
+.tx-table tbody tr[data-row]:hover + .tx-table__note-row td,
+.tx-table tbody tr[data-row]:has(+ .tx-table__note-row:hover) td,
+.tx-table tbody .tx-table__note-row[data-selected] td {
+  background: var(--surface-2);
+}
+
+.tx-table tbody tr[data-selected]:hover + .tx-table__note-row td,
+.tx-table tbody tr[data-selected]:has(+ .tx-table__note-row:hover) td,
+.tx-table tbody .tx-table__note-row[data-selected]:hover td {
+  background: var(--row-selected-hover);
 }
 
 .tx-table tbody tr[data-row]:hover td,
@@ -205,6 +243,14 @@
 
   .tx-table__cell--select {
     inline-size: 40px;
+  }
+
+  .tx-table__note-row {
+    display: table-row;
+  }
+
+  .tx-table tbody tr:has(+ .tx-table__note-row) td {
+    border-block-end: 0;
   }
 }
 
@@ -408,7 +454,9 @@ a.tx-namecell__name:hover {
 
 .tx-selection-bar {
   position: fixed;
-  inset: auto 0 var(--s-6);
+  /* Above the home indicator, and clear of a notch: the safe area (styles/base.css). */
+  inset: auto env(safe-area-inset-right, 0px) calc(var(--s-6) + env(safe-area-inset-bottom, 0px))
+    env(safe-area-inset-left, 0px);
   z-index: var(--z-float);
   display: flex;
   /* When the count, the actions and Clear do not fit, they wrap: a scroller with a hidden scrollbar gave no sign of more (FCU-04). */
@@ -417,7 +465,9 @@ a.tx-namecell__name:hover {
   justify-content: center;
   gap: var(--s-1);
   inline-size: fit-content;
-  max-inline-size: calc(100vw - 32px);
+  max-inline-size: calc(
+    100vw - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+  );
   min-block-size: 52px;
   margin-inline: auto;
   padding: 7px 8px 7px var(--s-5);
@@ -457,7 +507,8 @@ a.tx-namecell__name:hover {
  */
 @media (max-width: 559px) {
   .tx-selection-bar {
-    inset-inline: var(--s-3);
+    inset-inline: calc(var(--s-3) + env(safe-area-inset-left, 0px))
+      calc(var(--s-3) + env(safe-area-inset-right, 0px));
     gap: 2px var(--s-1);
     inline-size: auto;
     max-inline-size: none;

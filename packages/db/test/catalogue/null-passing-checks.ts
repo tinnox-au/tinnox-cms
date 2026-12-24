@@ -56,6 +56,7 @@ const NULL_TESTS_ONLY = 'Built from IS NULL and IS NOT NULL tests, which are nev
 const NOT_VALIDATED_YET =
   'NULL until the worker has validated the file; media_ready_is_complete requires it for ready media.';
 const NO_DESCRIPTION = 'NULL means no description.';
+const NO_ZONE_NAME = 'NULL means the zone has no name.';
 const INVITE_DETAILS =
   'The name and address are deleted when the invite closes; member_invite_open requires both while it is pending.';
 const NO_NAME_YET = 'NULL until TINNOX names the member (provision-member set-name).';
@@ -176,6 +177,16 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'CHECK (((char_length(description) >= 1) AND (char_length(description) <= 500)))',
     ['description'],
     NO_DESCRIPTION,
+  ),
+  'public.layout_zone.layout_zone_name_length': optional(
+    'CHECK (((char_length(name) >= 1) AND (char_length(name) <= 40)))',
+    ['name'],
+    NO_ZONE_NAME,
+  ),
+  'public.layout_zone.layout_zone_name_trimmed': optional(
+    'CHECK ((name = btrim(name)))',
+    ['name'],
+    NO_ZONE_NAME,
   ),
 
   'public.login_state.login_state_return_to_check': optional(
@@ -370,6 +381,26 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'status is NOT NULL and every other term is an IS NOT NULL test.',
   ),
 
+  'public.play_day.play_day_counted': total(
+    'CHECK ((((first_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((last_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((on_screen_ms > 0) OR ((plays = 0) AND (uncertain_records = 0)))))',
+    ['first_ended_at', 'last_ended_at'],
+    'The two nullable columns are read by IS NOT NULL tests only, and on_screen_ms, plays and uncertain_records are NOT NULL, so no term is NULL.',
+  ),
+  'public.play_day.play_day_one_item': total(
+    'CHECK ((num_nonnulls(media_id, app_id) = 1))',
+    ['app_id', 'media_id'],
+    'num_nonnulls() is never NULL: a total with neither a media item nor an app, or with both, is refused.',
+  ),
+  'public.play_quarter.play_quarter_counted': total(
+    'CHECK ((((first_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((last_ended_at IS NOT NULL) = (on_screen_ms > 0)) AND ((on_screen_ms > 0) OR ((plays = 0) AND (uncertain_records = 0)))))',
+    ['first_ended_at', 'last_ended_at'],
+    'The two nullable columns are read by IS NOT NULL tests only, and on_screen_ms, plays and uncertain_records are NOT NULL, so no term is NULL.',
+  ),
+  'public.play_quarter.play_quarter_one_item': total(
+    'CHECK ((num_nonnulls(media_id, app_id) = 1))',
+    ['app_id', 'media_id'],
+    'num_nonnulls() is never NULL: a total with neither a media item nor an app, or with both, is refused.',
+  ),
   'public.play_record.play_record_one_item': total(
     'CHECK ((num_nonnulls(media_id, app_id) = 1))',
     ['app_id', 'media_id'],

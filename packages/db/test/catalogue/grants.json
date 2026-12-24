@@ -63,6 +63,12 @@
       "function sec.play_record_purge(integer,integer)": {
         "privileges": ["EXECUTE"]
       },
+      "function sec.play_total_purge(integer,integer)": {
+        "privileges": ["EXECUTE"]
+      },
+      "function sec.play_totals_add()": {
+        "privileges": ["EXECUTE"]
+      },
       "function sec.player_update_target(text,text,bigint)": {
         "privileges": ["EXECUTE"]
       },
@@ -233,6 +239,12 @@
           "SELECT"
         ]
       },
+      "table public.play_day": {
+        "privileges": ["SELECT"]
+      },
+      "table public.play_quarter": {
+        "privileges": ["SELECT"]
+      },
       "table public.play_record": {
         "privileges": [
           "INSERT (app_id)",
@@ -292,7 +304,19 @@
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE (colour)", "UPDATE (name)"]
       },
       "table public.wayfinding_closure": {
-        "privileges": ["SELECT"]
+        "privileges": [
+          "INSERT (connector_refs)",
+          "INSERT (created_by)",
+          "INSERT (ends_at)",
+          "INSERT (map_id)",
+          "INSERT (org_id)",
+          "INSERT (path_refs)",
+          "INSERT (reason)",
+          "INSERT (starts_at)",
+          "SELECT",
+          "UPDATE (cleared_at)",
+          "UPDATE (cleared_by)"
+        ]
       },
       "table public.wayfinding_link": {
         "privileges": [
@@ -423,6 +447,38 @@
       "table public.play_batch": {
         "privileges": ["DELETE", "SELECT (id)", "SELECT (received_at)"],
         "why": "sec.play_record_purge picks the oldest batches of every organisation by received_at, the server's own clock, and deletes them by id. It reads no column a player sent."
+      },
+      "table public.play_day": {
+        "privileges": [
+          "DELETE",
+          "INSERT",
+          "SELECT",
+          "UPDATE (emergency_ms)",
+          "UPDATE (first_ended_at)",
+          "UPDATE (hidden_ms)",
+          "UPDATE (last_ended_at)",
+          "UPDATE (on_screen_ms)",
+          "UPDATE (plays)",
+          "UPDATE (slate_ms)",
+          "UPDATE (uncertain_records)"
+        ],
+        "why": "sec.play_totals_add, the trigger of play_record (0032), adds the records a statement stored to their totals: it inserts a block's row, or reads and updates the figures of the one there. sec.play_total_purge deletes the rows whose block started longer ago than the retention. No UPDATE of the key: a total never moves to another screen, item or block."
+      },
+      "table public.play_quarter": {
+        "privileges": [
+          "DELETE",
+          "INSERT",
+          "SELECT",
+          "UPDATE (emergency_ms)",
+          "UPDATE (first_ended_at)",
+          "UPDATE (hidden_ms)",
+          "UPDATE (last_ended_at)",
+          "UPDATE (on_screen_ms)",
+          "UPDATE (plays)",
+          "UPDATE (slate_ms)",
+          "UPDATE (uncertain_records)"
+        ],
+        "why": "sec.play_totals_add, the trigger of play_record (0032), adds the records a statement stored to their totals: it inserts a block's row, or reads and updates the figures of the one there. sec.play_total_purge deletes the rows whose block started longer ago than the retention. No UPDATE of the key: a total never moves to another screen, item or block."
       },
       "table public.play_record": {
         "privileges": ["DELETE", "SELECT (batch)"],

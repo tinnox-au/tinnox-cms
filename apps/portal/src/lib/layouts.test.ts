@@ -12,6 +12,9 @@ import {
   DEFAULT_LAYOUT_SORT,
   defaultShapeValue,
   draftInputZones,
+  edgeFromPixels,
+  edgeInPixels,
+  edgeMessage,
   fillZone,
   filterLayoutList,
   LAYOUT_SORT_ACCESSORS,
@@ -32,6 +35,7 @@ import {
   withoutLayoutError,
   withPresetDerived,
   withZoneEdit,
+  withZoneName,
   zoneAnnouncement,
   zoneDraftOf,
   zoneEditOf,
@@ -40,8 +44,10 @@ import {
   zoneSizeLine,
   zoneSizes,
   zoneSizeSentence,
+  zoneTitle,
   type LayoutDraft,
 } from './layouts.ts';
+import { unitsFromPercentText } from './layoutGeometry.ts';
 import { sortRows } from './listView.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 import { descriptionProblem } from './playlistEditor.ts';
@@ -56,7 +62,7 @@ const EDGE_PROBLEM = 'Enter a number from 0 to 100, with at most two decimals.';
 const MIN = { x: 100, y: 100 };
 
 function zone(playlistId: string, name: string, box: LayoutBox): LayoutDto['zones'][number] {
-  return { playlist: { id: playlistId, name }, ...box };
+  return { playlist: { id: playlistId, name }, name: null, ...box };
 }
 
 function layout(n: number, change: Partial<LayoutDto> = {}): LayoutDto {
@@ -81,6 +87,13 @@ const CUSTOM_ZONES = [
   zone(BAND, 'Specials ticker', { x: 5000, y: 0, width: 5000, height: 8000 }),
   zone(CLOCK, 'Clock', { x: 0, y: 8000, width: 10_000, height: 2000 }),
 ];
+
+/** What a display carries about the layout it shows. */
+function assignedTo(layoutId: string | null) {
+  return layoutId === null
+    ? null
+    : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } };
+}
 
 function shape(
   width: number,
@@ -139,6 +152,12 @@ describe('the preset', () => {
     expect(BAND_PERCENT).toEqual({ min: 5, max: 50, initial: 15 });
   });
 
+  it('puts a zone’s own name after its number, which push messages use', () => {
+    expect(zoneTitle('Zone 2', 'Ticker')).toBe('Zone 2 · Ticker');
+    expect(zoneTitle('Main zone', '  Menu board ')).toBe('Main zone · Menu board');
+    expect(zoneTitle('Band', '  ')).toBe('Band');
+  });
+
   it('names the zones', () => {
     expect(zoneLabel(0, true)).toBe('Main zone');
     expect(zoneLabel(1, true)).toBe('Band');
@@ -159,8 +178,8 @@ describe('the draft', () => {
       description: 'Lunch menu',
       bandPercent: '15',
       zones: [
-        { playlistId: MAIN, left: '0', top: '0', right: '100', bottom: '85' },
-        { playlistId: BAND, left: '0', top: '85', right: '100', bottom: '100' },
+        { playlistId: MAIN, name: '', left: '0', top: '0', right: '100', bottom: '85' },
+        { playlistId: BAND, name: '', left: '0', top: '85', right: '100', bottom: '100' },
       ],
     });
   });
@@ -170,6 +189,7 @@ describe('the draft', () => {
     expect(custom.zones).toHaveLength(3);
     expect(custom.zones[2]).toEqual({
       playlistId: CLOCK,
+      name: '',
       left: '0',
       top: '80',
       right: '100',
@@ -185,6 +205,9 @@ describe('the draft', () => {
     expect(layoutIsDirty(saved, { ...draft, description: 'Lunch' })).toBe(true);
     expect(layoutIsDirty(saved, withBand(draft, '20'))).toBe(true);
     expect(layoutIsDirty(saved, withPlaylist(draft, 1, CLOCK))).toBe(true);
+    // The last zone removed into a gap: the others are as they were.
+    const three = layout(5, { zones: CUSTOM_ZONES });
+    expect(layoutIsDirty(three, { ...custom, zones: custom.zones.slice(0, 2) })).toBe(true);
   });
 
   it('compares boxes, not text, and is dirty while an edge or the band height does not read', () => {
@@ -197,7 +220,9 @@ describe('the draft', () => {
   });
 
   it('sends the zones as boxes, or nothing while an edge does not read', () => {
-    expect(draftInputZones(withBand(draft, '20'))).toEqual(bandZones(20, MAIN, BAND));
+    expect(draftInputZones(withBand(draft, '20'))).toEqual(
+      bandZones(20, MAIN, BAND).map((zone) => ({ ...zone, name: null })),
+    );
     expect(draftInputZones(custom)).toEqual(
       CUSTOM_ZONES.map(({ playlist, ...box }) => ({ playlistId: playlist.id, ...box })),
     );
@@ -209,8 +234,8 @@ describe('the draft', () => {
     const twenty = withBand(draft, '20');
     expect(twenty.bandPercent).toBe('20');
     expect(twenty.zones).toEqual([
-      { playlistId: MAIN, left: '0', top: '0', right: '100', bottom: '80' },
-      { playlistId: BAND, left: '0', top: '80', right: '100', bottom: '100' },
+      { playlistId: MAIN, name: '', left: '0', top: '0', right: '100', bottom: '80' },
+      { playlistId: BAND, name: '', left: '0', top: '80', right: '100', bottom: '100' },
     ]);
     const half = withBand(twenty, '12.5');
     expect(half.bandPercent).toBe('12.5');
@@ -234,14 +259,14 @@ describe('the draft', () => {
       ...draft,
       bandPercent: null,
       zones: [
-        { playlistId: MAIN, left: '0', top: '0', right: '50', bottom: '85' },
+        { playlistId: MAIN, name: '', left: '0', top: '0', right: '50', bottom: '85' },
         draft.zones[1],
-        { playlistId: '', left: '50', top: '0', right: '100', bottom: '85' },
+        { playlistId: '', name: '', left: '50', top: '0', right: '100', bottom: '85' },
       ],
     });
     expect(splitZone(draft, 1, 'rows', MIN)?.zones.slice(1)).toEqual([
-      { playlistId: BAND, left: '0', top: '85', right: '100', bottom: '92.5' },
-      { playlistId: '', left: '0', top: '92.5', right: '100', bottom: '100' },
+      { playlistId: BAND, name: '', left: '0', top: '85', right: '100', bottom: '92.5' },
+      { playlistId: '', name: '', left: '0', top: '92.5', right: '100', bottom: '100' },
     ]);
     // Under twice the least size, at four zones, or while an edge does not read.
     expect(splitZone(draft, 1, 'rows', { x: 100, y: 1000 })).toBeNull();
@@ -254,12 +279,46 @@ describe('the draft', () => {
 
   it('removes a zone into the zones beside it, but never below two', () => {
     expect(removeZone(custom, 2)?.zones).toEqual([
-      { playlistId: MAIN, left: '0', top: '0', right: '50', bottom: '100' },
-      { playlistId: BAND, left: '50', top: '0', right: '100', bottom: '100' },
+      { playlistId: MAIN, name: '', left: '0', top: '0', right: '50', bottom: '100' },
+      { playlistId: BAND, name: '', left: '50', top: '0', right: '100', bottom: '100' },
     ]);
     // Merging the right zone into the main zone leaves the preset at 20 %.
     expect(removeZone(custom, 1)?.bandPercent).toBe('20');
     expect(removeZone(draft, 1)).toBeNull();
+  });
+
+  it('leaves a gap when another zone lies over the removed one, so no zone grows into it', () => {
+    // Main zone, zone 2 and zone 3 side by side; zone 3's Left typed to where zone 2 starts.
+    const columns = layoutDraftFromDto(
+      layout(5, {
+        zones: [
+          zone(MAIN, 'Menu', { x: 0, y: 0, width: 5000, height: 10_000 }),
+          zone(BAND, 'Specials ticker', { x: 5000, y: 0, width: 2500, height: 10_000 }),
+          zone(CLOCK, 'Clock', { x: 7500, y: 0, width: 2500, height: 10_000 }),
+        ],
+      }),
+    );
+    const over = withEdge(columns, 2, 'left', '50');
+    expect(removeZone(over, 1)?.zones).toEqual([over.zones[0], over.zones[2]]);
+    expect(removeZone(over, 2)?.zones).toEqual([over.zones[0], over.zones[1]]);
+  });
+
+  it('gives the space away when the zones that overlap did so before', () => {
+    // The main zone typed to 85.1 % over two bands that start at 85 %.
+    const bands = layoutDraftFromDto(
+      layout(5, {
+        zones: [
+          zone(MAIN, 'Menu', { x: 0, y: 0, width: 10_000, height: 8500 }),
+          zone(BAND, 'Specials ticker', { x: 0, y: 8500, width: 5000, height: 1500 }),
+          zone(CLOCK, 'Clock', { x: 5000, y: 8500, width: 5000, height: 1500 }),
+        ],
+      }),
+    );
+    const over = withEdge(bands, 0, 'bottom', '85.1');
+    expect(removeZone(over, 2)?.zones).toEqual([
+      over.zones[0],
+      { playlistId: BAND, name: '', left: '0', top: '85', right: '100', bottom: '100' },
+    ]);
   });
 
   it('makes a zone the main zone and keeps the others in order', () => {
@@ -276,13 +335,13 @@ describe('the draft', () => {
     expect(fillZone(gapped, 0, 'y')).toEqual({
       ...gapped,
       zones: [
-        { playlistId: MAIN, left: '0', top: '0', right: '50', bottom: '80' },
+        { playlistId: MAIN, name: '', left: '0', top: '0', right: '50', bottom: '80' },
         ...gapped.zones.slice(1),
       ],
     });
     const narrow = withEdge(gapped, 1, 'left', '60.00');
     expect(fillZone(narrow, 0, 'x')?.zones).toEqual([
-      { playlistId: MAIN, left: '0', top: '0', right: '60', bottom: '70' },
+      { playlistId: MAIN, name: '', left: '0', top: '0', right: '60', bottom: '70' },
       ...narrow.zones.slice(1),
     ]);
   });
@@ -302,6 +361,40 @@ describe('the draft', () => {
       ...withBand(draft, '20'),
       name: 'Lobby',
     });
+  });
+
+  it('holds a zone’s name as typed, sends it trimmed or as null, and is dirty when it differs', () => {
+    const named = layout(5, {
+      zones: CUSTOM_ZONES.map((z, at) => (at === 1 ? { ...z, name: 'Specials' } : z)),
+    });
+    const held = layoutDraftFromDto(named);
+    expect(held.zones.map((z) => z.name)).toEqual(['', 'Specials', '']);
+    expect(draftInputZones(held)?.map((z) => z.name)).toEqual([null, 'Specials', null]);
+    expect(layoutIsDirty(named, held)).toBe(false);
+    expect(layoutIsDirty(named, withZoneName(held, 1, ' Specials '))).toBe(false);
+    expect(layoutIsDirty(named, withZoneName(held, 1, ' '))).toBe(true);
+    expect(draftInputZones(withZoneName(held, 1, ' '))?.[1]?.name).toBeNull();
+    expect(draftInputZones(withZoneName(held, 0, ' Menu '))?.[0]?.name).toBe('Menu');
+    // A name says nothing about the geometry: the preset stays.
+    expect(withZoneName(draft, 1, 'Ticker').bandPercent).toBe('15');
+  });
+
+  it('keeps a name with its zone through every change of the zones', () => {
+    const names = (d: LayoutDraft | null) => d?.zones.map((z) => z.name);
+    const three = ['Menu', 'Specials', 'Time'].reduce(
+      (d, name, at) => withZoneName(d, at, name),
+      custom,
+    );
+    expect(names(mainFirst(three, 2))).toEqual(['Time', 'Menu', 'Specials']);
+    expect(names(removeZone(three, 0))).toEqual(['Specials', 'Time']);
+    // The second half of a split is a new zone, with no playlist and no name.
+    expect(names(splitZone(three, 0, 'rows', MIN))).toEqual(['Menu', 'Specials', 'Time', '']);
+    expect(names(fillZone(withEdge(three, 0, 'bottom', '70'), 0, 'y'))).toEqual(names(three));
+    expect(names(withBand(withZoneName(draft, 1, 'Ticker'), '20'))).toEqual(['', 'Ticker']);
+    expect(names(withZoneEdit(draft, zoneEditOf(withZoneName(draft, 0, 'Menu'))))).toEqual([
+      'Menu',
+      '',
+    ]);
   });
 
   it('counts the zones whose playlist holds a video', () => {
@@ -327,7 +420,11 @@ describe('validateLayoutDraft', () => {
     });
     expect(result).toEqual({
       ok: true,
-      value: { name: 'Menu board', description: 'Lunch', zones: bandZones(20, MAIN, BAND) },
+      value: {
+        name: 'Menu board',
+        description: 'Lunch',
+        zones: bandZones(20, MAIN, BAND).map((zone) => ({ ...zone, name: null })),
+      },
     });
     if (result.ok) expect(LayoutInputSchema.parse(result.value)).toEqual(result.value);
   });
@@ -340,9 +437,9 @@ describe('validateLayoutDraft', () => {
   it('keeps the geometry of a custom layout with the chosen playlists', () => {
     const result = validateLayoutDraft(withPlaylist(custom, 2, MAIN));
     expect(result.ok && result.value.zones).toEqual([
-      { playlistId: MAIN, x: 0, y: 0, width: 5000, height: 8000 },
-      { playlistId: BAND, x: 5000, y: 0, width: 5000, height: 8000 },
-      { playlistId: MAIN, x: 0, y: 8000, width: 10_000, height: 2000 },
+      { playlistId: MAIN, name: null, x: 0, y: 0, width: 5000, height: 8000 },
+      { playlistId: BAND, name: null, x: 5000, y: 0, width: 5000, height: 8000 },
+      { playlistId: MAIN, name: null, x: 0, y: 8000, width: 10_000, height: 2000 },
     ]);
   });
 
@@ -420,6 +517,43 @@ describe('validateLayoutDraft', () => {
   });
 });
 
+describe('edges in pixels', () => {
+  it('turns a whole pixel into the edge the layout stores, and back into the pixel the player draws', () => {
+    expect(edgeFromPixels('640', 1920)).toBe('33.33');
+    expect(edgeInPixels('33.33', 1920)).toBe('640');
+    expect(edgeFromPixels('0', 1920)).toBe('0');
+    expect(edgeFromPixels(' 1920 ', 1920)).toBe('100');
+    // An LED wall 96 px high: the band's top at 80 px.
+    expect(edgeFromPixels('80', 96)).toBe('83.33');
+    expect(edgeInPixels('83.33', 96)).toBe('80');
+  });
+
+  it('keeps a pixel text that is not a whole number on the side as text that never reads as per cent', () => {
+    for (const text of ['', '12.5', '-1', '1921', 'ten']) {
+      const edge = edgeFromPixels(text, 1920);
+      expect(unitsFromPercentText(edge), text).toBeNull();
+      expect(edgeInPixels(edge, 1920), text).toBe(text);
+    }
+    // A per cent that does not read is not shown as if it were pixels.
+    expect(edgeInPixels('150', 1920)).toBe('150%');
+    expect(edgeInPixels('', 1920)).toBe('');
+  });
+
+  it('words an edge that does not read in the unit of the fields, here and in the summary', () => {
+    expect(edgeMessage(EDGE_PROBLEM, null)).toBe(EDGE_PROBLEM);
+    expect(edgeMessage(EDGE_PROBLEM, 1080)).toBe('Enter a whole number from 0 to 1080.');
+    expect(edgeMessage('Overlaps zone 2.', 1080)).toBe('Overlaps zone 2.');
+    const draft = layoutDraftFromDto(layout(5));
+    const errors = { zones: new Map([[0, { right: EDGE_PROBLEM, bottom: EDGE_PROBLEM }]]) };
+    expect(
+      layoutErrorEntries(errors, draft, { width: 1920, height: 1080 }).map((entry) => entry.text),
+    ).toEqual([
+      'Main zone, right edge: Enter a whole number from 0 to 1920.',
+      'Main zone, bottom edge: Enter a whole number from 0 to 1080.',
+    ]);
+  });
+});
+
 describe('errors', () => {
   const draft = layoutDraftFromDto(layout(5));
   const server = (text: string) => `The server refused this value: ${text}`;
@@ -456,6 +590,7 @@ describe('errors', () => {
       ['zones.1.height', 'bottom'],
       ['zones.1', 'left'],
       ['zones.1.playlistId', 'playlistId'],
+      ['zones.1.name', 'name'],
     ] as const) {
       const errors = layoutErrorsFromApi([{ path, message: 'no' }], draft);
       expect([...errors.zones], path).toEqual([[1, { [field]: server('no') }]]);
@@ -465,6 +600,18 @@ describe('errors', () => {
     for (const path of ['zones', 'zones.2', 'zones.1.colour', 'name', 'xzones.1']) {
       expect(zoneFieldOfPath(path, 2), path).toBeNull();
     }
+  });
+
+  it('puts a zone name the contract refuses at its field, kept through a geometry edit', () => {
+    const tab = withZoneName(draft, 1, 'a\tb');
+    const result = validateLayoutDraft(tab);
+    if (result.ok) throw new Error('refusal expected');
+    const message = 'zone name must not contain control characters';
+    expect([...result.errors.zones]).toEqual([[1, { name: message }]]);
+    expect(layoutErrorEntries(result.errors, tab)).toEqual([
+      { id: 'zone-1-name', text: `Band, name: ${message}`, target: 'layout-zone-1-name' },
+    ]);
+    expect(recheckedGeometry(result.errors, withBand(tab, '20'))).toBe(result.errors);
   });
 
   it('sends a zone the draft does not have to the form', () => {
@@ -499,9 +646,12 @@ describe('errors', () => {
       ...draft,
       bandPercent: null,
       zones: [
-        zoneDraftOf({ x: 0, y: 0, width: 5000, height: 10_000 }, MAIN),
-        zoneDraftOf({ x: 5000, y: 0, width: 5000, height: 6000 }, ''),
-        zoneDraftOf({ x: 5000, y: 5000, width: 5000, height: 5000 }, CLOCK),
+        zoneDraftOf({ x: 0, y: 0, width: 5000, height: 10_000 }, { playlistId: MAIN, name: '' }),
+        zoneDraftOf({ x: 5000, y: 0, width: 5000, height: 6000 }, { playlistId: '', name: '' }),
+        zoneDraftOf(
+          { x: 5000, y: 5000, width: 5000, height: 5000 },
+          { playlistId: CLOCK, name: '' },
+        ),
       ],
     };
     const result = validateLayoutDraft(overlapping);
@@ -516,14 +666,30 @@ describe('errors', () => {
     expect(recheckedGeometry(NO_LAYOUT_ERRORS, overlapping)).toBe(NO_LAYOUT_ERRORS);
   });
 
+  it('drops the band height message once the band height reads or its field is gone', () => {
+    const sixty = withBand(draft, '60');
+    const result = validateLayoutDraft(sixty);
+    if (result.ok) throw new Error('refusal expected');
+    expect(result.errors.bandPercent).toBe(BAND_PROBLEM);
+    expect(recheckedGeometry(result.errors, sixty)).toBe(result.errors);
+    // A drag of the band's line to 20 %, and an edge typed.
+    expect(recheckedGeometry(result.errors, withBand(sixty, '20'))).toEqual(NO_LAYOUT_ERRORS);
+    expect(recheckedGeometry(result.errors, withEdge(sixty, 1, 'top', '80'))).toEqual(
+      NO_LAYOUT_ERRORS,
+    );
+  });
+
   it('names a numbered zone without an article, and rewords a message that is still owed but for another reason', () => {
     const overlapping: LayoutDraft = {
       ...draft,
       bandPercent: null,
       zones: [
-        zoneDraftOf({ x: 0, y: 0, width: 5000, height: 10_000 }, MAIN),
-        zoneDraftOf({ x: 5000, y: 0, width: 5000, height: 6000 }, BAND),
-        zoneDraftOf({ x: 5000, y: 5000, width: 5000, height: 5000 }, CLOCK),
+        zoneDraftOf({ x: 0, y: 0, width: 5000, height: 10_000 }, { playlistId: MAIN, name: '' }),
+        zoneDraftOf({ x: 5000, y: 0, width: 5000, height: 6000 }, { playlistId: BAND, name: '' }),
+        zoneDraftOf(
+          { x: 5000, y: 5000, width: 5000, height: 5000 },
+          { playlistId: CLOCK, name: '' },
+        ),
       ],
     };
     const result = validateLayoutDraft(overlapping);
@@ -626,6 +792,9 @@ describe('zone sizes', () => {
       { rect: { x: 0, y: 86, width: 192, height: 10 }, tooSmall: true },
     ]);
     expect(zoneSizes(shape(192, 96), bandZones(20, MAIN, BAND))[1]?.tooSmall).toBe(false);
+    // A column 10 px wide.
+    const column = { x: 0, y: 0, width: 1000, height: 10_000 };
+    expect(zoneSizes(shape(96, 192), [column])[0]?.tooSmall).toBe(true);
   });
 
   it('names an overlap and leaves out a zone whose edges do not read', () => {
@@ -666,10 +835,7 @@ describe('zone sizes', () => {
       name,
       canvas: { width: 1920, height: 1080 },
       contentRect,
-      assignedLayout:
-        layoutId === null
-          ? null
-          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+      assignedLayout: assignedTo(layoutId),
     });
     expect(
       assignedAreas(
@@ -699,10 +865,7 @@ describe('zone sizes', () => {
       name,
       canvas,
       contentRect,
-      assignedLayout:
-        layoutId === null
-          ? null
-          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+      assignedLayout: assignedTo(layoutId),
     });
     const main = { x: 0, y: 0, width: 10_000, height: 8500 };
     const band = { x: 0, y: 8500, width: 10_000, height: 1500 };
@@ -741,10 +904,7 @@ describe('zone sizes', () => {
   it('opens the preview on the first screen that uses the layout, otherwise Landscape', () => {
     const using = (id: string, layoutId: string | null) => ({
       id,
-      assignedLayout:
-        layoutId === null
-          ? null
-          : { id: layoutId, name: 'Layout', mainPlaylist: { id: MAIN, name: 'Menu' } },
+      assignedLayout: assignedTo(layoutId),
     });
     const displays = [
       using(ID(1), null),

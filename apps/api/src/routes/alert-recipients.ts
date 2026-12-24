@@ -225,10 +225,10 @@ export function registerAlertRecipientRoutes(app: FastifyInstance, ctx: AppConte
 }
 
 /**
- * Public: the confirmation link's page posts the token from its fragment. Unknown, used and
- * expired tokens, and the token of an address whose adder has lost access since (D22), all get
- * the same 404. A wait for a row lock past the pool's lock timeout answers 503 with
- * Retry-After. Rate-limited per client address.
+ * Public: the confirmation link's page posts the token from its fragment when its button is
+ * pressed (CMS-134). Unknown, used and expired tokens, and the token of an address whose adder
+ * has lost access since (D22), all get the same 404. A wait for a row lock past the pool's lock
+ * timeout answers 503 with Retry-After. Rate-limited per client address.
  */
 export function registerAlertConfirmRoute(app: FastifyInstance, ctx: AppContext): void {
   app.post(

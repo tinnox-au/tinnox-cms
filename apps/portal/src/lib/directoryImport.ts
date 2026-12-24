@@ -5,6 +5,7 @@
  * to the draft, which the server validates as any save.
  */
 import { appTextSchema, DIRECTORY_LIMITS, type DIRECTORY_ARROWS } from '@tinnox/contracts';
+import { parseDelimitedText } from '@tinnox/domain';
 import type { DirectoryTable } from './directory.ts';
 
 export type DirectoryArrow = (typeof DIRECTORY_ARROWS)[number];
@@ -12,68 +13,16 @@ export type DirectoryArrow = (typeof DIRECTORY_ARROWS)[number];
 export type Separator = '\t' | ',';
 
 const FILE_MAX_BYTES = 1_048_576;
-const BYTE_ORDER_MARK = '\uFEFF';
 const REPLACEMENT_CHARACTER = '\uFFFD';
 
 /**
  * Rows of trimmed cells from text as a spreadsheet puts it on the clipboard (tab-separated) or
- * as a CSV file holds it: double-quoted fields with `""` for a quote, line breaks inside quotes,
- * CRLF, LF or CR between rows. A field is quoted only when its quotes hold all of it (`"A" Block`
- * is plain text). A line break inside a cell becomes a space, since a cell is one line. Blank
- * lines before the first row and after the last are dropped. A semicolon-separated CSV (Excel
- * in some regions) is not read as such: each of its rows lands in one column.
+ * as a CSV file holds it (`parseDelimitedText`). Blank lines before the first row and after the
+ * last are dropped. A semicolon-separated CSV (Excel in some regions) is not read as such: each
+ * of its rows lands in one column.
  */
 export function parseTable(text: string, separator: Separator): string[][] {
-  const body = text.startsWith(BYTE_ORDER_MARK) ? text.slice(1) : text;
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let cell = '';
-  let fieldStart = 0;
-  let quoted = false;
-  let atFieldStart = true;
-  const endCell = (next: number) => {
-    // Only the line breaks: `\s*[\r\n]+\s*` backtracks quadratically on a long run of spaces.
-    row.push(cell.replace(/[\r\n]+/gu, ' ').trim());
-    cell = '';
-    fieldStart = next;
-    atFieldStart = true;
-  };
-  /** Whether only spaces lie between `index` and the end of the field. */
-  const endsField = (index: number) => {
-    let next = index;
-    while (body.charAt(next) === ' ') next += 1;
-    const char = body.charAt(next);
-    return char === '' || char === separator || char === '\n' || char === '\r';
-  };
-  for (let index = 0; index < body.length; index += 1) {
-    const char = body.charAt(index);
-    if (quoted) {
-      if (char !== '"') cell += char;
-      else if (body.charAt(index + 1) === '"') {
-        cell += '"';
-        index += 1;
-      } else {
-        quoted = false;
-        // The quotes do not hold the whole field (`"A" Block`), so it is plain text.
-        if (!endsField(index + 1)) cell = body.slice(fieldStart, index + 1);
-      }
-    } else if (char === '"' && atFieldStart) {
-      quoted = true;
-      atFieldStart = false;
-    } else if (char === separator) endCell(index + 1);
-    else if (char === '\n' || char === '\r') {
-      if (char === '\r' && body.charAt(index + 1) === '\n') index += 1;
-      endCell(index + 1);
-      rows.push(row);
-      row = [];
-    } else {
-      cell += char;
-      // Spaces before an opening quote (`1, "Smith, Jones"`) still let it open the field.
-      if (char.trim() !== '') atFieldStart = false;
-    }
-  }
-  endCell(body.length);
-  rows.push(row);
+  const { rows } = parseDelimitedText(text, separator);
   const blank = (cells: string[]) => cells.every((value) => value === '');
   const first = rows.findIndex((cells) => !blank(cells));
   if (first === -1) return [];
@@ -149,7 +98,8 @@ const CELL_CHARACTERS = appTextSchema(Number.MAX_SAFE_INTEGER, 'A cell');
 
 /**
  * The grid's rows with `text` filled in from `options.at`, to the right and down, adding rows
- * as needed; the grid itself is not changed. Refuses past `DIRECTORY_LIMITS.rows` rows in total.
+ * as needed; the grid itself is not changed. Refuses past `DIRECTORY_LIMITS.rows` rows in total,
+ * and text with a quotation mark that would take the rows after it into one cell.
  */
 export function importTable(
   grid: DirectoryTable,
@@ -165,6 +115,13 @@ export function importTable(
     left >= 0 &&
     left < grid.columns.length;
   if (!inGrid) return { ok: false, message: 'Choose a cell in the grid to start from.' };
+  const { openQuoteRow } = parseDelimitedText(text, options.separator);
+  if (openQuoteRow !== null) {
+    return {
+      ok: false,
+      message: `Row ${openQuoteRow + 1} has a cell that opens with a quotation mark that is not closed in the same cell. Close it or remove it.`,
+    };
+  }
   const parsed = parseTable(text, options.separator);
   const headers = options.firstRowIsHeaders ? (parsed[0] ?? null) : null;
   const pasted = options.firstRowIsHeaders ? parsed.slice(1) : parsed;

@@ -432,6 +432,8 @@ export function ScreensList() {
     setQuery('');
     setTagFilter(new Set());
     setStatusFilter(new Set());
+    // The button that calls this goes with the filters.
+    elementByTestId('screens-search')()?.focus();
   };
 
   const refreshAll = () => {

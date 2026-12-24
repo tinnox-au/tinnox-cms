@@ -1,11 +1,18 @@
 import {
+  WAYFINDING_EMERGENCY_HEADING,
+  WAYFINDING_EMERGENCY_KINDS,
   WAYFINDING_V2_PLACE_KINDS,
+  wayfindingEmergencyLabel,
   wayfindingRefKey,
   type WayfindingCategoryV2,
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
-import { wayfindingByName as byName, type CheckedWayfindingMap } from '@tinnox/domain';
+import {
+  wayfindingByName as byName,
+  wayfindingEmergencyPlaces,
+  type CheckedWayfindingMap,
+} from '@tinnox/domain';
 import { CATEGORY_NAMES, CATEGORY_ORDER } from './categories.ts';
 import { distanceToEdgeM, pointInPolygon, type Rings } from './geometry.ts';
 
@@ -194,9 +201,13 @@ export function placeEntries(map: PublicMap, levels: readonly LevelEntry[]): rea
     .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(a.ref, b.ref));
 }
 
-/** The line under a place's name: its level, its category's name, and its code. */
+/**
+ * The line under a place's name: what an emergency place is, its level, its category's name, and
+ * its code.
+ */
 export function placeDetail(place: PlaceEntry): string {
   return [
+    wayfindingEmergencyLabel(place),
     place.levelLabel,
     place.category === null ? null : CATEGORY_NAMES[place.category],
     place.code,
@@ -244,6 +255,7 @@ export interface PlaceCategory {
 
 /** Every place kind is in exactly one category (the unit test holds it). */
 export const PLACE_CATEGORIES: readonly PlaceCategory[] = [
+  { id: 'emergency', heading: WAYFINDING_EMERGENCY_HEADING, kinds: WAYFINDING_EMERGENCY_KINDS },
   { id: 'shops', heading: 'Shops and food', kinds: ['shop', 'food', 'cafe'] },
   { id: 'toilets', heading: 'Toilets', kinds: ['toilet', 'accessible_toilet'] },
   {
@@ -251,9 +263,9 @@ export const PLACE_CATEGORIES: readonly PlaceCategory[] = [
     heading: 'Lifts, stairs and entrances',
     kinds: ['lift', 'stairs', 'escalator', 'entrance'],
   },
-  { id: 'help', heading: 'Information and help', kinds: ['information', 'first_aid', 'aed'] },
+  { id: 'help', heading: 'Information and help', kinds: ['information'] },
   { id: 'services', heading: 'Services', kinds: ['atm', 'library', 'office', 'room'] },
-  { id: 'safety', heading: 'Meeting points', kinds: ['assembly_point', 'kiosk'] },
+  { id: 'safety', heading: 'Meeting points', kinds: ['kiosk'] },
   { id: 'parking', heading: 'Parking', kinds: ['parking', 'accessible_parking'] },
   { id: 'site', heading: 'Gates, docks and weighbridges', kinds: ['gate', 'dock', 'weighbridge'] },
 ];
@@ -267,7 +279,10 @@ export interface CategoryGroup {
 /** The categories that have a place among `places`, in the order of PLACE_CATEGORIES. */
 export function categoryGroups(places: readonly PlaceEntry[]): readonly CategoryGroup[] {
   return PLACE_CATEGORIES.flatMap((category) => {
-    const members = places.filter((place) => category.kinds.includes(place.kind));
+    const members =
+      category.id === 'emergency'
+        ? wayfindingEmergencyPlaces(places)
+        : places.filter((place) => category.kinds.includes(place.kind));
     return members.length === 0
       ? []
       : [{ id: category.id, heading: category.heading, places: members }];

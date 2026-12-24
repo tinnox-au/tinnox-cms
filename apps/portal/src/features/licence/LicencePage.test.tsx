@@ -84,7 +84,7 @@ describe('the Licence page (licence spec section 7)', () => {
   it('lists an ended and a void licence with their status, by Sydney days', async () => {
     const screen = await renderPage(LOCKED_LICENCE);
     await expect.element(screen.getByTestId('licence-state')).toHaveTextContent('Locked');
-    await expect.element(screen.getByTestId('licence-screens')).toHaveTextContent('3 of 0 in use');
+    await expect.element(screen.getByTestId('licence-screens')).toHaveTextContent('3 in use');
     await expect
       .element(screen.getByTestId('licence-state-line'))
       .toHaveTextContent(
@@ -124,6 +124,7 @@ describe('the Licence page (licence spec section 7)', () => {
   it('shows a try-out its empty list honestly', async () => {
     const screen = await renderPage(TRYOUT_LICENCE, 'viewer');
     await expect.element(screen.getByTestId('licence-state')).toHaveTextContent('Try-out');
+    await expect.element(screen.getByTestId('licence-screens')).toHaveTextContent('0 in use');
     await expect.element(screen.getByText('No licences yet')).toBeVisible();
     await expect
       .element(

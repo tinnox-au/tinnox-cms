@@ -100,7 +100,7 @@ const WAYFINDING_MAP =
 const WAYFINDING_DOCUMENT =
   "Holds what the server produces from an import, never a request field stored as it came: the normalised document the checker passed and the public document derived from it, as JSON text of at most WAYFINDING_V2_LIMITS.maxDocumentBytes (packages/contracts/src/wayfinding-v2.ts) in which no object has a key twice and no string holds a NUL escape or half a surrogate pair (the label rules of packages/contracts/src/wayfinding.ts refuse both, so no checked map holds either; packages/contracts/src/wayfinding-v2.test.ts pins that); the checker's version; and the codes of its warnings (WAYFINDING_V2_WARNING_CODES of packages/domain, held to WAYFINDING_WARNING_CODE_PATTERN and WAYFINDING_VERSION_MAX_WARNING_CODES by packages/domain/src/wayfinding-check-v2.test.ts). The import route (apps/api/src/routes/wayfinding.ts; CMS-116 step 2.2) refuses an upload over the limit before it reads it whole, measures its nesting before it parses it, checks it in a worker (apps/api/src/wayfinding-documents.ts), and holds the normalised text and the public document to the limit again; the publish sets the four publish columns together. A violation is a bug in that code, a 500.";
 const WAYFINDING_CLOSURE =
-  'Holds the rules of a closure, which no route writes: tinnox_app cannot write wayfinding_closure, and phase 5 of docs/wayfinding-plan.md brings the routes, their grants and their request contract. That contract will be built on what the database holds here: lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts, and an end after its start. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-map.test.ts pins the list and the count.';
+  'Twin of WayfindingClosureCreateSchema of packages/contracts/src/wayfinding-closure.ts, the request of the one route that writes a closure (apps/api/src/routes/wayfinding-closures.ts, 0034): lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts; the route itself refuses an end that is not after the start, by the clock of the database. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-closure.test.ts and wayfinding-map.test.ts the contract.';
 
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
@@ -181,6 +181,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.layout.layout_name_length': { reason: LABEL },
   'public.layout.layout_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_in_bounds': { pair: 'layout zones' },
+  'public.layout_zone.layout_zone_name_length': { reason: LABEL },
+  'public.layout_zone.layout_zone_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_position_range': { pair: 'layout zones' },
 
   'public.licence_grant.licence_grant_created_by_length': { reason: LICENCE },
@@ -259,6 +261,14 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.play_batch.play_batch_over_limit_stores_nothing': { reason: ROW_STATE },
   'public.play_batch.play_batch_records_range': { reason: PLAY_BATCH },
   'public.play_batch.play_batch_size': { reason: PLAY_BATCH },
+  'public.play_day.play_day_aligned': { reason: SERVER_VALUE },
+  'public.play_day.play_day_counted': { reason: ROW_STATE },
+  'public.play_day.play_day_figures': { reason: SERVER_VALUE },
+  'public.play_day.play_day_one_item': { reason: SERVER_VALUE },
+  'public.play_quarter.play_quarter_aligned': { reason: SERVER_VALUE },
+  'public.play_quarter.play_quarter_counted': { reason: ROW_STATE },
+  'public.play_quarter.play_quarter_figures': { reason: SERVER_VALUE },
+  'public.play_quarter.play_quarter_one_item': { reason: SERVER_VALUE },
   'public.play_record.play_record_clock_known': { reason: PLAY_RECORD },
   'public.play_record.play_record_duration_range': { reason: PLAY_RECORD },
   'public.play_record.play_record_end_reason_known': { reason: PLAY_RECORD },

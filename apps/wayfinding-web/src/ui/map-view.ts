@@ -1,4 +1,5 @@
 import {
+  isWayfindingEmergencyKind,
   wayfindingRefKey,
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
@@ -54,12 +55,15 @@ import {
 import {
   amenityDetail,
   amenityRank,
+  boxesMeet,
   declutter,
   detailOnLevel,
   labelDetail,
   nameFits,
   metresPerPixel,
+  placeSigns,
   spotAt,
+  type LabelBox,
   type LabelDetail,
   type Spot,
 } from '../core/map-symbols.ts';
@@ -110,6 +114,9 @@ export interface MapView {
 
 /** Room kept between a shop's label and its walls, in pixels. */
 const LABEL_INSET_PX = 8;
+
+/** From a marker's place, its upper edge, down to the middle of an emergency symbol. */
+const SIGN_MIDDLE_PX = 16;
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -187,6 +194,7 @@ export function createMapView(
   // in or touches: the place is often the door), and its width is measured once, from that area.
   interface Label {
     readonly marker: PlaceMarker;
+    readonly onMap: Marker;
     readonly levelKey: string;
     readonly kind: WayfindingPlaceKindV2;
     readonly ref: string;
@@ -196,6 +204,8 @@ export function createMapView(
     readonly anchor: [number, number];
     readonly widthM: number | null;
     readonly heightM: number | null;
+    /** How far an emergency symbol is moved off its place, in pixels, to part it from another. */
+    moved: readonly [number, number];
     shown: LabelDetail | null;
   }
   const labels = new Map<string, Label>();
@@ -216,8 +226,13 @@ export function createMapView(
     const middle = area === null ? null : boxCentre(area.geometry.coordinates);
     marker.element.hidden = true;
     if (area !== null && !placeOfArea.has(area)) placeOfArea.set(area, place.properties.ref);
+    const onMap = new Marker({
+      element: marker.element,
+      anchor: middle === null ? 'top' : 'center',
+    }).setLngLat(middle ?? [lon, lat]);
     labels.set(wayfindingRefKey(place.properties.ref), {
       marker,
+      onMap,
       ref: place.properties.ref,
       anchor: middle ?? [lon, lat],
       levelKey: wayfindingRefKey(place.properties.level),
@@ -225,11 +240,10 @@ export function createMapView(
       at: [lon, lat],
       widthM: area === null ? null : widthEastWestM(area.geometry.coordinates),
       heightM: area === null ? null : heightNorthSouthM(area.geometry.coordinates),
+      moved: [0, 0],
       shown: null,
     });
-    new Marker({ element: marker.element, anchor: middle === null ? 'top' : 'center' })
-      .setLngLat(middle ?? [lon, lat])
-      .addTo(view);
+    onMap.addTo(view);
   }
   const placesOnLevel = new Map<string, number>();
   for (const label of labels.values()) {
@@ -328,7 +342,7 @@ export function createMapView(
       target.shownLevelRef === null
         ? null
         : (levelOutlineBounds(map, target.shownLevelRef) ?? levelBounds(map, target.shownLevelRef));
-    const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole);
+    const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole, whole);
     if (bounds === null) return;
     if (route.length === 0) fitTo(bounds, LEVEL_MAX_ZOOM);
     else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM);
@@ -339,6 +353,77 @@ export function createMapView(
    * the level's outline when there is no route there.
    */
   const fit = (target: SessionView) => schedule(() => fitNow(latest ?? target));
+
+  /**
+   * The names round the emergency symbols, once every label has its size: theirs first, each
+   * unless it would lie on another of them, then a name or a symbol that would lie on one of
+   * theirs is left out. The start and the destination keep their own.
+   */
+  const giveWay = (signs: readonly Spot[], marked: readonly (string | null)[]) => {
+    // Read all at once, before anything is written, so that the page is laid out once.
+    const sizes = new Map(
+      [...labels].flatMap(([ref, label]) => {
+        if (label.shown === null || label.shown === 'none') return [];
+        const { element } = label.marker;
+        const mark = element.firstElementChild;
+        if (!(mark instanceof HTMLElement)) return [];
+        const { x, y } = view.project(label.anchor);
+        const [width, height] = [element.offsetWidth, element.offsetHeight];
+        const left = x + label.moved[0];
+        // A shop's label is about its middle; any other hangs from its place.
+        const top = y + label.moved[1] - (label.widthM === null ? 0 : height / 2);
+        const box = (wide: number, high: number): LabelBox => ({
+          left: left - wide / 2,
+          top,
+          right: left + wide / 2,
+          bottom: top + high,
+        });
+        const badge = box(mark.offsetWidth, mark.offsetHeight);
+        return [[ref, { label, badge, full: box(width, height) }] as const];
+      }),
+    );
+    const taken = signs.flatMap(({ id }) => sizes.get(id)?.badge ?? []);
+    const set = (label: Label, detail: LabelDetail) => {
+      label.shown = detail;
+      label.marker.show(detail);
+    };
+    for (const { id } of signs) {
+      const size = sizes.get(id);
+      if (size === undefined || size.label.shown !== 'full') continue;
+      // Its name alone: its own symbol is taken already.
+      const name = { ...size.full, top: size.badge.bottom };
+      if (marked.includes(id) || !taken.some((box) => boxesMeet(box, name))) taken.push(name);
+      else set(size.label, 'badge');
+    }
+    for (const [ref, { label, badge, full }] of sizes) {
+      if (marked.includes(ref) || isWayfindingEmergencyKind(label.kind)) continue;
+      const covers = (box: LabelBox) => taken.some((other) => boxesMeet(other, box));
+      if (covers(badge)) set(label, 'none');
+      else if (label.shown === 'full' && covers(full)) set(label, 'badge');
+    }
+  };
+
+  /**
+   * What the zoom buttons, the level pills and the sheet cover, in pixels of the map, for the
+   * symbols, whose middles are SIGN_MIDDLE_PX under the places they are reckoned by.
+   */
+  const coveredForSigns = (): LabelBox[] => {
+    const from = container.getBoundingClientRect();
+    return [
+      container.querySelector('.map-zoom'),
+      document.getElementById('level-picker'),
+      document.getElementById('sheet'),
+    ].flatMap((node) => {
+      if (node === null || node.getClientRects().length === 0) return [];
+      const { left, top, right, bottom } = node.getBoundingClientRect();
+      return {
+        left: left - from.left,
+        top: top - from.top - SIGN_MIDDLE_PX,
+        right: right - from.left,
+        bottom: bottom - from.top - SIGN_MIDDLE_PX,
+      };
+    });
+  };
 
   const setLabels = (target: SessionView) => {
     const zoom = view.getZoom();
@@ -354,6 +439,9 @@ export function createMapView(
     // Symbols that would sit on one another (a toilet beside the accessible one, a gate beside
     // its kiosk): the first by AMENITY_PRIORITY shows, the other when zooming in parts them.
     const spots: Spot[] = [];
+    // The emergency symbols, which are parted from one another instead: none of them is hidden.
+    const signs: Spot[] = [];
+    const isSign = (label: Label) => isWayfindingEmergencyKind(label.kind);
     for (const [ref, label] of labels) {
       const marked = ref === destination || ref === start;
       const detail: LabelDetail =
@@ -368,7 +456,8 @@ export function createMapView(
       // Every marker that stands at its place, not in a shop of its own, may sit on another.
       if (label.widthM === null && detail !== 'none') {
         const point = view.project(label.at);
-        spots.push({ id: ref, x: point.x, y: point.y, rank: amenityRank(label.kind, marked) });
+        const rank = amenityRank(label.kind, marked);
+        (isSign(label) ? signs : spots).push({ id: ref, x: point.x, y: point.y, rank });
       }
       if (detail === 'full' && label.widthM !== null && label.heightM !== null) {
         const perPixel = metresPerPixel(zoom, label.at[1]);
@@ -384,12 +473,28 @@ export function createMapView(
       label.marker.element.classList.toggle('is-destination', ref === destination);
       label.marker.element.classList.toggle('is-start', ref === start);
     }
-    for (const ref of declutter(spots)) {
+    const hide = (ref: string) => {
       const label = labels.get(ref);
-      if (label === undefined) continue;
+      if (label === undefined) return;
       label.shown = 'none';
       label.marker.show('none');
+    };
+    const placed = placeSigns(
+      signs,
+      spots.filter(({ rank }) => rank < 0),
+      signs.length === 0 ? [] : coveredForSigns(),
+    );
+    const placedById = new Map(placed.map((spot) => [spot.id, spot]));
+    for (const { id, x, y } of signs) {
+      const label = labels.get(id);
+      const spot = placedById.get(id);
+      if (spot === undefined) hide(id);
+      else if (label !== undefined) {
+        label.moved = [spot.x - x, spot.y - y];
+        label.onMap.setOffset([spot.x - x, spot.y - y]);
+      }
     }
+    for (const ref of declutter(spots, undefined, placed)) hide(ref);
     const tooBig = fitting.filter(
       ({ label, heightPx }) => !nameFits(label.marker.measure(), heightPx),
     );
@@ -403,6 +508,7 @@ export function createMapView(
       label.shown = 'badge';
       label.marker.show('badge');
     }
+    if (placed.length > 0) giveWay(placed, [destination, start]);
     // The pin stands at the destination when it is on the level on screen.
     const end = destination === null ? undefined : labels.get(destination);
     if (end === undefined || end.levelKey !== shown) {
@@ -438,7 +544,9 @@ export function createMapView(
     for (const [id, label] of labels) {
       if (label.shown === null || label.shown === 'none') continue;
       const point = view.project(label.anchor);
-      spots.push({ id, x: point.x, y: point.y, rank: 0 });
+      const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
+      const [x, y] = [point.x + label.moved[0], point.y + label.moved[1] + down];
+      spots.push({ id, x, y, rank: 0 });
     }
     const tapped = spotAt(spots, event.point.x, event.point.y);
     const marker = tapped === null ? undefined : labels.get(tapped);
@@ -485,6 +593,11 @@ export function createMapView(
       labelFrame = 0;
       if (latest !== null) setLabels(latest);
     });
+  });
+
+  // And once the map has come to rest, for the emergency symbols that something then covers.
+  view.on('moveend', () => {
+    if (latest !== null) setLabels(latest);
   });
 
   darkQuery.addEventListener('change', () => {
