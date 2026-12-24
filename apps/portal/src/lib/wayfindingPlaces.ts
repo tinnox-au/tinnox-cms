@@ -128,15 +128,28 @@ export function openVersion(
  * starts from unless the member chooses: a draft newer than what visitors see, else what visitors
  * see, else the newest there is. A published version that is not the newest was published after
  * the others were judged worse, so an earlier one is never chosen over it.
+ *
+ * With nothing published now (a map withdrawn), the version visitors saw last stands for what
+ * they see: the earlier one published last, by `publishedAt`, which the list gives as the last
+ * publish of each. An older draft is then not what a change starts from, and is not offered: a
+ * save from it would drop what the versions after it changed, and a publish with nothing to
+ * compare with could not say so.
  */
 export function startingVersions(versions: readonly WayfindingVersionDto[]): {
   readonly start: WayfindingVersionDto | null;
   readonly choices: readonly WayfindingVersionDto[];
 } {
+  const publishedLast = (at: number): number =>
+    versions[at]?.status === 'earlier' ? Date.parse(versions[at].publishedAt ?? '') || 0 : -1;
   const published = versions.findIndex((version) => version.status === 'published');
+  // What visitors see, or saw last: of two published at one time, the newer import.
+  const seen =
+    published !== -1
+      ? published
+      : versions.reduce((last, _, at) => (publishedLast(at) > publishedLast(last) ? at : last), -1);
   const draft = versions.findIndex((version) => version.status === 'draft');
-  const waiting = draft !== -1 && (published === -1 || draft < published) ? draft : -1;
-  const choices = [waiting, published].flatMap((at) => versions[at] ?? []);
+  const waiting = draft !== -1 && (seen === -1 || draft < seen) ? draft : -1;
+  const choices = [waiting, seen].flatMap((at) => versions[at] ?? []);
   const start = choices[0] ?? versions[0] ?? null;
   return { start, choices: choices.length === 0 && start !== null ? [start] : choices };
 }

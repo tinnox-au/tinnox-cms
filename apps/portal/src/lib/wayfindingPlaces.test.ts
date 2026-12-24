@@ -77,6 +77,40 @@ describe('the version an edit starts from', () => {
     expect(startingVersions([earlier, published]).start).toBe(published);
   });
 
+  describe('with nothing published now (a map withdrawn)', () => {
+    // Newest import first, as the list gives them. B was imported after A.
+    const published = (n: number, at: string) =>
+      wayfindingVersion(n, { status: 'earlier', publishedAt: at });
+
+    it('is what visitors saw last, not an older draft: its changes would be lost', () => {
+      const [b, a] = [published(2, '2026-12-20T03:00:00.000Z'), wayfindingVersion(1)];
+      expect(startingVersions([b, a])).toEqual({ start: b, choices: [b] });
+    });
+
+    it('is a draft newer than what visitors saw last, with that as the other choice', () => {
+      const [newer, b] = [wayfindingVersion(3), published(2, '2026-12-20T03:00:00.000Z')];
+      expect(startingVersions([newer, b, wayfindingVersion(1)])).toEqual({
+        start: newer,
+        choices: [newer, b],
+      });
+    });
+
+    it('is the version published last, by when it was, not the newest import of them', () => {
+      // The older one was published again after the newer one: it is what visitors saw last.
+      const [newer, again] = [
+        published(2, '2026-12-20T03:00:00.000Z'),
+        published(1, '2026-12-21T03:00:00.000Z'),
+      ];
+      expect(startingVersions([newer, again])).toEqual({ start: again, choices: [again] });
+      // A draft between the two is older than neither's publish, but newer in the list than it.
+      const between = wayfindingVersion(5);
+      expect(startingVersions([newer, between, again])).toEqual({
+        start: between,
+        choices: [between, again],
+      });
+    });
+  });
+
   it('is the newest one when nothing is published and no draft waits, and none without versions', () => {
     expect(startingVersions([earlier])).toEqual({ start: earlier, choices: [earlier] });
     expect(startingVersions([])).toEqual({ start: null, choices: [] });
