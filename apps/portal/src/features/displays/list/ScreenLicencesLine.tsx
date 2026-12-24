@@ -12,15 +12,16 @@ import { ParkingText } from '../../shared/ParkingText.tsx';
 /**
  * "Screen licences: 37 of 120 in use." under the Screens page's title, for every role
  * (docs/licence-phase-1-build-spec.md sections 0 and 7): the screens connected or claimed, of the
- * screen licences that count now. Always the numbers, also over the limit ("37 of 20 in use", a
- * licence ended while they were connected; spec 9). A try-out or locked organisation counts no
- * licence (0); its banner says why. One sentence: the title's line sits in the sticky header.
+ * screen licences that count now, also over the limit ("37 of 20 in use", a licence ended while
+ * they were connected; spec 9). "Screen licences: none now." in a try-out or locked organisation:
+ * no licence counts, its banner says why, and the Licence page gives the number of screens in
+ * use. One sentence: the title's line sits in the sticky header.
  */
 export function ScreenLicencesLine() {
   const { licence } = useSession();
   return (
     <span data-testid="screens-licences">
-      Screen licences: {screensInUseText(licence.screens)}.
+      Screen licences: {licence.state === 'active' ? screensInUseText(licence) : 'none now'}.
     </span>
   );
 }

@@ -78,6 +78,10 @@ export function EditWayfindingAppDialog({
   // Changes when the maps or places a refusal was about are read again.
   const [readSeq, setReadSeq] = useState(0);
   const open = app !== null;
+  const readAgain = () => {
+    setReadSeq((n) => n + 1);
+    onRereadMaps();
+  };
   const subject = useOpening(open);
   // The app as it was when the dialog opened; it stays while the dialog fades out.
   const current = useAtOpening(subject, app);
@@ -106,10 +110,7 @@ export function EditWayfindingAppDialog({
       form.edit({ ...draft, errors });
       focusFirstInvalid(formRef.current);
       // A map or a place the API no longer accepts may be one this page offers from old data.
-      if (errors.mapId !== undefined || errors.hereRef !== undefined) {
-        setReadSeq((n) => n + 1);
-        onRereadMaps();
-      }
+      if (errors.mapId !== undefined || errors.hereRef !== undefined) readAgain();
     },
     reread: onReread,
   });
@@ -166,6 +167,7 @@ export function EditWayfindingAppDialog({
           locked={form.locked}
           maps={maps}
           readSeq={readSeq}
+          onReadAgain={readAgain}
           stored={current}
           onChange={(next) => {
             form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });

@@ -4,11 +4,11 @@ import {
   type WayfindingLinkDto,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { linkLabelError, placeLabel } from '../../lib/wayfinding.ts';
 import type { PublicPlace } from '../../lib/wayfinding.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
@@ -35,10 +35,15 @@ interface LinkDraft {
   readonly label: string;
   /** '' for no starting place. */
   readonly startRef: string;
+  /**
+   * The place last chosen in this opening: it stays on offer while the published places are
+   * not offered (the map withdrawn under the dialog), so that it can be kept or taken off.
+   */
+  readonly lastStart: PublicPlace | null;
   readonly error: string | undefined;
 }
 
-const START: LinkDraft = { label: '', startRef: '', error: undefined };
+const START: LinkDraft = { label: '', startRef: '', lastStart: null, error: undefined };
 const startDraft = (): LinkDraft => START;
 const changed = (draft: LinkDraft) => draft.label !== '' || draft.startRef !== '';
 
@@ -60,8 +65,8 @@ export function CreateLinkDialog({
   const formId = useId();
   const open = map !== null;
   const subject = useOpening(open);
-  const [shown, setShown] = useState(map);
-  if (map !== null && map !== shown) setShown(map);
+  // The map as it was when the dialog opened; it stays while the dialog fades out.
+  const shown = useAtOpening(subject, map);
   const form = useDraftSave({
     name: null,
     saved: null,
@@ -82,7 +87,17 @@ export function CreateLinkDialog({
     },
     reread: onReread,
   });
-  const { label, startRef, error } = form.draft;
+  const { label, error } = form.draft;
+  // What the picker shows is what is sent, also when the page reads the map again under the open
+  // dialog. A place the version published now lacks is gone, and said to be. When the places are
+  // no longer offered (the map was withdrawn), the place chosen before stays on offer, to keep or
+  // to take off: with nothing published the server takes it unchecked (`requireShownStart`).
+  const { lastStart } = form.draft;
+  const offered = places ?? (lastStart === null ? [] : [lastStart]);
+  const chosen = offered.find((place) => place.ref === form.draft.startRef);
+  const kept = places === null && chosen !== undefined;
+  const startRef = chosen?.ref ?? '';
+  const startGone = places !== null && form.draft.startRef !== '' && chosen === undefined;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -151,11 +166,15 @@ export function CreateLinkDialog({
         <Field
           label="Starting place"
           hint={
-            places === null
-              ? (shown?.publishedVersionId ?? null) === null
-                ? 'Once a version is published, a link can start at one of its places.'
-                : 'The published version’s places are not here yet: they are loading or could not be read. Reload the page to try again, or make the link with no starting place.'
-              : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
+            kept
+              ? 'The published places are not offered now, as after the map is withdrawn. The place you chose is kept, or choose “None”. With no version published, the link is made as it is, and a version that does not show this place cannot be published until the link is revoked.'
+              : places === null
+                ? (shown?.publishedVersionId ?? null) === null
+                  ? 'Once a version is published, a link can start at one of its places.'
+                  : 'The published version’s places are not here yet: they are loading or could not be read. Reload the page to try again, or make the link with no starting place.'
+                : startGone
+                  ? 'The place you chose is not on the version published now. Choose the starting place again, or make the link with none.'
+                  : 'A phone that scans the code starts its route here. Only places visitors see are offered. It cannot be changed later.'
           }
           optional
         >
@@ -163,14 +182,19 @@ export function CreateLinkDialog({
             <Select
               {...control}
               value={startRef}
-              disabled={form.locked || places === null}
+              disabled={form.locked || (places === null && lastStart === null)}
               data-testid="wayfinding-link-start"
               onChange={(event) => {
-                form.edit({ ...form.draft, startRef: event.target.value });
+                const { value } = event.target;
+                form.edit({
+                  ...form.draft,
+                  startRef: value,
+                  lastStart: offered.find((place) => place.ref === value) ?? lastStart,
+                });
               }}
             >
               <option value="">None: visitors choose where they are</option>
-              {(places ?? []).map((place) => (
+              {offered.map((place) => (
                 <option key={place.ref} value={place.ref}>
                   {placeLabel(place)}
                 </option>
