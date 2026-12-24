@@ -369,3 +369,55 @@ describe('text twice as large on a small phone (320 px)', () => {
     expect(boxOf(byId('locate')).width).toBeGreaterThan(boxOf(byId('recentre')).width);
   });
 });
+
+describe('“Call 000” on the way to an emergency place', () => {
+  const dial = () => byId('emergency-dial') as HTMLAnchorElement;
+
+  it('is a link that starts a call to 000, under the sentence, 44 px or more each way', async () => {
+    await open(`&from=${refOf('Information Desk')}&to=${refOf('Defibrillator (AED)')}`);
+    expect(byId('emergency-call').textContent).toBe('In an emergency, call 000.');
+    const link = dial();
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toBe('tel:000');
+    // Its name is its words: nothing else names it.
+    expect(link.textContent.trim()).toBe('Call 000');
+    expect(link.getAttribute('aria-label')).toBeNull();
+    expect(seen(link)).toBe(true);
+    const box = link.getBoundingClientRect();
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    expect(box.top).toBeGreaterThanOrEqual(byId('emergency-call').getBoundingClientRect().bottom);
+    // Not in the announced block: the sentence is read with the status, the link once.
+    expect(link.closest('[aria-live]')).toBeNull();
+    expect(byId('emergency-call').closest('[aria-live]')).not.toBeNull();
+  });
+
+  it('is there while the nearest of a kind is asked for, before any place is named', async () => {
+    await open('');
+    expect(seen(dial())).toBe(false);
+    document.querySelector<HTMLElement>('[data-nearest="aed"]')?.click();
+    expect(byId('status').textContent).toBe('Nearest defibrillator');
+    expect(seen(dial())).toBe(true);
+  });
+
+  it('is not there on the way to any other place, and takes no place in the tab order then', async () => {
+    await open(`&from=${refOf('Information Desk')}&to=${refOf('Tansy Tea House')}`);
+    expect(dial().hidden).toBe(true);
+    expect(seen(dial())).toBe(false);
+  });
+
+  it('is never pressed by the page: nothing calls until the visitor does', async () => {
+    const pressed = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+    const went = vi.fn();
+    window.addEventListener('click', went);
+    try {
+      await open(`&from=${refOf('Information Desk')}&to=${refOf('Defibrillator (AED)')}`);
+      expect(seen(dial())).toBe(true);
+      expect(pressed).not.toHaveBeenCalled();
+      expect(went).not.toHaveBeenCalled();
+      expect(document.activeElement).not.toBe(dial());
+    } finally {
+      window.removeEventListener('click', went);
+      pressed.mockRestore();
+    }
+  });
+});

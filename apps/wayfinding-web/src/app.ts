@@ -106,6 +106,7 @@ export function startApp(deps: AppDependencies): void {
   const status = requireElement('status', HTMLParagraphElement);
   const statusDetail = requireElement('status-detail', HTMLParagraphElement);
   const emergencyCall = requireElement('emergency-call', HTMLParagraphElement);
+  const emergencyDial = requireElement('emergency-dial', HTMLAnchorElement);
   const slowNote = requireElement('slow-note', HTMLParagraphElement);
   const routeSummary = requireElement('route-summary', HTMLParagraphElement);
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
@@ -310,6 +311,7 @@ export function startApp(deps: AppDependencies): void {
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
     setLine(emergencyCall, view.emergencyCall);
+    emergencyDial.hidden = view.emergencyCall === null;
     // The stylesheet's line for a script that never started: not once there is a map, or none.
     slowNote.hidden = state.site !== null || state.mapFailed;
     setLine(positionAlert, view.positionAlert);

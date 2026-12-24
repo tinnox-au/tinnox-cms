@@ -126,6 +126,12 @@
             <p id="emergency-call" class="emergency-call" hidden></p>
           </div>
           <!--
+            Shown with the sentence above, and outside the announced block: a press opens the
+            phone's own dialler with 000 in it. The page never presses it. The sentence stays for
+            a device that cannot call.
+          -->
+          <a id="emergency-dial" class="emergency-dial" href="tel:000" hidden>Call 000</a>
+          <!--
             For a script that does not arrive or cannot run, which leaves "Loading the map…"
             above: the stylesheet shows this 20 seconds after the page is drawn (.slow-note), and
             the page's script hides it once there is a map or a sentence of its own.
