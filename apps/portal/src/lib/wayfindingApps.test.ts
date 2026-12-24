@@ -169,14 +169,22 @@ describe('the touch setting in the form', () => {
     expect(made.ok && 'touch' in made.value).toBe(false);
   });
 
-  it('gives the three mounting heights: 800 mm, 850 mm for a short panel, 830 mm for an upright 15.8 to 17.4 inch one', () => {
-    // Michael, 24 December 2026: on an upright 16:9 panel of these sizes the keys' lift competes
-    // with the map, and 830 mm puts the keys and "Done" inside 900 to 1,100 mm.
+  it('gives the three mounting heights: 800 mm, 850 mm for a short panel, 830 mm for an upright one of 350 to under 385 mm', () => {
+    // Michael, 24 December 2026, with the bounds of the installation page (fable-kiosk): on an
+    // upright panel of this height the keys' lift gives way to the map, and 830 mm puts the keys
+    // and "Done" inside 900 to 1,100 mm.
     expect(LOWER_EDGE_HINT).toContain('Mount the panel at 800 mm');
     expect(LOWER_EDGE_HINT).toContain('at 850 mm when it is less than 350 mm tall');
     expect(LOWER_EDGE_HINT).toContain(
-      'at 830 mm when it is a 16:9 panel of 15.8 to 17.4 inches standing upright',
+      'at 830 mm when it stands upright and is 350 to under 385 mm tall (a 16:9 panel of 15.9 to 17.3 inches)',
     );
+    // The inches the hint names are the millimetres it names: an upright 16:9 panel is as tall
+    // as its long side.
+    const tallMm = (inches: number) => (inches * 25.4 * 16) / Math.sqrt(16 * 16 + 9 * 9);
+    expect(tallMm(15.8)).toBeLessThan(350);
+    expect(tallMm(15.9)).toBeGreaterThanOrEqual(350);
+    expect(tallMm(17.3)).toBeLessThan(385);
+    expect(tallMm(17.4)).toBeGreaterThanOrEqual(385);
   });
 
   it('sends the size typed in inches as whole millimetres', () => {

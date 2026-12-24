@@ -468,11 +468,13 @@ export const PANEL_HINT = `Measure the picture from corner to corner, without th
 
 /**
  * The mounting rule of section 7.3, with its third height (Michael, 24 December 2026): on an
- * upright 16:9 panel of 15.8 to 17.4 inches the keys' lift gives way to the map, and 830 mm puts
- * the keys and "Done" inside 900 to 1,100 mm. The installation page says the same.
+ * upright panel 350 mm to under 385 mm tall the keys' lift gives way to the map, and 830 mm puts
+ * the keys and "Done" inside 900 to 1,100 mm. The bounds are the installation page's
+ * (docs/wayfinding-kiosk-installation.md, section 2); for a 16:9 panel they are 15.9 to 17.3
+ * inches. A change of the layout's lift is these numbers.
  */
 export const LOWER_EDGE_HINT =
-  'From the floor to the bottom of the picture. Mount the panel at 800 mm; at 850 mm when it is less than 350 mm tall; at 830 mm when it is a 16:9 panel of 15.8 to 17.4 inches standing upright. That keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
+  'From the floor to the bottom of the picture. Mount the panel at 800 mm; at 850 mm when it is less than 350 mm tall; at 830 mm when it stands upright and is 350 to under 385 mm tall (a 16:9 panel of 15.9 to 17.3 inches). That keeps the controls low enough to reach from a wheelchair. The space in front of the panel matters too. The screen does not use this number yet.';
 
 export const IDLE_HINT =
   '30 to 180 seconds without a touch. The screen then asks whether anyone is there, and starts again 20 seconds later.';
