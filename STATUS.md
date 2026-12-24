@@ -772,6 +772,9 @@ from: CMS-112
 ### CMS-156
 from: CMS-112
 
+**Notes**
+- 24 Dec: Portal fixes merged (PR 308). In work: 311 portal simplification, 309 and 312 routes, 307 map format, 310 and 314 server, 315 and 316 phone map, 313 kiosk; each checked by a second model before merging
+
 ### CMS-162
 from: CMS-105
 
