@@ -773,6 +773,7 @@ from: CMS-112
 
 **Notes**
 - 24 Dec: Michael, 24 Dec, 'Accept all': staff may close a path or lift after a licence lapses; a publish that makes a closure cut places off warns and is not refused; a room follows its hidden or renamed place
+- 24 Dec: Michael, 24 Dec, 'Accept all': closures on touch kiosks are a notice and a sign for now; call 000 is a button on the phone map
 
 ### CMS-156
 from: CMS-112
