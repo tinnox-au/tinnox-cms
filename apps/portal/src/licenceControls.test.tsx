@@ -7,7 +7,13 @@
  * (apps/api/src/auth/permissions.ts, and the pin of KEY_LICENCE in
  * apps/api/src/auth/licence-keys.test.ts).
  */
-import type { DeliveryStatusView, LicenceSummary, Role } from '@tinnox/contracts';
+import type {
+  AppDto,
+  DeliveryStatusView,
+  DirectorySettings,
+  LicenceSummary,
+  Role,
+} from '@tinnox/contracts';
 import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +24,9 @@ import { ApiRequestError } from './api/client.ts';
 import { api, apiClient, onLicenceRefused } from './api/index.ts';
 import { routes } from './App.tsx';
 import { display, MEMBER, tag } from './dialogScans.test-support.tsx';
-import { ID, media } from './lib/mediaLibrary.test-support.ts';
+import { CARLOW_HOUSE } from './features/apps/directoryFixtures.ts';
+import { heldReads, settle } from './hooks/heldReads.test-support.ts';
+import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from './pageScans.test-support.tsx';
 import { wizardPath } from './lib/screenWizard.ts';
 import {
@@ -1051,6 +1059,9 @@ const LOCKED_PAGES = [
   ['a screen', `/screens/${ID(1)}`, 'Name', null],
 ] as const;
 
+/** The name an object got from someone else while its page was open and read-only. */
+const ELSEWHERE = 'Changed elsewhere';
+
 /** What makes such a page editable while it is open: who reads it, before and after. */
 const CAUSES = [
   [
@@ -1132,6 +1143,111 @@ describe('a page that opened read-only', () => {
       await readAgain(after);
       await expect.element(note).not.toBeInTheDocument();
     });
+  });
+
+  /**
+   * The object of each page as someone else changed it while the page was open and read-only: what
+   * the server answers from now on.
+   */
+  const CHANGE_ELSEWHERE = {
+    'a playlist': async () => {
+      const held = await api.getPlaylist(ID(8));
+      vi.mocked(api.getPlaylist).mockResolvedValue({ ...held, name: ELSEWHERE });
+    },
+    'a schedule': async () => {
+      const held = await api.getSchedule(ID(1));
+      vi.mocked(api.getSchedule).mockResolvedValue({ ...held, name: ELSEWHERE });
+    },
+    'a layout': async () => {
+      const held = await api.getLayout(ID(1));
+      vi.mocked(api.getLayout).mockResolvedValue({ ...held, name: ELSEWHERE });
+    },
+    'an app': async () => {
+      const held = await api.getApp(ID(1));
+      vi.mocked(api.getApp).mockResolvedValue({ ...held, name: ELSEWHERE });
+    },
+    'a file': async () => {
+      const held = await api.getMedia(ID(1));
+      vi.mocked(api.getMedia).mockResolvedValue({ ...held, name: ELSEWHERE });
+    },
+    'a screen': async () => {
+      const held = await api.getDisplay(ID(1));
+      vi.mocked(api.getDisplay).mockResolvedValue({ ...held, name: ELSEWHERE });
+    },
+  };
+
+  it.each(LOCKED_PAGES)('shows %s as it is now once it can be edited', async (page, at, label) => {
+    serveFiles();
+    const screen = await openAs(CAUSES[0][1], at);
+    const field = screen.getByRole('textbox', { name: label }).first();
+    await expect.element(field).toHaveAttribute('readonly');
+    await CHANGE_ELSEWHERE[page]();
+    await readAgain(CAUSES[0][2]);
+    await expect.element(field).toHaveValue(ELSEWHERE);
+    await expect.element(field).not.toHaveAttribute('readonly');
+  });
+
+  /** A directory of one tenant, as stored with `rows`. */
+  const directory = (rows: DirectorySettings['rows']) =>
+    app(1, {
+      name: 'Tenants',
+      content: { type: 'directory', settings: { ...CARLOW_HOUSE, sort: 'manual', rows } },
+    });
+  const OLD_ROWS = [['1', 'Acme Legal']];
+  const NEW_ROWS = [
+    ['1', 'Birch Dental'],
+    ['2', 'Zeta Labs'],
+  ];
+
+  it('does not send back the rows of a directory that someone else changed meanwhile', async () => {
+    vi.mocked(api.getApp).mockResolvedValue(directory(OLD_ROWS));
+    vi.mocked(api.patchApp).mockResolvedValue(directory(NEW_ROWS));
+    const screen = await openAs(CAUSES[0][1], `/apps/${ID(1)}`);
+    const name = screen.getByTestId('directory-row-0-cell-1');
+    await expect.element(name).toHaveTextContent('Acme Legal');
+    vi.mocked(api.getApp).mockResolvedValue(directory(NEW_ROWS));
+    await readAgain(CAUSES[0][2]);
+    await expect.element(name).toHaveValue('Birch Dental');
+
+    // The settings of an app are sent as a whole, the rows with them.
+    await screen.getByTestId('app-editor-title').fill('Ground floor');
+    await screen.getByTestId('app-editor-save').click();
+    await expect.poll(() => vi.mocked(api.patchApp).mock.calls.length).toBe(1);
+    expect(vi.mocked(api.patchApp).mock.calls[0]?.[1]).toMatchObject({
+      content: { settings: { title: 'Ground floor', rows: NEW_ROWS } },
+    });
+  });
+
+  it('keeps a name typed before the read answered, and sends only that', async () => {
+    vi.mocked(api.getApp).mockResolvedValue(directory(OLD_ROWS));
+    vi.mocked(api.patchApp).mockResolvedValue({ ...directory(NEW_ROWS), name: 'Foyer' });
+    const screen = await openAs(CAUSES[0][1], `/apps/${ID(1)}`);
+    const name = screen.getByTestId('app-editor-name');
+    await expect.element(name).toHaveAttribute('readonly');
+    const read = heldReads<AppDto>();
+    vi.mocked(api.getApp).mockImplementation((id) => read.read(id));
+    await readAgain(CAUSES[0][2]);
+    await expect.poll(() => read.live().length).toBe(1);
+    await name.fill('Foyer');
+    read.live()[0]?.answer(directory(NEW_ROWS));
+    await settle();
+    await expect.element(name).toHaveValue('Foyer');
+
+    await screen.getByTestId('app-editor-save').click();
+    await expect.poll(() => vi.mocked(api.patchApp).mock.calls.length).toBe(1);
+    expect(vi.mocked(api.patchApp).mock.calls[0]?.[1]).toEqual({ name: 'Foyer' });
+    await expect.element(screen.getByTestId('directory-row-1-cell-1')).toHaveValue('Zeta Labs');
+  });
+
+  it('shows the add-screen page the screen as it is now', async () => {
+    vi.mocked(api.getDisplay).mockResolvedValue(display(1));
+    const screen = await openAs(CAUSES[0][1], wizardPath(ID(1), 'details'));
+    await expect.element(screen.getByTestId('screen-wizard-read-only')).toBeVisible();
+    vi.mocked(api.getDisplay).mockResolvedValue(
+      display(1, { canvas: { width: 1080, height: 1920 } }),
+    );
+    await readAgain(CAUSES[0][2]);
+    await expect.element(screen.getByTestId('screen-wizard-height')).toHaveValue('1920');
   });
 
   it('gives the add-screen page its form once the licence is renewed, and keeps it', async () => {

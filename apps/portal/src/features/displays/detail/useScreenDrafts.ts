@@ -90,8 +90,9 @@ export interface ScreenDraftsOptions {
   /** The server accepted a pairing code for the screen. */
   readonly onPaired: (claim: PairingClaimResponse) => void;
   /**
-   * Reads the screen and its status again, after a save whose answer was lost (SCR-11): the page
-   * then shows what the server holds, and the form keeps its draft.
+   * Reads the screen and its status again, after a save whose answer was lost (SCR-11) and once a
+   * section that opened read-only may be changed: the page then shows what the server holds, and
+   * the form keeps its draft.
    */
   readonly onReread: () => void;
   /** What the member may not change, per section (`useCanOnceGiven`). */

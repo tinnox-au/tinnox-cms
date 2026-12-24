@@ -44,10 +44,13 @@ export interface WizardDraftsOptions {
   /** The server accepted a pairing code for the screen. */
   readonly onClaimed: (claim: PairingClaimResponse) => void;
   /**
-   * Reads the screen again, after a save whose answer was lost (SCR-11). Before the screen
-   * exists there is nothing to read: the details step says to look for it under Screens.
+   * Reads the screen again, after a save whose answer was lost (SCR-11) and once `readOnly` ends.
+   * Before the screen exists there is nothing to read: the details step says to look for it under
+   * Screens.
    */
   readonly onReread: () => void;
+  /** The page offers no step yet: the organisation is read-only (`useCanOnceGiven`). */
+  readonly readOnly: boolean;
 }
 
 /** Before the screen exists, anything typed into the details is unsaved too. */
@@ -85,6 +88,7 @@ export function useWizardDrafts({
   onAssigned,
   onClaimed,
   onReread,
+  readOnly,
 }: WizardDraftsOptions): WizardDrafts {
   const toast = useToast();
   const push = usePush();
@@ -106,6 +110,9 @@ export function useWizardDrafts({
     saved: display,
     draftOf: detailsOf,
     isDirty: detailsDirty,
+    // For all three steps: they show the same screen, which this form reads again once it may be
+    // changed.
+    readOnly,
     // The first pass creates the screen; from then on the same screen is changed, by what
     // differs from the version the draft was edited from only: a re-read can move `display`
     // under the draft, and a field the person did not touch must not go back (EAX-07, D24).

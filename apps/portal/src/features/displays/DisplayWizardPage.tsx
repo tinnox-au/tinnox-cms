@@ -106,6 +106,7 @@ export function DisplayWizardPage() {
     onReread: () => {
       if (displayId !== null) screen.reload();
     },
+    readOnly: !mayAdd,
   });
   // The form differs from the created screen; before the screen exists, anything typed into
   // the details is unsaved too.
