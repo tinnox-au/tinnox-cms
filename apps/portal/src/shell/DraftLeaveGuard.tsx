@@ -57,10 +57,13 @@ export function DraftLeaveGuard({ drafts }: { readonly drafts: readonly AnyDraft
     ),
   );
   // The save answered while the question was open: there is nothing left to ask, and the person
-  // stays. Read after the render from the drafts as they are, like every other decision here.
+  // stays, also when the browser's Back was pressed meanwhile. Read after the render from the
+  // drafts as they are, like every other decision here.
   useEffect(() => {
-    if (signOut !== null && !asks()) setSignOut(null);
-  }, [signOut, asks, blocks]);
+    if (signOut === null || asks()) return;
+    blocker.reset?.();
+    setSignOut(null);
+  }, [signOut, asks, blocks, blocker]);
   // From "Leave and discard changes" on, unless the sign-out fails: the browser does not ask the
   // same question again when the portal leaves for the identity provider.
   const discarded = useRef(false);

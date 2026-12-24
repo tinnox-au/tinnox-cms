@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { cleanup, render } from 'vitest-browser-react';
+import { cleanup, render, renderHook } from 'vitest-browser-react';
 import { usePortalDocument } from '../a11y.test-support.ts';
 import { api, apiClient } from '../api/index.ts';
 import { settle } from '../hooks/heldReads.test-support.ts';
@@ -142,6 +142,7 @@ async function open() {
       <Gate router={router} />
     </SessionProvider>,
   );
+  const { act } = await renderHook(() => undefined);
   const name = screen.getByRole('textbox', { name: 'Screen name' });
   await expect.element(name).toBeVisible();
   const window = screen.getByTestId('leave-dialog');
@@ -153,6 +154,8 @@ async function open() {
     account: screen.getByTestId('account-menu'),
     stay: window.getByRole('button', { name: 'Stay on this page' }),
     leave: window.getByRole('button', { name: 'Leave and discard changes' }),
+    /** The browser's Back while the window is open: returns once the page has drawn it as held. */
+    back: () => act(() => router.navigate('/elsewhere')),
     signOut: async () => {
       await screen.getByTestId('account-menu').click();
       await screen.getByRole('menuitem', { name: 'Sign out' }).click();
@@ -266,14 +269,42 @@ describe('signing out from a page with unsaved changes', () => {
   });
 
   it('signs out, and goes nowhere else, when Back was pressed while the window was open', async () => {
-    const { router, screen, name, window, leave, signOut } = await open();
+    const { router, screen, name, window, leave, back, signOut } = await open();
     await name.fill('Foyer');
     await signOut();
     await expect.element(window).toBeVisible();
-    await router.navigate('/elsewhere');
+    await back();
     await expect.element(window).toBeVisible();
     await leave.click();
     await expect.element(screen.getByText('Signed out: signed_out')).toBeVisible();
+    expect(router.state.location.pathname).toBe('/screen');
+  });
+
+  it('goes nowhere when the save answers after Back was pressed while the window was open', async () => {
+    const { router, screen, name, window, back, signOut } = await open();
+    await name.fill('Foyer');
+    await screen.getByRole('button', { name: 'Save' }).click();
+    await signOut();
+    await expect.element(window.getByText(/still being saved/)).toBeVisible();
+    await back();
+    answerSave({ name: 'Foyer' });
+    await expect.element(window).not.toBeVisible();
+    await expect.element(name).toHaveValue('Foyer');
+    expect(router.state.location.pathname).toBe('/screen');
+    expect(logout).not.toHaveBeenCalled();
+  });
+
+  it('forgets a Back pressed while the window was open when the sign-out fails', async () => {
+    logout.mockRejectedValueOnce(new Error('Refused for the test.'));
+    const { router, screen, name, window, leave, back, signOut } = await open();
+    await name.fill('Foyer');
+    await signOut();
+    await expect.element(window).toBeVisible();
+    await back();
+    await leave.click();
+    await expect.element(screen.getByText('Sign-out did not complete')).toBeVisible();
+    await expect.element(window).not.toBeVisible();
+    await expect.element(name).toHaveValue('Foyer');
     expect(router.state.location.pathname).toBe('/screen');
   });
 
