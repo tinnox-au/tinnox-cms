@@ -1,5 +1,6 @@
 import type { WayfindingClosureDto } from '@tinnox/contracts';
 import {
+  changesAtPublish,
   CLOSURE_REASON_LABELS,
   effectLines,
   opensAtPublish,
@@ -29,8 +30,11 @@ export interface PublishClosuresProps {
   readonly closures: LoadState<unknown>;
   readonly onReadAgain: () => void;
   readonly effects: readonly ClosureAtPublish[];
-  /** Whether there was a published map to compare this version with. */
-  readonly comparable: boolean;
+  /**
+   * What this version was compared with: the published map, or nothing, because none is published
+   * or because it could not be read.
+   */
+  readonly compared: 'published' | 'none' | 'unread';
   /** The version to publish, and what the closures cut off on it (`standingEffect`). */
   readonly next: ClosureMap | null;
   readonly standing: ReturnType<typeof standingEffect>;
@@ -53,7 +57,7 @@ export function PublishClosures({
   closures,
   onReadAgain,
   effects,
-  comparable,
+  compared,
   next,
   standing,
   zone,
@@ -76,6 +80,8 @@ export function PublishClosures({
   if (effects.length === 0) return null;
   const opened = effects.filter(opensAtPublish);
   const kept = effects.filter((effect) => !opensAtPublish(effect));
+  // Of those to confirm, how many this version changes; the rest name what neither map has.
+  const changed = opened.filter(changesAtPublish).length;
   return (
     <section
       className="tx-wf-preview"
@@ -86,17 +92,23 @@ export function PublishClosures({
       {opened.length > 0 && (
         <Banner
           tone="danger"
-          title={
-            opened.length === 1
-              ? '1 closure to confirm: this version changes what it closes'
-              : `${String(opened.length)} closures to confirm: this version changes what they close`
-          }
+          title={`${opened.length === 1 ? '1 closure' : `${String(opened.length)} closures`} to confirm: ${
+            changed === 0
+              ? `neither map has what ${opened.length === 1 ? 'it closes' : 'they close'}`
+              : changed < opened.length
+                ? 'this version changes what some of them close'
+                : `this version changes what ${opened.length === 1 ? 'it closes' : 'they close'}`
+          }`}
         >
           <div className="tx-stack">
             <p>
-              {comparable
-                ? 'What is closed was renamed, split, hidden or drawn differently on this version, so all or part of it may open; or it is on this version and not on the map visitors see now, so it closes again.'
-                : 'There is no published map to compare this version with, so what is closed may open in part.'}{' '}
+              {compared === 'unread'
+                ? 'The map visitors see now could not be read, so this version cannot be compared with it: what is closed may open in part.'
+                : compared === 'none'
+                  ? 'There is no published map to compare this version with, so what is closed may open in part.'
+                  : changed === 0
+                    ? 'What is closed is neither on this version nor on the map visitors see now, so this publish changes nothing for visitors.'
+                    : 'What is closed was renamed, split, hidden or drawn differently on this version, so all or part of it may open; or it is on this version and not on the map visitors see now, so it closes again.'}{' '}
               Go back to keep things as they are, or confirm each one.
             </p>
             <p>
@@ -104,7 +116,7 @@ export function PublishClosures({
               something is closed that they cannot place. After the publish, end it, and close the
               way again on this version if it still cannot be used.
             </p>
-            {opened.map(({ closure, lacks, differs, returns }) => (
+            {opened.map(({ closure, lacks, gone, differs, returns }) => (
               <Checkbox
                 key={closure.id}
                 checked={accepted.has(closure.id)}
@@ -113,6 +125,8 @@ export function PublishClosures({
                   <>
                     {[
                       lacks.length > 0 && `Send visitors this way again: ${named(lacks)}.`,
+                      gone.length > 0 &&
+                        `On neither map, so visitors already go this way: ${named(gone)}.`,
                       differs.length > 0 && `Part of this may open: ${named(differs)}.`,
                       returns.length > 0 && `Close this again: ${named(returns)}.`,
                     ]

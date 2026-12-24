@@ -59,9 +59,11 @@ export function EndClosureDialog({
   const [shown, setShown] = useState(closure);
   if (closure !== null && closure !== shown) setShown(closure);
   // By this computer's clock once its start has passed, whatever the list read a minute ago said:
-  // only ever towards the careful words. The server says which it was.
-  const clock = performance.timeOrigin + useNow(open);
-  const coming = shown?.state === 'coming' && Date.parse(shown.startsAt) > clock;
+  // only ever towards the careful words. The server says which it was. useNow only draws this
+  // again each second: its own clock, performance.now(), can stand still while the computer
+  // sleeps, and a start is a time of day.
+  useNow(open);
+  const coming = shown?.state === 'coming' && Date.parse(shown.startsAt) > Date.now();
   const form = useDraftSave({
     name: null,
     saved: null,

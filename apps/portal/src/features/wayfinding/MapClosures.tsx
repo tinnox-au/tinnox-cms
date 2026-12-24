@@ -43,6 +43,9 @@ export interface MapClosuresProps {
 const REFRESH_MS = 60_000;
 /** Most names a row of the list writes out. */
 const NAMED = 4;
+/** Ended by hand before its start: it never closed anything. */
+const calledOff = ({ clearedAt, startsAt }: WayfindingClosureDto): boolean =>
+  clearedAt !== null && Date.parse(clearedAt) < Date.parse(startsAt);
 
 /**
  * On a map's page: what is closed now, what is to come and what ended in the last days, with the
@@ -131,14 +134,21 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       id: 'when',
       header: 'When',
       width: '220px',
-      cell: (closure) => (
-        <>
-          <time dateTime={closure.startsAt}>{zoneTime(closure.startsAt, zone)}</time> to{' '}
-          <time dateTime={closure.clearedAt ?? closure.endsAt}>
-            {zoneTime(closure.clearedAt ?? closure.endsAt, zone)}
-          </time>
-        </>
-      ),
+      cell: (closure) =>
+        calledOff(closure) && closure.clearedAt !== null ? (
+          <>
+            Was to start <time dateTime={closure.startsAt}>{zoneTime(closure.startsAt, zone)}</time>
+            . Called off{' '}
+            <time dateTime={closure.clearedAt}>{zoneTime(closure.clearedAt, zone)}</time>.
+          </>
+        ) : (
+          <>
+            <time dateTime={closure.startsAt}>{zoneTime(closure.startsAt, zone)}</time> to{' '}
+            <time dateTime={closure.clearedAt ?? closure.endsAt}>
+              {zoneTime(closure.clearedAt ?? closure.endsAt, zone)}
+            </time>
+          </>
+        ),
     },
     {
       id: 'state',
@@ -146,15 +156,17 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       nowrap: true,
       // Leaves first on a phone: the times and the button say as much.
       priority: 2,
-      cell: ({ state: stands, clearedAt }) => (
-        <StatusPill tone={stands === 'current' ? 'warn' : 'neutral'}>
-          {stands === 'current'
+      cell: (closure) => (
+        <StatusPill tone={closure.state === 'current' ? 'warn' : 'neutral'}>
+          {closure.state === 'current'
             ? 'Closed now'
-            : stands === 'coming'
+            : closure.state === 'coming'
               ? 'To come'
-              : clearedAt === null
+              : closure.clearedAt === null
                 ? 'Ended'
-                : 'Ended by hand'}
+                : calledOff(closure)
+                  ? 'Called off'
+                  : 'Ended by hand'}
         </StatusPill>
       ),
     },

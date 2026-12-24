@@ -356,10 +356,11 @@ describe('what a publish does to the closures', () => {
     const lift = wayfindingClosure(3, { state: 'coming' });
     const effects = closuresAtPublish([west, ended, lift], next, now);
     expect(effects).toEqual([
-      { closure: west, lacks: [ENTRY], differs: [], returns: [], stays: [LONG_HALL] },
+      { closure: west, lacks: [ENTRY], gone: [], differs: [], returns: [], stays: [LONG_HALL] },
       {
         closure: lift,
         lacks: [],
+        gone: [],
         differs: [],
         returns: [],
         stays: [expect.stringContaining('ift')],
@@ -402,7 +403,7 @@ describe('what a publish does to the closures', () => {
 
   it('with nothing to compare against, counts every one as drawn differently', () => {
     expect(closuresAtPublish([west], now, null)).toEqual([
-      { closure: west, lacks: [], differs: [ENTRY, LONG_HALL], returns: [], stays: [] },
+      { closure: west, lacks: [], gone: [], differs: [ENTRY, LONG_HALL], returns: [], stays: [] },
     ]);
   });
 
@@ -414,6 +415,22 @@ describe('what a publish does to the closures', () => {
     });
     const [effect] = closuresAtPublish([west], now, without);
     expect(effect).toMatchObject({ lacks: [], differs: [], returns: [ENTRY], stays: [LONG_HALL] });
+    expect(effect !== undefined && opensAtPublish(effect)).toBe(true);
+  });
+
+  it('finds what neither map has: visitors already go that way, and the server still asks', () => {
+    const without = changedHall((path) => {
+      if (path['ref'] === 'west') path['ref'] = 'west-a';
+    });
+    const [effect] = closuresAtPublish([west], without, without);
+    expect(effect).toEqual({
+      closure: west,
+      lacks: [],
+      gone: ['1 path'],
+      differs: [],
+      returns: [],
+      stays: [LONG_HALL],
+    });
     expect(effect !== undefined && opensAtPublish(effect)).toBe(true);
   });
 

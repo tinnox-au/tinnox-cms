@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { ToastProvider } from '../../ui/index.ts';
+import { PublishClosures } from './PublishClosures.tsx';
 import { PublishMapDialog } from './PublishMapDialog.tsx';
 import {
   inventedHall,
@@ -230,6 +231,32 @@ describe('closures a publish would open again', () => {
     await expect.element(accept(screen, 1)).not.toBeChecked();
   });
 
+  it('says of a closure neither map has that visitors already go that way, and still asks the tick', async () => {
+    // Visitors see a version without `west`, and so is the one to publish: nothing changes.
+    api.getWayfindingVersionDocument.mockImplementation(() => Promise.resolve(redrawn()));
+    api.listWayfindingClosures.mockResolvedValue({ items: [west(1)], startRefs: [] });
+    const screen = await show();
+    const section = screen.getByTestId('wayfinding-publish-closures');
+    await expect
+      .element(section)
+      .toMatchTextContent('1 closure to confirm: neither map has what it closes');
+    await expect
+      .element(section)
+      .toMatchTextContent('On neither map, so visitors already go this way: 1 path.');
+    await expect.element(section).not.toMatchTextContent('Send visitors this way again');
+    await expect.element(section).not.toMatchTextContent('this version changes');
+    await expect.element(section).not.toMatchTextContent('may open');
+    // The server asks for it all the same: the reference is on neither map.
+    await screen.getByTestId('wayfinding-publish-confirm').click();
+    await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
+    await accept(screen, 1).click();
+    await submit(screen).click();
+    await expect.poll(() => api.publishWayfindingMap.mock.calls.length).toBe(1);
+    expect(api.publishWayfindingMap.mock.calls[0]?.[1]).toMatchObject({
+      reopensClosures: [WID(401)],
+    });
+  });
+
   it('asks a tick for a closure that closes again on this version, in those words', async () => {
     // Visitors see a version without `west`; the one before, which has it, is published again.
     api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
@@ -294,5 +321,50 @@ describe('closures a publish would open again', () => {
       .toBeVisible();
     await screen.getByTestId('wayfinding-publish-confirm').click();
     await expect.element(submit(screen)).not.toHaveAttribute('aria-disabled');
+  });
+});
+
+describe('the panel, when this version could not be compared', () => {
+  const panel = (compared: 'none' | 'unread') =>
+    render(
+      <PublishClosures
+        closures={{ status: 'ready', data: null, refreshError: null, fetchedAt: 0 }}
+        onReadAgain={vi.fn()}
+        effects={[
+          {
+            closure: west(1),
+            lacks: [],
+            gone: [],
+            differs: ['Path near Main entrance (Ground)'],
+            returns: [],
+            stays: [],
+          },
+        ]}
+        compared={compared}
+        next={null}
+        standing="nothing"
+        zone="Australia/Sydney"
+        accepted={new Set()}
+        locked={false}
+        onToggle={vi.fn()}
+      />,
+    );
+
+  it('says that the map visitors see now could not be read, not that there is none', async () => {
+    const screen = await panel('unread');
+    const section = screen.getByTestId('wayfinding-publish-closures');
+    await expect
+      .element(section)
+      .toMatchTextContent(
+        'The map visitors see now could not be read, so this version cannot be compared with it: what is closed may open in part.',
+      );
+    await expect.element(section).not.toMatchTextContent('no published map');
+  });
+
+  it('says that nothing is published when that is so', async () => {
+    const screen = await panel('none');
+    await expect
+      .element(screen.getByTestId('wayfinding-publish-closures'))
+      .toMatchTextContent('There is no published map to compare this version with');
   });
 });

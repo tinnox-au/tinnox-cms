@@ -99,6 +99,31 @@ describe('the list', () => {
     expect(row(3).getByRole('button').query()).toBeNull();
   });
 
+  it('says of a closure called off before its start that it was called off, and when', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(4, {
+          state: 'ended',
+          startsAt: `${YEAR}-01-05T00:00:00.000Z`,
+          clearedAt: '2026-12-24T02:00:00.000Z',
+        }),
+      ],
+      startRefs: [],
+    });
+    const screen = await show();
+    const row = screen.getByTestId(`wayfinding-closure-${WID(404)}`);
+    await expect
+      .element(row)
+      .toMatchTextContent(
+        new RegExp(
+          `Was to start 5 Jan ${YEAR}, 11:00 am AEDT\\. Called off 24 Dec 2026, 1:00 pm AEDT\\.`,
+        ),
+      );
+    await expect.element(row).not.toMatchTextContent('Ended by hand');
+    // Not its times backwards, as a closure that ran has them.
+    await expect.element(row).not.toMatchTextContent(/ to 24 Dec 2026/);
+  });
+
   it('gives a Viewer the counts, reads no document and offers nothing', async () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     const screen = await show('viewer');
@@ -673,6 +698,27 @@ describe('ending one', () => {
     await dialog.getByRole('button', { name: 'Keep it' }).click();
     await end(2).click();
     await expect.element(dialog).toMatchTextContent('It will not be closed');
+  });
+
+  it('goes by the wall clock: a start that passed while the computer slept is in force', async () => {
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1, { state: 'coming', startsAt: soon })],
+      startRefs: [],
+    });
+    const screen = await show();
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    await screen.getByTestId('wayfinding-closure-end').click();
+    await expect.element(dialog).toMatchTextContent('It will not be closed');
+    // Asleep for two hours: the wall clock is past the start, performance.now() stood still.
+    const wall = Date.now.bind(Date);
+    const slept = vi.spyOn(Date, 'now').mockImplementation(() => wall() + 7_200_000);
+    try {
+      await expect.element(dialog).not.toMatchTextContent('It will not be closed');
+      await expect.element(dialog).toMatchTextContent('End it only when the way can be used.');
+    } finally {
+      slept.mockRestore();
+    }
   });
 
   it('says so when it had already ended', async () => {

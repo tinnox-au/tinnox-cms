@@ -261,6 +261,8 @@ export interface ClosureAtPublish {
   readonly closure: WayfindingClosureDto;
   /** What it closes that the version lacks: visitors would be sent that way again. */
   readonly lacks: readonly string[];
+  /** What neither map has, as a count: visitors already go that way, and nothing changes. */
+  readonly gone: readonly string[];
   /** What the version draws differently, or what cannot be compared: a part of it may open. */
   readonly differs: readonly string[];
   /** What the version has and visitors' map now lacks: closed again from the publish. */
@@ -273,7 +275,8 @@ export interface ClosureAtPublish {
  * What publishing `next` does to each closure in force and to come, against what visitors see
  * `now` (null while nothing is published, or while that is not known: nothing can be compared).
  * The server decides by the same comparison (`wayfindingSameWays`), and refuses the publish until
- * the member accepts each closure that lacks, differs or returns in anything.
+ * the member accepts each closure that lacks, differs or returns in anything, or names something
+ * neither map has.
  */
 export function closuresAtPublish(
   closures: readonly WayfindingClosureDto[],
@@ -297,9 +300,16 @@ export function closuresAtPublish(
       return {
         closure,
         lacks: closureLines(
-          refsOf((key) => !nextNames.has(key)),
+          refsOf((key) => !nextNames.has(key) && (now === null || nowNames.has(key))),
           now,
         ),
+        gone:
+          now === null
+            ? []
+            : closureLines(
+                refsOf((key) => !nextNames.has(key) && !nowNames.has(key)),
+                null,
+              ),
         differs: closureKeys(closure).flatMap((key) => {
           const [name, before] = [nextNames.get(key), nowNames.get(key)];
           if (name === undefined || unchanged.has(key)) return [];
@@ -321,9 +331,16 @@ export function closuresAtPublish(
     });
 }
 
-/** Whether the member must accept it: it will not close what it closes now. */
-export const opensAtPublish = ({ lacks, differs, returns }: ClosureAtPublish): boolean =>
+/** Whether this version changes what it closes: something opens, may open, or closes again. */
+export const changesAtPublish = ({ lacks, differs, returns }: ClosureAtPublish): boolean =>
   lacks.length + differs.length + returns.length > 0;
+
+/**
+ * Whether the member must accept it, as the server asks: it will not close what it closes now, or
+ * it names something neither map has.
+ */
+export const opensAtPublish = (effect: ClosureAtPublish): boolean =>
+  changesAtPublish(effect) || effect.gone.length > 0;
 
 /**
  * What the closures in force and to come cut off on the version about to be published, taken as
