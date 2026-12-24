@@ -159,7 +159,7 @@ async function confirmPublish(page: Page): Promise<string> {
   // What else changes is whole once every reading has ended, which is when the confirmation can
   // be given: until then the section says "Reading…" and names no place.
   await expect(dialog.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
-  const effects =(await dialog.getByTestId('wayfinding-publish-effects').textContent()) ?? '';
+  const effects = (await dialog.getByTestId('wayfinding-publish-effects').textContent()) ?? '';
   await dialog.getByText(CONFIRMATION).click();
   await dialog.getByTestId('wayfinding-publish-submit').click();
   await expect(dialog).toBeHidden();
