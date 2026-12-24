@@ -100,6 +100,13 @@ export const SESSION_LIMITS = Object.freeze({
   /** The fixes kept for the trail behind the dot, the current one included. */
   trailLength: 6,
   /**
+   * Where no place of a kind could be reached from a position, the route finder is asked again
+   * only from a position at least this far from it. A phone standing still gives a fix a second
+   * a few metres from the last, and each asking is up to 120 routes: on a map at the format's
+   * limits with four of a kind out of reach, a quarter of a second of a slow phone's work.
+   */
+  noneAgainM: 10,
+  /**
    * A step-free route is "much longer" than the way with steps when it is at least this many
    * metres longer and at least this many times as long, both (plan section 8).
    */
@@ -229,6 +236,8 @@ export type RoutePlan =
  *   worked out again when a fix comes that says more.
  * - A sure answer stays, whoever moves: a person who walks to one is not sent to another.
  * - With nothing to work it out from, the page names no place and says what it needs.
+ * - Where none could be reached from a position, it is worked out again from a position that is
+ *   not the same spot (`noneAgainM`): the same spot gives the same answer.
  * - On foot, the answer says whether the other way (without steps, or with them) leads from the
  *   same start to another place; it is worked out with the answer, and only then.
  *
@@ -838,14 +847,21 @@ function withNearest(state: SessionState): SessionState {
         ? RESTS_ORDER.indexOf(restsOn(origin.fix, after))
         : -1;
     const fix = state.decidingFix;
-    if (
-      fix !== null &&
-      !isRoughFix(fix) &&
-      !isIndoors(site, fix, start.levelRef) &&
-      RESTS_ORDER.indexOf(restsOn(fix, after)) > have
-    ) {
-      const here = fromPosition({ fix, levelRef: start.levelRef });
-      if (here !== null) return here;
+    if (fix !== null && !isRoughFix(fix) && !isIndoors(site, fix, start.levelRef)) {
+      // Past what was in the way is not a few metres from where none could be reached: that
+      // answer stands, and is not asked for again with every fix of a phone that has not moved.
+      if (
+        stands &&
+        state.destinationRef === null &&
+        distanceBetweenM([fix.lon, fix.lat], [origin.fix.lon, origin.fix.lat]) <
+          SESSION_LIMITS.noneAgainM
+      ) {
+        return state;
+      }
+      if (RESTS_ORDER.indexOf(restsOn(fix, after)) > have) {
+        const here = fromPosition({ fix, levelRef: start.levelRef });
+        if (here !== null) return here;
+      }
     }
     if (stands && state.destinationRef !== null) return state;
   }

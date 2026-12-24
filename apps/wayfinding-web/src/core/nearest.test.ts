@@ -165,7 +165,7 @@ describe('the nearest defibrillator', () => {
     expect(viewSession(shut, 0).status).toBe('No route to a defibrillator was found.');
   });
 
-  it('is looked for again from the next position when none could be reached from the last', () => {
+  describe('when none could be reached from the last position', () => {
     // The way along the main road is closed, and every door but the west one, which is an exit.
     const cut: SessionEvent = {
       type: 'closures_set',
@@ -180,9 +180,36 @@ describe('the nearest defibrillator', () => {
       now: 0,
     };
     const east = run([load(centre()), GPS, TRACK, cut, NEAREST, fix(135.0051, -30.00076, 1)]);
-    expect(viewSession(east, 1).status).toBe('There is no route to a defibrillator from here.');
-    // Past the closure: the main door can be reached from there.
-    expect(run([fix(135.0034, -30.00036, 20_000)], east).destinationRef).toBe('aed-g');
+
+    it('is looked for again from the next position', () => {
+      expect(viewSession(east, 1).status).toBe('There is no route to a defibrillator from here.');
+      // Past the closure: the main door can be reached from there.
+      expect(run([fix(135.0034, -30.00036, 20_000)], east).destinationRef).toBe('aed-g');
+    });
+
+    it('is not looked for again from every fix of a phone that has not moved', () => {
+      // Each asking is up to 120 routes: on the largest map, with four out of reach, a quarter
+      // of a second of a slow phone's work for every fix, one a second (record 14.51).
+      // 5 m east, then 5 m west of the fix that none could be reached from: the answer stands.
+      const still = run([fix(135.00515, -30.00076, 1000), fix(135.00505, -30.00076, 2000)], east);
+      expect(still.nearest).toBe(east.nearest);
+      expect(viewSession(still, 2000).status).toBe(
+        'There is no route to a defibrillator from here.',
+      );
+      // 15 m from it: asked again, from there.
+      const moved = run([fix(135.00526, -30.00076, 3000)], still);
+      expect(moved.nearest?.origin?.fix.at).toBe(3000);
+      expect(run([fix(135.0034, -30.00036, 20_000)], still).destinationRef).toBe('aed-g');
+    });
+
+    it('is looked for again where the person is, when the ways change or it is pressed again', () => {
+      const still = run([fix(135.00515, -30.00076, 1000)], east);
+      const pressed = run([{ type: 'nearest_chosen', kind: 'aed', at: 1500 }], still);
+      expect(pressed.nearest?.origin?.fix.at).toBe(1000);
+      const open = run([{ type: 'closures_set', closures: [], now: 0, at: 1500 }], still);
+      expect(open.destinationRef).toBe('aed-g');
+      expect(open.nearest?.origin?.fix.at).toBe(1000);
+    });
   });
 
   describe('from a position that may not be where the person is', () => {
