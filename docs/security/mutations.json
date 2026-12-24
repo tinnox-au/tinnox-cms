@@ -3643,8 +3643,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "878bab0be6ef6bef06f0b4893f1b30d57bdbf93361af4e7d06e974b56abf9f9f"
+      "failedOn": "2026-12-23",
+      "digest": "efbbad98340adec5fa633a245ad7ae44413f6b87414bd329f53e9c7044f3b39b"
     },
     {
       "id": "yubikey-stand-in-skipped",
@@ -3743,8 +3743,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "c2d9528f5c1ae6ce53b1b65b4f52906b3c606159fb0ec3c44ca12ebe5e9b6010"
+      "failedOn": "2026-12-23",
+      "digest": "9c5f7c65712cd1f8547071c37804f7d3e0f22034d65f89ee9e8b2d3e98fdf18a"
     },
     {
       "id": "yubikey-nfc-allowed",
@@ -3762,8 +3762,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "ff88792915856b16d489ef31898e819dea96e7601fc918eb118f88509871080b"
+      "failedOn": "2026-12-23",
+      "digest": "a7bcaff0f8d963a4d74eaeac1f070f46eac1b4c003f87892a13c6de99fa154f2"
     },
     {
       "id": "yubikey-helper-policy-unchecked",
@@ -3781,8 +3781,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "2278595ad19db6a9309a9eb6d88daa9203f150203a9b486986c3e900d0d7d273"
+      "failedOn": "2026-12-23",
+      "digest": "a07d8a5458921ee4c8ea790157078dc679492f0317c992281254551914fc0b42"
     },
     {
       "id": "yubikey-pin-from-stdin",
@@ -3800,8 +3800,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "3258cde73e32346973ceb4b99ab74d9d4333090479b3f45cda8aa78b8881584b"
+      "failedOn": "2026-12-23",
+      "digest": "c25ff55fe98b6e54acee3cbce6f72d8453f2da40525845a38f99cc01b774b627"
     },
     {
       "id": "yubikey-echo-left-off",
@@ -3819,8 +3819,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "52fb11fbbac60a149481520b62c8c9cbba44478c7ca04d17c7a954b1706073a0"
+      "failedOn": "2026-12-23",
+      "digest": "334b7e16bd20d2c4c0cb99c327d3d98c5cc667d63628b9dc352336f3336b8a94"
     },
     {
       "id": "play-record-zone-unchecked",
