@@ -1,6 +1,7 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
@@ -42,10 +43,14 @@ export function WithdrawMapDialog({
   const [shown, setShown] = useState(map);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
-  if (map !== null && map !== shown) {
+  // A new opening starts from the map it is for, with no failure of the time before.
+  const opening = useOpening(map !== null);
+  const [seen, setSeen] = useState(opening);
+  if (seen !== opening) {
+    setSeen(opening);
     setShown(map);
-    setBusy(false);
     setFailure(null);
+    setBusy(false);
   }
 
   const confirm = () => {
@@ -91,7 +96,9 @@ export function WithdrawMapDialog({
         printed codes work again after the next publish.
       </p>
       <p data-testid="wayfinding-withdraw-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it until then.
+        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it, and a push to it is
+        refused, until a version is published again, its Wayfinding app names another published map,
+        or the screen is given other content.
       </p>
       <WriteErrorNotice failure={failure} {...WITHDRAW_WORDS} />
     </ConfirmDialog>

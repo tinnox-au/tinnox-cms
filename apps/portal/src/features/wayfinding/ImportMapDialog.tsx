@@ -1,6 +1,6 @@
 import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
-import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -75,8 +75,11 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
   const formId = useId();
   const open = map !== null;
   const subject = useOpening(open);
-  // The files are being read and checked: a large map takes a moment, before any save.
-  const [reading, setReading] = useState(false);
+  // The opening whose pick is being read and checked: a large map takes a moment, before any save.
+  const [readingIn, setReadingIn] = useState<string | null>(null);
+  const reading = readingIn === subject;
+  // Counts the picks: the file chosen last is the one shown and sent, whichever read ends last.
+  const picks = useRef(0);
   const [shown, setShown] = useState(map);
   if (map !== null && map !== shown) setShown(map);
   const form = useDraftSave({
@@ -113,7 +116,11 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
     if (form.locked || files.length === 0) return;
     const input = event.target;
     const names = files.map((file) => file.name);
+    picks.current += 1;
+    const mine = picks.current;
     const show = (check: MapFileCheck) => {
+      if (picks.current !== mine) return;
+      setReadingIn(null);
       form.edit({ picked: { names, check }, serverFaults: [] });
       // Every pick empties the picker, so the same file, once changed, can be chosen again (a
       // browser sends no change event for a file it still holds). The names are shown below.
@@ -130,7 +137,7 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       refuse('size', TOO_LARGE_MESSAGE);
       return;
     }
-    setReading(true);
+    setReadingIn(subject);
     try {
       const texts = await Promise.all(
         files.map(async (file) => ({ name: file.name, text: await file.text() })),
@@ -138,8 +145,6 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       show(checkPickedFiles(texts));
     } catch {
       refuse('read', READ_FAILED_MESSAGE);
-    } finally {
-      setReading(false);
     }
   };
 

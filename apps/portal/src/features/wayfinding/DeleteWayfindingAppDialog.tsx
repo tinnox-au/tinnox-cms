@@ -2,6 +2,7 @@ import type { WayfindingAppDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
 import { inUsePlaylistNames } from '../../lib/apps.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
@@ -42,7 +43,11 @@ export function DeleteWayfindingAppDialog({
   const [shown, setShown] = useState<WayfindingAppDto | null>(app);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  if (app !== null && app !== shown) {
+  // A new opening starts from the app it is for, with no failure of the time before.
+  const opening = useOpening(app !== null);
+  const [seen, setSeen] = useState(opening);
+  if (seen !== opening) {
+    setSeen(opening);
     setShown(app);
     setFailure(null);
     setBusy(false);
