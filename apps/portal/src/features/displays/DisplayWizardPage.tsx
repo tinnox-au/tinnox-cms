@@ -136,7 +136,9 @@ export function DisplayWizardPage() {
     // Reached by its address while the organisation is read-only: every step would be refused
     // (creating, editing and pairing a screen, assigning its content; licence spec 6.1), so none
     // is offered. The licence banner above says why. The form comes once the licence is renewed,
-    // and then stays, so a refusal met on the way stays in view with what was typed.
+    // and the page then keeps it, so a refusal met on the way stays in view with what was typed.
+    // The Pair and Content steps keep their controls only while they are shown: one opened again
+    // (Back, then Continue) while the organisation is read-only has none until the renewal.
     body = (
       <div className="tx-screen-wizard__panel" data-testid="screen-wizard-read-only">
         <Banner tone="info" title="No screen can be added now">

@@ -1383,7 +1383,7 @@ Screen page (`features/displays/detail/`; tabs Overview, Canvas, Pairing, Tags, 
 | Tags tab | `TagsTab.tsx` (`TagPicker :64-75`, Save `:78-86`, Discard `:88-97`) | screen.details (create: screen.setup) | Locked, row hidden, note "Editors change this screen's tags."; `allowCreate={useCan('screen.setup')}` |
 | Working hours tab | `WorkingHoursTab.tsx` (`change()` `:60-62`, `Switch :113-121`, days `:133`, times `:149`, `:162`, Save `:188-196`) | screen.hours | Locked, save hidden, note "Editors change working hours." |
 
-Add-screen wizard (`/screens/new`, guarded by `screen.setup`): `features/displays/wizard/ContentStep.tsx` hides "Push now" (`:124-134`) without `push.publish` and the assign buttons (`:297`, `:311`) without `screen.assign`; `PairStep.tsx` hides the claim form (`:254`) without `screen.pair` and offers only "Skip". Defensive under 1.3.
+Add-screen wizard (`/screens/new`, guarded by `screen.setup`): `features/displays/wizard/ContentStep.tsx` hides "Push now" (`:124-134`) without `push.publish` and the assign buttons (`:297`, `:311`) without `screen.assign`; `PairStep.tsx` hides the claim form (`:254`) without `screen.pair` and offers only "Skip". Defensive under 1.3. Once its form shows, the page keeps it. The Pair and Content steps keep their controls only while they are shown: a step opened again (Back, then Continue) while the organisation is read-only has none until the licence is renewed (2026-12-24).
 
 ### 7.4 Users page (WP7)
 
