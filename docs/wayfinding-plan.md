@@ -75,7 +75,7 @@ Built on 28 November 2026 in the worktree `.claude/worktrees/wayfinding-mapping-
 
 - A **map format** for one outdoor site: three GeoJSON collections in EPSG:4326, roads (`name`, `oneway`, `max_height_m`), places (`name`, `kind` from gate, dock, parking, kiosk, weighbridge, office) and areas (packages/contracts/src/wayfinding.ts, 229 lines). Limits: 500 features a file, 5,000 coordinates in all, a site up to 20 km across.
 - A **checker** (packages/domain/src/wayfinding-import.ts, 1,467 lines, with 1,575 lines of tests) that measures in metres, never in degrees: road ends that look joined but are not, roads that cross without a junction, places far from a road, duplicate names that differ only in case, spaces or invisible characters, and text-direction characters.
-- A **graph and route finder** (wayfinding-graph.ts, wayfinding-route.ts, with unit and property tests): one-way roads, nearest point on a road, no route answered as "no route", never a guess.
+- A **graph and route finder** (wayfinding-graph.ts, wayfinding-route.ts, with unit and property tests): one-way roads, nearest point on a road, no route answered as "no route", never a guess. (Removed on 24 December 2026, when nothing had used them since format 2: record 14.47.)
 - A **phone page**, `apps/wayfinding-web` (Vite, MapLibre GL JS 6.20.0): destination buttons, the route and its length, the GPS dot with its accuracy circle, honest states for a weak, stale or too rough fix, screen wake lock, and a list that works without WebGL. Its policy is `default-src 'none'` with `connect-src 'self'`; it stores nothing and calls nothing but its own files; the build fails on an inline script, a missing policy or a map file in the output.
 - **A development HTTPS edge** for a phone on the same Wi-Fi (infra/dev/Caddyfile.wayfinding), with steps to trust and then remove its certificate.
 - **Not verified:** the page on a real phone, MapLibre under the policy on iOS, and GPS accuracy between buildings (its README says so). The walk itself has not happened.
@@ -1699,6 +1699,63 @@ Documentation only. No decision of `docs/wayfinding-kiosk-design.md` changes.
 **Not verified.** No kiosk exists; nobody has followed either paper.
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 5e2b63fc, by reading, by running 329 unit tests and by planting 15 faults in a copy (the tests and the faults are of pull requests 293 and 294, reviewed with this one). No Critical or High; three Mediums and four Lows for these papers, fixed. Mediums: that a kiosk comes back by itself after a power cut is not established; on an upright panel the pairing page, and the mouse with it, lie on their side; and the words read to the people named 15 minutes for everyone and did not say that somebody walks behind them. Lows: a person in a wheelchair could have been sent towards a stair; the typed results that stay were not named; the privacy sentence for the customer had no mark that no lawyer has read it; and `focused` must be settled before the pilot. Unverified: everything on a device or a panel.
+
+### 14.47 The route engine reviewed again: an independent judge, the fixes, and what is simpler (2026-12-24)
+
+Card CMS-156. Michael asked on 23 December 2026 for Fable 5.2 to review, analyse with tools, fix and simplify the wayfinding app. This is the route engine's part: the graph, the route finder, the directions, the crossings and the metres (`packages/domain/src/wayfinding-graph-v2.ts`, `-route-v2.ts`, `-directions-v2.ts`, `-crossings.ts`, `-metres.ts`), and what pull requests 297 and 301 add to them. No decision of this plan changes, and neither does the format.
+
+**What was found.** No Critical or High fault. On `main`:
+
+- Low: a spoken distance's number had float dust (`wayfindingSpokenDistanceV2(16050).metres` was 16100.000000000002). The words were right. Fixed.
+- Low: many of the guards that refuse a route which does not match its graph were never taken by a test, or only where another guard stood behind them: with "a hidden path on a public route", "a hidden connector", "a hidden place" or "connector for this profile" taken out, all 104 tests of the directions passed. Each of the 26 guards has its own line of one test now, told by what it says, and the test reads the source and fails for a guard with no line. Proven by taking each of the 26 out in turn: the test fails every time. (The review of pull request 309 found seven the first version of the test had missed.)
+- Observation, closed: the directions' guard did not compare a vehicle's height with the lowest clearance of its route, so a route altered to a taller vehicle was described under a roof too low for it. The route finder never makes such a route. The guard refuses it now ("a clearance no higher than the vehicle").
+- Low: a stretch too short to say after a change of level is counted in the step before it, and no test held that. It has one now.
+- Low: two tests measured the wall clock. The limits test timed a graph built in 217 ms at 4.2 s while six sessions shared the machine; it reads the process's CPU time now, as the directions' cost test does, and both have a wide limit of their own (30 s), which is the clock's. The one-junction property asked for more than 20 forks among 800 unseeded stars and got 20 or fewer in 16 of 3,000 seeds; its generator now draws forks on purpose (never fewer than 70 in 3,000 seeds), and the floor stays.
+
+In pull request 301, told to its session and to the directing one, not fixed here:
+
+- Medium: `wayfinding-closure-effect.ts` asks about one vehicle, 1.5 m high. A closure that cuts taller vehicles off is then called harmless: with a road of no clearance and a road under a 2 m roof between a gate and a dock, closing the first leaves a 3 m truck no route, the effect says nothing is lost, and no confirmation is asked. In 890 random maps the effect was silent for a taller vehicle 41 times, and asked for no confirmation 3 times. The truck is told "no route", never sent under the roof.
+- Low: `wayfindingReachV2` reads a profile of an unknown kind as a walker, where the route finder answers `invalid_profile`. Only an untyped caller can do it.
+
+Not faults, recorded: `nearer` of the route finder treats distances within a micrometre as equal, which is not transitive, so three paths whose distances from an end step by 0.9 µm could be chosen by the order of the paths layer; a coordinate is kept to 1 cm, so no map meets it. The step-free rule and `modesAdmit` are written twice, in the route finder and in the directions' guard; if one changes alone, the directions refuse a good route, which fails safe.
+
+**The tools, and what each showed.**
+
+| Tool | Result |
+|---|---|
+| The type checker with nine flags the project does not set (`exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `noUnusedLocals`, `noUnusedParameters` among them) | One unused parameter. Nothing unsafe. |
+| ESLint's `strictTypeChecked` and `stylisticTypeChecked`, with complexity and length | Nothing unsafe. `findWayfindingRouteV2` 184 lines and complexity 57; `describeWayfindingRouteV2` 248 lines; `turnsOf` 155; `findSegmentContacts` 190. |
+| Branch coverage of the engine by its own tests, by Node's inspector | 97 to 99% of code lines; what was not covered is the second finding above, and lines no checked map reaches. |
+| An independent judge: random sites the real checker accepts, at latitudes 12 to 43 south; each request answered by trying every way through the document, in haversine metres, with the costs of section 5.4 restated | About 6,000 maps, 15,000 routes and 35,000 refusals: the same answer every time. It is now `wayfinding-route-v2.judge.property.test.ts`, 100 maps a run. |
+| The directions against the line: left and right by cross product, up and down by ordinals, names, landmarks, sums | No fault in 15,000 routes. |
+| The map mirrored, turned a quarter, moved, its layers shuffled; there and back; the derived public map | Shuffled: the same words every time. Mirrored, turned, moved: the same in 98 to 99%; the rest sit on a threshold and flip when coordinates are rounded to 1 cm again ("about 5 metres" for "about 6 metres"), never left for right. |
+| 301's nearest emergency place, reach and closure effect against routes asked one by one | 5,900, 44,000 and 890 questions: the same answers, but for the Medium above. |
+| 31 planted faults, one line each, in a copy | The engine's tests caught 29. One is no fault (the two hidden-level checks of `rideAdmits` each make the other redundant); the other is the third finding. The judge catches 26 of the 27 it was run against; the one it misses is the third finding. |
+| Unused exports and import cycles | No cycle. The format 1 route engine has no user. |
+| Time at the format's limits (20,000 features, 100,000 coordinates), CPU time | Graph 217 ms and 36 MB; a route 21 to 54 ms. A phone and a Pi are not measured here. |
+
+**What is simpler** (the second pull request; each change its own commit, no test edited, and the engine's answers compared before and after):
+
+| Change | Before | After |
+|---|---|---|
+| The format 1 route engine removed (`wayfinding-graph.ts`, `wayfinding-route.ts` and their three test files). It was the graph and route finder of stage 1A; since phase 1 everything routes on format 2, and a format 1 file is converted on import, which stays. No file on `main`, in 297 or in 301 names one of their exports but the two modules and their own tests, and every workspace type-checks without them. Six rules had an example only in those tests (no way out of a one-way dead end or back along a one-way path; bends kept in the order travelled; a start on the junction a one-way path ends at; a junction only one-way paths end at; a position past a dead end; metres, not degrees, on a diagonal at latitude 34 south), and two of the graph (the map's centre; two paths between two junctions): these are now examples of the format 2 tests | 1,453 lines, 15 exports, 87 tests | gone; 8 examples kept |
+| The directions' turn finder, `turnsOf`, in four named parts (the junctions grouped, the neighbours of every vertex, the bends, the junctions judged) | one function of 179 lines | 23 lines, its longest part 74 |
+| `describeWayfindingRouteV2` in named parts (the stretches of a leg, which way a start off the path turns, one function for each kind of step, the arrival's side) | 268 lines, 174 of them one callback | 85 lines |
+| The AVL tree of the crossings sweep behind four operations (`sweepOrder`) | `findSegmentContacts` 228 lines | 110 lines, the tree 120 |
+
+The directions file is longer for it, 1,891 lines to 2,009, and the crossings file 375 to 395: the parts have signatures and a comment each. What is shorter is every function a reader has to hold at once; the longest left in the directions is `checkRoute` (119 lines), a guard this change does not touch.
+
+What held: for 39,609 requests on 4,500 random maps (12,412 routes with their steps) the answers before and after are the same in every word and number; the crossings finder gives the same list for 60,000 random drawings (455,033 contacts) in the same time; 715 wayfinding tests of the domain package and the whole unit project (12,799 tests) pass unedited.
+
+Left alone, and why:
+
+- The route finder (`findWayfindingRouteV2`, 199 lines): pull request 301 changes its file, so it waits for that to merge. Planned: the seven ways a node is "reached" become one record that holds the move, so the way back is one loop.
+- The two functions that find a point along a line (`pointAt`, `pointAlongEdge`): joining them changes a last digit.
+- The 250 lines that check a route against its graph: they could be replaced by marking the routes the finder made, as the graph and the checked map are marked. Shorter and stronger, but it drops guards and changes what a hand-made route gets: a decision for Michael.
+- `buildWayfindingGraphV2` (174 lines): one pass whose steps share five lookups; split, they would pass them around.
+- The line in `junctionTurn` that coverage shows is never taken: it is what tells the type checker a turn is not null.
+
+**Not verified.** Nothing was run on a phone, a kiosk or a Pi. Wording was judged by rules a program can check, not by a person walking a site.
 
 ### 14.49 The server reviewed again, analysed with tools, and its gaps closed (CMS-156, 2026-12-24)
 
