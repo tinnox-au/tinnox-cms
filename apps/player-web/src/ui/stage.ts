@@ -1,4 +1,4 @@
-import { manifestV2Facts, type Manifest } from '@tinnox/contracts';
+import type { Manifest } from '@tinnox/contracts';
 import type { Size } from '@tinnox/domain';
 import { canvasZone, layoutBoxes, type StagePlacement } from '../core/layout-boxes.ts';
 import { displayRectOf } from '../core/zones.ts';
@@ -87,31 +87,36 @@ export class DomStage {
   /**
    * Where a showing zone's box is as its viewer sees it, in CSS px: its size, the height of the
    * whole picture, and how far the box ends above the picture's lower edge. A turned screen's
-   * viewer sees the window's sides swapped. Null while the zone has no box.
+   * viewer sees the window's sides swapped. Null while the zone shows nothing.
+   *
+   * Worked out from the zone's own view as `layoutBoxes` lays it out, not read off the page: a
+   * zone that takes a publication with another canvas or rotation before the main zone does has
+   * no box on the page until the main zone follows (LYX-01), and what is asked is the place it
+   * will have then.
    */
   boxInView(zone: number): (Size & { readonly viewHeight: number; readonly above: number }) | null {
-    const box = this.#boxes.get(zone);
-    const frame = this.#frame?.view;
-    if (box === undefined || frame === undefined || box.hidden || !this.#views.has(zone)) {
-      return null;
-    }
-    const at = box.getBoundingClientRect();
-    const all = this.#root.getBoundingClientRect();
-    const { rotation } = manifestV2Facts(frame);
-    const turned = rotation === 90 || rotation === 270;
-    // The side of the window that the viewer's floor is on.
-    const above = {
-      0: all.bottom - at.bottom,
-      90: at.left - all.left,
-      180: at.top - all.top,
-      270: all.right - at.right,
-    }[rotation];
+    const view = this.#views.get(zone);
+    if (view === undefined || !this.#boxes.has(zone)) return null;
+    const window = { width: this.#root.clientWidth, height: this.#root.clientHeight };
+    const layout = layoutBoxes(view, new Map([[zone, view]]), window, displayRectOf(view));
+    const box = layout?.boxes.get(zone);
+    if (layout === null || box === undefined) return null;
+    const { rotation, canvas } = layout;
+    const viewHeight = rotation === 90 || rotation === 270 ? window.width : window.height;
+    // The canvas is laid out as its viewer sees it and then turned. Fitted, that frame is the
+    // whole window. At scale 1 it is the canvas itself, whose turned footprint starts at the
+    // window's top-left: the viewer's floor is the window's own lower or right edge at 0 and
+    // 270 degrees, and the footprint's edge at 90 and 180.
+    const floor =
+      layout.placement.kind === 'one-to-one' && (rotation === 90 || rotation === 180)
+        ? view.canvas.height
+        : viewHeight;
     const px = (value: number): number => Math.round(value * 100) / 100;
     return {
-      width: px(turned ? at.height : at.width),
-      height: px(turned ? at.width : at.height),
-      viewHeight: px(turned ? all.width : all.height),
-      above: px(above),
+      width: px(box.width),
+      height: px(box.height),
+      viewHeight: px(viewHeight),
+      above: px(floor - (canvas.y + box.y + box.height)),
     };
   }
 
