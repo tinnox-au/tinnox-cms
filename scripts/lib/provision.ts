@@ -128,8 +128,9 @@ export const USAGE = `Usage: npm run provision -- <command> [options]
 Staff ids: a-z, 0-9, ".", "_", "-" (2 to 40). References: no "@" or space (1 to 64).
 Licences: --plan ${LICENCE_PLANS.join(', ')}; --reason ${STAFF_REASONS.join(', ')}; --screens 1 to ${String(LICENCE_SCREENS_MAX)}.
 A date is YYYY-MM-DD, a day in Sydney time: --from starts at its first instant (without --from,
-now; never before today), --until ends after its last. --trial ${LICENCE_TRIAL_DAYS.join(' or ')} grants a
-trial: from now to the end of the 7th or 30th Sydney day after today, 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, one per
+now, or the day after a running trial's last day; never before today), --until ends after its
+last. --trial ${LICENCE_TRIAL_DAYS.join(' or ')} grants a trial: from now to the end of the 7th or
+30th Sydney day after today, 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, one per
 organisation, only while it is in try-out. --org is the organisation's id, and
 --org-name its name exactly as stored. A licence number looks like TNX-7K3M-9QWZ.`;
 
