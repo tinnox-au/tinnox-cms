@@ -1,6 +1,6 @@
 import { ABSOLUTE, type PlaylistSummaryDto } from '@tinnox/contracts';
 import { useState, type ReactNode } from 'react';
-import { guidanceText, LAYOUT_BAND_HINT } from '../../lib/guidance.ts';
+import { guidanceText, LAYOUT_BAND_HINT, LAYOUT_EMPTY_PLAYLIST } from '../../lib/guidance.ts';
 import type { Side } from '../../lib/layoutGeometry.ts';
 import {
   edgeFromPixels,
@@ -13,7 +13,8 @@ import {
   type LayoutZoneDraft,
   type LayoutZoneErrors,
 } from '../../lib/layouts.ts';
-import { Field, TextInput } from '../../ui/index.ts';
+import { TriangleExclamationPoint } from '../../ui/icons.ts';
+import { Field, Icon, TextInput } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import './layouts.css';
@@ -144,6 +145,7 @@ export function LayoutZoneFields({
   onSelect,
 }: LayoutZoneFieldsProps) {
   const testId = `layout-zone-${String(index)}`;
+  const empty = playlists.some(({ id, itemCount }) => id === zone.playlistId && itemCount === 0);
   return (
     <div className="tx-layout-zone">
       <fieldset className="tx-layout-zone__fields" data-testid={testId} onFocus={onSelect}>
@@ -177,7 +179,29 @@ export function LayoutZoneFields({
         <Field
           label="Playlist"
           error={errors?.playlistId}
-          hint={band ? guidanceText(LAYOUT_BAND_HINT, !readOnly) : undefined}
+          hint={
+            band || empty || !readOnly ? (
+              <>
+                {band && guidanceText(LAYOUT_BAND_HINT, !readOnly)}
+                {/* Always there for an editor: the words are announced, and move no field, when a
+                    choice brings them. */}
+                {(empty || !readOnly) && (
+                  <span
+                    role="status"
+                    className="tx-layout-zone__warning tx-layout-zone__empty"
+                    data-testid={`${testId}-empty`}
+                  >
+                    {empty && (
+                      <>
+                        <Icon icon={TriangleExclamationPoint} size={16} />
+                        <span>{guidanceText(LAYOUT_EMPTY_PLAYLIST, !readOnly)}</span>
+                      </>
+                    )}
+                  </span>
+                )}
+              </>
+            ) : undefined
+          }
           required
         >
           {(control) => (

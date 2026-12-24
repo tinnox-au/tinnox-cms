@@ -2,7 +2,7 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { withTouch } from '../../touchScreen.test-support.ts';
-import { renderLayoutEditor } from './layoutEditor.test-support.tsx';
+import { renderLayoutEditor, summary } from './layoutEditor.test-support.tsx';
 import '../../styles/index.css';
 
 const { listDisplays } = vi.hoisted(() => ({
@@ -108,6 +108,24 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
       };
       if (touch) await withTouch(check);
       else await check();
+    },
+  );
+
+  it.each([320, 390, 1100])(
+    'moves no edge field when a playlist with no items is chosen, at %i px',
+    async (width) => {
+      await page.viewport(width, 4000);
+      listDisplays.mockResolvedValue([]);
+      const screen = await renderLayoutEditor({
+        playlists: [summary(1), summary(2), summary(3, { itemCount: 0 })],
+      });
+      const top = screen.getByTestId('layout-zone-0-top').element();
+      const at = top.getBoundingClientRect().top;
+      await screen.getByTestId('layout-zone-0-playlist').selectOptions('Playlist 3');
+      await expect
+        .element(screen.getByTestId('layout-zone-0-empty'))
+        .toHaveTextContent('This playlist has no items, so this layout cannot be pushed.');
+      expect(top.getBoundingClientRect().top).toBe(at);
     },
   );
 

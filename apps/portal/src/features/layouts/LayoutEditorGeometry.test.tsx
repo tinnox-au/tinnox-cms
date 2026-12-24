@@ -632,6 +632,36 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
   });
 });
 
+describe('LayoutEditor: a zone whose playlist has no items', () => {
+  const EMPTY = 'This playlist has no items, so this layout cannot be pushed.';
+
+  it('says so in a status under the select once it is chosen, and takes it back with the choice', async () => {
+    const screen = await renderEditor('editor', [
+      summary(1),
+      summary(2),
+      summary(3, { itemCount: 0 }),
+    ]);
+    const select = screen.getByTestId('layout-zone-1-playlist');
+    // In the page before the choice, so the words that arrive in it are announced.
+    const status = screen.getByTestId('layout-zone-1-empty').element();
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('');
+    await select.selectOptions('Playlist 3');
+    expect(screen.getByTestId('layout-zone-1-empty').element()).toBe(status);
+    await expect.element(screen.getByTestId('layout-zone-1-empty')).toHaveTextContent(EMPTY);
+    await expect.element(select).toHaveAccessibleDescription(new RegExp(EMPTY));
+    expect(screen.getByTestId('layout-zone-0-empty').element().textContent).toBe('');
+    await select.selectOptions('Playlist 2');
+    await expect.poll(() => status.textContent).toBe('');
+  });
+
+  it('gives a Viewer the fact, and nothing for a playlist with items', async () => {
+    const screen = await renderEditor('viewer', [summary(1), summary(2, { itemCount: 0 })]);
+    await expect.element(screen.getByTestId('layout-zone-1-empty')).toHaveTextContent(EMPTY);
+    await expect.element(screen.getByTestId('layout-zone-0-empty')).not.toBeInTheDocument();
+  });
+});
+
 describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () => {
   it('shows a name after the zone’s number in the group and on the preview, and saves it', async () => {
     replaceLayout.mockResolvedValueOnce(LAYOUT);

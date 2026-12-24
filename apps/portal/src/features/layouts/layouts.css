@@ -172,6 +172,25 @@
   }
 }
 
+/* A warning about one zone: the icon says it beside the colour. */
+.tx-layout-zone__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.tx-layout-zone__warning > .tx-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+/* Two lines, the most the words take, so a choice moves no field. */
+.tx-layout-zone__empty {
+  min-block-size: 36px;
+}
+
 .tx-layout-zone__size {
   margin: 0;
   color: var(--ink-2);

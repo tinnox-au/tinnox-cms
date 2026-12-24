@@ -229,6 +229,11 @@ export const LAYOUT_CANVAS_HINT: Guided = {
     'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
 };
 
+/** Under a zone's Playlist select while the chosen playlist is empty: every push checks it (`playlist_empty`). */
+export const LAYOUT_EMPTY_PLAYLIST: Guided = {
+  fact: 'This playlist has no items, so this layout cannot be pushed.',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',
