@@ -155,6 +155,10 @@ const SCANS = {
   '/apps': { name: 'apps', heading: 'Apps' },
   '/apps/wayfinding': { name: 'wayfinding maps', heading: 'Wayfinding' },
   '/apps/wayfinding/:id': { name: 'wayfinding map', heading: `ZZ a11y map ${runId}` },
+  '/apps/wayfinding/:id/places': {
+    name: 'wayfinding places',
+    heading: `Edit places of ZZ a11y map ${runId}`,
+  },
   '/apps/:id': { name: 'app editor', heading: `ZZ a11y clock ${runId}` },
   '/layouts': { name: 'layouts', heading: 'Layouts' },
   '/layouts/:id': { name: 'layout editor', heading: `ZZ a11y layout ${runId}` },
@@ -307,6 +311,7 @@ const VIEWER_WALK = {
   // Every member reads the maps (org.read, CMS-116).
   '/apps/wayfinding': 'the page',
   '/apps/wayfinding/:id': 'the page',
+  '/apps/wayfinding/:id/places': 'the Forbidden page',
   '/apps/:id': 'the page',
   '/layouts': 'the page',
   '/layouts/:id': 'the page',

@@ -59,6 +59,8 @@ export interface DataTableSelection<T> {
   readonly rowLabel: (row: T) => string;
   /** Rows that cannot be selected get no checkbox. Default: every row can. */
   readonly isSelectable?: (row: T) => boolean;
+  /** Shows the checkboxes as they are and takes no change, for a form that is saving. */
+  readonly disabled?: boolean;
 }
 
 export interface DataTableProps<T> {
@@ -320,7 +322,7 @@ export function DataTable<T>({
                   <Checkbox
                     checked={summary === 'all'}
                     mixed={summary === 'some'}
-                    disabled={selectableIds.length === 0}
+                    disabled={selectableIds.length === 0 || selection.disabled === true}
                     aria-label="Select all rows on this page"
                     onChange={() => {
                       selection.onChange(toggleAll(selectableIds, selection.selected));
@@ -428,6 +430,7 @@ export function DataTable<T>({
                         {selectable && (
                           <Checkbox
                             checked={selected}
+                            disabled={selection.disabled}
                             aria-label={`Select ${selection.rowLabel(row)}`}
                             onChange={(_checked, event) => {
                               const native: Event = event.nativeEvent;

@@ -326,3 +326,57 @@
   margin: var(--s-1) 0;
   padding-inline-start: var(--s-5);
 }
+
+/* ---------- Places as a spreadsheet: what each row of a list changes ---------- */
+
+.tx-wf-list__help p {
+  margin: 0;
+}
+
+.tx-wf-list__help p + p {
+  margin-block-start: var(--s-2);
+}
+
+.tx-wf-list__file {
+  overflow-wrap: anywhere;
+}
+
+/* A name or a sentence of a row, over as many lines as it needs. */
+.tx-wf-list__cell {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the column would else shrink until a level's name breaks inside a word. */
+.tx-wf-list__cell--place {
+  min-inline-size: 5.5rem;
+}
+
+/* ---------- A map's history ---------- */
+
+.tx-wf-version-by {
+  display: block;
+  max-inline-size: 28ch;
+  color: var(--ink-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tx-wf-changes {
+  margin: var(--s-2) 0;
+  padding-inline-start: var(--s-5);
+}
+
+.tx-wf-version-actions {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+  justify-content: flex-end;
+}
+
+@media (max-width: 559px) {
+  .tx-wf-version-actions {
+    flex-wrap: wrap;
+  }
+}

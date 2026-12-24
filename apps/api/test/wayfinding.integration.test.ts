@@ -420,6 +420,43 @@ describe('the import', () => {
     expect((await rowsOf('wayfinding.version_import')).length).toBe(afterDocuments);
   });
 
+  it('answers 409 stale to an edited map when another version came since, stores nothing and audits it', async () => {
+    const edited = await createWayfindingMap(owner, { name: 'Edited by two' });
+    const save = (operator: Operator, seen: string): Promise<Response> =>
+      operator.fetch(`${versionsPath(edited)}?versionsSeen=${seen}`, {
+        method: 'POST',
+        json: wayfindingTestMap(),
+      });
+    const count = async (): Promise<number> =>
+      WayfindingVersionListResponseSchema.parse(
+        await (await owner.fetch(versionsPath(edited))).json(),
+      ).items.length;
+
+    expect((await save(editor, '0')).status).toBe(201);
+    // Both opened the map with one version. Whichever saves second is told, whoever it is.
+    expect((await save(editor, '1')).status).toBe(201);
+    const late = await expectError(await save(owner, '1'), 'stale');
+    expect(late.message).toBe(
+      'Another version of this map was added after you opened it. Nothing was saved.',
+    );
+    expect(await count()).toBe(2);
+    const [row] = await rowsOf('wayfinding.version_import');
+    expect(row).toMatchObject({
+      result: 'denied',
+      objectType: 'wayfinding_map',
+      objectId: edited,
+      detail: { mapId: edited, reason: 'stale' },
+    });
+
+    // A file import names no number and is taken as before; a number that is none is refused.
+    await importWayfindingVersion(editor, edited);
+    expect((await save(owner, '3')).status).toBe(201);
+    for (const bad of ['', '-1', '04', '51', 'x']) {
+      await expectError(await save(owner, bad), 'validation_failed');
+    }
+    expect(await count()).toBe(4);
+  });
+
   it('answers a map that is not there with 404 before anything is checked', async () => {
     await expectError(
       await owner.fetch(versionsPath('5d2c8f1e-0000-4000-8000-000000000000'), {

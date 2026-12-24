@@ -194,6 +194,39 @@ describe('parseTable', () => {
   });
 });
 
+describe('a stray quotation mark in what is imported', () => {
+  const grid = {
+    columns: [
+      { header: 'Room', kind: 'text' },
+      { header: 'Name', kind: 'text' },
+    ],
+    rows: [['1', 'Acme']],
+    sort: null,
+  } as unknown as Parameters<typeof importTable>[0];
+  const take = (text: string, separator: Separator) =>
+    importTable(grid, text, { at: { row: 1, column: 0 }, firstRowIsHeaders: false, separator });
+
+  it.each([
+    ['a file, closed by a later row', COMMA, 'G1,A\nG2,"The Gate\nG3,The "Pit"\n'],
+    ['a paste, closed by a later row', TAB, 'G1\tA\nG2\t"The Gate\nG3\tThe "Pit"\n'],
+    ['a paste, never closed', TAB, 'G1\tA\nG2\t"The Gate\nG3\tPit\n'],
+  ])('refuses %s, with its row, and loses no row in silence', (_, separator, text) => {
+    expect(take(text, separator)).toEqual({
+      ok: false,
+      message:
+        'Row 2 has a cell that opens with a quotation mark that is not closed in the same cell. Close it or remove it.',
+    });
+  });
+
+  it('takes quotes that hold a part of a cell, and a line break in a quoted cell', () => {
+    const taken = take('G1\t"A" Block\nG2\t"Two\nlines"\n', TAB);
+    expect(taken.ok && taken.rows.slice(1)).toEqual([
+      ['G1', '"A" Block'],
+      ['G2', 'Two lines'],
+    ]);
+  });
+});
+
 describe('arrowFromText', () => {
   it.each([
     ['L', 'left'],

@@ -16,6 +16,9 @@ vi.mock('../features/settings/AlertsPage.tsx', () => ({ AlertsPage: () => <h1>Al
 vi.mock('../features/displays/DisplayWizardPage.tsx', () => ({
   DisplayWizardPage: () => <h1>Add a screen</h1>,
 }));
+vi.mock('../features/wayfinding/WayfindingPlacesPage.tsx', () => ({
+  WayfindingPlacesPage: () => <h1>Edit places</h1>,
+}));
 vi.mock('../features/reports/PlaybackReportPage.tsx', () => ({
   PlaybackReportPage: () => <h1>Playback report</h1>,
 }));
@@ -50,6 +53,7 @@ function appRoute(path: GuardedPath): RouteObject {
  * guarded paths, so a new guarded route fails typecheck here until it has a stand-in.
  */
 const STAND_IN_HEADINGS = {
+  '/apps/wayfinding/:id/places': 'Edit places',
   '/users': 'Users',
   '/screens/new': 'Add a screen',
   '/settings/alerts': 'Alerts',
@@ -90,7 +94,12 @@ describe('RequirePermission on the routes of App.tsx', () => {
 
   // Written out, not derived from the role table: the report's key is every role's (CMS-16
   // decision A), so a Viewer opens it and is not in this list.
-  const VIEWER_REFUSED = ['/users', '/screens/new', '/settings/alerts'] as const;
+  const VIEWER_REFUSED = [
+    '/apps/wayfinding/:id/places',
+    '/users',
+    '/screens/new',
+    '/settings/alerts',
+  ] as const;
 
   it('refuses a Viewer exactly the listed pages among the guarded ones', () => {
     expect(

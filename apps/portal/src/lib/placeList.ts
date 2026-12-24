@@ -1,0 +1,202 @@
+/**
+ * Apps › Wayfinding, the places of a map as a spreadsheet (docs/wayfinding-plan.md step 5.6): the
+ * portal's part around the reader and the match of packages/domain. Pure but for `readPlaceFile`,
+ * which reads a file the member chose, in their own browser. The list itself, chosen or pasted, is
+ * never sent: only the map made from it is, and the server checks that as it checks any import.
+ *
+ * Nothing here logs: a list may hold the names of hidden places.
+ */
+import { wayfindingRefKey, type ApiErrorDetail, type WayfindingPlaceEdit } from '@tinnox/contracts';
+import {
+  matchWayfindingPlaceList,
+  readWayfindingPlaceList,
+  WAYFINDING_PLACE_LIST_LIMITS,
+  type CheckedWayfindingMap,
+  type WayfindingPlaceListMatch,
+} from '@tinnox/domain';
+import {
+  findingsFromApi,
+  placeNames,
+  roomsLeftPublic,
+  type MapFinding,
+  type RoomLine,
+} from './wayfinding.ts';
+
+export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
+/** The same for every map: no text of a map or a file goes into a file's name. */
+export const PLACE_LIST_FILE_NAME = 'map-places.csv';
+
+export const PLACE_LIST_TOO_LARGE = `The list is larger than ${String(WAYFINDING_PLACE_LIST_LIMITS.maxBytes / 1024 / 1024)} MiB. Save only the columns a list needs, or split it into smaller lists.`;
+export const PLACE_LIST_NOT_UTF8 =
+  'The file is not a CSV file in UTF-8. In Excel, choose File, Save As, then “CSV UTF-8 (Comma delimited)”, and choose the new file here.';
+export const PLACE_LIST_UNREADABLE =
+  'The browser could not read the file. Check it is still where you chose it from, then choose it again.';
+
+export type PlaceListRead =
+  | {
+      readonly ok: true;
+      readonly matches: readonly WayfindingPlaceListMatch[];
+      /** The headings of the columns nothing is read from. */
+      readonly unread: readonly string[];
+    }
+  | { readonly ok: false; readonly message: string };
+
+const refused = (message: string): PlaceListRead => ({ ok: false, message });
+
+/** What the rows of a chosen file would do to `base`, or why it cannot be used. */
+export async function readPlaceFile(
+  file: File,
+  base: CheckedWayfindingMap,
+): Promise<PlaceListRead> {
+  if (file.size > WAYFINDING_PLACE_LIST_LIMITS.maxBytes) return refused(PLACE_LIST_TOO_LARGE);
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await file.arrayBuffer();
+  } catch {
+    return refused(PLACE_LIST_UNREADABLE);
+  }
+  let text: string;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return refused(PLACE_LIST_NOT_UTF8);
+  }
+  // A workbook, or text in UTF-16 with no mark, can pass as UTF-8: no spreadsheet writes a NUL.
+  if (text.includes('\0')) return refused(PLACE_LIST_NOT_UTF8);
+  return readPlaceText(text, base);
+}
+
+/** The same of a list as text: what a file held, or the cells a member pasted. */
+export function readPlaceText(text: string, base: CheckedWayfindingMap): PlaceListRead {
+  if (new Blob([text]).size > WAYFINDING_PLACE_LIST_LIMITS.maxBytes) {
+    return refused(PLACE_LIST_TOO_LARGE);
+  }
+  const list = readWayfindingPlaceList(text);
+  if (!list.ok) {
+    return refused(list.row === null ? list.message : `Row ${String(list.row)}: ${list.message}`);
+  }
+  return {
+    ok: true,
+    matches: matchWayfindingPlaceList(base.map, list.rows),
+    unread: list.unread,
+  };
+}
+
+/** The three lists a member looks through: what changes, what is left out, what says nothing new. */
+export const PLACE_LIST_VIEWS = ['change', 'left', 'same'] as const;
+export type PlaceListView = (typeof PLACE_LIST_VIEWS)[number];
+
+export const viewOf = ({ outcome }: WayfindingPlaceListMatch): PlaceListView =>
+  outcome === 'change' ? 'change' : outcome === 'unchanged' ? 'same' : 'left';
+
+/** A row by its number, which no two rows share. */
+export const placeRowId = (match: WayfindingPlaceListMatch): string => String(match.row);
+
+/** The edits the kept rows ask for: a name, a kind, or both, of each place. */
+export function editsOf(
+  matches: readonly WayfindingPlaceListMatch[],
+  kept: ReadonlySet<string>,
+): WayfindingPlaceEdit[] {
+  return matches.flatMap((match): WayfindingPlaceEdit[] => {
+    if (match.outcome !== 'change' || !kept.has(placeRowId(match))) return [];
+    const { place, change } = match;
+    return [
+      ...(change.name === undefined
+        ? []
+        : [{ edit: 'name' as const, ref: place.ref, to: change.name }]),
+      ...(change.kind === undefined
+        ? []
+        : [{ edit: 'kind' as const, ref: place.ref, to: change.kind }]),
+    ];
+  });
+}
+
+/**
+ * The rooms that visitors would still see as they were, once the kept rows are saved (threat T24):
+ * a room is a feature of its own, and a list changes places alone.
+ */
+export function roomsOfList(
+  map: CheckedWayfindingMap['map'],
+  matches: readonly WayfindingPlaceListMatch[],
+  kept: ReadonlySet<string>,
+): RoomLine[] {
+  const edits = editsOf(matches, kept);
+  const names = new Map(edits.flatMap(({ edit, ref, to }) => (edit === 'name' ? [[ref, to]] : [])));
+  const next: typeof map = {
+    ...map,
+    places: {
+      ...map.places,
+      features: map.places.features.map((place) => {
+        const name = names.get(place.properties.ref);
+        return name === undefined ? place : { ...place, properties: { ...place.properties, name } };
+      }),
+    },
+  };
+  return roomsLeftPublic(
+    next,
+    placeNames(map),
+    new Set(edits.map(({ ref }) => wayfindingRefKey(ref))),
+  );
+}
+
+/** Where a member finds a place that was refused: its row, and its name as the row shows it. */
+export function whereOfPlace(
+  ref: string,
+  matches: readonly WayfindingPlaceListMatch[],
+  name = ref,
+): Pick<MapFinding, 'where' | 'feature'> {
+  const key = wayfindingRefKey(ref);
+  for (const match of matches) {
+    if ('place' in match && wayfindingRefKey(match.place.ref) === key) {
+      return { where: `Row ${String(match.row)}`, feature: match.place.name };
+    }
+  }
+  return { where: 'Places', feature: name };
+}
+
+/** The server's faults in the map that was sent, a place by its row and name and not its number. */
+export function refusedPlaces(
+  details: readonly ApiErrorDetail[],
+  sent: CheckedWayfindingMap['map'],
+  matches: readonly WayfindingPlaceListMatch[],
+): MapFinding[] {
+  return findingsFromApi(details).map((finding, at) => {
+    const index = /^places\.features\.(\d+)$/u.exec(details[at]?.path ?? '')?.[1];
+    const place = index === undefined ? undefined : sent.places.features[Number(index)]?.properties;
+    return place === undefined
+      ? finding
+      : { ...finding, ...whereOfPlace(place.ref, matches, place.name) };
+  });
+}
+
+const count = (n: number, one: string, many: string): string =>
+  `${n.toLocaleString('en-AU')} ${n === 1 ? one : many}`;
+
+/** What a list does, counted: one sentence for each thing that is so. */
+export function placeListSummary(
+  matches: readonly WayfindingPlaceListMatch[],
+  kept: ReadonlySet<string>,
+): string[] {
+  const of = (outcome: WayfindingPlaceListMatch['outcome']) =>
+    matches.filter((match) => match.outcome === outcome).length;
+  const [changes, unmatched, refusals, same] = [
+    of('change'),
+    of('unmatched'),
+    of('refused'),
+    of('unchanged'),
+  ];
+  const notes = matches.filter((match) => 'notes' in match && match.notes.length > 0).length;
+  return [
+    changes === 0
+      ? 'No row changes a place.'
+      : kept.size === changes
+        ? `${count(changes, 'place changes', 'places change')}.`
+        : `${kept.size.toLocaleString('en-AU')} of ${count(changes, 'change', 'changes')} chosen.`,
+    ...(unmatched === 0 ? [] : [`${count(unmatched, 'row fits', 'rows fit')} no one place.`]),
+    ...(refusals === 0 ? [] : [`${count(refusals, 'row is', 'rows are')} refused.`]),
+    ...(same === 0 ? [] : [`${count(same, 'row says', 'rows say')} nothing new.`]),
+    ...(notes === 0
+      ? []
+      : [`${count(notes, 'row holds', 'rows hold')} something a list does not change.`]),
+  ];
+}

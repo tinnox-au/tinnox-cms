@@ -1,4 +1,5 @@
 import {
+  isWayfindingEmergencyKind,
   WAYFINDING_KIOSK_KEY_ROWS,
   WAYFINDING_KIOSK_MAX_MATCHES,
   WAYFINDING_KIOSK_MAX_TYPED,
@@ -25,6 +26,7 @@ import {
   describeWayfindingRouteV2,
   wayfindingSpokenDistanceV2,
 } from './wayfinding-directions-v2.ts';
+import { wayfindingEmergencyPlaces } from './wayfinding-emergency.ts';
 import { findWayfindingRouteV2, type WayfindingProfileV2 } from './wayfinding-route-v2.ts';
 import {
   readyWayfindingScreen,
@@ -75,6 +77,7 @@ interface Destination {
   readonly ref: string;
   readonly name: string;
   readonly code: string | null;
+  readonly kind: string;
   readonly levelRef: string;
   readonly row: WayfindingKioskPlaceRow;
 }
@@ -103,6 +106,8 @@ interface Finding {
 
 interface Routing {
   readonly to: WayfindingKioskRouteView['to'];
+  /** Where avoiding steps goes: `to`, or another when the nearest of a kind was asked for. */
+  readonly stepFreeTo: WayfindingKioskRouteView['to'];
   readonly walk: Way | null;
   readonly stepFree: Way | null;
   readonly avoidSteps: boolean;
@@ -205,7 +210,16 @@ const KEYS_FULL = keysOf(true);
 const sameGroup = (a: WayfindingKioskGroup, b: WayfindingKioskGroup): boolean =>
   a.by === 'category'
     ? b.by === 'category' && a.category === b.category
-    : b.by === 'kind' && a.kind === b.kind;
+    : a.by === 'kind'
+      ? b.by === 'kind' && a.kind === b.kind
+      : b.by === 'emergency';
+
+const goalOf = ({ ref, row, levelRef }: Destination): WayfindingKioskRouteView['to'] => ({
+  ref,
+  name: row.name,
+  level: row.level,
+  levelRef,
+});
 
 /** Every named place a visitor can ask to go to, by name: all but the kiosks and `here` (4.3). */
 function destinationsOf({ map, view }: ReadyWayfindingScreen): readonly (Destination & {
@@ -225,9 +239,11 @@ function destinationsOf({ map, view }: ReadyWayfindingScreen): readonly (Destina
       ref: place.ref,
       name: place.name,
       code: place.code,
+      kind: place.kind,
       levelRef: place.level,
-      group:
-        place.category !== undefined
+      group: isWayfindingEmergencyKind(place.kind)
+        ? ({ by: 'emergency' } as const)
+        : place.category !== undefined
           ? ({ by: 'category', category: place.category } as const)
           : WAYFINDING_SCREEN_KIND_ORDER.includes(place.kind)
             ? ({ by: 'kind', kind: place.kind } as const)
@@ -273,6 +289,7 @@ function kioskOf(
   // The directory's groups in the directory's order, each with its places' rows (section 4.4).
   const wanted = settings.categories.length === 0 ? WAYFINDING_V2_CATEGORIES : settings.categories;
   const order: readonly WayfindingKioskGroup[] = [
+    { by: 'emergency' },
     ...WAYFINDING_V2_CATEGORIES.filter((category) => wanted.includes(category)).map(
       (category) => ({ by: 'category', category }) as const,
     ),
@@ -280,7 +297,9 @@ function kioskOf(
   ];
   const groups = frozen(
     order.flatMap((group) => {
-      const rows = destinations.flatMap((place) =>
+      const listed =
+        group.by === 'emergency' ? wayfindingEmergencyPlaces(destinations) : destinations;
+      const rows = listed.flatMap((place) =>
         place.group !== null && sameGroup(place.group, group) ? [place.row] : [],
       );
       return rows.length === 0 ? [] : [{ group, rows }];
@@ -294,6 +313,14 @@ function kioskOf(
     })),
   );
 
+  const nearest = frozen(
+    ready.nearest.map(({ kind, ref, cut }) => ({
+      kind,
+      action: destinations.find((place) => place.ref === ref)?.row.action ?? null,
+      ...(cut ? { unsure: true as const } : {}),
+    })),
+  );
+
   /** Find with these letters, or with this group open: never both. */
   const finding = (typed: string, group: WayfindingKioskGroup | null = null): Finding => {
     if (group !== null) {
@@ -301,13 +328,19 @@ function kioskOf(
       return { typed: '', group, page: 0, list: { of: 'places', group, more: false, rows } };
     }
     const { matches, total } = search(typed, WAYFINDING_KIOSK_MAX_MATCHES);
+    const noMatch = normaliseWayfindingSearch(typed) !== '';
     return {
       typed,
       group: null,
       page: 0,
       list:
         total === 0
-          ? { of: 'groups', noMatch: normaliseWayfindingSearch(typed) !== '', rows: groupRows }
+          ? {
+              of: 'groups',
+              noMatch,
+              ...(noMatch || nearest.length === 0 ? {} : { nearest }),
+              rows: groupRows,
+            }
           : {
               of: 'places',
               group: null,
@@ -360,8 +393,10 @@ function kioskOf(
    * The last page there can be: only the drawing knows where a page ends (contracts, `page`), and
    * it puts at most one sentence of its own among the rows ("Keep typing to see fewer places.").
    */
-  const lastListPage = (find: Finding): number =>
-    Math.ceil((find.list.rows.length + 1) / ROWS_ON_A_PAGE) - 1;
+  const lastListPage = ({ list }: Finding): number => {
+    const before = list.of === 'groups' ? (list.nearest?.length ?? 0) : 0;
+    return Math.ceil((before + list.rows.length + 1) / ROWS_ON_A_PAGE) - 1;
+  };
   const lastStepsPage = (route: Routing): number => {
     const letters = (shownLevel(route)?.steps ?? [])
       .flat()
@@ -400,13 +435,25 @@ function kioskOf(
         case 'place': {
           const { list } = find;
           const to = destinations.find((place) => place.ref === action.ref);
-          if (to === undefined || list.of !== 'places' || !list.rows.includes(to.row)) return null;
+          const offered =
+            to !== undefined &&
+            (list.of === 'places'
+              ? list.rows.includes(to.row)
+              : list.nearest?.some((entry) => entry.action?.ref === to.ref) === true);
+          if (!offered) return null;
+          // Asked for as the nearest: without steps, the nearest without steps.
+          const other =
+            list.of === 'groups'
+              ? ready.nearest.find(({ ref }) => ref === to.ref)?.stepFreeRef
+              : undefined;
+          const stepFreeTo = destinations.find((place) => place.ref === other) ?? to;
           return {
             find,
             route: fromStart({
-              to: { ref: to.ref, name: to.row.name, level: to.row.level, levelRef: to.levelRef },
+              to: goalOf(to),
+              stepFreeTo: goalOf(stepFreeTo),
               walk: wayTo(to.ref, WALK),
-              stepFree: wayTo(to.ref, STEP_FREE),
+              stepFree: wayTo(stepFreeTo.ref, STEP_FREE),
               avoidSteps: false,
             }),
           };
@@ -550,6 +597,7 @@ function kioskOf(
     return {
       on,
       action: { kind: 'avoid_steps', on: !on },
+      ...(route.stepFreeTo.ref === route.to.ref ? {} : { other: true as const }),
       times:
         stepFree.minutes - walk.minutes >= LONGER_MINUTES
           ? { walkMinutes: walk.minutes, stepFreeMinutes: stepFree.minutes }
@@ -582,21 +630,17 @@ function kioskOf(
       } as const;
       if (route !== null) {
         const way = shownWay(route);
+        const to = route.avoidSteps ? route.stepFreeTo : route.to;
         return {
           ...shared,
           screen: 'route',
-          to: route.to,
+          to,
           route: routeOf(route),
           avoidSteps: avoidStepsOf(route),
           code:
             way === null
               ? null
-              : wayfindingRouteAddress(
-                  settings.code,
-                  settings.hereRef,
-                  route.to.ref,
-                  route.avoidSteps,
-                ),
+              : wayfindingRouteAddress(settings.code, settings.hereRef, to.ref, route.avoidSteps),
           back: { kind: 'back' },
         };
       }
