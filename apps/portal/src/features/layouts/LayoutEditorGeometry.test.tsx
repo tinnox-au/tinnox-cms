@@ -419,19 +419,22 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     expect(replaceLayout).toHaveBeenCalledOnce();
   });
 
-  it('shows an overlap at the field on Save, links to it, and drops it when the other zone is moved clear', async () => {
+  it('shows an overlap on Save at the edge that is in the way, links to it, and drops it when the other zone is moved clear', async () => {
     const screen = await renderEditor();
-    const left = screen.getByTestId('layout-zone-1-left');
-    await screen.getByTestId('layout-zone-1-top').fill('80');
+    const top = screen.getByTestId('layout-zone-1-top');
+    await screen.getByTestId('layout-zone-0-bottom').fill('90');
     await screen.getByTestId('layout-save').click();
-    await expect.element(left).toHaveAttribute('aria-invalid', 'true');
-    await expect.element(left).toHaveAccessibleDescription(/Overlaps the main zone\./);
+    await expect.element(top).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(top).toHaveAccessibleDescription(/Overlaps the main zone\./);
+    await expect
+      .element(screen.getByTestId('layout-zone-1-left'))
+      .not.toHaveAttribute('aria-invalid');
 
-    await screen.getByRole('link', { name: 'Zone 2, left edge: Overlaps the main zone.' }).click();
-    await expect.element(left).toHaveFocus();
+    await screen.getByRole('link', { name: 'Zone 2, top edge: Overlaps the main zone.' }).click();
+    await expect.element(top).toHaveFocus();
 
-    await screen.getByTestId('layout-zone-0-bottom').fill('80');
-    await expect.element(left).not.toHaveAttribute('aria-invalid');
+    await screen.getByTestId('layout-zone-0-bottom').fill('85');
+    await expect.element(top).not.toHaveAttribute('aria-invalid');
     await expect.element(screen.getByTestId('layout-error-summary')).not.toBeInTheDocument();
   });
 
