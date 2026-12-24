@@ -774,13 +774,10 @@ from: CMS-112
 from: CMS-112
 
 **Notes**
-- 24 Dec: Portal fixes merged (PR 308). In work: 311 portal simplification, 309 and 312 routes, 307 map format, 310 and 314 server, 315 and 316 phone map, 313 kiosk; each checked by a second model before merging
-- 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later. PR 311 merged
-- 24 Dec: PR 315 merged; PR 319 joins the last corrections of 316, 310, 314, 309, 312 and 307 for one CI run. Left: 313 kiosk
-- 24 Dec: PR 319 merged, and with it 307, 309, 310, 312, 314 and 316. Left: 313 kiosk, then the work that waits for 297 and 301
-- 24 Dec: PR 321 merged, with the kiosk (313), and PR 320, the app form's discard question. The first round of the review is all in; the rest waits for 297 and 301
-- 24 Dec: PR 324 ("Wayfinding" for "Maps") and PR 325 (322 and 323: Undo after a failed reload, touch in a later zone's first turn) are merged. The rest waits for 297 and 301
-- 24 Dec: PR 330 merged: two landmarks equally far from a turn are a tie. For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
+- 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later.
+- 24 Dec: First round merged, each part checked by a second model: 307 to 316, 319, 320, 321, 324, 325 and 330.
+- 24 Dec: For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
+- 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
 
 ### CMS-157
 
