@@ -103,6 +103,19 @@ async function readCapped(response: Response, maxBytes: number): Promise<string 
   return text + decoder.decode();
 }
 
+/**
+ * How the page asks its own origin for anything: no cookie, no referrer, no cache and no
+ * redirect. The deadline covers the body too: once it has passed, the read of the body fails as
+ * the request would.
+ */
+const ofOwnOrigin = (): RequestInit => ({
+  cache: 'no-store',
+  credentials: 'omit',
+  referrerPolicy: 'no-referrer',
+  redirect: 'error',
+  signal: AbortSignal.timeout(MAP_FILE_DEADLINE_MS),
+});
+
 /** The reason of an AbortSignal.timeout that has passed. */
 function isTimeout(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'TimeoutError';
@@ -126,15 +139,7 @@ async function readFile(
   });
   let text: string | null;
   try {
-    // GET with no cookie, no referrer, no cache and no redirect. The deadline covers the body
-    // too: once it has passed, the read of the body fails as the request would.
-    const response = await fetch(address, {
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      redirect: 'error',
-      signal: AbortSignal.timeout(MAP_FILE_DEADLINE_MS),
-    });
+    const response = await fetch(address, ofOwnOrigin());
     if (!response.ok) {
       await discard(response.body);
       return problem(`could not be fetched (HTTP ${response.status})`, response.status === 404);
@@ -282,11 +287,7 @@ export async function openMap(token: string, now: () => number = Date.now): Prom
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token }),
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      redirect: 'error',
-      signal: AbortSignal.timeout(MAP_FILE_DEADLINE_MS),
+      ...ofOwnOrigin(),
     });
     receivedAt = now();
     serverDate = response.headers.get('date');

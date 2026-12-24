@@ -1,5 +1,5 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
 import { formatTimestamp } from '../../lib/format.ts';
@@ -221,55 +221,53 @@ export function WayfindingMapsPage() {
 
   const back = { to: '/apps', label: 'Apps' };
 
-  // Switched off with nothing to show: the sentence alone.
-  if (!on && (state.status === 'error' || (ready && maps.length === 0))) {
-    return (
-      <Page title="Wayfinding" back={back}>
-        <EmptyState icon={MapPinned} title="Wayfinding is not switched on">
-          <span data-testid="wayfinding-off">{WAYFINDING_OFF}</span>
-        </EmptyState>
-        <WayfindingAppsSection maps={state} onRereadMaps={reload} />
-        {dialogs}
-      </Page>
-    );
-  }
-
-  if (state.status === 'error') {
-    return (
-      <Page title="Wayfinding" back={back}>
+  // One tree for every state, so the apps section, and a dialog of it that is open, keep their
+  // place when the maps' read ends: only what stands above the section differs.
+  const failed = state.status === 'error';
+  const empty = ready && maps.length === 0;
+  const refreshFailed = ready && state.refreshError !== null && (
+    <ErrorNotice
+      error={state.refreshError}
+      title="The maps could not be refreshed"
+      onRetry={refresh}
+    />
+  );
+  let above: ReactNode;
+  if (failed) {
+    // A read that failed is said as such, with the switch off too: maps may be stored.
+    above = (
+      <>
         <ErrorNotice error={state.error} title="The maps could not be loaded" onRetry={reload} />
-      </Page>
+        {!on && (
+          <p className="tx-page-intro" data-testid="wayfinding-off">
+            {WAYFINDING_OFF}
+          </p>
+        )}
+      </>
     );
-  }
-
-  if (ready && maps.length === 0) {
-    return (
-      <Page title="Wayfinding" back={back}>
-        <div className="tx-stack" data-testid="wayfinding-empty">
-          {state.refreshError !== null && (
-            <ErrorNotice
-              error={state.refreshError}
-              title="The maps could not be refreshed"
-              onRetry={refresh}
-            />
-          )}
-          <EmptyState
-            icon={MapPinned}
-            title="No maps yet"
-            action={canCreate ? createButton('lg') : undefined}
-          >
-            {guidanceText(WAYFINDING_MAPS_EMPTY, canCreate)}
-          </EmptyState>
-          <WayfindingAppsSection maps={state} onRereadMaps={reload} />
-        </div>
-        {dialogs}
-      </Page>
+  } else if (empty && !on) {
+    // Switched off with nothing stored: the sentence alone.
+    above = (
+      <EmptyState icon={MapPinned} title="Wayfinding is not switched on">
+        <span data-testid="wayfinding-off">{WAYFINDING_OFF}</span>
+      </EmptyState>
     );
-  }
-
-  return (
-    <Page title="Wayfinding" back={back} subtitle={ready ? mapCount(maps.length) : undefined}>
-      <div className="tx-stack">
+  } else if (empty) {
+    above = (
+      <>
+        {refreshFailed}
+        <EmptyState
+          icon={MapPinned}
+          title="No maps yet"
+          action={canCreate ? createButton('lg') : undefined}
+        >
+          {guidanceText(WAYFINDING_MAPS_EMPTY, canCreate)}
+        </EmptyState>
+      </>
+    );
+  } else {
+    above = (
+      <>
         {on ? (
           <p className="tx-page-intro">{WAYFINDING_INTRO}</p>
         ) : (
@@ -292,13 +290,7 @@ export function WayfindingMapsPage() {
           </div>
         </div>
 
-        {ready && state.refreshError !== null && (
-          <ErrorNotice
-            error={state.refreshError}
-            title="The maps could not be refreshed"
-            onRetry={refresh}
-          />
-        )}
+        {refreshFailed}
 
         <DataTable
           caption="Maps"
@@ -309,7 +301,19 @@ export function WayfindingMapsPage() {
           rowTestId={(map) => `wayfinding-row-${map.id}`}
           loading={loading || refreshing}
         />
-        <WayfindingAppsSection maps={state} onRereadMaps={reload} />
+      </>
+    );
+  }
+
+  return (
+    <Page
+      title="Wayfinding"
+      back={back}
+      subtitle={ready && !empty ? mapCount(maps.length) : undefined}
+    >
+      <div className="tx-stack" data-testid={empty && on ? 'wayfinding-empty' : undefined}>
+        {above}
+        <WayfindingAppsSection key="apps" maps={state} onRereadMaps={reload} />
       </div>
       {dialogs}
     </Page>
