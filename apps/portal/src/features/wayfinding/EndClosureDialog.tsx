@@ -132,7 +132,9 @@ export function EndClosureDialog({
         ))}
         <p>
           {coming
-            ? 'It will not be closed: visitors go on being sent this way.'
+            ? others.length === 0
+              ? 'It will not be closed: visitors go on being sent this way.'
+              : `This one will not start. The other ${others.length === 1 ? 'closure stays' : 'closures stay'}.`
             : others.length === 0
               ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
               : opensNothing

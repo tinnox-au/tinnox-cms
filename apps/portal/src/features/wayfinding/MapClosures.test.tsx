@@ -653,6 +653,31 @@ describe('ending one', () => {
     await expect.element(dialog).toMatchTextContent('the rest of this way again at once');
   });
 
+  it('does not say that visitors go on that way when a planned one is called off under another closure', async () => {
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [
+        wayfindingClosure(1),
+        wayfindingClosure(2, {
+          state: 'coming',
+          startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+        }),
+      ],
+      startRefs: [],
+    });
+    const screen = await show();
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    await screen
+      .getByTestId(`wayfinding-closure-${WID(402)}`)
+      .getByTestId('wayfinding-closure-end')
+      .click();
+    await expect.element(dialog).toMatchTextContent('Another closure still closes North lift');
+    await expect
+      .element(dialog)
+      .toMatchTextContent('This one will not start. The other closure stays.');
+    await expect.element(dialog).not.toMatchTextContent('It will not be closed');
+    await expect.element(dialog).not.toMatchTextContent('go on being sent this way');
+  });
+
   it('keeps the dialog and says what went wrong when the server fails', async () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     api.clearWayfindingClosure.mockRejectedValue(

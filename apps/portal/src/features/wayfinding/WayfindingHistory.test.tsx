@@ -512,6 +512,7 @@ describe('publishing an earlier version again', () => {
             nowPublishedAt={nowPublishedAt}
             target={TARGET}
             links={[]}
+            zone="Australia/Sydney"
             onClose={onClose}
             onPublished={() => undefined}
             onStale={() => undefined}

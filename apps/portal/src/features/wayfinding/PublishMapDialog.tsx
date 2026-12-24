@@ -86,6 +86,8 @@ interface ConfirmDraft {
   readonly reopens: readonly string[];
   /** The reading of what visitors see now that the member confirmed on: no other one is. */
   readonly against: string;
+  /** The reading of the closures the confirmation was given on, by its count: no other one is. */
+  readonly closuresRead: number;
 }
 
 const NO_CHANGE: PublicChange = {
@@ -97,7 +99,7 @@ const NO_CHANGE: PublicChange = {
   connectors: 0,
 };
 
-const START: ConfirmDraft = { confirmed: false, reopens: [], against: '' };
+const START: ConfirmDraft = { confirmed: false, reopens: [], against: '', closuresRead: 0 };
 const startDraft = (): ConfirmDraft => START;
 const changed = (draft: ConfirmDraft) => draft.confirmed || draft.reopens.length > 0;
 /** A refusal for closures the member was not shown, or did not accept (`closure_unseen`, `closure_reopened`). */
@@ -198,7 +200,11 @@ export function PublishMapDialog({
   // accepts anew the closures that change, whose words come from the comparison.
   const against = now.status;
   const draft = form.draft.against === against ? form.draft : START;
-  const { confirmed, reopens } = draft;
+  const { reopens } = draft;
+  // Closures read again, after a refusal or a reading that had failed, may say what was not there
+  // when the member confirmed: the confirmation is of what they were shown, so it is given anew.
+  // What they accepted of single closures stays: a closure names the same ways as before.
+  const confirmed = draft.confirmed && draft.closuresRead === closuresRead;
   const compared = now.status !== 'loading';
   const known = now.status === 'ready' ? now.data : null;
   // What visitors see now could not be read: nothing can be called new, or said to stay.
@@ -348,11 +354,12 @@ export function PublishMapDialog({
         <Banner
           tone="danger"
           live="assertive"
-          title="The closures of this map changed after you opened this"
+          title="The closures of this map have to be looked at again"
         >
           <p>
-            Nothing was published. The closures are read again: look at them below, then publish
-            again or go back. <span className="tx-code">{error.code}</span>
+            Nothing was published: this map has a closure that was not shown here, or not as it is
+            now. The closures are read again. Look at them below and confirm again, then publish or
+            go back. <span className="tx-code">{error.code}</span>
           </p>
         </Banner>
       );
@@ -613,7 +620,7 @@ export function PublishMapDialog({
             setClosuresRead((n) => n + 1);
           }}
           effects={effects}
-          comparable={known !== null}
+          compared={known !== null ? 'published' : unread ? 'unread' : 'none'}
           next={next}
           standing={standing}
           zone={zone}
@@ -634,7 +641,7 @@ export function PublishMapDialog({
           hint="Your confirmation is recorded with the publish."
           data-testid="wayfinding-publish-confirm"
           onChange={(next) => {
-            form.edit({ ...draft, confirmed: next, against });
+            form.edit({ ...draft, confirmed: next, against, closuresRead });
           }}
         />
       </form>
