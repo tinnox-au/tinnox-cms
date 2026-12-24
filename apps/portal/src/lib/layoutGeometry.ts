@@ -74,6 +74,15 @@ export function leastSize(areas: readonly NamedArea[]): {
   return { min: { x: x.min, y: y.min }, by: { x: x.by, y: y.by } };
 }
 
+/** What sets the least size the box sits at ("Lobby", or both names where the axes differ); null when it sits at none. */
+export function atLeastSize(
+  box: LayoutBox,
+  { min, by }: ReturnType<typeof leastSize>,
+): string | null {
+  const names = [...(box.width === min.x ? [by.x] : []), ...(box.height === min.y ? [by.y] : [])];
+  return names.length === 0 ? null : [...new Set(names)].join(' and ');
+}
+
 /** The box halved into two columns or two rows (the first takes the smaller half); null when a half would be under `min`. */
 export function splitBox(
   box: LayoutBox,

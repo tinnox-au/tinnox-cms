@@ -422,6 +422,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             shapes={shapes}
             option={option}
             onShape={choose}
+            least={least}
             editable={!readOnly}
             selected={edits.selected}
             pointer={locked ? undefined : drag}

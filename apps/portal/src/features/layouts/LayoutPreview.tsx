@@ -3,13 +3,22 @@ import { effectiveContentRect } from '@tinnox/domain';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_CANVAS_HINT } from '../../lib/guidance.ts';
-import { canMove, handleHitBox, handlesOf, overlapsOf } from '../../lib/layoutGeometry.ts';
+import {
+  atLeastSize,
+  canMove,
+  handleHitBox,
+  handlesOf,
+  overlapsOf,
+  percentText,
+  type leastSize,
+} from '../../lib/layoutGeometry.ts';
 import {
   leavesGap,
   ZONE_GAP_NOTE,
   zoneSizes,
   zoneSizeSentence,
   zoneTitle,
+  type ZoneSize,
 } from '../../lib/layouts.ts';
 import { Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
@@ -35,6 +44,8 @@ export interface LayoutPreviewProps {
   readonly shapes: readonly PreviewShapeOption[];
   readonly option: PreviewShapeOption | undefined;
   readonly onShape: (value: string) => void;
+  /** The least size a drag leaves a zone, and the screens that set it. */
+  readonly least: ReturnType<typeof leastSize>;
   /** In the card's header: Undo and Redo for an editor. */
   readonly actions?: ReactNode;
   /** The reader may change the layout: the canvas marks and hint show. */
@@ -70,16 +81,52 @@ function useContentSize() {
 }
 
 /**
+ * The selected zone in numbers, under the frame so that a finger does not hide them: they follow
+ * a drag. No live region, since a drag is announced once, on its release. Each line keeps its
+ * height whatever it says, so nothing below moves.
+ */
+function ZoneReadout({
+  title,
+  box,
+  size,
+  least,
+}: {
+  readonly title: string;
+  readonly box: LayoutBox | null;
+  readonly size: ZoneSize | null;
+  readonly least: ReturnType<typeof leastSize>;
+}) {
+  const smallest = box === null ? null : atLeastSize(box, least);
+  const edge = (at: (box: LayoutBox) => number) =>
+    box === null ? '–' : `${percentText(at(box))} %`;
+  return (
+    <div className="tx-layout-preview__readout" data-testid="layout-preview-readout">
+      <Truncate className="tx-layout-preview__readout-title">{title}</Truncate>
+      <span>{`Left ${edge((b) => b.x)}`}</span>
+      <span>{`Right ${edge((b) => b.x + b.width)}`}</span>
+      <span>{`Top ${edge((b) => b.y)}`}</span>
+      <span>{`Bottom ${edge((b) => b.y + b.height)}`}</span>
+      <span className="tx-layout-preview__readout-size">
+        {size === null ? '– px' : `${String(size.rect.width)} × ${String(size.rect.height)} px`}
+      </span>
+      <Truncate className="tx-layout-preview__readout-smallest">
+        {smallest === null ? '' : `Smallest size on ${smallest}`}
+      </Truncate>
+    </div>
+  );
+}
+
+/**
  * The zones of the draft drawn on a screen shape: landscape, portrait or square full HD, or one
  * of the organisation's screens with its content rectangle. Each zone whose edges read is an
  * outline placed from the pixel rectangle a push would give it (`zoneSizes`), so the preview
  * rounds as the player does; the others are left out and keep their index. The frame is a
  * picture: its accessible description gives the pixel sizes, the overlaps and a part no zone
  * covers, which a line under the frame says too, and a zone under 16 px is named in a warning,
- * never shown by colour alone. For an editor (plan slice 2) the
- * selected zone is outlined solid, and its handles sit on its inner edges in an overlay over it;
- * a press drags an edge, or the zone where it has room. Nothing in the frame takes focus: the
- * edge fields are the keyboard form of every drag.
+ * never shown by colour alone. For an editor (plan slice 2) the selected zone is outlined solid,
+ * and its handles sit on its inner edges in an overlay over it; a press drags an edge, or the zone
+ * where it has room; `ZoneReadout` gives its numbers. Nothing in the frame takes focus: the edge
+ * fields are the keyboard form of every drag.
  */
 // shortcut: zone outlines only, no live content or 1:1 zoom in the preview.
 export function LayoutPreview({
@@ -91,6 +138,7 @@ export function LayoutPreview({
   shapes,
   option,
   onShape,
+  least,
   actions,
   editable,
   selected,
@@ -210,6 +258,14 @@ export function LayoutPreview({
           )}
         </CanvasFrame>
         <div className="tx-layout-preview__notes">
+          {selected !== null && (
+            <ZoneReadout
+              title={zoneTitle(labels[selected] ?? '', names[selected] ?? '')}
+              box={boxes[selected] ?? null}
+              size={sizes[selected] ?? null}
+              least={least}
+            />
+          )}
           {/* Always here, hidden while it is not true, so nothing below it moves. */}
           <p
             className="tx-layout-editor__help"

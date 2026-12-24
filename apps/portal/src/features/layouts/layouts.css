@@ -228,12 +228,47 @@
 /* What the frame does not say by itself. A line that is not true now keeps its room. */
 .tx-layout-preview__notes {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-1);
   min-inline-size: 0;
 }
 
 .tx-layout-preview__notes > [data-off] {
   visibility: hidden;
+}
+
+/*
+ * The selected zone's name, edges and size. Columns of one width and lines that never wrap, so
+ * its height follows from the card's width alone, not from what it says.
+ */
+.tx-layout-preview__readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0 var(--s-2);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tx-layout-preview__readout-title,
+.tx-layout-preview__readout-smallest {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  min-block-size: 18px;
+}
+
+.tx-layout-preview__readout-title {
+  font-weight: 600;
+}
+
+.tx-layout-preview__readout-size {
+  grid-column: span 2;
+}
+
+.tx-layout-preview__readout-smallest {
+  color: var(--ink-2);
 }
 
 /*

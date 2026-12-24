@@ -2,6 +2,7 @@ import { LayoutInputSchema, rectsOverlap, type LayoutBox } from '@tinnox/contrac
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  atLeastSize,
   boxOfEdges,
   canMove,
   dragged,
@@ -110,6 +111,22 @@ describe('leastSize', () => {
       by: { x: 'A', y: 'A' },
     });
     expect(leastSize([square('A', 192), square('B', 192)]).by).toEqual({ x: 'A', y: 'A' });
+  });
+});
+
+describe('atLeastSize', () => {
+  const least = { min: { x: 834, y: 1667 }, by: { x: 'Lobby', y: 'LED wall' } };
+
+  it('names the screen whose least size the zone sits at, on either axis or both', () => {
+    const box = { x: 0, y: 0, width: 5000, height: 5000 };
+    expect(atLeastSize(box, least)).toBeNull();
+    expect(atLeastSize({ ...box, width: 834 }, least)).toBe('Lobby');
+    expect(atLeastSize({ ...box, height: 1667 }, least)).toBe('LED wall');
+    expect(atLeastSize({ ...box, width: 834, height: 1667 }, least)).toBe('Lobby and LED wall');
+    const one = { ...least, by: { x: 'Lobby', y: 'Lobby' } };
+    expect(atLeastSize({ ...box, width: 834, height: 1667 }, one)).toBe('Lobby');
+    // Typed smaller than any drag leaves it.
+    expect(atLeastSize({ ...box, width: 833 }, least)).toBeNull();
   });
 });
 

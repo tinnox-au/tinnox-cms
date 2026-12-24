@@ -224,6 +224,37 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
       .toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('reads out the selected zone under the frame, live during a drag, and says when it is at its smallest', async () => {
+    const screen = await renderEditor();
+    const readout = screen.getByTestId('layout-preview-readout');
+    await expect
+      .element(readout)
+      .toHaveTextContent('Main zoneLeft 0 %Right 100 %Top 0 %Bottom 85 %1920 × 918 px');
+    await screen.getByTestId('layout-zone-1-name').fill('Ticker');
+    await expect
+      .element(readout)
+      .toHaveTextContent('Band · TickerLeft 0 %Right 100 %Top 85 %Bottom 100 %1920 × 162 px');
+
+    const { send, zone, tenth } = await grabbed(screen, 1, 'n');
+    send(zone, 'pointermove', 11, tenth);
+    await expect.element(readout).toMatchTextContent('Top 75 %Bottom 100 %1920 × 270 px');
+    expect(readout.element().textContent).not.toContain('Smallest');
+    // Down past the border: 16 px on this shape is as small as the drag goes.
+    send(zone, 'pointermove', 11, -5 * tenth);
+    await expect
+      .element(readout)
+      .toMatchTextContent('1920 × 16 pxSmallest size on Landscape 1920 × 1080');
+    // Only the release speaks.
+    expect(readout.element().closest('[aria-live]')).toBeNull();
+    await expect.element(screen.getByTestId('layout-editor-announcer')).toHaveTextContent('');
+    send(zone, 'pointercancel', 11, 0);
+
+    await screen.getByTestId('layout-zone-1-top').clear();
+    await expect
+      .element(readout)
+      .toHaveTextContent('Zone 2 · TickerLeft –Right –Top –Bottom –– px');
+  });
+
   it('ignores a second pointer during a drag, so the first one still commits one step', async () => {
     const screen = await renderEditor();
     await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 20 } });
@@ -346,6 +377,7 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
     expect(handleIds(screen)).toEqual([]);
     await expect.element(screen.getByText('Selected', { exact: true })).not.toBeInTheDocument();
     await expect.element(screen.getByTestId('layout-preview-hint')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-preview-readout')).not.toBeInTheDocument();
   });
 });
 

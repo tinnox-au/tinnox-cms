@@ -91,7 +91,7 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
   );
 
   it.each([1280, 390])(
-    'says under the frame that a part with no zone stays black, and moves nothing below, at %i px',
+    'says under the frame what changes with a zone, and moves nothing below, at %i px',
     async (width) => {
       await page.viewport(width, 900);
       listDisplays.mockResolvedValue([]);
@@ -108,6 +108,21 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
       await expect
         .element(screen.getByTestId('layout-preview'))
         .toHaveAttribute('aria-label', expect.stringMatching(/has no zone and stays black\.$/));
+      expect(below(screen)).toEqual(at);
+
+      // The readout's lines change too: long numbers, a long name, the smallest size, no box.
+      await bottom.fill('33.33');
+      await screen.getByTestId('layout-zone-0-right').fill('66.67');
+      expect(below(screen)).toEqual(at);
+      await screen.getByTestId('layout-zone-0-name').fill('Opening hours and the daily specials');
+      expect(below(screen)).toEqual(at);
+      await bottom.fill('1.49');
+      await expect
+        .element(screen.getByTestId('layout-preview-readout'))
+        .toMatchTextContent('Smallest size on');
+      expect(below(screen)).toEqual(at);
+      await bottom.clear();
+      await expect.element(note).not.toBeVisible();
       expect(below(screen)).toEqual(at);
     },
   );
