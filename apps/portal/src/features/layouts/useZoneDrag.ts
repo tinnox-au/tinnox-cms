@@ -1,4 +1,4 @@
-import type { LayoutBox } from '@tinnox/contracts';
+import { LAYOUT_UNITS, type LayoutBox } from '@tinnox/contracts';
 import { useRef, type PointerEvent } from 'react';
 import {
   canMove,
@@ -38,6 +38,22 @@ export function sameBox(a: LayoutBox, b: LayoutBox | undefined): boolean {
   return (
     b !== undefined && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
   );
+}
+
+/**
+ * The zone under a press on zone `index`'s handle, which reaches 12 px over its neighbours: the
+ * zone itself where the press is on it, else the one drawn on top there; itself over a gap.
+ */
+function zoneAt(boxes: readonly LayoutBox[], index: number, { x, y }: Point): number {
+  const [px, py] = [x * LAYOUT_UNITS, y * LAYOUT_UNITS];
+  const holds = (box: LayoutBox | undefined) =>
+    box !== undefined &&
+    px >= box.x &&
+    px < box.x + box.width &&
+    py >= box.y &&
+    py < box.y + box.height;
+  const top = holds(boxes[index]) ? index : boxes.findLastIndex(holds);
+  return top === -1 ? index : top;
 }
 
 interface Point {
@@ -116,7 +132,7 @@ export interface ZoneDrag {
     readonly onPointerCancel: Press;
     readonly onLostPointerCapture: Press;
   };
-  /** The press on a handle of zone `index`, by any pointer. */
+  /** The press on a handle of zone `index`, by any pointer; one that does not move selects the zone under it. */
   readonly handle: (index: number, handle: Exclude<Handle, 'move'>) => Press;
 }
 
@@ -128,6 +144,8 @@ export interface ZoneDrag {
 export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
   const drag = useRef<Drag | null>(null);
   const zones = useRef(new Map<number, HTMLElement>());
+  /** The last press was on a handle, whose release selects: the click after it goes to the outline that held the capture. */
+  const onHandle = useRef(false);
 
   const begin = (
     event: PointerEvent<HTMLElement>,
@@ -188,7 +206,12 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     const outcome = settleDrag(current !== null, kind);
     if (current === null || outcome === 'ignore') return;
     drag.current = null;
-    if (!current.moved) return;
+    if (!current.moved) {
+      if (outcome === 'commit' && current.handle !== 'move') {
+        options.onSelect(zoneAt(current.start, current.index, current.from));
+      }
+      return;
+    }
     const boxes =
       outcome === 'commit' ? boxesAt(current, pointIn(current.content, event)) : current.start;
     if (!sameBoxes(boxes, current.start)) {
@@ -216,10 +239,11 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
         if (element !== null) zones.current.set(index, element);
       },
       onClick: () => {
-        options.onSelect(index);
+        if (!onHandle.current) options.onSelect(index);
       },
       onPointerDown: (event) => {
         if (!fresh()) return;
+        onHandle.current = false;
         // On touch only handles drag, so a touch on a zone still scrolls the page.
         if (event.pointerType === 'touch' || !primary(event)) return;
         options.onSelect(index);
@@ -252,6 +276,7 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     }),
     handle: (index, handle) => (event) => {
       if (!fresh()) return;
+      onHandle.current = true;
       if (!primary(event)) return;
       const zone = zones.current.get(index);
       if (zone !== undefined) begin(event, index, handle, zone);

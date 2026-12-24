@@ -225,7 +225,7 @@ interface ContentSize {
 
 /** Drags round to whole per cent. */
 export const GRID = 100;
-/** The hit box of a handle, in CSS px. */
+/** The hit box of a corner handle, and of an edge's across the edge, in CSS px. */
 export const HANDLE_HIT_PX = 24;
 /**
  * Under this many CSS px across an axis, a zone shows one handle on it and no corner, and a
@@ -350,31 +350,38 @@ export function handlesOf(
 }
 
 /**
- * The 24 × 24 px hit box of a handle, in CSS px from the content box's top left, moved inside
- * the content box so the frame clips none of it (4.5). A side shorter than 24 px cuts it down.
+ * The hit box of a handle, in CSS px from the content box's top left, moved inside the content box
+ * so the frame clips none of it (4.5): 24 × 24 px for a corner; for an edge 24 px across and its
+ * whole length, clear of the corners in `shown` and never under 24 px. A side of the content box
+ * shorter than 24 px cuts it down.
  */
 export function handleHitBox(
   box: LayoutBox,
   handle: Exclude<Handle, 'move'>,
   content: ContentSize,
+  shown: readonly Handle[],
 ): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
-  const place = (centre: number, contentPx: number) => {
-    const size = Math.min(HANDLE_HIT_PX, contentPx);
-    return { at: Math.min(Math.max(centre - size / 2, 0), contentPx - size), size };
+  const place = (from: number, to: number, contentPx: number) => {
+    const size = Math.min(Math.max(to - from, HANDLE_HIT_PX), contentPx);
+    return { at: Math.min(Math.max((from + to - size) / 2, 0), contentPx - size), size };
   };
-  const px = (units: number, contentPx: number) => (units * contentPx) / LAYOUT_UNITS;
-  const cx = handle.includes('w')
-    ? box.x
-    : handle.includes('e')
-      ? right(box)
-      : box.x + box.width / 2;
-  const cy = handle.includes('n')
-    ? box.y
-    : handle.includes('s')
-      ? bottom(box)
-      : box.y + box.height / 2;
-  const x = place(px(cx, content.width), content.width);
-  const y = place(px(cy, content.height), content.height);
+  /** Along one axis, whose ends the letters `low` and `high` name. */
+  const along = (low: string, high: string, start: number, side: number, contentPx: number) => {
+    const from = (start * contentPx) / LAYOUT_UNITS;
+    const to = ((start + side) * contentPx) / LAYOUT_UNITS;
+    if (handle.includes(low)) return place(from, from, contentPx);
+    if (handle.includes(high)) return place(to, to, contentPx);
+    const corner = (end: string) =>
+      shown.some((other) => other.length === 2 && other.includes(handle) && other.includes(end));
+    const first = place(from, from, contentPx);
+    return place(
+      corner(low) ? first.at + first.size : from,
+      corner(high) ? place(to, to, contentPx).at : to,
+      contentPx,
+    );
+  };
+  const x = along('w', 'e', box.x, box.width, content.width);
+  const y = along('n', 's', box.y, box.height, content.height);
   return { x: x.at, y: y.at, width: x.size, height: y.size };
 }
 

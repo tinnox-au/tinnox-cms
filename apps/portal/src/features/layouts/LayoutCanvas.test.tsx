@@ -105,8 +105,8 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
       .element(screen.getByTestId('layout-zone-0-selected'))
       .toHaveTextContent('Selected');
 
-    // Clear of the main zone's handle on the shared edge.
-    await band.click({ position: { x: 8, y: 8 } });
+    // Clear of the main zone's handle along the shared edge.
+    await band.click({ position: { x: 8, y: 20 } });
     await expect.element(band).toHaveAttribute('data-selected', 'true');
     await expect.element(main).not.toHaveAttribute('data-selected');
     await expect.element(screen.getByTestId('layout-zone-1-selected')).toBeVisible();
@@ -141,14 +141,55 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
     await expect
       .element(screen.getByTestId('layout-preview-hint'))
       .toHaveTextContent(
-        'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
+        'Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields.',
       );
+  });
+
+  it('drags the shared edge from anywhere along it, with the resize cursor all the way', async () => {
+    const screen = await renderEditor();
+    const handle = screen.getByTestId('layout-preview-handle-0-s');
+    await expect.element(handle).toBeInTheDocument();
+    const content = rectOf(screen, 'layout-preview-content');
+    const hit = rectOf(screen, 'layout-preview-handle-0-s');
+    expect([hit.left, hit.right]).toEqual([content.left, content.right]);
+    expect(getComputedStyle(handle.element()).cursor).toBe('ns-resize');
+
+    // Near the right end, far from the mark in the middle.
+    await userEvent.dragAndDrop(handle, screen.getByTestId('layout-preview-zone-0'), {
+      sourcePosition: { x: hit.width - 6, y: 12 },
+      targetPosition: { x: hit.width - 6, y: content.height * 0.55 },
+    });
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    await expect.element(bottom).not.toHaveValue('85');
+    expect(Number(bottom.element().getAttribute('value'))).toBeLessThan(65);
+    // A drag selects nothing, wherever it ends.
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-0'))
+      .toHaveAttribute('data-selected', 'true');
+  });
+
+  it('selects the zone under the pointer by a press on the edge that moves nothing', async () => {
+    const screen = await renderEditor();
+    const main = screen.getByTestId('layout-preview-zone-0');
+    const band = screen.getByTestId('layout-preview-zone-1');
+    const handle = screen.getByTestId('layout-preview-handle-0-s');
+    // On the main zone's own half, it stays selected.
+    await handle.click({ position: { x: 8, y: 4 } });
+    await expect.element(main).toHaveAttribute('data-selected', 'true');
+    await handle.click({ position: { x: 8, y: 20 } });
+    await expect.element(band).toHaveAttribute('data-selected', 'true');
+    await expect.element(main).not.toHaveAttribute('data-selected');
+    // And back, from the band's handle on the same edge.
+    await screen.getByTestId('layout-preview-handle-1-n').click({ position: { x: 8, y: 4 } });
+    await expect.element(main).toHaveAttribute('data-selected', 'true');
+    await frames();
+    await expect.element(main).toHaveAttribute('data-selected', 'true');
   });
 
   it('moves the edge the band shares with the main zone as one line, as one Undo step, and says where', async () => {
     const screen = await renderEditor();
     const band = screen.getByTestId('layout-preview-zone-1');
-    await band.click({ position: { x: 8, y: 8 } });
+    await band.click({ position: { x: 8, y: 20 } });
     const handle = screen.getByTestId('layout-preview-handle-1-n');
     await expect.element(handle).toBeInTheDocument();
     const main = rectOf(screen, 'layout-preview-zone-0');
@@ -185,7 +226,7 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
 
   it('ignores a second pointer during a drag, so the first one still commits one step', async () => {
     const screen = await renderEditor();
-    await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 8 } });
+    await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 20 } });
     const handle = screen.getByTestId('layout-preview-handle-1-n');
     await expect.element(handle).toBeInTheDocument();
     const send = touchesOn(screen, 1, 'n');
@@ -236,7 +277,7 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
 
   it('takes the first click on a Stepper button of a zone that is not selected', async () => {
     const screen = await renderEditor();
-    await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 8 } });
+    await screen.getByTestId('layout-preview-zone-1').click({ position: { x: 8, y: 20 } });
     await screen.getByRole('button', { name: 'Increase main zone bottom edge' }).click();
     await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('86');
     await expect.element(screen.getByTestId('layout-zone-0-selected')).toBeVisible();

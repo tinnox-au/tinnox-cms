@@ -226,7 +226,7 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
 export const LAYOUT_CANVAS_HINT: Guided = {
   fact: '',
   action:
-    'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
+    'Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields.',
 };
 
 /** The playlist field of a layout's band zone. */

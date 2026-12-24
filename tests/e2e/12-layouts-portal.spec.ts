@@ -472,8 +472,8 @@ test('a band is resized by dragging the edge it shares with the main zone, and t
   await page.goto(`${PORTAL_URL}/layouts/${id}`);
   const band = page.getByTestId('layout-preview-zone-1');
   await band.scrollIntoViewIfNeeded();
-  // Clear of the main zone's handle on the shared edge, which is selected at the start.
-  await band.click({ position: { x: 8, y: 8 } });
+  // Clear of the main zone's handle along the shared edge, which is selected at the start.
+  await band.click({ position: { x: 8, y: 20 } });
   const handle = page.getByTestId('layout-preview-handle-1-n');
   await expect(handle).toBeVisible();
   const from = await handle.boundingBox();

@@ -1,4 +1,4 @@
-import { LayoutInputSchema, type LayoutBox } from '@tinnox/contracts';
+import { LayoutInputSchema, rectsOverlap, type LayoutBox } from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -436,7 +436,7 @@ describe('handlesOf', () => {
         boxes.forEach((box) => {
           // Every handle, also those not drawn, so a border handle is held too.
           for (const handle of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const) {
-            const hit = handleHitBox(box, handle, content);
+            const hit = handleHitBox(box, handle, content, []);
             expect(hit.x).toBeGreaterThanOrEqual(0);
             expect(hit.y).toBeGreaterThanOrEqual(0);
             expect(hit.x + hit.width).toBeLessThanOrEqual(content.width);
@@ -450,8 +450,8 @@ describe('handlesOf', () => {
   it('each handle is centred on its own edge or corner', () => {
     const box = { x: 2000, y: 1000, width: 4000, height: 6000 };
     const centre = (handle: Parameters<typeof handleHitBox>[1]) => {
-      const hit = handleHitBox(box, handle, { width: 1000, height: 500 });
-      return [hit.x + 12, hit.y + 12];
+      const hit = handleHitBox(box, handle, { width: 1000, height: 500 }, []);
+      return [hit.x + hit.width / 2, hit.y + hit.height / 2];
     };
     expect((['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'] as const).map(centre)).toEqual([
       [400, 50],
@@ -465,21 +465,50 @@ describe('handlesOf', () => {
     ]);
   });
 
-  it('a hit box is 24 × 24 px, centred on its handle where it fits', () => {
-    expect(handleHitBox(PRESET[0]!, 's', LANDSCAPE_BOX)).toEqual({
-      x: 308,
+  it('an edge is grabbed along its whole length, 24 px across, and a corner in a 24 px square', () => {
+    expect(handleHitBox(PRESET[0]!, 's', LANDSCAPE_BOX, ['s'])).toEqual({
+      x: 0,
       y: 276,
-      width: 24,
+      width: 640,
       height: 24,
     });
     // A corner on the right border would hang out of the box: it moves left, inside it.
-    expect(handleHitBox({ x: 9000, y: 0, width: 1000, height: 5000 }, 'se', LANDSCAPE_BOX)).toEqual(
-      { x: 616, y: 168, width: 24, height: 24 },
-    );
+    expect(
+      handleHitBox({ x: 9000, y: 0, width: 1000, height: 5000 }, 'se', LANDSCAPE_BOX, []),
+    ).toEqual({ x: 616, y: 168, width: 24, height: 24 });
     // And one on the top left border moves right and down.
     expect(
-      handleHitBox({ x: 100, y: 100, width: 5000, height: 5000 }, 'nw', LANDSCAPE_BOX),
+      handleHitBox({ x: 100, y: 100, width: 5000, height: 5000 }, 'nw', LANDSCAPE_BOX, []),
     ).toEqual({ x: 0, y: 0, width: 24, height: 24 });
+    // An edge shorter than 24 px keeps a 24 px length.
+    expect(
+      handleHitBox({ x: 5000, y: 9900, width: 5000, height: 100 }, 'w', LANDSCAPE_BOX, []),
+    ).toEqual({ x: 308, y: 336, width: 24, height: 24 });
+  });
+
+  it('an edge keeps clear of the corners shown at its ends', () => {
+    const inset = { x: 2500, y: 2500, width: 5000, height: 5000 };
+    const shown = handlesOf([inset], 0, LANDSCAPE_BOX);
+    const hits = shown.map((handle) => handleHitBox(inset, handle, LANDSCAPE_BOX, shown));
+    expect(hits.slice(0, 4)).toEqual([
+      { x: 172, y: 78, width: 296, height: 24 },
+      { x: 172, y: 258, width: 296, height: 24 },
+      { x: 148, y: 102, width: 24, height: 156 },
+      { x: 468, y: 102, width: 24, height: 156 },
+    ]);
+    hits.forEach((a, i) => {
+      hits.slice(i + 1).forEach((b) => {
+        expect(rectsOverlap(a, b)).toBe(false);
+      });
+    });
+    // One corner only: the edge runs on to the border at its other end.
+    const quarter = GRID_2X2[0]!;
+    expect(handleHitBox(quarter, 's', LANDSCAPE_BOX, ['s', 'e', 'se'])).toEqual({
+      x: 0,
+      y: 168,
+      width: 308,
+      height: 24,
+    });
   });
 });
 

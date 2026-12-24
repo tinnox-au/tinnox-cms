@@ -107,9 +107,11 @@ export function LayoutPreview({
   const handles =
     pointer === undefined || every === null || selected === null || measured === null
       ? []
-      : handlesOf(every, selected, measured).flatMap((handle) => {
+      : handlesOf(every, selected, measured).flatMap((handle, _at, shown) => {
           const box = every[selected];
-          return box === undefined ? [] : [{ handle, hit: handleHitBox(box, handle, measured) }];
+          return box === undefined
+            ? []
+            : [{ handle, hit: handleHitBox(box, handle, measured, shown) }];
         });
   const hint = guidanceText(LAYOUT_CANVAS_HINT, editable);
 

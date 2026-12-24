@@ -295,8 +295,9 @@
 
 /*
  * The handles of the selected zone, in a layer over the whole content box: a zone clips what it
- * holds. Each hit box is 24 × 24 px, kept inside the content box, with a 10 px mark in it. Only
- * a handle takes touch, so a touch on a zone still scrolls the page.
+ * holds. An edge is grabbed along its whole length, 24 px across, a corner in a 24 px square; each
+ * is kept inside the content box and has a 10 px mark in its middle. Only a handle takes touch, so
+ * a touch on the rest of a zone still scrolls the page.
  */
 .tx-layout-preview__handles {
   position: absolute;
