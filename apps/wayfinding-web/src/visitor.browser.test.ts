@@ -31,6 +31,13 @@ const centre = (): LinkLoad => {
   };
 };
 
+/** The demo centre, which has categories and logos, checked as the page checks it. */
+const demo = () => {
+  const checked = checkSite({ kind: 'v2', document: JSON.parse(demoText) as unknown });
+  if (!checked.ok) throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
+  return checked.checked;
+};
+
 const refOf = (name: string): string => {
   const found = centre().checked.map.places.features.find(
     ({ properties }) => properties.name === name,
@@ -176,12 +183,6 @@ describe('a page that could not reach the map (no connection, a late or failed a
 
 describe('the logos a map names', { timeout: 30_000 }, () => {
   // The demo centre names a logo for 31 of its shops.
-  const demo = () => {
-    const checked = checkSite({ kind: 'v2', document: JSON.parse(demoText) as unknown });
-    if (!checked.ok)
-      throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
-    return checked.checked;
-  };
   const asked = () => {
     const set = vi.spyOn(HTMLImageElement.prototype, 'src', 'set');
     return () => set.mock.calls.map(([address]) => address).filter((a) => a.includes('logos/'));
@@ -299,18 +300,72 @@ describe('the zoom buttons on the map', { timeout: 30_000 }, () => {
   it.each([
     [390, 844],
     [320, 568],
-  ])('are whole at %i by %i: the sheet that lies over the map’s foot covers neither', async (w, h) => {
-    await page.viewport(w, h);
-    startWhole(centre(), { createMapView });
+  ])(
+    'are whole at %i by %i: the sheet that lies over the map’s foot covers neither',
+    async (w, h) => {
+      await page.viewport(w, h);
+      startWhole(centre(), { createMapView });
+      await vi.waitFor(() => {
+        expect(document.querySelectorAll('.map-zoom__button')).toHaveLength(2);
+      }, 10_000);
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      const sheetTop = byId('sheet').getBoundingClientRect().top;
+      for (const button of document.querySelectorAll('.map-zoom__button')) {
+        const box = button.getBoundingClientRect();
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.bottom).toBeLessThanOrEqual(sheetTop);
+      }
+    },
+  );
+});
+
+describe('text twice as large on a small phone (320 px)', () => {
+  const large = async (percent: number) => {
+    await page.viewport(320, 640);
+    document.documentElement.style.setProperty('font-size', `${percent}%`);
+    startWhole({ ...centre(), checked: demo() });
     await vi.waitFor(() => {
-      expect(document.querySelectorAll('.map-zoom__button')).toHaveLength(2);
-    }, 10_000);
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    const sheetTop = byId('sheet').getBoundingClientRect().top;
-    for (const button of document.querySelectorAll('.map-zoom__button')) {
-      const box = button.getBoundingClientRect();
-      expect(box.height).toBeGreaterThanOrEqual(44);
-      expect(box.bottom).toBeLessThanOrEqual(sheetTop);
+      expect(document.querySelector('#destination-picker .category-button')).not.toBeNull();
+    });
+  };
+  afterEach(() => document.documentElement.style.removeProperty('font-size'));
+  const boxOf = (el: Element) => el.getBoundingClientRect();
+  const columns = () =>
+    new Set(
+      [...document.querySelectorAll('#destination-picker .category-button')].map(
+        (button) => boxOf(button).left,
+      ),
+    ).size;
+
+  it('does not scroll sideways, and keeps the two buttons at the foot on the screen', async () => {
+    await large(200);
+    const root = document.documentElement;
+    expect(root.scrollWidth).toBe(root.clientWidth);
+    for (const id of ['locate', 'recentre']) {
+      expect(boxOf(byId(id)).left).toBeGreaterThanOrEqual(0);
+      expect(boxOf(byId(id)).right).toBeLessThanOrEqual(root.clientWidth);
     }
+  });
+
+  it('leaves the names of the start and the destination room for a word', async () => {
+    await large(200);
+    // "Choose" at this size is 105 px wide: 98 px broke every word after three letters.
+    expect(boxOf(byId('start-name')).width).toBeGreaterThanOrEqual(140);
+    expect(boxOf(byId('swap')).width).toBeGreaterThanOrEqual(44);
+  });
+
+  it('keeps every category’s name inside its button', async () => {
+    await large(200);
+    expect(columns()).toBe(1);
+    for (const button of document.querySelectorAll('#destination-picker .category-button')) {
+      expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+    }
+  });
+
+  it('is laid out as it was at the usual size: two columns of categories, the foot’s buttons in one row', async () => {
+    await large(100);
+    expect(columns()).toBe(2);
+    expect(boxOf(byId('locate')).top).toBe(boxOf(byId('recentre')).top);
+    expect(boxOf(byId('locate')).width).toBeGreaterThan(boxOf(byId('recentre')).width);
   });
 });

@@ -200,8 +200,10 @@ button:disabled {
   font-weight: 600;
 }
 
+/* The card's margins and the swap button's room are in pixels: they do not grow with the text,
+   which on a small phone needs every pixel of the width when it is twice as large. */
 .trip {
-  padding: 0.75rem 0.75rem 0;
+  padding: 12px 12px 0;
 }
 
 /* The start and the destination, one under the other, and the swap button beside them. */
@@ -209,7 +211,8 @@ button:disabled {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  padding: 0.25rem 3.75rem 0.25rem 0.75rem;
+  /* Room for the swap button: an icon, which stays 44 px however large the text is. */
+  padding: 0.25rem 60px 0.25rem 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--bg);
@@ -276,13 +279,13 @@ button:disabled {
 
 .swap {
   position: absolute;
-  right: 0.5rem;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
   display: grid;
   place-items: center;
-  width: var(--tap);
-  height: var(--tap);
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
@@ -716,9 +719,10 @@ button:disabled {
   opacity: 1;
 }
 
+/* Two columns while each is 8.5rem or more, never three; one where they would be narrower. */
 .category-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(max(8.5rem, 50% - 0.3125rem), 1fr));
   gap: 0.625rem;
 }
 
@@ -733,6 +737,7 @@ button:disabled {
   background: var(--bg);
   font-size: 0.9375rem;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .category-button[aria-pressed='true'] {
@@ -926,12 +931,17 @@ button:disabled {
 }
 
 /* The two position buttons stay within thumb reach at the bottom of the screen. */
+/*
+ * Two buttons in one row, the first twice the second, while both fit; one under the other when
+ * they do not (text twice as large on a small phone), never wider than the screen. The bases
+ * and the growth are both two to one, so the row is what `2fr 1fr` made it.
+ */
 .actions {
   position: sticky;
   z-index: 4;
   bottom: 0;
-  display: grid;
-  grid-template-columns: 2fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
@@ -939,6 +949,7 @@ button:disabled {
 }
 
 .action {
+  flex: 1 1 30%;
   min-height: 3rem;
   padding: 0.5rem 1rem;
   border: 1px solid var(--border);
@@ -949,6 +960,7 @@ button:disabled {
 }
 
 .action--primary {
+  flex: 2 1 60%;
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
