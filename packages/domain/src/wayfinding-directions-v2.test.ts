@@ -913,13 +913,13 @@ describe('describeWayfindingRouteV2: landmarks (M1)', () => {
     // other in the format's 7 decimals, while the two distances in metres differ in their last
     // digits. The cafe is not nearer to K, so the turn at J names it.
     const [lon, lat] = at(...J);
-    const south = (units: number) => [lon, Math.round(lat * 1e7 - units) / 1e7] as const;
+    const south = (units: number): [number, number] => [lon, Math.round(lat * 1e7 - units) / 1e7];
     for (let units = 50; units <= 220; units += 1) {
-      const k = [...south(2 * units)];
+      const k = south(2 * units);
       const map = turnMap(90, [], [placeV2('cafe', 'f', 'cafe', 'Cafe', J)]);
       const cafe = map.places.features.at(-1);
       if (cafe === undefined) throw new Error('no cafe');
-      cafe.geometry = { type: 'Point', coordinates: [...south(units)] };
+      cafe.geometry = { type: 'Point', coordinates: south(units) };
       const pathFrom = (ref: string, to: Metres): WayfindingPathV2 => {
         const path = pathV2('f', [J, to], { ref });
         path.geometry.coordinates[0] = k;
