@@ -843,6 +843,7 @@ from: CMS-155
 
 **Notes**
 - 24 Dec: Lint ran out of 6 GB in 4 of the last 14 CI runs, two on main. The limit goes to 8 GB with the joined pull request of the layout editor and kiosk reviews. Left: why lint needs so much, it was 4 GB until 9 Dec
+- 24 Dec: Lint has 8 GB since PR 321. Left: why it needs so much
 
 ### CMS-170
 from: CMS-164
