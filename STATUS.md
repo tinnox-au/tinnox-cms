@@ -776,6 +776,7 @@ from: CMS-112
 
 **Notes**
 - 24 Dec: Portal fixes merged (PR 308). In work: 311 portal simplification, 309 and 312 routes, 307 map format, 310 and 314 server, 315 and 316 phone map, 313 kiosk; each checked by a second model before merging
+- 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later. PR 311 merged
 
 ### CMS-162
 from: CMS-105
