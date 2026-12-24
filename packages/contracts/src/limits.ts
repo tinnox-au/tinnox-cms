@@ -135,6 +135,8 @@ export const ABSOLUTE = Object.freeze({
   maxScheduleEvents: 50,
   /** Zones in one layout. Twin of the layout_zone position CHECK (0011). The ceiling of manifest v5, frozen with player 0.5.0. */
   maxLayoutZones: 4,
+  /** Twin of layout_zone_name_length (0033). */
+  maxZoneNameLength: 40,
   maxItemDurationMs: 24 * 60 * 60 * 1000,
   maxAssetBytes: 2 * 1024 * 1024 * 1024,
   maxNameLength: 120,

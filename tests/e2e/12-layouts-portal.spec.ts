@@ -42,7 +42,14 @@ let displayId = '';
 
 interface StoredLayout {
   name: string;
-  zones: { playlist: { id: string }; x: number; y: number; width: number; height: number }[];
+  zones: {
+    name?: string | null;
+    playlist: { id: string };
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }[];
 }
 
 async function storedLayout(id: string): Promise<StoredLayout> {
@@ -486,6 +493,38 @@ test('a band is resized by dragging the edge it shares with the main zone, and t
 
   await saveLayout(page);
   expect((await storedLayout(id)).zones).toMatchObject(presetZones(25));
+});
+
+test('a zone is named and an edge set in the pixels of the shape shown, and both are stored', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout named ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  await page.getByTestId('layout-zone-1-name').fill('Ticker');
+  await expect(page.getByRole('group', { name: 'Band · Ticker' })).toBeVisible();
+  await expect(page.getByTestId('layout-preview-zone-1')).toContainText('Band · Ticker');
+
+  // Landscape is 1920 × 1080: 810 px down is three quarters.
+  await page.getByRole('radio', { name: 'Pixels' }).check();
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('918');
+  await page.getByTestId('layout-zone-1-top').fill('810');
+  await page.getByTestId('layout-zone-0-bottom').fill('810');
+  await saveLayout(page);
+
+  const [main, band] = presetZones(25);
+  expect((await storedLayout(id)).zones).toMatchObject([
+    { ...main, name: null },
+    { ...band, name: 'Ticker' },
+  ]);
+  // Per cent again after a reload: the unit is a way to type, not part of the layout.
+  await page.reload();
+  await expect(page.getByTestId('layout-zone-1-name')).toHaveValue('Ticker');
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
 });
 
 test('no CSP violation and no web storage on the layouts pages', async () => {

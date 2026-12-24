@@ -6,6 +6,7 @@ export interface StepperFieldProps extends Pick<
   'value' | 'min' | 'max' | 'inputMode' | 'stepLabel' | 'disabled'
 > {
   readonly label: string;
+  readonly unit?: '%' | 'px';
   readonly hint?: ReactNode;
   readonly error: string | undefined;
   readonly testId: string;
@@ -15,9 +16,10 @@ export interface StepperFieldProps extends Pick<
   readonly onLeave: () => void;
 }
 
-/** A required per cent of the layout editor. One visit to it, however many changes, is one Undo step. */
+/** A required number of the layout editor, in per cent or pixels. One visit to it, however many changes, is one Undo step. */
 export function StepperField({
   label,
+  unit = '%',
   hint,
   error,
   testId,
@@ -36,7 +38,7 @@ export function StepperField({
           <Stepper
             {...control}
             {...stepper}
-            unit="%"
+            unit={unit}
             className="tx-layout-stepper"
             data-testid={testId}
             onChange={(text) => {

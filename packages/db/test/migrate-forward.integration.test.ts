@@ -205,8 +205,8 @@ describe('the chain from 0004 to the newest migration', () => {
       emergency_target: 1,
       folder: 1,
       heartbeat_log: 1,
-      layout: 1,
-      layout_zone: 2,
+      layout: 2,
+      layout_zone: 4,
       licence_grant: 5,
       login_state: 0,
       media: 4,
@@ -462,13 +462,15 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT layout_id, position, playlist_id, x_bp, y_bp, width_bp, height_bp FROM layout_zone ORDER BY position',
+        'SELECT layout_id, position, playlist_id, name, x_bp, y_bp, width_bp, height_bp FROM layout_zone WHERE layout_id = $1 ORDER BY position',
+        [LAYOUT],
       ),
     ).toEqual([
       {
         layout_id: LAYOUT,
         position: 0,
         playlist_id: A4.playlist1,
+        name: null,
         x_bp: 0,
         y_bp: 0,
         width_bp: 10000,
@@ -478,6 +480,7 @@ describe('what each migration did to the seeded rows', () => {
         layout_id: LAYOUT,
         position: 1,
         playlist_id: A4.playlist2,
+        name: null,
         x_bp: 0,
         y_bp: 8500,
         width_bp: 10000,

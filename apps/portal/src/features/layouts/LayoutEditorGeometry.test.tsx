@@ -1,4 +1,4 @@
-import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
+import type { DisplayDto, LayoutDto, LayoutInput, Role } from '@tinnox/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
@@ -618,5 +618,119 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
       )
       .toBeVisible();
     expect(warning.element().textContent).not.toContain('Make it larger');
+  });
+});
+
+describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () => {
+  it('shows a name after the zone’s number in the group and on the preview, and saves it', async () => {
+    replaceLayout.mockResolvedValueOnce(LAYOUT);
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-name').fill('Ticker ');
+    await expect
+      .element(screen.getByRole('group', { name: 'Band · Ticker' }))
+      .toHaveAttribute('data-testid', 'layout-zone-1');
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-1'))
+      .toHaveTextContent('Band · Ticker: Playlist 2');
+    // Naming is no geometry edit: the preset and its field stay.
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+
+    await screen.getByTestId('layout-save').click();
+    expect(replaceLayout).toHaveBeenCalledOnce();
+    const [, body] = replaceLayout.mock.lastCall as unknown as [LayoutDto, LayoutInput];
+    expect(body.zones.map((zone) => zone.name)).toEqual([null, 'Ticker']);
+  });
+
+  it('takes one visit to the name back as one Undo step', async () => {
+    const screen = await renderEditor();
+    const name = screen.getByTestId('layout-zone-0-name');
+    await userEvent.type(name, 'Menu');
+    await screen.getByTestId('layout-zone-1-name').click();
+    await userEvent.type(screen.getByTestId('layout-zone-1-name'), 'Ticker');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(screen.getByTestId('layout-zone-1-name')).toHaveValue('');
+    await expect.element(name).toHaveValue('Menu');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Undone: Band name changed.');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(name).toHaveValue('');
+    await expect.element(screen.getByTestId('layout-undo')).toHaveAttribute('aria-disabled');
+  });
+
+  it('gives a Viewer the names, read-only', async () => {
+    const screen = await renderEditor('viewer');
+    await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveAttribute('readonly');
+  });
+});
+
+describe('LayoutEditor: zone edges in pixels (layout canvas editor plan, question 7)', () => {
+  const inPixels = (screen: Screen) => screen.getByRole('radio', { name: 'Pixels' }).click();
+
+  it('counts in the pixels of the shape in Preview on, and keeps the layout in per cent', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+    const top = screen.getByTestId('layout-zone-1-top');
+    await inPixels(screen);
+    await expect.element(top).toHaveValue('918');
+    await expect
+      .element(screen.getByRole('spinbutton', { name: 'Top (px)' }).first())
+      .toBeVisible();
+    // Choosing the unit changes nothing.
+    await expect
+      .element(screen.getByTestId('layout-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+
+    await top.fill('930');
+    await expect.element(top).toHaveValue('930');
+    await expect
+      .element(screen.getByTestId('layout-zone-1-size'))
+      .toHaveTextContent('100 × 13.89 % · 1920 × 150 px on Screen 2 · 1920 × 1080.');
+    await userEvent.type(top, '{ArrowUp}');
+    await expect.element(top).toHaveValue('931');
+
+    // The same edge on the 192 × 96 LED screen, then in per cent.
+    await screen.getByTestId('layout-preview-shape').selectOptions('Screen 3 · 192 × 96');
+    await expect.element(top).toHaveValue('83');
+    await screen.getByRole('radio', { name: 'Per cent' }).click();
+    await expect.element(top).toHaveValue('86.2');
+  });
+
+  it('keeps what is typed while it does not read, and says so in pixels', async () => {
+    const screen = await renderEditor();
+    await inPixels(screen);
+    const right = screen.getByTestId('layout-zone-0-right');
+    await right.fill('12.5');
+    await expect.element(right).toHaveValue('12.5');
+    await screen.getByTestId('layout-save').click();
+    await expect
+      .element(right)
+      .toHaveAccessibleDescription(/Enter a whole number from 0 to 1920\./);
+    await screen
+      .getByRole('link', { name: 'Main zone, right edge: Enter a whole number from 0 to 1920.' })
+      .click();
+    await expect.element(right).toHaveFocus();
+    await right.fill('1920');
+    await expect.element(right).not.toHaveAttribute('aria-invalid');
+    expect(replaceLayout).not.toHaveBeenCalled();
+  });
+
+  it('shows a side over 10 000 px as typed, and the pixel it gives once the field is left', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, [display(2, 16_384, 1080, LAYOUT.id)]);
+    await inPixels(screen);
+    const right = screen.getByTestId('layout-zone-0-right');
+    await right.clear();
+    await userEvent.type(right, '1234');
+    await expect.element(right).toHaveValue('1234');
+    await screen.getByTestId('layout-name').click();
+    // 1234 of 16 384 px is 753.17 bp; 753 bp is 1233.7 px.
+    await expect.element(right).toHaveValue('1234');
+    await right.fill('5');
+    await screen.getByTestId('layout-name').click();
+    // 5 px is 3.05 bp; 3 bp is 4.9 px. 1 px is 0.61 bp; 1 bp is 1.6 px.
+    await expect.element(right).toHaveValue('5');
+    await right.fill('1');
+    await expect.element(right).toHaveValue('1');
+    await screen.getByTestId('layout-name').click();
+    await expect.element(right).toHaveValue('2');
   });
 });

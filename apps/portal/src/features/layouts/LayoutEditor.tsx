@@ -9,6 +9,7 @@ import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { overlapsOf } from '../../lib/layoutGeometry.ts';
 import {
   BAND_PERCENT,
+  contentArea,
   draftBoxes,
   layoutDraftFromDto,
   layoutErrorEntries,
@@ -18,6 +19,7 @@ import {
   validateLayoutDraft,
   zoneSizeLine,
   zoneSizes,
+  type EdgePixels,
   type LayoutDraft,
 } from '../../lib/layouts.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
@@ -36,10 +38,12 @@ import {
   Fact,
   Facts,
   Field,
+  FieldGroup,
   Icon,
   IconButton,
   Menu,
   MenuItem,
+  Segmented,
   Textarea,
   TextInput,
   useToast,
@@ -57,6 +61,11 @@ import { StepperField } from './StepperField.tsx';
 import { useLayoutEdits } from './useLayoutEdits.ts';
 import { useLayoutShape } from './useLayoutShape.ts';
 import './layouts.css';
+
+const EDGE_UNITS = [
+  { value: 'percent', label: 'Per cent' },
+  { value: 'pixels', label: 'Pixels' },
+] as const;
 
 export const LAYOUTS_BACK = { to: '/layouts', label: 'Layouts' } as const;
 
@@ -84,11 +93,12 @@ const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
 /**
  * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7; the edges, the zone
  * actions and Undo of docs/portal-v2/layout-canvas-editor-plan.md, slice 1): the name and the
- * description, then 2 to 4 zones, each with a playlist and its four edges in per cent, beside a
- * preview of the zones on a screen shape (at first the first screen that uses the layout, plan
- * slice 4); Cancel and Save in the header, Delete in its menu. A zone's actions split it,
- * fill its width or height (plan slice 3), make it the main zone or remove it; Undo and Redo
- * take back the zones (never the name or the description). While the zones are the preset its
+ * description, then 2 to 4 zones, each with a playlist, its four edges in per cent or in pixels of
+ * the shape shown, and a name if the team gives it one (plan question 7), beside a preview of the
+ * zones on a screen shape (at first the first screen that uses the layout, plan slice 4); Cancel
+ * and Save in the header, Delete in its menu. A zone's actions split it, fill its width or height
+ * (plan slice 3), make it the main zone or remove it; Undo and Redo
+ * take back the zones (never the layout's name or description). While the zones are the preset its
  * band height has a field of its own. On the preview (plan slice 2) an editor selects a zone and
  * drags its inner edges, or the zone where it has room; one drag is one Undo step, recorded on
  * release. Every change of the draft is in `useLayoutEdits`, the pointer in `useZoneDrag`, the
@@ -115,6 +125,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   );
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
   const { displays, shapes, option, choose, least } = useLayoutShape(saved.id);
+  // Never saved, as the shape is not: the layout keeps per cent.
+  const [edgeUnit, setEdgeUnit] = useState<'percent' | 'pixels'>('percent');
+  const pixels: EdgePixels =
+    edgeUnit === 'pixels' && option !== undefined ? contentArea(option.shape) : null;
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
 
@@ -177,7 +191,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const edits = useLayoutEdits({ form, saved, min: least.min, focusLater });
   const { errors, labels, drag } = edits;
-  const entries = layoutErrorEntries(errors, draft);
+  const entries = layoutErrorEntries(errors, draft, pixels);
   const boxes = draftBoxes(draft);
   const overlaps = overlapsOf(boxes);
 
@@ -402,6 +416,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           <LayoutPreview
             boxes={boxes}
             labels={labels}
+            names={draft.zones.map((zone) => zone.name)}
             playlistIds={draft.zones.map((zone) => zone.playlistId)}
             playlistNames={playlistNames}
             shapes={shapes}
@@ -449,6 +464,22 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 shows Waiting or a fault over the whole screen when it has nothing to play.
               </p>
               <LayoutZoneNotices zones={draft.zones} playlists={playlists} />
+              <FieldGroup
+                legend="Zone edges in"
+                hint={
+                  pixels === null || option === undefined
+                    ? undefined
+                    : `The content area on ${option.label} is ${String(pixels.width)} × ${String(pixels.height)} px. The layout keeps per cent, so the zones scale on other screens.`
+                }
+              >
+                <Segmented
+                  label="Zone edges in"
+                  options={EDGE_UNITS}
+                  value={edgeUnit}
+                  disabled={saving}
+                  onChange={setEdgeUnit}
+                />
+              </FieldGroup>
               <div className="tx-layout-editor__zones">
                 {draft.zones.map((zone, index) => (
                   <LayoutZoneFields
@@ -458,18 +489,22 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     band={draft.bandPercent !== null && index === 1}
                     zone={zone}
                     errors={errors.zones.get(index)}
+                    pixels={pixels}
                     sizeLine={sizeLineOf(index)}
                     playlists={options}
                     knownNames={knownNames}
                     disabled={locked}
                     readOnly={readOnly}
+                    onName={(name) => {
+                      edits.changeZoneName(index, name);
+                    }}
                     onPlaylist={(playlistId) => {
                       edits.changePlaylist(index, playlistId);
                     }}
                     onEdge={(side, text, settled) => {
                       edits.changeEdge(index, side, text, settled);
                     }}
-                    onEdgeBlur={edits.leaveField}
+                    onLeave={edits.leaveField}
                     actions={
                       readOnly ? null : (
                         <LayoutZoneActions
