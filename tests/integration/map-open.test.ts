@@ -161,6 +161,35 @@ afterAll(async () => {
 });
 
 describe('POST /map/v1/open: a link that answers', () => {
+  it('sends the closures of the link’s own map, never those of another map of the organisation', async () => {
+    const org = await createOrg('Map open: two maps');
+    await switchWayfinding(org, true);
+    const north = await address(t, org, { marker: 'North campus' });
+    const south = await address(t, org, { marker: 'South campus' });
+    await asMigratorIn(org.orgId, async (client) => {
+      for (const [mapId, path] of [
+        [north.mapId, 'north-path'],
+        [south.mapId, 'south-path'],
+      ]) {
+        await client.query(
+          `INSERT INTO wayfinding_closure
+             (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+           VALUES ($1, $2, $3, '{}', 'works', now() - interval '1 hour', now() + interval '1 hour', $4)`,
+          [org.orgId, mapId, [path], org.membershipId],
+        );
+      }
+    });
+    for (const [link, path] of [
+      [north, 'north-path'],
+      [south, 'south-path'],
+    ] as const) {
+      const response = await open(t, link.token);
+      expect(response.status).toBe(200);
+      const { closures } = (await response.json()) as { closures: { pathRefs: string[] }[] };
+      expect(closures.map((closure) => closure.pathRefs)).toEqual([[path]]);
+    }
+  });
+
   it('answers with the public title, the starting place, the closures in force and the public document, and nothing else', async () => {
     const org = await createOrg('Map open: answers');
     await switchWayfinding(org, true);
@@ -559,6 +588,15 @@ describe('POST /map/v1/open: the lookup, the read and the kept document', () => 
             [link.mapId],
           ),
       ],
+      [
+        'deleted',
+        (link) =>
+          inOrg(watched, org, 'UPDATE wayfinding_map SET deleted_at = now() WHERE id = $1', [
+            link.mapId,
+          ]),
+      ],
+      // Last: the links made before it would stop answering too.
+      ['switched off', () => switchWayfinding(org, false)],
     ];
     const refused: string[] = [];
     for (const [what, change] of cases) {
@@ -575,6 +613,7 @@ describe('POST /map/v1/open: the lookup, the read and the kept document', () => 
       hold.release();
       expect(await wholeAnswer(await pending), what).toEqual(reference);
     }
+    await switchWayfinding(org, true);
     // Not counted, either: the opens were not answered.
     await writeMapCounts(watched);
     const counted = (await countsOf(watched, org)).map((row) => row.link_id);
