@@ -40,16 +40,6 @@ export interface StageLayout {
   readonly boxes: ReadonlyMap<number, FloatRect>;
 }
 
-/**
- * To 1/64 px, the unit Chromium lays out in (at a whole-number device pixel ratio). It cuts any
- * finer length down to one, a box's left and its width apart, so a box could end a unit before
- * its neighbour starts: a black line between two zones that touch. Sums and differences of these
- * values are exact.
- */
-function snap(value: number): number {
-  return Math.round(value * 64) / 64;
-}
-
 /** True when two views were planned for one canvas: the same size and the same rotation. */
 function sameCanvas(view: Manifest, frame: Manifest, rotation: Rotation): boolean {
   return (
@@ -74,13 +64,14 @@ function sameCanvas(view: Manifest, frame: Manifest, rotation: Rotation): boolea
  * out in the new canvas's scale it would be clipped and cover the new main zone, so it is hidden
  * until it adopts the new publication at its next item.
  *
- * Edges are rounded (`snap`), not sizes, all in window pixels: an edge two zones share in canvas
- * pixels is one edge on screen, and rounding is monotone, so a box inside the canvas stays inside
- * it, and a fitted canvas inside the window. The canvas starts on the whole pixel before its own
- * left and top: turned by CSS from a fraction of a pixel, it would be blurred, with a dark line
- * where two zones touch. What that adds is black, as the window around it is. At scale 1 only the
- * content rectangle is inside the window for sure; the rest of the canvas is black and may run
- * past its edges.
+ * Edges are rounded, not sizes, all in window pixels and to whole ones: an edge two zones share in
+ * canvas pixels is one edge on screen, and rounding is monotone, so a box inside the canvas stays
+ * inside it, and a fitted canvas inside the window. At a fraction of a pixel Chromium can leave a
+ * black line between two zones that touch: it cuts a box's left and its width apart to 1/64 px,
+ * blurs a canvas that CSS turns, and can show the line there between two videos where plain boxes
+ * show none. At a device pixel ratio that is not a whole number (1.25, 1.5) a whole CSS pixel is no
+ * whole pixel of the screen, and a line can still show. At scale 1 only the content rectangle is
+ * inside the window for sure; the rest of the canvas is black and may run past its edges.
  */
 export function layoutBoxes(
   frame: Manifest,
@@ -103,16 +94,16 @@ export function layoutBoxes(
   const { scale, offsetX, offsetY } = oneToOne
     ? { scale: 1, offsetX: 0, offsetY: 0 }
     : canvasToViewport(frame.canvas, viewport);
-  const left = Math.floor(snap(offsetX));
-  const top = Math.floor(snap(offsetY));
+  const left = Math.round(offsetX);
+  const top = Math.round(offsetY);
   const boxes = new Map<number, FloatRect>();
   for (const [zone, view] of views) {
     if (!sameCanvas(view, frame, rotation)) continue;
     const rect = effectiveContentRect(view.canvas, view.contentRect);
-    const x0 = snap(offsetX + rect.x * scale);
-    const x1 = snap(offsetX + (rect.x + rect.width) * scale);
-    const y0 = snap(offsetY + rect.y * scale);
-    const y1 = snap(offsetY + (rect.y + rect.height) * scale);
+    const x0 = Math.round(offsetX + rect.x * scale);
+    const x1 = Math.round(offsetX + (rect.x + rect.width) * scale);
+    const y0 = Math.round(offsetY + rect.y * scale);
+    const y1 = Math.round(offsetY + (rect.y + rect.height) * scale);
     boxes.set(zone, {
       x: x0 - left,
       y: y0 - top,
@@ -128,8 +119,8 @@ export function layoutBoxes(
     canvas: {
       x: left,
       y: top,
-      width: snap(offsetX + frame.canvas.width * scale) - left,
-      height: snap(offsetY + frame.canvas.height * scale) - top,
+      width: Math.round(offsetX + frame.canvas.width * scale) - left,
+      height: Math.round(offsetY + frame.canvas.height * scale) - top,
     },
     label: `${frame.canvas.width}x${frame.canvas.height}`,
     boxes,
