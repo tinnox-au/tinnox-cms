@@ -1,6 +1,6 @@
 # Wayfinding step 4.5: run sheet for the test on a real touch panel
 
-Board card: CMS-154 (the kiosk itself: CMS-118). Plan: `docs/wayfinding-plan.md`, phase 4, step 4.5. The escape list comes from the design note of the kiosk (`docs/wayfinding-kiosk-design.md`, sections 9, 13 and 14). Written 2026-12-23, by reading the code and the documents.
+Board card: CMS-154 (the kiosk itself: CMS-118). Plan: `docs/wayfinding-plan.md`, phase 4, step 4.5. The escape list comes from the design note of the kiosk (`docs/wayfinding-kiosk-design.md`, sections 9, 13 and 14). Written 2026-12-23, by reading the code and the documents; read again against `main` at d5b2ddf3 on 2026-12-24.
 
 **Nothing in this sheet has been tried on a device, and no TINNOX device has ever had a touch panel.** A command marked **[not run]** has been run by nobody on a Pi. If a command fails or a screen looks different from what is written, write down what you saw. That is part of the test.
 
@@ -13,7 +13,7 @@ Board card: CMS-154 (the kiosk itself: CMS-118). Plan: `docs/wayfinding-plan.md`
 | Sitting | What it answers | What it needs | Sections |
 | --- | --- | --- | --- |
 | **A. The panel** | Does touch reach the browser? What does the panel say of its size? What does Chromium do with each gesture when nothing in a page refuses it? | The touch test image, a panel | 1, 2, 3 |
-| **B. The kiosk** | The whole escape list, on the real page | Sitting A done; steps 4.2 to 4.4 on `main` and on the test site; an image built after that | 1, 2, 4 to 7 |
+| **B. The kiosk** | The whole escape list, on the real page | Sitting A done; the test site on a commit that has steps 4.2 to 4.4 (1.2, row 2); a touch map on the screen; the touch test image, which has the kiosk's page (1.3) | 1, 2, 4 to 7 |
 
 Do A as soon as a panel is on the desk. If no touch reaches the browser, the rest of phase 4 needs another answer, and it is better to know early.
 
@@ -46,17 +46,17 @@ Do A as soon as a panel is on the desk. If no touch reaches the browser, the res
 | # | What | Sitting | Done |
 | --- | --- | --- | --- |
 | 1 | The pull request with `TINNOX_TOUCH` is on `main` | A, B | [ ] |
-| 2 | Steps 4.2, 4.3 and 4.4 are on `main`, and the test site runs that commit (`docs/wayfinding-step-3-5-run-sheet.md`, 1.2) | B | [ ] |
-| 3 | A wayfinding map with touch switched on is published for the test screen (the same sheet, 1.5 and 1.6, and step 4.4's record) | B | [ ] |
-| 4 | The gaps in 1.3 are filled | B | [ ] |
+| 2 | Steps 4.2, 4.3 and 4.4 are on `main` (merged on 2026-12-23 at 615108e5), and the test site runs that commit or a later one (`docs/wayfinding-step-3-5-run-sheet.md`, 1.2) | B | [ ] |
+| 3 | A wayfinding map with touch switched on is published for the test screen (the same sheet, 1.5 and 1.6, and step 4.4's record, 14.34 of the plan) | B | [ ] |
+| 4 | The image and the checkout on the Mac are of 615108e5 or later, so they have what 1.3 names | B | [ ] |
 
-### 1.3 What is still missing for sitting B
+### 1.3 What sitting B uses from steps 4.2, 4.4 and 4.6
 
-These belong to steps 4.2 and 4.4, which are being built. The design note named here also comes with a pull request of its own. Fill them in before the sitting.
+All three came to `main` with the touch image itself, on 2026-12-23 at 615108e5, so every touch test image built from `main` has the first. **Merged is not tried:** none of it has run on a device.
 
-1. **What the player's page reports** (line 20, and the touch points of P2) comes with [tinnox-cms#293](https://github.com/tinnox-au/tinnox-cms/pull/293): visible, focused and the number of touch points, every 10 seconds, on an image with `touch-1` only. The image must be built after it is on `main`. 4.2 has the commands. The pointer's type is left out on purpose; the touch probe answers it.
-2. **The escape test page** (lines 19 and 39) is `tests/fixtures/web-pages/pages/escape.html`, which comes with step 4.2. It has eight things: a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog and a request for the location. The page says which one was touched last. It has been tried in Chromium on a Mac only, not the way the bench script opens it. A page opened that way has no address of its own, so the request for the location may be refused for that reason alone; write "not shown" for that one.
-3. **The names in the portal.** On the branch of step 4.4 the Wayfinding app's dialog has "Visitors can use this map by touch" and "Size of the panel". Type the size you measured, not the one the panel reports. Check the names again once 4.4 is on `main`.
+1. **What the player's page reports** (line 20, and the touch points of P2; [tinnox-cms#293](https://github.com/tinnox-au/tinnox-cms/pull/293)): visible, focused and the number of touch points, every 10 seconds, on an image with `touch-1` only. Section 4.2 has the commands. The pointer's type is left out on purpose; the touch probe answers it.
+2. **The escape test page** (lines 19, 20 and 39) is `tests/fixtures/web-pages/pages/escape.html`. It has eight things: a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog and a request for the location. The page says which one was touched last. A test touches each of them in Chromium on a computer (`apps/player-web/src/kiosk-gestures.process.test.ts`), not the way the bench script opens the page. A page opened that way has no address of its own, so the request for the location may be refused for that reason alone; write "not shown" for that one.
+3. **The names in the portal.** The dialog that adds or edits a Wayfinding app has the checkbox "Visitors can use this map by touch" and, once it is on, "Size of the panel", in inches. Type the size you measured, from corner to corner of the picture without the frame, not the one the panel reports. The dialog also says where touch works: only where the map is the only item of the screen's playlist or of its own zone in a layout (so not in the playlist "Bench soak" of the 3.5 sheet), and on which sizes of panel.
 
 ## 2. Build, flash, connect
 
