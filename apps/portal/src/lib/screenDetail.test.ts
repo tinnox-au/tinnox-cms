@@ -434,7 +434,7 @@ describe('assigned content', () => {
 
   it('says that the preview of a layout shows its main zone', () => {
     expect(previewCaption('ready', 'Loop', 'a.png', null, 'Foyer band')).toBe(
-      '“a.png”, the first item of “Loop”. This is the main zone of the layout “Foyer band”.',
+      '“a.png”, the first item of “Loop”. This is the main zone of the layout “Foyer band”, not the whole screen. The other zones are not drawn here; the layout’s page shows them all.',
     );
     expect(previewCaption('nothing_assigned', null, null, null, 'Foyer band')).not.toMatch(
       /main zone/,
