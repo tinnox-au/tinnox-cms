@@ -189,7 +189,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     // shortcut: focus and visibility refresh at most every 10 s (SESSION_REFRESH_MIN_MS), so a
     // role change made elsewhere shows within that; push role changes to the tab if it must be instant.
     const triggerIfDue = () => {
-      if (Date.now() - lastLoadAt.current < SESSION_REFRESH_MIN_MS) return;
+      const since = Date.now() - lastLoadAt.current;
+      // Below zero the computer's clock was set back: due, or it would wait until it caught up.
+      if (since >= 0 && since < SESSION_REFRESH_MIN_MS) return;
       trigger();
     };
     const onVisibility = () => {

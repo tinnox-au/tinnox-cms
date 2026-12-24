@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 171
+next_id: 173
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -59,7 +59,6 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
-| CMS-166 | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | Michael 24 Dec | - | 24 Dec |
 
 ## In progress
 
@@ -93,11 +92,14 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-138 | Sign-in: after a "no access" answer, Sign in returns the same account at once (Cognito's session), so the person cannot switch account | Michael 22 Dec | #275 | 22 Dec |
+| CMS-172 | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | Michael 24 Dec | #328 | 24 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
+| CMS-166 | 24 Dec | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | #327 |
 | CMS-165 | 24 Dec | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | #318 |
 | CMS-161 | 24 Dec | Editor review C: the layout editor's UI, its pointer, keyboard and save paths | #304 |
 | CMS-160 | 24 Dec | Editor review D: the layout server side (API route, contract, domain, player boxes), security review, fixes and refactor | #305 |
@@ -833,6 +835,7 @@ from: CMS-156
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
 - 24 Dec: 24 Dec: safety net S01-S06, the QEMU boot test and the kiosk test are committed on the branch and reviewed; both tests pass on field, test and touch bench. S07-S11 and S14 are building. Nothing pushed.
 - 24 Dec: 24 Dec, Michael on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
+- 24 Dec: 24 Dec: phase A (S01-S14) is built and reviewed on the branch: size record, package and privileged-file policy, nothing-dangling, path and content audit, Pi 5 boot files, boot and kiosk tests in ci.sh. Nothing removed yet. Building now: missing planted faults, sysctl and resolv.conf fixes.
 
 ### CMS-165
 from: CMS-161
@@ -849,6 +852,9 @@ from: CMS-162
 **Notes**
 - 24 Dec: Fixed on local branch claude/alert-confirm-second-link-clock-back, not pushed; waits for Michael's word. The page half conflicts with CMS-134's open pull request, which keeps both page faults: redo it on that version. The clock half is independent.
 
+**Evidence**
+Merged after review; CI green. A third place with the clock fault (the session refresh) fixed too. Not tried with a screen reader
+
 ### CMS-167
 from: CMS-156
 
@@ -863,3 +869,8 @@ from: CMS-155
 
 ### CMS-170
 from: CMS-164
+
+### CMS-171
+
+**Evidence**
+merged to main 24 Dec; zone edges on whole pixels, two browser tests that failed before the fix
