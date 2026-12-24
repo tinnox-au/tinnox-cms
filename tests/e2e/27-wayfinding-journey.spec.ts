@@ -14,7 +14,9 @@
  *    keeps the old name until an Admin publishes the draft, then shows the new one.
  * 6. Two members change places at once: the second save is refused, put on the first one's draft,
  *    and the newest draft then holds both changes.
- * 7. The link is revoked, and the same address shows the fixed sentence for a link that does not
+ * 7. The Editor closes Lift A (step 5.2): the phone that opens the link is routed by Lift B and
+ *    told that something is closed, and by Lift A again after "End now", with no publish.
+ * 8. The link is revoked, and the same address shows the fixed sentence for a link that does not
  *    open a map.
  *
  * The map is INVENTED (made-up names around longitude 135, latitude -30): no real map enters the
@@ -260,6 +262,70 @@ test('two members change places at once, and neither loses the other’s work', 
   await expect(first.getByTestId('places-list')).toContainText('Second member’s shop');
   await expect(first.getByTestId('places-list')).toContainText('First member’s shop');
   expect(await cspViolations(first)).toEqual([]);
+});
+
+/** Opens the link and asks for the step-free way up to Alder Outfitters; the steps it gives. */
+async function stepFreeSteps(): Promise<{ steps: string; note: string }> {
+  const page = await phonePage();
+  await page.goto(address);
+  await expect(page.locator('#start-name')).toHaveText('Main Gate');
+  await page.locator('#destination-search').fill('Alder Outfitters');
+  await page.locator('#destination-picker button.place[data-ref="shop-l1-s01"]').click();
+  await page.locator('#mode label[data-mode="step_free"]').click();
+  await expect(page.locator('#steps')).toContainText('Lift');
+  const steps = await page.locator('#steps').innerText();
+  const note = page.locator('#closure-note');
+  const said = (await note.isVisible()) ? await note.innerText() : '';
+  expect(await cspViolations(page)).toEqual([]);
+  await page.close();
+  return { steps, note: said };
+}
+
+test('an Editor closes a lift: a phone is routed by the other one, and back after "End now"', async () => {
+  const before = await stepFreeSteps();
+  expect(before.steps).toContain('Lift A');
+  expect(before.note).toBe('');
+
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await page.getByTestId('wayfinding-close-something').click();
+  const dialog = page.getByTestId('wayfinding-closure-dialog');
+  // By its box: the picture of the level names the lift too.
+  await dialog
+    .getByRole('checkbox', { name: 'Lift A (lift, Car park, Ground, Level 1 and Level 2)' })
+    .check();
+  await dialog.getByTestId('wayfinding-closure-reason').selectOption('lift_out_of_service');
+  // Tomorrow at this browser's wall clock: the map has no site, so the times are in its zone.
+  const until = await page.evaluate(() => {
+    const at = new Date();
+    at.setDate(at.getDate() + 1);
+    const two = (n: number) => String(n).padStart(2, '0');
+    return `${String(at.getFullYear())}-${two(at.getMonth() + 1)}-${two(at.getDate())}T12:00`;
+  });
+  await dialog.getByTestId('wayfinding-closure-until').fill(until);
+  await dialog.getByTestId('wayfinding-closure-submit').click();
+  // Said before it is saved, and nothing to confirm: Lift B still goes everywhere.
+  // It is on screen, not below the fold: the button that asked now saves.
+  await expect(
+    dialog.getByText('Step-free: all 120 places can still be reached and left.'),
+  ).toBeInViewport();
+  await dialog.getByTestId('wayfinding-closure-submit').click();
+  await expect(dialog).toBeHidden();
+  const row = page.getByRole('row').filter({ hasText: 'Lift A' });
+  await expect(row).toContainText('Closed now');
+
+  const during = await stepFreeSteps();
+  expect(during.steps).toContain('Lift B');
+  expect(during.steps).not.toContain('Lift A');
+  expect(during.note).toBe(
+    'Some paths are closed for now (a lift out of service). Routes go around them. Follow the signs.',
+  );
+
+  await row.getByTestId('wayfinding-closure-end').click();
+  await page.getByTestId('wayfinding-end-closure-confirm').click();
+  await expect(row).toContainText('Ended by hand');
+  expect(await stepFreeSteps()).toEqual(before);
+  expect(await cspViolations(page)).toEqual([]);
 });
 
 test('once the link is revoked, the same address shows the sentence for a link that does not open', async () => {

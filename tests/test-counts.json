@@ -28,7 +28,7 @@
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 5,
-    "27-wayfinding-journey.spec.ts": 7,
+    "27-wayfinding-journey.spec.ts": 8,
     "28-wayfinding-screen.spec.ts": 5,
     "29-wayfinding-kiosk.spec.ts": 4
   },
@@ -41,6 +41,6 @@
     "process": 33,
     "component (chromium)": 3059,
     "integration": 2288,
-    "api-integration": 745
+    "api-integration": 769
   }
 }

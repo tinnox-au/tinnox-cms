@@ -305,7 +305,10 @@ export function startApp(deps: AppDependencies): void {
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
     setLine(wakeNote, view.wakeLockNote);
-    setLine(closureNoteLine, closureNote(state.closures, closureNow()));
+    setLine(
+      closureNoteLine,
+      state.site === null ? null : closureNote(state.closures, closureNow(), state.site.graph),
+    );
     positionAlert.classList.toggle('is-warning', view.positionAlert !== null);
     // The way of travelling follows the state: a map of roads alone opens on the vehicle.
     for (const radio of mode.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {

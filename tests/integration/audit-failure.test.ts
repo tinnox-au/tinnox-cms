@@ -96,6 +96,7 @@ import {
   webPageBody,
   publishedWayfindingMap,
   wayfindingAppBody,
+  wayfindingClosureBody,
   wayfindingTestMap,
   importWayfindingVersion,
   startTestApp,
@@ -1430,6 +1431,36 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
     return change(
       () => send(owner, 'POST', ROUTES.wayfindingLinkRevoke(linkId)),
       () => rowOf('wayfinding_link', linkId),
+      200,
+    );
+  }),
+  'wayfinding.closure_add': via(route('POST', ROUTES.wayfindingMapClosuresPattern), async () => {
+    const map = await publishedWayfindingMap(owner, 'Map H');
+    return change(
+      () =>
+        send(
+          owner,
+          'POST',
+          ROUTES.wayfindingMapClosures(map.mapId),
+          wayfindingClosureBody(map.versionId),
+        ),
+      () => countOf('wayfinding_closure', 'map_id', map.mapId),
+      201,
+    );
+  }),
+  'wayfinding.closure_clear': via(route('POST', ROUTES.wayfindingClosureClearPattern), async () => {
+    const map = await publishedWayfindingMap(owner, 'Map I');
+    const closureId = await created(
+      send(
+        owner,
+        'POST',
+        ROUTES.wayfindingMapClosures(map.mapId),
+        wayfindingClosureBody(map.versionId),
+      ),
+    );
+    return change(
+      () => send(owner, 'POST', ROUTES.wayfindingClosureClear(closureId)),
+      () => rowOf('wayfinding_closure', closureId),
       200,
     );
   }),

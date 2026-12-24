@@ -93,6 +93,22 @@ describe('closures on a route', () => {
     expect(text(opened)).not.toContain('closed');
   });
 
+  it('says which two places have no step-free way when every lift is closed, and that it is for now', () => {
+    const lifts = CENTRE.map.connectors.features.flatMap(({ properties }) =>
+      properties.kind === 'lift' ? [properties.ref] : [],
+    );
+    const upstairs = reduceSession(
+      reduceSession(open, { type: 'closures_set', closures: [closing([], lifts)], now: NOW }),
+      { type: 'mode_chosen', mode: 'step_free' },
+    );
+    if (upstairs.plan.kind !== 'no_route') throw new Error('expected no step-free route');
+    expect(viewSession(upstairs, NOW).statusDetail).toMatch(
+      /^There is no step-free way between .+ and .+\. Choose Walking to allow steps\. Some paths are closed for now\.$/,
+    );
+    // On foot there are still the stairs.
+    expect(reduceSession(upstairs, { type: 'mode_chosen', mode: 'walk' }).plan.kind).toBe('route');
+  });
+
   it('plans around a closed connector', () => {
     if (open.plan.kind !== 'route') throw new Error('expected a route');
     const used = open.plan.route.changes.map((change) => change.ref);

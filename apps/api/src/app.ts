@@ -37,6 +37,7 @@ import { registerReportRoutes } from './routes/reports.ts';
 import { registerScheduleRoutes } from './routes/schedules.ts';
 import { registerTagRoutes } from './routes/tags.ts';
 import { registerWayfindingAppRoutes } from './routes/wayfinding-apps.ts';
+import { registerWayfindingClosureRoutes } from './routes/wayfinding-closures.ts';
 import { registerWayfindingRoutes } from './routes/wayfinding.ts';
 import { registerWebPageRoutes } from './routes/web-pages.ts';
 
@@ -151,6 +152,7 @@ export async function buildApp(
     registerEmergencyRoutes(api, ctx);
     registerReportRoutes(api, ctx);
     registerWayfindingRoutes(api, ctx);
+    registerWayfindingClosureRoutes(api, ctx);
     registerWayfindingAppRoutes(api, ctx);
   });
   routeCheck.assertComplete();

@@ -2,10 +2,15 @@
  * Fixtures of the wayfinding pages' tests (CMS-116, step 2.4). Every map here is INVENTED, around
  * longitude 135, latitude -30, with made-up names: no real map enters the repository.
  */
-import type { WayfindingLinkDto, WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
+import type {
+  WayfindingClosureDto,
+  WayfindingLinkDto,
+  WayfindingMapDto,
+  WayfindingVersionDto,
+} from '@tinnox/contracts';
 import { checkPickedFiles, type CheckedHere } from '../../lib/wayfinding.ts';
 
-/** A well-formed id of these fixtures: maps 1xx, versions 2xx, links 3xx. */
+/** A well-formed id of these fixtures: maps 1xx, versions 2xx, links 3xx, closures 4xx. */
 export const WID = (n: number): string =>
   `${String(n).padStart(8, '0')}-0000-4000-8000-000000000000`;
 
@@ -105,6 +110,113 @@ export function withRoom(map: { format: 2; [layer: string]: unknown }, name: str
     },
   ]);
   return map;
+}
+
+/**
+ * A hall of two floors for closures (step 5.2), its paths with references: the entrance and the
+ * cafe on the ground, the library above, joined by the north lift and by stairs with no name; a
+ * hidden store room at the end of a hidden path, and one public path with no reference.
+ */
+export function inventedHall(): { format: 2; [layer: string]: unknown } {
+  const feature = (type: string, coordinates: unknown, properties: object) => ({
+    type: 'Feature',
+    geometry: { type, coordinates },
+    properties: { audience: 'public', ...properties },
+  });
+  const level = (ref: string, ordinal: number, name: string) =>
+    feature(
+      'Polygon',
+      [
+        [
+          [134.9995, -30.0005],
+          [135.0011, -30.0005],
+          [135.0011, -29.9995],
+          [134.9995, -29.9995],
+          [134.9995, -30.0005],
+        ],
+      ],
+      { ref, ordinal, name, short_name: ref, building: null, outdoor: true },
+    );
+  const place = (ref: string, on: string, kind: string, name: string, lon: number, more = {}) =>
+    feature('Point', [lon, -30.00001], { ref, level: on, kind, name, code: null, ...more });
+  const path = (ref: string | null, on: string, from: number, to: number, more = {}) =>
+    feature(
+      'LineString',
+      [
+        [from, -30],
+        [to, -30],
+      ],
+      {
+        ref,
+        level: on,
+        name: null,
+        modes: 'walk',
+        step_free: true,
+        oneway: 'no',
+        max_height_m: null,
+        ...more,
+      },
+    );
+  const connector = (ref: string, kind: string, name: string | null) =>
+    feature(
+      'MultiPoint',
+      [
+        [135.0002, -30],
+        [135.0002, -30],
+      ],
+      {
+        ref,
+        kind,
+        name,
+        levels: ['G', '1'],
+        modes: 'walk',
+        step_free: kind === 'lift',
+        direction: 'both',
+        max_height_m: null,
+      },
+    );
+  const hidden = { audience: 'hidden' };
+  return {
+    format: 2,
+    levels: fc([level('G', 0, 'Ground'), level('1', 1, 'Level 1')]),
+    buildings: fc([]),
+    areas: fc([]),
+    places: fc([
+      place('entrance', 'G', 'entrance', 'Main entrance', 135),
+      place('cafe', 'G', 'cafe', 'Cafe', 135.0004),
+      place('library', '1', 'library', 'Library', 135.0004),
+      place('store', 'G', 'room', 'Store room', 135.0008, hidden),
+    ]),
+    paths: fc([
+      path('west', 'G', 135, 135.0002),
+      path('east', 'G', 135.0002, 135.0004, { name: 'Long hall' }),
+      path(null, 'G', 135.0004, 135.0005),
+      path('upper', '1', 135.0002, 135.0004),
+      path('back', 'G', 135.0005, 135.0008, hidden),
+    ]),
+    connectors: fc([connector('lift', 'lift', 'North lift'), connector('stairs', 'stairs', null)]),
+  };
+}
+
+export function wayfindingClosure(
+  n: number,
+  overrides: Partial<WayfindingClosureDto> = {},
+): WayfindingClosureDto {
+  return {
+    id: WID(400 + n),
+    mapId: WID(101),
+    state: 'current',
+    pathRefs: [],
+    connectorRefs: ['lift'],
+    reason: 'lift_out_of_service',
+    startsAt: T,
+    endsAt: '2099-12-20T01:00:00.000Z',
+    createdAt: T,
+    createdBy: WID(1),
+    clearedAt: null,
+    clearedBy: null,
+    ...overrides,
+  };
 }
 
 /** The same yard as a format 1 map (stage 1A): its roads, places and areas files. */

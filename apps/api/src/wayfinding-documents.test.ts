@@ -6,7 +6,12 @@
 import { WAYFINDING_IMPORT_MAX_DEPTH } from '@tinnox/contracts';
 import { WAYFINDING_V2_CHECKER_VERSION } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { checkImportText, derivePublicText, jsonDepth } from './wayfinding-documents.ts';
+import {
+  checkClosureText,
+  checkImportText,
+  derivePublicText,
+  jsonDepth,
+} from './wayfinding-documents.ts';
 import { wayfindingTestMap } from '../test/support.ts';
 
 describe('jsonDepth', () => {
@@ -53,7 +58,7 @@ describe('derivePublicText', () => {
   it('[B27.1] leaves the hidden features out', () => {
     const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
     if (!imported.ok) throw new Error('the test map is a checked map');
-    const result = derivePublicText(imported.document);
+    const result = derivePublicText(imported.document, null);
     if (!result.ok) throw new Error(JSON.stringify(result));
     expect(imported.document).toContain('"store"');
     expect(result.publicDocument).not.toContain('"store"');
@@ -62,7 +67,68 @@ describe('derivePublicText', () => {
     expect(result.publicPlaceKeys).toEqual(['entry', 'desk']);
   });
 
+  it('says which public paths stand as visitors have them now, and none it cannot compare', () => {
+    const publish = (map: unknown, published: string | null) => {
+      const imported = checkImportText(JSON.stringify(map));
+      if (!imported.ok) throw new Error('the test map is a checked map');
+      const result = derivePublicText(imported.document, published);
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      return result;
+    };
+    const map = wayfindingTestMap();
+    const { publicDocument } = publish(map, null);
+    // A hidden path is not among them, nor one with no reference.
+    expect(publish(map, publicDocument).sameWays).toEqual({ paths: ['corridor'], connectors: [] });
+    const none = { paths: [], connectors: [] };
+    for (const published of [null, '{"format":2}', '{']) {
+      expect(publish(map, published).sameWays).toEqual(none);
+    }
+    const renamed: unknown = JSON.parse(JSON.stringify(map).replaceAll('"corridor"', '"hall"'));
+    expect(publish(renamed, publicDocument).sameWays).toEqual(none);
+  });
+
   it('refuses a stored document the checker no longer passes', () => {
-    expect(derivePublicText('{"format":2}').ok).toBe(false);
+    expect(derivePublicText('{"format":2}', null).ok).toBe(false);
+  });
+});
+
+describe('checkClosureText', () => {
+  const published = (): string => {
+    const imported = checkImportText(JSON.stringify(wayfindingTestMap()));
+    if (!imported.ok) throw new Error('the test map is a checked map');
+    const derived = derivePublicText(imported.document, null);
+    if (!derived.ok) throw new Error('the test map has a public part');
+    return derived.publicDocument;
+  };
+  const closure = { startRefs: [], alsoClosed: { paths: [], connectors: [] } };
+
+  it('gives the references as the public document writes them, and what they cut off', () => {
+    const result = checkClosureText(published(), {
+      ...closure,
+      pathRefs: ['CORRIDOR'],
+      connectorRefs: [],
+    });
+    expect(result).toMatchObject({ ok: true, pathRefs: ['corridor'], connectorRefs: [] });
+    if (!result.ok || result.effect === null) throw new Error('the test map has an entrance');
+    expect(result.effect.losses[0]).toMatchObject({ profile: 'walk', cutOff: ['desk'] });
+  });
+
+  it('[B27.9] refuses a hidden path like one that never was, by its place in the request', () => {
+    expect(
+      checkClosureText(published(), {
+        ...closure,
+        pathRefs: ['corridor', 'store-way', 'never-drawn'],
+        connectorRefs: ['no-lift'],
+      }),
+    ).toEqual({ ok: false, reason: 'not_on_map', paths: [1, 2], connectors: [0] });
+  });
+
+  it('refuses a stored document the checker no longer passes', () => {
+    const refused = checkClosureText('{"format":2}', {
+      ...closure,
+      pathRefs: ['corridor'],
+      connectorRefs: [],
+    });
+    expect(refused).toMatchObject({ ok: false, reason: 'faults' });
   });
 });
