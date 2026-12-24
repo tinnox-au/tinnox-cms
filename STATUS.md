@@ -768,6 +768,7 @@ from: CMS-112
 - 24 Dec: Michael, 24 Dec, 'Accept all': staff may close a path or lift after a licence lapses; a publish that makes a closure cut places off warns and is not refused; a room follows its hidden or renamed place
 - 24 Dec: Michael, 24 Dec, 'Accept all': closures on touch kiosks are a notice and a sign for now; call 000 is a button on the phone map
 - 25 Dec: PR 297 merged (with 298, 299 and 300): place editing, history, export, emergency places and the place list. Three models reviewed it (Opus 5.5, Opus 5.6, Sonnet 5.6) and agreed. Left: PR 301, closures, with the same three reviews
+- 25 Dec: PR 301 merged: closures of a path, lift or door. All of phase 5 is in main; the three models agreed on both pull requests. Not on the test site yet. Left: a room follows its hidden or renamed place, and the Call 000 button on the phone map
 
 ### CMS-156
 from: CMS-112
