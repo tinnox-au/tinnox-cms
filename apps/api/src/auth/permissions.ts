@@ -74,20 +74,20 @@ export type KeyRule =
  * (approval 7).
  * - `active`: refused with 409 licence_required unless the organisation is active, in the
  *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
- * - `always`: never refused for a licence: a removal, and clearing an emergency message.
+ * - `always`: never refused for a licence: a removal, a sign-out, and clearing an emergency
+ *   message.
  * - `route`: the gate lets it through, because the route decides for itself: its refusal must
- *   commit an audit row (sending an emergency message, within the licence's limits while
- *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12; and the
- *   pairing claim, upload, publish and push; spec 6.2 and 6.3, which
- *   slices S7 and S8 of its section 11 build).
+ *   commit an audit row (the pairing claim, upload, publish and push: spec 6.2 and 6.3; the
+ *   wayfinding map publish; and sending an emergency message, within the licence's limits while
+ *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12).
  */
 export type LicenceRule = 'active' | 'always' | 'route';
 export const LICENCE_RULES: readonly LicenceRule[] = Object.freeze(['active', 'always', 'route']);
 /**
  * A row of a route that only reads (read()): its statement is `read_only` and it can state no
- * licence rule. The read-only gate runs only in a write's permit, and issueWritePermit
- * (@tinnox/db) issues none for a `read_only` statement (AUD-6), so a read is never refused for a
- * licence.
+ * licence rule. The read-only gate runs in a write's permit, and issueWritePermit (@tinnox/db)
+ * issues none for a `read_only` statement (AUD-6); its one other caller, the wayfinding import, is
+ * a write. So a read is never refused for a licence.
  */
 export type ReadRule = KeyRule & {
   readonly audit: { readonly none: 'read_only' };
@@ -133,11 +133,11 @@ const write = (
 
 /**
  * Every operator route, the keys it needs (section 6.1), what it audits (D3) and, for a write,
- * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 88 entries, 39
- * GET and 49 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
- * path breaks the build. HEAD is read as GET (`routeKey`). A row is made with read() or
- * write(), so a route cannot be added without saying what it audits, nor a write without its
- * licence rule. Every write not marked `always` or `route` is `active`.
+ * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1). Keyed by
+ * `${METHOD} ${pattern}` with the contract constants, so a renamed path breaks the build. HEAD is
+ * read as GET (`routeKey`). A row is made with read() or write(), so a route cannot be added
+ * without saying what it audits, nor a write without its licence rule. Every write not marked
+ * `always` or `route` is `active`.
  */
 export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.freeze({
   [`GET ${ROUTES.sites}`]: read(all('org.read')),
@@ -641,10 +641,10 @@ export function permissionGuard(
 // --------------------------------------------------------------- the check in a write
 
 /**
- * First statement of every write transaction: re-reads the member row FOR SHARE (it waits for
- * a member change that is committing) and checks the role against the requirement the guard
- * resolved. Returns the role it read. Removed, gone or cut off (the session's sessions were
- * ended): 401. Role lacks the keys: 403 (reason `role_changed`).
+ * First statement of every operator's write, after the membership lock when the route takes it:
+ * re-reads the member row FOR SHARE (it waits for a member change that is committing) and checks
+ * the role against the requirement the guard resolved. Returns the role it read. Removed, gone or
+ * cut off (its sessions were ended): 401. Role lacks the keys: 403 (reason `role_changed`).
  */
 export async function assertStillAllowed(
   tx: OrgTx,
@@ -797,10 +797,10 @@ export interface WriteOptions {
 
 /**
  * The permit of this request's write, from what `permissionGuard` resolved for it: the one place
- * a `WritePermit` is issued (SCR-34). Its re-check is [lockOrgMembership when lockMembership] →
- * assertStillAllowed → assertLicenceAllows by the API's clock, and hands the change the role it
- * read. It also carries what the route's row says it audits, which `changeOrg` holds the change
- * to.
+ * an operator's `WritePermit` is issued (SCR-34). Its re-check is [lockOrgMembership when
+ * lockMembership] → assertStillAllowed → assertLicenceAllows by the API's clock, and hands the
+ * change the role it read. It also carries what the route's row says it audits, which `changeOrg`
+ * holds the change to.
  */
 function writePermit(
   ctx: AppContext,
@@ -811,11 +811,8 @@ function writePermit(
   const required = requirementOf(request);
   const key = routeKey(request.method, request.routeOptions.url ?? '');
   const rule = ruleOf(key, ROUTE_PERMISSIONS);
-  // The guard marks every request it lets through, and lets none through without a row. A
-  // requirement the handler brought itself does not stand in for that.
-  if (request.permission === null || rule === undefined) {
-    throw new Error('a write ran outside the permission guard');
-  }
+  // The guard lets no request through without a row.
+  if (rule === undefined) throw new Error('a write ran outside the permission guard');
   return issueWritePermit({
     recheck: async (tx) => {
       if (options?.lockMembership === true) await lockOrgMembership(tx);

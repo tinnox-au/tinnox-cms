@@ -399,6 +399,8 @@ Response: `200` with the bytes, or `206` for a single `Range: bytes=a-b`, `a-` o
 
 For a wayfinding item's map (manifest v7) the answer is the map's public document, the bytes whose size and SHA-256 the manifest carries: `200` with `Content-Type: application/json`, `Content-Length`, `ETag: "<sha256>"`, `Cache-Control: private, max-age=31536000, immutable`, `Accept-Ranges: none`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` `Content-Disposition: attachment; filename="tinnox-map-<assetId>.json"` and `Cross-Origin-Resource-Policy: same-site`. The whole document in one answer (at most 8 MiB): a `Range` request is answered with all of it. `If-None-Match` with the ETag answers `304`. The four checks above are the same, so only the screen whose publication names that version downloads it, and only its public part exists to download.
 
+Rate limit: 900 file downloads (requests to this route) per minute per client address, so all screens behind one internet address share them. Over the limit: `429 rate_limited` with `Retry-After`.
+
 The bytes behind an asset id never change. Media that an operator deletes from the library stays downloadable for as long as a publication references it. A map version stays downloadable in the same way after its map is withdrawn, deleted or published again.
 
 ## 7. Update and cache activation (required player behaviour)

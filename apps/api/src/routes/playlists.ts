@@ -31,7 +31,7 @@ import {
   type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
-import { readOrg, unaudited, type OrgReadTx } from '@tinnox/db';
+import { readOrg, unaudited, type Change, type OrgReadTx } from '@tinnox/db';
 import {
   draftMediaId,
   isAppDraftItem,
@@ -40,6 +40,7 @@ import {
   isWayfindingAppRecord,
   isWebPageRecord,
   validatePlaylist,
+  type PublishIssue,
 } from '@tinnox/domain';
 import type { FastifyInstance } from 'fastify';
 import { APP_COLUMNS, directoriesOff, toAppDto, type AppRow } from '../app-rows.ts';
@@ -868,6 +869,18 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
       // A refusal is a decision, not a throw: a rejected publication is an attempt, so its audit
       // row commits with the decision (D3), and the refusal is thrown once the transaction has
       // committed.
+      const rejected = (issues: readonly PublishIssue[]): Change<Decision<never>> => ({
+        value: refuse(publicationRejected(issues)),
+        audit: auditRejectedPublication({
+          membershipId: session.membershipId,
+          playlistId,
+          scheduleId: null,
+          layoutId: null,
+          displayId,
+          issues,
+          via: 'publish',
+        }),
+      });
       const decision = await changeOncePerKey<Decision<PublishOutcome>>(ctx, request, {
         displayId,
         key,
@@ -904,24 +917,10 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             (await loadPlaylistDrafts(tx, [playlistId], true)).get(playlistId),
             'The playlist',
           );
-          // The licences, read without a lock (RES-136), once both were found (spec 6.3): a
-          // try-out or locked organisation's publish is rejected with licence_required, and a
-          // publish to a parked screen with screen_parked (parked screens, section 3.3), each
-          // with its failed publication.create row, before the content is judged.
+          // Once both were found (404 first), and before the content is judged.
           const refusedByLicence = await readLicenceIssuesFor(tx, ctx, displayId, 'playlist');
           if (refusedByLicence.length > 0) {
-            return {
-              value: refuse(publicationRejected(refusedByLicence)),
-              audit: auditRejectedPublication({
-                membershipId: session.membershipId,
-                playlistId,
-                scheduleId: null,
-                layoutId: null,
-                displayId,
-                issues: refusedByLicence,
-                via: 'publish',
-              }),
-            };
+            return rejected(refusedByLicence);
           }
           const refs = itemRefs(playlist.items);
           const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
@@ -936,18 +935,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             await webPagesEnabledFor(ctx, tx, appsById),
           );
           if (!plan.ok) {
-            return {
-              value: refuse(publicationRejected(plan.issues)),
-              audit: auditRejectedPublication({
-                membershipId: session.membershipId,
-                playlistId,
-                scheduleId: null,
-                layoutId: null,
-                displayId,
-                issues: plan.issues,
-                via: 'publish',
-              }),
-            };
+            return rejected(plan.issues);
           }
 
           const made = await createPublication(tx, ctx, {
