@@ -778,6 +778,7 @@ from: CMS-112
 - 24 Dec: First round merged, each part checked by a second model: 307 to 316, 319, 320, 321, 324, 325 and 330.
 - 24 Dec: For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
 - 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
+- 25 Dec: PR 332 (routes) and PR 334 (phone map: Call 000, much longer step-free routes) merged after an independent review each. PR 333 (portal) is approved and waits for the licence pull request 331
 
 ### CMS-157
 
