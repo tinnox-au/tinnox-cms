@@ -418,19 +418,65 @@ describe('“Call 000” on the way to an emergency place', () => {
     expect(seen(dial())).toBe(false);
   });
 
-  it('is never pressed by the page: nothing calls until the visitor does', async () => {
+  it('is one tab stop while it is shown, and the page’s only link', async () => {
+    await open(`&from=${refOf('Information Desk')}&to=${refOf('Defibrillator (AED)')}`);
+    expect([...document.querySelectorAll('a')]).toEqual([dial()]);
+    expect(dial().tabIndex).toBe(0);
+    dial().focus();
+    expect(document.activeElement).toBe(dial());
+    dial().blur();
+  });
+
+  it('is never opened or pressed by the page: nothing calls until the visitor does', async () => {
     const pressed = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+    const opened = vi.spyOn(window, 'open');
     const went = vi.fn();
     window.addEventListener('click', went);
     try {
       await open(`&from=${refOf('Information Desk')}&to=${refOf('Defibrillator (AED)')}`);
       expect(seen(dial())).toBe(true);
       expect(pressed).not.toHaveBeenCalled();
+      expect(opened).not.toHaveBeenCalled();
       expect(went).not.toHaveBeenCalled();
       expect(document.activeElement).not.toBe(dial());
+      expect(location.href).not.toContain('tel:');
     } finally {
       window.removeEventListener('click', went);
       pressed.mockRestore();
+      opened.mockRestore();
+    }
+  });
+
+  // The link with 000 in it is never pressed, here or anywhere: a Mac can hand it to FaceTime or
+  // to a paired iPhone. What a press makes the page do is tried with the address changed to
+  // one that is no number, and stopped before the browser acts on it.
+  it('makes the page do nothing when it is pressed: no request, no change of the page', async () => {
+    await open(`&from=${refOf('Information Desk')}&to=${refOf('Defibrillator (AED)')}`);
+    const link = dial();
+    link.setAttribute('href', 'tel:no-number-in-a-test');
+    const stopped: boolean[] = [];
+    const watch = (event: Event) => stopped.push(event.defaultPrevented);
+    window.addEventListener('click', watch);
+    const asked = [
+      vi.spyOn(window, 'fetch'),
+      vi.spyOn(navigator, 'sendBeacon'),
+      vi.spyOn(XMLHttpRequest.prototype, 'open'),
+      vi.spyOn(window, 'open'),
+    ];
+    const loadedBefore = performance.getEntriesByType('resource').length;
+    const pageBefore = new XMLSerializer().serializeToString(byId('app'));
+    try {
+      link.click();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      // Stopped by the tests' own guard (app.test-support.ts) before the browser acted.
+      expect(stopped).toEqual([true]);
+      for (const ask of asked) expect(ask).not.toHaveBeenCalled();
+      expect(performance.getEntriesByType('resource')).toHaveLength(loadedBefore);
+      expect(new XMLSerializer().serializeToString(byId('app'))).toBe(pageBefore);
+    } finally {
+      window.removeEventListener('click', watch);
+      for (const ask of asked) ask.mockRestore();
+      link.setAttribute('href', 'tel:000');
     }
   });
 });

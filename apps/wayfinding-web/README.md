@@ -222,7 +222,11 @@ keyboard, or a screen reader.
   in the markup, shown by the stylesheet after 20 seconds, says what to do. "The map could not
   be reached" has a "Try again" button, which loads the page again.
 - "Call 000", shown with the sentence about 000, is a link to `tel:000`: the page's only link.
-  A press opens the phone's dialler; the page never presses it, and no request follows.
+  A press opens the phone's dialler; the page never opens or presses it, and asks for nothing.
+  **Never press it in a test, a probe or a picture run**: a Mac can hand a `tel:` address to
+  FaceTime or a paired iPhone. `src/app.test-support.ts` stops a press on any link to a phone
+  number in the page's browser tests; a test of a press changes the address first to one that is
+  no number. A walk that presses everything it finds must leave this link out.
 
 ## Privacy
 
