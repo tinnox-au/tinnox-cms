@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 170
+next_id: 171
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -52,6 +52,7 @@ None.
 | CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
+| CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 
 ## To do
 
@@ -826,3 +827,6 @@ from: CMS-155
 
 **Notes**
 - 24 Dec: Lint ran out of 6 GB in 4 of the last 14 CI runs, two on main. The limit goes to 8 GB with the joined pull request of the layout editor and kiosk reviews. Left: why lint needs so much, it was 4 GB until 9 Dec
+
+### CMS-170
+from: CMS-164
