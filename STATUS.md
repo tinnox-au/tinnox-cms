@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 167
+next_id: 170
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -50,6 +50,9 @@ None.
 | CMS-163 | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | proposed | - | 24 Dec |
 | CMS-165 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | proposed | - | 24 Dec |
 | CMS-166 | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | proposed | - | 24 Dec |
+| CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
+| CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
+| CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 
 ## To do
 
@@ -769,8 +772,17 @@ from: CMS-118
 ### CMS-155
 from: CMS-112
 
+**Notes**
+- 24 Dec: Michael, 24 Dec, 'Accept all': staff may close a path or lift after a licence lapses; a publish that makes a closure cut places off warns and is not refused; a room follows its hidden or renamed place
+- 24 Dec: Michael, 24 Dec, 'Accept all': closures on touch kiosks are a notice and a sign for now; call 000 is a button on the phone map
+
 ### CMS-156
 from: CMS-112
+
+**Notes**
+- 24 Dec: Portal fixes merged (PR 308). In work: 311 portal simplification, 309 and 312 routes, 307 map format, 310 and 314 server, 315 and 316 phone map, 313 kiosk; each checked by a second model before merging
+- 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later. PR 311 merged
+- 24 Dec: PR 315 merged; PR 319 joins the last corrections of 316, 310, 314, 309, 312 and 307 for one CI run. Left: 313 kiosk
 
 ### CMS-162
 from: CMS-105
@@ -795,3 +807,9 @@ from: CMS-162
 
 **Notes**
 - 24 Dec: Fixed on local branch claude/alert-confirm-second-link-clock-back, not pushed; waits for Michael's word. The page half conflicts with CMS-134's open pull request, which keeps both page faults: redo it on that version. The clock half is independent.
+
+### CMS-167
+from: CMS-156
+
+### CMS-168
+from: CMS-155

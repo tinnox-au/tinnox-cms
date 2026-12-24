@@ -59,7 +59,9 @@ The page is not part of the root `npm run dev` or `npm run start:built`.
   (`src/core/page-messages.ts`) and never a list of what the checker or the open said, faults
   or warnings. The code of both is left out of the bundle, and the build fails if any of its
   text is still there (`assertBuildText` of `build/wayfinding-plugin.mjs`, with
-  `DEVELOPER_TEXT_MARKERS`).
+  `DEVELOPER_TEXT_MARKERS`). The format 1 checker and converter, which only the files mode
+  reaches (`src/core/site.ts`), are left out the same way (`FORMAT_1_MARKERS`): about 31 kB the
+  visitor's phone does not download.
 - **The files build** (`npm run build:files`, `vite build --mode files`) and `vite dev`: true.
   The files mode below with the checker's lists in it, and the detail under a link's
   sentence.

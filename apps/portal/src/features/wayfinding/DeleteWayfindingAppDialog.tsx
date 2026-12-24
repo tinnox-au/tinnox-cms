@@ -1,10 +1,9 @@
 import type { WayfindingAppDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { inUsePlaylistNames } from '../../lib/apps.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
-import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { deletedWords } from '../../lib/writeFailure.ts';
 import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import {
   InUseLicenceNote,
@@ -12,6 +11,7 @@ import {
   useRowFocusReturn,
   type RowFocusSource,
 } from '../shared/index.ts';
+import { useConfirmedAction } from './useConfirmedAction.ts';
 
 export interface DeleteWayfindingAppDialogProps {
   /** The app to delete; null keeps the dialog closed. */
@@ -38,36 +38,15 @@ export function DeleteWayfindingAppDialog({
   onReread,
 }: DeleteWayfindingAppDialogProps) {
   const returnFocus = useRowFocusReturn(app !== null, app === null ? [] : [app.id], rowFocus);
-  // The app as it was when the dialog opened; it also stays while the dialog fades out.
-  const [shown, setShown] = useState<WayfindingAppDto | null>(app);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const [busy, setBusy] = useState(false);
-  if (app !== null && app !== shown) {
-    setShown(app);
-    setFailure(null);
-    setBusy(false);
-  }
-
-  const confirm = () => {
-    if (busy || shown === null) return;
-    const target = shown;
-    setBusy(true);
-    setFailure(null);
-    api.deleteWayfindingApp(target.id).then(
-      () => {
-        setBusy(false);
-        onClose();
-        onDeleted(target);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        const next = writeFailureOf(reason);
-        setFailure(next);
-        // It may be gone already: the page reads it again, and deleting again is harmless.
-        if (next.kind === 'unconfirmed') onReread();
-      },
-    );
-  };
+  const { shown, busy, failure, confirm } = useConfirmedAction(app, {
+    run: (target) => api.deleteWayfindingApp(target.id),
+    done: (_answer, target) => {
+      onClose();
+      onDeleted(target);
+    },
+    // It may be gone already: the page reads it again, and deleting again is harmless.
+    reread: onReread,
+  });
 
   return (
     <ConfirmDialog
