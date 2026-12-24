@@ -787,6 +787,7 @@ from: CMS-112
 - 24 Dec: PR 315 merged; PR 319 joins the last corrections of 316, 310, 314, 309, 312 and 307 for one CI run. Left: 313 kiosk
 - 24 Dec: PR 319 merged, and with it 307, 309, 310, 312, 314 and 316. Left: 313 kiosk, then the work that waits for 297 and 301
 - 24 Dec: PR 321 merged, with the kiosk (313), and PR 320, the app form's discard question. The first round of the review is all in; the rest waits for 297 and 301
+- 24 Dec: PR 324 ("Wayfinding" for "Maps") and PR 325 (322 and 323: Undo after a failed reload, touch in a later zone's first turn) are merged. The rest waits for 297 and 301
 
 ### CMS-157
 
