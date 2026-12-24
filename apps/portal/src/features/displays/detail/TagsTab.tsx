@@ -15,8 +15,8 @@ export interface TagsTabProps {
   readonly form: DraftSave<readonly string[]>;
   /**
    * A tag being created in the picker, kept by the page (`useNewTag`): it joins `form`'s draft
-   * when it answers. Read-only for a role that may not create screen tags (`screen.setup`), as it
-   * was when the page opened: then the picker offers no new tag.
+   * when it answers. Read-only for a member who may not create screen tags
+   * (`screen.setup`; `useCanOnceGiven`): then the picker offers no new tag.
    */
   readonly create?: NewTagForm;
 }

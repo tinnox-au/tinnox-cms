@@ -23,7 +23,7 @@ import {
   saveRefusalNeedsReload,
   staleListsAfterSave,
 } from '../../../lib/mediaDetailState.ts';
-import { useCan, useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, ListPlus } from '../../../ui/icons.ts';
 import { Button, Icon, MenuItem, useToast } from '../../../ui/index.ts';
@@ -91,7 +91,7 @@ export function MediaEditor({ media, onSaved, onReread, notice }: MediaEditorPro
   const navigate = useNavigate();
   const tags = useTags('media');
   const folders = useFolders();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('media.delete');
 
   const [errors, setErrors] = useState<MediaDetailErrors>(NO_MEDIA_DETAIL_ERRORS);

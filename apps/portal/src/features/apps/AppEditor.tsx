@@ -44,7 +44,7 @@ import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
 import { savedWords } from '../../lib/writeFailure.ts';
-import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import {
   ChevronLeft,
@@ -114,7 +114,7 @@ export interface AppEditorProps {
  * drawn by the player's own renderer, and the facts on the left; the name, the type's
  * settings and the colours on the right; Cancel and Save in the header, Delete in its menu.
  * The pure rules (what changed, what is sent, the plain-words checks) are in `lib/apps.ts`;
- * the server stays the authority. Without `content.write` (decided when the page opens) it is
+ * the server stays the authority. Without `content.write` (`useCanOnceGiven`) it is
  * read-only: no Cancel or Save, every field locked, nothing submits; "Preview on" still works
  * and Delete stays for a role that holds `content.delete`.
  */
@@ -123,7 +123,7 @@ export function AppEditor({ initial }: AppEditorProps) {
   const push = usePush();
   const navigate = useNavigate();
   const shapeId = useId();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);

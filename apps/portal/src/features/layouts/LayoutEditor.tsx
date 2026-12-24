@@ -69,7 +69,7 @@ import {
   WEB_PAGES_IN_TWO_ZONES,
   webPageZoneCount,
 } from '../../lib/webPages.ts';
-import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import {
   ArrowsFromAxisDashedHorizontal,
@@ -172,7 +172,7 @@ function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): Layo
  * inner edges, or the zone where it has room; one drag is one Undo step, recorded on release.
  * The pure rules (what changed, what is sent, the plain-words checks) are in `lib/layouts.ts`
  * and `lib/layoutGeometry.ts`; the server stays the authority. Without
- * `content.write` (decided when the page opens) it is read-only: no Cancel or Save, every
+ * `content.write` (`useCanOnceGiven`) it is read-only: no Cancel or Save, every
  * field locked, no zone actions, no Undo and no selection or handles, nothing submits; Delete stays for a role that
  * holds `content.delete`.
  */
@@ -181,7 +181,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const push = usePush();
   const navigate = useNavigate();
   const baseId = useId();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);

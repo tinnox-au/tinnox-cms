@@ -17,7 +17,7 @@ import { pairAfterwardsText, pairAgainLimit } from '../../../lib/licence.ts';
 import { playbackReportPathFor } from '../../../lib/playbackReport.ts';
 import {
   useCan,
-  useCanAtMount,
+  useCanOnceGiven,
   useRefreshSession,
   useSession,
 } from '../../../session/AuthenticatedSession.tsx';
@@ -61,19 +61,19 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   const [params, setParams] = useSearchParams();
   const tab = screenDetailTabOf(params.get('tab'));
 
-  // ---- What the role may change, decided per section when the page opens ----
+  // ---- What the member may change, per section: once given, it stays (useCanOnceGiven) ----
   // `screen.pair` covers pairing (an add) and revoking (a removal, which a read-only organisation
   // may still make; licence spec 6.1; MIXED_KEY_REMOVALS['screen.pair']): the code form follows
   // `pairing`, revoking `canRevoke`.
   const canRevoke = useCan('screen.pair', 'remove');
   const readOnly = {
-    details: !useCanAtMount('screen.details'),
-    canvas: !useCanAtMount('screen.setup'),
-    pairing: !useCanAtMount('screen.pair'),
+    details: !useCanOnceGiven('screen.details'),
+    canvas: !useCanOnceGiven('screen.setup'),
+    pairing: !useCanOnceGiven('screen.pair'),
     // Putting tags on a screen is part of its details; creating one needs screen.setup.
-    tags: !useCanAtMount('screen.details'),
-    workingHours: !useCanAtMount('screen.hours'),
-    alerts: !useCanAtMount('screen.alerts'),
+    tags: !useCanOnceGiven('screen.details'),
+    workingHours: !useCanOnceGiven('screen.hours'),
+    alerts: !useCanOnceGiven('screen.alerts'),
   };
   const selectTab = (next: ScreenDetailOpenTabId) => {
     setParams(new URLSearchParams(screenDetailSearch(window.location.search.slice(1), next)), {
@@ -132,7 +132,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   // A tag created in the Tags tab's picker joins the tags draft. Kept here with the other drafts:
   // the tab unmounts when another opens, and the create's answer must still land (FCX-03).
   const newTag = useNewTag(tags, {
-    readOnly: !useCanAtMount('screen.setup'),
+    readOnly: !useCanOnceGiven('screen.setup'),
     onCreated: (created) => {
       if (!drafts.tags.draft.includes(created.id)) {
         drafts.tags.edit([...drafts.tags.draft, created.id]);

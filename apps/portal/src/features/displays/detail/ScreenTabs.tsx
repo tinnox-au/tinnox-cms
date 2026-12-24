@@ -56,7 +56,7 @@ export interface ScreenTabsProps {
   readonly revoke: RevokeState | null;
   readonly onDismissRevoke: () => void;
   /**
-   * The member may not pair a player (`screen.pair` as an add, decided when the page opened):
+   * The member may not pair a player (`screen.pair` as an add; `useCanOnceGiven`):
    * the Pairing tab shows no code form.
    */
   readonly pairingReadOnly: boolean;

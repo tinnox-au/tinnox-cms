@@ -1265,8 +1265,8 @@ One rule for controls: a control the role lacks is **hidden**, not disabled. "Di
   ```ts
   /** True when the signed-in member's role grants `key` now. Only below AuthenticatedProvider. */
   export function useCan(key: PermissionKey): boolean;
-  /** useCan frozen at the first render: an editor decides read-only once, when it mounts. */
-  export function useCanAtMount(key: PermissionKey): boolean;
+  /** useCan that stays true once it was: a page opens up while it is open, and never closes. */
+  export function useCanOnceGiven(key: PermissionKey): boolean;
   ```
 - Never called from `src/ui/*` (the kit has no session). Pure helpers in `lib/` take booleans.
 
@@ -1353,7 +1353,7 @@ The texts below that say who acts ("An editor adds screens.") show in an active 
 ### 7.3 Read-only editors and the screen page (WP6)
 
 Rules for every editor below:
-- `const readOnly = !useCanAtMount(key)`, decided once at mount. A demotion through the Users page ends the person's sessions: the next request answers 401 and the portal shows "Your session has ended"; unsaved edits are lost. A 403 on save happens only when the role changed between the guard and the write (`assertStillAllowed`, for example a script demotion): the "Your role doesn't allow this." message without "Try again", and a silent session refresh; the editor stays as it was.
+- `const readOnly = !useCanOnceGiven(key)`. A page that opened read-only becomes editable when the person comes back to it after the licence is renewed or their role is raised. Once a page is editable, it stays so until it is closed. (Michael, 2026-12-24; before that it was decided once, at mount.) A demotion through the Users page ends the person's sessions: the next request answers 401 and the portal shows "Your session has ended"; unsaved edits are lost. A 403 on save happens only when the role changed between the guard and the write (`assertStillAllowed`, for example a script demotion): the "Your role doesn't allow this." message without "Try again", and a silent session refresh; the editor stays as it was.
 - `const locked = saving || readOnly` wherever the editor already locks on `saving` (`readOnly` on text inputs, `disabled` on selects, steppers, pickers, switches; `if (locked) return` in change handlers).
 - **No path saves:** every submit handler starts `if (readOnly || saving) return;` after `event.preventDefault()`; every explicit Enter-to-save handler returns early when read-only (`MediaDetailForm.tsx:111` `submitOnEnter`, wired at `:202`). Implicit submission (Enter in a single text field) therefore does nothing.
 - No `actions` and no `status` passed to `shell/EditorPage.tsx` (`:47-53`, both optional): no save bar, no "Unsaved changes". `useLeaveGuard(dirty && !readOnly, …)`.
@@ -1369,7 +1369,7 @@ Rules for every editor below:
 | Schedule | `features/schedules/ScheduleEditor.tsx` (guard `:100`, form `:275-279`, header `:220-272`, Delete `:251-271` content.delete, "Add event" `:457-464`), `ScheduleEventRow.tsx` (new `readOnly` prop hides up, down and remove `:156-180`) | content.write | You can view this schedule. Editors make changes. | |
 | Layout | `features/layouts/LayoutEditor.tsx` (guard `:96`, form `:222-226`, header `:167-219`, Delete `:198-218` content.delete; `Stepper :353` and `LayoutZoneFields :378` get `disabled={locked}`) | content.write | You can view this layout. Editors make changes. | |
 
-Screen page (`features/displays/detail/`; tabs Overview, Canvas, Pairing, Tags, Working hours, `lib/screenDetail.ts:42-50`; Details is a card). Each section decides its own key at mount and passes `readOnly` down from `ScreenDetail.tsx` (drafts `:77-81`, dirty `:88-97`, guard `:99` → `dirty && !allReadOnly`) and `ScreenTabs.tsx`.
+Screen page (`features/displays/detail/`; tabs Overview, Canvas, Pairing, Tags, Working hours, `lib/screenDetail.ts:42-50`; Details is a card). Each section decides its own key by the rule above and passes `readOnly` down from `ScreenDetail.tsx` (drafts `:77-81`, dirty `:88-97`, guard `:99` → `dirty && !allReadOnly`) and `ScreenTabs.tsx`.
 
 | Part | File:line | Key | Without the key |
 |---|---|---|---|
@@ -1776,7 +1776,7 @@ Other e2e files: `tests/e2e/01-journey.spec.ts:762` expects the heading "Sign in
 - **Wave 2 / WP5 Portal: session, shell, lists, push** (7.1, 7.2). 54 files, all under `apps/portal/src/`.
   - `session/{SessionContext.tsx, SessionContext.test.tsx, AuthenticatedSession.tsx (new), session.test-support.tsx (new)}`; `api/{client.ts, client.test.ts, index.ts, upload.ts}`; `lib/{authError.ts (new), authError.test.ts (new), dashboard.ts, dashboard.test.ts, pushDialog.ts, pushDialog.test.ts, settingsView.ts, settingsView.test.ts}`; `App.tsx`; `shell/{ForbiddenPage.tsx (new), RequirePermission.tsx (new), RequirePermission.test.tsx (new), AccountMenu.tsx, nav.ts, nav.test.ts, PushButton.tsx, PushButton.test.tsx (new), Screens.tsx}`; `ui/ErrorNotice.tsx`.
   - `features/push/{PushContext.tsx, PushDialog.tsx}`; `features/dashboard/{DashboardPage.tsx, PushCard.tsx, SetupCard.tsx}`; `features/media/library/{MediaLibrary.tsx, MediaRowMenu.tsx, FolderChips.tsx, useUploadQueue.ts}`; `features/shared/{TagChecklist.tsx, TagPicker.tsx, TagsDialog.tsx, MoveToFolderDialog.tsx, ScreenPickerDialog.tsx}`; `features/apps/AppsPage.tsx`; `features/playlists/{PlaylistsPage.tsx, list/PlaylistRowMenu.tsx, list/AssignToScreens.tsx}`; `features/schedules/SchedulesPage.tsx`; `features/layouts/LayoutsPage.tsx`; `features/displays/list/{ScreensList.tsx, ScreenRowMenu.tsx, ScreensList.test.tsx}`; `features/settings/{SettingsPage.tsx, TagsPage.tsx}`; `features/planned/PlannedPage.tsx`; `features/styleguide/SurfaceSections.tsx`.
-  - **Writes `session/AuthenticatedSession.tsx` (`useCan`, `useCanAtMount`), `session.test-support.tsx` and the `allowCreate` props first**: WP6 and WP7 code against them.
+  - **Writes `session/AuthenticatedSession.tsx` (`useCan`, `useCanOnceGiven`), `session.test-support.tsx` and the `allowCreate` props first**: WP6 and WP7 code against them.
 - **Wave 2 / WP6 Portal: read-only editors and the screen page** (7.3). 31 files, under `apps/portal/src/`.
   - `features/shared/ReadOnlyNote.tsx` (new); `ui/Segmented.tsx`.
   - `features/media/detail/{MediaEditor.tsx, MediaDetailForm.tsx, MediaDetailForm.test.tsx (new), MediaDetailsCard.tsx, MediaPendingView.tsx}`; `features/apps/AppEditor.tsx`.
@@ -1822,7 +1822,7 @@ Nobody runs the e2e suite or `verify:oidc`, starts or stops the dev stack, migra
 | "Last sign-in" column; purge of removed members' names | Not security-relevant; DEC-18 input needed | `auth.login` rows; `display_name` can be overwritten |
 | Per-action activity filter (show `player.revoke`, hide `pairing.lock`) | Category filter; Editors pair anyway | Split `ACTIVITY_CATEGORIES` into actions |
 
-Every `// shortcut:` this build adds: a push refused part-way answers 403 without the results so far (`routes/push.ts`); the activity filter works per category (`routes/audit.ts`); the permission-denied throttle is in memory, per process (`auth/permission-audit.ts`); the focus refresh is throttled to 10 s (`SessionContext.tsx`); read-only is decided at mount (`useCanAtMount`); 100 pending invites per organisation (`routes/members.ts`). Added during the build: the members list and the names list return at most `ABSOLUTE.maxListItems` (`routes/members.ts`); the invites table is not paged, and an invite's expiry is judged at render (`features/users/InvitesCard.tsx`); a session past the idle timeout is still counted in `sessionsEnded` (`sec.session_revoke_membership`, 0013); the e-mail address patterns copy `text.ts`'s, which it does not export (`packages/contracts/src/members.ts`); the identity-provider reader knows Keycloak's admin API only (`scripts/lib/idp.ts`).
+Every `// shortcut:` this build adds: a push refused part-way answers 403 without the results so far (`routes/push.ts`); the activity filter works per category (`routes/audit.ts`); the permission-denied throttle is in memory, per process (`auth/permission-audit.ts`); the focus refresh is throttled to 10 s (`SessionContext.tsx`); 100 pending invites per organisation (`routes/members.ts`). Added during the build: the members list and the names list return at most `ABSOLUTE.maxListItems` (`routes/members.ts`); the invites table is not paged, and an invite's expiry is judged at render (`features/users/InvitesCard.tsx`); a session past the idle timeout is still counted in `sessionsEnded` (`sec.session_revoke_membership`, 0013); the e-mail address patterns copy `text.ts`'s, which it does not export (`packages/contracts/src/members.ts`); the identity-provider reader knows Keycloak's admin API only (`scripts/lib/idp.ts`).
 
 ---
 
@@ -1855,7 +1855,7 @@ Every `// shortcut:` this build adds: a push refused part-way answers 403 withou
 | 9 | `actor_type 'operator'` reads "Person" | The spec uses "Operator" for TINNOX staff |
 | 10 | `tests/e2e/14-roles.spec.ts` is part of this build | ISO-05 coverage |
 | 11 | The sign-in page reads `?authError=` and explains every code | Today a removed member sees a plain sign-in card |
-| 12 | Read-only decided at mount. A demotion through the Users page ends the session (401, "Your session has ended"); a 403 "Your role doesn't allow this." on save appears only when a write was already past the session check, with a silent refresh that keeps the router mounted | `retry()` unmounts every page and loses drafts |
+| 12 | A page that opened read-only becomes editable when the person comes back to it after the licence is renewed or their role is raised. Once a page is editable, it stays so until it is closed. (Michael, 2026-12-24.) A demotion through the Users page ends the session (401, "Your session has ended"); a 403 "Your role doesn't allow this." on save appears only when a write was already past the session check, with a silent refresh that keeps the router mounted | `retry()` unmounts every page and loses drafts |
 | 13 | `operator` stays Owner of organisation 1, `secondOrgOperator` Owner of organisation 2; admin, editor and viewer users added; setup merges users and asks for a Keycloak re-import; the seed avoids name clashes | Every e2e spec and script defaults to `operator` |
 | 14 | `security.permission_denied` in its own transaction after the refusal, throttled per member as B6 really works (first and limit rows); refused member changes always written | Nothing changed, as `security.csrf_rejected`; bounded rows |
 | 15 | Script exemptions test `session_user = 'tinnox_migrator'` | Scripts run `SET LOCAL ROLE tinnox_definer`, where `current_user` is the definer |

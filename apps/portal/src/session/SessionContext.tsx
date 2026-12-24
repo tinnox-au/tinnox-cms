@@ -26,7 +26,7 @@ import { RefreshSessionContext, type AuthenticatedSession } from './Authenticate
 export {
   AuthenticatedProvider,
   useCan,
-  useCanAtMount,
+  useCanOnceGiven,
   useSession,
   type AuthenticatedSession,
 } from './AuthenticatedSession.tsx';

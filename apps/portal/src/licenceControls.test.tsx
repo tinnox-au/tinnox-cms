@@ -21,7 +21,10 @@ import { display, MEMBER, tag } from './dialogScans.test-support.tsx';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from './pageScans.test-support.tsx';
 import { wizardPath } from './lib/screenWizard.ts';
-import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import {
+  AuthenticatedProvider,
+  type AuthenticatedSession,
+} from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
 import {
   ACTIVE_LICENCE,
@@ -1025,5 +1028,107 @@ describe('a form refused by the licence while it is open', () => {
     await create.click();
     await expect.element(screen.getByText('Tag Dinner created and added.')).toBeInTheDocument();
     await expect.element(search).toHaveValue('');
+  });
+});
+
+/** Every page that opens read-only as a whole: a field locked then, and a control left out. */
+const LOCKED_PAGES = [
+  ['a playlist', `/playlists/${ID(8)}`, 'Playlist name', 'playlist-editor-library'],
+  ['a schedule', `/schedules/${ID(1)}`, 'Name', 'schedule-add-event'],
+  ['a layout', `/layouts/${ID(1)}`, 'Name', 'layout-undo'],
+  ['an app', `/apps/${ID(1)}`, 'Name', null],
+  ['a file', `/media/${ID(1)}`, 'Name', null],
+  ['a screen', `/screens/${ID(1)}`, 'Name', null],
+] as const;
+
+/** What makes such a page editable while it is open: who reads it, before and after. */
+const CAUSES = [
+  [
+    'the licence is renewed',
+    sessionFor('owner', { licence: LOCKED_LICENCE }),
+    sessionFor('owner', { licence: ACTIVE_LICENCE }),
+  ],
+  ['their role is raised', sessionFor('viewer'), sessionFor('editor')],
+] as const;
+
+describe('a page that opened read-only', () => {
+  /** The session as it is read next, when the person comes back to the page. */
+  async function readAgain(session: AuthenticatedSession) {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(session);
+    const asked = vi.mocked(apiClient.loadSession).mock.calls.length;
+    for (const [listener] of vi.mocked(onLicenceRefused).mock.calls) listener('screen_parked');
+    await expect
+      .poll(() => vi.mocked(apiClient.loadSession).mock.calls.length)
+      .toBeGreaterThan(asked);
+  }
+
+  async function openAs(session: AuthenticatedSession, at: string) {
+    const screen = await open(at, session.licence, session.user.role);
+    await expect.element(screen.getByRole('heading', { level: 1 })).toBeVisible();
+    return screen;
+  }
+
+  describe.each(CAUSES)('once %s', (_cause, before, after) => {
+    it.each(LOCKED_PAGES)('lets %s be edited, and stays so', async (_page, at, label, control) => {
+      serveFiles();
+      const screen = await openAs(before, at);
+      const field = screen.getByRole('textbox', { name: label }).first();
+      await expect.element(field).toHaveAttribute('readonly');
+      expect(screen.getByRole('button', { name: /^Save/ }).elements()).toEqual([]);
+      if (control !== null) expect(screen.getByTestId(control).query()).toBeNull();
+
+      await readAgain(after);
+      await expect.element(field).not.toHaveAttribute('readonly');
+      expect(
+        screen.getByText(/Editors make changes|nothing here can be edited/).query(),
+      ).toBeNull();
+      if (control !== null) await expect.element(screen.getByTestId(control)).toBeVisible();
+      await field.fill('Another name');
+      const save = screen.getByRole('button', { name: /^Save/ }).first();
+      await expect.element(save).toBeVisible();
+
+      // The licence ends again, or the role goes: what was typed stays, and so does the button.
+      await readAgain(before);
+      await expect.element(screen.getByTestId('push-button')).not.toBeInTheDocument();
+      await expect.element(field).toHaveValue('Another name');
+      await expect.element(field).not.toHaveAttribute('readonly');
+      await expect.element(save).toBeVisible();
+    });
+
+    it("lets every tab of a screen's page be edited", async () => {
+      const screen = await openAs(before, `/screens/${ID(1)}`);
+      await expect
+        .element(screen.getByText(/Editors change the screen’s|nothing here can be edited/).first())
+        .toBeVisible();
+      await readAgain(after);
+      for (const [tab] of TAB_NOTES) {
+        await screen.getByRole('tab', { name: tab }).click();
+        await expect.element(screen.getByRole('tabpanel', { name: tab })).toBeVisible();
+        expect(screen.getByText(/^Editors |nothing here can be edited/).elements()).toEqual([]);
+      }
+    });
+
+    it('says of a file that is still being checked nothing of who can edit it', async () => {
+      serveFiles();
+      const screen = await openAs(before, `/media/${ID(3)}`);
+      const note = screen.getByText(/Editors make changes|nothing here can be edited/);
+      await expect.element(note).toBeVisible();
+      await readAgain(after);
+      await expect.element(note).not.toBeInTheDocument();
+    });
+  });
+
+  it('gives the add-screen page its form once the licence is renewed, and keeps it', async () => {
+    const screen = await openAs(CAUSES[0][1], '/screens/new');
+    const readOnly = screen.getByTestId('screen-wizard-read-only');
+    await expect.element(readOnly).toBeVisible();
+    await readAgain(CAUSES[0][2]);
+    await expect.element(readOnly).not.toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: /name/i }).first();
+    await name.fill('Foyer');
+
+    await readAgain(CAUSES[0][1]);
+    await expect.element(screen.getByTestId('licence-banner')).toBeVisible();
+    await expect.element(name).toHaveValue('Foyer');
   });
 });

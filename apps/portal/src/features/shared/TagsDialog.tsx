@@ -114,8 +114,9 @@ export function TagsDialog({
 }: TagsDialogProps) {
   const toast = useToast();
   const subject = useOpening(open);
-  // Decided as the dialog opens, like a page's fields (useCanAtMount): a refusal by the licence
-  // takes the key away, and must not take its own message, the typed name or the focus with it.
+  // Decided as the dialog opens: a refusal by the licence takes the key away, and must not take
+  // its own message, the typed name or the focus with it. A page's fields also open up later
+  // (useCanOnceGiven); a dialog is opened again.
   const canCreate = useAtOpening(subject, allowCreate);
   /** How far the run on its way has got, for the footer. */
   const [progress, setProgress] = useState({ finished: 0, total: 0 });
