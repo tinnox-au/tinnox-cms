@@ -737,7 +737,6 @@ button:disabled {
   background: var(--bg);
   font-size: 0.9375rem;
   text-align: left;
-  overflow-wrap: anywhere;
 }
 
 .category-button[aria-pressed='true'] {

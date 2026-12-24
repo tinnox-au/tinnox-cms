@@ -2177,3 +2177,37 @@ Michael asked on 23 December for the wayfinding app to be reviewed, fixed and si
 **Left alone, and why.** `circleTouchesPolygon` is dead, but its assertions sit in a test a refactoring may not edit. The demo site's generator: whether it stays is Michael's. `map-style.ts`, `map-symbols.ts` and `geometry.ts` are tables and small sums already. MapLibre's whole stylesheet rides in the page's (13 kB gzipped): a hand-copied part of it would have to follow every MapLibre release.
 
 **Not verified.** No phone, no Safari, no screen reader: Chromium only, and its slowed processor is not an old phone's. That Safari before 16.4 cannot read the script is from the syntax in the build, not from a device.
+
+### 14.51 The phone page: what a visitor notices, after 297 and 301 (CMS-156, 2026-12-25)
+
+One pull request on `main` at `efe47812`, by Fable 5.2, each point a failing test first. The tests are in `apps/wayfinding-web/src`: `core/session.levels.test.ts`, `core/nearest.test.ts`, `core/session.test.ts`, and two files in a real browser with the page's own markup and styles, `visitor.browser.test.ts` and `map-worker.browser.test.ts`.
+
+**Michael's decisions of 24 December, built.**
+
+- **"Much longer".** A step-free route at least 50 m longer and half as long again as the way with steps says "Avoiding steps makes this route much longer." in the status, and under its own length "With steps it is 26 m." (`isMuchLonger`, `SESSION_LIMITS.muchLongerM` and `muchLongerTimes`). The announced sentence holds no length: a route from a position changes length with every fix, and the status would be read out each time. In the test centre: 138 m against 26 m is said; 298 m against 200 m (98 m more, 1.49 times) and 140.5 m against 91.5 m (49 m more) are not.
+- **"Call 000".** Under the sentence "In an emergency, call 000.", which stays for a device that cannot call, a link to `tel:000` with the words "Call 000", 109 by 44 px, shown while the way to an emergency place or the nearest of a kind is asked for. It stands outside the announced block, so a screen reader hears the sentence with the status and finds the link next. The page never presses it. Pressed in the built page under the deployed edge's headers: no request, no policy violation, the policy unchanged. It is the page's only link.
+
+**Found by the review of 297, fixed.**
+
+- Where the nearest defibrillator or first aid by the other way on foot is another place, the page says so, as the kiosk does: "Avoid steps goes to another defibrillator." on the way with steps, "This is another defibrillator, the nearest without steps." on the way without. It is part of the answer of the one rule of the nearest (`withNearest`, `NearestAsked.answered.another`): worked out with the answer, from the same start, for the same closures. `nearest.property.test.ts` holds as it was.
+- While none of a kind could be reached, every fix asked the route finder again, up to 120 routes, one fix a second. Measured on a map at the format's limits (20,000 features), in Chromium with the processor slowed six times: 68 ms a fix with one out of reach, 248 ms with four, 1.3 s with twenty. That can be felt, so fewer than ten metres from the position that none could be reached from the answer now stands (0.1 ms a fix); it is asked again from further off, when it is pressed again and when the ways change (`SESSION_LIMITS.noneAgainM`). The first asking itself is the route engine's: 120 out of reach take 2.2 s on this Mac (see "Left").
+
+**Faults of 14.50 that waited for the merge, fixed.**
+
+- "Loading the map…" for ever when the page's script does not arrive or cannot run: a line in the markup, shown by the stylesheet 20 seconds after the page is drawn, says what to do; the script hides it. Seen in the built page with the script's request cut, after 21 real seconds.
+- "The map could not be reached" has a "Try again" button; the other sentences have none, as the same link would get the same answer.
+- Text twice as large on a 320 px phone: no sideways scroll (it was 123 px, and 48 px at 430 px), the trip card's names have 154 px, not 58, the categories go to one column, the foot's two buttons go one under the other and are then not held over the screen. At the usual size the page is as it was: of 124 pictures (31 states at four sizes) before and after, 94 are the same to the pixel; 26, all at the desktop size, differ only in the edges of the two labels at the foot, whose buttons are a hundredth of a pixel wider or narrower; 3 differ by the seconds of "last fix 5 s ago", as two runs of one build do. The last one showed a fault of the change, a category's name broken as "supermarket" and "s" at 320 px, which was taken out before the push.
+- Through a link the page asks for no logo: the demo centre sent 31 requests on every open, each answered 404.
+- A map whose worker does not arrive, or whose making throws, no longer leaves an empty map or a page half made: the page says the map cannot be drawn and goes on without it.
+- The position and screen notes are for a visitor on any phone, not a tester ("the test link", "while testing", iPhone settings as the only advice).
+- For a screen reader: one main landmark, a first-level heading on the message pages, and "Map drawing" as the name of MapLibre's part inside the part called "Map".
+- The zoom buttons stand clear of the sheet that lay over the lowest 8 px of "Zoom out".
+
+**Left, and why.**
+
+- Loading the map library apart from the places and the steps (14.50's Medium): it changes how the page loads and what the build check holds, and wants a pull request and a timing of its own.
+- The first asking for the nearest when very many of a kind are out of reach, and placing the emergency symbols: both are fast for any map a customer is likely to draw (100 symbols on one level take 9 to 16 ms a call with the processor slowed six times; 300 take 29 to 131 ms). One search to many places instead of 120 searches is the route engine's to make (`packages/domain/src/wayfinding-emergency.ts`, `nearestWayfindingEmergencies`).
+- On a short screen with a title (360 by 640) "Zoom out" is under the foot's buttons until the page is scrolled 40 px: the map there runs past the foot of the screen.
+- Format 1 in the page waits for Michael's word about his own test map.
+
+**Not verified.** Chromium only: no phone, no Safari, no screen reader, and nobody pressed "Call 000" on a phone. Pictures, before and after: `docs/evidence/wayfinding-phone-visitor-*.png`.
