@@ -199,6 +199,25 @@ describe('a list of places', () => {
     expect(sentPlace('front-gate')).toHaveProperty('name', 'Front gate');
   });
 
+  it('keeps a place out, not a row number, when a line is pasted above it', async () => {
+    const { dialog } = await openList();
+    const field = dialog.getByTestId('wayfinding-place-list-paste');
+    await field.fill('Reference\tName\nkiosk\tDesk\nfront-gate\tGate 1\n');
+    await dialog.getByRole('checkbox', { name: /row 3, Front gate/ }).click();
+    // The gate's line now comes first: it is row 2, and the kiosk's is row 3.
+    await field.fill('Reference\tName\nfront-gate\tGate 1\nkiosk\tDesk\n');
+    await expect
+      .element(dialog.getByRole('checkbox', { name: /row 2, Front gate/ }))
+      .not.toBeChecked();
+    await expect
+      .element(dialog.getByRole('checkbox', { name: /row 3, Visitor kiosk/ }))
+      .toBeChecked();
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    await expect.poll(() => api.importWayfindingVersion.mock.calls.length).toBe(1);
+    expect(sentPlace('kiosk')).toHaveProperty('name', 'Desk');
+    expect(sentPlace('front-gate')).toHaveProperty('name', 'Front gate');
+  });
+
   it('says what the form is not for, and that a list shows no hidden place', async () => {
     const { dialog } = await openList();
     await expect

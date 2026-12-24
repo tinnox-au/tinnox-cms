@@ -1,4 +1,8 @@
-import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
+import {
+  wayfindingRefKey,
+  type WayfindingMapDto,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
 import {
   applyWayfindingPlaceEdits,
   type CheckedWayfindingMap,
@@ -209,7 +213,10 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
   );
   const ready = kept.size > 0 && faults.length === 0 && !reading;
 
-  /** `out`: the rows the member took out of the list this one replaces, which stay out. */
+  /**
+   * `out`: the places, by reference key, whose rows the member took out of the list this one
+   * replaces. They stay out, whatever row each is on now.
+   */
   const show = (
     name: string | null,
     text: string,
@@ -217,11 +224,16 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     out: ReadonlySet<string> = new Set(),
   ) => {
     const found = next.ok ? next.matches : NO_MATCHES;
-    const changes = found.filter((match) => match.outcome === 'change');
     form.edit({
       picked: { name, read: next },
       pasted: text,
-      kept: new Set(changes.map(placeRowId).filter((row) => !out.has(row))),
+      kept: new Set(
+        found.flatMap((match) =>
+          match.outcome === 'change' && !out.has(wayfindingRefKey(match.place.ref))
+            ? [placeRowId(match)]
+            : [],
+        ),
+      ),
       faults: [],
     });
     const views = found.map(viewOf);
@@ -246,11 +258,14 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     if (form.locked || reading || base === null) return;
     if (text.trim() === '') form.edit({ ...START, pasted: text });
     else {
-      // The same list, a key later: a row taken out is not put back by typing in another.
+      // The same list, a key later: a row taken out is not put back by typing in another, nor by
+      // a line pasted above it.
       const before = picked?.name === null && picked.read.ok ? picked.read.matches : NO_MATCHES;
-      const out = before
-        .filter((match) => match.outcome === 'change' && !kept.has(placeRowId(match)))
-        .map(placeRowId);
+      const out = before.flatMap((match) =>
+        match.outcome === 'change' && !kept.has(placeRowId(match))
+          ? [wayfindingRefKey(match.place.ref)]
+          : [],
+      );
       show(null, text, readPlaceText(text, base.checked), new Set(out));
     }
   };
