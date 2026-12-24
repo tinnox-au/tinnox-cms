@@ -161,9 +161,15 @@ export function screensLabel(count: number): string {
   return formatCount(count);
 }
 
-/** "37 of 120 in use": the screens connected or claimed, of the screen licences that count now. */
-export function screensInUseText(screens: LicenceSummary['screens']): string {
-  return `${formatCount(screens.inUse)} of ${formatCount(screens.limit)} in use`;
+/**
+ * "37 of 120 in use": the screens connected or claimed, of the screen licences that count now.
+ * "3 in use" in try-out or locked: no licence counts, and "3 of 0 in use" looks like a fault.
+ */
+export function screensInUseText({ state, screens }: LicenceSummary): string {
+  const inUse = formatCount(screens.inUse);
+  return state === 'active'
+    ? `${inUse} of ${formatCount(screens.limit)} in use`
+    : `${inUse} in use`;
 }
 
 /**
@@ -383,6 +389,14 @@ export function licenceStateLine(licence: LicenceSummary): string {
     ? 'A licence counts now.'
     : `A licence counts now, until the end of ${lastDayLabel(licence.activeUntil)}.`;
 }
+
+/**
+ * What every read-only note says while the organisation is not active, to every role
+ * (features/shared/ReadOnlyNote.tsx): the licence stops the change, not the reader's role. Only
+ * "edited": deleting, and revoking a player, still work.
+ */
+export const READ_ONLY_ORGANISATION_NOTE =
+  'This organisation is read-only, so nothing here can be edited.';
 
 /** The 409s that refuse to delete something still in use (packages/contracts/src/errors.ts). */
 export const IN_USE_CODES: ReadonlySet<string> = new Set([

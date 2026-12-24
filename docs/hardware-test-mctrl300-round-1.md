@@ -332,7 +332,7 @@ Then **eye check on a real sink:** move the cable to the monitor (the box cannot
 
 ### MC-08 Canvas not equal to the mode (today's scaling)
 
-**Goal:** document a known gap. The player contain-fits the canvas into the window, centred, scaling up as well as down (`packages/domain/src/geometry.ts:139-155`). Box edges are rounded to thousandths of a pixel, not to whole pixels (`apps/player-web/src/core/layout-boxes.ts:41-53`).
+**Goal:** document a known gap. The player contain-fits the canvas into the window, centred, scaling up as well as down (`packages/domain/src/geometry.ts:139-155`). Box edges are rounded to 1/64 px, not to whole pixels (`snap` in `apps/player-web/src/core/layout-boxes.ts`).
 
 1. Canvas 768 × 448, rectangle not ticked, `MC grid 768`, push. Screenshot `MC-08.png`.
 

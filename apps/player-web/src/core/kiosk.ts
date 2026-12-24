@@ -54,7 +54,9 @@ export class KioskDriver {
       if (this.#deps.held()) return;
       const atMs = this.#deps.clock.now();
       const routes = action.kind === 'place' || action.kind === 'avoid_steps';
-      if (atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;
+      // "Done" is never dropped: it means the same on every screen and works nothing out, and a
+      // visitor must always be able to clear what they looked for.
+      if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;
       if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;
       try {
         this.#step({ kind: 'act', action, atMs });

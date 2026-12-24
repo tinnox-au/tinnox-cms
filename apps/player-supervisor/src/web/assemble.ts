@@ -93,15 +93,20 @@ export async function assembleWebWindow(parts: WebAssembly): Promise<WebWindow> 
     });
     readState = () => readWebState(window.stateFile, owners);
   }
+  // A touch image shows no web page (K5 of docs/wayfinding-kiosk-design.md), and its build guard
+  // refuses the name beside a web feature. A list that has both all the same takes no touch.
+  const touchBesideWeb =
+    listed(TOUCH_IMAGE_FEATURE) && (listed(FRAME_FEATURE) || listed(WINDOW_FEATURE));
   const features = {
     window: requests !== null,
     frame: listed(FRAME_FEATURE),
-    touch: listed(TOUCH_IMAGE_FEATURE),
+    touch: listed(TOUCH_IMAGE_FEATURE) && !touchBesideWeb,
   };
   log('web_features', {
     window: features.window,
     frame: features.frame,
     touch: features.touch,
+    touchBesideWeb,
     // The image lists the window and the supervisor was not given what it needs for it.
     windowNotConfigured: listed(WINDOW_FEATURE) && requests === null,
     testSuffix: config.rules.extraAllowedSuffix !== null,

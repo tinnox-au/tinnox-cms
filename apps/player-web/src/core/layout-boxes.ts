@@ -29,7 +29,7 @@ export interface StageLayout {
   readonly placement: StagePlacement;
   /** The CSS transform, with origin 0 0, that turns the laid-out canvas onto the window; '' at 0. */
   readonly prefix: string;
-  /** The canvas in the turned frame, in px: where it lands and its size. */
+  /** The canvas in the turned frame, in px: where it lands (whole px) and its size. */
   readonly canvas: FloatRect;
   /** `data-canvas`: the frame's canvas as `{width}x{height}`. */
   readonly label: string;
@@ -40,9 +40,14 @@ export interface StageLayout {
   readonly boxes: ReadonlyMap<number, FloatRect>;
 }
 
-/** To a thousandth of a pixel, the precision the stage writes to the DOM. */
-function milli(value: number): number {
-  return Math.round(value * 1000) / 1000;
+/**
+ * To 1/64 px, the unit Chromium lays out in (at a whole-number device pixel ratio). It cuts any
+ * finer length down to one, a box's left and its width apart, so a box could end a unit before
+ * its neighbour starts: a black line between two zones that touch. Sums and differences of these
+ * values are exact.
+ */
+function snap(value: number): number {
+  return Math.round(value * 64) / 64;
 }
 
 /** True when two views were planned for one canvas: the same size and the same rotation. */
@@ -69,10 +74,13 @@ function sameCanvas(view: Manifest, frame: Manifest, rotation: Rotation): boolea
  * out in the new canvas's scale it would be clipped and cover the new main zone, so it is hidden
  * until it adopts the new publication at its next item.
  *
- * Edges are rounded, not sizes, all in window pixels: an edge two zones share in canvas pixels is
- * the same thousandth of a pixel for both, and rounding is monotone, so a box inside the canvas
- * stays inside it, and a fitted canvas inside the window. At scale 1 only the content rectangle
- * is inside the window for sure; the rest of the canvas is black and may run past its edges.
+ * Edges are rounded (`snap`), not sizes, all in window pixels: an edge two zones share in canvas
+ * pixels is one edge on screen, and rounding is monotone, so a box inside the canvas stays inside
+ * it, and a fitted canvas inside the window. The canvas starts on the whole pixel before its own
+ * left and top: turned by CSS from a fraction of a pixel, it would be blurred, with a dark line
+ * where two zones touch. What that adds is black, as the window around it is. At scale 1 only the
+ * content rectangle is inside the window for sure; the rest of the canvas is black and may run
+ * past its edges.
  */
 export function layoutBoxes(
   frame: Manifest,
@@ -95,21 +103,21 @@ export function layoutBoxes(
   const { scale, offsetX, offsetY } = oneToOne
     ? { scale: 1, offsetX: 0, offsetY: 0 }
     : canvasToViewport(frame.canvas, viewport);
-  const left = milli(offsetX);
-  const top = milli(offsetY);
+  const left = Math.floor(snap(offsetX));
+  const top = Math.floor(snap(offsetY));
   const boxes = new Map<number, FloatRect>();
   for (const [zone, view] of views) {
     if (!sameCanvas(view, frame, rotation)) continue;
     const rect = effectiveContentRect(view.canvas, view.contentRect);
-    const x0 = milli(offsetX + rect.x * scale);
-    const x1 = milli(offsetX + (rect.x + rect.width) * scale);
-    const y0 = milli(offsetY + rect.y * scale);
-    const y1 = milli(offsetY + (rect.y + rect.height) * scale);
+    const x0 = snap(offsetX + rect.x * scale);
+    const x1 = snap(offsetX + (rect.x + rect.width) * scale);
+    const y0 = snap(offsetY + rect.y * scale);
+    const y1 = snap(offsetY + (rect.y + rect.height) * scale);
     boxes.set(zone, {
-      x: milli(x0 - left),
-      y: milli(y0 - top),
-      width: milli(x1 - x0),
-      height: milli(y1 - y0),
+      x: x0 - left,
+      y: y0 - top,
+      width: x1 - x0,
+      height: y1 - y0,
     });
   }
   return {
@@ -120,8 +128,8 @@ export function layoutBoxes(
     canvas: {
       x: left,
       y: top,
-      width: milli(milli(offsetX + frame.canvas.width * scale) - left),
-      height: milli(milli(offsetY + frame.canvas.height * scale) - top),
+      width: snap(offsetX + frame.canvas.width * scale) - left,
+      height: snap(offsetY + frame.canvas.height * scale) - top,
     },
     label: `${frame.canvas.width}x${frame.canvas.height}`,
     boxes,

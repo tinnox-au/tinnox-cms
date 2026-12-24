@@ -3,8 +3,9 @@ import type { ReactNode } from 'react';
 import { guidanceText, LAYOUT_BAND_HINT } from '../../lib/guidance.ts';
 import type { Side } from '../../lib/layoutGeometry.ts';
 import { ZONE_SIDES, type LayoutZoneDraft, type LayoutZoneErrors } from '../../lib/layouts.ts';
-import { Field, Stepper } from '../../ui/index.ts';
+import { Field } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
+import { StepperField } from './StepperField.tsx';
 import './layouts.css';
 
 const SIDE_LABELS: Readonly<Record<Side, string>> = {
@@ -32,7 +33,7 @@ export interface LayoutZoneFieldsProps {
   /** The role cannot change the layout: the band's hint states the fact only (SCR-18). */
   readonly readOnly: boolean;
   readonly onPlaylist: (playlistId: string) => void;
-  /** `settled`: focus is not in that Stepper, so no blur will end the visit (Safari does not focus its buttons). */
+  /** `settled`: no blur will end the visit (`StepperField`). */
   readonly onEdge: (side: Side, text: string, settled: boolean) => void;
   /** Focus left an edge field. */
   readonly onEdgeBlur: () => void;
@@ -101,33 +102,22 @@ export function LayoutZoneFields({
         </Field>
         <div className="tx-layout-zone__edges">
           {ZONE_SIDES.map((side) => (
-            // A visit ends when focus leaves the whole Stepper, its buttons included.
-            <div
+            <StepperField
               key={side}
-              onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget)) onEdgeBlur();
+              label={SIDE_LABELS[side]}
+              error={errors?.[side]}
+              value={zone[side]}
+              min={0}
+              max={100}
+              inputMode="decimal"
+              stepLabel={`${label.toLowerCase()} ${side} edge`}
+              disabled={disabled}
+              testId={`${testId}-${side}`}
+              onChange={(text, settled) => {
+                onEdge(side, text, settled);
               }}
-            >
-              <Field label={SIDE_LABELS[side]} error={errors?.[side]} required>
-                {(control) => (
-                  <Stepper
-                    {...control}
-                    value={zone[side]}
-                    min={0}
-                    max={100}
-                    unit="%"
-                    inputMode="decimal"
-                    stepLabel={`${label.toLowerCase()} ${side} edge`}
-                    disabled={disabled}
-                    data-testid={`${testId}-${side}`}
-                    onChange={(text) => {
-                      const stepper = document.getElementById(control.id)?.closest('.tx-stepper');
-                      onEdge(side, text, stepper?.contains(document.activeElement) !== true);
-                    }}
-                  />
-                )}
-              </Field>
-            </div>
+              onLeave={onEdgeBlur}
+            />
           ))}
         </div>
         <p className="tx-layout-zone__size" data-testid={`${testId}-size`}>

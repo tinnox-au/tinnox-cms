@@ -3643,8 +3643,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "878bab0be6ef6bef06f0b4893f1b30d57bdbf93361af4e7d06e974b56abf9f9f"
+      "failedOn": "2026-12-23",
+      "digest": "efbbad98340adec5fa633a245ad7ae44413f6b87414bd329f53e9c7044f3b39b"
     },
     {
       "id": "yubikey-stand-in-skipped",
@@ -3743,8 +3743,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "c2d9528f5c1ae6ce53b1b65b4f52906b3c606159fb0ec3c44ca12ebe5e9b6010"
+      "failedOn": "2026-12-23",
+      "digest": "9c5f7c65712cd1f8547071c37804f7d3e0f22034d65f89ee9e8b2d3e98fdf18a"
     },
     {
       "id": "yubikey-nfc-allowed",
@@ -3762,8 +3762,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "ff88792915856b16d489ef31898e819dea96e7601fc918eb118f88509871080b"
+      "failedOn": "2026-12-23",
+      "digest": "a7bcaff0f8d963a4d74eaeac1f070f46eac1b4c003f87892a13c6de99fa154f2"
     },
     {
       "id": "yubikey-helper-policy-unchecked",
@@ -3781,8 +3781,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "2278595ad19db6a9309a9eb6d88daa9203f150203a9b486986c3e900d0d7d273"
+      "failedOn": "2026-12-23",
+      "digest": "a07d8a5458921ee4c8ea790157078dc679492f0317c992281254551914fc0b42"
     },
     {
       "id": "yubikey-pin-from-stdin",
@@ -3800,8 +3800,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "3258cde73e32346973ceb4b99ab74d9d4333090479b3f45cda8aa78b8881584b"
+      "failedOn": "2026-12-23",
+      "digest": "c25ff55fe98b6e54acee3cbce6f72d8453f2da40525845a38f99cc01b774b627"
     },
     {
       "id": "yubikey-echo-left-off",
@@ -3819,8 +3819,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "52fb11fbbac60a149481520b62c8c9cbba44478c7ca04d17c7a954b1706073a0"
+      "failedOn": "2026-12-23",
+      "digest": "334b7e16bd20d2c4c0cb99c327d3d98c5cc667d63628b9dc352336f3336b8a94"
     },
     {
       "id": "play-record-zone-unchecked",
@@ -6044,8 +6044,8 @@
           "title": "[B27.2] answers a link revoked between the lookup and the read exactly like a token never issued"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "167b0bdb03e947a69bd62700405391e7ae6489faf9dad84581f1b029c207ce54"
+      "failedOn": "2026-12-24",
+      "digest": "c6cebedc9ed6ab40222dc4b17860edabbaccb9689cb275199905f081e5a892de"
     },
     {
       "id": "map-open-failure-guard-off",
@@ -6326,7 +6326,7 @@
           "replace": "WHERE id = ANY($1::uuid[]) AND revoked_at IS NULL"
         },
         {
-          "file": "apps/api/src/wayfinding-app-records.ts",
+          "file": "apps/api/src/wayfinding-places.ts",
           "find": "WHERE v.id = $1 AND v.org_id = app_org_id()\n",
           "replace": "WHERE v.id = $1\n"
         }
@@ -6337,8 +6337,8 @@
           "title": "[B28.1] refuses a push whose app names another organisation’s map or link as it refuses one never issued"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "1fa6e227445b3847f1baba809f0d4bd01fddea982eda7b97ecec519ade835813"
+      "failedOn": "2026-12-24",
+      "digest": "2b337806cf46eb07886f29ff640dbe38f8085220b61d34804d93b1edc00b03e5"
     },
     {
       "id": "wayfinding-app-map-told-apart",
@@ -6365,8 +6365,8 @@
       "edits": [
         {
           "file": "apps/api/src/routes/wayfinding-apps.ts",
-          "find": "place.rows[0]?.ref;",
-          "replace": "place.rows[0]?.ref ?? settings.hereRef;"
+          "find": "const hereRef = (await publicPlaces(tx, versionId, [settings.hereRef]))(settings.hereRef);",
+          "replace": "const hereRef =\n    (await publicPlaces(tx, versionId, [settings.hereRef]))(settings.hereRef) ?? settings.hereRef;"
         }
       ],
       "tests": [
@@ -6375,8 +6375,8 @@
           "title": "[B28.2] refuses a place that is hidden or unknown, so no hidden reference is stored for a screen"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6e4d2812a055e70c152aaf04c8319e9ca39d4a2b8e7613986a1256e283c902c9"
+      "failedOn": "2026-12-24",
+      "digest": "f64d334e54daab8a4b517793e0054abdc9eca79037fe18902c8ed44610c8c7eb"
     },
     {
       "id": "wayfinding-app-link-unjudged",
@@ -6503,8 +6503,8 @@
       "edits": [
         {
           "file": "apps/api/src/wayfinding-app-records.ts",
-          "find": "places.get(`${versionId} ${hereRef.toLowerCase()}`) ?? null;",
-          "replace": "places.get(`${versionId} ${hereRef.toLowerCase()}`) ?? hereRef;"
+          "find": "places.get(versionId)?.(hereRef) ?? null;",
+          "replace": "places.get(versionId)?.(hereRef) ?? hereRef;"
         }
       ],
       "tests": [
@@ -6513,8 +6513,8 @@
           "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "8851297c67c8f69bb8e29ab760206e37643e28d4a5e5d11b65be04fef40283c4"
+      "failedOn": "2026-12-24",
+      "digest": "ea5cf671ea7658812ae884cb0e2b93f2f1efa86bd265e50b7d87edcb39ccd671"
     },
     {
       "id": "player-map-address-any-screen",
@@ -6644,6 +6644,30 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "542bc890cdef72f3342bc9b5546decdf2878d4e336f0ff26c7f09bf169fd72e8"
+    },
+    {
+      "id": "player-map-file-kept-under-one-key",
+      "change": "The player's file route keeps and takes every map's public document under one key, so a screen whose file is answered from memory gets the bytes of whichever map was fetched first, another organisation's included",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "mapDocuments.get(claims.assetId)",
+          "replace": "mapDocuments.get('one')"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "mapDocuments.put(claims.assetId, document)",
+          "replace": "mapDocuments.put('one', document)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-bounds.integration.test.ts",
+          "title": "[B28.3] gives each screen the bytes of its own map version, kept in memory or not: two maps of two organisations, each fetched twice"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "11c6fd041ed0f64c445a72cb503d4bbc0da5934943d9457254ab1a8a86d5d733"
     },
     {
       "id": "stored-map-hash-unchecked",
@@ -6967,6 +6991,44 @@
       "digest": "410d6f47107f7759ebb405730e638a4c01b8db6166aeba4c8eb744e340216d0e"
     },
     {
+      "id": "kiosk-session-kept-in-hidden-box",
+      "change": "The drawing leaves a session's screen in the page when the session ends while its box has no size",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "      if (view.screen === 'rest') {\n        mapDrawn = null;\n        clear();\n      }\n      return;\n",
+          "replace": "      return;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.2] leaves nothing of a session in a box that has no size when it ends"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "28d1fadbc3cc57d2beb7171dea6cc4049190d167d41c2c8f736ef82cee304c6f"
+    },
+    {
+      "id": "kiosk-touch-beside-a-playlist-of-one",
+      "change": "Touch comes on for a map that shares its playlist, when any other playlist of the publication holds one item",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "({ from, count }) => count === 1 && manifest.assets[from] === item,",
+          "replace": "({ count }) => count === 1,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] is on for the map that is alone in its own playlist, not for one beside a playlist of one"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "85db23344d565da7fbabf79a42df562ebf458e62066995bff81560c5d81c0491"
+    },
+    {
       "id": "kiosk-link-in-page",
       "change": "The kiosk's drawing puts a link beside the route's code",
       "edits": [
@@ -7122,7 +7184,7 @@
       "edits": [
         {
           "file": "apps/player-supervisor/src/web/assemble.ts",
-          "find": "    touch: listed(TOUCH_IMAGE_FEATURE),",
+          "find": "    touch: listed(TOUCH_IMAGE_FEATURE) && !touchBesideWeb,",
           "replace": "    touch: true,"
         }
       ],
@@ -7132,8 +7194,8 @@
           "title": "[B29.4] is false on an image without the name, with a later version of it, or with no list"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "1f63b3d9dd4f8084d9f582cb6f84ce2e03533325e4c957b50869ed5e95842511"
+      "failedOn": "2026-12-24",
+      "digest": "56a34b05306728c8a8ce72e05edc60a22c2d92ec740a7fe712152ea6a9a9f152"
     },
     {
       "id": "kiosk-code-place-unjudged",
@@ -7295,7 +7357,7 @@
       "edits": [
         {
           "file": "apps/player-web/src/core/kiosk.ts",
-          "find": "      if (atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
+          "find": "      if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
           "replace": ""
         }
       ],
@@ -7309,8 +7371,8 @@
           "title": "[B29.7] works out at most one route in half a second"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "4eab439bdd58d7ed015ca47e2732a54d8e272a65ee2ec086ddcb0bc811a31cf3"
+      "failedOn": "2026-12-24",
+      "digest": "aeede9de0ff88a7d5084e3b28726d55e807f07c9d7ab0bf388fa7959bf28e471"
     },
     {
       "id": "kiosk-fault-told-with-error",

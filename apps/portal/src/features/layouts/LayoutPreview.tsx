@@ -62,8 +62,8 @@ function useContentSize() {
 }
 
 /**
- * The zones of the draft drawn on a screen shape: landscape or portrait full HD, or one of
- * the organisation's screens with its content rectangle. Each zone whose edges read is an
+ * The zones of the draft drawn on a screen shape: landscape, portrait or square full HD, or one
+ * of the organisation's screens with its content rectangle. Each zone whose edges read is an
  * outline placed from the pixel rectangle a push would give it (`zoneSizes`), so the preview
  * rounds as the player does; the others are left out and keep their index. The frame is a
  * picture: its accessible description gives the pixel sizes and the overlaps, and a zone under

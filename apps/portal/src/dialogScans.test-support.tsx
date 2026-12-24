@@ -60,6 +60,7 @@ import {
   wayfindingVersion,
   WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
+import { useAskBeforeDiscard } from './features/wayfinding/useAskBeforeDiscard.tsx';
 import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
 import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
 import { ClearEmergencyDialog } from './features/emergency/ClearEmergencyDialog.tsx';
@@ -160,6 +161,22 @@ export interface ScreenLocators {
  */
 export interface DialogEntry {
   readonly scans: readonly [DialogScan, ...DialogScan[]];
+}
+
+/** A form's Cancel with something entered: what opens the discard question of the long forms. */
+function DiscardQuestionHost() {
+  const leaving = useAskBeforeDiscard({
+    entered: true,
+    onClose: () => undefined,
+    lost: 'The Wayfinding app is not added, and what you entered in this window is lost.',
+    testId: 'wayfinding-app-add-discard',
+  });
+  return (
+    <>
+      <Button onClick={leaving.requestClose}>Cancel</Button>
+      {leaving.question}
+    </>
+  );
 }
 
 export const T = '2026-11-14T03:00:00.000Z';
@@ -1381,6 +1398,25 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
         },
         ready: (screen) => screen.getByTestId('wayfinding-screen-preview'),
+      },
+    ],
+  },
+  'features/wayfinding/useAskBeforeDiscard.tsx': {
+    scans: [
+      {
+        // The question a long form asks before it closes: here by itself, since a scan judges
+        // one open dialog; WayfindingApps.test.tsx holds it over the Add and Edit forms.
+        dialog: 'ConfirmDialog',
+        name: 'wayfinding discard question',
+        element: () => (
+          <Host>
+            <DiscardQuestionHost />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Cancel' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Discard what you entered?'),
       },
     ],
   },
