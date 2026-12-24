@@ -300,9 +300,9 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           failure={form.failure}
           {...documentWords('The changes were not saved', 'layout')}
           onReload={() => {
-            // The steps lead back to the draft that is given up, also when the version read is
-            // one the page already holds.
-            if (form.reloadCurrent()) edits.forgetSteps();
+            // The steps lead back to the draft: they go when it does, also when the version read is
+            // one the page already holds. A read that fails, or is called off, keeps both.
+            form.reloadCurrent(edits.forgetSteps);
           }}
           onDismiss={() => {
             form.dismissFailure();

@@ -217,6 +217,49 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('keeps the steps when the current version cannot be read, since the draft stays', async () => {
+    replaceLayout.mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+
+    let refuse: (reason: Error) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    refuse(new Error('offline'));
+    await expect.element(top).toHaveValue('86');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+  });
+
+  it('keeps the steps when typing calls the reload off and the read brings the version held', async () => {
+    replaceLayout.mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowUp}');
+    await screen.getByTestId('layout-save').click();
+
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    await screen.getByTestId('layout-name').fill('Mine');
+    answer({ ...LAYOUT });
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Mine');
+  });
+
   it('keeps the draft and its messages when Save is pressed while the current version is on its way', async () => {
     replaceLayout.mockRejectedValueOnce(STALE);
     const screen = await renderEditor();
