@@ -789,6 +789,73 @@ describe('ending one', () => {
     await expect.element(dialog).not.toMatchTextContent('go on being sent this way');
   });
 
+  it('says when another planned closure closes the same thing later, and not that it will not be closed', async () => {
+    const planned = (n: number, month: string) =>
+      wayfindingClosure(n, {
+        state: 'coming',
+        startsAt: `${YEAR}-${month}-05T00:00:00.000Z`,
+        endsAt: `${YEAR}-${month}-09T22:00:00.000Z`,
+      });
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [wayfindingClosure(1), planned(2, '01'), planned(3, '02')],
+      startRefs: [],
+    });
+    const screen = await show();
+    const end = (n: number) =>
+      screen
+        .getByTestId(`wayfinding-closure-${WID(400 + n)}`)
+        .getByTestId('wayfinding-closure-end');
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    // The one in force is ended: the way opens now, and closes again by the two planned ones.
+    await end(1).click();
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        new RegExp(
+          `Another closure closes North lift .* from 5 Jan ${YEAR}.* until 10 Jan ${YEAR}`,
+        ),
+      );
+    await expect
+      .element(dialog)
+      .toMatchTextContent(new RegExp(`Another closure closes North lift .* from 5 Feb ${YEAR}`));
+    await expect.element(dialog).toMatchTextContent('sent this way again at once');
+    await expect.element(dialog).not.toMatchTextContent('Nothing opens yet');
+    await dialog.getByRole('button', { name: 'Keep it' }).click();
+    await screen.unmount();
+
+    // Two planned ones and none in force: calling one off leaves the other to close it.
+    api.listWayfindingClosures.mockResolvedValue({
+      items: [planned(2, '01'), planned(3, '02')],
+      startRefs: [],
+    });
+    const later = await show();
+    const calledOff = later.getByTestId('wayfinding-end-closure-dialog');
+    await later
+      .getByTestId(`wayfinding-closure-${WID(402)}`)
+      .getByTestId('wayfinding-closure-end')
+      .click();
+    await expect
+      .element(calledOff)
+      .toMatchTextContent(new RegExp(`Another closure closes North lift .* from 5 Feb ${YEAR}`));
+    await expect
+      .element(calledOff)
+      .toMatchTextContent('This one will not start. The other closure stays.');
+    await expect.element(calledOff).not.toMatchTextContent('It will not be closed');
+  });
+
+  it('says that the end changes nothing for visitors while no version is published', async () => {
+    api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
+    const screen = await show('editor', true, { ...MAP, publishedVersionId: null });
+    await screen.getByTestId('wayfinding-closure-end').click();
+    const dialog = screen.getByTestId('wayfinding-end-closure-dialog');
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        'No version of this map is published, so this changes nothing for visitors now.',
+      );
+    await expect.element(dialog).not.toMatchTextContent('sent this way again');
+  });
+
   it('keeps the dialog and says what went wrong when the server fails', async () => {
     api.listWayfindingClosures.mockResolvedValue({ items: [wayfindingClosure(1)], startRefs: [] });
     api.clearWayfindingClosure.mockRejectedValue(

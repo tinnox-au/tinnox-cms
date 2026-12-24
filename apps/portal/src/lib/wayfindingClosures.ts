@@ -250,16 +250,20 @@ export function closedKeys(
   return keys;
 }
 
-/** What other closures in force now close of `closure` too, so that ending it opens nothing. */
+/**
+ * What other closures in force now close of `closure` too, so that ending it opens nothing; or,
+ * asked for those to `'coming'`, what the planned ones close of it later.
+ */
 export function stillClosed(
   closure: WayfindingClosureDto,
   closures: readonly WayfindingClosureDto[],
+  state: 'current' | 'coming' = 'current',
 ): { readonly refs: ClosedRefs; readonly closure: WayfindingClosureDto }[] {
   const own = new Set(closureKeys(closure));
   const shared = (layer: Layer, refs: readonly string[]) =>
     refs.filter((ref) => own.has(itemKey(layer, ref)));
   return closures.flatMap((other) => {
-    if (other.id === closure.id || other.state !== 'current') return [];
+    if (other.id === closure.id || other.state !== state) return [];
     const refs = {
       pathRefs: shared('path', other.pathRefs),
       connectorRefs: shared('connector', other.connectorRefs),

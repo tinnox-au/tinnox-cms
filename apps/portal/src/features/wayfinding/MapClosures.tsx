@@ -315,6 +315,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       <EndClosureDialog
         closure={ending}
         map={named}
+        published={map.publishedVersionId !== null}
         closures={items}
         zone={zone}
         onClose={() => {
