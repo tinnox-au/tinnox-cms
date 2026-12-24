@@ -43,6 +43,7 @@ import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
 import {
   inventedMap,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
@@ -323,6 +324,19 @@ export function serveOrganisation(): void {
     current: 1,
     older: 1,
     olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+  });
+  vi.mocked(api.listWayfindingClosures).mockResolvedValue({
+    items: [
+      wayfindingClosure(1),
+      wayfindingClosure(2, {
+        state: 'coming',
+        reason: 'works',
+        connectorRefs: [],
+        pathRefs: ['a'],
+      }),
+      wayfindingClosure(3, { state: 'ended', reason: 'event' }),
+    ],
+    startRefs: [],
   });
   vi.mocked(api.listWayfindingLinks).mockResolvedValue([
     wayfindingLink(1, { label: 'Main entrance sign', opensLast30Days: 42 }),

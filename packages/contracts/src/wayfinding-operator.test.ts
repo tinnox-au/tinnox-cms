@@ -108,6 +108,21 @@ describe('the publish and the withdrawal', () => {
     ] as const) {
       expect(WayfindingPublishRequestSchema.safeParse({ ...body, again }).success).toBe(taken);
     }
+    // The closures the member saw, and those of them accepted as opened again (step 5.2): ids, no
+    // more than a map may have open.
+    for (const [ids, taken] of [
+      [[], true],
+      [Array.from({ length: 50 }, () => ID), true],
+      [Array.from({ length: 51 }, () => ID), false],
+      [['corridor'], false],
+      [true, false],
+    ] as const) {
+      for (const field of ['closuresSeen', 'reopensClosures']) {
+        expect(WayfindingPublishRequestSchema.safeParse({ ...body, [field]: ids }).success).toBe(
+          taken,
+        );
+      }
+    }
     // No time, no member: the database stamps both.
     expect(
       WayfindingPublishRequestSchema.safeParse({ ...body, publishedAt: '2026-12-19T00:00:00Z' })
@@ -220,6 +235,8 @@ describe('audit details (D3)', () => {
       | 'already_published'
       | 'check_failed'
       | 'link_start_hidden'
+      | 'closure_unseen'
+      | 'closure_reopened'
       | 'licence_required'
       | 'switched_off'
       | 'not_checked'

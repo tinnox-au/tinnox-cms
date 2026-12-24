@@ -36,6 +36,7 @@ export * from './wayfinding.ts';
 export * from './wayfinding-v2.ts';
 export * from './wayfinding-place-edits.ts';
 export * from './wayfinding-map.ts';
+export * from './wayfinding-closure.ts';
 export * from './wayfinding-operator.ts';
 export * from './wayfinding-screen.ts';
 export * from './wayfinding-screen-view.ts';

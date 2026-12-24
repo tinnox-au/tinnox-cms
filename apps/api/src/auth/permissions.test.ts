@@ -103,6 +103,10 @@ const EXPECTED_ROUTES = [
   'GET /api/wayfinding/maps/:id/screens',
   'POST /api/wayfinding/maps/:id/links',
   'POST /api/wayfinding/links/:id/revoke',
+  // Closures (CMS-155).
+  'GET /api/wayfinding/maps/:id/closures',
+  'POST /api/wayfinding/maps/:id/closures',
+  'POST /api/wayfinding/closures/:id/clear',
   // Wayfinding apps (CMS-117): a map on a screen.
   'GET /api/wayfinding/apps',
   'POST /api/wayfinding/apps',
@@ -119,8 +123,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 14 of wayfinding maps (CMS-116 and CMS-117) and the 5 of Wayfinding apps (CMS-117), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(95);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 14 of wayfinding maps (CMS-116 and CMS-117), the 3 of their closures (CMS-155) and the 5 of Wayfinding apps (CMS-117), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(98);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -129,7 +133,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(43);
+    expect(reads).toHaveLength(44);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read, alerts.manage or (a map document) map.write and no write org.read', () => {
@@ -216,10 +220,14 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'POST /api/invites/:id/cancel',
     'DELETE /api/alert-recipients/:id',
     'POST /api/emergency-messages/:id/clear',
-    // Wayfinding maps (CMS-116): delete a map, take its published version down, revoke a link.
+    // Wayfinding maps (CMS-116, CMS-155): delete a map, take its published version down, revoke
+    // a link, end a closure.
     'DELETE /api/wayfinding/maps/:id',
     'POST /api/wayfinding/maps/:id/withdraw',
     'POST /api/wayfinding/links/:id/revoke',
+    'POST /api/wayfinding/closures/:id/clear',
+    // No removal: a way that cannot be used is closed whatever the licence (Michael, 24 Dec 2026).
+    'POST /api/wayfinding/maps/:id/closures',
   ];
   /**
    * The routes whose refusal commits an audit row, so they decide it themselves; sending an
@@ -247,10 +255,10 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       if (key.startsWith('GET ')) expect(rule.licence, key).toBeUndefined();
       else expect(LICENCE_RULES, key).toContain(rule.licence);
     }
-    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(52);
+    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(54);
   });
 
-  it('never refuses exactly the removals, the clearing of an emergency message and the wayfinding withdrawal', () => {
+  it('never refuses exactly the removals, the clearing of an emergency message, the wayfinding withdrawal, and the end and the add of a closure', () => {
     expect(withRule('always')).toEqual([...ALWAYS].sort());
     // Every DELETE is a removal.
     for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {
@@ -359,7 +367,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(95);
+    expect(checkRouteTable(new Set())).toHaveLength(98);
   });
 });
 

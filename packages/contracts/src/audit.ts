@@ -8,7 +8,7 @@ import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
 import type { WayfindingMapField } from './wayfinding-operator.ts';
-import type { WayfindingPublishConfirmation } from './wayfinding-map.ts';
+import type { WayfindingClosureReason, WayfindingPublishConfirmation } from './wayfinding-map.ts';
 import type { WayfindingAppType } from './wayfinding-screen.ts';
 import type { WebAppType, WebPageField } from './web-page.ts';
 
@@ -84,6 +84,8 @@ export const AUDIT_ACTIONS = [
   'wayfinding.withdraw',
   'wayfinding.link_create',
   'wayfinding.link_revoke',
+  'wayfinding.closure_add',
+  'wayfinding.closure_clear',
   'org.feature_set',
   'org.licence_grant',
   'org.licence_end',
@@ -817,7 +819,9 @@ export interface AuditEventShapes {
    * and the request does not say `again`), because the stored document no longer passes the
    * checker or today's rules would show visitors something else than the public part stored when
    * it was published before (`check_failed`) or because its
-   * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
+   * public part lacks the starting place of an active link (`link_start_hidden`), because a closure
+   * in force or to come is not among those the member was shown (`closure_unseen`) or closes
+   * something the public part lacks or draws differently and was not accepted (`closure_reopened`), commits its row
    * as the value of its change, as a refused playlist publish does; so does one refused by the
    * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or
    * while the organisation's wayfinding is switched off (`switched_off`), each after the map and
@@ -825,7 +829,7 @@ export interface AuditEventShapes {
    * slot taken, or the time budget spent). A role refusal stays `security.permission_denied`; an unknown map or
    * version answers 404 and writes none.
    * - success: the version, the one it replaced (null for none), the sentence confirmed (W4) and
-   *   the size of the public document.
+   *   the size of the public document, and how many closures the member accepted it may open again.
    */
   'wayfinding.publish': {
     readonly actorType: 'operator';
@@ -836,6 +840,7 @@ export interface AuditEventShapes {
           readonly replacedVersionId: string | null;
           readonly confirmation: WayfindingPublishConfirmation;
           readonly publicBytes: number;
+          readonly closuresReopened: number;
         }
       | {
           readonly versionId: string;
@@ -844,6 +849,8 @@ export interface AuditEventShapes {
             | 'already_published'
             | 'check_failed'
             | 'link_start_hidden'
+            | 'closure_unseen'
+            | 'closure_reopened'
             | 'licence_required'
             | 'switched_off'
             | 'not_checked';
@@ -870,6 +877,49 @@ export interface AuditEventShapes {
     readonly actorType: 'operator';
     readonly objectType: 'wayfinding_link';
     readonly detail: { readonly mapId: string };
+  };
+  /**
+   * A closure of paths and connectors of the published map (step 5.2, threat T29): how many it
+   * names, never which; why, from the closed list; when; and what the route finder said it cuts
+   * off, with every other closure of that time: the public places reached from no entrance,
+   * screen or link start any more, for each way of travelling (null when it could not say).
+   * `confirmed`: the member was told and closed anyway. Its refusals write no row.
+   */
+  'wayfinding.closure_add': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_closure';
+    readonly detail: {
+      readonly mapId: string;
+      readonly versionId: string;
+      readonly paths: number;
+      readonly connectors: number;
+      readonly reason: WayfindingClosureReason;
+      readonly startsAt: string;
+      readonly endsAt: string;
+      readonly cutOff: {
+        readonly walk: number;
+        readonly stepFree: number;
+        readonly vehicle: number;
+      } | null;
+      /** The public places with no way out to an entrance any more, counted as `cutOff` is. */
+      readonly noWayOut: {
+        readonly walk: number;
+        readonly stepFree: number;
+        readonly vehicle: number;
+      } | null;
+      readonly confirmed: boolean;
+    };
+  };
+  /** A closure ended before its time; `inForce` false: before it had begun. */
+  'wayfinding.closure_clear': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_closure';
+    readonly detail: {
+      readonly mapId: string;
+      readonly paths: number;
+      readonly connectors: number;
+      readonly inForce: boolean;
+    };
   };
   /**
    * The per-organisation switch (CMS-18 section 4.2). Written by the offline tool alone

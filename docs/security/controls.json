@@ -521,6 +521,15 @@
       "proof": "test"
     },
     {
+      "id": "B27.9",
+      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish is refused while a closure in force or to come was not shown to the member, and while its version lacks or draws differently what such a closure names, until the member accepts that closure; what the standing closures cut off on a version to be published is shown by the publish dialog before the confirmation, which is the whole measure, and not refused by the server; and any holder of map.write ends it in one action, also while wayfinding is switched off, and adds one also while the organisation is read-only",
+      "threats": [
+        "T29",
+        "T24"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B28.1",
       "title": "Maps on screens, the pinned version: a push writes into the manifest the published version of a map of the caller's own organisation, with the size and SHA-256 of its stored public document, and one row for each map item, which the database refuses when the manifest names another version, size or hash; a publish, a withdrawal, a deletion or a revocation waits for a push that is committing, and a push for it",
       "threats": [
@@ -1827,7 +1836,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:792",
+      "source": "apps/api/src/auth/permissions.ts:809",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2006,7 +2015,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1900",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1941",
       "controls": [
         "B2.2"
       ],
@@ -2024,7 +2033,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1395",
+      "source": "apps/api/test/races.integration.test.ts:1401",
       "controls": [
         "B2.2",
         "B16"
@@ -2045,7 +2054,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1580",
+      "source": "apps/api/test/races.integration.test.ts:1586",
       "threats": [
         "T4"
       ],
@@ -2062,7 +2071,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1840",
+      "source": "apps/api/test/races.integration.test.ts:1846",
       "controls": [
         "B14"
       ],
@@ -2082,7 +2091,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1226",
+      "source": "apps/api/test/races.integration.test.ts:1232",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2469,7 +2478,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/draftSaves.test-support.tsx:212",
+      "source": "apps/portal/src/draftSaves.test-support.tsx:219",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2619,7 +2628,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:432",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -2633,7 +2642,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:432",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -2755,7 +2764,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:525",
+      "source": "apps/portal/src/pageScans.test-support.tsx:539",
       "reviewBy": "2027-02-19"
     },
     {
@@ -3258,7 +3267,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:715",
+      "source": "apps/api/src/auth/permissions.ts:732",
       "controls": [
         "B26.1",
         "B26.2",
@@ -3385,7 +3394,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
       "acceptedOn": "2026-12-20",
-      "source": "apps/api/src/routes/wayfinding.ts:1151",
+      "source": "apps/api/src/routes/wayfinding.ts:1175",
       "controls": [
         "B27.2"
       ],

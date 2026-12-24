@@ -28,7 +28,7 @@
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 5,
-    "27-wayfinding-journey.spec.ts": 7,
+    "27-wayfinding-journey.spec.ts": 8,
     "28-wayfinding-screen.spec.ts": 5,
     "29-wayfinding-kiosk.spec.ts": 4
   },
@@ -37,10 +37,10 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 12424,
+    "unit": 12483,
     "process": 33,
-    "component (chromium)": 1987,
-    "integration": 1501,
-    "api-integration": 745
+    "component (chromium)": 2094,
+    "integration": 1531,
+    "api-integration": 769
   }
 }

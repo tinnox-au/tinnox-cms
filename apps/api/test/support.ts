@@ -1181,7 +1181,7 @@ export function wayfindingTestMap(): {
     geometry: { type: 'Point', coordinates: [lon, -30.00001] },
     properties: { ref, level: 'ground', kind, name, code: null, audience },
   });
-  const path = (from: number, to: number, audience: string) => ({
+  const path = (ref: string, from: number, to: number, audience: string) => ({
     type: 'Feature',
     geometry: {
       type: 'LineString',
@@ -1191,7 +1191,7 @@ export function wayfindingTestMap(): {
       ],
     },
     properties: {
-      ref: null,
+      ref,
       level: 'ground',
       name: null,
       modes: 'walk',
@@ -1236,7 +1236,10 @@ export function wayfindingTestMap(): {
       place('desk', 'information', 'Desk', 135.00029, 'public'),
       place('store', 'room', 'Store', 135.00059, 'hidden'),
     ]),
-    paths: fc([path(135, 135.0003, 'public'), path(135.0003, 135.0006, 'hidden')]),
+    paths: fc([
+      path('corridor', 135, 135.0003, 'public'),
+      path('store-way', 135.0003, 135.0006, 'hidden'),
+    ]),
     connectors: fc([]),
   };
 }
@@ -1324,6 +1327,26 @@ export function wayfindingAppBody(
     facingDegrees: 90,
     categories: ['food'],
     linkId: map.linkId,
+    ...overrides,
+  };
+}
+
+/**
+ * The body that closes `corridor`, the one public path of wayfindingTestMap, for an hour from
+ * now. It cuts the desk off from the entry, so it is confirmed.
+ */
+export function wayfindingClosureBody(
+  versionId: string,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  return {
+    versionId,
+    pathRefs: ['corridor'],
+    connectorRefs: [],
+    reason: 'works',
+    startsAt: null,
+    endsAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    confirmsCutOff: true,
     ...overrides,
   };
 }

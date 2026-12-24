@@ -197,6 +197,15 @@ export const ROUTES = Object.freeze({
   wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
   wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,
   /**
+   * Closures of a map's paths and connectors (step 5.2). GET: in force, to come and just ended.
+   * POST: add one (201); it acts on the public map at once.
+   */
+  wayfindingMapClosuresPattern: '/api/wayfinding/maps/:id/closures',
+  wayfindingMapClosures: (id: string) => `/api/wayfinding/maps/${enc(id)}/closures`,
+  /** POST: end a closure before its time, or before it began. */
+  wayfindingClosureClearPattern: '/api/wayfinding/closures/:id/clear',
+  wayfindingClosureClear: (id: string) => `/api/wayfinding/closures/${enc(id)}/clear`,
+  /**
    * Wayfinding apps (CMS-117; docs/wayfinding-plan.md section 6.5): a map on a screen. GET: every
    * member reads them (also while wayfinding is switched off). POST: create one (201).
    */

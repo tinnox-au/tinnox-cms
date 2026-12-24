@@ -8,7 +8,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -35,6 +35,7 @@ const api = vi.hoisted(() => ({
   listWayfindingLinks: vi.fn(),
   publishWayfindingMap: vi.fn(),
   listWayfindingApps: vi.fn(),
+  listWayfindingClosures: vi.fn(),
   getWayfindingMapScreens: vi.fn(),
   listMemberNames: vi.fn(),
 }));
@@ -131,6 +132,7 @@ beforeEach(() => {
   api.listWayfindingVersions.mockResolvedValue([DRAFT, NOW, FIRST]);
   api.listWayfindingLinks.mockResolvedValue([]);
   api.listWayfindingApps.mockResolvedValue([]);
+  api.listWayfindingClosures.mockResolvedValue({ items: [], startRefs: [] });
   api.getWayfindingMapScreens.mockResolvedValue({ current: 0, older: 0, olderScreens: [] });
   api.listMemberNames.mockResolvedValue([
     { id: WID(1), displayName: 'Dana Lee', removed: false, renamedAt: null },
@@ -140,7 +142,9 @@ beforeEach(() => {
     Promise.resolve(version === FIRST.id ? firstMap() : inventedMap()),
   );
 });
-afterEach(() => {
+afterEach(async () => {
+  // First: the closures card still on the page reads its list again, from a mock with no answer.
+  await cleanup();
   vi.resetAllMocks();
 });
 
@@ -404,6 +408,7 @@ describe('publishing an earlier version again', () => {
           nowPublishedAt={NOW.publishedAt}
           target={TARGET}
           links={[]}
+          zone="Australia/Sydney"
           onClose={() => undefined}
           onPublished={() => undefined}
           onStale={onStale}
@@ -507,6 +512,7 @@ describe('publishing an earlier version again', () => {
             nowPublishedAt={nowPublishedAt}
             target={TARGET}
             links={[]}
+            zone="Australia/Sydney"
             onClose={onClose}
             onPublished={() => undefined}
             onStale={() => undefined}

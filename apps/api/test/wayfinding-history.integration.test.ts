@@ -183,6 +183,7 @@ describe('publishing an earlier version again', () => {
         replacedVersionId: b,
         confirmation: CONFIRMED,
         publicBytes: before.get(a)?.publicBytes,
+        closuresReopened: 0,
       },
     });
     expect(Object.keys(row?.detail ?? {}).sort()).toEqual(Object.keys(second?.detail ?? {}).sort());

@@ -24,6 +24,7 @@ import {
   WAYFINDING_OFF,
   type CheckedHere,
 } from '../../lib/wayfinding.ts';
+import { closureZone } from '../../lib/wayfindingClosures.ts';
 import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import {
@@ -66,6 +67,7 @@ import { DeleteMapDialog } from './DeleteMapDialog.tsx';
 import { ExportMapDialog } from './ExportMapDialog.tsx';
 import { ImportMapDialog } from './ImportMapDialog.tsx';
 import { LinkCodeDialog } from './LinkCodeDialog.tsx';
+import { MapClosures } from './MapClosures.tsx';
 import { MapScreensNotice } from './MapScreensNotice.tsx';
 import { MapDetailsDialog } from './MapDetailsDialog.tsx';
 import { PlaceListCard } from './PlaceListCard.tsx';
@@ -256,6 +258,10 @@ export function WayfindingMapPage() {
     const place = publishedPlaces?.find((item) => item.ref.toLowerCase() === ref.toLowerCase());
     return place === undefined ? ref : `${place.name} (${place.level})`;
   };
+  const siteZone =
+    sites.state.status === 'ready'
+      ? sites.state.data.find((site) => site.id === map.siteId)?.timezone
+      : undefined;
   const siteName =
     map.siteId === null
       ? 'No site'
@@ -643,6 +649,8 @@ export function WayfindingMapPage() {
             </p>
           )}
         </Card>
+
+        <MapClosures map={map} sites={sites.state} onReread={reload} />
       </div>
 
       <MapDetailsDialog
@@ -670,6 +678,7 @@ export function WayfindingMapPage() {
         nowPublishedAt={published?.publishedAt ?? null}
         target={publishing}
         links={links}
+        zone={closureZone(siteZone ?? null)}
         onClose={() => {
           setPublishing(null);
         }}

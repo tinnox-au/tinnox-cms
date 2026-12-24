@@ -95,6 +95,7 @@ import {
   webPageBody,
   publishedWayfindingMap,
   wayfindingAppBody,
+  wayfindingClosureBody,
   wayfindingTestMap,
   createWayfindingMap,
   importWayfindingVersion,
@@ -1043,6 +1044,46 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       afterUnknown: async () => {
         const mark = await newestAuditRow();
         await expectError(await revoke(), 'not_found');
+        expect(await auditRowsAfter(mark)).toEqual([]);
+      },
+    };
+  }),
+  // The check runs in a worker before the transaction opens: nothing of it is struck.
+  'POST /api/wayfinding/maps/:id/closures': operator(
+    async () => {
+      const { mapId, versionId } = await publishedWayfindingMap(owner, 'Map H');
+      return change(
+        () =>
+          send(
+            owner,
+            'POST',
+            `/api/wayfinding/maps/${mapId}/closures`,
+            wayfindingClosureBody(versionId),
+          ),
+        () => countOf('wayfinding_closure', 'map_id', mapId),
+      );
+    },
+    { audits: ['wayfinding.closure_add:success:works'] },
+  ),
+  // After the lost COMMIT answer the closure is ended: a repeat answers 404 and writes nothing.
+  'POST /api/wayfinding/closures/:id/clear': operator(async () => {
+    const { mapId, versionId } = await publishedWayfindingMap(owner, 'Map I');
+    const closureId = await created(
+      send(
+        owner,
+        'POST',
+        `/api/wayfinding/maps/${mapId}/closures`,
+        wayfindingClosureBody(versionId),
+      ),
+    );
+    const clear = (): Promise<Response> =>
+      send(owner, 'POST', `/api/wayfinding/closures/${closureId}/clear`);
+    return {
+      send: clear,
+      state: () => rowOf('wayfinding_closure', closureId),
+      afterUnknown: async () => {
+        const mark = await newestAuditRow();
+        await expectError(await clear(), 'not_found');
         expect(await auditRowsAfter(mark)).toEqual([]);
       },
     };
@@ -2008,6 +2049,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     'POST /api/wayfinding/maps/:id/publish': 200,
     'POST /api/wayfinding/maps/:id/withdraw': 200,
     'POST /api/wayfinding/links/:id/revoke': 200,
+    'POST /api/wayfinding/closures/:id/clear': 200,
     'POST /player/media-urls': 200,
     'POST /player/heartbeat': 200,
     'POST /player/plays': 200,
