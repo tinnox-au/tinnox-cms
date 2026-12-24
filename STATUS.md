@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 169
+next_id: 170
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -52,6 +52,7 @@ None.
 | CMS-166 | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | proposed | - | 24 Dec |
 | CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
+| CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 
 ## To do
 
