@@ -17,7 +17,7 @@ import { usePortalDocument } from './a11y.test-support.ts';
 import { ApiRequestError } from './api/client.ts';
 import { api, apiClient, onLicenceRefused } from './api/index.ts';
 import { routes } from './App.tsx';
-import { display, tag } from './dialogScans.test-support.tsx';
+import { display, MEMBER, tag } from './dialogScans.test-support.tsx';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from './pageScans.test-support.tsx';
 import { wizardPath } from './lib/screenWizard.ts';
@@ -114,6 +114,17 @@ const READ_ONLY = [
   ['try-out', TRYOUT_LICENCE],
   ['locked', LOCKED_LICENCE],
 ] as const;
+
+const ADDRESS_GOES = 'ops@example.com will receive no more screen alerts.';
+const NO_ADDRESS_ADDED = 'This organisation is read-only, so no address can be added now.';
+const REMOVED_PEOPLE = 'Removed people keep their name in the activity history.';
+
+function serveRemovedPerson() {
+  vi.mocked(api.listMembers).mockResolvedValue([
+    MEMBER(1, 'Olive Owner', 'owner'),
+    { ...MEMBER(2, 'Edie Editor', 'editor'), removedAt: '2026-11-01T00:00:00.000Z' },
+  ]);
+}
 
 /** The lists whose row menu offers "Edit" while the editor it opens can be changed. */
 const EDITED_LISTS = [
@@ -252,6 +263,21 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     expect(screen.getByTestId('settings-tags-new').query()).toBeNull();
     await screen.getByRole('button', { name: 'Actions for tag Ground floor' }).click();
     expect(await menuItems(screen)).toEqual(['Delete']);
+  });
+
+  it('says of a removed alert address that none can be added now, not how to add it again', async () => {
+    const screen = await open('/settings/alerts', licence);
+    await screen.getByTestId('settings-alerts-row-remove').click();
+    await expect
+      .element(screen.getByRole('dialog').getByText(/^ops@example\.com will receive/))
+      .toHaveTextContent(`${ADDRESS_GOES} ${NO_ADDRESS_ADDED}`);
+  });
+
+  it('says of removed people that their name stays, not to invite them again', async () => {
+    serveRemovedPerson();
+    const screen = await open('/users', licence);
+    await screen.getByRole('radio', { name: 'Removed (1)' }).click();
+    await expect.element(screen.getByText(REMOVED_PEOPLE, { exact: true })).toBeVisible();
   });
 });
 
@@ -630,6 +656,29 @@ describe('the short hints of an active organisation', () => {
     serveExpiredAddress();
     const alerts = await open('/settings/alerts', ACTIVE_LICENCE);
     await expect.element(alerts.getByText('Expired: remove and add again')).toBeVisible();
+  });
+
+  it.each([
+    ['active', ACTIVE_LICENCE],
+    ['over its screen limit', OVER_LIMIT_LICENCE],
+  ])('says as before how an address and a person come back (%s)', async (_state, licence) => {
+    const alerts = await open('/settings/alerts', licence);
+    await alerts.getByTestId('settings-alerts-row-remove').click();
+    await expect
+      .element(alerts.getByRole('dialog').getByText(/^ops@example\.com will receive/))
+      .toHaveTextContent(`${ADDRESS_GOES} To add it again, its owner must confirm it again.`);
+    await cleanup();
+
+    serveRemovedPerson();
+    const users = await open('/users', licence);
+    await users.getByRole('radio', { name: 'Removed (1)' }).click();
+    await expect
+      .element(
+        users.getByText(`${REMOVED_PEOPLE} To bring someone back, invite them again.`, {
+          exact: true,
+        }),
+      )
+      .toBeVisible();
   });
 });
 

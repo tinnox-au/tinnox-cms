@@ -13,11 +13,13 @@ import {
   screenDetailTabOf,
   type ScreenDetailOpenTabId,
 } from '../../../lib/screenDetail.ts';
+import { pairAfterwardsText, pairAgainLimit } from '../../../lib/licence.ts';
 import { playbackReportPathFor } from '../../../lib/playbackReport.ts';
 import {
   useCan,
   useCanAtMount,
   useRefreshSession,
+  useSession,
 } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { ChartColumn } from '../../../ui/icons.ts';
@@ -317,6 +319,8 @@ export function EndPairingDialog({
   readonly onCancel: () => void;
 }) {
   const endPairing = endPairingWords(paired);
+  const { licence } = useSession();
+  const again = pairAgainLimit(licence, 1);
   return (
     <ConfirmDialog
       open={open}
@@ -334,14 +338,14 @@ export function EndPairingDialog({
           The player paired with <strong>{screenName}</strong> will lose access immediately. To use
           it again it must be paired with a new code. Content it already cached stays on the device
           until it is reset there. Every pairing code accepted for this screen that no player has
-          collected yet is cancelled too.
+          collected yet is cancelled too.{again !== null && ` ${again}`}
         </p>
       ) : (
         <p>
           This applies to the whole screen: every pairing code accepted for{' '}
           <strong>{screenName}</strong> that no player has collected yet will stop working. If a
-          player has collected its credential in the meantime, that credential is revoked. To pair a
-          player afterwards, enter the code it shows then.
+          player has collected its credential in the meantime, that credential is revoked.{' '}
+          {pairAfterwardsText(licence)}
         </p>
       )}
     </ConfirmDialog>

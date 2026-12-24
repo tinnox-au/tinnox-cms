@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { isApiRequestError, isOutcomeUnknown } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
-import { guidanceText, USERS_RANK_NOTE } from '../../lib/guidance.ts';
+import { guidanceText, USERS_RANK_NOTE, USERS_REMOVED_NOTE } from '../../lib/guidance.ts';
 import { applyListView, DEFAULT_PAGE_SIZE, type SortState } from '../../lib/listView.ts';
 import {
   formatDate,
@@ -373,8 +373,7 @@ export function UsersPage() {
         </p>
         {show === 'removed' && (
           <p className="tx-users__note">
-            Removed people keep their name in the activity history. To bring someone back, invite
-            them again.
+            {guidanceText(USERS_REMOVED_NOTE, true, readOnlyOrganisation)}
           </p>
         )}
         <div data-testid="users-table">

@@ -35,7 +35,7 @@ export interface GuidedByLicence extends Omit<Guided, 'whileReadOnly'> {
 }
 
 /** How a sentence starts that says what nobody can do while the organisation is read-only. */
-const READ_ONLY_SO = 'This organisation is read-only, so';
+export const READ_ONLY_SO = 'This organisation is read-only, so';
 
 /**
  * The text for a reader who `mayAct` or not, or null when there is nothing to say to them (a
@@ -218,6 +218,20 @@ export const USERS_RANK_NOTE: GuidedByLicence = {
   fact: '',
   action: 'Only an Owner can change or remove Admins and Owners.',
   whileReadOnly: 'Only an Owner can remove Admins and Owners.',
+};
+
+/** Over the people removed. Nobody can be invited while the organisation is read-only. */
+export const USERS_REMOVED_NOTE: GuidedByLicence = {
+  fact: 'Removed people keep their name in the activity history.',
+  action: 'To bring someone back, invite them again.',
+  whileReadOnly: '',
+};
+
+/** The window that removes an alert address, after what it does: how the address comes back. */
+export const ALERT_ADDRESS_BACK: GuidedByLicence = {
+  fact: '',
+  action: 'To add it again, its owner must confirm it again.',
+  whileReadOnly: `${READ_ONLY_SO} no address can be added now.`,
 };
 
 /** The Alerts tab: who receives them; the role that may manage addresses gets the link instead. */

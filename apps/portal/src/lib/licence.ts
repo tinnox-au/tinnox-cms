@@ -18,6 +18,7 @@ import { formatCount } from './dashboard.ts';
 import {
   licenceBannerWords,
   parkingWords,
+  READ_ONLY_SO,
   type LicenceBannerWords,
   type ParkingWords,
 } from './guidance.ts';
@@ -188,6 +189,33 @@ export function parkedCount(licence: LicenceSummary): number {
   return licence.state === 'active'
     ? Math.max(0, licence.screens.inUse - licence.screens.limit)
     : 0;
+}
+
+/** Pairing is an add: nobody can while the organisation is read-only. */
+const NO_PLAYER_PAIRED = `${READ_ONLY_SO} no player can be paired now.`;
+const MORE_THAN_LICENSED = 'More screens are connected than licensed, so';
+
+/**
+ * What a window that takes `lost` players (one or more) from their screens says last about pairing
+ * them again, or null when that needs a new code only (Michael, 2026-12-24). A screen without its
+ * player uses no licence, so the claim that pairs it again needs a free one: it is refused while
+ * the screens left still use as many as the organisation has.
+ */
+export function pairAgainLimit(licence: LicenceSummary, lost: number): string | null {
+  if (licence.state !== 'active') return NO_PLAYER_PAIRED;
+  if (licence.screens.inUse - lost < licence.screens.limit) return null;
+  return lost === 1
+    ? `${MORE_THAN_LICENSED} it can be paired again only when a licence is free.`
+    : `${MORE_THAN_LICENSED} they can be paired again only when licences are free.`;
+}
+
+/** The end of "Cancel pairing": how to pair a player afterwards, and what the licence asks first. */
+export function pairAfterwardsText(licence: LicenceSummary): string {
+  if (licence.state !== 'active') return NO_PLAYER_PAIRED;
+  const how = 'To pair a player afterwards, enter the code it shows then.';
+  return overScreenLimit(licence)
+    ? `${how} ${MORE_THAN_LICENSED} a player can be paired only when a licence is free.`
+    : how;
 }
 
 /** "1 screen licence", "1,000 screen licences". */

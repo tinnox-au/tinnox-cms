@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
-import { ALERT_ADDRESSES_EMPTY, guidanceText } from '../../lib/guidance.ts';
+import { ALERT_ADDRESS_BACK, ALERT_ADDRESSES_EMPTY, guidanceText } from '../../lib/guidance.ts';
 import { formatDate } from '../../lib/users.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import { useCan, useReadOnlyOrganisation } from '../../session/AuthenticatedSession.tsx';
@@ -232,6 +232,7 @@ export function RemoveAddressDialog({
   readonly onRemoved: () => void;
 }) {
   const toast = useToast();
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   // Once the removed row is gone: the next row's Remove button, else the previous row's, else
   // "Add address" (ui/README.md, Dialog accessibility).
   const returnFocus = useRowFocusReturn(
@@ -302,8 +303,8 @@ export function RemoveAddressDialog({
       returnFocus={returnFocus}
     >
       <p>
-        <strong translate="no">{shown?.email}</strong> will receive no more screen alerts. To add it
-        again, its owner must confirm it again.
+        <strong translate="no">{shown?.email}</strong> will receive no more screen alerts.{' '}
+        {guidanceText(ALERT_ADDRESS_BACK, true, readOnlyOrganisation)}
       </p>
       <WriteErrorNotice failure={failure} {...REMOVE_WORDS} />
     </ConfirmDialog>

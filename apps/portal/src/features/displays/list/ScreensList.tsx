@@ -41,6 +41,7 @@ import {
   type ScreenRow,
   type ScreenStatusFilter,
 } from '../../../lib/screensList.ts';
+import { pairAgainLimit } from '../../../lib/licence.ts';
 import { revokeOutcomeText } from '../../../lib/screenDetail.ts';
 import {
   isWriteUnconfirmed,
@@ -87,7 +88,7 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../../ui/index.ts';
-import { useCan, useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useRefreshSession, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
 import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import { usePush } from '../../push/PushContext.tsx';
@@ -1237,6 +1238,7 @@ export function RevokePlayerDialog({
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }) {
+  const again = pairAgainLimit(useSession().licence, 1);
   return (
     <ConfirmDialog
       open={open}
@@ -1250,7 +1252,7 @@ export function RevokePlayerDialog({
     >
       <p>
         The player paired with “{screenName ?? 'this screen'}” will lose access immediately. To use
-        it again it must be paired with a new code.
+        it again it must be paired with a new code.{again !== null && ` ${again}`}
       </p>
     </ConfirmDialog>
   );
