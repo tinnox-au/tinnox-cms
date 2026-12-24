@@ -229,6 +229,12 @@ export const LAYOUT_CANVAS_HINT: Guided = {
     'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
 };
 
+/** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
+export const LAYOUT_NOT_ASSIGNED: Guided = {
+  fact: '',
+  action: 'Open Screens to assign it',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',

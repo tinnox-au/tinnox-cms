@@ -309,6 +309,12 @@ test('LYX-05: the layout is assigned on the screen page, and a push brings the s
   await expect(after).toHaveAttribute('data-state', 'up_to_date');
   await expect(after.getByTestId('push-row-state')).toContainText('Up to date');
   await closePushDialog(page);
+
+  // The layout's editor names the screen, with a link to its page.
+  await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
+  await expect(
+    page.getByTestId('layout-fact-screens').getByRole('link', { name: screenName }),
+  ).toHaveAttribute('href', `/screens/${displayId}`);
 });
 
 test('a layout on a screen, and a playlist in a layout, cannot be deleted', async () => {
@@ -371,7 +377,9 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
 
   // Free again: the editor says so.
   await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
-  await expect(page.getByTestId('layout-fact-screens')).toHaveText('Not assigned');
+  const screens = page.getByTestId('layout-fact-screens');
+  await expect(screens).toContainText('Not assigned');
+  await expect(screens.getByRole('link')).toHaveAttribute('href', '/screens');
 });
 
 test('the layouts pages fit a phone without sideways scrolling', async () => {

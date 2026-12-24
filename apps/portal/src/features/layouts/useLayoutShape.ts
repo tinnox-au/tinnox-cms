@@ -1,4 +1,4 @@
-import type { DisplayDto } from '@tinnox/contracts';
+import type { DisplayDto, DisplayRef } from '@tinnox/contracts';
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
@@ -11,6 +11,8 @@ const loadDisplays = (signal: AbortSignal) => api.listDisplays(signal);
 export interface LayoutShape {
   /** Every screen; none until they are read, or when they cannot be. */
   readonly displays: readonly DisplayDto[];
+  /** The screens that use the layout; null until the screens are read, or when they cannot be. */
+  readonly screens: readonly DisplayRef[] | null;
   /** The "Preview on" choices and the chosen one: at first the first screen that uses the layout. */
   readonly shapes: readonly PreviewShapeOption[];
   readonly option: PreviewShapeOption | undefined;
@@ -39,5 +41,9 @@ export function useLayoutShape(layoutId: string): LayoutShape {
         ]),
     ...assignedAreas(displays, layoutId),
   ]);
-  return { displays, shapes, option, choose: setValue, least };
+  const screens =
+    state.status === 'ready'
+      ? displays.filter((display) => display.assignedLayout?.id === layoutId)
+      : null;
+  return { displays, screens, shapes, option, choose: setValue, least };
 }

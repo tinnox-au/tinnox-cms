@@ -5,10 +5,10 @@ import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import {
   banded,
+  display,
   LAYOUT,
   renderLayoutEditor,
   summary,
-  T,
   type EditorScreen as Screen,
 } from './layoutEditor.test-support.tsx';
 
@@ -25,34 +25,6 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 
 const FRAME = { width: window.innerWidth, height: window.innerHeight };
 const PLAYLISTS = [summary(1), summary(2), summary(3)];
-
-/** A screen of `width` × `height`, using the layout `layoutId` (none when null). */
-function display(n: number, width: number, height: number, layoutId: string | null): DisplayDto {
-  return {
-    id: ID(n),
-    siteId: ID(8),
-    name: `Screen ${String(n)}`,
-    description: null,
-    canvas: { width, height },
-    contentRect: null,
-    defaultFit: 'contain',
-    rotation: 0,
-    workingHours: null,
-    alertOfflineMinutes: 30,
-    alertBackOnline: true,
-    route: 'browser',
-    player: null,
-    tagIds: [],
-    assignedPlaylist: null,
-    assignedSchedule: null,
-    assignedLayout:
-      layoutId === null
-        ? null
-        : { id: layoutId, name: 'Foyer band', mainPlaylist: { id: ID(1), name: 'Playlist 1' } },
-    createdAt: T,
-    updatedAt: T,
-  };
-}
 
 /** Screen 1 does not use the layout; screens 2 (full HD) and 3 (a 192 × 96 LED) do. */
 const DISPLAYS = [

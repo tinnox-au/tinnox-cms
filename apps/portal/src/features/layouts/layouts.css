@@ -116,6 +116,50 @@
   padding-inline-end: var(--s-4);
 }
 
+/*
+ * The screens that use a layout, one line each: the name is cut before its push state wraps, so
+ * a state that comes or goes moves nothing. On a touch screen a line is a 40 px target.
+ */
+.tx-layout-screens,
+.tx-layout-screens__room {
+  --tx-line: 24px;
+
+  padding: 0;
+  list-style: none;
+}
+
+.tx-layout-screens__room {
+  min-block-size: calc(var(--tx-lines) * var(--tx-line));
+}
+
+.tx-layout-screens > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: var(--tx-line);
+}
+
+.tx-layout-screens > li > :first-child {
+  min-inline-size: 0;
+}
+
+.tx-layout-screens__assign {
+  display: block;
+  inline-size: fit-content;
+}
+
+@media (pointer: coarse) {
+  .tx-layout-screens,
+  .tx-layout-screens__room {
+    --tx-line: 40px;
+  }
+
+  .tx-layout-screens a,
+  .tx-layout-screens__assign {
+    padding-block: 10px;
+  }
+}
+
 .tx-layout-editor__help {
   max-inline-size: 62ch;
   margin: 0;
