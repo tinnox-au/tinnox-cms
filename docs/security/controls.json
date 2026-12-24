@@ -2544,7 +2544,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:740",
+      "source": "scripts/lib/provision.ts:742",
       "reviewBy": "2027-02-24"
     },
     {
@@ -3419,7 +3419,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat, asked \"Take Fable's two recommendations for trials?\": \"Yes, both\", which accepts the race between a trial and a licence as a residual, recorded in docs/security/controls.json, owner Michael, review 2027-03-12, with no lock in the licence commands",
       "acceptedOn": "2026-12-20",
-      "source": "scripts/lib/provision.ts:1538",
+      "source": "scripts/lib/provision.ts:1567",
       "controls": [
         "B26.7"
       ],
