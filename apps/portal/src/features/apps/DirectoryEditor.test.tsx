@@ -20,7 +20,7 @@ import { CARLOW_HOUSE, LONG_LIST } from './directoryFixtures.ts';
 const { listDisplays, getApp, patchApp } = vi.hoisted(() => ({
   listDisplays: vi.fn<() => Promise<[]>>(),
   getApp: vi.fn<(id: string) => Promise<AppDto>>(),
-  patchApp: vi.fn<(id: string, patch: Partial<AppPatch>) => Promise<AppDto>>(),
+  patchApp: vi.fn<(from: AppDto, patch: Partial<AppPatch>) => Promise<AppDto>>(),
 }));
 vi.mock('../../api/index.ts', () => ({ api: { listDisplays, getApp, patchApp } }));
 // The page frame needs the whole shell (the leave guard, the account menu); the test reads the body.
@@ -52,7 +52,7 @@ async function open(settings: DirectorySettings, role: Role = 'editor') {
   const initial = directory(settings);
   listDisplays.mockResolvedValue([]);
   getApp.mockResolvedValue(initial);
-  patchApp.mockImplementation((_id, patch) => Promise.resolve({ ...initial, ...patch }));
+  patchApp.mockImplementation((_from, patch) => Promise.resolve({ ...initial, ...patch }));
   return render(
     <WithSession role={role}>
       <ToastProvider>
@@ -117,6 +117,29 @@ describe('the Directory block of the app editor', () => {
       textSize: 'large',
       pageSeconds: 20,
     });
+  });
+
+  it('D24: rows someone else saved meanwhile: the save is refused, and loading the current version takes the Undo of a deleted row with the draft', async () => {
+    const screen = await open(SMALL);
+    const theirs = directory({ ...SMALL, rows: [...SMALL.rows, ['3', 'Saved by a colleague']] });
+    getApp.mockResolvedValue({ ...theirs, updatedAt: '2026-12-24T01:02:03.456Z' });
+    patchApp.mockRejectedValue(
+      new ApiRequestError({ status: 409, code: 'stale', message: 'Saved after.', fromApi: true }),
+    );
+    await screen.getByTestId('directory-row-0-delete').click();
+    await expect.element(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await screen.getByTestId('app-editor-save').click();
+    await expect
+      .element(screen.getByText('This app was saved after the version you are editing'))
+      .toBeVisible();
+    expect(names(screen, 1)).toEqual(['Birch Dental']);
+
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    await expect.element(cell(screen, 2, 1)).toBeVisible();
+    expect(names(screen, 3)).toEqual(['Acme Legal', 'Birch Dental', 'Saved by a colleague']);
+    // It would put a second "Acme Legal" into the version just loaded.
+    await expect.element(screen.getByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 
   it('Q4 a: sorts the rows on save when a sort is chosen', async () => {

@@ -432,7 +432,12 @@ describe('built-in apps', () => {
     const content = { type: 'qr', settings: SETTINGS.qr };
     expect(AppCreateSchema.parse({ name: ' Menu ', content })).toEqual({ name: 'Menu', content });
     expect(ok(AppCreateSchema, { name: 'Menu' })).toBe(false);
-    expect(ok(AppPatchSchema, { content })).toBe(true);
+    // Content is replaced whole, so it names the version it was edited from, and only it (D24).
+    const expectedUpdatedAt = '2026-12-24T01:02:03.123Z';
+    expect(ok(AppPatchSchema, { content, expectedUpdatedAt })).toBe(true);
+    expect(ok(AppPatchSchema, { name: 'Menu' })).toBe(true);
+    expect(ok(AppPatchSchema, { content })).toBe(false);
+    expect(ok(AppPatchSchema, { name: 'Menu', expectedUpdatedAt })).toBe(false);
     expect(ok(AppPatchSchema, {})).toBe(false);
     expect(ok(AppPatchSchema, { type: 'clock' })).toBe(false);
   });

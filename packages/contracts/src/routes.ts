@@ -69,7 +69,11 @@ export const ROUTES = Object.freeze({
 
   /** GET, POST. */
   apps: '/api/apps',
-  /** GET, PATCH (the type never changes), DELETE (409 `app_in_use` while a live playlist has it). */
+  /**
+   * GET, PATCH (the type never changes; 409 `stale` when the app was saved after the
+   * `expectedUpdatedAt` sent with its content: D24), DELETE (409 `app_in_use` while a live
+   * playlist has it).
+   */
   appPattern: '/api/apps/:id',
   app: (id: string) => `/api/apps/${enc(id)}`,
 

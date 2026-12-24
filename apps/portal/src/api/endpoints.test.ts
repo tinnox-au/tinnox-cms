@@ -749,8 +749,17 @@ describe('endpoints: changes', () => {
         ROUTES.app(clock.id),
         { name: 'Lobby clock' },
         { ...clock, name: 'Lobby clock' },
-        (api) => api.patchApp(clock.id, changed({ name: 'Lobby clock' })),
+        (api) => api.patchApp(clock, changed({ name: 'Lobby clock' })),
         { ...clock, name: 'Lobby clock' },
+      ],
+      [
+        'PATCH',
+        ROUTES.app(clock.id),
+        // Content is replaced whole, so it names the version it was edited from (D24).
+        { content: clock.content, expectedUpdatedAt: clock.updatedAt },
+        clock,
+        (api) => api.patchApp(clock, changed({ content: clock.content })),
+        clock,
       ],
       [
         'PUT',
@@ -875,7 +884,7 @@ describe('endpoints: changes', () => {
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
       api.patchTag(TAG, { colour: 'red' }),
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
-      api.patchApp(DISPLAY, { name: 'Lobby clock' }),
+      api.patchApp({ id: DISPLAY, updatedAt: AT }, { name: 'Lobby clock' }),
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
       api.patchMember(MEMBER, { role: 'viewer' }),
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.

@@ -15,7 +15,7 @@ import { isApiRequestError, isOutcomeUnknown } from '../api/client.ts';
  * reaches every form.
  * - `refused`: the server answered and changed nothing.
  * - `unconfirmed`: the answer was lost; the server may or may not have made the change.
- * - `stale`: a whole-document save (playlist, schedule, layout) named a version the server no
+ * - `stale`: a whole-document save (playlist, schedule, layout, app) named a version the server no
  *   longer holds, 409 `stale` (D24, adoption plan step 41c): the document was saved after the
  *   edit started, by someone else, from another tab, or by an earlier save of this person's whose
  *   answer was lost, and nothing was changed. The draft stays; every save of it is refused again
@@ -95,8 +95,8 @@ export interface WriteErrorWords {
    */
   readonly reread: ReactNode | ((error: unknown) => ReactNode);
   /**
-   * What a 409 `stale` says (D24): only the whole-document saves of a playlist, a schedule or a
-   * layout can get one. Without it, STALE_WORDS.
+   * What a 409 `stale` says (D24): only the whole-document saves of a playlist, a schedule, a
+   * layout or an app can get one. Without it, STALE_WORDS.
    */
   readonly stale?: StaleWords;
 }
@@ -119,7 +119,7 @@ export const STALE_WORDS: StaleWords = {
 };
 
 /**
- * The words of an editor of a whole document saved by PUT (playlist, schedule, layout): a refusal
+ * The words of an editor of a whole document (a playlist, schedule or layout; an app): a refusal
  * and a lost answer as `savedWords` words them, except that saving again after a lost answer is
  * said to be refused if that save went through after all, and what a 409 `stale` says (D24,
  * adoption plan step 41c; BEH-2 of the group E review). The draft is kept, and
@@ -131,7 +131,7 @@ export const STALE_WORDS: StaleWords = {
  */
 export function documentWords(
   refused: string,
-  document: 'playlist' | 'schedule' | 'layout',
+  document: 'playlist' | 'schedule' | 'layout' | 'app',
 ): WriteErrorWords {
   return {
     refused,

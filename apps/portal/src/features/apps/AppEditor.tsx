@@ -43,7 +43,7 @@ import { directoryFitNote, directoryTimeHint, sortedForSave } from '../../lib/di
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
-import { savedWords } from '../../lib/writeFailure.ts';
+import { documentWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import {
@@ -152,7 +152,7 @@ export function AppEditor({ initial }: AppEditorProps) {
       if (!checked.ok) {
         throw new Error('The changes could not be checked. Reload the page and make them again.');
       }
-      return sendChanges(checked.value, (patch) => api.patchApp(base.id, patch), base);
+      return sendChanges(checked.value, (patch) => api.patchApp(editedFrom, patch), base);
     },
     // Playlists holding the app now differ from what their screens were pushed, also when the
     // page was left meanwhile.
@@ -170,6 +170,8 @@ export function AppEditor({ initial }: AppEditorProps) {
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
+  /** Counts the versions loaded after a 409 `stale`: the table's Undo goes with the draft. */
+  const [loads, setLoads] = useState(0);
   const [overflow, setOverflow] = useState(false);
   const [shapeValue, setShapeValue] = useState('landscape');
   const [deleting, setDeleting] = useState<AppDto | null>(null);
@@ -556,6 +558,7 @@ export function AppEditor({ initial }: AppEditorProps) {
             )}
             <div className="tx-app-editor-note">
               <DirectoryTableEditor
+                key={loads}
                 settings={s}
                 errors={errors}
                 locked={locked}
@@ -882,7 +885,12 @@ export function AppEditor({ initial }: AppEditorProps) {
             >
               <WriteErrorNotice
                 failure={form.failure}
-                {...savedWords('The changes were not saved', 'The app')}
+                {...documentWords('The changes were not saved', 'app')}
+                onReload={() => {
+                  form.reloadCurrent(() => {
+                    setLoads((count) => count + 1);
+                  });
+                }}
                 onDismiss={form.dismissFailure}
               />
               {invalid.length > 0 && (

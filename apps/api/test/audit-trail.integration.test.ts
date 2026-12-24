@@ -375,6 +375,7 @@ describe('the audit trail of the stage A routes', () => {
               type: 'date',
               settings: { format: 'long', textColour: '#ffffff', backgroundColour: '#000000' },
             },
+            expectedUpdatedAt: '2026-12-24T01:02:03.123Z',
           },
         }),
       400,

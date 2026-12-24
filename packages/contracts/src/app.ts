@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { ColourSchema } from './colour.ts';
 import { DirectorySettingsSchema } from './directory.ts';
-import { AppIdSchema, LocalDateTimeSchema, UtcTimestampSchema } from './ids.ts';
+import {
+  AppIdSchema,
+  ExpectedUpdatedAtSchema,
+  LocalDateTimeSchema,
+  UtcTimestampSchema,
+} from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { appTextSchema, DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 import { WAYFINDING_APP_TYPE } from './wayfinding-screen.ts';
@@ -154,6 +159,9 @@ export type AppCreate = z.infer<typeof AppCreateSchema>;
 
 /**
  * `PATCH /api/apps/:id`: at least one field. `content.type` must match the stored type.
+ * `content` replaces every setting, a directory's rows among them, so it is sent with the version
+ * it was edited from (D24): another stored version answers 409 `stale`. The name and the
+ * description are single fields, last-writer-wins, and are sent without one.
  * `DELETE /api/apps/:id` answers 409 `app_in_use` while a live playlist contains the app.
  */
 export const AppPatchSchema = z
@@ -161,7 +169,12 @@ export const AppPatchSchema = z
     name: NameSchema.optional(),
     description: DescriptionInputSchema.optional(),
     content: AppContentSchema.optional(),
+    expectedUpdatedAt: ExpectedUpdatedAtSchema.optional(),
   })
   .strict()
-  .refine((p) => Object.keys(p).length > 0, { message: 'send at least one field' });
+  .refine((p) => Object.keys(p).length > 0, { message: 'send at least one field' })
+  .refine((p) => (p.content === undefined) === (p.expectedUpdatedAt === undefined), {
+    path: ['expectedUpdatedAt'],
+    message: 'send it with content, and only with content',
+  });
 export type AppPatch = z.infer<typeof AppPatchSchema>;
