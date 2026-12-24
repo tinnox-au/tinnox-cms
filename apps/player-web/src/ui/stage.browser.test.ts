@@ -202,3 +202,158 @@ describe('DomStage: a content rectangle that does not fit is fitted and said (CM
     expect(rectOf(box).width).toBeGreaterThan(WALL.width);
   });
 });
+
+// `boxInView` is worked out from a zone's own view, since a zone that takes a new canvas or
+// rotation before the main zone has no box on the page yet. Here it is held against the page
+// wherever the page has the box: every rotation, fitted and at scale 1, with and without zones.
+describe('DomStage: where a zone’s box is as its viewer sees it', () => {
+  /** The same four lengths read off the page, as the viewer of a turned screen sees them. */
+  function measured(box: Element, root: Element, rotation: Rotation) {
+    const [at, all] = [box.getBoundingClientRect(), root.getBoundingClientRect()];
+    const turned = rotation === 90 || rotation === 270;
+    return {
+      width: turned ? at.height : at.width,
+      height: turned ? at.width : at.height,
+      viewHeight: turned ? all.width : all.height,
+      // The side of the window that the viewer's floor is on.
+      above: {
+        0: all.bottom - at.bottom,
+        90: at.left - all.left,
+        180: at.top - all.top,
+        270: all.right - at.right,
+      }[rotation],
+    };
+  }
+  function agrees(
+    stage: DomStage,
+    root: Element,
+    zone: number,
+    rotation: Rotation,
+    what: string,
+  ): void {
+    const said = stage.boxInView(zone);
+    const seen = measured(stage.box(zone), root, rotation);
+    expect(said, what).not.toBeNull();
+    for (const side of ['width', 'height', 'viewHeight', 'above'] as const) {
+      expect(said?.[side], `${what}: ${side}`).toBeCloseTo(seen[side], 1);
+    }
+    expect(seen.width, what).toBeGreaterThan(0);
+  }
+  /** The views of a layout as the player makes them (`adopt` notes the screen's rectangle). */
+  async function adopted(manifest: ReturnType<typeof makeManifestV5>) {
+    const session = new AbortController();
+    const loads: (() => Promise<unknown>)[] = [];
+    const zones = new ZoneSet({
+      createPresenter: () => ({
+        show: () => Promise.reject(new Error('not used')),
+        clear: () => undefined,
+        inUse: () => new Set<string>(),
+        remove: () => undefined,
+      }),
+      createLoop: (_zone, _presenter, load) => {
+        loads.push(load);
+        return { start: () => undefined, wake: () => undefined };
+      },
+      signal: session.signal,
+    });
+    cleanup.push(() => {
+      session.abort();
+    });
+    const main = zones.adopt(manifest);
+    const band = (await loads[0]?.()) as typeof main;
+    if (main === null || band === null) throw new Error('no views');
+    return [main, band] as const;
+  }
+  const tall = (rotation: Rotation) =>
+    rotation === 90 || rotation === 270 ? { width: 96, height: 160 } : WALL;
+
+  it.each(ROTATIONS)('rotation %i: one playlist, fitted, at scale 1 and too large', (rotation) => {
+    const canvas = tall(rotation);
+    for (const [what, view] of [
+      ['fitted', makeManifestV3([makeAppItem()], { canvas, contentRect: null, rotation })],
+      ['at scale 1', wallScreen(rotation)],
+      [
+        'too large for the window',
+        makeManifestV3([makeAppItem()], {
+          canvas: { width: 16_000, height: 9_000 },
+          contentRect: { x: 0, y: 0, width: 16_000, height: 9_000 },
+          rotation,
+        }),
+      ],
+    ] as const) {
+      const { root, stage } = page();
+      stage.box(0);
+      stage.place(0, view);
+      agrees(stage, root, 0, rotation, what);
+      stage.dispose();
+      document.body.replaceChildren();
+    }
+  });
+
+  it.each(ROTATIONS)('rotation %i: two zones, fitted and at scale 1', async (rotation) => {
+    const canvas = tall(rotation);
+    const [w, h] = [canvas.width, canvas.height];
+    for (const [what, contentRect] of [
+      ['fitted', null],
+      ['at scale 1', { x: 16, y: 16, width: w - 32, height: h - 32 }],
+    ] as const) {
+      const [main, band] = await adopted(
+        makeManifestV5(
+          [
+            { rect: { x: 16, y: 16, width: w - 32, height: h - 48 }, items: [makeAppItem()] },
+            { rect: { x: 16, y: h - 32, width: w - 32, height: 16 }, items: [makeAppItem()] },
+          ],
+          { canvas, contentRect, rotation },
+        ),
+      );
+      const { root, stage } = page();
+      stage.box(0);
+      stage.box(1);
+      stage.place(0, main);
+      stage.place(1, band);
+      agrees(stage, root, 0, rotation, `${what}, the main zone`);
+      agrees(stage, root, 1, rotation, `${what}, the band`);
+      stage.dispose();
+      document.body.replaceChildren();
+    }
+  });
+
+  it('says where a later zone will be when it takes a new canvas before the main zone does', async () => {
+    const zonesOf = (by: number, rotation: Rotation) =>
+      adopted(
+        makeManifestV5(
+          [
+            { rect: { x: 0, y: 0, width: 160 * by, height: 64 * by }, items: [makeAppItem()] },
+            {
+              rect: { x: 0, y: 64 * by, width: 160 * by, height: 32 * by },
+              items: [makeAppItem()],
+            },
+          ],
+          { canvas: { width: 160 * by, height: 96 * by }, contentRect: null, rotation },
+        ),
+      );
+    const [main, band] = await zonesOf(1, 0);
+    for (const [by, rotation] of [
+      [2, 0],
+      [1, 180],
+    ] as const) {
+      const { root, stage } = page();
+      stage.box(0);
+      const box = stage.box(1);
+      stage.place(0, main);
+      stage.place(1, band);
+      const [mainNow, bandNow] = await zonesOf(by, rotation);
+      stage.place(1, bandNow);
+      // Not on the page until the main zone follows, and already said as it will be.
+      expect(box.hidden).toBe(true);
+      const said = stage.boxInView(1);
+      expect(said).not.toBeNull();
+      stage.place(0, mainNow);
+      expect(box.hidden).toBe(false);
+      expect(stage.boxInView(1)).toEqual(said);
+      agrees(stage, root, 1, rotation, `canvas times ${String(by)}, turned ${String(rotation)}`);
+      stage.dispose();
+      document.body.replaceChildren();
+    }
+  });
+});

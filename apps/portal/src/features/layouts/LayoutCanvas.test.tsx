@@ -309,11 +309,11 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
 });
 
 /** The main zone's bottom edge held by a finger, `tenth` being up by a tenth of the height. */
-async function grabbed(screen: Screen) {
-  const handle = screen.getByTestId('layout-preview-handle-0-s');
+async function grabbed(screen: Screen, index = 0, side = 's') {
+  const handle = screen.getByTestId(`layout-preview-handle-${String(index)}-${side}`);
   await expect.element(handle).toBeInTheDocument();
-  const send = touchesOn(screen, 0, 's');
-  const zone = screen.getByTestId('layout-preview-zone-0').element();
+  const send = touchesOn(screen, index, side);
+  const zone = screen.getByTestId(`layout-preview-zone-${String(index)}`).element();
   send(handle.element(), 'pointerdown', 11);
   return { send, zone, tenth: -rectOf(screen, 'layout-preview-content').height / 10 };
 }
@@ -356,6 +356,20 @@ describe('LayoutEditor: a drag and what happens beside it (layout canvas editor 
     await expect
       .element(screen.getByTestId('layout-save-state'))
       .toHaveAttribute('data-dirty', 'false');
+  });
+
+  it('finds the preset again when a drag pressed before the blur of a field is cancelled', async () => {
+    const screen = await renderEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    await userEvent.type(top, '{ArrowUp}{ArrowDown}');
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    const { send, zone, tenth } = await grabbed(screen, 1, 'n');
+    (top.element() as HTMLElement).blur();
+    send(zone, 'pointermove', 11, tenth);
+    await expect.element(top).toHaveValue('75');
+    send(zone, 'pointercancel', 11, tenth);
+    await expect.element(top).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
   });
 
   it('refuses Undo, Save and every other edit while a drag is on, then records the drag as one step', async () => {

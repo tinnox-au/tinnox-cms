@@ -317,6 +317,38 @@ describe('where touch is on (6.3)', () => {
     expect(p.inSession).toBe(true);
   });
 
+  it.each([
+    ['turns the screen round', { rotation: 180 as const }, 1],
+    ['changes the canvas', { canvas: { width: 2160, height: 3840 } }, 2],
+  ])(
+    'is on in a later zone from its first turn after a push that %s, though that zone shows first',
+    async (_what, change, scale) => {
+      const p = await page({ zones: 2 });
+      const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1400 } });
+      const directory = makeDirectoryItem();
+      const layout = (over: Partial<ManifestV7>, by: number) => {
+        const half = (y: number) => ({
+          rect: { x: 0, y: y * by, width: 1080 * by, height: 960 * by },
+          count: 1,
+          transition: 'cut' as const,
+          shuffle: false,
+        });
+        return manifestZones(upright([directory, item], { zones: [half(0), half(960)], ...over }));
+      };
+      const [high, low] = layout({}, 1);
+      await p.show(high!.assets[0]!, high!, 0);
+      await p.show(low!.assets[0]!, low!, 1);
+      // The push reaches the map's zone before the main one: the canvas is still the old one.
+      const [highNow, lowNow] = layout(change, scale);
+      const later = p.show(lowNow!.assets[0]!, lowNow!, 1);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await p.show(highNow!.assets[0]!, highNow!, 0);
+      await later;
+      p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+      expect(p.inSession).toBe(true);
+    },
+  );
+
   it('reads the panel’s height the way its viewer sees it, on a screen turned by the player', async () => {
     // An upright panel driven as a 1920 by 1080 window; the publication turns its canvas.
     for (const rotation of [90, 270] as const) {

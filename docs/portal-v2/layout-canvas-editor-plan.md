@@ -263,7 +263,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
 - **History belongs to the stored version.**
   - It is kept across the person's own save (`onSaved`, `LayoutEditor.tsx:130`).
-  - It is emptied when a re-read or "Load the current version" brings in another version, that is, when `saved.updatedAt` changes for another reason. Confirming "Load the current version" empties it at once, also when the page already holds that version: the steps lead back to the draft that is given up.
+  - It is emptied when a re-read or "Load the current version" brings in another version, that is, when `saved.updatedAt` changes for another reason. "Load the current version" empties it when the read has answered and the draft is dropped, also when the page already holds that version: the steps lead back to the draft that is given up. A read that fails, or a reload called off by typing, keeps the draft and its steps.
   - A re-read that finds the same version keeps it. `laterOf` returns a new object when `updatedAt` is equal (`apps/portal/src/hooks/useReread.ts:42-44`), so history is keyed on `updatedAt`, not on object identity.
 - An Undo after a save makes the draft dirty. The next save names the version saved last (`apps/portal/src/hooks/useDraftSave.ts:365-378`), so `expectedUpdatedAt` still refuses a stale write.
 - Undo and Redo do nothing while a drag is active, and neither does Save or any other edit: the drag writes the zones from its press.
