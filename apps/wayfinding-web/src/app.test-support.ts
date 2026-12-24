@@ -5,6 +5,21 @@ import { startApp, type AppDependencies } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
 import type { PageLoad } from './platform/page-source.ts';
 
+/**
+ * No test starts a call. The page has a link to 000, and a Mac can hand a `tel:` address to
+ * FaceTime or to a paired iPhone: a press on any link to a phone number is stopped here before
+ * the browser acts, in every test that starts the page, and no test presses the link while its
+ * address is a real number (visitor.browser.test.ts changes it first).
+ */
+window.addEventListener(
+  'click',
+  (event) => {
+    const link = event.target instanceof Element ? event.target.closest('a[href^="tel:" i]') : null;
+    if (link !== null) event.preventDefault();
+  },
+  { capture: true },
+);
+
 export function start(
   load: PageLoad,
   development: boolean,
@@ -16,8 +31,13 @@ export function start(
 
 /** The same on the page as it is laid out: the body of index.html, for a test of where things are. */
 export function startWhole(load: PageLoad, overrides: Partial<AppDependencies> = {}): void {
-  document.body.replaceChildren(...bodyOfIndexHtml());
+  mountWhole();
   startWith(load, false, overrides);
+}
+
+/** The body of index.html alone, as a browser has it while the page's script has not run. */
+export function mountWhole(): void {
+  document.body.replaceChildren(...bodyOfIndexHtml());
 }
 
 /** What stands in the body of index.html, built node by node: no string is parsed as markup. */

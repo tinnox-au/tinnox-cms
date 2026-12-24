@@ -138,6 +138,12 @@ export function createMapView(
   container: HTMLElement,
   checked: CheckedWayfindingMap,
   onPlaceTapped: (ref: string) => void,
+  // The logos a map names are files beside it, which only the files mode has: through a link
+  // nothing serves them (plan 5.2.1), and asking would be a request for each that can only fail.
+  // `onFailed`: the map will not be drawn after all (below).
+  { logos, onFailed }: { readonly logos: boolean; readonly onFailed?: () => void } = {
+    logos: false,
+  },
 ): MapView | null {
   const map = checked.map;
   addStylesheet();
@@ -154,6 +160,8 @@ export function createMapView(
       ...(whole === null
         ? {}
         : { bounds: asLngLatBounds(whole), fitBoundsOptions: { padding: FIT_MARGIN } }),
+      // The drawing's own name for a screen reader: the part of the page it is in is "Map".
+      locale: { 'Map.Title': 'Map drawing' },
       // No third-party data is shown, so there is nothing to attribute.
       attributionControl: false,
       maplibreLogo: false,
@@ -174,7 +182,17 @@ export function createMapView(
   }
   view.touchZoomRotate.disableRotation();
   view.keyboard.disableRotation();
-  view.on('error', (event) => console.warn('Map error', event.error));
+  // An error before the map has ever been drawn: there will be no map. That is MapLibre's worker,
+  // a file of its own, not arriving after the page's script (a poor signal), which otherwise
+  // leaves an empty map and no word. Once the map has been drawn an error is logged, as before.
+  let drawn = false;
+  void view.once('load').then(() => {
+    drawn = true;
+  });
+  view.on('error', (event) => {
+    console.warn('Map error', event.error);
+    if (!drawn) onFailed?.();
+  });
   view.addControl(zoomControl(), 'bottom-right');
   // The arrow along the route, drawn in code: the style names no sprite, so nothing is fetched.
   const addArrow = () => {
@@ -213,7 +231,7 @@ export function createMapView(
   const placeOfArea = new Map<unknown, string>();
   for (const place of map.places.features) {
     const [lon, lat] = place.geometry.coordinates;
-    const marker = placeMarker(place.properties);
+    const marker = placeMarker(logos ? place.properties : { ...place.properties, logo: undefined });
     const area = marker.amenity
       ? null
       : smallestAreaAt(

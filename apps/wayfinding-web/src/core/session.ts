@@ -51,7 +51,7 @@ import {
   type StepView,
   type TextPart,
 } from './steps.ts';
-import { routeSummary, type RouteSummary } from './summary.ts';
+import { formatDistance, routeSummary, type RouteSummary } from './summary.ts';
 
 // Every decision of the phone page, with no DOM and no map library: a reducer over the events the
 // page sees (map loaded or failed, a start, a destination, a way of travelling, a level or a step
@@ -99,6 +99,20 @@ export const SESSION_LIMITS = Object.freeze({
   freshFixMs: 5_000,
   /** The fixes kept for the trail behind the dot, the current one included. */
   trailLength: 6,
+  /**
+   * Where no place of a kind could be reached from a position, the route finder is asked again
+   * from a fix at least this much younger than the one that answer rests on, and not from every
+   * fix. A phone gives a fix a second, and each asking is up to 120 routes: on a map at the
+   * format's limits with four of a kind out of reach, a quarter of a second of a slow phone's
+   * work. So the page is at most this long behind what the route finder gives.
+   */
+  noneAgainMs: 5_000,
+  /**
+   * A step-free route is "much longer" than the way with steps when it is at least this many
+   * metres longer and at least this many times as long, both (plan section 8).
+   */
+  muchLongerM: 50,
+  muchLongerTimes: 1.5,
 });
 
 /** One position from the phone. `at` is in milliseconds on the same clock as `now`. */
@@ -190,6 +204,11 @@ export type RoutePlan =
       readonly indoors: boolean;
       readonly route: WayfindingRouteV2;
       readonly steps: readonly WayfindingStepV2[];
+      /**
+       * The length of the way with steps between the same ends, set when this is a step-free
+       * route much longer than it (`isMuchLonger`).
+       */
+      readonly withStepsM?: number;
     }
   | {
       readonly kind: 'no_route';
@@ -218,6 +237,10 @@ export type RoutePlan =
  *   worked out again when a fix comes that says more.
  * - A sure answer stays, whoever moves: a person who walks to one is not sent to another.
  * - With nothing to work it out from, the page names no place and says what it needs.
+ * - Where none could be reached from a position, it is worked out again from the fixes that
+ *   follow, at most once in `noneAgainMs`: the next position may be past what was in the way.
+ * - On foot, the answer says whether the other way (without steps, or with them) leads from the
+ *   same start to another place; it is worked out with the answer, and only then.
  *
  * The question is put again when it is pressed, when the position is chosen as the start again,
  * when the position is lost for good, and when the ways change.
@@ -242,6 +265,11 @@ export interface NearestAsked {
     readonly travel: string;
     /** None was found, and not all of a great many were tried. */
     readonly cut: boolean;
+    /**
+     * On foot: from the same start, the nearest by the other way (with steps, or without them)
+     * is another place than this one. The page says so, as the kiosk does.
+     */
+    readonly another: boolean;
   } | null;
 }
 
@@ -517,6 +545,14 @@ function profileOf(mode: TravelMode, heightM: number | null): WayfindingProfileV
   return { kind: mode };
 }
 
+/** Whether a step-free route of this length is much longer than the way with steps. */
+export function isMuchLonger(stepFreeM: number, withStepsM: number): boolean {
+  return (
+    stepFreeM - withStepsM >= SESSION_LIMITS.muchLongerM &&
+    stepFreeM >= withStepsM * SESSION_LIMITS.muchLongerTimes
+  );
+}
+
 type Planned = Extract<RoutePlan, { kind: 'route' | 'no_route' }> | 'off_map';
 
 /** Finds the route and, when there is one, its steps; or says why there is none. */
@@ -532,20 +568,27 @@ function routeBetween(
   },
   closed: ClosedRefs = NO_CLOSED,
 ): Planned {
-  const found = findWayfindingRouteV2(site.graph, {
-    from,
-    to: { kind: 'place', ref: to.ref },
-    profile,
-    audience: 'public',
-    closed,
-  });
+  const find = (by: WayfindingProfileV2) =>
+    findWayfindingRouteV2(site.graph, {
+      from,
+      to: { kind: 'place', ref: to.ref },
+      profile: by,
+      audience: 'public',
+      closed,
+    });
+  const found = find(profile);
   if (found.kind === 'route') {
+    // Without steps: the way with them between the same ends, to say when this is much longer.
+    const withSteps = profile.kind === 'step_free' ? find({ kind: 'walk' }) : null;
     return {
       kind: 'route',
       from: origin,
       ...flags,
       route: found,
       steps: describeWayfindingRouteV2(found, site.graph),
+      ...(withSteps?.kind === 'route' && isMuchLonger(found.lengthM, withSteps.lengthM)
+        ? { withStepsM: withSteps.lengthM }
+        : {}),
     };
   }
   if (found.reason === 'off_map' && found.end === 'from') return 'off_map';
@@ -764,21 +807,35 @@ function withNearest(state: SessionState): SessionState {
   // No place is named. The position of the answer before is kept for the ways to come.
   const none = { ...state, destinationRef: null, nearest: { ...nearest, answered: null } };
   if (start === null || profile === null) return none;
-  const find = (from: WayfindingEndV2) =>
-    nearestWayfindingEmergency(site.graph, { kind, from, profile, closed: state.closed });
+  const find = (from: WayfindingEndV2, by: WayfindingProfileV2 = profile) =>
+    nearestWayfindingEmergency(site.graph, { kind, from, profile: by, closed: state.closed });
+  /** On foot, the way that is not this one: without steps, or with them. */
+  const otherWay: WayfindingProfileV2 | null =
+    profile.kind === 'vehicle' ? null : { kind: profile.kind === 'walk' ? 'step_free' : 'walk' };
   const found = (
+    end: WayfindingEndV2,
     { ref, cut }: WayfindingNearest,
     from: string | null,
     position: NearestAsked['origin'],
-  ): SessionState => ({
-    ...state,
-    destinationRef: ref,
-    nearest: { kind, after, origin: position, answered: { from, travel, cut: cut === true } },
-  });
+  ): SessionState => {
+    const other = ref === null || otherWay === null ? null : find(end, otherWay).ref;
+    const another = other !== null && other !== ref;
+    return {
+      ...state,
+      destinationRef: ref,
+      nearest: {
+        kind,
+        after,
+        origin: position,
+        answered: { from, travel, cut: cut === true, another },
+      },
+    };
+  };
   /** The answer from a position, for the ways of now; null where no path is near it. */
   const fromPosition = (position: NonNullable<NearestAsked['origin']>): SessionState | null => {
-    const nearestThere = find(positionEnd(position.fix, position.levelRef));
-    return nearestThere.offMap ? null : found(nearestThere, null, position);
+    const end = positionEnd(position.fix, position.levelRef);
+    const nearestThere = find(end);
+    return nearestThere.offMap ? null : found(end, nearestThere, null, position);
   };
   if (start.kind === 'gps') {
     // The answer on the page is from a position, for the ways of now.
@@ -791,14 +848,23 @@ function withNearest(state: SessionState): SessionState {
         ? RESTS_ORDER.indexOf(restsOn(origin.fix, after))
         : -1;
     const fix = state.decidingFix;
-    if (
-      fix !== null &&
-      !isRoughFix(fix) &&
-      !isIndoors(site, fix, start.levelRef) &&
-      RESTS_ORDER.indexOf(restsOn(fix, after)) > have
-    ) {
-      const here = fromPosition({ fix, levelRef: start.levelRef });
-      if (here !== null) return here;
+    if (fix !== null && !isRoughFix(fix) && !isIndoors(site, fix, start.levelRef)) {
+      // Where none could be reached, the next position may be past what was in the way: it is
+      // asked again, but not with every fix (one a second, each asking up to 120 routes). The
+      // answer stands for `noneAgainMs` after the fix it rests on, by the phone's clock, and
+      // never by how near the new fix is: nine metres can be the other side of a closed door.
+      if (
+        stands &&
+        state.destinationRef === null &&
+        fix.at >= origin.fix.at &&
+        fix.at - origin.fix.at < SESSION_LIMITS.noneAgainMs
+      ) {
+        return state;
+      }
+      if (RESTS_ORDER.indexOf(restsOn(fix, after)) > have) {
+        const here = fromPosition({ fix, levelRef: start.levelRef });
+        if (here !== null) return here;
+      }
     }
     if (stands && state.destinationRef !== null) return state;
   }
@@ -806,7 +872,8 @@ function withNearest(state: SessionState): SessionState {
   const place = placeOf(site, start.kind === 'place' ? start.ref : state.fallbackRef);
   if (place !== null) {
     if (answered?.from === place.ref && answered.travel === travel) return state;
-    return found(find(placeEnd(place)), place.ref, start.kind === 'place' ? null : origin);
+    const end = placeEnd(place);
+    return found(end, find(end), place.ref, start.kind === 'place' ? null : origin);
   }
   // Nothing else to start from: the position of the answer before, for the ways of now. Where
   // that fix is from before the question was last put, the page says that it may change.
@@ -1107,6 +1174,11 @@ export interface SessionView {
   readonly routeLength: string | null;
   /** How far, about how long and whether there are steps, for the same route; null with none. */
   readonly summary: RouteSummary | null;
+  /**
+   * Under the summary of a step-free route much longer than the way with steps, that way's
+   * length: `With steps it is 26 m.`; null otherwise. Not announced, as the route's length is not.
+   */
+  readonly withSteps: string | null;
   /** True when the start and the destination can change places. */
   readonly canSwap: boolean;
   /** A problem with the position, announced when it changes; null when there is none. */
@@ -1180,12 +1252,13 @@ export function formatAge(ms: number): string {
   return seconds < 120 ? `${seconds} s ago` : `${Math.floor(seconds / 60)} min ago`;
 }
 
+// For a visitor on any phone; where the setting is on an iPhone, whose path is the hardest to find.
+const IPHONE_LOCATION = 'Settings > Privacy & Security > Location Services > Safari Websites';
 const DENIED =
-  'Location is blocked for this page. On an iPhone: Settings > Privacy & Security > Location Services must be on, Safari Websites set to "While Using the App", and Precise Location on. Then reload this page and tap ' +
+  `Location is blocked for this page. Allow it for this browser in your phone’s settings (on an iPhone: ${IPHONE_LOCATION}), then reload this page and tap ` +
   SHOW_POSITION +
   ' again.';
-const INSECURE =
-  'Location only works on a secure page. Open the test link that starts with https://, not http://.';
+const INSECURE = 'Location only works on a secure page. Open the link that starts with https://.';
 const UNSUPPORTED = 'This browser cannot share its location.';
 
 function positionLines(
@@ -1225,7 +1298,7 @@ function positionLines(
   const detail = `Accuracy ${formatMetres(fix.accuracyM)} · last fix ${age}`;
   if (isRoughFix(deciding)) {
     return {
-      alert: `Your position is too rough (± ${formatMetres(deciding.accuracyM)}) to route from. On an iPhone: Settings > Privacy & Security > Location Services > Safari Websites, turn on Precise Location, then reload this page.`,
+      alert: `Your position is too rough (± ${formatMetres(deciding.accuracyM)}) to route from. Turn on precise location for this browser in your phone’s settings (on an iPhone: ${IPHONE_LOCATION} > Precise Location), then reload this page.`,
       detail,
     };
   }
@@ -1241,10 +1314,12 @@ function wakeLockNote(state: SessionState): string | null {
     case 'held':
       return 'The screen stays on while this page is open.';
     case 'released':
-    case 'refused':
       return 'The screen may turn off. Tap ' + SHOW_POSITION + ' to keep it on.';
+    case 'refused':
+      // Asked again it would be refused again (a low battery does that): no advice to tap.
+      return 'The screen may turn off: this phone did not let the page keep it on.';
     case 'unsupported':
-      return 'This browser cannot keep the screen on. Set Auto-Lock to Never while testing.';
+      return 'The screen may turn off: this browser cannot keep it on.';
     case 'off':
       return null;
   }
@@ -1386,12 +1461,41 @@ function nearestParts(
   };
 }
 
-/** What the status says: of the plan, and of an answer of the nearest that may still change. */
+/**
+ * Said of a step-free route much longer than the way with steps. It holds no length: one from
+ * a position changes with every fix, and this line is announced (`SessionView.withSteps` has it).
+ */
+const MUCH_LONGER = 'Avoiding steps makes this route much longer.';
+
+/**
+ * The length of the way with steps, where the page says that the step-free route is much longer;
+ * else null. Not of a route shown from another start than asked for: that has no summary.
+ */
+const withStepsM = (plan: RoutePlan): number | null =>
+  plan.kind === 'route' && !plan.offMap ? (plan.withStepsM ?? null) : null;
+
+/** Said of the nearest of a kind where the other way on foot leads to another one; else null. */
+function anotherNearest(state: SessionState): string | null {
+  const { nearest, destinationRef, mode } = state;
+  if (nearest?.answered?.another !== true || destinationRef === null) return null;
+  const words = WAYFINDING_NEAREST_WORDS[nearest.kind];
+  return mode === 'step_free' ? words.isAnother : words.another;
+}
+
+/**
+ * What the status says: of the plan, that a step-free route is much longer, that the nearest by
+ * the other way on foot is another one, and of an answer of the nearest that may still change.
+ */
 function statusParts(state: SessionState, now: number): { status: Parts; detail: Parts | null } {
   const { status, detail } = planParts(state, now);
-  const caveat = nearestCaveat(state);
-  if (caveat === null) return { status, detail };
-  return { status, detail: detail === null ? P(caveat) : [...detail, ...P(` ${caveat}`)] };
+  const more = [
+    withStepsM(state.plan) === null ? null : MUCH_LONGER,
+    anotherNearest(state),
+    nearestCaveat(state),
+  ].filter((sentence) => sentence !== null);
+  if (more.length === 0) return { status, detail };
+  const added = more.join(' ');
+  return { status, detail: detail === null ? P(added) : [...detail, ...P(` ${added}`)] };
 }
 
 /** What the status says about a plan that came from the fallback place or the position. */
@@ -1568,6 +1672,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
   const indoors =
     site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
   const route = plan.kind === 'route' ? plan : null;
+  const longer = withStepsM(plan);
   return {
     status: partsText(status),
     statusParts: status,
@@ -1578,6 +1683,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
       route !== null && !route.offMap && site !== null
         ? routeSummary(route.route, site.checked.map)
         : null,
+    withSteps: longer === null ? null : `With steps it is ${formatDistance(longer)}.`,
     canSwap: canSwap(state),
     positionAlert:
       position.alert ??

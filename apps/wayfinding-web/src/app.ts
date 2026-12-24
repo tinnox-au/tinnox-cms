@@ -45,11 +45,16 @@ export interface AppDependencies {
   readonly development: boolean;
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
-  /** Null when the map cannot be drawn (no WebGL); the page works without it. */
+  /** Null when the map cannot be drawn (no WebGL); the page works without it, as when it throws. */
   readonly createMapView: (
     container: HTMLElement,
     map: CheckedWayfindingMap,
     onPlaceTapped: (ref: string) => void,
+    /**
+     * `logos`: whether the logos the map names can be had, as files beside it. `onFailed` is
+     * called when a map that was made turns out not to draw: the page then goes on without it.
+     */
+    options: { readonly logos: boolean; readonly onFailed: () => void },
   ) => MapView | null;
   readonly clock: () => number;
   /** Loads the page again from its address, as it is now. */
@@ -101,9 +106,12 @@ export function startApp(deps: AppDependencies): void {
   const status = requireElement('status', HTMLParagraphElement);
   const statusDetail = requireElement('status-detail', HTMLParagraphElement);
   const emergencyCall = requireElement('emergency-call', HTMLParagraphElement);
+  const emergencyDial = requireElement('emergency-dial', HTMLAnchorElement);
+  const slowNote = requireElement('slow-note', HTMLParagraphElement);
   const routeSummary = requireElement('route-summary', HTMLParagraphElement);
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
+  const summaryWithSteps = requireElement('summary-with-steps', HTMLParagraphElement);
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
   const positionDetail = requireElement('position-detail', HTMLParagraphElement);
@@ -201,6 +209,7 @@ export function startApp(deps: AppDependencies): void {
     const summary = view.summary;
     routeSummary.hidden = summary === null;
     summaryPace.hidden = summary === null;
+    setLine(summaryWithSteps, view.withSteps);
     if (summary !== null) {
       if (summaryDistance.textContent !== summary.distance) {
         summaryDistance.textContent = summary.distance;
@@ -302,6 +311,9 @@ export function startApp(deps: AppDependencies): void {
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
     setLine(emergencyCall, view.emergencyCall);
+    emergencyDial.hidden = view.emergencyCall === null;
+    // The stylesheet's line for a script that never started: not once there is a map, or none.
+    slowNote.hidden = state.site !== null || state.mapFailed;
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
     setLine(wakeNote, view.wakeLockNote);
@@ -411,6 +423,11 @@ export function startApp(deps: AppDependencies): void {
     const message = PAGE_MESSAGES[key];
     requireElement('problems-heading', HTMLHeadingElement).textContent = message.heading;
     showProblems(message.body, deps.development ? detail : []);
+    // Only where trying again may get another answer: the page is loaded again, which opens
+    // the same link once more.
+    const tryAgain = requireElement('try-again', HTMLButtonElement);
+    tryAgain.hidden = key !== 'try_again';
+    tryAgain.addEventListener('click', deps.restart);
     // The sentence is the whole page: no status line that points at a list, and no position buttons.
     requireElement('status-panel', HTMLElement).hidden = true;
     requireElement('actions', HTMLElement).hidden = true;
@@ -567,15 +584,27 @@ export function startApp(deps: AppDependencies): void {
       setLine(pageHost, deps.host);
       about.hidden = false;
     }
-    mapView = deps.createMapView(mapContainer, checked, choosePlace);
-    if (mapView === null) {
+    // The page works without a map: where the browser cannot make one (no WebGL), where making
+    // it fails, and where the map's own file does not arrive after the page's (a poor signal).
+    const withoutMap = () => {
+      mapView = null;
       mapContainer.hidden = true;
       setLine(
         mapMessage,
-        'The map cannot be drawn on this phone (WebGL is not available). Choosing places, the steps and your position still work.',
+        'The map cannot be drawn. Choosing places, the steps and your position still work.',
       );
       recentre.disabled = true;
+    };
+    try {
+      mapView = deps.createMapView(mapContainer, checked, choosePlace, {
+        logos: link === null,
+        onFailed: withoutMap,
+      });
+    } catch (error) {
+      console.warn('The map could not be made', error);
+      mapView = null;
     }
+    if (mapView === null) withoutMap();
     render();
   };
 

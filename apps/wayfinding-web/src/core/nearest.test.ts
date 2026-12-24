@@ -165,7 +165,7 @@ describe('the nearest defibrillator', () => {
     expect(viewSession(shut, 0).status).toBe('No route to a defibrillator was found.');
   });
 
-  it('is looked for again from the next position when none could be reached from the last', () => {
+  describe('when none could be reached from the last position', () => {
     // The way along the main road is closed, and every door but the west one, which is an exit.
     const cut: SessionEvent = {
       type: 'closures_set',
@@ -180,9 +180,69 @@ describe('the nearest defibrillator', () => {
       now: 0,
     };
     const east = run([load(centre()), GPS, TRACK, cut, NEAREST, fix(135.0051, -30.00076, 1)]);
-    expect(viewSession(east, 1).status).toBe('There is no route to a defibrillator from here.');
-    // Past the closure: the main door can be reached from there.
-    expect(run([fix(135.0034, -30.00036, 20_000)], east).destinationRef).toBe('aed-g');
+
+    it('is looked for again from the next position', () => {
+      expect(viewSession(east, 1).status).toBe('There is no route to a defibrillator from here.');
+      // Past the closure: the main door can be reached from there.
+      expect(run([fix(135.0034, -30.00036, 20_000)], east).destinationRef).toBe('aed-g');
+    });
+
+    it('is not looked for again with every fix: at most once in five seconds', () => {
+      // Each asking is up to 120 routes: on the largest map, with four out of reach, a quarter
+      // of a second of a slow phone's work for every fix, one a second (record 14.51).
+      // One and four seconds after the fix that none could be reached from: the answer stands.
+      const soon = run([fix(135.00515, -30.00076, 1001), fix(135.00505, -30.00076, 4001)], east);
+      expect(soon.nearest).toBe(east.nearest);
+      expect(viewSession(soon, 4001).status).toBe(
+        'There is no route to a defibrillator from here.',
+      );
+      // Five seconds after it: asked again, from the fix of then, wherever that is.
+      const later = run([fix(135.00505, -30.00076, 5001)], soon);
+      expect(later.nearest?.origin?.fix.at).toBe(5001);
+      expect(run([fix(135.0034, -30.00036, 20_000)], soon).destinationRef).toBe('aed-g');
+    });
+
+    it('is found within five seconds from fixes a few metres on, where there is a way', () => {
+      // The main door and one path are closed. From the first position none can be reached;
+      // 8.6 m from it the route finder gives the one on Ground, 206 m away. How far a fix is
+      // from the last says nothing: nine metres can be the other side of what is closed.
+      const shut: SessionEvent = {
+        type: 'closures_set',
+        closures: [
+          {
+            pathRefs: ['outside-520_m40-560_m40'],
+            connectorRefs: ['door-main'],
+            reason: 'works',
+            endsAtMs: 600_000,
+          },
+        ],
+        now: 0,
+      };
+      const here = (time: number, accuracyM: number) =>
+        fix(135.0056454, -30.0003467, time, accuracyM);
+      const on = (time: number) => fix(135.0055567, -30.000356, time);
+      for (const accuracyM of [40, 25, 5]) {
+        const none = run([load(centre()), GPS, TRACK, shut, NEAREST, here(1000, accuracyM)]);
+        expect(viewSession(none, 1000).status).toBe(
+          'There is no route to a defibrillator from here.',
+        );
+        const walked = run([2000, 3000, 4000, 5000, 6000].map(on), none);
+        expect(walked.destinationRef, `after ± ${String(accuracyM)} m`).toBe('aed-g');
+        expect(viewSession(walked, 6000)).toMatchObject({
+          status: 'Nearest defibrillator: Defibrillator (AED)',
+          summary: { distance: '206 m' },
+        });
+      }
+    });
+
+    it('is looked for again where the person is, when the ways change or it is pressed again', () => {
+      const still = run([fix(135.00515, -30.00076, 1000)], east);
+      const pressed = run([{ type: 'nearest_chosen', kind: 'aed', at: 1500 }], still);
+      expect(pressed.nearest?.origin?.fix.at).toBe(1000);
+      const open = run([{ type: 'closures_set', closures: [], now: 0, at: 1500 }], still);
+      expect(open.destinationRef).toBe('aed-g');
+      expect(open.nearest?.origin?.fix.at).toBe(1000);
+    });
   });
 
   describe('from a position that may not be where the person is', () => {
@@ -593,6 +653,55 @@ describe('the nearest defibrillator', () => {
     expect(viewSession(chosen, 0)).toMatchObject({
       status: 'Route to First Aid',
       emergencyCall: 'In an emergency, call 000.',
+    });
+  });
+
+  describe('where the nearest without steps is another one', () => {
+    // From Sparrow Games on level 1 the least walking is down the escalator to the one on
+    // Ground (137 m); without steps it is up the lift to the one on level 2 (159 m).
+    const STEP_FREE: SessionEvent = { type: 'mode_chosen', mode: 'step_free' };
+    const walking = run([site, from('shop-l1-s07'), NEAREST]);
+
+    it('says, on the way with steps, that "Avoid steps" goes to another', () => {
+      expect(walking.destinationRef).toBe('aed-g');
+      expect(viewSession(walking, 0)).toMatchObject({
+        status: 'Nearest defibrillator: Defibrillator (AED)',
+        statusDetail: 'From Sparrow Games. Avoid steps goes to another defibrillator.',
+      });
+    });
+
+    it('says, on the way without steps, that this is another one', () => {
+      const avoiding = run([STEP_FREE], walking);
+      expect(avoiding.destinationRef).toBe('aed-l2');
+      expect(viewSession(avoiding, 0)).toMatchObject({
+        status: 'Nearest defibrillator: Level 2 lobby',
+        statusDetail:
+          'From Sparrow Games. This is another defibrillator, the nearest without steps.',
+      });
+      // And says the first again when steps are allowed again.
+      expect(viewSession(run([{ type: 'mode_chosen', mode: 'walk' }], avoiding), 0)).toMatchObject({
+        statusDetail: 'From Sparrow Games. Avoid steps goes to another defibrillator.',
+      });
+    });
+
+    it('says neither where both ways lead to the same one', () => {
+      const same = run([site, from('info-g'), NEAREST]);
+      expect(viewSession(same, 0).statusDetail).toBe('From Information Desk.');
+      expect(run([STEP_FREE], same).destinationRef).toBe('aed-g');
+      expect(viewSession(run([STEP_FREE], same), 0).statusDetail).toBe('From Information Desk.');
+    });
+
+    it('says neither of a place chosen by its name, which no press changes', () => {
+      const named = run([site, from('shop-l1-s07'), { type: 'destination_chosen', ref: 'aed-g' }]);
+      expect(viewSession(named, 0).statusDetail).toBe('From Sparrow Games.');
+    });
+
+    it('says neither once the lifts are shut: none can be reached without steps', () => {
+      // Worked out again with the answer, when what is closed changes.
+      const shut = run([close('lift-a', 'lift-b')], walking);
+      expect(shut.destinationRef).toBe('aed-g');
+      expect(viewSession(shut, 0).statusDetail).toBe('From Sparrow Games.');
+      expect(run([STEP_FREE], shut).destinationRef).toBeNull();
     });
   });
 
