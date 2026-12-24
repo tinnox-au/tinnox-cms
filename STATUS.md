@@ -654,6 +654,7 @@ Every check green, e2e included; the PR's CodeQL job ran the new query with no r
 
 **Notes**
 - 21 Dec: From the e-mail phase's E4 decisions (decision sheet section 16, point 6): a mail filter that runs the page's script can confirm an alert address on load. Also update the threat model's T6 residual sentence (threat-model.md section 15) and shorten the no-draft lint comment to one case.
+- 24 Dec: PR 280 merged after an independent review; two small faults left are CMS-166: a second link pasted in the same tab, and focus after the press. Not deployed yet
 
 ### CMS-135
 
