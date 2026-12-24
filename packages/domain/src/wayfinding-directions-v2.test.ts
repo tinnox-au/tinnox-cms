@@ -896,6 +896,44 @@ describe('describeWayfindingRouteV2: landmarks (M1)', () => {
     }
   });
 
+  it('takes the nearer place, though the reference of the farther comes first', () => {
+    const cafes = [
+      placeV2('a-cafe', 'f', 'cafe', 'Cafe A', [50, -2.9]),
+      placeV2('b-cafe', 'f', 'cafe', 'Cafe B', [50, 2.5]),
+    ];
+    for (const places of [cafes, cafes.toReversed()]) {
+      expect(textsOf(turnSteps(90, [-90], places))[1]).toBe(
+        'Turn left at Cafe B and walk about 30 metres to End Room.',
+      );
+    }
+  });
+
+  it('names a place midway between the turn and another junction, whatever the float noise', () => {
+    // A second junction K south of J and a cafe exactly between them: as far from one as from the
+    // other in the format's 7 decimals, while the two distances in metres differ in their last
+    // digits. The cafe is not nearer to K, so the turn at J names it.
+    const [lon, lat] = at(...J);
+    const south = (units: number) => [lon, Math.round(lat * 1e7 - units) / 1e7] as const;
+    for (let units = 50; units <= 220; units += 1) {
+      const k = [...south(2 * units)];
+      const map = turnMap(90, [], [placeV2('cafe', 'f', 'cafe', 'Cafe', J)]);
+      const cafe = map.places.features.at(-1);
+      if (cafe === undefined) throw new Error('no cafe');
+      cafe.geometry = { type: 'Point', coordinates: [...south(units)] };
+      const pathFrom = (ref: string, to: Metres): WayfindingPathV2 => {
+        const path = pathV2('f', [J, to], { ref });
+        path.geometry.coordinates[0] = k;
+        return path;
+      };
+      const link = pathV2('f', [J, J], { ref: 'link' });
+      link.geometry.coordinates[1] = k;
+      map.paths.features.push(link, pathFrom('on', [50, -30]), pathFrom('off', [80, -10]));
+      expect(textsOf(stepsOn(graphOf(map), AB))[1], `${String(units)} units`).toBe(
+        'Turn left at Cafe and walk about 30 metres to End Room.',
+      );
+    }
+  });
+
   it('names a hidden place for the organisation, never for the public', () => {
     const graph = graphOf(
       turnMap(90, [-90], [desk([51.5, -2], { audience: 'hidden', name: 'Security Office' })]),
