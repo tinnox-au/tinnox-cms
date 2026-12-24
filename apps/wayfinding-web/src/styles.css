@@ -489,6 +489,11 @@ button:disabled {
   box-shadow: 0 -4px 14px var(--shadow);
 }
 
+/* The sheet lies over the map's lowest 1.125rem: the zoom buttons stand clear of it. */
+.map .maplibregl-ctrl-bottom-right {
+  bottom: 1.125rem;
+}
+
 .status {
   margin: 0;
   font-size: 1.0625rem;
@@ -1038,6 +1043,11 @@ button:disabled {
     border: 0;
     border-radius: 0;
     box-shadow: none;
+  }
+
+  /* Beside the map here, not over its foot. */
+  .map .maplibregl-ctrl-bottom-right {
+    bottom: 0;
   }
 
   .masthead,

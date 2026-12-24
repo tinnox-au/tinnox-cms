@@ -3,7 +3,7 @@
 // The test browser's provider: it gives `cdp()` the Chrome DevTools Protocol's `send`.
 import type {} from '@vitest/browser-playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import centreText from '../test-site/shopping-centre.json?raw';
 import { mountWhole, startWhole } from './app.test-support.ts';
@@ -292,5 +292,25 @@ describe('what a screen reader is given to find its way by', { timeout: 30_000 }
         document.getElementById(part.getAttribute('aria-labelledby') ?? '')?.textContent,
     );
     expect(named).toEqual(['Map', 'Map drawing']);
+  });
+});
+
+describe('the zoom buttons on the map', { timeout: 30_000 }, () => {
+  it.each([
+    [390, 844],
+    [320, 568],
+  ])('are whole at %i by %i: the sheet that lies over the map’s foot covers neither', async (w, h) => {
+    await page.viewport(w, h);
+    startWhole(centre(), { createMapView });
+    await vi.waitFor(() => {
+      expect(document.querySelectorAll('.map-zoom__button')).toHaveLength(2);
+    }, 10_000);
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const sheetTop = byId('sheet').getBoundingClientRect().top;
+    for (const button of document.querySelectorAll('.map-zoom__button')) {
+      const box = button.getBoundingClientRect();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.bottom).toBeLessThanOrEqual(sheetTop);
+    }
   });
 });
