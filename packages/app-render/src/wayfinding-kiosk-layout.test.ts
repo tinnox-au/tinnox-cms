@@ -1,8 +1,10 @@
 // The kiosk's layout as arithmetic (CMS-118; docs/wayfinding-kiosk-design.md section 7), at every
 // panel of the note's tables. The expected figures are the note's own, or worked out by hand from
 // them in the comment beside them.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  KIOSK,
   kioskLayout,
   placeCode,
   stepPages,
@@ -237,5 +239,78 @@ describe('stepPages: the steps cut into pages', () => {
       page([0, 0, 1]),
       page([0, 1, 1]),
     ]);
+  });
+});
+
+// The installation page gives a third mounting height (Michael, 24 December 2026;
+// docs/wayfinding-plan.md 14.46, L10). Its lengths are read from the page and held against the
+// layout here, so that a change of the layout cannot leave the page wrong.
+describe('the installation page’s mounting height for an upright panel that gets less lift', () => {
+  const page = readFileSync(
+    new URL('../../../docs/wayfinding-kiosk-installation.md', import.meta.url),
+    'utf8',
+  );
+  const number = (found: RegExpExecArray | null, at: number): number => {
+    const text = found?.[at];
+    if (text === undefined) throw new Error('the installation page no longer has this sentence');
+    return Number(text.replace(',', ''));
+  };
+  const row = /\| Upright, (\d+) mm to under (\d+) mm tall \| \*\*(\d+) mm\*\* \|/.exec(page);
+  const [from, under, mount] = [number(row, 1), number(row, 2), number(row, 3)];
+  const said =
+    /top row of keys starts ([\d,]+) mm above the floor or higher, and "Done" ends at ([\d,]+) mm or lower/.exec(
+      page,
+    );
+  const [keysFrom, doneUpTo] = [number(said, 1), number(said, 2)];
+
+  /** An upright 16:9 panel of this height that the map fills, and where its controls come. */
+  function upright(heightMm: number) {
+    const box = {
+      widthMm: (heightMm * 9) / 16,
+      heightMm,
+      pxPerMm: 1920 / heightMm,
+      panelHeightMm: heightMm,
+      boxAboveEdgeMm: 0,
+    };
+    const { controls, sizes } = laid(box);
+    const lift = heightMm - controls.y - controls.h;
+    return {
+      lift,
+      // The keyboard's four rows end the controls: the top one has three under it.
+      keysFrom: lift + KIOSK.edge + 3 * (sizes.key + KIOSK.gap),
+      // "Done" is in the first row, inside the block's edge.
+      doneUpTo: lift + controls.h - KIOSK.edge,
+    };
+  }
+
+  it('names exactly the heights that get less than the whole lift', () => {
+    expect(from).toBe(KIOSK.tall);
+    // Under it a panel is short: no lift, and the page's 850 mm.
+    expect(upright(from - 0.5).lift).toBe(0);
+    for (let height = from; height < under - 0.5; height += 0.5) {
+      const { lift } = upright(height);
+      expect(lift, String(height)).toBeGreaterThan(0);
+      expect(lift, String(height)).toBeLessThan(KIOSK.lift);
+    }
+    // From there on the lift is whole, and the page's 800 mm holds.
+    expect(upright(under).lift).toBeCloseTo(KIOSK.lift, 6);
+    expect(upright(under + 40).lift).toBeCloseTo(KIOSK.lift, 6);
+  });
+
+  it('says where the keys and "Done" then are above the floor', () => {
+    let [lowest, highest] = [Infinity, -Infinity];
+    for (let height = from; height < under; height += 0.1) {
+      const at = upright(height);
+      lowest = Math.min(lowest, mount + at.keysFrom);
+      highest = Math.max(highest, mount + at.doneUpTo);
+    }
+    expect(lowest).toBeGreaterThanOrEqual(keysFrom);
+    expect(highest).toBeLessThanOrEqual(doneUpTo);
+    // And the page's figures are the layout's, to the millimetre: not looser than it is.
+    expect(Math.floor(lowest)).toBe(keysFrom);
+    expect(Math.ceil(highest)).toBe(doneUpTo);
+    // Within a millimetre of the 900 to 1,100 mm that the design note wants (7.3).
+    expect(keysFrom).toBeGreaterThanOrEqual(899);
+    expect(doneUpTo).toBeLessThanOrEqual(1101);
   });
 });

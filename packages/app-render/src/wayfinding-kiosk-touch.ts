@@ -3,7 +3,8 @@ import { setStyles } from './dom.ts';
 // How a touch on the kiosk's drawing becomes one press of one control (CMS-118;
 // docs/wayfinding-kiosk-design.md section 8.3, rules I1 to I7). Only the first finger counts. It
 // presses the control it went down on when it lifts there, and nothing otherwise. No clock is
-// read: a finger held too long is forgotten by a timer.
+// read: a finger held too long is forgotten by a timer, and a lift that reaches the page before
+// a late timer is judged by the two events' own times.
 
 /** A finger down for longer presses nothing, and no longer keeps the next one from working. */
 const HOLD_MS = 5000;
@@ -26,7 +27,7 @@ export interface KioskTouches {
 }
 
 export function kioskTouches(root: HTMLElement, handlers: KioskTouchHandlers): KioskTouches {
-  let finger: { id: number; control: HTMLElement | null; over: boolean } | null = null;
+  let finger: { id: number; control: HTMLElement | null; over: boolean; at: number } | null = null;
   let hold: ReturnType<typeof setTimeout> | undefined;
   const listening = new AbortController();
 
@@ -62,9 +63,11 @@ export function kioskTouches(root: HTMLElement, handlers: KioskTouchHandlers): K
   }
 
   on('pointerdown', (event) => {
+    // A finger that has been down too long is forgotten now, when its timer has yet to run.
+    if (finger !== null && event.timeStamp - finger.at > HOLD_MS) forget();
     if (finger !== null || event.button !== 0) return;
     const control = controlAt(event);
-    finger = { id: event.pointerId, control, over: true };
+    finger = { id: event.pointerId, control, over: true, at: event.timeStamp };
     hold = setTimeout(forget, HOLD_MS);
     if (control !== null) handlers.look(control, true);
     handlers.down(control);
@@ -87,9 +90,10 @@ export function kioskTouches(root: HTMLElement, handlers: KioskTouchHandlers): K
     if (over !== down.over) handlers.look(down.control, over);
     down.over = over;
   });
-  follow('pointerup', (event, { control }) => {
+  follow('pointerup', (event, { control, at }) => {
     forget();
-    if (control !== null && controlAt(event) === control) handlers.press(control);
+    if (control === null || event.timeStamp - at > HOLD_MS) return;
+    if (controlAt(event) === control) handlers.press(control);
   });
   follow('pointercancel', forget);
   // A keyboard's Enter or Space on a button (the browser player only: a device has no keys) is a

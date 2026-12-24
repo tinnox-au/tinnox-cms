@@ -6,7 +6,7 @@
  * 1. An Editor makes a Wayfinding app on a published map in Apps › Wayfinding: the map, the
  *    place the screen stands at and its direction are chosen by name, the preview draws "You are
  *    here" and the words beside it say what it shows, and the link's code is chosen.
- * 2. The Editor adds the app to a playlist from the library's "Maps" (it starts at a minute),
+ * 2. The Editor adds the app to a playlist from the library's "Wayfinding" (it starts at a minute),
  *    saves it, assigns it to a screen and pushes.
  * 3. A paired browser player adopts a version 7 manifest and draws the map with "You are here",
  *    the directory and the code, with no Content-Security-Policy violation.
@@ -136,7 +136,7 @@ test('the Editor adds the map to a playlist from the library, assigns it to a sc
   const { page } = editor;
   playlistId = await createPlaylistInPortal(page, PLAYLIST_NAME);
   const library = page.getByTestId('playlist-editor-library');
-  await library.getByRole('button', { name: 'Maps', exact: true }).click();
+  await library.getByRole('button', { name: 'Wayfinding', exact: true }).click();
   await library.getByRole('searchbox', { name: 'Search media and apps' }).fill(APP_NAME);
   await library.getByTestId('playlist-editor-library-map').click();
   // A map starts at a minute: a directory is read, not glanced at.

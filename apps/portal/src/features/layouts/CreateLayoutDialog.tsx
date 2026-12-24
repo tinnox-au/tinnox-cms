@@ -24,7 +24,6 @@ import {
   useToast,
 } from '../../ui/index.ts';
 import { useLoadWhileOpen } from '../shared/useLoadWhileOpen.ts';
-import './layouts.css';
 
 export interface CreateLayoutDialogProps {
   readonly open: boolean;

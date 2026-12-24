@@ -272,6 +272,26 @@ describe('where touch is on (6.3)', () => {
     expect(p.part('root')).toBeNull();
   });
 
+  it('[B29.4] is on for the map that is alone in its own playlist, not for one beside a playlist of one', async () => {
+    const run = { transition: 'cut' as const, shuffle: false };
+    const scheduled = (counts: readonly number[], items: readonly ManifestItem[]) =>
+      upright(items, {
+        schedule: { playlists: counts.map((count) => ({ ...run, count })), events: [] },
+      });
+    // A schedule whose default playlist is one directory; the map shares its playlist.
+    const p = await page();
+    const { item } = await touchMap(p);
+    const mixed = scheduled([1, 2], [makeDirectoryItem(), item, makeDirectoryItem()]);
+    await p.show(mixed.assets[1]!, mixed);
+    p.press(p.root);
+    expect(p.inSession).toBe(false);
+    expect(p.control('Touch to find your way')).toBeUndefined();
+    // The same schedule the other way round: the map is its playlist's only item.
+    const alone = scheduled([2, 1], [makeDirectoryItem(), makeDirectoryItem(), item]);
+    await p.show(alone.assets[2]!, alone);
+    p.open();
+  });
+
   it('is on in the lower zone of a layout, and a touch in the other zone does nothing', async () => {
     const p = await page({ zones: 2 });
     const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1400 } });
@@ -296,6 +316,38 @@ describe('where touch is on (6.3)', () => {
     p.press(other);
     expect(p.inSession).toBe(true);
   });
+
+  it.each([
+    ['turns the screen round', { rotation: 180 as const }, 1],
+    ['changes the canvas', { canvas: { width: 2160, height: 3840 } }, 2],
+  ])(
+    'is on in a later zone from its first turn after a push that %s, though that zone shows first',
+    async (_what, change, scale) => {
+      const p = await page({ zones: 2 });
+      const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1400 } });
+      const directory = makeDirectoryItem();
+      const layout = (over: Partial<ManifestV7>, by: number) => {
+        const half = (y: number) => ({
+          rect: { x: 0, y: y * by, width: 1080 * by, height: 960 * by },
+          count: 1,
+          transition: 'cut' as const,
+          shuffle: false,
+        });
+        return manifestZones(upright([directory, item], { zones: [half(0), half(960)], ...over }));
+      };
+      const [high, low] = layout({}, 1);
+      await p.show(high!.assets[0]!, high!, 0);
+      await p.show(low!.assets[0]!, low!, 1);
+      // The push reaches the map's zone before the main one: the canvas is still the old one.
+      const [highNow, lowNow] = layout(change, scale);
+      const later = p.show(lowNow!.assets[0]!, lowNow!, 1);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await p.show(highNow!.assets[0]!, highNow!, 0);
+      await later;
+      p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+      expect(p.inSession).toBe(true);
+    },
+  );
 
   it('reads the panel’s height the way its viewer sees it, on a screen turned by the player', async () => {
     // An upright panel driven as a 1920 by 1080 window; the publication turns its canvas.
@@ -503,6 +555,52 @@ describe('the turn (6.4)', () => {
     await p.show(item, at(1_020), 1);
     expect(p.inSession).toBe(true);
     await p.show(item, at(1_000), 1);
+    expect(p.inSession).toBe(false);
+    // Not because its new place takes no touch.
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
+  });
+
+  it('ends the session when a push only turns the screen round', async () => {
+    const p = await page();
+    const { item, manifest } = await touchMap(p);
+    await p.show(item, manifest);
+    p.open();
+    await p.show(item, upright([item], { rotation: 180 }));
+    expect(p.inSession).toBe(false);
+    expect(p.timers.size).toBe(0);
+  });
+
+  it('ends the session when a push changes only the canvas, which makes the map narrower', async () => {
+    const p = await page();
+    const { item, manifest } = await touchMap(p);
+    await p.show(item, manifest);
+    p.open();
+    // As tall as before and no higher on the panel: nothing of the panel's own measures moves.
+    await p.show(item, upright([item], { canvas: { width: 1000, height: 1920 } }));
+    expect(p.inSession).toBe(false);
+    expect(p.timers.size).toBe(0);
+    p.open();
+  });
+
+  it('ends the session when a push moves the map’s zone sideways and no higher', async () => {
+    const p = await page({ zones: 2 });
+    const { item } = await touchMap(p, { touch: { ...TOUCH, panelDiagonalMm: 1000 } });
+    const at = (x: number) => {
+      const zone = { count: 1, transition: 'cut' as const, shuffle: false };
+      return manifestZones(
+        upright([makeDirectoryItem(), item], {
+          zones: [
+            { ...zone, rect: { x: 0, y: 0, width: 1080, height: 1_020 } },
+            { ...zone, rect: { x, y: 1_020, width: 1080 - x, height: 900 } },
+          ],
+        }),
+      )[1]!;
+    };
+    await p.show(item, at(0), 1);
+    p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));
+    expect(p.inSession).toBe(true);
+    await p.show(item, at(60), 1);
     expect(p.inSession).toBe(false);
     // Not because its new place takes no touch.
     p.press(p.root.querySelector('[data-testid="zone-1-active-layer"]'));

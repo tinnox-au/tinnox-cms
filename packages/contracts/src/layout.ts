@@ -10,9 +10,6 @@ import { ABSOLUTE } from './limits.ts';
 import { PlaylistRefSchema } from './refs.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 
-// Imports only ids, limits, refs, text and canvas, never playlist.ts (which imports manifest.ts),
-// so display.ts and manifest.ts can import this file without a cycle.
-
 /** Zone geometry is in basis points of each screen's content rectangle: 10 000 is its whole width or height. Twin of layout_zone_in_bounds (0011). */
 export const LAYOUT_UNITS = 10_000;
 

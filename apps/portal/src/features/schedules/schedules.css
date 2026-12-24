@@ -75,14 +75,9 @@
   min-inline-size: 0;
 }
 
-/* The error summary: each line is a link that moves focus to its control. */
-.tx-schedule-editor-summary:focus-visible {
-  outline: none;
-}
-
-.tx-schedule-editor-summary .tx-banner:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+/* The error summary takes focus, with the house ring: each line links to its control. */
+.tx-schedule-editor-summary {
+  border-radius: 14px;
 }
 
 .tx-schedule-editor-summary ul {

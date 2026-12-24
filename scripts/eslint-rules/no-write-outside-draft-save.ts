@@ -51,6 +51,8 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'duplicatePlaylist',
   'publish',
   'push',
+  // The alert confirmation page holds no field: it sends only the token from its link, on one
+  // press of "Confirm this address", busy on that button; a used link is answered "not valid".
   'confirmAlertRecipient',
   // Emergency messages (CMS-14): the trigger is sent from the confirmation step, which holds no
   // field and sends the request copied when "Review" was pressed (a screen list read again does

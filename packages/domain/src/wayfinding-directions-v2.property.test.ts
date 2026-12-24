@@ -664,15 +664,35 @@ describe('describeWayfindingRouteV2: properties', () => {
   const WORD_EDGES = [20, 50, 130, 165];
 
   it('says at one junction, at any latitude, what a reference from its angles alone says; mirrored, mirrored', () => {
-    const starArb = fc.record({
-      latitude: fc.constantFrom(...LATITUDES),
-      inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
-      route: fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
-      others: fc.array(
-        fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10),
-        { maxLength: 3 },
-      ),
-    });
+    // Any angle, to a tenth of a degree. Drawn so alone, a fork ("keep left") came up in about
+    // 34 of 800 runs and in 20 or fewer once in 190 runs of this test, under the floor below. So
+    // half the routes go on within 50 degrees of straight, and half the other ways are drawn
+    // within 45 degrees of the route's own: 93 forks of 800 in the middle, never under 70 in
+    // 3,000 seeds, and as many counted turns as before (58 in the middle, never under 34).
+    const anyAngle = fc.integer({ min: -1799, max: 1800 }).map((n) => n / 10);
+    const starArb = fc
+      .record({
+        latitude: fc.constantFrom(...LATITUDES),
+        inDeg: fc.integer({ min: 0, max: 3599 }).map((n) => n / 10),
+        route: fc.oneof(
+          anyAngle,
+          fc.integer({ min: -499, max: 499 }).map((n) => n / 10),
+        ),
+        others: fc.array(
+          fc.record({
+            free: anyAngle,
+            beside: fc.integer({ min: -450, max: 450 }).map((n) => n / 10),
+            isBeside: fc.boolean(),
+          }),
+          { maxLength: 3 },
+        ),
+      })
+      .map(({ others, ...star }) => ({
+        ...star,
+        others: others.map(({ free, beside, isBeside }) =>
+          isBeside ? Math.round(norm(star.route + beside) * 10) / 10 : free,
+        ),
+      }));
     let keeps = 0;
     let counted = 0;
     fc.assert(

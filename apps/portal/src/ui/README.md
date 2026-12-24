@@ -919,7 +919,7 @@ interface EmptyStateProps {
 
 Look: the icon sits in a `--fill` circle in `--link`; the page title is 28 px / 700, the inline title 17 px / 600.
 
-Accessibility: one sentence and at most one action. A Planned page is an `EmptyState` with no action. Use `variant="inline"` inside a card or as a table's `empty`; offer "Clear filters" when a search or filter hides everything. A titled card that follows another empty state on the same page says it in one `tx-card__note` line instead (Emergency messages: "No message has ended yet." under the page's empty state).
+Accessibility: one sentence and at most one action. A Planned page is an `EmptyState` with no action. Use `variant="inline"` inside a card or as a table's `empty`; offer "Clear filters" when a search or filter hides everything. That button goes with the empty state, so it also puts focus in the list's search field (`elementByTestId`); `clearSearch.test.tsx` holds a case for every file that offers one. A titled card that follows another empty state on the same page says it in one `tx-card__note` line instead (Emergency messages: "No message has ended yet." under the page's empty state).
 
 ## Thumb
 
@@ -1048,7 +1048,7 @@ interface BannerProps {
 
 Look: a tinted block with a 14 px radius and no stripe or border. `info` is `--fill` (it shows on the page and in a card), the others are `--ok-bg`, `--warn-bg` and `--danger-bg` with the icon in the tone's colour.
 
-Accessibility: replaces the M0 `Notice` and is the base for the restyled `ErrorNotice`. `live="assertive"` gives `role="alert"` (the end-to-end tests look for it on errors); `polite` gives `role="status"`. Tone is carried by the icon and the words as well as the tint. Show API error codes as text.
+Accessibility: replaces the M0 `Notice` and is the base for the restyled `ErrorNotice`. `live="assertive"` gives `role="alert"` (the end-to-end tests look for it on errors); `polite` gives `role="status"`. Tone is carried by the icon and the words as well as the tint. Show API error codes as text. When the banner goes with the focus on its close button or one of its `actions` (Dismiss, "Try again"), focus goes back to where it was before it entered them, else to the dialog around it or the page's `main` landmark, so a caller's `onDismiss` need not move it.
 
 ## ErrorNotice
 

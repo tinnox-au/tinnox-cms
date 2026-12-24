@@ -125,7 +125,7 @@ export function LicencePage() {
                 </StatusPill>
               </Fact>
               <Fact label="Screens" testId="licence-screens">
-                {screensInUseText(licence.screens)}
+                {screensInUseText(licence)}
                 {parked > 0 && ` (${formatCount(parked)} parked)`}
               </Fact>
             </Facts>
