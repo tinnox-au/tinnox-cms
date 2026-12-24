@@ -1021,7 +1021,12 @@ describe('the profile', () => {
     for (const profile of [{ kind: 'wheelchair' }, { kind: 'VEHICLE', heightM: 5 }, {}]) {
       expect(() => reach(profile)).toThrow(TypeError);
     }
+    // A vehicle with no height above zero has no clearance to be held to: refused here too.
+    for (const heightM of [undefined, 0, -2, Number.NaN, Infinity, '2']) {
+      expect(() => reach({ kind: 'vehicle', heightM })).toThrow('a vehicle needs a height');
+    }
     expect(reach(WALK)[0]?.has(1)).toBe(true);
+    expect(reach({ kind: 'vehicle', heightM: 2 })).toHaveLength(1);
   });
 
   it('echoes the audience and the vehicle height the route was found for, and each level', () => {
