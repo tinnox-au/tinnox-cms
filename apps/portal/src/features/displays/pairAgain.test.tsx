@@ -1,8 +1,7 @@
 /**
- * What the windows that take a player from its screen say about pairing it again
- * (licence-portal-questions-2026-12-24.md item 1; Michael, 2026-12-24): nobody can while the
- * organisation is read-only, and over the screen limit only when a licence is free. In every
- * other state they say what they said before.
+ * What the windows that take a player from its screen say about pairing it again (Michael,
+ * 2026-12-24): nobody can while the organisation is read-only, and over the screen limit only
+ * when a licence is free. In every other state they say what they said before.
  */
 import type { LicenceSummary } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
