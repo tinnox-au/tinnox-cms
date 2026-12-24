@@ -4,7 +4,7 @@ import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_CANVAS_HINT } from '../../lib/guidance.ts';
 import { canMove, handleHitBox, handlesOf, overlapsOf } from '../../lib/layoutGeometry.ts';
-import { zoneSizes, zoneSizeSentence } from '../../lib/layouts.ts';
+import { zoneSizes, zoneSizeSentence, zoneTitle } from '../../lib/layouts.ts';
 import { Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import type { ZoneDrag } from './useZoneDrag.ts';
@@ -19,6 +19,8 @@ export interface LayoutPreviewProps {
   readonly boxes: readonly (LayoutBox | null)[];
   /** By zone (`zoneLabel`). */
   readonly labels: readonly string[];
+  /** By zone: the name the team gave it, '' for none. */
+  readonly names: readonly string[];
   /** By zone; '' while none is chosen. */
   readonly playlistIds: readonly string[];
   /** Playlist names by id, for the zone labels. */
@@ -76,6 +78,7 @@ function useContentSize() {
 export function LayoutPreview({
   boxes,
   labels,
+  names,
   playlistIds,
   playlistNames,
   shapes,
@@ -172,7 +175,7 @@ export function LayoutPreview({
                     '--tx-zone-height': percent(rect.height, area.height),
                   })}
                 >
-                  <Truncate className="tx-layout-preview__label">{`${labels[index] ?? ''}: ${name}`}</Truncate>
+                  <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
                 </div>
               );
             })}

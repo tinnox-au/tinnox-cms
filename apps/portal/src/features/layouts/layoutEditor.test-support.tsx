@@ -42,8 +42,8 @@ export function presetLayout(main: number, band: number): LayoutDto {
     name: 'Foyer band',
     description: null,
     zones: [
-      { playlist: playlist(main), x: 0, y: 0, width: 10_000, height: 8500 },
-      { playlist: playlist(band), x: 0, y: 8500, width: 10_000, height: 1500 },
+      { playlist: playlist(main), name: null, x: 0, y: 0, width: 10_000, height: 8500 },
+      { playlist: playlist(band), name: null, x: 0, y: 8500, width: 10_000, height: 1500 },
     ],
     assignedDisplayCount: 0,
     createdAt: T,

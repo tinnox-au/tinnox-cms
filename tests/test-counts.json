@@ -13,7 +13,7 @@
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
     "11-accessibility.spec.ts": 105,
-    "12-layouts-portal.spec.ts": 12,
+    "12-layouts-portal.spec.ts": 13,
     "13-layouts-player.spec.ts": 11,
     "14-roles.spec.ts": 7,
     "15-alerts.spec.ts": 3,
@@ -37,10 +37,10 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 12073,
+    "unit": 12082,
     "process": 33,
-    "component (chromium)": 1772,
-    "integration": 1492,
-    "api-integration": 730
+    "component (chromium)": 1778,
+    "integration": 1500,
+    "api-integration": 731
   }
 }

@@ -457,6 +457,11 @@ const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
     name: /^Preview on$/,
     reason: 'An editor’s preview shape; the preview is never saved.',
   },
+  {
+    at: ['/layouts/:id'],
+    name: /^Zone edges in$/,
+    reason: 'The unit the zones’ edges are shown in, per cent or pixels; it is never saved.',
+  },
 ];
 
 const VIEWER_RULES: ViewerRules<WalkStep> = {

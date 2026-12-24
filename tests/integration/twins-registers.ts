@@ -181,6 +181,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.layout.layout_name_length': { reason: LABEL },
   'public.layout.layout_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_in_bounds': { pair: 'layout zones' },
+  'public.layout_zone.layout_zone_name_length': { reason: LABEL },
+  'public.layout_zone.layout_zone_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_position_range': { pair: 'layout zones' },
 
   'public.licence_grant.licence_grant_created_by_length': { reason: LICENCE },

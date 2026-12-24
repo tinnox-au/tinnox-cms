@@ -8,7 +8,12 @@ import {
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { PlaylistRefSchema } from './refs.ts';
-import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
+import {
+  clearableLabelSchema,
+  DescriptionInputSchema,
+  DescriptionSchema,
+  NameSchema,
+} from './text.ts';
 
 /** Zone geometry is in basis points of each screen's content rectangle: 10 000 is its whole width or height. Twin of layout_zone_in_bounds (0011). */
 export const LAYOUT_UNITS = 10_000;
@@ -57,7 +62,12 @@ export function checkLayoutZones(zones: readonly LayoutBox[], ctx: z.RefinementC
 }
 
 export const LayoutZoneInputSchema = z
-  .object({ playlistId: PlaylistIdSchema, ...layoutBoxShape })
+  .object({
+    playlistId: PlaylistIdSchema,
+    /** A label for the team, never sent to a screen. Zones are replaced as a set, so absent is none, as null is. */
+    name: clearableLabelSchema(ABSOLUTE.maxZoneNameLength, 'zone name').optional(),
+    ...layoutBoxShape,
+  })
   .strict();
 export type LayoutZoneInput = z.infer<typeof LayoutZoneInputSchema>;
 
@@ -78,7 +88,7 @@ const layoutInputShape = {
  * schedule PUT). An unknown or deleted playlist answers 400.
  *
  * A refusal of this body names its fields with dots, as the API joins zod paths: `name`,
- * `description`, `zones`, `zones.1`, `zones.1.playlistId`, `zones.1.x`, `zones.1.width` (the
+ * `description`, `zones`, `zones.1`, `zones.1.playlistId`, `zones.1.name`, `zones.1.x`, `zones.1.width` (the
  * zone index counts from 0). The API's own playlist check and the portal's mapping use the same
  * strings. The bracket form (`zones[1].playlist`) belongs to push issues only (`PushIssueSchema`).
  */
@@ -105,7 +115,11 @@ export const LayoutReplaceSchema = z
 export type LayoutReplace = z.infer<typeof LayoutReplaceSchema>;
 
 export const LayoutZoneDtoSchema = z
-  .object({ playlist: PlaylistRefSchema, ...layoutBoxShape })
+  .object({
+    playlist: PlaylistRefSchema,
+    name: z.string().min(1).max(ABSOLUTE.maxZoneNameLength).nullable(),
+    ...layoutBoxShape,
+  })
   .strict();
 export type LayoutZoneDto = z.infer<typeof LayoutZoneDtoSchema>;
 

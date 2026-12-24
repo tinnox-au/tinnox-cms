@@ -216,6 +216,42 @@ describe('layouts', () => {
       expect(JSON.stringify(events)).not.toContain('Front window');
     });
 
+    it('keeps a name for each zone, replaces them with the zones, and never audits one', async () => {
+      const [main, band] = layoutZones(mainLoop, bandLoop);
+      if (main === undefined || band === undefined) throw new Error('two zones expected');
+      const names = (dto: LayoutDto) => dto.zones.map((zone) => zone.name);
+      const created = await alice.fetch('/api/layouts', {
+        method: 'POST',
+        json: { name: 'Named zones', zones: [{ ...main, name: ' Menu board ' }, band] },
+      });
+      expect(created.status, await created.clone().text()).toBe(201);
+      const dto = LayoutDtoSchema.parse(await created.json());
+      expect(names(dto)).toEqual(['Menu board', null]);
+      expect((await listLayouts(alice)).find((item) => item.id === dto.id)).toEqual(dto);
+
+      // Each name stays with its zone when the order changes; a blank one is none.
+      const put = async (zones: LayoutZoneInput[]) => {
+        const response = await putLayout(alice, dto.id, { name: 'Named zones', zones });
+        expect(response.status, await response.clone().text()).toBe(200);
+        return names(LayoutDtoSchema.parse(await response.json()));
+      };
+      expect(
+        await put([
+          { ...band, name: 'Specials' },
+          { ...main, name: 'Menu board' },
+        ]),
+      ).toEqual(['Specials', 'Menu board']);
+      expect(names(await getLayout(alice, dto.id))).toEqual(['Specials', 'Menu board']);
+      // The zones are replaced as a set: a body that sends no name leaves none.
+      expect(await put([{ ...main, name: '  ' }, band])).toEqual([null, null]);
+
+      const events = (await auditEvents(alice, '&category=layout')).filter(
+        (e) => e.objectId === dto.id,
+      );
+      expect(events).toHaveLength(3);
+      expect(JSON.stringify(events)).not.toMatch(/Menu board|Specials/);
+    });
+
     it('accepts ids in upper case and answers and records them in lower case', async () => {
       const created = await alice.fetch('/api/layouts', {
         method: 'POST',
@@ -327,6 +363,7 @@ describe('layouts', () => {
         ['zones', { name: 'Refused', zones: strips(5) }],
         ['zones.1', { name: 'Refused', zones: [main, { ...band, y: 8000 }] }],
         ['zones.1.width', { name: 'Refused', zones: [main, { ...band, x: 1, width: 10000 }] }],
+        ['zones.1.name', { name: 'Refused', zones: [main, { ...band, name: 'x'.repeat(41) }] }],
         ['zones.1.height', { name: 'Refused', zones: [main, { ...band, height: 1501 }] }],
         ['zones.1.width', { name: 'Refused', zones: [main, { ...band, width: 0 }] }],
         ['zones.1.x', { name: 'Refused', zones: [main, { ...band, x: -1 }] }],
