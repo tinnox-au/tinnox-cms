@@ -87,8 +87,8 @@ export const LICENCE_RULES: readonly LicenceRule[] = Object.freeze(['active', 'a
 /**
  * A row of a route that only reads (read()): its statement is `read_only` and it can state no
  * licence rule. The read-only gate runs in a write's permit, and issueWritePermit (@tinnox/db)
- * issues none for a `read_only` statement (AUD-6); its one other caller, the wayfinding import, is
- * a write. So a read is never refused for a licence.
+ * issues none for a `read_only` statement (AUD-6); its other caller, `preCheck` of the wayfinding
+ * maps, runs for writes only. So a read is never refused for a licence.
  */
 export type ReadRule = KeyRule & {
   readonly audit: { readonly none: 'read_only' };

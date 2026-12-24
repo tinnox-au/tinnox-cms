@@ -214,8 +214,9 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
     const needNone = [
       // The licence's own notices: who asks TINNOX, which is true in every state.
       /^(licenceBannerWords|parkingWords)\./,
-      // True while read-only too: an address can still be removed, and a link revoked.
-      /^(SCREEN_ALERT_ADDRESSES|LINK_ADDRESS_KEY)$/,
+      // True while read-only too: an address can still be removed, a link revoked, and part of a
+      // map closed.
+      /^(SCREEN_ALERT_ADDRESSES|LINK_ADDRESS_KEY|MAP_NO_CLOSURES)$/,
       // Not shown while read-only: the setup steps are left out.
       /^SETUP_PUSH_STEP$/,
       // Decided, and still to come: the Wayfinding pages.
