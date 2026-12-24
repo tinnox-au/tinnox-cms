@@ -14,6 +14,7 @@ import {
   tagColourLabel,
   tagCoverage,
   tagDelta,
+  tagDeltaBetween,
   tagNameProblem,
   tagsById,
   tagStateWithChanges,
@@ -176,6 +177,11 @@ describe('editing the tags of several items', () => {
   it('sends the chosen additions and removals as they are, the same for every item', () => {
     const changes: TagChanges = { add: new Set([PROMO.id]), remove: new Set([FOYER.id]) };
     expect(tagDelta(changes)).toEqual({ add: [PROMO.id], remove: [FOYER.id] });
+  });
+
+  it('finds what was put on and taken off one item, in any order and letter case', () => {
+    expect(tagDeltaBetween(['a', 'b'], ['c', 'B'])).toEqual({ add: ['c'], remove: ['a'] });
+    expect(tagDeltaBetween(['a', 'b'], ['b', 'a', 'a'])).toEqual({ add: [], remove: [] });
   });
 
   it('sends a removal of more tags than one item may carry whole, without reading the item', () => {

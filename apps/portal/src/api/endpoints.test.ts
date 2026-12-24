@@ -640,14 +640,18 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.display(DISPLAY),
-        { description: 'By the door', tagIds: [TAG], assignedPlaylistId: PLAYLIST },
+        {
+          description: 'By the door',
+          tagChanges: { add: [TAG], remove: [] },
+          assignedPlaylistId: PLAYLIST,
+        },
         display,
         (api) =>
           api.patchDisplay(
             DISPLAY,
             changed({
               description: 'By the door',
-              tagIds: [TAG],
+              tagChanges: { add: [TAG], remove: [] },
               assignedPlaylistId: PLAYLIST,
             }),
           ),
@@ -696,7 +700,12 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.mediaItem(MEDIA),
-        { name: 'Spring poster', defaultDurationMs: 8000, folderId: null, tagIds: [] },
+        {
+          name: 'Spring poster',
+          defaultDurationMs: 8000,
+          folderId: null,
+          tagChanges: { add: [], remove: [TAG] },
+        },
         media,
         (api) =>
           api.patchMedia(
@@ -705,7 +714,7 @@ describe('endpoints: changes', () => {
               name: 'Spring poster',
               defaultDurationMs: 8000,
               folderId: null,
-              tagIds: [],
+              tagChanges: { add: [], remove: [TAG] },
             }),
           ),
         media,
@@ -888,6 +897,10 @@ describe('endpoints: changes', () => {
       api.renameFolder(FOLDER, { name: 'Menus' }),
       // @ts-expect-error A patch of a field the route does not take is refused too.
       api.patchTag(TAG, changed({ tagIds: [TAG] })),
+      // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
+      api.patchDisplay(DISPLAY, changed({ tagIds: [TAG] })),
+      // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
+      api.patchMedia(MEDIA, changed({ tagIds: [TAG] })),
     ];
     expect(handWritten).toBeTypeOf('function');
   });

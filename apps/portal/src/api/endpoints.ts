@@ -160,6 +160,12 @@ export interface StoredVersion {
   readonly updatedAt: string;
 }
 
+/**
+ * A PATCH with no whole set of tags (D24): a form sends the tags it put on and took off
+ * (`tagChanges`), so it cannot write over what someone else changed since it was opened.
+ */
+type WithoutTagSet<P extends { tagIds?: unknown }> = Omit<P, 'tagIds'>;
+
 /** Query of `GET /api/audit`. The filters combine, and paging with `before` keeps them. */
 export interface AuditQuery {
   readonly limit: number;
@@ -189,11 +195,11 @@ export interface Endpoints {
   getDisplay(id: string, signal?: AbortSignal): Promise<DisplayDto>;
   createDisplay(input: DisplayCreateInput): Promise<DisplayDto>;
   /**
-   * Also sets the description, the tags (the complete new set) and the assigned playlist,
+   * Also sets the description, the tags (what to add and remove) and the assigned playlist,
    * schedule or layout: a display has at most one, so assigning one clears the others.
    * Assigning changes nothing on the display until a push.
    */
-  patchDisplay(id: string, patch: ChangedFields<DisplayPatch>): Promise<DisplayDto>;
+  patchDisplay(id: string, patch: ChangedFields<WithoutTagSet<DisplayPatch>>): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -204,8 +210,8 @@ export interface Endpoints {
 
   listMedia(signal?: AbortSignal): Promise<MediaListResponse>;
   getMedia(id: string, signal?: AbortSignal): Promise<MediaDto>;
-  /** Name, description, default duration (images only), folder and tags (the complete new set). */
-  patchMedia(id: string, patch: ChangedFields<MediaPatch>): Promise<MediaDto>;
+  /** Name, description, default duration (images only), folder and tags (what to add and remove). */
+  patchMedia(id: string, patch: ChangedFields<WithoutTagSet<MediaPatch>>): Promise<MediaDto>;
   /**
    * The playlists that contain a media item, the displays currently given it, and the web pages
    * that fall back to it (CMS-18).
