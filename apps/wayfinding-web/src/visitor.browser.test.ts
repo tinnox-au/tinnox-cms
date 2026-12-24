@@ -213,3 +213,48 @@ describe('the logos a map names', { timeout: 30_000 }, () => {
     expect(logos().every((address) => /^map\/logos\/[a-z0-9-]+\.svg$/.test(address))).toBe(true);
   });
 });
+
+describe('a map that cannot be drawn', () => {
+  const NO_MAP =
+    'The map cannot be drawn. Choosing places, the steps and your position still work.';
+  const withoutMap = () => {
+    expect(byId('map-message').textContent).toBe(NO_MAP);
+    expect(seen(byId('map-message'))).toBe(true);
+    expect(seen(byId('map'))).toBe(false);
+    expect(byId('recentre')).toHaveProperty('disabled', true);
+    // The rest of the page is there.
+    expect(document.querySelector('#destination-picker .picker')).not.toBeNull();
+    expect(byId('status').textContent).toBe('Choose where you are, then where you are going.');
+  };
+
+  it('is a page without a map when making the map fails with an error', async () => {
+    startWhole(centre(), {
+      createMapView: () => {
+        throw new Error('no map');
+      },
+    });
+    await vi.waitFor(withoutMap);
+  });
+
+  it('is a page without a map when the map’s own file does not arrive after the page', async () => {
+    let failed: () => void = () => undefined;
+    const view = { show: vi.fn(), recentre: vi.fn(), focusStep: vi.fn() };
+    startWhole(centre(), {
+      createMapView: (_container, _map, _tapped, { onFailed }) => {
+        failed = onFailed;
+        return view;
+      },
+    });
+    await vi.waitFor(() => {
+      expect(document.querySelector('#destination-picker .picker')).not.toBeNull();
+    });
+    expect(seen(byId('map'))).toBe(true);
+    expect(seen(byId('map-message'))).toBe(false);
+    failed();
+    withoutMap();
+    // Nothing more is drawn on a map that is not there.
+    const drawn = view.show.mock.calls.length;
+    byId('destination-field').click();
+    expect(view.show.mock.calls.length).toBe(drawn);
+  });
+});

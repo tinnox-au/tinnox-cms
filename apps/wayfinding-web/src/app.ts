@@ -45,13 +45,16 @@ export interface AppDependencies {
   readonly development: boolean;
   readonly positionWatch: PositionWatch;
   readonly wakeLock: ScreenWakeLock;
-  /** Null when the map cannot be drawn (no WebGL); the page works without it. */
+  /** Null when the map cannot be drawn (no WebGL); the page works without it, as when it throws. */
   readonly createMapView: (
     container: HTMLElement,
     map: CheckedWayfindingMap,
     onPlaceTapped: (ref: string) => void,
-    /** `logos`: whether the logos the map names can be had, as files beside it. */
-    options: { readonly logos: boolean },
+    /**
+     * `logos`: whether the logos the map names can be had, as files beside it. `onFailed` is
+     * called when a map that was made turns out not to draw: the page then goes on without it.
+     */
+    options: { readonly logos: boolean; readonly onFailed: () => void },
   ) => MapView | null;
   readonly clock: () => number;
   /** Loads the page again from its address, as it is now. */
@@ -579,15 +582,27 @@ export function startApp(deps: AppDependencies): void {
       setLine(pageHost, deps.host);
       about.hidden = false;
     }
-    mapView = deps.createMapView(mapContainer, checked, choosePlace, { logos: link === null });
-    if (mapView === null) {
+    // The page works without a map: where the browser cannot make one (no WebGL), where making
+    // it fails, and where the map's own file does not arrive after the page's (a poor signal).
+    const withoutMap = () => {
+      mapView = null;
       mapContainer.hidden = true;
       setLine(
         mapMessage,
-        'The map cannot be drawn on this phone (WebGL is not available). Choosing places, the steps and your position still work.',
+        'The map cannot be drawn. Choosing places, the steps and your position still work.',
       );
       recentre.disabled = true;
+    };
+    try {
+      mapView = deps.createMapView(mapContainer, checked, choosePlace, {
+        logos: link === null,
+        onFailed: withoutMap,
+      });
+    } catch (error) {
+      console.warn('The map could not be made', error);
+      mapView = null;
     }
+    if (mapView === null) withoutMap();
     render();
   };
 
