@@ -652,7 +652,7 @@ describe('SessionProvider: signing out', () => {
     await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:signed_out');
     expect(leaveToSpy.mock.calls).toEqual([['https://idp.example/logout']]);
     expect(clearSession).toHaveBeenCalledTimes(1);
-    // Only then: a page with unsaved changes is still there to have the browser ask.
+    // Only then: a page with files still uploading is still there to have the browser ask.
     expect(shown).toBe('authenticated');
   });
 });

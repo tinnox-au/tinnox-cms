@@ -217,7 +217,7 @@ Every list (media, apps, playlists, layouts, schedules, screens, users, audit) u
 - Form rows are label-above on narrow layouts and label-left (200 px label column) from 900 px up; on a page card the control column (control, hint and error) is at most 560 px wide at every width, label above or label left. A dialog's fields fill its body; the dialog's width bounds them.
 - A fieldset of equal short choices (a schedule event's days) is a grid of equal columns, as many as fit, so the rows line up whatever the width. Paired number fields (width and height, left and top) stay side by side on a phone in two columns of at most 160 px. The exception is the layout editor's edge fields: a grid of at most two columns (Left with Right, Top with Bottom) that stacks one per row when two Steppers holding "33.33 %" do not fit.
 - The playlist editor's library: tiles in an auto-fill grid (156 px minimum); in a card too narrow for two tiles its items are rows (a 44 px square picture, the name and facts beside it, the + at the row's end). Under 640 px its search and folder select each take a full line.
-- Unsaved changes: Save becomes enabled, a quiet "Unsaved changes" label appears next to it, and leaving the page asks for confirmation.
+- Unsaved changes: Save becomes enabled, a quiet "Unsaved changes" label appears next to it, and leaving the page asks for confirmation. So does "Sign out", before anything is signed out (2026-12-24).
 - Save reports with a toast. Validation errors are shown at the field and summarised in a `Banner` at the top of the form with links to the fields.
 
 ## 9. States every page must show

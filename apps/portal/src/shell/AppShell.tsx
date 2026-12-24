@@ -48,25 +48,35 @@ export function AppShell() {
   }
   if (!drawerMode && navOpen) setNavOpen(false);
 
+  // --- Unsaved work: how many editor pages hold a draft, for the notice of a newer build, and
+  // the page's own question before a sign-out. ---
+  const unsaved = useUnsavedWorkValue();
+  const { askBeforeLeaving } = unsaved;
+
   // --- Sign-out: the behaviour of the M0 top bar, now started from the account menu. ---
   const { signOut } = useSessionState();
   const permissions = useSession().user.permissions;
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState<unknown>(null);
-  const startSignOut = useCallback(() => {
+  /** Ends the session; false when it did not end, which the page frame then reports. */
+  const endSession = useCallback(async () => {
     setSignOutBusy(true);
     setSignOutError(null);
-    signOut().catch((reason: unknown) => {
+    try {
+      await signOut();
+      return true;
+    } catch (reason: unknown) {
       setSignOutError(reason);
       setSignOutBusy(false);
-    });
+      return false;
+    }
   }, [signOut]);
+  const startSignOut = useCallback(() => {
+    if (!askBeforeLeaving(endSession)) void endSession();
+  }, [askBeforeLeaving, endSession]);
   const dismissSignOutError = useCallback(() => {
     setSignOutError(null);
   }, []);
-
-  // --- Unsaved work: how many editor pages hold a draft, for the notice of a newer build. ---
-  const unsaved = useUnsavedWorkValue();
 
   // --- Navigation: start a new page at its top; after a drawer link, focus the page. ---
   useNewPageAtTop();
