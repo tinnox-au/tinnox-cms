@@ -148,6 +148,25 @@ describe('the alive report', () => {
     expect(heard).toBe(8);
   });
 
+  it('logs a page whose facts keep changing at most 30 times an hour, and says which line is the last', async () => {
+    const page = { visible: true, focused: false, touchPoints: 10 };
+    const lines = () => captured.events().filter(({ event }) => event === 'player_page');
+    // A fact that changes at every report, every ten seconds, for an hour.
+    for (let n = 0; n < 360; n += 1) {
+      await report(JSON.stringify({ state: 'playing', page: { ...page, visible: n % 2 === 0 } }));
+      clocks.advance(10_000);
+    }
+    expect(lines()).toHaveLength(30);
+    expect(lines().map(({ noMoreThisHour }) => noMoreThisHour === true)).toEqual([
+      ...Array.from({ length: 29 }, () => false),
+      true,
+    ]);
+    // What the page last said is kept all the same, and the next hour has its lines again.
+    expect(await health()).toMatchObject({ page: { visible: false } });
+    await report(JSON.stringify({ state: 'playing', page }));
+    expect(lines()).toHaveLength(31);
+  });
+
   it.each([
     ['not JSON', 'alive'],
     ['a state that is not a phase', '{"state":"dancing"}'],

@@ -1,15 +1,15 @@
 import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
 import { Profiler } from 'react';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
-import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
+import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
-import { ToastProvider } from '../../ui/index.ts';
-import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
-import { LayoutEditor } from './LayoutEditor.tsx';
+import {
+  banded,
+  LAYOUT,
+  renderLayoutEditor,
+  type EditorScreen as Screen,
+} from './layoutEditor.test-support.tsx';
 
 const { getLayout, listDisplays, replaceLayout } = vi.hoisted(() => ({
   getLayout: vi.fn<() => Promise<LayoutDto>>(),
@@ -22,84 +22,27 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
   return { EditorPage: EditorPageFrame };
 });
 
-const T = '2026-12-13T03:00:00.000Z';
-
-function summary(n: number): PortalPlaylistSummary {
-  return {
-    id: ID(n),
-    name: `Playlist ${String(n)}`,
-    description: null,
-    itemCount: 1,
-    totalDurationMs: 60_000,
-    kinds: ['image'],
-    previewMediaIds: [],
-    assignedDisplayCount: 0,
-    createdAt: T,
-    updatedAt: T,
-    holdsWebPage: false,
-  };
-}
-
-/** The preset: a main zone over a 15 % band. */
-const LAYOUT: LayoutDto = {
-  id: ID(9),
-  name: 'Foyer band',
-  description: null,
-  zones: [
-    { playlist: { id: ID(1), name: 'Playlist 1' }, x: 0, y: 0, width: 10_000, height: 8500 },
-    { playlist: { id: ID(2), name: 'Playlist 2' }, x: 0, y: 8500, width: 10_000, height: 1500 },
-  ],
-  assignedDisplayCount: 0,
-  createdAt: T,
-  updatedAt: T,
-};
-
-const PUSH: PushContextValue = {
-  plan: null,
-  planError: null,
-  pendingCount: null,
-  refresh: () => undefined,
-  openDialog: () => undefined,
-  openPush: () => undefined,
-  refreshPending: () => undefined,
-};
-
 /** Commits of the editor's tree, so a test can tell that a pointer move rendered nothing. */
 let commits = 0;
 
-async function renderEditor(role: Role = 'editor') {
+async function renderEditor(role: Role = 'editor', initial: LayoutDto = LAYOUT) {
   listDisplays.mockResolvedValue([]);
   getLayout.mockResolvedValue(LAYOUT);
-  const router = createMemoryRouter(
-    [
-      {
-        path: '/layouts/:id',
-        element: <LayoutEditor initial={LAYOUT} playlists={[summary(1), summary(2)]} />,
-      },
-    ],
-    { initialEntries: [`/layouts/${LAYOUT.id}`] },
-  );
-  const screen = await render(
-    <WithSession role={role}>
-      <ToastProvider>
-        <PushContext value={PUSH}>
-          <Profiler
-            id="layout-editor"
-            onRender={() => {
-              commits += 1;
-            }}
-          >
-            <RouterProvider router={router} />
-          </Profiler>
-        </PushContext>
-      </ToastProvider>
-    </WithSession>,
-  );
-  await expect.element(screen.getByTestId('layout-zone-0')).toBeVisible();
-  return screen;
+  return renderLayoutEditor({
+    initial,
+    role,
+    wrap: (page) => (
+      <Profiler
+        id="layout-editor"
+        onRender={() => {
+          commits += 1;
+        }}
+      >
+        {page}
+      </Profiler>
+    ),
+  });
 }
-
-type Screen = Awaited<ReturnType<typeof renderEditor>>;
 
 /** Every handle drawn on the canvas, by its test id. */
 function handleIds(screen: Screen): string[] {
@@ -125,8 +68,14 @@ function touchesOn(screen: Screen, index: number, handle: string) {
   });
   vi.spyOn(zone, 'hasPointerCapture').mockImplementation((id) => held.has(id));
   const hit = rectOf(screen, `layout-preview-handle-${String(index)}-${handle}`);
-  return (target: Element, type: string, pointerId: number, dy = 0) => {
-    if (type === 'pointerup') held.delete(pointerId);
+  return (
+    target: Element,
+    type: string,
+    pointerId: number,
+    dy = 0,
+    more: PointerEventInit = {},
+  ) => {
+    if (type === 'pointerup' || type === 'pointercancel') held.delete(pointerId);
     target.dispatchEvent(
       new PointerEvent(type, {
         bubbles: true,
@@ -134,6 +83,7 @@ function touchesOn(screen: Screen, index: number, handle: string) {
         pointerType: 'touch',
         clientX: hit.left + hit.width / 2,
         clientY: hit.top + hit.height / 2 + dy,
+        ...more,
       }),
     );
   };
@@ -355,5 +305,237 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
     expect(handleIds(screen)).toEqual([]);
     await expect.element(screen.getByText('Selected', { exact: true })).not.toBeInTheDocument();
     await expect.element(screen.getByTestId('layout-preview-hint')).not.toBeInTheDocument();
+  });
+});
+
+/** The main zone's bottom edge held by a finger, `tenth` being up by a tenth of the height. */
+async function grabbed(screen: Screen) {
+  const handle = screen.getByTestId('layout-preview-handle-0-s');
+  await expect.element(handle).toBeInTheDocument();
+  const send = touchesOn(screen, 0, 's');
+  const zone = screen.getByTestId('layout-preview-zone-0').element();
+  send(handle.element(), 'pointerdown', 11);
+  return { send, zone, tenth: -rectOf(screen, 'layout-preview-content').height / 10 };
+}
+
+describe('LayoutEditor: a drag and what happens beside it (layout canvas editor plan, 4.4 and 6.4)', () => {
+  const STALE = new ApiRequestError({
+    status: 409,
+    code: 'stale',
+    message: 'This layout was saved after the version this change was made on.',
+    fromApi: true,
+  });
+
+  it.each(['pointercancel', 'lostpointercapture'])(
+    'puts the zones back on %s, with no Undo step',
+    async (type) => {
+      const screen = await renderEditor();
+      const bottom = screen.getByTestId('layout-zone-0-bottom');
+      const { send, zone, tenth } = await grabbed(screen);
+      send(zone, 'pointermove', 11, tenth);
+      await expect.element(bottom).toHaveValue('75');
+      send(zone, type, 11, tenth);
+      await expect.element(bottom).toHaveValue('85');
+      await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+      await expect
+        .element(screen.getByTestId('layout-undo'))
+        .toHaveAttribute('aria-disabled', 'true');
+    },
+  );
+
+  it.each([
+    { name: 'a cancel', last: ['pointercancel'] },
+    { name: 'a return to the start and a release', last: ['pointermove', 'pointerup'] },
+  ])('puts the zones back on $name that comes before the move is drawn', async ({ last }) => {
+    const screen = await renderEditor();
+    const { send, zone, tenth } = await grabbed(screen);
+    send(zone, 'pointermove', 11, tenth);
+    for (const type of last) send(zone, type, 11, 0);
+    await frames();
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    await expect
+      .element(screen.getByTestId('layout-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+  });
+
+  it('refuses Undo, Save and every other edit while a drag is on, then records the drag as one step', async () => {
+    replaceLayout.mockClear();
+    const screen = await renderEditor();
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    const main = screen.getByTestId('layout-zone-0-playlist');
+    // One step for Undo to refuse.
+    await main.selectOptions('Playlist 3');
+    const { send, zone, tenth } = await grabbed(screen);
+    send(zone, 'pointermove', 11, tenth);
+    await expect.element(bottom).toHaveValue('75');
+
+    await screen.getByTestId('layout-undo').click();
+    await screen.getByTestId('layout-save').click();
+    await main.selectOptions('Playlist 2');
+    await screen.getByTestId('layout-name').fill('Typed during the drag');
+    expect(replaceLayout).not.toHaveBeenCalled();
+    await expect.element(bottom).toHaveValue('75');
+    await expect.element(main).toHaveValue(ID(3));
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Foyer band');
+
+    send(zone, 'pointerup', 11, tenth);
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent('Main zone: left 0 %, right 100 %, top 0 %, bottom 75 %.');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(bottom).toHaveValue('85');
+    await expect.element(main).toHaveValue(ID(3));
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(main).toHaveValue(ID(1));
+  });
+
+  it('keeps the Band height field when a press in a drag moves nothing', async () => {
+    const screen = await renderEditor();
+    // The preset again, not worked out while the field has the focus the press takes away.
+    await userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}{ArrowDown}');
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    const handle = screen.getByTestId('layout-preview-handle-1-n');
+    await userEvent.dragAndDrop(handle, handle, {
+      sourcePosition: { x: 8, y: 12 },
+      targetPosition: { x: 16, y: 12 },
+    });
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    await frames();
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+  });
+
+  it.each([
+    {
+      name: 'another version is loaded',
+      loaded: { ...banded(8000, '2026-12-13T03:05:00.000Z'), name: 'Theirs' },
+      bottom: '80',
+    },
+    // As after a reload that was called off: the read brings the version the page holds.
+    { name: 'the version the page holds is loaded', loaded: { ...LAYOUT }, bottom: '85' },
+  ])('drops a press held while $name, so it stays as it was loaded', async ({ loaded, bottom }) => {
+    replaceLayout.mockRejectedValueOnce(STALE);
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-name').fill('Mine');
+    await screen.getByTestId('layout-save').click();
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    const { send, zone, tenth } = await grabbed(screen);
+    answer(loaded);
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue(loaded.name);
+    send(zone, 'pointermove', 11, tenth);
+    send(zone, 'pointerup', 11, tenth);
+    await frames();
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue(loaded.name);
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue(bottom);
+    await expect
+      .element(screen.getByTestId('layout-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+  });
+
+  it('drops the band height message when a drag gives the band a height', async () => {
+    const screen = await renderEditor();
+    const band = screen.getByTestId('layout-band-percent');
+    await band.clear();
+    await screen.getByTestId('layout-save').click();
+    await expect.element(band).toHaveAttribute('aria-invalid', 'true');
+    const { send, zone, tenth } = await grabbed(screen);
+    send(zone, 'pointermove', 11, tenth);
+    send(zone, 'pointerup', 11, tenth);
+    await expect.element(band).toHaveValue('25');
+    await expect.element(band).not.toHaveAttribute('aria-invalid');
+    await expect.element(screen.getByTestId('layout-error-summary')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'Control and a click, the Mac’s secondary click', press: { ctrlKey: true } },
+    { name: 'a pen’s barrel button', press: { pointerType: 'pen', button: 2 } },
+  ])('starts no drag from a handle by $name', async ({ press }) => {
+    const screen = await renderEditor();
+    const handle = screen.getByTestId('layout-preview-handle-0-s');
+    await expect.element(handle).toBeInTheDocument();
+    const send = touchesOn(screen, 0, 's');
+    const zone = screen.getByTestId('layout-preview-zone-0').element();
+    const mouse = { pointerType: 'mouse', ...press };
+    send(handle.element(), 'pointerdown', 1, 0, mouse);
+    send(zone, 'pointermove', 1, -60, mouse);
+    send(zone, 'pointerup', 1, -60, mouse);
+    await frames();
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+  });
+
+  it('keeps the edge under the pointer when the page scrolls during a drag', async () => {
+    const screen = await renderEditor();
+    const { send, zone, tenth } = await grabbed(screen);
+    send(zone, 'pointermove', 11, tenth);
+    const before = window.scrollY;
+    window.scrollBy(0, -tenth);
+    expect(window.scrollY).toBeGreaterThan(before);
+    try {
+      // The pointer stays where it is on the screen: a tenth further down the canvas.
+      send(zone, 'pointermove', 11, 0);
+      send(zone, 'pointerup', 11, 0);
+      await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('95');
+    } finally {
+      window.scrollTo(0, before);
+    }
+  });
+
+  it('keeps a press a click when only the page moves under it', async () => {
+    const screen = await renderEditor();
+    const { send, zone, tenth } = await grabbed(screen);
+    const before = window.scrollY;
+    window.scrollBy(0, -tenth);
+    expect(window.scrollY).toBeGreaterThan(before);
+    try {
+      send(zone, 'pointermove', 11, 1);
+      send(zone, 'pointerup', 11, 1);
+      await frames();
+      await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+      await expect
+        .element(screen.getByTestId('layout-undo'))
+        .toHaveAttribute('aria-disabled', 'true');
+    } finally {
+      window.scrollTo(0, before);
+    }
+  });
+
+  it('keeps the edge under the pointer when the preview takes another shape during a press', async () => {
+    const [left, right] = LAYOUT.zones;
+    if (left === undefined || right === undefined) throw new Error('the fixture has two zones');
+    const screen = await renderEditor('editor', {
+      ...LAYOUT,
+      zones: [
+        { ...left, width: 5000, height: 10_000 },
+        { ...right, x: 5000, y: 0, width: 5000, height: 10_000 },
+      ],
+    });
+    const edge = screen.getByTestId('layout-zone-0-right');
+    const handle = screen.getByTestId('layout-preview-handle-0-e');
+    await expect.element(handle).toBeInTheDocument();
+    const send = touchesOn(screen, 0, 'e');
+    const zone = screen.getByTestId('layout-preview-zone-0').element();
+    send(handle.element(), 'pointerdown', 11);
+    const wide = rectOf(screen, 'layout-preview-content');
+    // As when the screens are read during the press: the preview takes the shape of the first one.
+    await screen.getByLabelText('Preview on').selectOptions('portrait');
+    await vi.waitFor(() => {
+      expect(rectOf(screen, 'layout-preview-content').width).toBeLessThan(wide.width * 0.8);
+    });
+    // Still a click: the pointer has not moved.
+    send(zone, 'pointermove', 11);
+    await frames();
+    await expect.element(edge).toHaveValue('50');
+
+    const narrow = rectOf(screen, 'layout-preview-content');
+    const clientX = narrow.left + narrow.width * 0.75;
+    send(zone, 'pointermove', 11, 0, { clientX });
+    send(zone, 'pointerup', 11, 0, { clientX });
+    await expect.element(edge).toHaveValue('75');
   });
 });

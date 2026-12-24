@@ -82,7 +82,7 @@ function cut(box: LayoutBox, vertical: boolean, at: number): [LayoutBox, LayoutB
 }
 
 /**
- * What LayoutInputSchema accepts: the whole square cut into two to four boxes by guillotine cuts,
+ * Layouts that fill the screen: the whole square cut into two to four boxes by guillotine cuts,
  * so the boxes never overlap and edges are shared. A cut that cannot be made where it was drawn
  * is made on the next box that can take it; with at most four boxes from a 10 000 square one
  * always can.
@@ -104,3 +104,30 @@ export const schemaZonesArb: fc.Arbitrary<LayoutBox[]> = fc
     }
     return boxes;
   });
+
+/** How much one side of a zone is moved inwards: nothing half the time, so edges are still shared. */
+const insetArb = fc.oneof(fc.constant(0), fc.nat({ max: LAYOUT_UNITS / 10 }));
+
+/** Moves both ends of a span inwards by up to the given amounts, leaving a length of at least 1. */
+function shrink(start: number, length: number, first: number, last: number): [number, number] {
+  const before = Math.min(first, length - 1);
+  return [start + before, length - before - Math.min(last, length - before - 1)];
+}
+
+/** Layouts of the canvas editor: those of `schemaZonesArb` with gaps between the zones and at the edges. */
+export const gappedZonesArb: fc.Arbitrary<LayoutBox[]> = fc
+  .tuple(
+    schemaZonesArb,
+    fc.array(fc.tuple(insetArb, insetArb, insetArb, insetArb), {
+      minLength: ABSOLUTE.maxLayoutZones,
+      maxLength: ABSOLUTE.maxLayoutZones,
+    }),
+  )
+  .map(([boxes, insets]) =>
+    boxes.map((box, n) => {
+      const [left, right, top, bottom] = insets[n] ?? [0, 0, 0, 0];
+      const [x, width] = shrink(box.x, box.width, left, right);
+      const [y, height] = shrink(box.y, box.height, top, bottom);
+      return { x, y, width, height };
+    }),
+  );
