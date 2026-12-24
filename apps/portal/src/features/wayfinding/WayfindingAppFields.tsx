@@ -2,7 +2,6 @@ import {
   ABSOLUTE,
   WAYFINDING_V2_CATEGORIES,
   type WayfindingAppDto,
-  type WayfindingCategoryV2,
   type WayfindingLinkDto,
   type WayfindingMapDto,
 } from '@tinnox/contracts';
@@ -15,6 +14,7 @@ import {
   CATEGORY_LABELS,
   chooseMapDraft,
   FACING_POINTS,
+  facingOf,
   IDLE_HINT,
   LOWER_EDGE_HINT,
   NO_PUBLISHED_MAPS,
@@ -161,7 +161,7 @@ const NO_MAPS: readonly WayfindingMapDto[] = [];
 
 /** The point of the compass a typed number is, or `other`. */
 function pointValue(text: string): string {
-  const degrees = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : null;
+  const degrees = facingOf(text);
   return FACING_POINTS.some((point) => point.degrees === degrees) ? String(degrees) : 'other';
 }
 
@@ -193,10 +193,6 @@ export function WayfindingAppFields({
   // The map's own field: it takes focus when the fields of the chosen map go under a retry.
   const mapField = useRef<HTMLSelectElement>(null);
 
-  const edit = (change: Partial<WayfindingAppDraft>) => {
-    onChange({ ...draft, ...change });
-  };
-
   return (
     <div className="tx-stack">
       {gone && (
@@ -217,7 +213,7 @@ export function WayfindingAppFields({
             data-autofocus
             data-testid="wayfinding-app-name"
             onChange={(event) => {
-              edit({ name: event.target.value });
+              onChange({ ...draft, name: event.target.value });
             }}
           />
         )}
@@ -232,7 +228,7 @@ export function WayfindingAppFields({
             readOnly={locked}
             data-testid="wayfinding-app-description"
             onChange={(event) => {
-              edit({ description: event.target.value });
+              onChange({ ...draft, description: event.target.value });
             }}
           />
         )}
@@ -355,13 +351,7 @@ function ChosenMap({
   const linkNotOffered =
     draft.linkId !== '' && !activeLinks.some((item) => item.id === draft.linkId);
 
-  // A stable list: a new array would work the directory out again.
-  const categories = useMemo<readonly WayfindingCategoryV2[]>(
-    () => draft.categories,
-    [draft.categories],
-  );
-  const facing = /^\d{1,3}$/.test(draft.facingText.trim()) ? Number(draft.facingText.trim()) : null;
-  const facingValid = facing !== null && facing <= 359;
+  const facing = facingOf(draft.facingText);
   const code = link !== undefined && link.revokedAt === null ? link.address : null;
   // A link chosen whose address is not known yet, or never will be, is not "no code".
   const codeState: ScreenWords['code'] =
@@ -376,9 +366,7 @@ function ChosenMap({
             : 'none';
   const ready = part.status === 'ready' ? part.data : null;
   const shown =
-    ready !== null && place !== undefined && facing !== null && facingValid
-      ? { ready, place, facing }
-      : null;
+    ready !== null && place !== undefined && facing !== null ? { ready, place, facing } : null;
 
   return (
     <>
@@ -582,7 +570,7 @@ function ChosenMap({
               document={shown.ready.document}
               hereRef={shown.place.ref}
               facingDegrees={shown.facing}
-              categories={categories}
+              categories={draft.categories}
               code={code}
               onListed={setListed}
             />

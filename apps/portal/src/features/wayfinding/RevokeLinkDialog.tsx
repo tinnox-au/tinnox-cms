@@ -1,11 +1,10 @@
 import type { WayfindingLinkDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
-import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, useToast, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
+import { useConfirmedAction } from './useConfirmedAction.ts';
 
 const REVOKE_WORDS: WriteErrorWords = {
   refused: 'The link was not revoked',
@@ -30,47 +29,24 @@ export interface RevokeLinkDialogProps {
  */
 export function RevokeLinkDialog({ link, onClose, onRevoked, returnFocus }: RevokeLinkDialogProps) {
   const toast = useToast();
-  const [shown, setShown] = useState(link);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  // A new opening starts from the link it is for, with no failure of the time before.
-  const opening = useOpening(link !== null);
-  const [seen, setSeen] = useState(opening);
-  if (seen !== opening) {
-    setSeen(opening);
-    setShown(link);
-    setFailure(null);
-    setBusy(false);
-  }
-
-  const confirm = () => {
-    if (busy || shown === null) return;
-    const target = shown;
-    setBusy(true);
-    setFailure(null);
-    api.revokeWayfindingLink(target.id).then(
-      () => {
-        setBusy(false);
-        onRevoked();
-        onClose();
-        toast.success(`${target.label} revoked`);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        // Revoked already (by someone else, or by an earlier try whose answer was lost): what was
-        // wanted has happened, so say that rather than an error.
-        if (isApiRequestError(reason) && reason.fromApi && reason.status === 404) {
-          onRevoked();
-          onClose();
-          toast.info('This link had already been revoked');
-          return;
-        }
-        const next = writeFailureOf(reason);
-        setFailure(next);
-        if (next.kind === 'unconfirmed') onRevoked();
-      },
-    );
-  };
+  const { shown, busy, failure, confirm } = useConfirmedAction(link, {
+    run: (target) => api.revokeWayfindingLink(target.id),
+    done: (_answer, target) => {
+      onRevoked();
+      onClose();
+      toast.success(`${target.label} revoked`);
+    },
+    // Revoked already (by someone else, or by an earlier try whose answer was lost): what was
+    // wanted has happened, so say that rather than an error.
+    failed: ({ error }) => {
+      if (!isApiRequestError(error) || !error.fromApi || error.status !== 404) return false;
+      onRevoked();
+      onClose();
+      toast.info('This link had already been revoked');
+      return true;
+    },
+    reread: onRevoked,
+  });
 
   return (
     <ConfirmDialog

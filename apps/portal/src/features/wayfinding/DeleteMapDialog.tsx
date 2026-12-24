@@ -1,12 +1,11 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { api } from '../../api/index.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
-import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { deletedWords } from '../../lib/writeFailure.ts';
 import { linkCount } from '../../lib/wayfinding.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
+import { useConfirmedAction } from './useConfirmedAction.ts';
 
 export interface DeleteMapDialogProps {
   /** The map to delete; null keeps the dialog closed. */
@@ -33,40 +32,15 @@ export function DeleteMapDialog({
   onReread,
 }: DeleteMapDialogProps) {
   const returnFocus = useRowFocusReturn(map !== null, map === null ? [] : [map.id], rowFocus);
-  // The map as it was when the dialog opened; it also stays while the dialog fades out.
-  const [shown, setShown] = useState<WayfindingMapDto | null>(map);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const [busy, setBusy] = useState(false);
-  // A new opening starts from the map it is for, with no failure of the time before.
-  const opening = useOpening(map !== null);
-  const [seen, setSeen] = useState(opening);
-  if (seen !== opening) {
-    setSeen(opening);
-    setShown(map);
-    setFailure(null);
-    setBusy(false);
-  }
-
-  const confirm = () => {
-    if (busy || shown === null) return;
-    const target = shown;
-    setBusy(true);
-    setFailure(null);
-    api.deleteWayfindingMap(target.id).then(
-      () => {
-        setBusy(false);
-        onClose();
-        onDeleted(target);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        const next = writeFailureOf(reason);
-        setFailure(next);
-        // It may be gone already: the page reads it again, and deleting again is harmless.
-        if (next.kind === 'unconfirmed') onReread();
-      },
-    );
-  };
+  const { shown, busy, failure, confirm } = useConfirmedAction(map, {
+    run: (target) => api.deleteWayfindingMap(target.id),
+    done: (_answer, target) => {
+      onClose();
+      onDeleted(target);
+    },
+    // It may be gone already: the page reads it again, and deleting again is harmless.
+    reread: onReread,
+  });
 
   const links = shown?.activeLinkCount ?? 0;
   return (

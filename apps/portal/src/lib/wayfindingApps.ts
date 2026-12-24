@@ -16,6 +16,7 @@ import {
   type WayfindingMapDto,
 } from '@tinnox/contracts';
 import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
+import { countLabel } from './listView.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 
@@ -41,10 +42,7 @@ export const APP_MAP_GONE =
 export const NO_PUBLISHED_MAPS =
   'None of your maps is published yet. A Wayfinding app shows a published map: once a map is imported, an Admin or Owner publishes it on the map’s page.';
 
-const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
-
-export const wayfindingAppCount = (n: number): string => plural(n, 'Wayfinding app');
+export const wayfindingAppCount = (n: number): string => countLabel(n, 'Wayfinding app');
 
 /** What the notice on a map's page says, and whether it offers the push. */
 export interface ScreensNoticeWords {
@@ -241,7 +239,8 @@ export interface AppFields {
 
 const FACING_PROBLEM = 'Enter a whole number of degrees from 0 to 359.';
 
-function facingOf(text: string): number | null {
+/** The whole degrees a text says, 0 to 359, or null when it says none. */
+export function facingOf(text: string): number | null {
   const trimmed = text.trim();
   if (!/^\d{1,3}$/.test(trimmed)) return null;
   const degrees = Number(trimmed);
@@ -547,7 +546,7 @@ export function screenDescription(words: ScreenWords): string {
   if (words.directory === null) return `${words.mapName}. The screen cannot show this map.`;
   const { rows, notListed } = words.directory;
   const more = notListed > 0 ? ` (${String(notListed)} more are on the map)` : '';
-  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${plural(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
+  return `${words.mapName}. The screen stands at ${words.placeName} on ${words.level}, facing ${facingName(words.facing)}. Its directory lists ${countLabel(rows, 'place')}${more} and ${CODE_WORDS[words.code]}.`;
 }
 
 // ----------------------------------------------------------------------------- layouts

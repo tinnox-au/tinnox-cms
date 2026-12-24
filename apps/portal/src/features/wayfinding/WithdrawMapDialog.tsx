@@ -1,10 +1,9 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { api } from '../../api/index.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
-import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
 import { ConfirmDialog, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
+import { useConfirmedAction } from './useConfirmedAction.ts';
 
 const WITHDRAW_WORDS: WriteErrorWords = {
   refused: 'The map was not withdrawn',
@@ -40,43 +39,23 @@ export function WithdrawMapDialog({
   onStale,
   returnFocus,
 }: WithdrawMapDialogProps) {
-  const [shown, setShown] = useState(map);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<SaveFailure | null>(null);
-  // A new opening starts from the map it is for, with no failure of the time before.
-  const opening = useOpening(map !== null);
-  const [seen, setSeen] = useState(opening);
-  if (seen !== opening) {
-    setSeen(opening);
-    setShown(map);
-    setFailure(null);
-    setBusy(false);
-  }
-
-  const confirm = () => {
-    const versionId = shown?.publishedVersionId ?? null;
-    if (busy || shown === null || versionId === null) return;
-    setBusy(true);
-    setFailure(null);
-    api.withdrawWayfindingMap(shown.id, versionId).then(
-      (answer) => {
-        setBusy(false);
-        onClose();
-        onChanged(answer);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        const next = writeFailureOf(reason);
-        if (next.kind === 'stale') {
-          onClose();
-          onStale();
-          return;
-        }
-        setFailure(next);
-        if (next.kind !== 'refused') onChanged(null);
-      },
-    );
-  };
+  const { shown, busy, failure, confirm } = useConfirmedAction(map, {
+    run: ({ id, publishedVersionId }) =>
+      publishedVersionId === null ? undefined : api.withdrawWayfindingMap(id, publishedVersionId),
+    done: (answer) => {
+      onClose();
+      onChanged(answer);
+    },
+    failed: ({ kind }) => {
+      if (kind !== 'stale') return false;
+      onClose();
+      onStale();
+      return true;
+    },
+    reread: () => {
+      onChanged(null);
+    },
+  });
 
   return (
     <ConfirmDialog
