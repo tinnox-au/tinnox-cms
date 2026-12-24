@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 167
+next_id: 168
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -50,6 +50,7 @@ None.
 | CMS-163 | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | proposed | - | 24 Dec |
 | CMS-165 | Portal keyboard focus: dismissing a notice, or Clear search in an empty list, no longer drops focus to the page body; error summaries show the focus ring | proposed | - | 24 Dec |
 | CMS-166 | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | proposed | - | 24 Dec |
+| CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
 
 ## To do
 
@@ -798,3 +799,6 @@ from: CMS-162
 
 **Notes**
 - 24 Dec: Fixed on local branch claude/alert-confirm-second-link-clock-back, not pushed; waits for Michael's word. The page half conflicts with CMS-134's open pull request, which keeps both page faults: redo it on that version. The clock half is independent.
+
+### CMS-167
+from: CMS-156
