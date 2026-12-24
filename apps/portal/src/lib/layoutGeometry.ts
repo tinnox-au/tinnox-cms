@@ -227,7 +227,10 @@ interface ContentSize {
 export const GRID = 100;
 /** The hit box of a handle, in CSS px. */
 export const HANDLE_HIT_PX = 24;
-/** Under this many CSS px across an axis, a zone shows one handle on it and a content area none. */
+/**
+ * Under this many CSS px across an axis, a zone shows one handle on it and no corner, and a
+ * content area shows none on it.
+ */
 const HANDLE_ROOM_PX = 48;
 const SNAP_PX = 8;
 const SNAP_MAX = 200;
@@ -318,7 +321,8 @@ export function canMove(boxes: readonly LayoutBox[], index: number): boolean {
 /**
  * The handles drawn on zone `index` (4.5): on edges strictly inside the content area only; a
  * zone under 48 px across an axis keeps one, the top or left when it is inside; a content area
- * under 48 px across an axis has none on it. A corner shows where both its edges do.
+ * under 48 px across an axis has none on it. A corner shows where both its edges do, on a zone of
+ * 48 px or more both ways: on a thinner one it would cover them.
  */
 export function handlesOf(
   boxes: readonly LayoutBox[],
@@ -327,18 +331,22 @@ export function handlesOf(
 ): readonly Exclude<Handle, 'move'>[] {
   const box = boxes[index];
   if (box === undefined) return [];
+  const thin = (side: number, contentPx: number) =>
+    (side * contentPx) / LAYOUT_UNITS < HANDLE_ROOM_PX;
   const onAxis = (start: number, side: number, contentPx: number): readonly [boolean, boolean] => {
     if (contentPx < HANDLE_ROOM_PX) return [false, false];
     const first = start > 0;
     const second = start + side < LAYOUT_UNITS;
-    return (side * contentPx) / LAYOUT_UNITS < HANDLE_ROOM_PX
-      ? [first, !first && second]
-      : [first, second];
+    return thin(side, contentPx) ? [first, !first && second] : [first, second];
   };
   const [w, e] = onAxis(box.x, box.width, content.width);
   const [n, s] = onAxis(box.y, box.height, content.height);
   const shown = { n, s, e, w };
-  return HANDLES.filter((handle) => [...handle].every((c) => shown[c as keyof typeof shown]));
+  const corners = !thin(box.width, content.width) && !thin(box.height, content.height);
+  return HANDLES.filter(
+    (handle) =>
+      (corners || handle.length === 1) && [...handle].every((c) => shown[c as keyof typeof shown]),
+  );
 }
 
 /**

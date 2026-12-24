@@ -376,6 +376,22 @@ describe('handlesOf', () => {
     ]);
   });
 
+  it('a zone under 48 px across either axis shows its edges only, no corner', () => {
+    // The right half of a band 32 px tall, as on a phone: its corner lay over its left edge.
+    const halves = [
+      { x: 0, y: 0, width: 10_000, height: 8500 },
+      { x: 0, y: 8500, width: 5000, height: 1500 },
+      { x: 5000, y: 8500, width: 5000, height: 1500 },
+    ];
+    const phone = { width: 380, height: 213.75 };
+    expect(handlesOf(halves, 1, phone)).toEqual(['n', 'e']);
+    expect(handlesOf(halves, 2, phone)).toEqual(['n', 'w']);
+    // The band is 48 px tall at a frame 320 px tall.
+    expect(handlesOf(halves, 2, { width: 380, height: 320 })).toEqual(['n', 'w', 'nw']);
+    const column = [{ x: 3000, y: 2000, width: 400, height: 6000 }];
+    expect(handlesOf(column, 0, { width: 1000, height: 500 })).toEqual(['n', 's', 'w']);
+  });
+
   it('holds both 48 px limits and "strictly inside" at their exact values', () => {
     const wide = [{ x: 1000, y: 0, width: 8000, height: 10_000 }];
     const at = (width: number) => handlesOf(wide, 0, { width, height: 400 });
