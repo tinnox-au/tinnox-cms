@@ -1231,6 +1231,9 @@ function pathsSeenAt(ctx: Context, node: number): number {
   return seen;
 }
 
+/** Places within this of each other's distance are as near: float noise never picks one. */
+const SAME_DISTANCE_M = 1e-6;
+
 /** A place being weighed as a landmark. */
 interface Candidate {
   readonly index: number;
@@ -1279,7 +1282,9 @@ function landmarkNear(
     if (distance > d.landmarkM) return;
     if (
       best !== null &&
-      (distance > best.distance || (distance === best.distance && key >= best.key))
+      (Math.abs(distance - best.distance) > SAME_DISTANCE_M
+        ? distance > best.distance
+        : key >= best.key)
     ) {
       return;
     }

@@ -340,10 +340,12 @@ describe('emergency places in the directory', () => {
   });
 
   it.each([
-    ['landscape', 1920, 1080],
-    ['landscape, small', 1280, 720],
-    ['portrait', 1080, 1920],
-  ])('keep what they are and the step-free words whole, %s', async (_name, width, height) => {
+    ['landscape', 1920, 1080, null],
+    ['landscape, small', 1280, 720, null],
+    ['portrait', 1080, 1920, null],
+    ['portrait, with a code', 1080, 1920, 'x'],
+    ['landscape, small, with a code', 1280, 720, 'x'],
+  ])('keep what they are and the step-free words whole, %s', async (_name, width, height, code) => {
     const base = centreView(true);
     const levels = base.levels.map((level) => ({
       ...level,
@@ -354,7 +356,7 @@ describe('emergency places in the directory', () => {
       row('b', 'Oval', { kind: 'assembly_point', walkMinutes: 12, stepFreeMinutes: 15 }),
       row('c', 'First Aid', { kind: 'first_aid', stepFreeMinutes: null }),
     ];
-    const host = await draw({ ...base, levels, directory: steps }, width, height);
+    const host = await draw({ ...base, levels, directory: steps, code }, width, height);
     const rows = [...host.querySelectorAll<HTMLElement>('[data-wayfinding="row"]')];
     expect(rows).toHaveLength(3);
     const whole = rows.map((el) => {
@@ -388,6 +390,46 @@ describe('emergency places in the directory', () => {
     const list = host.querySelector('[data-wayfinding="emergency"]')?.parentElement;
     expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
   });
+
+  it.each([
+    ['square, with a code', 1080, 1080, 'x'],
+    ['square', 1080, 1080, null],
+    ['nearly wide, with a code', 1200, 1080, 'x'],
+    ['small square, with a code', 720, 720, 'x'],
+  ])(
+    'are never cut at the foot of the list: the map gives the height, %s',
+    async (_name, width, height, code) => {
+      const base = centreView(true);
+      const levels = base.levels.map((level) => ({
+        ...level,
+        name: 'Lower ground floor, northern car park and loading docks',
+      }));
+      // Three lines: its name, what it is and where, and that no step-free route leads there.
+      const tall = row('a', 'Level 2 lobby', {
+        kind: 'aed',
+        walkMinutes: 12,
+        stepFreeMinutes: null,
+      });
+      const plainHost = await draw({ ...base, code }, width, height);
+      const sideOf = (host: HTMLElement) =>
+        host.querySelector('[data-wayfinding="code"]')?.getBoundingClientRect().width ?? 0;
+      const mapOfPlain = mapOf(plainHost).getBoundingClientRect().height;
+      const codeOfPlain = sideOf(plainHost);
+      plainHost.remove();
+      const host = await draw({ ...base, levels, directory: [tall], code }, width, height);
+      const [only] = [...host.querySelectorAll<HTMLElement>('[data-wayfinding="row"]')];
+      const list = only?.parentElement;
+      expect(list?.scrollHeight).toBeLessThanOrEqual((list?.clientHeight ?? 0) + 1);
+      expect(only?.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        (list?.getBoundingClientRect().bottom ?? 0) + 0.5,
+      );
+      // The code keeps its size, and the map gives no more than a small part of its height.
+      expect(sideOf(host)).toBe(codeOfPlain);
+      const mapH = mapOf(host).getBoundingClientRect().height;
+      expect(mapH).toBeLessThanOrEqual(mapOfPlain);
+      expect(mapH).toBeGreaterThan(0.85 * mapOfPlain);
+    },
+  );
 
   it('leave room on page 1 for their heading, which is taller than any other', async () => {
     const shops = Array.from({ length: 60 }, (_, n) =>

@@ -967,6 +967,9 @@ export interface WayfindingAppView extends AppView {
   readonly drawn: boolean;
 }
 
+/** The most of its height the map gives to a directory too low for one row. */
+const MAP_GIVES = 0.15;
+
 /** A page of the directory: the rows it shows, and whether each opens with its heading. */
 type Page = { row: number; heading: boolean }[];
 
@@ -1100,13 +1103,15 @@ function drawScreen(
   let disposed = false;
   let drawn = true;
 
-  function layout(width: number, height: number): void {
+  /** `give`: the height the map, above the directory, leaves to a list too low for one row. */
+  function layout(width: number, height: number, give = 0): void {
     clearTimeout(timer);
     fade?.cancel();
     const u = Math.min(width, height) / 100;
     const wide = width >= 1.15 * height;
     const mapW = wide ? Math.round(width * 0.62) : width;
-    const mapH = wide ? height : Math.round(height * 0.58);
+    const ownMapH = wide ? height : Math.round(height * 0.58);
+    const mapH = ownMapH - give;
     setStyles(mapBox, { left: '0', top: '0', width: px(mapW), height: px(mapH) });
     setStyles(panel, {
       left: px(wide ? mapW : 0),
@@ -1124,18 +1129,12 @@ function drawScreen(
       'font-size': px(titleSize),
       padding: `${px(0.3 * u)} ${px(1.2 * u)}`,
     });
-    drawMap(map, view, level, show.route ?? null, {
-      width: mapW,
-      height: mapH,
-      top: 2 * u + titleSize * 1.2 + 0.6 * u,
-      u,
-    });
-
     heading.style.setProperty('font-size', px(4 * u));
     pageMark.style.setProperty('font-size', px(2.6 * u));
     if (code !== null) {
       const innerW = (wide ? width - mapW : width) - 6 * u;
-      const side = Math.min(0.4 * innerW, 0.22 * (wide ? height : height - mapH));
+      // Of the directory's own height: the code does not grow with what the map gives.
+      const side = Math.min(0.4 * innerW, 0.22 * (wide ? height : height - ownMapH));
       setStyles(code, { width: px(side), height: px(side) });
       setStyles(foot, { gap: px(2 * u), 'font-size': px(2.8 * u) });
     }
@@ -1169,6 +1168,25 @@ function drawScreen(
     const headingHeights = [plain?.offsetHeight ?? 0, emergency?.offsetHeight ?? 0] as const;
     const heights = rows.map((el) => el.offsetHeight);
     const room = list.clientHeight;
+    // A page shows at least one row, under its heading. Where the list is too low for that (a
+    // square screen with a code, and an emergency place that says three lines), the map above
+    // gives the height: a row cut at the foot would lose the words it was made taller for.
+    const tallest = Math.max(
+      0,
+      ...view.directory.map(
+        (row, index) => headingHeights[isEmergency(row) ? 1 : 0] + (heights[index] ?? 0),
+      ),
+    );
+    if (!wide && give === 0 && tallest > room && tallest - room <= MAP_GIVES * ownMapH) {
+      layout(width, height, Math.ceil(tallest - room));
+      return;
+    }
+    drawMap(map, view, level, show.route ?? null, {
+      width: mapW,
+      height: mapH,
+      top: 2 * u + titleSize * 1.2 + 0.6 * u,
+      u,
+    });
     const pages: Page[] = [];
     let page: Page = [];
     let used = 0;

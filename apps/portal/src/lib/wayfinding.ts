@@ -28,6 +28,7 @@ import {
   wayfindingRefKey,
   type ApiErrorDetail,
   type WayfindingLayerV2,
+  type WayfindingMapV2,
   type WayfindingVersionStatus,
 } from '@tinnox/contracts';
 import {
@@ -231,80 +232,88 @@ export function placesByLevel(places: readonly PublicPlace[]): PublicLevelPlaces
   return [...levels.values()];
 }
 
-/** The places of `next` that visitors do not see in `now`, what is published today (threat T24). */
-export function newlyPublic(
-  next: readonly PublicPlace[],
-  now: readonly PublicPlace[],
-): readonly PublicPlace[] {
-  const seen = new Set(now.map((place) => wayfindingRefKey(place.ref)));
-  return next.filter((place) => !seen.has(wayfindingRefKey(place.ref)));
-}
-
 /** What an area with no name is called; any other kind is "an area". */
 const AREA_WORDS: Readonly<Record<string, string>> = { room: 'A room', shop: 'A shop' };
 
-/** What a version shows visitors beyond its places that they do not see now (threat T24). */
-export interface NewlyPublicRest {
-  /** The rooms and other areas, each by its name and its level's. */
-  readonly areas: readonly { readonly ref: string; readonly label: string }[];
-  readonly paths: number;
-  readonly connectors: number;
-}
-
-/**
- * The areas, paths and connectors of `next` that are public and that visitors do not see in `now`,
- * what is published today: a room or a path can go from hidden to public as a place can, and a
- * publish that only names places would pass over it. A path with no reference is known by its
- * level and its line.
- */
-export function newlyPublicRest(
-  next: CheckedWayfindingMap['map'],
-  now: CheckedWayfindingMap['map'],
-): NewlyPublicRest {
-  type Feature = {
-    readonly geometry: { readonly coordinates: unknown };
-    readonly properties: { readonly ref: string | null; readonly audience: string };
-  };
-  const keyOf = ({ geometry, properties }: Feature): string =>
-    properties.ref === null
-      ? `line ${JSON.stringify(['level' in properties ? properties.level : null, geometry.coordinates])}`
-      : `ref ${wayfindingRefKey(properties.ref)}`;
-  const fresh = <F extends Feature>(layer: readonly F[], seen: readonly Feature[]): F[] => {
-    const shown = new Set(seen.filter((one) => one.properties.audience === 'public').map(keyOf));
-    return layer.filter((one) => one.properties.audience === 'public' && !shown.has(keyOf(one)));
-  };
-  const levels = new Map(
-    next.levels.features.map(({ properties }) => [properties.ref, properties.name]),
-  );
-  return {
-    areas: fresh(next.areas.features, now.areas.features).map(({ properties }) => ({
-      ref: properties.ref,
-      label: `${properties.name === null ? `${AREA_WORDS[properties.kind] ?? 'An area'} with no name` : `“${properties.name}”`} (${levels.get(properties.level) ?? properties.level})`,
-    })),
-    paths: fresh(next.paths.features, now.paths.features).length,
-    connectors: fresh(next.connectors.features, now.connectors.features).length,
-  };
-}
-
-/** A public place that visitors see now under another name or code, or on another level. */
-export interface RelabelledPlace {
+/** Something visitors see now and would see under other words. */
+export interface Relabelled {
   readonly ref: string;
   readonly from: string;
   readonly to: string;
 }
 
-/** The places visitors see now and would see with another name, code or level (threat T24). */
-export function relabelled(
-  next: readonly PublicPlace[],
-  now: readonly PublicPlace[],
-): readonly RelabelledPlace[] {
-  const seen = new Map(now.map((place) => [wayfindingRefKey(place.ref), place]));
-  return next.flatMap((place) => {
-    const was = seen.get(wayfindingRefKey(place.ref));
-    if (was === undefined) return [];
-    const [from, to] = [placeLabel(was), placeLabel(place)];
-    return from === to && was.levelRef === place.levelRef ? [] : [{ ref: place.ref, from, to }];
-  });
+/** What a publish changes for visitors, beyond what it takes from them (threat T24). */
+export interface PublicChange {
+  /** The places that visitors do not see now. */
+  readonly places: readonly PublicPlace[];
+  /** The places they see now that get another name, code or level. */
+  readonly renamed: readonly Relabelled[];
+  /** The rooms and other areas that they do not see now, each by its name and its level's. */
+  readonly areas: readonly { readonly ref: string; readonly label: string }[];
+  /** The rooms and other areas they see now that get another name or level. */
+  readonly renamedAreas: readonly Relabelled[];
+  /** The paths and the connectors that they do not see now. */
+  readonly paths: number;
+  readonly connectors: number;
+}
+
+/**
+ * The public part of a version against the public part visitors see now, for its places, rooms,
+ * paths and connectors: what comes, and what gets other words. `now` is null while nothing is
+ * published: everything public then comes. The public parts are compared, not the `audience` of
+ * the whole maps, because a public connector is left out while fewer than two of its levels are
+ * public, and comes when a level is shown. A room or a path can go from hidden to public as a
+ * place can, and a publish that named only places would pass over it. A path with no reference is
+ * known by its level and its line.
+ */
+export function publicChange(next: PublicPreview, now: PublicPreview | null): PublicChange {
+  type Feature = {
+    readonly geometry: { readonly coordinates: unknown };
+    readonly properties: { readonly ref: string | null };
+  };
+  const keyOf = ({ geometry, properties }: Feature): string =>
+    properties.ref === null
+      ? `line ${JSON.stringify(['level' in properties ? properties.level : null, geometry.coordinates])}`
+      : `ref ${wayfindingRefKey(properties.ref)}`;
+  const fresh = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
+    const shown = new Set(seen.map(keyOf));
+    return layer.filter((one) => !shown.has(keyOf(one))).length;
+  };
+  const areaLabels = (part: PublicPreview['part']) => {
+    const levels = new Map(
+      part.levels.features.map(({ properties }) => [properties.ref, properties.name]),
+    );
+    return part.areas.features.map(({ properties }) => ({
+      ref: properties.ref,
+      label: `${properties.name === null ? `${AREA_WORDS[properties.kind] ?? 'An area'} with no name` : `“${properties.name}”`} (${levels.get(properties.level) ?? properties.level})`,
+    }));
+  };
+  const seenPlaces = new Map(
+    (now?.places ?? []).map((place) => [wayfindingRefKey(place.ref), place]),
+  );
+  const seenAreas = new Map(
+    (now === null ? [] : areaLabels(now.part)).map(({ ref, label }) => [
+      wayfindingRefKey(ref),
+      label,
+    ]),
+  );
+  const areas = areaLabels(next.part);
+  return {
+    places: next.places.filter((place) => !seenPlaces.has(wayfindingRefKey(place.ref))),
+    renamed: next.places.flatMap((place) => {
+      const was = seenPlaces.get(wayfindingRefKey(place.ref));
+      if (was === undefined) return [];
+      const [from, to] = [placeLabel(was), placeLabel(place)];
+      return from === to && was.levelRef === place.levelRef ? [] : [{ ref: place.ref, from, to }];
+    }),
+    areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))),
+    renamedAreas: areas.flatMap(({ ref, label }) => {
+      const from = seenAreas.get(wayfindingRefKey(ref));
+      return from === undefined || from === label ? [] : [{ ref, from, to: label }];
+    }),
+    paths: fresh(next.part.paths.features, now?.part.paths.features),
+    connectors: fresh(next.part.connectors.features, now?.part.connectors.features),
+  };
 }
 
 /** A room that visitors still see as it was, in a sentence. */
@@ -315,17 +324,22 @@ export interface RoomLine {
 }
 
 /**
- * The rooms that stay on the visitors' map though their place is hidden, or keep the name it no
+ * How a room that is public is said: it `stays` (visitors see it now), it `comes` (they do not),
+ * or it `is` on their map, where what they see now is not known.
+ */
+export type RoomSaid = 'stays' | 'comes' | 'is';
+
+/**
+ * The rooms that are on the visitors’ map though their place is hidden, or under the name it no
  * longer has (threat T24): a room is a feature of its own, and hiding or renaming a place does
- * not change it. `oldNames` says what places were called before, by reference key. `becomePublic`
- * holds the references of the rooms visitors do not see now, at a publish: such a room does not
- * stay, it comes.
+ * not change it. `oldNames` says what places were called before, by reference key. `said` tells,
+ * at a publish, how each room is said, by its reference; elsewhere every room stays.
  */
 export function roomsLeftPublic(
   map: CheckedWayfindingMap['map'],
   oldNames: ReadonlyMap<string, string>,
   touched?: ReadonlySet<string>,
-  becomePublic: ReadonlySet<string> = new Set(),
+  said: (roomRef: string) => RoomSaid = () => 'stays',
 ): RoomLine[] {
   const levels = new Map(
     map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
@@ -334,18 +348,23 @@ export function roomsLeftPublic(
     const level = levels.get(room.properties.level) ?? room.properties.level;
     const { name } = room.properties;
     const its = place.properties.name;
-    const comes = becomePublic.has(room.properties.ref);
-    const message = comes
-      ? name === null
-        ? `A room with no name becomes public on the visitors’ map (${level}), although its place “${its}” is hidden: visitors will see that a room is there.`
+    const how = said(room.properties.ref);
+    const [verb, see] =
+      how === 'comes'
+        ? ['becomes public on', 'visitors will see']
+        : how === 'is'
+          ? ['is on', 'visitors see']
+          : ['stays on', 'visitors still see'];
+    const message =
+      name === null
+        ? `A room with no name ${verb} the visitors’ map (${level}), although its place “${its}” is hidden: ${see} that a room is there.`
         : why === 'hidden'
-          ? `The room “${name}” becomes public on the visitors’ map (${level}), although its place “${its}” is hidden: visitors will see it and its name.`
-          : `The room “${name}” becomes public on the visitors’ map (${level}) under that name, although its place is now “${its}”.`
-      : name === null
-        ? `A room with no name stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see that a room is there.`
-        : why === 'hidden'
-          ? `The room “${name}” stays on the visitors’ map (${level}), although its place “${its}” is hidden: visitors still see it and its name.`
-          : `The room “${name}” keeps its name on the visitors’ map (${level}), although its place is now “${its}”.`;
+          ? `The room “${name}” ${verb} the visitors’ map (${level}), although its place “${its}” is hidden: ${see} it and its name.`
+          : how === 'comes'
+            ? `The room “${name}” becomes public on the visitors’ map (${level}) under that name, although its place is now “${its}”.`
+            : how === 'is'
+              ? `The room “${name}” has that name on the visitors’ map (${level}), although its place is now “${its}”.`
+              : `The room “${name}” keeps its name on the visitors’ map (${level}), although its place is now “${its}”.`;
     return {
       key: `${wayfindingRefKey(place.properties.ref)}:${wayfindingRefKey(room.properties.ref)}`,
       roomRef: room.properties.ref,
@@ -381,6 +400,8 @@ export interface PublicPreview {
   readonly reach: readonly PublicReach[];
   /** The whole map, hidden features too: for the rooms a hidden or renamed place leaves public. */
   readonly map: CheckedWayfindingMap['map'];
+  /** The public part itself, as a publish derives it: what a publish is compared by. */
+  readonly part: WayfindingMapV2;
 }
 
 type LayerCounts = { [L in WayfindingLayerV2]: number };
@@ -430,7 +451,7 @@ export function publicPreview(
   const reach = reachability
     .filter((report) => report.scope === 'public' && report.places > 0)
     .map(({ profile, places: served, connected }) => ({ profile, places: served, connected }));
-  return { shown, hidden, places, reach, map: checked.map };
+  return { shown, hidden, places, reach, map: checked.map, part };
 }
 
 /** "12 places on 3 levels, 40 paths": the public part in one line. */

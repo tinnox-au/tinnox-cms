@@ -59,7 +59,14 @@ const FIRST = wayfindingVersion(1, {
   publicSha256: 'cd'.repeat(32),
   publicBytes: 900,
 });
-const NOW = { ...FIRST, id: WID(202), status: 'published' as const, importedBy: WID(9) };
+// Published at another time than the first version was: the two are told apart by it.
+const NOW = {
+  ...FIRST,
+  id: WID(202),
+  status: 'published' as const,
+  importedBy: WID(9),
+  publishedAt: '2026-12-18T02:00:00.000Z',
+};
 const DRAFT = wayfindingVersion(3);
 const MAP: WayfindingMapDto = wayfindingMap(1, {
   publishedVersionId: NOW.id,
@@ -484,6 +491,50 @@ describe('publishing an earlier version again', () => {
       await expect.poll(() => api.getWayfindingMap.mock.calls.length).toBeGreaterThan(1);
       await expect.element(dialog).toBeVisible();
       expect(document.querySelector('[aria-label="Notifications"]')?.textContent).toBe('');
+    });
+
+    it('stays open when the map read again shows another version published meanwhile', async () => {
+      const screen = await openMap('owner');
+      // The first version was asked for; a colleague's publish of the draft is what is read.
+      const dialog = await publishLost(screen, 'wayfinding-version-publish-again', DRAFT.id);
+      await shows(dialog, 'The publish could not be confirmed');
+      await expect.poll(() => api.getWayfindingMap.mock.calls.length).toBeGreaterThan(1);
+      await expect.element(dialog).toBeVisible();
+      expect(document.querySelector('[aria-label="Notifications"]')?.textContent).toBe('');
+    });
+
+    it('does not take the publish it was opened on for its own: the same version at the same time', async () => {
+      const onClose = vi.fn();
+      const dialogOf = (nowPublishedAt: string | null) => (
+        <ToastProvider>
+          <PublishMapDialog
+            map={{ ...MAP, publishedVersionId: FIRST.id }}
+            nowPublishedAt={nowPublishedAt}
+            target={TARGET}
+            links={[]}
+            onClose={onClose}
+            onPublished={() => undefined}
+            onStale={() => undefined}
+            onReread={() => undefined}
+          />
+        </ToastProvider>
+      );
+      const TARGET = { version: FIRST, checked: null };
+      api.publishWayfindingMap.mockRejectedValue(lost('network_error'));
+      // The page shows this version as published already, when the member saw it published.
+      const screen = await render(dialogOf(FIRST.publishedAt));
+      const confirm = screen.getByTestId('wayfinding-publish-confirm');
+      await expect.element(confirm).toBeEnabled();
+      await confirm.click();
+      await screen.getByTestId('wayfinding-publish-submit').click();
+      await shows(
+        screen.getByTestId('wayfinding-publish-dialog'),
+        'The publish could not be confirmed',
+      );
+      expect(onClose).not.toHaveBeenCalled();
+      // Read again, it is published at another time: that publish is the one asked for.
+      await screen.rerender(dialogOf(PUBLISHED_AT));
+      await expect.poll(() => onClose.mock.calls.length).toBe(1);
     });
   });
 
