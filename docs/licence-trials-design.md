@@ -50,7 +50,7 @@ So a trial is something new beside the try-out, not a change to it: a fixed numb
 | The state rule | Unchanged | Unchanged | Changed: the rule the e-mail phase's dates are worked out from |
 | At the end | Locked | Locked | Locked |
 
-**Recommended: (b). APPROVED by Michael, 2026-12-18 ("Approve (b) and all").** It gives Michael's "7d 30d trial function": the customer reads "trial", the database holds the caps and the one-trial rule, and staff have a short command. It leaves the state function's rules as phase 1 built them, which the e-mail phase's dates rely on. With the default of section 3.6 (a licence bought during a trial starts the day after it), the only case (c) adds is the one where staff choose to start a licence early, and then the tool tells them to end the trial with `licence-end --now`.
+**Recommended: (b). APPROVED by Michael, 2026-12-18 ("Approve (b) and all").** It gives Michael's "7d 30d trial function": the customer reads "trial", the database holds the caps and the one-trial rule, and staff have a short command. It leaves the state function's rules as phase 1 built them, which the e-mail phase's dates rely on. With the default of section 3.6 (a licence bought during a trial starts the day after it), the only case (c) adds is the one where staff choose to start a licence early, and then the tool prints the command that ends the trial (section 3.6).
 
 **Until (b) is built, use (a).** Nothing stops staff from giving a 30-day `pilot` licence today; its only faults are the words and the missing caps.
 
