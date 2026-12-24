@@ -355,11 +355,18 @@ export class DomPresenter implements Presenter {
         if (kiosk?.ok === true && env !== null) {
           // The same map again, on the same place of the panel: its drawing goes on, and so does
           // whoever is using it. The turn, its time and its play record are as they always are.
+          // `env` holds the box only by its height on the panel: the place is the zone's own
+          // rectangle and the way the screen is turned.
           const { hereRef, facingDegrees, categories, code } = asset;
+          const place =
+            manifest.schemaVersion === 1
+              ? null
+              : [manifest.canvas, manifest.contentRect, manifest.rotation];
           const key = JSON.stringify([
             [asset.map.sha256, hereRef, facingDegrees, categories, code],
             touch,
             env,
+            place,
           ]);
           if (this.#current?.keep?.(key) === true) return { finished: null };
           map = this.#touchMap(asset, kiosk.kiosk, env, key);

@@ -1711,3 +1711,149 @@ describe('renderWayfindingKiosk: contrast', () => {
     }
   });
 });
+
+describe('renderWayfindingKiosk: at the edges of what the player does with it', () => {
+  /** A finger's event with the time the browser gives it, `ms` after now. */
+  function fingerAt(type: string, [x, y]: Point, ms: number, id = 1): void {
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      pointerId: id,
+      pointerType: 'touch',
+      isPrimary: id === 1,
+      clientX: x,
+      clientY: y,
+    });
+    Object.defineProperty(event, 'timeStamp', { value: performance.now() + ms });
+    (document.elementFromPoint(x, y) ?? document.body).dispatchEvent(event);
+  }
+
+  it('takes no press of more than five seconds when its own timer is late', async () => {
+    const m = await mount([restOf(), findOf()]);
+    // A page that was busy: the lift is handed over before the timer that was due.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const q = middle(get(m, 'key-Q'));
+    fingerAt('pointerdown', q, 0);
+    fingerAt('pointerup', q, 7100);
+    expect(m.sent).toEqual([]);
+    // The finger is forgotten all the same: the next one is the first.
+    tap(middle(get(m, 'key-W')), 2);
+    expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+  });
+
+  it('lets the next finger press when one has been down for more than five seconds and its timer is late', async () => {
+    const m = await mount([restOf(), findOf()]);
+    // A stuck finger on a page that was busy: its timer has not run when the next one comes.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    fingerAt('pointerdown', middle(get(m, 'key-Q')), 0, 1);
+    const w = middle(get(m, 'key-W'));
+    fingerAt('pointerdown', w, 7000, 2);
+    fingerAt('pointerup', w, 7100, 2);
+    expect(m.sent).toEqual([{ kind: 'key', key: 'W' }]);
+    // The stuck one presses nothing when it lifts at last.
+    fingerAt('pointerup', middle(get(m, 'key-Q')), 9000, 1);
+    expect(m.sent.length).toBe(1);
+  });
+
+  it('gives each finger its own five seconds: the timer of one that lifted forgets no later one', async () => {
+    const m = await mount([restOf(), findOf()]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    tap(middle(get(m, 'key-Q')));
+    vi.advanceTimersByTime(1000);
+    const w = middle(get(m, 'key-W'));
+    finger('pointerdown', w);
+    // Past the first finger's five seconds, and inside this one's.
+    vi.advanceTimersByTime(4500);
+    finger('pointerup', w);
+    expect(m.sent).toEqual([
+      { kind: 'key', key: 'Q' },
+      { kind: 'key', key: 'W' },
+    ]);
+  });
+
+  it('[B29.2] leaves nothing of a session in a box that has no size when it ends', async () => {
+    const m = await mount([restOf()]);
+    const before = written(m);
+    m.drawing.update(routeOf({ to: { ...routeOf().to, name: { map: 'Marker Shop' } } }));
+    expect(written(m)).toMatch(/Marker Shop/);
+    // The stage hides a zone's box (`hidden`), and the session ends while it is hidden.
+    m.host.style.setProperty('display', 'none');
+    m.drawing.update(restOf());
+    expect(written(m)).not.toMatch(/marker/i);
+    expect(controls(m)).toEqual([]);
+    // Shown again, it is the resting screen as it was before anyone came.
+    m.host.style.removeProperty('display');
+    await vi.waitFor(() => {
+      expect(written(m)).toBe(before);
+    });
+    expect(m.faults).not.toHaveBeenCalled();
+  });
+
+  it('stays hidden while the layer it is in is hidden: at rest, after a session and after a fault', async () => {
+    const m = await mount([restOf()]);
+    // As the player holds a layer that is being prepared (`.layer.pending`).
+    m.host.style.setProperty('visibility', 'hidden');
+    const shown = (): Element[] =>
+      [m.host, ...m.host.querySelectorAll('*')].filter(
+        (el) => getComputedStyle(el).visibility !== 'hidden',
+      );
+    m.drawing.update(restOf(mapOf({ level: 'Ground floor' })));
+    expect(shown()).toEqual([]);
+    m.drawing.update(findOf());
+    m.drawing.update(restOf());
+    expect(shown()).toEqual([]);
+    m.drawing.update({ ...findOf(), keys: null } as unknown as WayfindingKioskView);
+    expect(m.faults).toHaveBeenCalledTimes(1);
+    expect(shown()).toEqual([]);
+  });
+
+  // Only a level's button changes the level (design note 3.1 and 3.4): whatever gives way for
+  // room, the levels beside the one that shows must stay, or the others cannot be reached.
+  it.each([
+    ['three wide names', ['BASEMENT', 'GROUND M', 'MEZZANIN']],
+    [
+      'three names of eight Chinese characters',
+      ['地下一层停车场区', '一层购物中心大厅', '二层美食广场餐厅'],
+    ],
+    ['five wide names', ['WWWWWWWW', 'MMMMMMMM', 'WMWMWMWM', 'MWMWMWMW', 'WWWWMMMM']],
+  ])('keeps every level of the route in reach of every other: %s', async (_what, shorts) => {
+    // A building of as many levels as the route has names.
+    const map: WayfindingScreenView = {
+      ...MAP,
+      levels: shorts.map((_, n) => {
+        const level = MAP.levels[n % MAP.levels.length];
+        if (level === undefined) throw new Error('the map has no level');
+        return { ...level, ref: `l${String(n)}` };
+      }),
+    };
+    for (const panel of [
+      panelOf(15.6, 1920, 'portrait'),
+      panelOf(18.5, 1920, 'portrait'),
+      panelOf(18.5, 1920, 'landscape'),
+      panelOf(21.5, 1920, 'landscape'),
+      panelOf(24, 1920, 'portrait'),
+    ]) {
+      const m = await mount([restOf(map)], { panel });
+      for (const showing of shorts.keys()) {
+        const levels = shorts.map((short, n) => ({
+          ref: `l${String(n)}`,
+          name: { map: `${short} of the building` },
+          shortName: { map: short },
+          showing: n === showing,
+          action: { kind: 'level', ref: `l${String(n)}` } as const,
+        }));
+        m.drawing.update(routeOf({ map, route: foundOf({ levels }) }));
+        expect(has(m, 'levels'), `${panel.name}, showing ${String(showing)}`).toBe(true);
+        const offered = controls(m).flatMap((el) => {
+          const id = el.dataset['kiosk'] ?? '';
+          return id.startsWith('level-') ? [Number(id.slice('level-'.length))] : [];
+        });
+        const beside = [showing - 1, showing, showing + 1].filter((n) => n in shorts);
+        expect(offered, `${panel.name}, showing ${String(showing)}`).toEqual(
+          expect.arrayContaining(beside),
+        );
+      }
+      expect(m.faults, panel.name).not.toHaveBeenCalled();
+    }
+  });
+});
