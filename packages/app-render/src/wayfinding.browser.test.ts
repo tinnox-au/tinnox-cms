@@ -521,6 +521,28 @@ describe('renderWayfinding: the directory', () => {
     expect(seen.size).toBe(40);
   });
 
+  it('puts the heading of a group on every page the group is on', async () => {
+    vi.useFakeTimers();
+    const many = Array.from({ length: 40 }, (_, n) => row(`r${String(n)}`, `Shop ${String(n)}`));
+    const host = await draw(ok(view({ directory: many })), { width: 960, height: 540 });
+    const page = () => host.querySelector('[data-wayfinding="page"]')?.textContent;
+    expect(host.querySelectorAll('[data-wayfinding="category"]')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(
+      3000 + 1200 * host.querySelectorAll('[data-wayfinding="row"]').length,
+    );
+    expect(page()).toMatch(/^2 \//);
+    expect(host.querySelectorAll('[data-wayfinding="category"]')).toHaveLength(1);
+  });
+
+  it('turns no page once it is disposed', async () => {
+    vi.useFakeTimers();
+    const many = Array.from({ length: 40 }, (_, n) => row(`r${String(n)}`, `Shop ${String(n)}`));
+    const host = await draw(ok(view({ directory: many })), { width: 960, height: 540 });
+    mounted.at(-1)?.dispose();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(host.querySelector('[data-wayfinding="page"]')?.textContent).toMatch(/^1 \//);
+  });
+
   it('changes page without motion when reduced motion is asked for, with a fade otherwise', async () => {
     vi.useFakeTimers();
     const animate = vi.spyOn(Element.prototype, 'animate');
@@ -670,6 +692,35 @@ describe('renderWayfinding: map text is text', () => {
     const nameBox = name?.getBoundingClientRect();
     const timeBox = time?.getBoundingClientRect();
     expect(nameBox && timeBox && nameBox.right <= timeBox.left).toBe(true);
+  });
+
+  it('keeps a level’s name apart from our words before it on the map', async () => {
+    const v = hostile();
+    const levels = v.levels.map((l) => (l.ref === 'l1' ? { ...l, shortName: OVERRIDE } : l));
+    const route = {
+      legs: [
+        {
+          level: 'g',
+          points: [
+            [0, 0],
+            [30, 0],
+          ],
+        },
+        {
+          level: 'l1',
+          points: [
+            [30, 0],
+            [10, 10],
+          ],
+        },
+      ],
+    } as const;
+    const host = await draw(ok({ ...v, levels }), undefined, { route });
+    const name = [...host.querySelectorAll('[data-wayfinding="map"] tspan')].find(
+      (el) => el.textContent === OVERRIDE,
+    );
+    expect(name && getComputedStyle(name).unicodeBidi).toBe('isolate');
+    expect(name?.parentElement?.textContent).toBe(`Up to ${OVERRIDE}`);
   });
 
   it('keeps a very long name inside its label and its row', async () => {
