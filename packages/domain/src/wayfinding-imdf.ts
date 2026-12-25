@@ -81,9 +81,10 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 // | R04 | building, footprint
 // |     | in:  building -> building: ref = id, name, `restriction` -> hidden. Its polygon is its
 // |     |      footprint of category ground (else aerial, else subterranean; ties by the lowest
-// |     |      id; a MultiPolygon gives its largest part), else the box around its levels; a
-// |     |      building with neither is dropped. Dropped: category, alt_name, display_point,
-// |     |      address, and every footprint's id, name and other parts.
+// |     |      id; a MultiPolygon gives its largest part), else the box around its levels: of
+// |     |      a public building only the levels that stay public, and with none of those it
+// |     |      is hidden; a building with neither is dropped. Dropped: category, alt_name,
+// |     |      display_point, address, and every footprint's id, name and other parts.
 // |     | out: building (category unspecified, hidden -> restriction "restricted") and one
 // |     |      ground footprint. Kept: ref (see R16), name, polygon, audience.
 // | R05 | level
@@ -1667,19 +1668,40 @@ function assemble(read: Read): ImdfImported | null {
       }
     }
   }
+  // A level is hidden when it or ANY of its buildings is restricted, not only the first (R14).
+  const restrictedBuildings = new Set(
+    read.buildings.filter((building) => building.restricted).map((building) => building.id),
+  );
+  const hiddenLevels = new Set(
+    read.levels
+      .filter(
+        (level) =>
+          venueHidden ||
+          level.restricted ||
+          level.buildingIds.some((id) => restrictedBuildings.has(id)),
+      )
+      .map((level) => level.id),
+  );
   const buildings: WayfindingBuildingV2[] = [];
   const buildingHidden = new Map<string, boolean>();
   for (const building of read.buildings) {
     const levelIds = levelsOfBuilding.get(building.id) ?? [];
     const footprint = footprintOf.get(building.id);
-    const rings =
-      footprint?.rings ??
-      (levelIds.length > 0 ? boxRings(unionBox(levelIds.map((id) => levelBox.get(id)))) : null);
+    let hidden = venueHidden || building.restricted;
+    let rings = footprint?.rings ?? null;
+    if (rings === null && levelIds.length > 0) {
+      // No footprint: the box around its levels. A public building takes only the levels that
+      // stay public, so no hidden level's extent is in a public shape (threat T24); when none
+      // stays public it has no shape the public may see, and is hidden.
+      const shown = hidden ? [] : levelIds.filter((id) => !hiddenLevels.has(id));
+      if (shown.length === 0) hidden = true;
+      const boxed = shown.length > 0 ? shown : levelIds;
+      rings = boxRings(unionBox(boxed.map((id) => levelBox.get(id))));
+    }
     if (rings === null) {
       drop(IMDF_DROPPED.emptyBuilding);
       continue;
     }
-    const hidden = venueHidden || building.restricted;
     buildingHidden.set(building.id, hidden);
     buildings.push({
       type: 'Feature',
@@ -1699,11 +1721,7 @@ function assemble(read: Read): ImdfImported | null {
     if (level.buildingIds.length > 1)
       drop(IMDF_DROPPED.extraBuilding, level.buildingIds.length - 1);
     if (level.shortName === null) drop(IMDF_DROPPED.shortName);
-    // Hidden when ANY of its buildings is restricted, not only the first (R14).
-    const hidden =
-      venueHidden ||
-      level.restricted ||
-      level.buildingIds.some((id) => buildingHidden.get(id) === true);
+    const hidden = hiddenLevels.has(level.id);
     levelOf.set(level.id, { building, hidden, ordinal: level.ordinal });
     levels.push({
       type: 'Feature',

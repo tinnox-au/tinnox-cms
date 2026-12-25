@@ -1455,6 +1455,48 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
     expect(find(draft.places.features, IMDF_ID.office).properties.audience).toBe('hidden');
   });
 
+  it('a public building with no footprint is boxed from the levels that stay public (T24)', () => {
+    const wide = imdfBox(-10, -5, 50, 30);
+    const files = imdfFilesFixture();
+    files.footprint = [];
+    const first = files.level?.[1];
+    if (first === undefined) throw new Error('no level');
+    first.geometry = wide;
+    (first.properties as Record<string, unknown>).restriction = 'restricted';
+    // Level 1 is restricted and wider than the ground floor: its extent is in no public shape.
+    const one = find(imported(imdfArchive(files)).draft.buildings.features, IMDF_ID.building);
+    expect(one.properties.audience).toBe('public');
+    expect(one.geometry.coordinates).toEqual(imdfBox(0, 0, 40, 30).coordinates);
+
+    // The same for a level hidden because it is also in a restricted building.
+    (first.properties as Record<string, unknown>).restriction = null;
+    (first.properties as Record<string, unknown>).building_ids = [IMDF_ID.building, uuid(700)];
+    files.building?.push(
+      imdfFeature('building', uuid(700), null, {
+        category: 'unspecified',
+        restriction: 'restricted',
+        name: { en: 'Secure Wing' },
+      }),
+    );
+    const shared = imported(imdfArchive(files)).draft;
+    expect(find(shared.levels.features, IMDF_ID.first).properties.audience).toBe('hidden');
+    const two = find(shared.buildings.features, IMDF_ID.building);
+    expect(two.properties.audience).toBe('public');
+    expect(two.geometry.coordinates).toEqual(imdfBox(0, 0, 40, 30).coordinates);
+    // The restricted building is boxed from its own level, and is hidden.
+    const wing = find(shared.buildings.features, uuid(700));
+    expect(wing.properties.audience).toBe('hidden');
+    expect(wing.geometry.coordinates).toEqual(wide.coordinates);
+
+    // No level of it stays public: the building has no shape the public may see, so it is hidden.
+    const ground = files.level?.[0];
+    if (ground === undefined) throw new Error('no level');
+    (ground.properties as Record<string, unknown>).restriction = 'restricted';
+    const none = find(imported(imdfArchive(files)).draft.buildings.features, IMDF_ID.building);
+    expect(none.properties.audience).toBe('hidden');
+    expect(none.geometry.coordinates).toEqual(wide.coordinates);
+  });
+
   it('back of house: storage, mailroom, private lounges and kitchens come in hidden', () => {
     for (const category of IMDF_BACK_OF_HOUSE_UNITS) {
       const files = imdfFilesFixture();
