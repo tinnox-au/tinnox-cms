@@ -411,7 +411,7 @@ Since stage B slice 4 a screen has at most one of a playlist, a schedule or a la
 
 ## PlaylistSelect, LibraryPickerDialog and LayoutPickerDialog
 
-`PlaylistSelect` (moved here from the schedule editor) is a native select of playlists with an "Open playlist" link beside it; the schedule editor and the layout editor use it. `LibraryPickerDialog<T>` is the body that `SchedulePickerDialog` and `LayoutPickerDialog` share: it takes `load`, `meta`, `searchTexts`, `icon` and a `noun`, and builds its texts from the noun. `LayoutPickerDialog` has the props of `SchedulePickerDialog` with `onConfirm(layout: LayoutDto)`; defaults "Choose a layout", "Choose layout", `shared-layout-picker`; rows show the name and "Main zone: {playlist} · Band 15%".
+`PlaylistSelect` (moved here from the schedule editor) is a native select of playlists with an "Open playlist" link beside it; the schedule editor and the layout editor use it. The link opens a new tab; both editor pages read the playlists again when their window gets the focus back (`useFreshPlaylists`). `LibraryPickerDialog<T>` is the body that `SchedulePickerDialog` and `LayoutPickerDialog` share: it takes `load`, `meta`, `searchTexts`, `icon` and a `noun`, and builds its texts from the noun. `LayoutPickerDialog` has the props of `SchedulePickerDialog` with `onConfirm(layout: LayoutDto)`; defaults "Choose a layout", "Choose layout", `shared-layout-picker`; rows show the name and "Main zone: {playlist} · Band 15%".
 
 ## SchedulePickerDialog
 

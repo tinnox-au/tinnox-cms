@@ -100,7 +100,7 @@ export function display(
   };
 }
 
-export const PUSH: PushContextValue = {
+const PUSH: PushContextValue = {
   plan: null,
   planError: null,
   pendingCount: null,

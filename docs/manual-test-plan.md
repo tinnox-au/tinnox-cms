@@ -309,7 +309,7 @@ Expected:
 Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboard** in the sidebar.
 
 - [ ] A dialog **Leave without saving?** appears with **Leave and discard changes** and **Stay on this page**. Choose Stay.
-- [ ] Open the initials button and choose **Sign out**. The same dialog appears. Choose Stay: you are still signed in and the name is still `Main loop X`.
+- [ ] Open the initials button and choose **Sign out**. A dialog **Sign out without saving?** appears with **Sign out and discard changes** and **Stay on this page**. Choose Stay: you are still signed in and the name is still `Main loop X`.
 - [ ] Press **Discard changes** in the header; the dialog "Discard your changes?" appears; confirm. The name returns to `Main loop`.
 
 ### T6.4 Create "Lunch specials" and "Ticker band"
@@ -322,7 +322,7 @@ Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboar
 
 Expected:
 
-- [ ] Four playlists are listed with Items, Length and Screens ("Not assigned") columns. `Main loop` shows a small mosaic of its images.
+- [ ] Four playlists are listed with Items, Length and Screens ("No screens directly") columns. `Main loop` shows a small mosaic of its images.
 - [ ] Row menu of `Main loop` → **Duplicate**: toast 'Duplicated as "Copy of Main loop"' with an **Open copy** action. The copy appears in the list.
 - [ ] Row menu of the copy → **Delete**: the dialog "Delete this playlist?" explains that the media stays in the library; confirm. Toast that it was deleted.
 

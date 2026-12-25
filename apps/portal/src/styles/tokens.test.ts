@@ -43,6 +43,7 @@ const TEXT_PAIRS: readonly Pair[] = [
     back,
   ]),
   ['--link', '--glass', '--ink'],
+  ['--warn', '--glass', '--ink'],
   ['--link-hover', '--bg'],
   ['--link-hover', '--surface'],
   ['--link-hover', '--surface-2'],

@@ -179,7 +179,7 @@ describe('counts', () => {
     expect(assignedScreensLabel(1)).toBe('1 screen');
     expect(assignedScreensLabel(4)).toBe('4 screens');
     // A playlist may still play through a layout or a schedule, which the count leaves out.
-    expect(playlistScreensLabel(0)).toBe('Not assigned directly');
+    expect(playlistScreensLabel(0)).toBe('No screens directly');
     expect(playlistScreensLabel(4)).toBe('4 screens');
   });
 });

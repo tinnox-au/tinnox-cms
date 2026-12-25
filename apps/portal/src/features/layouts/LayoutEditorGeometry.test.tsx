@@ -630,18 +630,19 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
     };
     const typed = async (px: string) => {
       await bottom.fill(px);
-      await expect
-        .poll(() => screen.getByTestId('layout-zone-0-size').element().textContent)
-        .toContain(`1920 × ${px} px`);
+      expect(screen.getByTestId('layout-zone-0-size').element().textContent).toContain(
+        `1920 × ${px} px`,
+      );
     };
     const NOTHING = [false, false, false];
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       // On the way to 1000: each keystroke starts the wait again.
+      // (A slow `fill` moves the fake clock on by itself, so neither wait is near the 700 ms.)
       await typed('1');
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(400);
       await typed('10');
-      vi.advanceTimersByTime(600);
+      vi.advanceTimersByTime(400);
       expect(said()).toEqual(NOTHING);
       // What was too small before the typing stays said: the band on screen 3.
       expect(screen.getByTestId(OTHER_SCREEN).element().textContent).toContain('192 × 14 px');

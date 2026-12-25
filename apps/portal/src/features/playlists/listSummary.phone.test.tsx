@@ -112,7 +112,7 @@ afterEach(async () => {
 
 describe("a list's summary line on a phone", () => {
   for (const { path, row, facts } of [
-    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · Not assigned directly' },
+    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · No screens directly' },
     {
       path: '/schedules',
       row: 'Schedule 1',
@@ -141,6 +141,8 @@ describe("a list's summary line on a phone", () => {
         await expect
           .poll(() => Math.min(...drawn()), { message: `the summary line is drawn ${at}` })
           .toBeGreaterThan(0);
+        // The column that comes back at a wider width takes its room from the facts.
+        await new Promise((resolve) => setTimeout(resolve, 100));
         expect(cutOff(), `how far a fact is cut ${at}`).toBeLessThanOrEqual(0);
       }
 

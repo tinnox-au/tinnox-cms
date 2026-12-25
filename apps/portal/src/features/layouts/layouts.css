@@ -66,6 +66,7 @@
 .tx-layout-create__zones > * {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  align-items: start;
   gap: var(--s-4);
 }
 

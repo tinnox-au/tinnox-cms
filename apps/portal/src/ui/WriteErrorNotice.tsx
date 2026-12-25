@@ -139,7 +139,8 @@ export function WriteErrorNotice({
       }
     >
       <p>
-        It may or may not have gone through. {rereadOf({ refused, unconfirmed, reread }, error)}
+        The change may or may not have been made.{' '}
+        {rereadOf({ refused, unconfirmed, reread }, error)}
       </p>
       <ErrorReference error={error} />
     </Banner>

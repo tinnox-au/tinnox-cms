@@ -48,7 +48,7 @@
   /* A chosen table row that is also hovered: one small step from --surface-2, kept light
      enough that status and link text stay at 4.5:1. */
   --row-selected-hover: #efeff2;
-  --glass: rgb(245 245 247 / 0.94);
+  --glass: rgb(245 245 247 / 0.98);
   --scrim: rgb(0 0 0 / 0.32);
 
   /* Translucent fills: secondary buttons, capsules, the selected sidebar row */
