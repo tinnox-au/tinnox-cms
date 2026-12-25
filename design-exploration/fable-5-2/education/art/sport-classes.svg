@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#fbf3e0"/>
+<rect width="196" height="270" fill="#e2583a"/>
+<path d="M20 270a78 78 0 0 1 156 0z" fill="#f2b441"/><path d="M52 270a46 46 0 0 1 92 0z" fill="#e2583a"/>
+<text x="26" y="78" fill="#fbf3e0" font-size="38" font-weight="800" letter-spacing="-1">Sports</text>
+<text x="26" y="118" fill="#fbf3e0" font-size="38" font-weight="800" letter-spacing="-1">Centre</text>
+<text x="28" y="146" fill="#3b1d3a" font-size="13.5" font-weight="800">Classes today</text>
+<g font-size="15" font-weight="800" fill="#e2583a"><text x="224" y="64">6:30 am</text><text x="224" y="104">12:15 pm</text><text x="224" y="144">5:30 pm</text><text x="224" y="184">6:45 pm</text></g>
+<g font-size="15" font-weight="600" fill="#3b1d3a"><text x="312" y="64">Swim squad</text><text x="312" y="104">Lunchtime yoga</text><text x="312" y="144">Indoor cycling</text><text x="312" y="184">Social netball</text></g>
+<path d="M224 78h226M224 118h226M224 158h226" stroke="#3b1d3a" stroke-opacity=".16"/>
+<text x="224" y="247" fill="#3b1d3a" font-size="11" font-weight="600">Free for students in orientation week</text>
+</svg>

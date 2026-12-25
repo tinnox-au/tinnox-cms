@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 480" width="270" height="480" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="270" height="480" fill="#3b1d3a"/>
+<path d="M17 480a118 118 0 0 1 236 0z" fill="#e2583a"/><path d="M53 480a82 82 0 0 1 164 0z" fill="#f2b441"/><path d="M89 480a46 46 0 0 1 92 0z" fill="#3b1d3a"/>
+<text x="26" y="52" fill="#f2b441" font-size="10.5" font-weight="800" letter-spacing="2.2">STUDENT HUB</text>
+<text x="23" y="112" fill="#fbf3e0" font-size="58" font-weight="800" letter-spacing="-1.5">Café</text>
+<text x="26" y="140" fill="#fbf3e0" font-size="13.5" font-weight="600">Open 7:30 am to 4 pm</text>
+<g font-size="14.5" fill="#fbf3e0"><text x="26" y="188" font-weight="600">Flat white</text><text x="244" y="188" font-weight="800" fill="#f2b441" text-anchor="end">4.50</text><path d="M26 199h218" stroke="#fbf3e0" stroke-opacity=".16"/><text x="26" y="222" font-weight="600">Toasted sandwich</text><text x="244" y="222" font-weight="800" fill="#f2b441" text-anchor="end">8.00</text><path d="M26 233h218" stroke="#fbf3e0" stroke-opacity=".16"/><text x="26" y="256" font-weight="600">Soup of the day</text><text x="244" y="256" font-weight="800" fill="#f2b441" text-anchor="end">7.50</text><path d="M26 267h218" stroke="#fbf3e0" stroke-opacity=".16"/><text x="26" y="290" font-weight="600">Salad bowl</text><text x="244" y="290" font-weight="800" fill="#f2b441" text-anchor="end">11.00</text><path d="M26 301h218" stroke="#fbf3e0" stroke-opacity=".16"/><text x="26" y="324" font-weight="600">Banana bread</text><text x="244" y="324" font-weight="800" fill="#f2b441" text-anchor="end">5.00</text><path d="M26 335h218" stroke="#fbf3e0" stroke-opacity=".16"/></g>
+</svg>

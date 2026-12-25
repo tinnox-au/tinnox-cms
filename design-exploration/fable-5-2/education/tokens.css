@@ -1,0 +1,170 @@
+/*
+ * Education sector tokens ("The campus noticeboard"), fable-5-2 lane.
+ *
+ * The names are the portal's (apps/portal/src/styles/tokens.css) wherever one fits, so a theme
+ * could carry these values. Plain colour values only, all on :root, one theme (light).
+ * The tokens after "New in this sector" do not exist in the portal; DESIGN.md lists them.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: sandstone page, warm white cards */
+  --bg: #f6f1e6;
+  --surface: #fffdf8;
+  --surface-2: #f3ecdf;
+  --surface-3: #e9e0cf;
+  --row-selected-hover: #ede5d4;
+  --glass: rgb(246 241 230 / 0.86);
+  --scrim: rgb(29 42 38 / 0.36);
+
+  /* Translucent fills */
+  --fill: rgb(29 42 38 / 0.07);
+  --fill-hover: rgb(29 42 38 / 0.11);
+  --fill-disabled: rgb(29 42 38 / 0.04);
+
+  /* Lines */
+  --line: rgb(29 42 38 / 0.1);
+  --line-strong: rgb(29 42 38 / 0.2);
+  --line-control: #7c7566;
+
+  /* Text */
+  --ink: #1d2a26;
+  --ink-2: #55615b;
+  --ink-3: #8a9089;
+
+  /* Accent (eucalypt green), links and focus */
+  --accent: #1f5a45;
+  --accent-hover: #174636;
+  --on-accent: #ffffff;
+  --link: #1b5a44;
+  --link-hover: #123d2e;
+  --nav-icon: #1f5a45;
+  --focus: #1f5a45;
+  --focus-halo: rgb(31 90 69 / 0.2);
+
+  /* Status */
+  --ok: #17703a;
+  --ok-bg: #e3f0e2;
+  --ok-hover: #125c2f;
+  --warn: #8a4b00;
+  --warn-bg: #f9ead0;
+  --danger: #b3261e;
+  --danger-bg: #fbe5df;
+  --danger-text-hover: #8f1d17;
+  --danger-solid-hover: #9a1f19;
+  --on-danger: #ffffff;
+  --neutral-bg: #ebe3d3;
+  --chip-pressed-hover: #33403b;
+
+  /* Tag colours (the dot on a tag chip) */
+  --tag-teal: #0e7a84;
+  --tag-sky: #1f6fb8;
+  --tag-slate: #6a6f68;
+  --tag-green: #2c7d3f;
+  --tag-amber: #a15c00;
+  --tag-red: #b3261e;
+  --tag-violet: #6a4fc0;
+  --tag-pink: #b83a72;
+
+  /* Type: a slab serif for headings and big numerals, a plain sans for the interface */
+  --font-body: 'Figtree Variable', 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-head: 'Besley Variable', 'Besley', Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 980px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 32px;
+  --h-md: 40px;
+  --h-lg: 44px;
+
+  /* Depth: cards sit on the sandstone with a hairline of shadow, nothing floats */
+  --shadow-1: 0 1px 2px rgb(72 54 18 / 0.08), 0 0 0 1px rgb(72 54 18 / 0.05);
+  --shadow-2: 0 10px 30px rgb(72 54 18 / 0.14), 0 0 0 1px rgb(72 54 18 / 0.06);
+  --shadow-3: 0 24px 64px rgb(40 30 10 / 0.24);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  /* Layout */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 72px;
+  --content-max: 1240px;
+  --gutter: 32px;
+
+  /* Stacking */
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+
+  /* ---- New in this sector ---- */
+
+  /* The sidebar's ground, a shade deeper than the page */
+  --side-bg: #efe8d9;
+
+  /* The "Today on campus" panel and the sign-in scene */
+  --today: #1b4a3b;
+  --today-2: #235847;
+  --today-line: rgb(248 241 223 / 0.16);
+  --on-today: #f8f1df;
+  --on-today-2: #bcd0c2;
+
+  /* Marigold: the "now" line and a highlighted event. Never text on a light ground */
+  --sun: #f0b041;
+  --sun-bg: #fbe9c4;
+  --on-sun: #1d2a26;
+
+  /* "Updating", which the portal shows in its accent blue */
+  --info: #1f5fa8;
+  --info-bg: #e3edf7;
+
+  /* Event tints of the week timetable and the day line: a fill and a rail per playlist */
+  --ev-1-bg: #dcebdd;
+  --ev-1: #2c7d3f;
+  --ev-2-bg: #fbe6bd;
+  --ev-2: #a15c00;
+  --ev-3-bg: #f7d9cd;
+  --ev-3: #b3471f;
+  --ev-4-bg: #e4dcee;
+  --ev-4: #5d3f9a;
+
+  /* The largest radius: the today panel and the sign-in card */
+  --r-xl: 22px;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --gutter: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t: 0ms;
+    --t-slow: 0ms;
+  }
+}

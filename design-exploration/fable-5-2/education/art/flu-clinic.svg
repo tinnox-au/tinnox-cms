@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#b9cdb6"/>
+<circle cx="384" cy="112" r="78" fill="#fbf3e0"/>
+<path d="M384 68v88M340 112h88" stroke="#e2583a" stroke-width="26" stroke-linecap="round"/>
+<text x="27" y="98" fill="#3b1d3a" font-size="52" font-weight="800" letter-spacing="-1.4">Free flu</text>
+<text x="27" y="148" fill="#3b1d3a" font-size="52" font-weight="800" letter-spacing="-1.4">shots</text>
+<rect x="30" y="166" width="34" height="4" fill="#e2583a"/>
+<text x="30" y="194" fill="#3b1d3a" font-size="13.5" font-weight="800">Student clinic, Health Sciences level 1</text>
+<text x="30" y="212" fill="#3b1d3a" font-size="13" font-weight="500">Weekdays 9 am to 4 pm. Bring your student card.</text>
+<g fill="#3b1d3a"><path d="M30 246a5.5 5.5 0 0 1 11 0v0h-3.4a2.1 2.1 0 0 0-4.2 0z"/><text x="46" y="246" font-size="8.6" font-weight="800" letter-spacing="1.5">WRENFIELD UNIVERSITY</text></g>
+</svg>

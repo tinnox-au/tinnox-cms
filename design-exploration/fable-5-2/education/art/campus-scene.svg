@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 900" width="780" height="900" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="780" height="900" fill="#1b4a3b"/>
+<circle cx="590" cy="292" r="80" fill="#f0b041"/>
+<path d="M0 556c120-58 250-44 400-10s262-40 380-8v362H0z" fill="#235847"/>
+<g fill="none" stroke="#f6f1e6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".75"><path d="M452 214l11 8 11-8"/><path d="M492 246l8 6 8-6"/></g>
+<!-- tower -->
+<path d="M392 384l53-50 53 50z" fill="#cf6a45"/>
+<rect x="404" y="384" width="82" height="336" fill="#f8eed3"/>
+<circle cx="445" cy="424" r="14" fill="#1b4a3b"/><path d="M445 424v-8M445 424l6 4" stroke="#f8eed3" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M431 512v-24a14 14 0 0 1 28 0v24z" fill="#123228"/>
+<!-- main building -->
+<rect x="88" y="462" width="338" height="16" fill="#cf6a45"/>
+<rect x="96" y="478" width="322" height="242" fill="#f1e2bf"/>
+<rect x="96" y="478" width="322" height="10" fill="#dfcca1"/>
+<g fill="#123228"><rect x="120" y="508" width="24" height="34" rx="3"/><rect x="170" y="508" width="24" height="34" rx="3"/><rect x="220" y="508" width="24" height="34" rx="3"/><rect x="270" y="508" width="24" height="34" rx="3"/><rect x="320" y="508" width="24" height="34" rx="3"/><rect x="370" y="508" width="24" height="34" rx="3"/></g>
+<g fill="#123228"><path d="M116 720v-66a22 22 0 0 1 44 0v66z"/><path d="M176 720v-66a22 22 0 0 1 44 0v66z"/><path d="M236 720v-66a22 22 0 0 1 44 0v66z"/><path d="M296 720v-66a22 22 0 0 1 44 0v66z"/><path d="M356 720v-66a22 22 0 0 1 44 0v66z"/></g>
+<rect x="96" y="566" width="322" height="6" fill="#dfcca1"/>
+<!-- a screen on the main building -->
+<rect x="212" y="580" width="92" height="52" rx="4" fill="#2a1329"/>
+<rect x="216" y="584" width="84" height="44" rx="2" fill="#f2b441"/>
+<path d="M300 584v30a30 30 0 0 1-30-30z" fill="#e2583a"/><rect x="222" y="600" width="34" height="5" rx="2.500" fill="#3b1d3a"/><rect x="222" y="610" width="24" height="5" rx="2.500" fill="#3b1d3a"/>
+<!-- modern block with a large screen -->
+<rect x="512" y="534" width="252" height="12" fill="#dfcca1"/>
+<rect x="520" y="546" width="236" height="174" fill="#f8eed3"/>
+<rect x="544" y="570" width="156" height="90" rx="5" fill="#2a1329"/>
+<rect x="549" y="575" width="146" height="80" rx="2" fill="#3b1d3a"/>
+<path d="M639 655a40 40 0 0 1 56-36v36z" fill="#e2583a"/><path d="M659 655a26 26 0 0 1 36-24v24z" fill="#f2b441"/><path d="M677 655a14 14 0 0 1 18-13v13z" fill="#fbf3e0"/>
+<rect x="559" y="590" width="58" height="8" rx="4" fill="#f2b441"/><rect x="559" y="606" width="40" height="6" rx="3" fill="#fbf3e0"/><rect x="559" y="618" width="46" height="6" rx="3" fill="#fbf3e0" opacity=".6"/>
+<rect x="716" y="644" width="26" height="76" rx="3" fill="#123228"/>
+<!-- trees -->
+<rect x="52" y="640" width="8" height="84" fill="#123228"/><circle cx="34" cy="634" r="34" fill="#5a9b80"/><circle cx="64" cy="606" r="46" fill="#7fb295"/>
+<rect x="490" y="676" width="7" height="48" fill="#123228"/><circle cx="493" cy="656" r="30" fill="#5a9b80"/>
+<rect x="762" y="640" width="8" height="84" fill="#123228"/><circle cx="772" cy="610" r="50" fill="#7fb295"/>
+<!-- ground, path and a wayfinding totem -->
+<path d="M0 720h780v180H0z" fill="#163d31"/>
+<path d="M236 720h48c10 70 96 116 190 180H250c-8-64-18-116-14-180z" fill="#f6f1e6"/>
+<ellipse cx="598" cy="846" rx="52" ry="7" fill="#123228"/>
+<rect x="570" y="712" width="56" height="134" rx="8" fill="#2a1329"/>
+<rect x="576" y="718" width="44" height="106" rx="3" fill="#e2583a"/>
+<path d="M576 824a22 22 0 0 1 44 0z" fill="#f2b441"/><path d="M586 824a12 12 0 0 1 24 0z" fill="#3b1d3a"/>
+<rect x="582" y="730" width="26" height="6" rx="3" fill="#fbf3e0"/><rect x="582" y="742" width="18" height="6" rx="3" fill="#fbf3e0"/>
+<path d="M584 766h20m-7-7 7 7-7 7" fill="none" stroke="#3b1d3a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

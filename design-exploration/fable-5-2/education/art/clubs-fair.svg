@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#e2583a"/>
+<circle cx="404" cy="58" r="72" fill="#f2b441"/><circle cx="452" cy="196" r="54" fill="#3b1d3a"/>
+<circle cx="330" cy="176" r="34" fill="#fbf3e0"/><circle cx="318" cy="66" r="13" fill="#3b1d3a"/><circle cx="388" cy="246" r="17" fill="#f2b441"/>
+<text x="27" y="96" fill="#fbf3e0" font-size="48" font-weight="800" letter-spacing="-1.2">Clubs and</text>
+<text x="27" y="146" fill="#fbf3e0" font-size="48" font-weight="800" letter-spacing="-1.2">societies</text>
+<text x="30" y="180" fill="#3b1d3a" font-size="14" font-weight="800">Mondays and Wednesdays, 12 to 2 pm</text>
+<text x="30" y="199" fill="#fbf3e0" font-size="13" font-weight="600">Lawn walk, City campus</text>
+<g fill="#fbf3e0"><path d="M30 246a5.5 5.5 0 0 1 11 0v0h-3.4a2.1 2.1 0 0 0-4.2 0z"/><text x="46" y="246" font-size="8.6" font-weight="800" letter-spacing="1.5">WRENFIELD UNIVERSITY</text></g>
+</svg>

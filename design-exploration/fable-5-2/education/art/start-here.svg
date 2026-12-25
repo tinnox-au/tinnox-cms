@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 480" width="270" height="480" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="270" height="480" fill="#e2583a"/>
+<path d="M-15 480a150 150 0 0 1 300 0z" fill="#f2b441"/><path d="M27 480a108 108 0 0 1 216 0z" fill="#3b1d3a"/><path d="M69 480a66 66 0 0 1 132 0z" fill="#fbf3e0"/><path d="M107 480a28 28 0 0 1 56 0z" fill="#e2583a"/>
+<text x="26" y="56" fill="#3b1d3a" font-size="10.5" font-weight="800" letter-spacing="2.2">ORIENTATION WEEK</text>
+<text x="22" y="128" fill="#fbf3e0" font-size="68" font-weight="800" letter-spacing="-2">Start</text>
+<text x="22" y="190" fill="#fbf3e0" font-size="68" font-weight="800" letter-spacing="-2">here</text>
+<text x="26" y="226" fill="#3b1d3a" font-size="14.5" font-weight="800">Orientation desk</text>
+<text x="26" y="246" fill="#fbf3e0" font-size="13.5" font-weight="600">Level 1, Student Hub</text>
+<path d="M30 270h72m-22-20 22 20-22 20" fill="none" stroke="#3b1d3a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
