@@ -175,32 +175,35 @@ export function LayoutZoneFields({
             {selected && <span data-testid={`${testId}-selected`}>Selected</span>}
           </p>
         )}
-        <Field
-          label="Zone name"
-          optional
-          error={errors?.name}
-          hint={
-            readOnly
-              ? undefined
-              : `${String(zone.name.length)} of ${String(ABSOLUTE.maxZoneNameLength)} characters.`
-          }
-        >
-          {(control) => (
-            <TextInput
-              {...control}
-              width="full"
-              value={zone.name}
-              maxLength={ABSOLUTE.maxZoneNameLength}
-              autoComplete="off"
-              readOnly={disabled}
-              data-testid={`${testId}-name`}
-              onChange={(event) => {
-                onName(event.target.value);
-              }}
-              onBlur={onLeave}
-            />
-          )}
-        </Field>
+        {/* A Viewer gets no empty box: only a name that was given. */}
+        {(!readOnly || zone.name !== '') && (
+          <Field
+            label="Zone name"
+            optional
+            error={errors?.name}
+            hint={
+              readOnly
+                ? undefined
+                : `${String(zone.name.length)} of ${String(ABSOLUTE.maxZoneNameLength)} characters.`
+            }
+          >
+            {(control) => (
+              <TextInput
+                {...control}
+                width="full"
+                value={zone.name}
+                maxLength={ABSOLUTE.maxZoneNameLength}
+                autoComplete="off"
+                readOnly={disabled}
+                data-testid={`${testId}-name`}
+                onChange={(event) => {
+                  onName(event.target.value);
+                }}
+                onBlur={onLeave}
+              />
+            )}
+          </Field>
+        )}
         <Field
           label="Playlist"
           error={errors?.playlistId}

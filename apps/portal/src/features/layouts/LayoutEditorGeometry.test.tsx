@@ -784,9 +784,19 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
     await expect.element(name).toHaveAccessibleDescription('40 of 40 characters.');
   });
 
-  it('gives a Viewer the names, read-only', async () => {
-    const screen = await renderEditor('viewer');
-    await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveAttribute('readonly');
+  it('gives a Viewer a name that was given, read-only, and no field for one that was not', async () => {
+    const [main, band] = LAYOUT.zones;
+    if (main === undefined || band === undefined) throw new Error('the fixture has two zones');
+    listDisplays.mockResolvedValue([]);
+    const screen = await renderLayoutEditor({
+      role: 'viewer',
+      initial: { ...LAYOUT, zones: [main, { ...band, name: 'Ticker' }] },
+    });
+    const name = screen.getByTestId('layout-zone-1-name');
+    await expect.element(name).toHaveValue('Ticker');
+    await expect.element(name).toHaveAttribute('readonly');
+    await expect.element(name).not.toHaveAccessibleDescription();
+    await expect.element(screen.getByTestId('layout-zone-0-name')).not.toBeInTheDocument();
   });
 });
 
