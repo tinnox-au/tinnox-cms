@@ -2361,3 +2361,23 @@ Format 1 was the map of stage 1A: three GeoJSON files of roads, places and areas
 **Not verified.** No real IMDF archive of a customer was read; the import is held by its tests and its fuzz. The comparison over mutated maps covers the checker, the parser, the public part and the exports, not the import. Nothing of this was looked at in a browser, because nothing a browser shows changed in the shared code.
 
 No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.
+
+### 14.56 Names stay in their shops, and no symbol covers another (CMS-174, 25 December 2026)
+
+**Asked for.** Michael saw names run over walls, other shops and the outside on the bench Pi (pictures: `docs/evidence/wayfinding-screen-overflow-landscape.png` and `-portrait.png`). A plan with a new page layout was not wanted: "we can keep the current design but fix the overflow problems [...] we will have our designer to look into the design part later". So the page, its colours, its font and the directory are as they were.
+
+**Built** (Opus 5.6), in `packages/app-render/src/` only: `wayfinding-shapes.ts` (new: the shops of a level as drawn, and which a place is of), `wayfinding-labels.ts`, `wayfinding-map.ts`.
+
+- A shop's name is written beside its symbol, inside its own shop: on one to three lines, and from 2.6 down to 2 hundredths of the short side where that takes it. The shop is the smallest `shop` or `room` area the place stands in, or the nearest within 3 m for a place that is a door, as on the phone page. It is worked out from the areas the view already holds: no new field.
+- One that fits nowhere in its shop is written beside it only where it is over no shop; else it is left out, and its symbol stays, as every name that cannot be placed. The names of what stands in no shop (lifts, entrances, information) go before those.
+- An emergency place's name takes a side, or two lines, that keep it off the shops where there is one. It is never left out for a shop.
+- A symbol with a sign on it moves off another it would cover, by the least that takes; the accessible toilet no longer covers WC.
+- Widths are measured in the drawing's own font and size, on a canvas. They were reckoned at 0.58 of the size a letter; DejaVu Sans, which the Pi draws, is 0.61.
+
+**What it costs.** Fewer names on a narrow map. In the invented centre, drawn with the Pi's font, landscape names 21 of 25 places (23 before) and portrait 14 (16 before): seven of its narrow shops have a symbol and no name there. The directory lists them all. Names turned on their side, or the narrower font the image already has, would bring most back; both are left to the designer.
+
+**Not changed, for the designer:** the empty space around the map, the length of the directory (54 of its 119 rows are single parking bays), names turned on their side, the font.
+
+**Not verified:** the bench Pi (the pictures `docs/evidence/wayfinding-names-in-shops-portrait.png` and `-landscape.png` are Chromium's on a Mac, with DejaVu Sans), a real panel, a map of thousands of shops on a Pi. It reaches a screen with the next player release.
+
+No migration, grant, route, residual, allow-list entry, shortcut, dependency, manifest field or field of the view.

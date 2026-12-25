@@ -5,7 +5,7 @@ import {
   type WayfindingDirectoryRow,
   type WayfindingScreenView,
 } from '@tinnox/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { drawMap } from './wayfinding-map.ts';
 import { renderWayfinding } from './wayfinding.ts';
@@ -87,12 +87,25 @@ async function digest(text: string): Promise<string> {
 }
 
 describe('a map with no emergency place is drawn as it was', () => {
-  // Of the map's SVG as the code drew it before plan step 5.5 (commit 2a0e13a3): the resting
-  // map reckons its names' widths, so it is the same in every font.
+  // Of the map's SVG as the code drew it when names were first kept in their shops (CMS-174), with
+  // every letter as wide as the next, so that it is the same in every font.
+  beforeEach(() => {
+    vi.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(function (
+      this: CanvasRenderingContext2D,
+      text: string,
+    ) {
+      const size = Number(/([\d.]+)px/.exec(this.font)?.[1]);
+      return { width: Array.from(text).length * size * 0.58 } as TextMetrics;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it.each([
-    ['landscape', 0, 1920, 1080, '8da08d3396e3c5df'],
-    ['landscape, turned', 180, 1920, 1080, '3bd6334e741fb49f'],
-    ['portrait', 0, 1080, 1920, '128efec4bc8aa5d3'],
+    ['landscape', 0, 1920, 1080, '1eb4f1025d5d11e2'],
+    ['landscape, turned', 180, 1920, 1080, '057efc72e8956051'],
+    ['portrait', 0, 1080, 1920, '22aa64cdb7cd4e12'],
   ])('%s', async (_name, facing, width, height, drawn) => {
     expect(await digest(written(mapOf(await draw(centreView(false, facing), width, height))))).toBe(
       drawn,

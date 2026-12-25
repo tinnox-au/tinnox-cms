@@ -159,6 +159,7 @@ describe('what the page is made of (docs/wayfinding-kiosk-design.md 8.4)', () =>
       'packages/app-render/src/wayfinding-layout.ts',
       'packages/app-render/src/wayfinding-look.ts',
       'packages/app-render/src/wayfinding-map.ts',
+      'packages/app-render/src/wayfinding-shapes.ts',
       'packages/app-render/src/wayfinding.ts',
     ]);
     expect(hits).toEqual([]);

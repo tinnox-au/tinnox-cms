@@ -1,61 +1,22 @@
-import {
-  WAYFINDING_EMERGENCY_KINDS,
-  type WayfindingScreenLevel,
-  type WayfindingScreenPoint,
-} from '@tinnox/contracts';
+import { WAYFINDING_EMERGENCY_KINDS, type WayfindingScreenLevel } from '@tinnox/contracts';
 import { svg } from './dom.ts';
 import { COLOURS, num } from './wayfinding-look.ts';
+import {
+  crosses,
+  isOver,
+  isWithin,
+  overlaps,
+  squareAt,
+  type At,
+  type Place,
+  type Rect,
+  type Shop,
+  type Spot,
+} from './wayfinding-shapes.ts';
 
 // Where the map's names and its emergency symbols go: how wide a name is, which side of its place
 // it stands on, what it may cover, and which are left out. All in the drawing's own pixels, `u`
 // being 1% of the screen's short side. What the rest of the map looks like is wayfinding-map.ts.
-
-export type Spot = readonly [x: number, y: number];
-export type Place = WayfindingScreenLevel['places'][number];
-/** Where a point of the map is in the drawing. */
-export type At = (point: WayfindingScreenPoint) => [number, number];
-
-export interface Rect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-const overlaps = (a: Rect, b: Rect): boolean =>
-  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-/** Whether a line `thick` wide from `a` to `b` comes over `rect` (its corners taken as square). */
-function crosses(
-  rect: Rect,
-  a: readonly [number, number],
-  b: readonly [number, number],
-  thick: number,
-): boolean {
-  // The part of the way, from 0 to 1, that is over the box across and also down.
-  let [from, to] = [0, 1];
-  for (const [start, end, low, size] of [
-    [a[0], b[0], rect.x - thick / 2, rect.w + thick],
-    [a[1], b[1], rect.y - thick / 2, rect.h + thick],
-  ] as const) {
-    if (start === end) {
-      if (start <= low || start >= low + size) return false;
-      continue;
-    }
-    const ends = [(low - start) / (end - start), (low + size - start) / (end - start)];
-    from = Math.max(from, Math.min(...ends));
-    to = Math.min(to, Math.max(...ends));
-  }
-  return from < to;
-}
-
-/** The square of `half` a side about `spot`. */
-export const squareAt = ([x, y]: Spot, half: number): Rect => ({
-  x: x - half,
-  y: y - half,
-  w: 2 * half,
-  h: 2 * half,
-});
 
 /** The width in pixels of a text of a size. */
 export type WidthOf = (text: string, size: number, bold: boolean) => number;
@@ -76,6 +37,39 @@ export function widthsIn(fontFamily: string): WidthOf | null {
 export const ROUTE_WIDTH = 1.4;
 
 export const HERE_LABEL = 'You are here';
+
+/** The size of a place's name on the map, and the smaller ones it is given to stay in its shop. */
+export const NAME = 2.6;
+const NAME_SIZES = [NAME, 2.4, 2.2, 2];
+const NAME_LINES = 3;
+
+/** A way to write a name: its lines, and the width of the longest. */
+interface Written {
+  readonly lines: readonly string[];
+  readonly w: number;
+}
+
+/** The ways to write a name on one line, then on two and on three, each as even as it can be. */
+function waysOf(name: string, widthOf: (text: string) => number): Written[] {
+  const words = name.split(' ').filter((word) => word !== '');
+  const widths = words.map(widthOf);
+  const space = widthOf(' ');
+  const from = (start: number, count: number): Written => {
+    let best: Written = { lines: [], w: Infinity };
+    for (
+      let end = count === 1 ? words.length : start + 1;
+      end <= words.length - count + 1;
+      end += 1
+    ) {
+      const own = widths.slice(start, end).reduce((sum, width) => sum + width + space, -space);
+      const rest: Written = count === 1 ? { lines: [], w: 0 } : from(end, count - 1);
+      const w = Math.max(own, rest.w);
+      if (w < best.w) best = { lines: [words.slice(start, end).join(' '), ...rest.lines], w };
+    }
+    return best;
+  };
+  return Array.from({ length: Math.min(NAME_LINES, words.length) }, (_, n) => from(0, n + 1));
+}
 
 interface LabelStyle {
   readonly size: number;
@@ -99,6 +93,11 @@ export interface MapLabels {
   keepClear(rect: Rect): void;
   /** Writes a name beside `spot`, or leaves it out. */
   write(text: string, spot: Spot, style: LabelStyle): void;
+  /**
+   * Writes a place's name beside `spot` on up to three lines: inside `shop`, its own, and smaller
+   * where that takes it; with none, where it is over no shop. False when it goes nowhere so.
+   */
+  writeClear(name: string, spot: Spot, gap: number, shop: Shop | null, bold?: boolean): boolean;
 }
 
 /**
@@ -116,6 +115,8 @@ export function mapLabels(
   { width, height, u }: { width: number; height: number; u: number },
   way: readonly (readonly [Spot, Spot])[],
   widthOf: WidthOf | null,
+  shops: readonly Shop[],
+  measure: WidthOf,
 ): MapLabels {
   /** Every symbol and every name so far. */
   const placed: Rect[] = [];
@@ -150,8 +151,11 @@ export function mapLabels(
     const inside = sides.filter(
       ({ rect }) => rect.x >= 0 && rect.x + w <= width && rect.y >= 0 && rect.y + h <= height,
     );
-    const clearOf = (others: readonly Rect[]) =>
-      inside.find(({ rect }) => covered(rect, others) === 0);
+    const clearOf = (others: readonly Rect[]) => {
+      const clear = inside.filter(({ rect }) => covered(rect, others) === 0);
+      // Over no shop where there is such a side; these names are never left out for one.
+      return clear.find(({ rect }) => !shops.some((shop) => isOver(rect, shop))) ?? clear[0];
+    };
     /** Of the sides that cover nothing of `firm`, the one over the fewest symbols and names. */
     const leastOver = (ways: typeof inside) =>
       ways
@@ -166,6 +170,98 @@ export function mapLabels(
     );
   };
 
+  const nameAt = (
+    { tx, ty, anchor }: { tx: number; ty: number; anchor: string },
+    size: number,
+    bold: boolean,
+  ): SVGTextElement =>
+    svg('text', {
+      x: num(tx),
+      y: num(ty),
+      fill: COLOURS.ink,
+      stroke: COLOURS.halo,
+      'stroke-width': num(0.45 * u),
+      'paint-order': 'stroke',
+      'stroke-linejoin': 'round',
+      'font-size': num(size),
+      'font-weight': bold ? '800' : '600',
+      'text-anchor': anchor,
+      'dominant-baseline': 'central',
+    });
+
+  function writeClear(
+    name: string,
+    [x, y]: Spot,
+    gap: number,
+    shop: Shop | null,
+    bold = false,
+  ): boolean {
+    // Measured at each size: a font may be wider, for its size, where it is small.
+    const waysAt = (size: number) => waysOf(name, (text) => measure(text, size, bold));
+    const first = waysAt(NAME * u);
+    const halo = 0.45 * u;
+    // All that any way of writing it could touch, found once: a map may have thousands of names.
+    const far = gap + (first[0]?.w ?? 0) + NAME_LINES * 1.2 * NAME * u + halo;
+    const reach = squareAt([x, y], far);
+    const names = placed.filter((rect) => overlaps(rect, reach));
+    const near = shops.filter(({ box }) => overlaps(box, reach));
+    /** From `start`, or as little beside it as keeps `length`, and its edge, between two walls. */
+    const slid = (start: number, length: number, wall: number, room: number): number => {
+      const edge = Math.max(0, Math.min(halo, (room - length) / 2));
+      return Math.max(wall + edge, Math.min(start, wall + room - edge - length));
+    };
+
+    const put = (size: number, { lines, w }: Written): boolean => {
+      const h = lines.length * 1.2 * size;
+      let [left, top] = [x - w / 2, y - h / 2];
+      if (shop !== null) {
+        left = slid(left, w, shop.box.x, shop.box.w);
+        top = slid(top, h, shop.box.y, shop.box.h);
+      }
+      const side = [
+        { anchor: 'start', tx: x + gap, rect: { x: x + gap, y: top, w, h } },
+        { anchor: 'end', tx: x - gap, rect: { x: x - gap - w, y: top, w, h } },
+        { anchor: 'middle', tx: left + w / 2, rect: { x: left, y: y + gap, w, h } },
+        { anchor: 'middle', tx: left + w / 2, rect: { x: left, y: y - gap - h, w, h } },
+      ].find(
+        ({ rect }) =>
+          rect.x >= halo &&
+          rect.x + w <= width - halo &&
+          rect.y >= 0 &&
+          rect.y + h <= height &&
+          covered(rect, names) === 0 &&
+          (shop === null ? !near.some((other) => isOver(rect, other)) : isWithin(rect, shop)),
+      );
+      if (side === undefined) return false;
+      placed.push(side.rect);
+      if (bold) firm.push(side.rect);
+      const line1 = side.rect.y + 0.6 * size;
+      const el = nameAt({ ...side, ty: line1 }, size, bold);
+      if (lines.length === 1) el.textContent = name;
+      else {
+        el.append(
+          ...lines.flatMap((line, n) => {
+            const part = svg('tspan', { x: num(side.tx), y: num(line1 + n * 1.2 * size) });
+            part.textContent = line;
+            if (n === 0) return [part];
+            // The name still reads as it is, with a space of no width between its lines.
+            const space = svg('tspan', { 'font-size': '0' });
+            space.textContent = ' ';
+            return [space, part];
+          }),
+        );
+      }
+      map.append(el);
+      return true;
+    };
+
+    for (const size of shop === null ? [NAME] : NAME_SIZES) {
+      const ways = size === NAME ? first : waysAt(size * u);
+      if (ways.some((way) => put(size * u, way))) return true;
+    }
+    return false;
+  }
+
   return {
     firm,
     keepOff: (rect) => void placed.push(rect),
@@ -174,28 +270,14 @@ export function mapLabels(
       placed.push(rect);
     },
     write(text, spot, style) {
+      if (style.sign === true && writeClear(text, spot, style.gap, null, true)) return;
       const { size, bold, name = '' } = style;
-      const w =
-        widthOf === null
-          ? Array.from(text + name).length * size * 0.58
-          : widthOf(text + name, size, bold) + 0.45 * u;
+      const w = measure(text + name, size, bold) + 0.45 * u;
       const side = sideFor(text, w, size * 1.2, spot, style);
       if (side === undefined) return;
       placed.push(side.rect);
       if (style.always || style.sign === true) firm.push(side.rect);
-      const el = svg('text', {
-        x: num(side.tx),
-        y: num(side.ty),
-        fill: COLOURS.ink,
-        stroke: COLOURS.halo,
-        'stroke-width': num(0.45 * u),
-        'paint-order': 'stroke',
-        'stroke-linejoin': 'round',
-        'font-size': num(size),
-        'font-weight': bold ? '800' : '600',
-        'text-anchor': side.anchor,
-        'dominant-baseline': 'central',
-      });
+      const el = nameAt(side, size, bold);
       el.textContent = text;
       if (name !== '') {
         // Isolated, so that it cannot reorder our words.
@@ -206,7 +288,35 @@ export function mapLabels(
       }
       map.append(el);
     },
+    writeClear,
   };
+}
+
+/**
+ * The spot nearest to `from` where a symbol of `half` a side is over nothing of `taken`, at most
+ * `rings` half-steps away; `from` itself where there is none.
+ */
+export function freeSpot(
+  from: Spot,
+  half: number,
+  rings: number,
+  taken: readonly Rect[],
+  { width, height }: { width: number; height: number },
+): Spot {
+  const free = ([x, y]: Spot): boolean =>
+    x >= half &&
+    x <= width - half &&
+    y >= half &&
+    y <= height - half &&
+    !taken.some((other) => overlaps(squareAt([x, y], half), other));
+  for (let ring = 0; ring <= rings; ring += 1) {
+    for (let step = 0; step < (ring === 0 ? 1 : 16); step += 1) {
+      const [far, turn] = [(ring * half) / 2, (step * Math.PI) / 8];
+      const next: Spot = [from[0] + far * Math.cos(turn), from[1] + far * Math.sin(turn)];
+      if (free(next)) return next;
+    }
+  }
+  return from;
 }
 
 /** Half the side of an emergency place's symbol, in hundredths of the box's shorter side. */
@@ -234,28 +344,12 @@ export function signsOf(
 ): Sign[] {
   const half = (SIGN + 0.2) * u;
   const taken = [...firm];
-  const free = ([x, y]: Spot): boolean =>
-    x >= half &&
-    x <= width - half &&
-    y >= half &&
-    y <= height - half &&
-    !taken.some((other) => overlaps(squareAt([x, y], half), other));
-  const nearestFree = (from: Spot): Spot => {
-    for (let ring = 0; ring <= 12; ring += 1) {
-      for (let step = 0; step < (ring === 0 ? 1 : 16); step += 1) {
-        const [far, turn] = [(ring * half) / 2, (step * Math.PI) / 8];
-        const next: Spot = [from[0] + far * Math.cos(turn), from[1] + far * Math.sin(turn)];
-        if (free(next)) return next;
-      }
-    }
-    return from;
-  };
   return WAYFINDING_EMERGENCY_KINDS.flatMap((kind) =>
     level.places.filter((place) => place.kind === kind),
   ).map((place, index) => {
     const from = at(place.at);
     if (index >= SIGNS_APART) return { place, from, spot: from };
-    const spot = nearestFree(from);
+    const spot = freeSpot(from, half, 12, taken, { width, height });
     taken.push(squareAt(spot, half));
     return { place, from, spot };
   });
