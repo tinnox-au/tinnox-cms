@@ -98,7 +98,7 @@
   /* Frame sizes */
   --sidebar-w: 232px;
   --sidebar-w-collapsed: 72px;
-  --header-h: 66px;
+  --header-h: 62px;
   --content-max: 1280px;
   --gutter: 36px;
   --z-sticky: 10;
@@ -108,6 +108,6 @@
 
   /* New tokens */
   --rule: 2px;
-  --row-h: 34px;
+  --row-h: 33px;
   --art-edge: #101915;
 }

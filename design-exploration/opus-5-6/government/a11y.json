@@ -1,0 +1,488 @@
+{
+  "summary": {
+    "lane": "opus-5-6",
+    "sector": "government",
+    "axeViolations": 0,
+    "axeUndecided": 29,
+    "missingPages": [],
+    "contrastPairs": 53,
+    "contrastFailing": [],
+    "contrastUnmeasured": [],
+    "scrollsSideways": [],
+    "remoteRequests": [],
+    "failedRequests": [],
+    "brokenLinks": []
+  },
+  "pages": [
+    {
+      "page": "apps",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 9,
+          "targets": [
+            "text[y=\"52\"]",
+            "text[x=\"208\"]",
+            "text[x=\"68\"][y=\"162\"][text-anchor=\"middle\"]",
+            "text[x=\"358\"]",
+            "text[y=\"48\"]",
+            "text[y=\"170\"]",
+            "text[x=\"372\"]",
+            ".pt-t"
+          ]
+        }
+      ],
+      "passes": 53,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "dashboard",
+      "violations": [],
+      "incomplete": [],
+      "passes": 45,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "dashboard-390",
+      "violations": [],
+      "incomplete": [],
+      "passes": 44,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "layouts",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 5,
+          "targets": [
+            ".h.dim:nth-child(1) > b",
+            ".h.dim:nth-child(2) > b",
+            ".v.dim:nth-child(1) > b",
+            ".v.dim:nth-child(2) > b",
+            ".lay-r > p"
+          ]
+        }
+      ],
+      "passes": 49,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "media",
+      "violations": [],
+      "incomplete": [],
+      "passes": 52,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "playlists",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 1,
+          "targets": [
+            "li:nth-child(5) > span:nth-child(3)"
+          ]
+        }
+      ],
+      "passes": 52,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "reports",
+      "violations": [],
+      "incomplete": [],
+      "passes": 52,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "schedules",
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 14,
+          "targets": [
+            ".hours > i:nth-child(1)",
+            ".hours > i:nth-child(2)",
+            "i:nth-child(3)",
+            ".hours > i:nth-child(4)",
+            "i:nth-child(5)",
+            "i:nth-child(6)",
+            "i:nth-child(7)",
+            "i:nth-child(8)"
+          ]
+        }
+      ],
+      "passes": 50,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "screens",
+      "violations": [],
+      "incomplete": [],
+      "passes": 52,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "sign-in",
+      "violations": [],
+      "incomplete": [],
+      "passes": 37,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    }
+  ],
+  "contrast": [
+    {
+      "pair": "--ink on --bg",
+      "need": 4.5,
+      "ratio": 17.91,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --surface",
+      "need": 4.5,
+      "ratio": 17.91,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --surface-2",
+      "need": 4.5,
+      "ratio": 15.99,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --surface-3",
+      "need": 4.5,
+      "ratio": 14.27,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --ok-bg",
+      "need": 4.5,
+      "ratio": 14.27,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --warn-bg",
+      "need": 4.5,
+      "ratio": 15.79,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --danger-bg",
+      "need": 4.5,
+      "ratio": 14.74,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --neutral-bg",
+      "need": 4.5,
+      "ratio": 15.25,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --fill",
+      "need": 4.5,
+      "ratio": 14.88,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --bg",
+      "need": 4.5,
+      "ratio": 8.72,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --surface",
+      "need": 4.5,
+      "ratio": 8.72,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --surface-2",
+      "need": 4.5,
+      "ratio": 7.79,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --surface-3",
+      "need": 4.5,
+      "ratio": 6.95,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --ok-bg",
+      "need": 4.5,
+      "ratio": 6.95,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --warn-bg",
+      "need": 4.5,
+      "ratio": 7.69,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --danger-bg",
+      "need": 4.5,
+      "ratio": 7.18,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --neutral-bg",
+      "need": 4.5,
+      "ratio": 7.43,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --fill",
+      "need": 4.5,
+      "ratio": 7.24,
+      "pass": true
+    },
+    {
+      "pair": "--link on --bg",
+      "need": 4.5,
+      "ratio": 10.77,
+      "pass": true
+    },
+    {
+      "pair": "--link-hover on --bg",
+      "need": 4.5,
+      "ratio": 16.26,
+      "pass": true
+    },
+    {
+      "pair": "--link on --surface",
+      "need": 4.5,
+      "ratio": 10.77,
+      "pass": true
+    },
+    {
+      "pair": "--link-hover on --surface",
+      "need": 4.5,
+      "ratio": 16.26,
+      "pass": true
+    },
+    {
+      "pair": "--link on --surface-2",
+      "need": 4.5,
+      "ratio": 9.61,
+      "pass": true
+    },
+    {
+      "pair": "--link-hover on --surface-2",
+      "need": 4.5,
+      "ratio": 14.52,
+      "pass": true
+    },
+    {
+      "pair": "--on-accent on --accent",
+      "need": 4.5,
+      "ratio": 10.77,
+      "pass": true
+    },
+    {
+      "pair": "--on-accent on --accent-hover",
+      "need": 4.5,
+      "ratio": 14.39,
+      "pass": true
+    },
+    {
+      "pair": "--on-danger on --danger",
+      "need": 4.5,
+      "ratio": 7.89,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --bg",
+      "need": 4.5,
+      "ratio": 7.71,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --surface",
+      "need": 4.5,
+      "ratio": 7.71,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --surface-2",
+      "need": 4.5,
+      "ratio": 6.88,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --ok-bg",
+      "need": 4.5,
+      "ratio": 6.15,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --bg",
+      "need": 4.5,
+      "ratio": 7.74,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --surface",
+      "need": 4.5,
+      "ratio": 7.74,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --surface-2",
+      "need": 4.5,
+      "ratio": 6.91,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --warn-bg",
+      "need": 4.5,
+      "ratio": 6.82,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --bg",
+      "need": 4.5,
+      "ratio": 7.89,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --surface",
+      "need": 4.5,
+      "ratio": 7.89,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --surface-2",
+      "need": 4.5,
+      "ratio": 7.04,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --danger-bg",
+      "need": 4.5,
+      "ratio": 6.49,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --bg",
+      "need": 3,
+      "ratio": 7.67,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --surface",
+      "need": 3,
+      "ratio": 7.67,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --surface-2",
+      "need": 3,
+      "ratio": 6.84,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --surface-3",
+      "need": 3,
+      "ratio": 6.11,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --ok-bg",
+      "need": 3,
+      "ratio": 6.11,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --warn-bg",
+      "need": 3,
+      "ratio": 6.76,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --danger-bg",
+      "need": 3,
+      "ratio": 6.31,
+      "pass": true
+    },
+    {
+      "pair": "--line-control on --surface",
+      "need": 3,
+      "ratio": 6.14,
+      "pass": true
+    },
+    {
+      "pair": "--line-control on --bg",
+      "need": 3,
+      "ratio": 6.14,
+      "pass": true
+    },
+    {
+      "pair": "--line-control on --surface-2",
+      "need": 3,
+      "ratio": 5.48,
+      "pass": true
+    },
+    {
+      "pair": "--accent on --bg",
+      "need": 3,
+      "ratio": 10.77,
+      "pass": true
+    },
+    {
+      "pair": "--accent on --surface",
+      "need": 3,
+      "ratio": 10.77,
+      "pass": true
+    },
+    {
+      "pair": "--accent on --neutral-bg",
+      "need": 3,
+      "ratio": 9.17,
+      "pass": true
+    },
+    {
+      "pair": "--nav-icon on --bg",
+      "need": 3,
+      "ratio": 8.72,
+      "pass": true
+    }
+  ]
+}
