@@ -93,13 +93,13 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-173 | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | Michael 25 Dec | #341 | 25 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
+| CMS-173 | 25 Dec | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | #341 |
 | CMS-155 | 25 Dec | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
 | CMS-172 | 24 Dec | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
 | CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
@@ -872,6 +872,11 @@ merged to main 24 Dec; zone edges on whole pixels, two browser tests that failed
 
 **Evidence**
 merged to main 24 Dec; optional zone names (migration 0033) and zone edges in pixels; plan question 7 answered
+
+### CMS-173
+
+**Evidence**
+Merged; a Fable 5.2 usability test and review were fixed in it
 
 ### CMS-174
 from: CMS-117
