@@ -2314,16 +2314,16 @@ Looked for and not found: a lost save of the place editor that went through and 
 
 **Pull request 343, the portal: simpler.** Six refactorings, no test edited: one `countLabel` for three private copies; the check of a stored document that throws, written once; "A; B and 2 more" of a closure's lines, written once; the End closure window's copy held by `useAtOpening`; the check of a version read through `useReadAtOpening`; the place editor's three large cards in `PlaceEditorCards.tsx` (the editor from 695 to 521 lines, its function from 583 to 413). The markup and a picture of 26 states, at 375 and 1280 px, were the same to the byte before and after.
 
-**Pull request 344, beside the round (CMS-175).** Cancel in the file picker no longer closes the window behind it: the portal's window acts only on its own `cancel` event.
+**Pull request 344, beside the round (CMS-175).** Cancel in the file picker no longer closes the window behind it: the portal's window acts only on its own `cancel` and `close` events, so a window placed inside another no longer closes the outer one either.
 
 **Left, and why.**
 
 - The portal, as it is on purpose: when a refresh finds the map deleted, text being typed in the details or the list window goes with the page and nothing says so. It could not have been saved.
-- The portal: the copies in the closure form and in "What changed" follow a value that changes while the window is open, so they stay as they are. A window mounted inside another window's markup would close the outer one with it; no window is mounted so today.
+- The portal: the copies in the closure form and in "What changed" follow a value that changes while the window is open, so they stay as they are.
 - The screen: a test with more than 100 emergency signs on one level is still wanted. Names over their shops and the unused space on a screen are card CMS-174, with their causes in the text of pull request 339.
 - The server: the operator's audit row is still written out at each change, and the race of the counted limits holds at the insert.
 - Format 1 out of the portal waits for Michael's word.
 
-**Not verified.** No screen reader, Chromium only, no real panel. On the shared computer the whole unit project did not pass in one run for any of the sessions: a few tests with a time limit failed under load, each passed alone, and CI ran them whole.
+**Not verified.** No screen reader, Chromium only, no real panel. On the shared computer the whole unit project did not pass in one run for any of the sessions until the last run on the merged tree (13,429 of 13,429): before it, a few tests with a time limit failed under load, each passed alone, and CI ran them whole.
 
 No migration, grant, route, contract, residual, allow-list entry, shortcut or dependency.
