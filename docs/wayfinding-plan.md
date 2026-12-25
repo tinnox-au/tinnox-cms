@@ -2356,6 +2356,8 @@ Format 1 was the map of stage 1A: three GeoJSON files of roads, places and areas
 3. One bad optional name (a direction mark, a line break, 121 characters) refuses a whole archive. Taking it as "no name" and counting it would be kinder; Michael's to decide.
 4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance.
 
+**A sentence that was never true of format 2, corrected.** The kiosk's design said the checker refuses place names that look the same (`docs/wayfinding-kiosk-design.md`, the table of hostile maps). Only the format 1 schema compared the names of places; format 2 accepts two places of one name, before this removal as after, and a site with several toilets needs it to. The row now says what the code does and what tells two such rows apart: the level, the minutes and the arrow in the screen's directory; the level alone in the kiosk's Find list; the level, the category and the code on the phone. Not told apart: two places of one name on one level in the kiosk's list, and on the phone when they also share their category and have no code; a visitor then sees which is which only on the map, after choosing one. No behaviour changed.
+
 **Not verified.** No real IMDF archive of a customer was read; the import is held by its tests and its fuzz. The comparison over mutated maps covers the checker, the parser, the public part and the exports, not the import. Nothing of this was looked at in a browser, because nothing a browser shows changed in the shared code.
 
 No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.
