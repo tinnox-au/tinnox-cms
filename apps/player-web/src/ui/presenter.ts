@@ -116,6 +116,14 @@ interface MountedFrame {
   removed(): boolean;
 }
 
+/** A map's drawing; `view.drawn` is known once it is ready. */
+interface BuiltMap {
+  layer: NewLayer;
+  ready: Promise<void>;
+  finished: null;
+  view: { drawn: boolean };
+}
+
 /** What `#showWeb` hands back: a layer that is ready, and whether it stands in for the page. */
 interface BuiltWeb {
   readonly layer: NewLayer;
@@ -340,39 +348,8 @@ export class DomPresenter implements Presenter {
         // A map (manifest version 7): worked out while the item before it is still on screen,
         // then laid out and drawn as an app is.
         this.#pendingSha = asset.map.sha256;
-        const touch = await this.#touchOf(asset, manifest, signal);
-        const kiosk = touch === null ? null : await this.#kioskOf(asset, touch);
-        const screen = kiosk === null ? await this.#screenOf(asset) : restingOf(kiosk);
-        throwIfAborted(signal);
-        this.#applyGeometry(manifest);
-        const env = touch === null ? null : this.#kioskEnv(touch);
-        let map: {
-          layer: NewLayer;
-          ready: Promise<void>;
-          finished: null;
-          view: { drawn: boolean };
-        };
-        if (kiosk?.ok === true && env !== null) {
-          // The same map again, on the same place of the panel: its drawing goes on, and so does
-          // whoever is using it. The turn, its time and its play record are as they always are.
-          // `env` holds the box only by its height on the panel: the place is the zone's own
-          // rectangle and the way the screen is turned.
-          const { hereRef, facingDegrees, categories, code } = asset;
-          const place =
-            manifest.schemaVersion === 1
-              ? null
-              : [manifest.canvas, manifest.contentRect, manifest.rotation];
-          const key = JSON.stringify([
-            [asset.map.sha256, hereRef, facingDegrees, categories, code],
-            touch,
-            env,
-            place,
-          ]);
-          if (this.#current?.keep?.(key) === true) return { finished: null };
-          map = this.#touchMap(asset, kiosk.kiosk, env, key);
-        } else {
-          map = this.#map(asset, screen);
-        }
+        const map = await this.#showMap(asset, manifest, signal);
+        if (map === null) return { finished: null };
         built = map;
         // The plain state stands in for the map: the turn runs, and no play record is written.
         substitute = () => !map.view.drawn;
@@ -909,6 +886,43 @@ export class DomPresenter implements Presenter {
   }
 
   /**
+   * A map, laid out and drawn as an app is, once it is worked out; null when the drawing that is
+   * on screen goes on.
+   */
+  async #showMap(
+    item: ManifestWayfindingItem,
+    manifest: Manifest,
+    signal: AbortSignal,
+  ): Promise<BuiltMap | null> {
+    const touch = await this.#touchOf(item, manifest, signal);
+    const kiosk = touch === null ? null : await this.#kioskOf(item, touch);
+    const screen = kiosk === null ? await this.#screenOf(item) : restingOf(kiosk);
+    throwIfAborted(signal);
+    this.#applyGeometry(manifest);
+    const env = touch === null ? null : this.#kioskEnv(touch);
+    if (kiosk?.ok === true && env !== null) {
+      // The same map again, on the same place of the panel: its drawing goes on, and so does
+      // whoever is using it. The turn, its time and its play record are as they always are.
+      // `env` holds the box only by its height on the panel: the place is the zone's own
+      // rectangle and the way the screen is turned.
+      const { hereRef, facingDegrees, categories, code } = item;
+      const place =
+        manifest.schemaVersion === 1
+          ? null
+          : [manifest.canvas, manifest.contentRect, manifest.rotation];
+      const key = JSON.stringify([
+        [item.map.sha256, hereRef, facingDegrees, categories, code],
+        touch,
+        env,
+        place,
+      ]);
+      if (this.#current?.keep?.(key) === true) return null;
+      return this.#touchMap(item, kiosk.kiosk, env, key);
+    }
+    return this.#map(item, screen);
+  }
+
+  /**
    * What `item` shows: its map read back from the store, checked and worked out once
    * (MapScreens). Anything that keeps it from being shown, or a read that has not answered in
    * READY_TIMEOUT_MS, is the renderer's plain state for the item's time: a map never fails its
@@ -989,7 +1003,7 @@ export class DomPresenter implements Presenter {
     kiosk: WayfindingKiosk,
     env: WayfindingKioskEnv,
     key: string,
-  ): { layer: NewLayer; ready: Promise<void>; finished: null; view: { drawn: boolean } } {
+  ): BuiltMap {
     const shared = this.#kiosk;
     if (shared === null) throw new PlayerFault('playback_error', 'this player takes no touch');
     const view = renderWayfindingKiosk(
