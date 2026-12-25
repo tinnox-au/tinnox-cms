@@ -4,9 +4,9 @@ import { findingTextV2, loadProblemText } from './findings.ts';
 
 describe('a file that could not be read, as plain text', () => {
   it('writes a file that could not be read', () => {
-    expect(
-      loadProblemText({ file: 'site.json', message: 'could not be fetched (HTTP 404)' }),
-    ).toBe('site.json: could not be fetched (HTTP 404)');
+    expect(loadProblemText({ file: 'site.json', message: 'could not be fetched (HTTP 404)' })).toBe(
+      'site.json: could not be fetched (HTTP 404)',
+    );
   });
 });
 
