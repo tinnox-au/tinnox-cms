@@ -3,7 +3,7 @@
     "lane": "opus-5-6",
     "sector": "government",
     "axeViolations": 0,
-    "axeUndecided": 29,
+    "axeUndecided": 15,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -122,22 +122,7 @@
     {
       "page": "schedules",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 14,
-          "targets": [
-            ".hours > i:nth-child(1)",
-            ".hours > i:nth-child(2)",
-            "i:nth-child(3)",
-            ".hours > i:nth-child(4)",
-            "i:nth-child(5)",
-            "i:nth-child(6)",
-            "i:nth-child(7)",
-            "i:nth-child(8)"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 50,
       "scrollsSideways": false,
       "remoteRequests": [],
