@@ -199,6 +199,24 @@ describe('the name of a shop', () => {
     expect(name && isInside(areaAt(map, 0), name.box)).toBe(true);
   });
 
+  it('is inside the walls of a round shop, wherever its place stands in it', async () => {
+    const round = Array.from({ length: 120 }, (_, n): WayfindingScreenPoint => {
+      const turn = (n * Math.PI) / 60;
+      return [14 * Math.cos(turn), 14 * Math.sin(turn)];
+    });
+    for (const [x, y] of [
+      [0, 0],
+      [0, 11],
+      [0, -11],
+      [11, 0],
+      [-11, 0],
+    ] as const) {
+      const map = await draw([shop(round)], [place('Volt Mobile', x, y)]);
+      const name = nameOn(map, 'Volt Mobile');
+      expect(name && isInside(areaAt(map, 0), name.box), `${String(x)}, ${String(y)}`).toBe(true);
+    }
+  });
+
   it('is not looked for in a shop farther off than a door', async () => {
     const map = await draw([shop(box(0, 0, 25, 10))], [place('Loom', 12, -8)]);
     const name = nameOn(map, 'Loom');
