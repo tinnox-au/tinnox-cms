@@ -312,7 +312,7 @@ describe('signing out from a page with unsaved changes', () => {
     const { screen, name, window } = await open();
     await name.fill('Foyer');
     for (const listener of unauthenticated) listener();
-    await expect.element(screen.getByText('Signed out: ended')).toBeVisible();
+    await expect.element(screen.getByText('Signed out: ended_unsaved')).toBeVisible();
     await expect.element(window).not.toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
   });

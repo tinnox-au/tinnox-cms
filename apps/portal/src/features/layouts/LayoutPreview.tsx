@@ -86,22 +86,38 @@ function useContentSize() {
  * height whatever it says, so nothing below moves.
  */
 function ZoneReadout({
-  title,
-  box,
+  selected,
+  boxes,
+  titles,
   size,
   least,
 }: {
-  readonly title: string;
-  readonly box: LayoutBox | null;
+  readonly selected: number;
+  readonly boxes: readonly (LayoutBox | null)[];
+  readonly titles: readonly string[];
   readonly size: ZoneSize | null;
   readonly least: ReturnType<typeof leastSize>;
 }) {
-  const smallest = box === null ? null : atLeastSize(box, least);
+  const box = boxes[selected] ?? null;
+  const smallestOf = (index: number) => {
+    const each = boxes[index] ?? null;
+    return each === null ? null : atLeastSize(each, least);
+  };
+  // The selected zone, or else another that holds a line where it is.
+  const held =
+    smallestOf(selected) === null
+      ? boxes.findIndex((_box, index) => smallestOf(index) !== null)
+      : selected;
+  const reason = smallestOf(held);
+  const smallest =
+    reason === null
+      ? ''
+      : `${held === selected ? 'Smallest' : `${titles[held] ?? ''}: smallest`} size${reason === '' ? ', 1 %' : ` on ${reason}`}`;
   const edge = (at: (box: LayoutBox) => number) =>
     box === null ? '–' : `${percentText(at(box))} %`;
   return (
     <div className="tx-layout-preview__readout" data-testid="layout-preview-readout">
-      <Truncate className="tx-layout-preview__readout-title">{title}</Truncate>
+      <Truncate className="tx-layout-preview__readout-title">{titles[selected] ?? ''}</Truncate>
       <span>{`Left ${edge((b) => b.x)}`}</span>
       <span>{`Right ${edge((b) => b.x + b.width)}`}</span>
       <span>{`Top ${edge((b) => b.y)}`}</span>
@@ -109,9 +125,7 @@ function ZoneReadout({
       <span className="tx-layout-preview__readout-size">
         {size === null ? '– px' : `${String(size.rect.width)} × ${String(size.rect.height)} px`}
       </span>
-      <Truncate className="tx-layout-preview__readout-smallest">
-        {smallest === null ? '' : `Smallest size on ${smallest}`}
-      </Truncate>
+      <Truncate className="tx-layout-preview__readout-smallest">{smallest}</Truncate>
     </div>
   );
 }
@@ -267,8 +281,9 @@ export function LayoutPreview({
         <div className="tx-layout-preview__notes">
           {selected !== null && (
             <ZoneReadout
-              title={zoneTitle(labels[selected] ?? '', names[selected] ?? '')}
-              box={boxes[selected] ?? null}
+              selected={selected}
+              boxes={boxes}
+              titles={labels.map((label, index) => zoneTitle(label, names[index] ?? ''))}
               size={sizes[selected] ?? null}
               least={least}
             />

@@ -1,7 +1,7 @@
 import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cdp, page } from 'vitest/browser';
-import { emulateColorScheme } from '../../a11y.test-support.ts';
+import { page } from 'vitest/browser';
+import { emulateColorScheme, emulateForcedColors } from '../../a11y.test-support.ts';
 import { publishHeight } from '../../shell/publishHeight.ts';
 import { withTouch } from '../../touchScreen.test-support.ts';
 import { renderLayoutEditor, summary, type EditorScreen } from './layoutEditor.test-support.tsx';
@@ -18,18 +18,10 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 
 const FRAME = { width: window.innerWidth, height: window.innerHeight };
 
-/** As with a contrast theme of Windows: the browser puts its own colours over the page's. */
-async function emulateForcedColors(on: boolean): Promise<void> {
-  await cdp().send('Emulation.setEmulatedMedia', {
-    features: [{ name: 'forced-colors', value: on ? 'active' : 'none' }],
-  });
-  expect(window.matchMedia('(forced-colors: active)').matches).toBe(on);
-}
-
 afterEach(async () => {
   await page.viewport(FRAME.width, FRAME.height);
   await emulateColorScheme(null);
-  await emulateForcedColors(false);
+  await emulateForcedColors(null);
 });
 
 describe('LayoutEditor: the edge fields with the portal’s styles', () => {
@@ -228,7 +220,7 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
     async (mode) => {
       listDisplays.mockResolvedValue([]);
       const screen = await renderLayoutEditor();
-      if (mode === 'forced colours') await emulateForcedColors(true);
+      if (mode === 'forced colours') await emulateForcedColors('active');
       else await emulateColorScheme(mode);
       const zone = getComputedStyle(screen.getByTestId('layout-preview-zone-1').element());
       const content = getComputedStyle(screen.getByTestId('layout-preview-content').element());

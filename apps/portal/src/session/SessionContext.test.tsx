@@ -591,6 +591,7 @@ describe('SessionProvider: the silent refresh', () => {
 
 /** An editor page's form: `useDraftSave` with the leave guard, whose save answers when told to. */
 function DraftPage({ answer }: { readonly answer: Promise<string> }) {
+  const { signOut } = useSessionState();
   const [saved, setSaved] = useState('Lobby');
   const form = useDraftSave<string, string, string>({
     name: saved,
@@ -618,6 +619,14 @@ function DraftPage({ answer }: { readonly answer: Promise<string> }) {
         }}
       >
         Save
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          signOut().catch(() => undefined);
+        }}
+      >
+        Sign out
       </button>
       <p data-testid="form">{form.pending ? 'saving' : form.dirty ? 'unsaved' : 'saved'}</p>
       <DraftLeaveGuard drafts={[form]} />
@@ -671,6 +680,18 @@ describe('SessionProvider: the session ends while a page holds a draft', () => {
     await expect.element(screen.getByTestId('form')).toHaveTextContent('unsaved');
     end();
     await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended_unsaved');
+  });
+
+  it('keeps the plain words when a sign-out, which asked about the draft, finds it ended', async () => {
+    const { screen } = await withDraft();
+    logout.mockImplementationOnce(() => {
+      notifyUnauthenticated();
+      return Promise.reject(new Error('401'));
+    });
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    await expect.element(screen.getByTestId('form')).toHaveTextContent('unsaved');
+    await screen.getByRole('button', { name: 'Sign out' }).click();
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended');
   });
 
   it.each(Object.entries(ends))('says so for a save not answered yet: %s', async (_how, end) => {

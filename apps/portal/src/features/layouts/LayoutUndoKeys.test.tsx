@@ -70,14 +70,17 @@ describe('LayoutEditor: Undo and Redo by keyboard', () => {
     await expect.element(topOf(screen)).toHaveValue('86');
   });
 
-  it('leaves the keys to a field, a select, an open menu or dialog, and whatever took them first', async () => {
+  it('undoes a playlist choice while its select still has the focus', async () => {
     const screen = await edited();
-    for (const id of [
-      'layout-name',
-      'layout-description',
-      'layout-zone-1-top',
-      'layout-zone-0-playlist',
-    ]) {
+    const select = screen.getByTestId('layout-zone-0-playlist');
+    await select.selectOptions('Playlist 2');
+    expect(pressed(select.element(), 'z', UNDO)).toBe(true);
+    await expect.element(select).toHaveDisplayValue('Playlist 1');
+  });
+
+  it('leaves the keys to a field, an open menu or dialog, and whatever took them first', async () => {
+    const screen = await edited();
+    for (const id of ['layout-name', 'layout-description', 'layout-zone-1-top']) {
       expect(pressed(screen.getByTestId(id).element(), 'z', UNDO), id).toBe(false);
     }
     const editable = document.createElement('div');

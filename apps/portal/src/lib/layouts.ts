@@ -443,7 +443,10 @@ function overlapProblem(label: string, name = ''): string {
   return `${OVERLAPS}${zoneTitle(zoneInSentence(label), name)}.`;
 }
 
-/** The edge of `box` that has least to move to clear `earlier`, which it overlaps. */
+/**
+ * The edge of `box` that has least to move to clear `earlier`, which it overlaps, among those that
+ * can: an edge moved by the box's whole size or more would leave no zone.
+ */
 function edgeInTheWay(box: LayoutBox, earlier: LayoutBox): Side {
   const depth: Readonly<Record<Side, number>> = {
     left: earlier.x + earlier.width - box.x,
@@ -451,7 +454,12 @@ function edgeInTheWay(box: LayoutBox, earlier: LayoutBox): Side {
     top: earlier.y + earlier.height - box.y,
     bottom: box.y + box.height - earlier.y,
   };
-  return ZONE_SIDES.reduce((least, side) => (depth[side] < depth[least] ? side : least));
+  const can = ZONE_SIDES.filter(
+    (side) => depth[side] < (side === 'left' || side === 'right' ? box.width : box.height),
+  );
+  return (can.length > 0 ? can : ZONE_SIDES).reduce((least, side) =>
+    depth[side] < depth[least] ? side : least,
+  );
 }
 
 /** The edge messages the draft gives by itself: an edge that does not read, an inverted pair, an overlap. */
@@ -494,8 +502,9 @@ function overlapIn(errors: LayoutZoneErrors | undefined): readonly [Side, string
 
 /**
  * Where a dotted path of `LayoutInputSchema` belongs: `zones.1.x` at Left, `y` at Top, `width`
- * at Right, `height` at Bottom, `zones.1` (an overlap) at Left (`errorsByPath` knows the draft
- * and finds a better edge), `zones.1.playlistId` at the Playlist select, `zones.1.name` at the zone's name. Null for any other path, or an index with no zone.
+ * at Right, `height` at Bottom, `zones.1` (an overlap) at Left, `zones.1.playlistId` at the
+ * Playlist select, `zones.1.name` at the zone's name. Null for any other path, or an index with no
+ * zone.
  */
 export function zoneFieldOfPath(
   path: string,
@@ -568,21 +577,16 @@ export function validateLayoutDraft(draft: LayoutDraft): LayoutDraftResult {
 /**
  * Messages at the controls their dotted paths name: `name`, `description` and the zone paths of
  * `zoneFieldOfPath` have one; anything else (`zones`, an index with no zone, an unknown path)
- * goes to `form`. An overlap (`zones.1`) goes to the edge that is in the way when the draft shows
- * one. The first message per slot wins.
+ * goes to `form`. The first message per slot wins.
  */
 function errorsByPath(details: readonly ApiErrorDetail[], draft: LayoutDraft): LayoutErrors {
   const top: { name?: string; description?: string; form?: string } = {};
   const zones = new Map<number, LayoutZoneErrors>();
-  const shown = geometryErrors(draft);
   for (const { path, message } of details) {
     const slot = zoneFieldOfPath(path, draft.zones.length);
     if (path === 'name' || path === 'description') top[path] ??= message;
-    else if (slot !== null) {
-      const inTheWay =
-        path === `zones.${String(slot.zone)}` ? overlapIn(shown.get(slot.zone)) : undefined;
-      setZoneError(zones, slot.zone, inTheWay?.[0] ?? slot.field, message);
-    } else top.form ??= message;
+    else if (slot !== null) setZoneError(zones, slot.zone, slot.field, message);
+    else top.form ??= message;
   }
   return { ...top, zones };
 }

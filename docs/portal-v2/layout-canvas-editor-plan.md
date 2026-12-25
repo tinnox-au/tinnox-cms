@@ -129,7 +129,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - **From slice 4, the default shape** is the first screen whose `assignedLayout.id` is this layout, otherwise Landscape. The choice is never saved. A Viewer may still change it (`tests/e2e/11-accessibility.spec.ts:453-457`).
 - The frame keeps its 360 px maximum height (`screenDetail.css:297-299`), and takes less in a low window while the card stays in view.
 - Zones have a faint fill. A part of the screen that no zone covers is said in the frame's description and under the frame: "Part of the screen has no zone and stays black." A zone under 80 px wide shows "Main", "2", "3" or "4".
-- Under the frame a line gives the selected zone's edges and pixel size, live during a drag, and says "Smallest size on {label}" at the least size. It is not a live region: the announcer speaks on release.
+- Under the frame a line gives the selected zone's edges and pixel size, live during a drag, and says "Smallest size on {label}" at the least size ("Smallest size, 1 %" where no screen sets it), or names another zone that is at its least. It is not a live region: the announcer speaks on release.
 - Each zone is drawn from the pixel rectangle a push gives it (`zoneSizes`, `lib/layouts.ts:331-346`), so it rounds as the player does.
 - **From slice 1, the preview draws each zone whose edges read and leaves the others out.** Every zone keeps its index, so test ids and labels stay in step (`LayoutPreview.tsx:44-45`, `:85-86`). When no zone reads, the frame shows "No zone has edges that read yet." That replaces the band-height text at `:81`. In the preset, an unreadable band height does not blank the canvas, because the zones keep their last valid sizes (6.2, `withBand`).
 - The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`.
@@ -159,7 +159,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 ### 4.5 Resize
 
 - **Handles sit only on edges that are strictly inside the content area**, never at 0 or 10000 bp. A corner handle appears where both of its edges are inside. In the preset, the main zone has one handle (bottom), and so does the band (top).
-- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
+- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown; in a zone under 24 px across the edge, only at its middle, so that the rest still moves the zone. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
 - Handles sit in an overlay over the selected zone, not inside it, because a zone clips its content (`layouts.css:188`).
 - **Small zones and strips:**
   - A zone under 48 px on screen across an axis shows at most one handle on that axis, on its top (or left) inner edge, and no corner handle.
@@ -169,7 +169,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
   - every zone edge on the same line whose span overlaps the dragged edge's span by more than 0 bp, gathered until nothing new joins;
   - any edge within the snap tolerance of the line at pointer-down. It moves onto the line, which closes a hairline gap left by typing.
 
-  For an edge, spans that meet only at a point do not join, so a 2 × 2 grid can be made staggered. For a corner, an edge on the line that ends exactly at the corner joins too, so both full lines move and no hole opens.
+  For an edge, spans that meet only at a point do not join, so a 2 × 2 grid can be made staggered. For a corner, an edge near the line (within the snap distance) that ends near the corner joins too, unless it would leave the border or a zone that stays, so both full lines move and no hole opens.
 - Examples:
   - Dragging the band's top handle also moves the main zone's bottom.
   - In an L-shape (the main zone, a right panel, and a band under both), the band's top line carries three edges.
@@ -249,7 +249,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 | Enter, Space | Undo, Redo, a zone's actions button | Press |
 | Arrows, Home, End, typeahead, Escape | a zone's actions menu | The existing menu pattern (`design-system.md:163`) |
 | Ctrl+Z, Cmd+Z | inside a text field or Stepper | The browser's own text undo for that field |
-| Ctrl+Z or Cmd+Z; with Shift, or Ctrl+Y | outside a field, with no menu or dialog open | Undo; Redo |
+| Ctrl+Z or Cmd+Z; with Shift, or Ctrl+Y | outside a text field, with no menu or dialog open | Undo; Redo |
 
 - One window key listener, while the editor is open, serves undo and redo only (`useUndoKeys`).
 - A drag has no Escape cancel. One Undo reverts a drag.
@@ -318,11 +318,11 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 - Save first runs the checks of 5.7. Messages show under their fields and in the summary. The summary's links focus `layout-zone-{n}-left|right|top|bottom`.
 - Server refusals go to fields (today they all go to the form line, `lib/layouts.ts:222-253`):
   - `zones.N.x` goes to Left, `zones.N.y` to Top, `zones.N.width` to Right, and `zones.N.height` to Bottom;
-  - `zones.N` (an overlap) goes to the later zone's edge that has least to move to clear the earlier zone, or to Left when the draft shows no overlap;
+  - `zones.N` (an overlap) goes to Left. The page's own check, which runs first, puts an overlap at the later zone's edge that has least to move, among the edges that can clear the earlier zone;
   - `zones.N.playlistId` goes to the Playlist select, as today.
 - **After a geometry edit** (a field, a drag or Fill), the geometry checks run again. Every geometry message that is no longer true is dropped. An overlap's message stays at the field where it was shown while the zones overlap, whichever edge is then nearest.
-- A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
   - Example: Save says zone 3 overlaps zone 2. The editor moves zone 2's Right edge so the two zones only touch. Zone 3's message and its summary line go.
+- A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
 - Structural edits and Undo or Redo clear all zone messages (4.8). Playlist messages behave as today.
 - A drag never saves. One Save is one PUT and one audit row.
 
@@ -690,7 +690,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - after Split: the new zone's Playlist select;
   - after Remove: the actions button of the first zone that took its place, otherwise of the main zone;
   - after Make main zone: the moved zone's actions button;
-  - after Undo or Redo: it stays on the button; after a key it stays where it is, or goes to Undo when its control went with the zone;
+  - after Undo or Redo: it stays on the button ("Saved" may be spoken beside "Undone: …" when the step leads back to the saved version, since both are true); after a key it stays where it is, or goes to Undo when its control went with the zone;
   - a failed Save still focuses the summary (`LayoutEditor.tsx:179-190`).
 - **Announcements.** One polite live region. It speaks:
   - the new edges after a drag, a Fill or a Split;
@@ -943,7 +943,7 @@ Gated by question 1, option (a).
 
 1. **Touch.**
    - Only handles carry `touch-action: none`, and only while editable. A touch on a zone body selects on click and lets the page scroll.
-   - The preset's handles are two 24 px boxes, so a scroll is blocked only there.
+   - The preset's handles are one strip each, 24 px tall and as wide as the frame, so a scroll is blocked only there.
    - Pointer capture on iOS Safari and Android Chrome is unverified pending runtime. Nothing in the repository tests touch dragging.
 2. **axe on non-focusable handles inside `role="img"`.** Expected to pass, because nothing there is focusable. axe-core is not installed in this worktree. Unverified pending runtime.
 3. **`userEvent.dragAndDrop` and pointer capture** in the component test. If it cannot drive the drag, the e2e test holds it (8.2).

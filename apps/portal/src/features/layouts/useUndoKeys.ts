@@ -8,9 +8,9 @@ export interface UndoKeysOptions {
   readonly onFocusLost: () => void;
 }
 
-/** Fields keep the browser's own undo of their text; a radio button or a checkbox has none. */
+/** Fields keep the browser's own undo of their text; a select, a radio button or a checkbox has none. */
 const FIELD =
-  'input:not([type="radio"], [type="checkbox"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
+  'input:not([type="radio"], [type="checkbox"]), textarea, [contenteditable]:not([contenteditable="false"])';
 
 const OPEN_LAYER = 'dialog[open], [role="dialog"], [role="menu"]';
 

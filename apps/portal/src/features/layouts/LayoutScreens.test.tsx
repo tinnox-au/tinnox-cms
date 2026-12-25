@@ -75,6 +75,16 @@ describe('LayoutEditor: the screens that use the layout', () => {
     expect(fact.getByRole('link').elements()).toHaveLength(4);
   });
 
+  it('names no screen once a save says that fewer use the layout than were read', async () => {
+    listDisplays.mockResolvedValue(screens(2));
+    const screen = await renderLayoutEditor({ initial: on(1) });
+    const fact = screen.getByTestId('layout-fact-screens');
+    // The shape follows the screens, so they are read by now.
+    await expect.element(screen.getByTestId('layout-preview-shape')).toHaveValue(ID(1));
+    await expect.element(fact).toHaveTextContent('1 screen');
+    expect(fact.getByRole('link').elements()).toHaveLength(0);
+  });
+
   it('keeps the count when the screens cannot be read', async () => {
     listDisplays.mockRejectedValue(new Error('offline'));
     const screen = await renderLayoutEditor({ initial: on(2) });

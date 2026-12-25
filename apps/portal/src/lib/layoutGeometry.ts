@@ -65,7 +65,7 @@ export function leastSize(areas: readonly NamedArea[]): {
         MIN_SIDE,
         Math.ceil((ABSOLUTE.minCanvasSidePx * LAYOUT_UNITS) / area[side]),
       );
-      if (by === '' || floor > min) [min, by] = [floor, label];
+      if (floor > min) [min, by] = [floor, label];
     }
     return { min, by };
   };
@@ -74,13 +74,18 @@ export function leastSize(areas: readonly NamedArea[]): {
   return { min: { x: x.min, y: y.min }, by: { x: x.by, y: y.by } };
 }
 
-/** What sets the least size the box sits at ("Lobby", or both names where the axes differ); null when it sits at none. */
+/**
+ * What sets the least size the box sits at: "Lobby", both names where the axes differ, or '' for
+ * the 1 % of every layout; null when it sits at none.
+ */
 export function atLeastSize(
   box: LayoutBox,
   { min, by }: ReturnType<typeof leastSize>,
 ): string | null {
   const names = [...(box.width === min.x ? [by.x] : []), ...(box.height === min.y ? [by.y] : [])];
-  return names.length === 0 ? null : [...new Set(names)].join(' and ');
+  return names.length === 0
+    ? null
+    : [...new Set(names.filter((name) => name !== ''))].join(' and ');
 }
 
 /** The box halved into two columns or two rows (the first takes the smaller half); null when a half would be under `min`. */
@@ -361,8 +366,9 @@ export function handlesOf(
 /**
  * The hit box of a handle, in CSS px from the content box's top left, moved inside the content box
  * so the frame clips none of it (4.5): 24 × 24 px for a corner; for an edge 24 px across and its
- * whole length, clear of the corners in `shown` and never under 24 px. A side of the content box
- * shorter than 24 px cuts it down.
+ * whole length, clear of the corners in `shown` and never under 24 px. An edge of a zone under
+ * 24 px across it keeps to its middle, so that a press beside it still moves the zone. A side of the
+ * content box shorter than 24 px cuts it down.
  */
 export function handleHitBox(
   box: LayoutBox,
@@ -374,12 +380,17 @@ export function handleHitBox(
     const size = Math.min(Math.max(to - from, HANDLE_HIT_PX), contentPx);
     return { at: Math.min(Math.max((from + to - size) / 2, 0), contentPx - size), size };
   };
+  const across =
+    handle === 'n' || handle === 's'
+      ? (box.height * content.height) / LAYOUT_UNITS
+      : (box.width * content.width) / LAYOUT_UNITS;
   /** Along one axis, whose ends the letters `low` and `high` name. */
   const along = (low: string, high: string, start: number, side: number, contentPx: number) => {
     const from = (start * contentPx) / LAYOUT_UNITS;
     const to = ((start + side) * contentPx) / LAYOUT_UNITS;
     if (handle.includes(low)) return place(from, from, contentPx);
     if (handle.includes(high)) return place(to, to, contentPx);
+    if (across < HANDLE_HIT_PX) return place((from + to) / 2, (from + to) / 2, contentPx);
     const corner = (end: string) =>
       shown.some((other) => other.length === 2 && other.includes(handle) && other.includes(end));
     const first = place(from, from, contentPx);
@@ -442,13 +453,31 @@ export function joinedEdges(
       (!rectsOverlap(zone, other) || (edgeOf(zone, first) >= from && edgeOf(zone, second) <= to));
     return boxes.some(inTheWay) ? [] : [{ edge, span }];
   });
+  /** An edge off the line that leaves no hole: neither on the border nor on a zone that stays. */
+  const leaves = ({ edge, span }: (typeof near)[number]) => {
+    const at = edgeOf(boxes[edge.index] ?? box, edge.side);
+    const facing = OPPOSITE[edge.side];
+    return (
+      at === line ||
+      (at > 0 &&
+        at < LAYOUT_UNITS &&
+        boxes.every(
+          (zone, k) =>
+            edgeOf(zone, facing) !== at ||
+            !spansOverlap(spanOf(zone, facing), span) ||
+            near.some((other) => other.edge.index === k && other.edge.side === facing),
+        ))
+    );
+  };
   const joined = [
     { edge: { index, side }, span: spanOf(box, side) },
     ...near.filter(
-      ({ edge, span }) =>
+      (candidate) =>
         corner !== null &&
-        span.includes(corner) &&
-        edgeOf(boxes[edge.index] ?? box, edge.side) === line,
+        candidate.span.some(
+          (end) => Math.abs(end - corner) <= tolerance[axis === 'x' ? 'y' : 'x'],
+        ) &&
+        leaves(candidate),
     ),
   ];
   for (let grew = true; grew;) {

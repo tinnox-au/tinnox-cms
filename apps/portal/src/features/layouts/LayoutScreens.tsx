@@ -48,9 +48,9 @@ export function LayoutScreenLinks({ screens, total, end }: LayoutScreenLinksProp
 
 export interface LayoutScreensProps {
   readonly layoutId: string;
-  /** `assignedDisplayCount` of the layout: what is shown until the screens are read. */
+  /** `assignedDisplayCount` of the layout: what is shown while the screens are not known. */
   readonly count: number;
-  /** The screens that use the layout; null while they are not read, or cannot be. */
+  /** The screens that use the layout, no more than `count`; null while they are not known. */
   readonly screens: readonly DisplayRef[] | null;
 }
 
@@ -63,9 +63,8 @@ export interface LayoutScreensProps {
 export function LayoutScreens({ layoutId, count, screens }: LayoutScreensProps) {
   const { plan } = usePush();
   const canAssign = useCan('screen.assign');
-  const total = Math.max(count, screens?.length ?? 0);
 
-  if (total === 0) {
+  if (count === 0) {
     const where = guidanceText(LAYOUT_NOT_ASSIGNED, canAssign);
     return (
       <>
@@ -93,12 +92,12 @@ export function LayoutScreens({ layoutId, count, screens }: LayoutScreensProps) 
   return (
     <div
       className="tx-layout-screens__room"
-      style={cssVars({ '--tx-lines': Math.min(total, NAMED + 1) })}
+      style={cssVars({ '--tx-lines': Math.min(count, NAMED + 1) })}
     >
       {screens === null || screens.length === 0 ? (
-        assignedScreensLabel(total)
+        assignedScreensLabel(count)
       ) : (
-        <LayoutScreenLinks screens={screens} total={total} end={pushState} />
+        <LayoutScreenLinks screens={screens} total={count} end={pushState} />
       )}
     </div>
   );

@@ -128,7 +128,17 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     }, []),
   );
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
-  const { displays, screens, shapes, option, choose, least } = useLayoutShape(saved.id);
+  const {
+    displays,
+    screens: screensRead,
+    shapes,
+    option,
+    choose,
+    least,
+  } = useLayoutShape(saved.id);
+  // Read once: a save that counts fewer screens says that the ones read are out of date.
+  const screens =
+    screensRead !== null && screensRead.length <= saved.assignedDisplayCount ? screensRead : null;
   // Never saved, as the shape is not: the layout keeps per cent.
   const [edgeUnit, setEdgeUnit] = useState<'percent' | 'pixels'>('percent');
   const pixels: EdgePixels =
@@ -564,6 +574,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 option={option}
                 displays={displays}
                 boxes={boxes}
+                sizes={sizes}
+                small={smallZones}
                 labels={labels}
                 editable={!readOnly}
                 typing={edits.typing}

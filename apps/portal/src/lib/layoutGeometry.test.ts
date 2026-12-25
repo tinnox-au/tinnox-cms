@@ -101,14 +101,14 @@ describe('leastSize', () => {
     });
   });
 
-  it('names the first area on a tie, also where 1 % sets the floor', () => {
+  it('names the first area on a tie, and none where 1 % sets the floor', () => {
     const square = (label: string, side: number) => ({
       label,
       area: { width: side, height: side },
     });
     expect(leastSize([square('A', 1600), square('B', 1600)])).toEqual({
       min: { x: 100, y: 100 },
-      by: { x: 'A', y: 'A' },
+      by: { x: '', y: '' },
     });
     expect(leastSize([square('A', 192), square('B', 192)]).by).toEqual({ x: 'A', y: 'A' });
   });
@@ -125,6 +125,10 @@ describe('atLeastSize', () => {
     expect(atLeastSize({ ...box, width: 834, height: 1667 }, least)).toBe('Lobby and LED wall');
     const one = { ...least, by: { x: 'Lobby', y: 'Lobby' } };
     expect(atLeastSize({ ...box, width: 834, height: 1667 }, one)).toBe('Lobby');
+    // No screen sets the 1 % floor.
+    const plain = { min: { x: 100, y: 1667 }, by: { x: '', y: 'LED wall' } };
+    expect(atLeastSize({ ...box, width: 100 }, plain)).toBe('');
+    expect(atLeastSize({ ...box, width: 100, height: 1667 }, plain)).toBe('LED wall');
     // Typed smaller than any drag leaves it.
     expect(atLeastSize({ ...box, width: 833 }, least)).toBeNull();
   });
@@ -501,6 +505,18 @@ describe('handlesOf', () => {
     expect(
       handleHitBox({ x: 5000, y: 9900, width: 5000, height: 100 }, 'w', LANDSCAPE_BOX, []),
     ).toEqual({ x: 308, y: 336, width: 24, height: 24 });
+  });
+
+  it('an edge of a zone under 24 px across it is grabbed at its middle, so the zone can be moved', () => {
+    const strip = { x: 1000, y: 4500, width: 8000, height: 300 };
+    const shown = handlesOf([strip], 0, LANDSCAPE_BOX);
+    expect(shown).toEqual(['n', 'w', 'e']);
+    expect(handleHitBox(strip, 'n', LANDSCAPE_BOX, shown)).toEqual({
+      x: 308,
+      y: 150,
+      width: 24,
+      height: 24,
+    });
   });
 
   it('an edge keeps clear of the corners shown at its ends', () => {
@@ -983,6 +999,43 @@ describe('dragged', () => {
       }
     },
   );
+
+  it.each([
+    ['a hairline above the line', 1, 'sw', { x: 5000, y: 0, width: 5000, height: 4975 }],
+    ['a hairline beside the line', 1, 'sw', { x: 5050, y: 0, width: 4950, height: 5000 }],
+  ] as const)(
+    'a corner of a 2 × 2 grid with %s still moves both full lines',
+    (_name, zone, handle, typed) => {
+      const grid = GRID_2X2.map((box, index) => (index === zone ? typed : box));
+      for (const [dx, dy] of [
+        [1000, 1000],
+        [-1000, -1000],
+      ] as const) {
+        const after = dragged(grid, zone, handle, dx, dy, DRAG);
+        const covered = after.reduce((sum, box) => sum + box.width * box.height, 0);
+        expect(overlapsOf(after).size).toBe(0);
+        expect(covered, `${dx} ${dy}`).toBe(10_000 * 10_000);
+      }
+    },
+  );
+
+  it('a corner of a thin zone takes no zone beside it off the border or off a third zone', () => {
+    const across = { x: 0, y: 0, width: 10_000, height: 5000 };
+    const strip = { x: 0, y: 5000, width: 5000, height: 100 };
+    const under = { x: 0, y: 5100, width: 5000, height: 4900 };
+    const beside = { x: 5000, y: 5000, width: 5000, height: 5000 };
+    expect(dragged([across, strip, under, beside], 1, 'se', 0, 1000, DRAG)).toEqual([
+      across,
+      { ...strip, height: 1100 },
+      { ...under, y: 6100, height: 3900 },
+      beside,
+    ]);
+    const top = { x: 0, y: 0, width: 5000, height: 100 };
+    const right = { x: 5000, y: 0, width: 5000, height: 10_000 };
+    expect(
+      dragged([top, { ...top, y: 100, height: 9900 }, right], 0, 'se', 0, 1000, DRAG)[2],
+    ).toEqual(right);
+  });
 
   it('an edge of a 2 × 2 grid moves alone, so the grid can be staggered', () => {
     expect(dragged(GRID_2X2, 0, 's', 0, 1000, DRAG)).toEqual([

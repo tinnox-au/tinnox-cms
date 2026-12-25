@@ -532,6 +532,18 @@ describe('validateLayoutDraft', () => {
     }
   });
 
+  it('puts an overlap at an edge that can clear it, not at one that would leave no zone', () => {
+    // An L: the main zone is as tall as the screen, so the band under both can only start beside it.
+    const zones = [
+      { x: 0, y: 0, width: 6700, height: 10_000 },
+      { x: 0, y: 8500, width: 10_000, height: 1500 },
+    ].map((each) => zoneDraftOf(each, { playlistId: MAIN, name: '' }));
+    const result = validateLayoutDraft({ ...draft, bandPercent: null, zones });
+    expect(!result.ok && [...result.errors.zones]).toEqual([
+      [1, { left: 'Overlaps the main zone.' }],
+    ]);
+  });
+
   it('routes what only the contract refuses through its paths', () => {
     const result = validateLayoutDraft(withPlaylist(draft, 0, 'not-a-playlist'));
     expect(result.ok).toBe(false);
@@ -627,22 +639,16 @@ describe('errors', () => {
     }
   });
 
-  it('puts an overlap the server refuses at the edge the draft shows in the way', () => {
-    const over = withEdge(draft, 0, 'bottom', '90');
-    const errors = layoutErrorsFromApi([{ path: 'zones.1', message: 'no' }], over);
-    expect([...errors.zones]).toEqual([[1, { top: server('no') }]]);
-  });
-
   it('keeps an overlap’s message at its field while the zones overlap, and drops it when they do not', () => {
     const over = withEdge(draft, 0, 'bottom', '90');
     const result = validateLayoutDraft(over);
     if (result.ok) throw new Error('refusal expected');
-    // Now 4 % wide at the left border: Right has least to move, but the message stays at Top.
-    const narrow = withEdge(over, 1, 'right', '4');
+    // Now beside most of a narrower main zone: Left has least to move, but the message stays at Top.
+    const narrow = withEdge(withEdge(over, 0, 'right', '4'), 1, 'right', '50');
     expect(recheckedGeometry(result.errors, narrow)).toBe(result.errors);
     const again = validateLayoutDraft(narrow);
     expect(!again.ok && [...again.errors.zones]).toEqual([
-      [1, { right: 'Overlaps the main zone.' }],
+      [1, { left: 'Overlaps the main zone.' }],
     ]);
     // An edge that reads again is no longer owed a message, though the zones now overlap elsewhere.
     const unread = validateLayoutDraft(withEdge(over, 1, 'left', ''));

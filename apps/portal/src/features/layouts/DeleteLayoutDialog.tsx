@@ -30,7 +30,7 @@ const NO_SCREENS: readonly DisplayRef[] = [];
 export interface DeleteLayoutDialogProps {
   /** The layout to delete; null keeps the dialog closed. */
   readonly layout: LayoutToDelete | null;
-  /** The screens that use it, where the page has read them (the editor); null or absent elsewhere. */
+  /** The screens that use it, no more than its count, where the page knows them (the editor). */
   readonly screens?: readonly DisplayRef[] | null | undefined;
   readonly onClose: () => void;
   /** After the server deleted it; the dialog has closed. */
@@ -84,7 +84,7 @@ export function DeleteLayoutDialog({
 
   const canAssign = useCan('screen.assign');
   const known = screens ?? NO_SCREENS;
-  const assigned = Math.max(shown?.assignedDisplayCount ?? 0, known.length);
+  const assigned = shown?.assignedDisplayCount ?? 0;
 
   const confirm = () => {
     if (busy || shown === null) return;

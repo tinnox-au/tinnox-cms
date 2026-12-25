@@ -256,7 +256,12 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
     const { send, zone, tenth } = await grabbed(screen, 1, 'n');
     send(zone, 'pointermove', 11, tenth);
     await expect.element(readout).toMatchTextContent('Top 75 %Bottom 100 %1920 × 270 px');
-    expect(readout.element().textContent).not.toContain('Smallest');
+    expect(readout.element().textContent).not.toMatch(/smallest/i);
+    // Up past the border: the zone above holds the line, so it is the one named.
+    send(zone, 'pointermove', 11, 20 * tenth);
+    await expect
+      .element(readout)
+      .toMatchTextContent('Main zone: smallest size on Landscape 1920 × 1080');
     // Down past the border: 16 px on this shape is as small as the drag goes.
     send(zone, 'pointermove', 11, -5 * tenth);
     await expect

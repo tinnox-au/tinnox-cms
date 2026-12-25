@@ -452,6 +452,7 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
           count: 1,
           hold: () => () => undefined,
           guard: () => () => undefined,
+          heldNow: () => true,
           askBeforeLeaving: () => false,
         }}
       >

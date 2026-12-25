@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -25,6 +24,8 @@ export type AskBeforeLeaving = (leave: () => Promise<boolean>) => boolean;
  */
 export interface UnsavedWork {
   readonly count: number;
+  /** Whether a page holds any now, before the count has rendered. */
+  readonly heldNow: () => boolean;
   /** Counts one page as unsaved until the returned function is called. */
   readonly hold: () => () => void;
   /** Makes `ask` the question of the page showing until the returned function is called. */
@@ -38,12 +39,14 @@ export const UnsavedWorkContext = createContext<UnsavedWork | null>(null);
 /** The value `SessionProvider` provides: the count of pages holding unsaved work, and the page's question. */
 export function useUnsavedWorkValue(): UnsavedWork {
   const [count, setCount] = useState(0);
+  const pages = useRef(0);
   const hold = useCallback(() => {
-    setCount((pages) => pages + 1);
+    setCount((pages.current += 1));
     return () => {
-      setCount((pages) => pages - 1);
+      setCount((pages.current -= 1));
     };
   }, []);
+  const heldNow = useCallback(() => pages.current > 0, []);
   const asking = useRef<AskBeforeLeaving | null>(null);
   const guard = useCallback((ask: AskBeforeLeaving) => {
     asking.current = ask;
@@ -56,8 +59,8 @@ export function useUnsavedWorkValue(): UnsavedWork {
     [],
   );
   return useMemo(
-    () => ({ count, hold, guard, askBeforeLeaving }),
-    [count, hold, guard, askBeforeLeaving],
+    () => ({ count, heldNow, hold, guard, askBeforeLeaving }),
+    [count, heldNow, hold, guard, askBeforeLeaving],
   );
 }
 
@@ -68,14 +71,12 @@ export function useHasUnsavedWork(): boolean {
 
 /**
  * Reports that this page holds unsaved work while `blocks` is true. Outside a session (a test
- * that renders the guard alone) it reports nowhere.
+ * that renders the guard alone) it reports nowhere. In a layout effect: a session that ends as soon
+ * as the page shows its change finds the report.
  */
 export function useReportUnsavedWork(blocks: boolean): void {
-  const work = useContext(UnsavedWorkContext);
-  useEffect(() => {
-    if (!blocks || work === null) return;
-    return work.hold();
-  }, [blocks, work]);
+  const hold = useContext(UnsavedWorkContext)?.hold;
+  useLayoutEffect(() => (blocks ? hold?.() : undefined), [blocks, hold]);
 }
 
 /** Has sign-out ask the page first, with `ask`. Outside the shell nothing signs out through it. */
