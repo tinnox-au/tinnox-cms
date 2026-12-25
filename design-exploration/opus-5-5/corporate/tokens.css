@@ -1,0 +1,145 @@
+/*
+ * TINNOX CMS, corporate direction "Estate console": design tokens.
+ * Token names follow apps/portal/src/styles/tokens.css; plain colour values, one light theme.
+ * New tokens (not in the portal) are marked NEW and listed in DESIGN.md.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces: a warm stone page, white cards with a hairline edge */
+  --bg: #f3f2ee;
+  --surface: #ffffff;
+  --surface-2: #f8f7f3;
+  --surface-3: #eae8e2;
+  --row-selected-hover: #f1efe9;
+  --glass: rgb(243 242 238 / 0.9);
+  --scrim: rgb(23 25 28 / 0.44);
+
+  /* Translucent fills */
+  --fill: rgb(23 25 28 / 0.06);
+  --fill-hover: rgb(23 25 28 / 0.1);
+  --fill-disabled: rgb(23 25 28 / 0.04);
+
+  /* Lines */
+  --line: rgb(23 25 28 / 0.1);
+  --line-strong: rgb(23 25 28 / 0.18);
+  --line-control: #84837e;
+
+  /* Text */
+  --ink: #17191c;
+  --ink-2: #585b61;
+  --ink-3: #8c8e92;
+
+  /* Accent: a deep indigo used only for the main action, selection and links */
+  --accent: #2c3a84;
+  --accent-hover: #232f6c;
+  --on-accent: #ffffff;
+  --link: #2c3a84;
+  --link-hover: #1b2455;
+  --nav-icon: #7b818a;
+  --focus: #3550c4;
+  --focus-halo: rgb(53 80 196 / 0.2);
+
+  /* Status */
+  --ok: #1d6a3a;
+  --ok-bg: #e5efe7;
+  --ok-hover: #185c32;
+  --warn: #934e00;
+  --warn-bg: #f6ecdf;
+  --danger: #b0281f;
+  --danger-bg: #f8e7e4;
+  --danger-text-hover: #8f1f18;
+  --danger-solid-hover: #96221a;
+  --on-danger: #ffffff;
+  --neutral-bg: #ebe9e4;
+  --chip-pressed-hover: #33363b;
+
+  /* Tag colours */
+  --tag-teal: #0f7a8a;
+  --tag-sky: #2f5fd0;
+  --tag-slate: #6b6e74;
+  --tag-green: #2a7a44;
+  --tag-amber: #a35a00;
+  --tag-red: #c0362c;
+  --tag-violet: #5d4ed0;
+  --tag-pink: #c2306a;
+
+  /* NEW: the graphite navigation rail */
+  --nav-bg: #17191c;
+  --nav-ink: #eef0f2;
+  --nav-ink-2: #a7abb2;
+  --nav-fill: rgb(255 255 255 / 0.08);
+  --nav-fill-hover: rgb(255 255 255 / 0.05);
+  --nav-line: rgb(255 255 255 / 0.09);
+  --nav-marker: #a8b5ff;
+  --nav-focus: #a8b5ff;
+
+  /* NEW: status segments of the estate bars (each always has its words beside it) */
+  --seg-sync: #2f7d4b;
+  --seg-pending: #c7801a;
+  --seg-attention: #b0281f;
+  --seg-unpaired: #b9b7b0;
+
+  /* NEW: drawn screens and labels on artwork */
+  --canvas: #0d0f11;
+  --zone-empty: #22262b;
+  --overlay: rgb(13 15 17 / 0.66);
+  --on-overlay: #ffffff;
+  --label-on-art: rgb(255 255 255 / 0.95);
+
+  /* NEW: schedule event blocks */
+  --ev-a: #e5e8f5;
+  --ev-b: #f4eadb;
+
+  /* Type */
+  --font-body: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: var(--font-body);
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 980px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 28px;
+  --h-md: 36px;
+  --h-lg: 44px;
+
+  /* Depth: cards have a hairline, not a shadow */
+  --shadow-1: 0 1px 2px rgb(23 25 28 / 0.08);
+  --shadow-2: 0 10px 30px rgb(23 25 28 / 0.12), 0 1px 3px rgb(23 25 28 / 0.06);
+  --shadow-3: 0 24px 64px rgb(23 25 28 / 0.22);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  /* Layout */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 76px;
+  --content-max: 1440px;
+  --gutter: 36px;
+
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
