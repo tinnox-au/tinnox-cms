@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { pageBuildSource, useNewerBuild, type BuildSource } from '../hooks/useNewerBuild.ts';
 import { Banner, Button } from '../ui/index.ts';
 import { RefreshCw } from '../ui/icons.ts';
-import { publishHeight } from './publishHeight.ts';
 import { useHasUnsavedWork } from './UnsavedWork.ts';
 
 /**
@@ -26,17 +25,12 @@ export interface NewBuildNoticeProps {
   readonly onReload?: () => void;
 }
 
-/** The sticky page header below the strip starts under it (shell.css, `.tx-new-build`). */
-const publishNoticeHeight = publishHeight('--tx-notice-h');
-
 /**
  * The notice that the server serves a newer portal than this tab runs (EAX-10, step 44a): the
  * adoption of a release that changes what the API sends, which a tab opened before it cannot
  * read. It never reloads by itself. Pressing "Reload page" reloads; with a draft open the
  * browser's prompt from `DraftLeaveGuard` still asks first, and the notice says so before the
- * press. It is a sticky strip above the page header (FE-3 of the group E review), so a reader
- * scrolled down a long editor still sees it; it sits in the column's flow, so the page below it
- * moves down once by its height when it appears.
+ * press. It is shown in the sticky strip above the page header (`NoticeStrip`).
  */
 export function NewBuildNotice({ source, onReload }: NewBuildNoticeProps) {
   // Read once: the source of the running page does not change under it.
@@ -45,29 +39,27 @@ export function NewBuildNotice({ source, onReload }: NewBuildNoticeProps) {
   const unsaved = useHasUnsavedWork();
   if (!newer) return null;
   return (
-    <div className="tx-new-build" ref={publishNoticeHeight}>
-      <Banner
-        tone="info"
-        live="polite"
-        title={NEW_BUILD_WORDS.fact}
-        actions={
-          <Button
-            size="sm"
-            icon={RefreshCw}
-            onClick={
-              onReload ??
-              (() => {
-                window.location.reload();
-              })
-            }
-          >
-            Reload page
-          </Button>
-        }
-      >
-        <p>{NEW_BUILD_WORDS.action}</p>
-        {unsaved && <p>{NEW_BUILD_WORDS.unsaved}</p>}
-      </Banner>
-    </div>
+    <Banner
+      tone="info"
+      live="polite"
+      title={NEW_BUILD_WORDS.fact}
+      actions={
+        <Button
+          size="sm"
+          icon={RefreshCw}
+          onClick={
+            onReload ??
+            (() => {
+              window.location.reload();
+            })
+          }
+        >
+          Reload page
+        </Button>
+      }
+    >
+      <p>{NEW_BUILD_WORDS.action}</p>
+      {unsaved && <p>{NEW_BUILD_WORDS.unsaved}</p>}
+    </Banner>
   );
 }

@@ -42,13 +42,13 @@
 }
 
 /*
- * The reload notice (NewBuildNotice): a strip at the top of the column that stays in view while
- * the page scrolls, above the sticky page header. Its height is published as --tx-notice-h on
- * the root element (0 when there is no notice), and the header, the wizard's side column and
+ * The notices of the end of the session and of a newer portal (NoticeStrip): a strip at the top of
+ * the column that stays in view while the page scrolls, above the sticky page header. Its height is published as --tx-notice-h on
+ * the root element (0px when there is no notice), and the header, the wizard's side column and
  * the page's scroll padding start below it. The strip is opaque, since the banner's own fill is translucent
  * and the page scrolls beneath it.
  */
-.tx-new-build {
+.tx-notice-strip {
   position: sticky;
   inset-block-start: 0;
   z-index: calc(var(--z-sticky) + 1);
@@ -60,9 +60,17 @@
   overflow-y: auto;
 }
 
-.tx-new-build > .tx-banner {
+.tx-notice-strip:empty {
+  display: none;
+}
+
+.tx-notice-strip > .tx-banner {
   max-inline-size: var(--content-max);
   margin-inline: auto;
+}
+
+.tx-notice-strip > .tx-banner + .tx-banner {
+  margin-block-start: var(--s-2);
 }
 
 /* A thin line at the top while the next page's code is loading. Shown only if it takes time. */
@@ -494,7 +502,7 @@ html:has(.tx-toast) {
   scroll-margin-block-start: calc(-1 * var(--tx-covered-h));
 }
 
-html:has(:is(.tx-sidebar, .tx-new-build) :focus) {
+html:has(:is(.tx-sidebar, .tx-notice-strip) :focus) {
   scroll-padding-block-start: 0;
 }
 

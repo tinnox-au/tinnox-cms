@@ -135,6 +135,14 @@ Expected:
 
 Do not try wrong **passwords**; the account would lock.
 
+### T2.4 The notice before the session's time limit
+
+A session lasts 8 hours. To see its notice without waiting, stop the servers, set `SESSION_TTL_SECONDS=720` and `SESSION_IDLE_TIMEOUT_SECONDS=720` in `.env` (the API refuses an idle limit longer than the session), start them again and sign in.
+
+- [ ] After about 2 minutes a notice appears above the page header: "Your session ends at (a time 10 minutes later). Save any changes, then sign in again to keep working." It stays in view while the page scrolls.
+- [ ] Change a playlist without saving and press **Sign in again** in the notice: the browser asks before it leaves. Stay, save, and press it again: you come back to the same playlist, and the notice is gone (with this short limit it returns after about 2 minutes).
+- [ ] Put the two values back in `.env` as they were (28800 and 1800 by default) and restart the servers.
+
 ---
 
 ## 3. Dashboard on an empty organisation

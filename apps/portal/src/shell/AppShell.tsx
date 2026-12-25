@@ -9,6 +9,8 @@ import { ToastProvider, cx } from '../ui/index.ts';
 import { normalisePath } from './nav.ts';
 import { ShellContext, type ShellContextValue } from './ShellContext.ts';
 import { NewBuildNotice } from './NewBuildNotice.tsx';
+import { NoticeStrip } from './NoticeStrip.tsx';
+import { SessionEndNotice } from './SessionEndNotice.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { UnsavedWorkContext } from './UnsavedWork.ts';
 import { useMediaQuery } from './useMediaQuery.ts';
@@ -166,7 +168,10 @@ export function AppShell() {
                 permissions={permissions}
               />
               <div className="tx-shell__column">
-                <NewBuildNotice />
+                <NoticeStrip>
+                  <SessionEndNotice />
+                  <NewBuildNotice />
+                </NoticeStrip>
                 <EmergencyBanner />
                 <Outlet />
               </div>
