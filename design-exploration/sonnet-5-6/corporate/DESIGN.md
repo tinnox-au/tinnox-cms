@@ -94,3 +94,5 @@ Estimates are developer days including tests and accessibility checks.
 **Round 2 (compared every control and sentence with the portal source, then looked again).** The report page lacked the product's "Group by", search, "Last played" column and its three honesty sentences, and had invented a "first four shown" note: rebuilt. A dashboard counter hint invented "holding screen": now "Error or not reporting". A web page was shown "Processing" (now a new video, with a placeholder instead of a thumbnail). Smaller: the dashboard freshness line, level columns in the sign-in artwork, playlist captions that wrapped badly, schedule hour labels on the header line, table group headers marked as columns, and sideways scrolling at 320px on eight pages.
 
 **Round 3 (measured target sizes).** Table checkboxes were 16px and several text links 17 to 20px tall. Both now have a 24px hit area; the layout did not move.
+
+**Last pass before committing.** The reason shown under a screen in Error was wording I had made up; it is now the player's own ("image could not be displayed").
