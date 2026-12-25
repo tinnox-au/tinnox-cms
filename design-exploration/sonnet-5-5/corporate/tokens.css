@@ -1,0 +1,154 @@
+/*
+ * TINNOX CMS, corporate direction ("Estate console"): design tokens.
+ *
+ * Same token names as apps/portal/src/styles/tokens.css wherever one fits; the values are
+ * this direction's. One theme (light). Plain colour values only, all on :root, all before
+ * the first @media block (the check tool reads this file up to there).
+ *
+ * New tokens (not in the portal): --row-selected, --info, --info-bg, --ink-3 use notes,
+ * --chrome, --chrome-2, --chrome-3, --chrome-line, --on-chrome, --on-chrome-2, --chrome-icon,
+ * --chrome-mark (the dark navigation rail), --rail-w, --inspector-w, --topbar-h.
+ *
+ * Reading guide for the blue:
+ * - --accent / --accent-hover / --on-accent: filled controls (the primary button, checked
+ *   boxes, selected chips). Here they are ink navy, not blue, on purpose: restraint.
+ * - --link / --link-hover / --focus: the one saturated colour, cobalt. Links, the selected-row
+ *   marker, the focus ring, the "Updating" status.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f1f3f7;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --surface-3: #e6eaf1;
+  --row-selected: #eaf0fe;
+  --row-selected-hover: #e2eafc;
+  --glass: rgb(255 255 255 / 0.82);
+  --scrim: rgb(13 24 40 / 0.42);
+
+  /* Translucent fills */
+  --fill: rgb(14 28 46 / 0.06);
+  --fill-hover: rgb(14 28 46 / 0.1);
+  --fill-disabled: rgb(14 28 46 / 0.04);
+
+  /* Lines */
+  --line: #dce2ea;
+  --line-strong: #c3ccd8;
+  --line-control: #73819a;
+
+  /* Text. --ink-3 is for glyphs and rules only, never for text that has to be read. */
+  --ink: #0e1b2d;
+  --ink-2: #485669;
+  --ink-3: #8794a8;
+
+  /* Accent, links and focus */
+  --accent: #13243d;
+  --accent-hover: #213a5e;
+  --on-accent: #ffffff;
+  --link: #1d45cf;
+  --link-hover: #14339e;
+  --nav-icon: #3a5bd0;
+  --focus: #2a55e6;
+  --focus-halo: rgb(42 85 230 / 0.2);
+
+  /* Status */
+  --ok: #146c38;
+  --ok-bg: #e2f1e7;
+  --ok-hover: #0f5a2d;
+  --warn: #8c4600;
+  --warn-bg: #fbebd7;
+  --danger: #b8101f;
+  --danger-bg: #fbe5e8;
+  --danger-text-hover: #96091a;
+  --danger-solid-hover: #9f0b1b;
+  --on-danger: #ffffff;
+  --info: #1d45cf;
+  --info-bg: #e4eafc;
+  --neutral-bg: #e7ebf1;
+  --chip-pressed-hover: #213a5e;
+
+  /* Tag colours (the dot on a tag chip) */
+  --tag-teal: #0d7a82;
+  --tag-sky: #2860d8;
+  --tag-slate: #56647b;
+  --tag-green: #217a44;
+  --tag-amber: #a15508;
+  --tag-red: #bf222c;
+  --tag-violet: #6648d0;
+  --tag-pink: #b2306e;
+
+  /* The dark navigation rail */
+  --chrome: #0d1828;
+  --chrome-2: #15243b;
+  --chrome-3: #1d3253;
+  --chrome-line: #26394f;
+  --on-chrome: #f2f5fa;
+  --on-chrome-2: #aebbd0;
+  --chrome-icon: #93a7c6;
+  --chrome-mark: #7f9cff;
+
+  /* Type: Instrument Sans for everything, Geist Mono for ids, times and sizes (both OFL,
+     self-hosted in fonts/). Instrument Serif appears only inside the customer's artwork. */
+  --font-body: 'Instrument Sans Variable', 'Instrument Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-head: var(--font-body);
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 980px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 28px;
+  --h-md: 34px;
+  --h-lg: 40px;
+
+  /* Depth: panels have none; --shadow-1 is for a lifted thumb, --shadow-2 menus, --shadow-3 dialogs */
+  --shadow-1: 0 1px 2px rgb(13 24 40 / 0.1);
+  --shadow-2: 0 8px 24px rgb(13 24 40 / 0.14), 0 1px 2px rgb(13 24 40 / 0.08);
+  --shadow-3: 0 24px 60px rgb(13 24 40 / 0.22);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Motion: none is used; the tokens stay for the real build */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 0ms;
+  --t: 0ms;
+  --t-slow: 0ms;
+
+  /* Layout */
+  --sidebar-w: 216px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 64px;
+  --inspector-w: 292px;
+  --content-max: 1440px;
+  --gutter: 24px;
+
+  /* Stacking */
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --gutter: 16px;
+    --header-h: 56px;
+  }
+}
