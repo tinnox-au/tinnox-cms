@@ -100,8 +100,8 @@ A won. Against the lane's starting direction it changed in these ways:
 - The emergency line is on every page, not only on the dashboard. It is where a live message's
   banner goes, so at rest it says "No emergency message is showing" and holds the button.
 - The monospace was dropped. Atkinson Hyperlegible Mono set times so wide that the columns it
-  was meant to steady fell apart; the sans has tabular figures of one width at every weight, and
-  a figure space in front of a single-digit day or hour lines the colons up.
+  was meant to steady fell apart; the sans has tabular figures of one width at every weight, so
+  a column of times lines up without it.
 - Table text is 15 px on 22, not 16: six real columns do not fit at 16 px beside a 240 px
   navigation. Body text, fields and buttons stay at 16.
 - The navigation carries counts (Media 64, Screens 38), so it reads as the register's index.
@@ -160,10 +160,13 @@ Atkinson Hyperlegible Next, variable weight, self-hosted from `@fontsource-varia
 | Table text, records | 15 / 22 | 400, 600 for the name, tabular figures |
 | Table head, second lines, captions | 14 / 20 | 700 and 400 |
 
-Tables use tabular figures, which in this family have one width at every weight. A single-digit
-day or hour is led by a figure space, so in a column "9 Jan, 10:48 am" stands under "13 Jan,
-9:58 am" colon under colon. A screen's name breaks only after its place ("Central Library," then
-"local history"). No capitals for emphasis, no italics, no letter-spacing but the wordmark's.
+Tables use tabular figures, which in this family have one width at every weight. In a list, a
+date with a time is two parts of the cell, each set to the right with no comma between them, so
+"9 Jan" stands under "13 Jan" and "10:48 am" under "9:58 am", colon under colon. A column of
+times alone (the audit trail) is set to the right by a figure space before a single-digit hour.
+A screen's name breaks only after its place ("Central Library," then "local history"), and the
+columns are measured so that a name of ordinary length keeps one line at 1440 px. No capitals
+for emphasis, no italics, no letter-spacing but the wordmark's.
 
 ## Accessibility results
 
@@ -229,7 +232,7 @@ person who knows it. S is up to 2 days, M up to 5, L more.
 | Playback report: a bar for time shown; time that was not counted (an emergency message) as a row in the screen's table | Reads at a glance; ties the report to the emergency record | S, 2 days |
 | Sign-in: "What you need" as a record, and the audit sentence | Says plainly what will happen before the identity provider opens | S, 1 day |
 | Narrow screens: a table becomes stacked records (title, then label and value) | Nothing is squeezed or scrolled sideways on a phone | M, 3 days |
-| Dates led by a figure space; names that break after the place | Columns of times that line up | S, 1 day |
+| A date with a time as two right-aligned parts of its cell; names that break only after the place | Columns of days and times that line up | S, 1 day |
 | Self-hosted Atkinson Hyperlegible Next | Legibility for low vision, visibly | S, 1 day (fonts and the Keycloak and Cognito themes) |
 
 Merged for width, with nothing lost: Playlists shows the description under the name; Schedules
@@ -278,6 +281,22 @@ Sign-in sat high on the page with an empty lower half: now set in the optical mi
 masthead and foot. The lists gave no sign of their order and the open records no way to act:
 the sorted column carries an arrow (and `aria-sort`), and each open record has Edit, Duplicate
 or Delete in words.
+
+**Lane review.** The lane's coordinator read all ten captures and asked for one more round.
+Dates with times: the figure space after the comma read as a typing mistake ("13 Jan,  9:58 am"),
+so in every list (Media, Apps, Playlists, Layouts) the date and the time are now two
+right-aligned parts of the cell with no comma; the audit trail's times stay as they were. The
+open row: its last figure touched the edge of the fill, and its name stood 14 px inside the
+other names; the fill now reaches 14 px past the table on both sides (Playlists, Layouts,
+Schedules), so the name and the figure keep their columns and stand the same distance inside.
+Screens: nearly every name broke over two lines; the gutter between columns is 16 px on the two
+widest lists, Status and Content gave up their spare width, one schedule got a shorter name, and
+every name on the first page keeps one line. "Aquatic and Leisure Centre" in Site still takes
+two lines: it needs 41 px that no other column can give without wrapping. Media: the same
+check; a video's length moved under its size, and all ten names keep one line. Sign-in: the rule
+over "What you need" stood 11 px above the heading's cap line and now stands on it, and the
+block was 32 px above the middle of the space between masthead and foot and is now 10 px above
+it. The full check was run again: 0 violations, 0 undecided, 53 of 53 pairs.
 
 **What is still weakest.** The sign-in page is correct and plain and has no picture, by intent;
 beside the other sectors it will look bare. The side navigation is words and numbers only, which is the

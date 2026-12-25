@@ -638,12 +638,40 @@ h3 {
 .reg .st .ic {
   margin-top: 2px;
 }
+/* The open row. Its fill reaches 14 px past the table on both sides, so its name and its last
+   figure keep their columns' edges and stand the same distance inside the fill. */
 .reg tr.is-open > * {
   background: var(--surface-2);
 }
 .reg tr.is-open > :first-child {
-  padding-left: 14px;
-  box-shadow: inset 4px 0 0 var(--accent);
+  box-shadow: -10px 0 0 var(--surface-2), -14px 0 0 var(--accent);
+}
+.reg tr.is-open > :last-child {
+  box-shadow: 14px 0 0 var(--surface-2);
+}
+.reg tr.is-open > :only-child {
+  box-shadow: -10px 0 0 var(--surface-2), -14px 0 0 var(--accent), 14px 0 0 var(--surface-2);
+}
+.reg--tight thead th,
+.reg--tight tbody th,
+.reg--tight tbody td {
+  padding-right: 16px;
+}
+.reg--tight th:last-child,
+.reg--tight td:last-child {
+  padding-right: 0;
+}
+.reg--tight td.check-cell {
+  padding-right: 10px;
+}
+.dt {
+  display: inline-grid;
+  grid-template-columns: 3.3em 4.5em;
+  column-gap: 0.6em;
+  white-space: nowrap;
+}
+.dt > span {
+  text-align: right;
 }
 .reg .datehead td {
   padding: 16px 0 6px;
@@ -660,7 +688,7 @@ h3 {
 .namecell {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
 }
 .thumb {
   flex: none;
@@ -1427,7 +1455,11 @@ h3 {
   width: 100%;
   max-width: 1264px;
   margin: 0 auto;
-  padding: 64px 88px 128px;
+  padding: 64px 88px 96px;
+}
+/* The rule over "What you need" stands on the cap line of the heading beside it. */
+.signin aside {
+  margin-top: 11px;
 }
 .signin h1 {
   font-size: 44px;
@@ -1485,6 +1517,8 @@ h3 {
 /* ---------- Narrower windows: columns leave before anything is squeezed ---------- */
 
 .scroll {
+  margin-inline: -14px;
+  padding-inline: 14px;
   overflow-x: auto;
 }
 @media (max-width: 1359px) {

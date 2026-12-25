@@ -57,6 +57,12 @@ const t = (text) => `<span class="nowrap">${text}</span>`;
 /** A date or time in a column: a single-digit day or hour is led by a figure space, so the
  * figures of one row stand under those of the next. */
 const when = (text) => t(text.replace(/(^|, )(\d)(?=[ :])/g, '$1<span class="fs">\u2007</span>$2'));
+/** A date with a time, in a list: two parts, each set to the right, so in a column the days
+ * stand under the days and the colons under the colons. No comma, no padding. */
+const dated = (text) => {
+  const [date, time] = text.split(', ');
+  return `<span class="dt"><span>${date}</span> <span>${time}</span></span>`;
+};
 /** A screen's name breaks after its place ("Central Library,") and nowhere else. */
 const placed = (name) => {
   const at = name.indexOf(', ');
@@ -76,7 +82,7 @@ function thumb(art, shape = 'land', fallback = 'globe') {
  * { datehead }. `title` is the column that heads a record. A column with `drop` leaves on a
  * narrower window ('lg' under 1360 px, 'md' under 1200 px) before anything is squeezed.
  */
-function table({ caption, cols, rows, recs = false, title = cols.findIndex((c) => c.name) }) {
+function table({ caption, cols, rows, recs = false, tight = false, title = cols.findIndex((c) => c.name) }) {
   const th = (c) => {
     const klass = [c.num ? 'num' : '', c.w ? 'w' : '', c.drop ? `drop-${c.drop}` : ''].filter(Boolean).join(' ');
     const sort = c.sort ? ` aria-sort="${c.sort === 'asc' ? 'ascending' : 'descending'}"` : '';
@@ -100,7 +106,7 @@ function table({ caption, cols, rows, recs = false, title = cols.findIndex((c) =
     );
   }
   const body = groups.map((g) => `<tbody>\n${g.join('\n')}\n</tbody>`).join('\n');
-  const out = `<table class="reg${recs ? ' has-recs' : ''}"><caption class="vh">${caption}</caption><thead><tr>${cols.map(th).join('')}</tr></thead>\n${body}</table>`;
+  const out = `<table class="reg${recs ? ' has-recs' : ''}${tight ? ' reg--tight' : ''}"><caption class="vh">${caption}</caption><thead><tr>${cols.map(th).join('')}</tr></thead>\n${body}</table>`;
   // Without records, a narrow screen scrolls the table inside its own box, never the page.
   if (!recs) return `<div class="scroll">${out}</div>`;
   const head = title < 0 ? 0 : title;
@@ -215,8 +221,8 @@ const SCREENS = [
   ['Civic Centre, service queue', 0, 'in_sync', 'Last report 1 minute ago', 'Layout', 'Notices with service ticker', 'waiting', L, ['pub']],
   ['Civic Centre, staff entry', 0, 'in_sync', 'Last report 1 minute ago', 'Playlist', 'Staff notices', 'up', L, ['staff']],
   ['Civic Centre, staff kitchen', 0, 'in_sync', 'Last report 4 minutes ago', 'Playlist', 'Staff notices', 'up', L, ['staff']],
-  ['Council Chamber, foyer', 0, 'in_sync', 'Last report 1 minute ago', 'Schedule', 'Council Chamber, meeting nights', 'waiting', L, ['pub']],
-  ['Council Chamber, public gallery', 0, 'standing_by', 'Last report 1 minute ago', 'Schedule', 'Council Chamber, meeting nights', 'up', L, ['pub']],
+  ['Council Chamber, foyer', 0, 'in_sync', 'Last report 1 minute ago', 'Schedule', 'Chamber, meeting nights', 'waiting', L, ['pub']],
+  ['Council Chamber, public gallery', 0, 'standing_by', 'Last report 1 minute ago', 'Schedule', 'Chamber, meeting nights', 'up', L, ['pub']],
   ['Customer Service, counters', 1, 'in_sync', 'Last report 1 minute ago', 'Layout', 'Notices with service ticker', 'waiting', L, ['pub']],
   ['Customer Service, entry', 1, 'in_sync', 'Last report 2 minutes ago', 'Playlist', 'Rates and payments', 'up', P, ['pub']],
   ['Customer Service, payments wall', 1, 'in_sync', 'Last report 1 minute ago', 'Playlist', 'Rates and payments', 'up', L, ['pub']],
@@ -289,7 +295,7 @@ function dashboard() {
     rows: [
       change('Civic Centre, service queue', 'Playlist “Service notices” updated', 'Daniel Okoye', 'Admin', '10:02 am'),
       change('Customer Service, counters', 'Playlist “Service notices” updated', 'Daniel Okoye', 'Admin', '10:02 am'),
-      change('Council Chamber, foyer', 'Schedule “Council Chamber, meeting nights” updated', 'Anh Pham', 'Admin', '9:41 am'),
+      change('Council Chamber, foyer', 'Schedule “Chamber, meeting nights” updated', 'Anh Pham', 'Admin', '9:41 am'),
     ],
   });
   const attention = table({
@@ -311,8 +317,8 @@ function dashboard() {
     rows: [
       { datehead: 'Today, Wed 13 Jan 2027' },
       ev(D13, '10:02:41 am', 'Playlist updated', 'ok', 'Daniel Okoye', 'Admin', '<a href="playlists.html">Service notices</a>'),
-      ev(D13, '9:58:12 am', 'Media added', 'ok', 'Priya Deshmukh', 'Editor', '<a href="media.html">Waste collection changes, Australia Day week.png</a>'),
-      ev(D13, '9:41:30 am', 'Schedule updated', 'ok', 'Anh Pham', 'Admin', '<a href="schedules.html">Council Chamber, meeting nights</a>'),
+      ev(D13, '9:58:12 am', 'Media added', 'ok', 'Priya Deshmukh', 'Editor', '<a href="media.html">Bin day changes, Australia Day week.png</a>'),
+      ev(D13, '9:41:30 am', 'Schedule updated', 'ok', 'Anh Pham', 'Admin', '<a href="schedules.html">Chamber, meeting nights</a>'),
       ev(D13, '9:31:55 am', 'Person signed in', 'ok', 'Helen Marsh', 'Admin', 'Helen Marsh'),
       ev(D13, '9:20:16 am', 'Media upload', 'failed', 'Bronwyn Avery', 'Editor', '<a href="media.html">Pool safety briefing.mov</a>'),
       ev(D13, '9:05:02 am', 'Pairing code entered', 'refused', 'Owen Phelps', 'Editor', '<a href="screens.html">Northside Library, noticeboard</a>'),
@@ -405,17 +411,17 @@ function media() {
       checkbox(name),
       `<span class="namecell">${thumb(art, shape, kind === 'Video' ? 'film' : 'globe')}<span><a href="#">${esc(name)}</a>${sub ? `<span class="sub">${sub}</span>` : ''}</span></span>`,
       kind,
-      t(details),
+      Array.isArray(details) ? `${t(details[0])}<span class="sub">${details[1]}</span>` : t(details),
       t(size),
       tags(tagKeys.map((k) => MT[k])),
-      when(modified),
+      dated(modified),
       mark(MEDIA, state),
     ],
   });
   const rows = [
-    row('waste-collection', 'land', 'Waste collection changes, Australia Day week.png', '', 'Image', '1920 × 1080 px', '388 KB', ['notice'], '13 Jan, 9:58 am', 'ready'),
+    row('waste-collection', 'land', 'Bin day changes, Australia Day week.png', '', 'Image', '1920 × 1080 px', '388 KB', ['notice'], '13 Jan, 9:58 am', 'ready'),
     row(null, 'land', 'Pool safety briefing.mov', 'The video codec is not supported. Re\u2011encode it as H.264 in MP4.', 'Video', '–', '96.4 MB', ['staff'], '13 Jan, 9:20 am', 'failed'),
-    row('summer-in-tarrowmere', 'land', 'Summer in Tarrowmere 2027.mp4', '', 'Video', '1920 × 1080 px, 0:45', '38.2 MB', ['season'], '12 Jan, 4:12 pm', 'processing'),
+    row('summer-in-tarrowmere', 'land', 'Summer in Tarrowmere 2027.mp4', '', 'Video', ['1920 × 1080 px', '0:45'], '38.2 MB', ['season'], '12 Jan, 4:12 pm', 'processing'),
     row('agenda-document', 'land', 'Council meeting agenda, 19 Jan 2027.pdf', '', 'Document', '14 pages', '2.1 MB', ['meet'], '12 Jan, 2:30 pm', 'ready'),
     row('council-meeting', 'land', 'Ordinary Council Meeting, 19 Jan.png', '', 'Image', '1920 × 1080 px', '301 KB', ['meet'], '12 Jan, 2:26 pm', 'ready'),
     row('heat-keep-cool', 'land', 'Hot weather, keep cool.png', '', 'Image', '1920 × 1080 px', '412 KB', ['emerg', 'season'], '9 Jan, 10:48 am', 'ready'),
@@ -435,7 +441,8 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Folders"><ul class="tabs">${folders.map(([n, c, on]) => `<li><a href="media.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav></div>
 ${table({
   caption: 'Media files, newest first',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '86px' }, { h: 'Details', w: '166px', drop: 'lg' }, { h: 'Size', num: true, w: '74px', drop: 'lg' }, { h: 'Tags', w: '152px', drop: 'md' }, { h: 'Modified', w: '128px', sort: 'desc' }, { h: 'Status', w: '104px' }],
+  tight: true,
+  cols: [{ check: true, w: '34px' }, { h: 'Name', name: true }, { h: 'Kind', w: '84px' }, { h: 'Details', w: '128px', drop: 'lg' }, { h: 'Size', num: true, w: '74px', drop: 'lg' }, { h: 'Tags', w: '148px', drop: 'md' }, { h: 'Modified', w: '142px', sort: 'desc' }, { h: 'Status', w: '102px' }],
   rows,
 })}
 ${pager(1, 10, 64, 'files')}`;
@@ -460,7 +467,7 @@ ${room(79, 62, 17, 27, 'Lift', 'Closed', 'plan__room--closed')}
 </div>
 <figcaption>Civic Centre, ground floor. A drawing of the map a visitor sees.</figcaption>
 </figure>`;
-  const row = (name, type, used, updated) => ({ cells: [`<a href="#">${name}</a>`, type, used, when(updated)] });
+  const row = (name, type, used, updated) => ({ cells: [`<a href="#">${name}</a>`, type, used, dated(updated)] });
   const body = `
 <section class="entry" aria-labelledby="wf">
 <div>
@@ -504,7 +511,7 @@ ${table({
 function playlists() {
   const row = (name, desc, items, length, screens, modified, open) => ({
     cls: open ? 'is-open' : '',
-    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a><span class="sub">${desc}</span>`, items, length, screens, when(modified)],
+    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a><span class="sub">${desc}</span>`, items, length, screens, dated(modified)],
   });
   const item = (art, name, kind, secs) => `<li>${thumb(art)}<span><span class="seq__name">${name}</span><span class="sub">${kind}</span></span><span class="seq__secs">${secs}</span></li>`;
   const body = `
@@ -559,7 +566,7 @@ function layouts() {
   // Each layout's zones as a small outline: the canvas, and its band filled in at its share.
   const row = (name, main, band, screens, updated, open, portrait = false) => ({
     cls: open ? 'is-open' : '',
-    cells: [`<span class="namecell"><span class="zmini${portrait ? ' zmini--portrait' : ''}" style="--zb:${band}"><span></span></span><a href="#"${open ? ' aria-current="true"' : ''}>${name}</a></span>`, main, band, screens, when(updated)],
+    cells: [`<span class="namecell"><span class="zmini${portrait ? ' zmini--portrait' : ''}" style="--zb:${band}"><span></span></span><a href="#"${open ? ' aria-current="true"' : ''}>${name}</a></span>`, main, band, screens, dated(updated)],
   });
   const body = `
 <div class="filters">
@@ -570,7 +577,7 @@ ${search('q', 'Search layouts')}
 <div>
 ${table({
   caption: 'Layouts',
-  cols: [{ h: 'Name', name: true, sort: 'asc' }, { h: 'Main zone', w: '176px' }, { h: 'Band', num: true, w: '56px' }, { h: 'Screens', num: true, w: '76px' }, { h: 'Updated', w: '120px' }],
+  cols: [{ h: 'Name', name: true, sort: 'asc' }, { h: 'Main zone', w: '176px' }, { h: 'Band', num: true, w: '56px' }, { h: 'Screens', num: true, w: '76px' }, { h: 'Updated', w: '128px' }],
   rows: [
     row('Chamber agenda with clock', 'Council meeting nights', '10%', 0, '12 Jan, 2:40 pm'),
     row('Depot roster with safety band', 'Works Depot, safety and rosters', '15%', 1, '11 Jan, 7:02 am'),
@@ -628,7 +635,7 @@ ${table({
   rows: [
     row('Aquatic Centre, daily program', 'Aquatic Centre, timetable', '5 Jan 2027, 6:12 am', 3, 2),
     row('Civic Centre foyer hours', 'Civic Centre foyer, weekdays', '12 Jan 2027, 2:33 pm', 4, 1, true),
-    row('Council Chamber, meeting nights', 'Civic Centre directory', '13 Jan 2027, 9:41 am', 1, 2),
+    row('Chamber, meeting nights', 'Civic Centre directory', '13 Jan 2027, 9:41 am', 1, 2),
     row('Libraries, opening and closing', 'Library notices, all branches', '8 Jan 2027, 4:52 pm', 3, 2),
   ],
 })}
@@ -682,7 +689,8 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP} <button type="button" class="linkbtn">Refresh</button></p></div>
 ${table({
   caption: 'Screens, as each player last reported',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true, sort: 'asc' }, { h: 'Status', w: '220px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '152px', drop: 'md' }, { h: 'Canvas', w: '132px', drop: 'lg' }, { h: 'Tags', w: '124px', drop: 'lg' }],
+  tight: true,
+  cols: [{ check: true, w: '34px' }, { h: 'Name', name: true, sort: 'asc' }, { h: 'Status', w: '212px' }, { h: 'Content', w: '226px' }, { h: 'Site', w: '154px', drop: 'md' }, { h: 'Canvas', w: '137px', drop: 'lg' }, { h: 'Tags', w: '118px', drop: 'lg' }],
   rows,
 })}
 ${pager(1, 10, TOTAL, 'screens')}`;
