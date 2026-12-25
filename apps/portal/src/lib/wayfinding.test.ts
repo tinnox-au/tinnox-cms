@@ -17,11 +17,13 @@ import {
   linkLabelError,
   mapErrorsFromApi,
   mapFieldErrors,
+  ONE_LAYER_ALONE,
   placesByLevel,
   previewLine,
   publicChange,
   reachLine,
   roomsFollowing,
+  SEVERAL_FILES,
   shortHost,
   type MapFileCheck,
 } from './wayfinding.ts';
@@ -36,7 +38,6 @@ function passed(check: MapFileCheck): Extract<MapFileCheck, { ok: true }> {
 describe('the import check in the browser (plan 6.2)', () => {
   it('passes a format 2 map and previews its public part, with what is left out', () => {
     const check = passed(checkPickedFiles([file('yard.json', inventedMap())]));
-    expect(check.format).toBe(2);
     expect(check.preview.shown).toMatchObject({ levels: 1, places: 2, paths: 1 });
     expect(check.preview.hidden).toMatchObject({ levels: 0, places: 1, paths: 1 });
     expect(previewLine(check.preview)).toBe('2 places on 1 level, 1 path');
@@ -54,22 +55,38 @@ describe('the import check in the browser (plan 6.2)', () => {
     expect(check.preview.reach.map(reachLine)).toContain('On foot: all 2 places reach each other');
   });
 
-  it('converts a format 1 map of three files, told apart by their names, and checks it as format 2', () => {
+  it('refuses a map of the older kind, in three files or one layer of it alone, and checks none of it', () => {
     const { roads, places, areas } = inventedFormat1();
-    const check = passed(
-      checkPickedFiles([
+    const refusedWith = (check: MapFileCheck) => (check.ok ? null : check);
+    // The three files, as they used to be imported, and two of them.
+    for (const files of [
+      [
         file('Yard places.geojson', places),
         file('Yard roads.geojson', roads),
         file('Yard areas.geojson', areas),
-      ]),
+      ],
+      [file('roads.geojson', roads), file('places.geojson', places)],
+      // Named after no layer: the same answer, whatever the files are called or hold.
+      [file('a.geojson', places), file('b.json', '{ not json')],
+    ]) {
+      expect(refusedWith(checkPickedFiles(files))).toEqual({
+        ok: false,
+        faults: [expect.objectContaining({ where: 'The whole map', message: SEVERAL_FILES })],
+        warnings: [],
+      });
+    }
+    // One layer alone, named by its file.
+    expect(refusedWith(checkPickedFiles([file('roads.geojson', roads)]))).toEqual({
+      ok: false,
+      faults: [expect.objectContaining({ where: 'roads.geojson', message: ONE_LAYER_ALONE })],
+      warnings: [],
+    });
+    expect(SEVERAL_FILES).toBe(
+      'Choose one file: a map is a single file. A map in separate files for roads, places and areas is of an older kind that can no longer be imported: ask TINNOX to convert it into one file.',
     );
-    expect(check.format).toBe(1);
-    expect(check.preview.shown.places).toBe(2);
-    expect(check.preview.hidden.places).toBe(0);
-    // Without an areas file: a format 1 map may have none.
-    expect(
-      checkPickedFiles([file('roads.geojson', roads), file('places.geojson', places)]).ok,
-    ).toBe(true);
+    expect(ONE_LAYER_ALONE).toBe(
+      'This file is one layer of a map, not a whole map. A map in separate files for roads, places and areas is of an older kind that can no longer be imported: ask TINNOX to convert it into one file.',
+    );
   });
 
   it('lists a fault with its layer, its feature, its reference and what to do', () => {
@@ -109,24 +126,9 @@ describe('the import check in the browser (plan 6.2)', () => {
     const faultOf = (check: MapFileCheck) => (check.ok ? null : check.faults[0]);
     expect(faultOf(one('yard.json', '{ not json'))?.message).toMatch(/^This file is not JSON/);
     expect(faultOf(one('yard.json', '{}'))?.where).toBe('The whole map');
-    // One layer of a format 1 map alone.
-    expect(faultOf(one('roads.geojson', JSON.stringify(inventedFormat1().roads)))?.message).toMatch(
-      /three files/,
-    );
     expect(faultOf(checkPickedFiles([]))?.message).toBe('Choose the map file to import.');
     // An IMDF archive, not read in this step.
     expect(faultOf(one('venue.zip', 'PK'))?.message).toBe(IMDF_NOT_YET);
-    // Format 1 files that are not named after their layer, or a missing roads file.
-    const { places } = inventedFormat1();
-    const unnamed = checkPickedFiles([file('a.geojson', places), file('b.geojson', places)]);
-    expect(unnamed.ok ? [] : unnamed.faults.map((f) => f.where)).toEqual([
-      'a.geojson',
-      'b.geojson',
-    ]);
-    const missing = checkPickedFiles([file('places.geojson', places), file('areas.json', places)]);
-    expect(missing.ok ? [] : missing.faults.map((f) => f.message)).toEqual([
-      'The roads file is missing. Choose it together with the others.',
-    ]);
   });
 
   it('refuses files larger than any map before reading them', () => {

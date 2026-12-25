@@ -2,12 +2,11 @@
  * Apps › Wayfinding (CMS-116; docs/wayfinding-plan.md section 6.2, step 2.4 of its section 9):
  * the pure part of the portal's map pages. No DOM and no React.
  *
- * - The import: the files a person picked become one checked format 2 document, or a list of
+ * - The import: the file a person picked becomes one checked format 2 document, or a list of
  *   findings, each with where it is (the layer or file, the feature), what it is called and what
- *   to do. Format 2 is one file; format 1 (stage 1A) is three, told apart by their names; both run
- *   through the same checkers the server runs (packages/domain), so the server's second check
- *   refuses only what changed in between. The browser's check is a convenience: the server never
- *   trusts it.
+ *   to do. A map is one format 2 file. It runs through the same checker the server runs
+ *   (packages/domain), so the server's second check refuses only what changed in between. The
+ *   browser's check is a convenience: the server never trusts it.
  * - The public preview: what visitors will see of a checked map (its public part, worked out by
  *   the publish's own derivation), what is left out as hidden, and how many places reach each
  *   other.
@@ -33,16 +32,13 @@ import {
   type WayfindingVersionStatus,
 } from '@tinnox/contracts';
 import {
-  checkWayfindingImport,
   checkWayfindingMapV2,
-  convertWayfindingFormat1,
   deriveWayfindingPublicMap,
   wayfindingMapMetres,
   wayfindingRoomsLeftPublic,
   type WayfindingRoomFollows,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
-  type WayfindingFinding,
   type WayfindingFindingV2,
   type WayfindingReachabilityV2,
 } from '@tinnox/domain';
@@ -61,13 +57,6 @@ export const LAYER_LABELS: { readonly [L in WayfindingLayerV2]: string } = {
   paths: 'Paths',
   connectors: 'Lifts, stairs and other connectors',
 };
-
-/** What a person reads for each file of a format 1 map. */
-const FORMAT1_FILE_LABELS = {
-  roads: 'Roads file',
-  places: 'Places file',
-  areas: 'Areas file',
-} as const;
 
 export const VERSION_STATUS_LABELS: { readonly [S in WayfindingVersionStatus]: string } = {
   draft: 'Draft',
@@ -145,19 +134,6 @@ function fromV2(finding: WayfindingFindingV2<string>, at: number): MapFinding {
       finding.featureIndex,
     ),
     feature: finding.featureRef,
-    message: finding.message,
-    code: finding.code,
-  };
-}
-
-function fromFormat1(finding: WayfindingFinding<string>, at: number): MapFinding {
-  return {
-    key: `${String(at)}:${finding.code}`,
-    where: whereOf(
-      finding.file === null ? null : FORMAT1_FILE_LABELS[finding.file],
-      finding.featureIndex,
-    ),
-    feature: finding.featureName,
     message: finding.message,
     code: finding.code,
   };
@@ -709,8 +685,6 @@ export interface PickedFile {
 export type MapFileCheck =
   | {
       readonly ok: true;
-      /** 1 for a stage 1A map of three files, converted; 2 for one format 2 file. */
-      readonly format: 1 | 2;
       readonly checked: CheckedWayfindingMap;
       readonly warnings: readonly MapFinding[];
       readonly preview: PublicPreview;
@@ -769,21 +743,13 @@ function parsed(file: PickedFile): { ok: true; value: unknown } | { ok: false; f
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Which file of a format 1 map a name is: `roads.geojson`, `Site places.json`. */
-function format1Role(name: string): 'roads' | 'places' | 'areas' | null {
-  const lower = name.toLowerCase();
-  const roles = (['roads', 'places', 'areas'] as const).filter((role) => lower.includes(role));
-  return roles.length === 1 ? (roles[0] ?? null) : null;
-}
-
 /** A checked format 2 value, as the list shows it. */
-function checkV2(value: unknown, format: 1 | 2): MapFileCheck {
+function checkV2(value: unknown): MapFileCheck {
   const result = checkWayfindingMapV2(value);
   const warnings = result.warnings.map(fromV2);
   if (!result.ok) return { ok: false, faults: result.faults.map(fromV2), warnings };
   return {
     ok: true,
-    format,
     checked: result.checked,
     warnings,
     preview: publicPreview(result.checked, result.reachability),
@@ -791,9 +757,22 @@ function checkV2(value: unknown, format: 1 | 2): MapFileCheck {
 }
 
 /**
- * Checks what a person picked: one format 2 file, a map downloaded here as GeoJSON
- * (`wayfindingGeojson.ts`), or the roads, places and areas files of a
- * format 1 map. An IMDF archive is not read here (`IMDF_NOT_YET`).
+ * A map in separate files for roads, places and areas (format 1, stage 1A) is imported no more:
+ * no customer was ever given one (Michael, 24 and 25 December 2026). Its files are told what they
+ * are and are not checked.
+ */
+const OLDER_KIND =
+  'A map in separate files for roads, places and areas is of an older kind that can no longer be imported: ask TINNOX to convert it into one file.';
+
+/** More than one file was chosen: a map is one, and the older kind was three. */
+export const SEVERAL_FILES = `Choose one file: a map is a single file. ${OLDER_KIND}`;
+
+/** One file that is a bare collection of features: a layer of the older kind. */
+export const ONE_LAYER_ALONE = `This file is one layer of a map, not a whole map. ${OLDER_KIND}`;
+
+/**
+ * Checks what a person picked: one format 2 file, or a map downloaded here as GeoJSON
+ * (`wayfindingGeojson.ts`). An IMDF archive is not read here (`IMDF_NOT_YET`).
  */
 export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
   if (files.length === 0) return refused(fault('Choose the map file to import.'));
@@ -807,7 +786,7 @@ export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
     if (!read.ok) return refused(read.fault);
     if (isMapGeojson(read.value)) {
       const map = fromGeojson(read.value);
-      if (map.ok) return checkV2(map.document, 2);
+      if (map.ok) return checkV2(map.document);
       return refused(
         fault(
           `Feature ${String(map.at)} of this file does not say which layer of the map it belongs to: its property "layer" is one of ${WAYFINDING_V2_LAYERS.join(', ')}. Download the map again.`,
@@ -816,57 +795,11 @@ export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
       );
     }
     if (isRecord(read.value) && read.value['type'] === 'FeatureCollection') {
-      return refused(
-        fault(
-          'This is one layer of a map. A format 1 map is three files, roads, places and areas: choose them together. A format 2 map is one file whose "format" is 2.',
-          file.name,
-        ),
-      );
+      return refused(fault(ONE_LAYER_ALONE, file.name));
     }
-    return checkV2(read.value, 2);
+    return checkV2(read.value);
   }
-
-  // Format 1: the roads and places files, and the areas file when the map has areas.
-  const byRole = new Map<'roads' | 'places' | 'areas', unknown>();
-  const faults: MapFinding[] = [];
-  for (const file of files) {
-    const role = format1Role(file.name);
-    if (role === null) {
-      faults.push(
-        fault(
-          'Name each file of a format 1 map after its layer: roads, places or areas. To import a format 2 map, choose its one file alone.',
-          file.name,
-        ),
-      );
-      continue;
-    }
-    if (byRole.has(role)) {
-      faults.push(fault(`Two files are named as the ${role} file. Choose one of them.`, file.name));
-      continue;
-    }
-    const read = parsed(file);
-    if (!read.ok) faults.push(read.fault);
-    else byRole.set(role, read.value);
-  }
-  if (faults.length > 0) return refused(...faults);
-  for (const role of ['roads', 'places'] as const) {
-    if (!byRole.has(role)) {
-      faults.push(fault(`The ${role} file is missing. Choose it together with the others.`));
-    }
-  }
-  if (faults.length > 0) return refused(...faults);
-
-  const format1 = checkWayfindingImport({
-    roads: byRole.get('roads'),
-    places: byRole.get('places'),
-    areas: byRole.get('areas') ?? { type: 'FeatureCollection', features: [] },
-  });
-  const warnings = format1.warnings.map(fromFormat1);
-  if (format1.map === null) {
-    return { ok: false, faults: format1.faults.map(fromFormat1), warnings };
-  }
-  const converted = checkV2(convertWayfindingFormat1(format1.map), 1);
-  return { ...converted, warnings: [...warnings, ...converted.warnings] };
+  return refused(fault(SEVERAL_FILES));
 }
 
 /** Why an IMDF archive is refused in this step (docs/wayfinding-plan.md section 5.5). */

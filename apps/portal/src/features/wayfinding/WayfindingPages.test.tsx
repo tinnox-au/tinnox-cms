@@ -21,8 +21,10 @@ import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts'
 import { ApiRequestError } from '../../api/client.ts';
 import {
   checkForEditing,
+  ONE_LAYER_ALONE,
   PUBLISH_CONFIRMATION_SENTENCE,
   READ_FAILED_MESSAGE,
+  SEVERAL_FILES,
   WAYFINDING_OFF,
 } from '../../lib/wayfinding.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -33,6 +35,7 @@ import { WayfindingMapPage } from './WayfindingMapPage.tsx';
 import { WayfindingMapsPage } from './WayfindingMapsPage.tsx';
 import { WayfindingWayIn } from './WayfindingWayIn.tsx';
 import {
+  inventedFormat1,
   inventedMap,
   LINK_TOKEN,
   wayfindingLink,
@@ -437,6 +440,54 @@ describe('import and publish', () => {
     await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
     expect(dialog.element()).toHaveAttribute('open');
     await expect.element(dialog.getByTestId('wayfinding-import-submit')).toBeVisible();
+  });
+
+  it.each([
+    [
+      'the three files of a map of the older kind',
+      () => {
+        const { roads, places, areas } = inventedFormat1();
+        return [
+          mapFile(roads, 'Yard roads.geojson'),
+          mapFile(places, 'Yard places.geojson'),
+          mapFile(areas, 'Yard areas.geojson'),
+        ];
+      },
+      SEVERAL_FILES,
+    ],
+    [
+      'one layer of such a map alone',
+      () => [mapFile(inventedFormat1().roads, 'roads.geojson')],
+      ONE_LAYER_ALONE,
+    ],
+    [
+      'a file that is no map at all',
+      () => [new File(['Minutes of the meeting'], 'notes.json', { type: 'application/json' })],
+      'This file is not JSON. Export the map again as GeoJSON from the tool that made it.',
+    ],
+  ])('refuses %s with a sentence, and uploads nothing', async (_what, files, sentence) => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    await userEvent.upload(dialog.getByTestId('wayfinding-import-file'), files());
+    await shows(dialog.getByTestId('wayfinding-import-faults'), sentence);
+    expect(dialog.getByTestId('wayfinding-import-summary').query()).toBeNull();
+    const submit = dialog.getByTestId('wayfinding-import-submit');
+    await expect.element(submit).toHaveAttribute('aria-disabled', 'true');
+    await submit.click({ force: true });
+    expect(api.importWayfindingVersion).not.toHaveBeenCalled();
+  });
+
+  it('says of the map file only what can be imported', async () => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    await expect
+      .element(dialog.getByText('A format 2 map is one .json or .geojson file.', { exact: true }))
+      .toBeVisible();
+    expect(dialog.element().textContent).not.toMatch(/format 1|three files/i);
   });
 
   it('checks the file in the browser, lists its faults, and sends nothing until they are fixed', async () => {
