@@ -931,3 +931,12 @@ from: CMS-156
 
 ### CMS-182
 from: CMS-174
+
+**From Michael** (25 Dec)
+- "we will have our designer to look into the design part later"
+
+**For the designer**
+- Names turned on their side in narrow shops; the narrower font the image already has. In portrait 7 of the invented centre's 11 ground-floor shops show only their symbol
+- The empty space around the map
+- The long directory: 54 of the invented centre's 119 rows are single parking bays, 16 are lifts and stairs
+- Pictures: docs/evidence/wayfinding-names-in-shops-portrait.png and -landscape.png; what was fixed: plan section 14.56
