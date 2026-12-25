@@ -2,8 +2,8 @@
   "summary": {
     "lane": "opus-5-5",
     "sector": "corporate",
-    "axeViolations": 13,
-    "axeUndecided": 657,
+    "axeViolations": 0,
+    "axeUndecided": 252,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -16,101 +16,20 @@
   "pages": [
     {
       "page": "apps",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
+      "violations": [],
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 11,
+          "count": 12,
           "targets": [
-            "text[x=\"64\"]",
-            "text[x=\"440\"]",
+            "text[x=\"84\"]",
+            "text[x=\"436\"]",
+            "text[x=\"560\"]",
             "text[y=\"88\"]",
             "text[y=\"186\"][fill=\"#9fb8a8\"][x=\"56\"]",
             "text[y=\"186\"][x=\"190\"][fill=\"#ece2cf\"]",
             "text[y=\"278\"][fill=\"#9fb8a8\"][x=\"56\"]",
-            "text[y=\"278\"][x=\"190\"][fill=\"#ece2cf\"]",
-            "text[y=\"370\"][fill=\"#9fb8a8\"][x=\"56\"]"
-          ]
-        }
-      ],
-      "passes": 47,
-      "scrollsSideways": false,
-      "remoteRequests": [],
-      "failedRequests": [],
-      "brokenLinks": []
-    },
-    {
-      "page": "dashboard",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
-      "incomplete": [],
-      "passes": 41,
-      "scrollsSideways": false,
-      "remoteRequests": [],
-      "failedRequests": [],
-      "brokenLinks": []
-    },
-    {
-      "page": "dashboard-390",
-      "violations": [],
-      "incomplete": [],
-      "passes": 40,
-      "scrollsSideways": false,
-      "remoteRequests": [],
-      "failedRequests": [],
-      "brokenLinks": []
-    },
-    {
-      "page": "layouts",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 10,
-          "targets": [
-            "text[x=\"420\"]",
-            "text[y=\"690\"]",
-            "text[y=\"33\"]",
-            ".zone:nth-child(1) > .zone__label",
-            ".zone:nth-child(1) > .zone__label > span",
-            "text[font-size=\"72\"]",
-            "text[x=\"250\"]",
-            "text[x=\"480\"]"
+            "text[y=\"278\"][x=\"190\"][fill=\"#ece2cf\"]"
           ]
         }
       ],
@@ -121,30 +40,54 @@
       "brokenLinks": []
     },
     {
-      "page": "media",
-      "violations": [
+      "page": "dashboard",
+      "violations": [],
+      "incomplete": [],
+      "passes": 42,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "dashboard-390",
+      "violations": [],
+      "incomplete": [],
+      "passes": 43,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "layouts",
+      "violations": [],
+      "incomplete": [
         {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
+          "id": "color-contrast",
+          "count": 9,
+          "targets": [
+            "text[x=\"420\"]",
+            "text[y=\"690\"]",
+            "g[transform=\"translate(3700 900) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]",
+            ".zone:nth-child(1) > .zone__n[aria-hidden=\"true\"]",
+            "text[x=\"120\"]",
+            "text[x=\"380\"]",
+            "text[x=\"720\"]",
+            "g[transform=\"translate(5100 64) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]"
           ]
         }
       ],
+      "passes": 45,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "media",
+      "violations": [],
       "incomplete": [
-        {
-          "id": "aria-prohibited-attr",
-          "count": 3,
-          "targets": [
-            "div[aria-label=\"Status\"]",
-            "div[aria-label=\"Tags\"]",
-            ".seg"
-          ]
-        },
         {
           "id": "color-contrast",
           "count": 90,
@@ -160,7 +103,7 @@
           ]
         }
       ],
-      "passes": 40,
+      "passes": 39,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -168,43 +111,24 @@
     },
     {
       "page": "playlists",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
+      "violations": [],
       "incomplete": [
         {
-          "id": "aria-prohibited-attr",
-          "count": 1,
-          "targets": [
-            ".seg"
-          ]
-        },
-        {
           "id": "color-contrast",
-          "count": 161,
+          "count": 139,
           "targets": [
-            "th:nth-child(6)",
-            "th:nth-child(7)",
-            ".thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[x=\"420\"][font-size=\"230\"][y=\"520\"]",
-            ".thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"92\"][font-weight=\"450\"][y=\"690\"]",
-            ".thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > g[transform=\"translate(3700 900) scale(1.6)\"] > text[y=\"33\"][font-size=\"26\"][font-weight=\"650\"]",
-            ".selected-row > .n:nth-child(6)",
-            ".selected-row > .muted:nth-child(7)",
-            "text[y=\"720\"][x=\"90\"][font-size=\"44\"]"
+            ".thumb--letterbox.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[x=\"420\"][font-size=\"230\"][y=\"520\"]",
+            ".thumb--letterbox.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"92\"][font-weight=\"450\"][y=\"690\"]",
+            ".thumb--letterbox.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > g[transform=\"translate(3700 900) scale(1.6)\"] > text[y=\"33\"][font-size=\"26\"][font-weight=\"650\"]",
+            "text[y=\"720\"][x=\"90\"][font-size=\"44\"]",
+            "text[y=\"720\"][x=\"250\"][font-size=\"50\"]",
+            "text[y=\"920\"][x=\"90\"][font-size=\"44\"]",
+            "text[y=\"920\"][x=\"250\"][font-size=\"50\"]",
+            "text[y=\"1120\"][x=\"90\"][font-size=\"44\"]"
           ]
         }
       ],
-      "passes": 47,
+      "passes": 46,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -212,29 +136,9 @@
     },
     {
       "page": "reports",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 3,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            },
-            {
-              "target": "button[aria-labelledby=\"l-period\"]",
-              "why": "Text inside the element is not included in the accessible name"
-            },
-            {
-              "target": "button[aria-labelledby=\"l-scr\"]",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
+      "violations": [],
       "incomplete": [],
-      "passes": 41,
+      "passes": 42,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -242,19 +146,7 @@
     },
     {
       "page": "schedules",
-      "violations": [
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
+      "violations": [],
       "incomplete": [],
       "passes": 46,
       "scrollsSideways": false,
@@ -264,55 +156,8 @@
     },
     {
       "page": "screens",
-      "violations": [
-        {
-          "id": "color-contrast",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": "button:nth-child(2) > .num",
-              "why": "Element has insufficient color contrast of 3.31 (foreground color: #7d7e81, background color: #eae8e2, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
-            }
-          ]
-        },
-        {
-          "id": "label-content-name-mismatch",
-          "impact": "serious",
-          "count": 1,
-          "nodes": [
-            {
-              "target": ".org",
-              "why": "Text inside the element is not included in the accessible name"
-            }
-          ]
-        }
-      ],
-      "incomplete": [
-        {
-          "id": "aria-prohibited-attr",
-          "count": 3,
-          "targets": [
-            "div[aria-label=\"Status\"]",
-            ".chips",
-            "div[aria-label=\"View\"]"
-          ]
-        },
-        {
-          "id": "color-contrast",
-          "count": 375,
-          "targets": [
-            "button:nth-child(3) > .num",
-            "button:nth-child(4) > .num",
-            "button:nth-child(5) > .num",
-            "tr:nth-child(2) > td:nth-child(2) > .namecell > .thumb--wide.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[x=\"420\"][font-size=\"230\"][y=\"520\"]",
-            "tr:nth-child(2) > td:nth-child(2) > .namecell > .thumb--wide.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"92\"][font-weight=\"450\"][y=\"690\"]",
-            "tr:nth-child(2) > td:nth-child(2) > .namecell > .thumb--wide.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > g[transform=\"translate(3700 900) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]",
-            "tr:nth-child(3) > td:nth-child(2) > .namecell > .thumb--portrait.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 1080 1920\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"84\"][letter-spacing=\"-2\"][x=\"90\"]:nth-child(3)",
-            "tr:nth-child(3) > td:nth-child(2) > .namecell > .thumb--portrait.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 1080 1920\"][preserveAspectRatio=\"xMidYMid slice\"] > text[y=\"400\"][font-size=\"84\"][letter-spacing=\"-2\"]"
-          ]
-        }
-      ],
+      "violations": [],
+      "incomplete": [],
       "passes": 45,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -321,35 +166,18 @@
     },
     {
       "page": "sign-in",
-      "violations": [
-        {
-          "id": "region",
-          "impact": "moderate",
-          "count": 2,
-          "nodes": [
-            {
-              "target": ".wordmark",
-              "why": "Some page content is not contained by landmarks"
-            },
-            {
-              "target": ".signin__caption",
-              "why": "Some page content is not contained by landmarks"
-            }
-          ]
-        }
-      ],
+      "violations": [],
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 3,
+          "count": 2,
           "targets": [
-            "text[x=\"420\"]",
-            "text[y=\"690\"]",
-            "text[x=\"60\"]"
+            ".wordmark",
+            ".signin__caption"
           ]
         }
       ],
-      "passes": 24,
+      "passes": 26,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
