@@ -1,12 +1,10 @@
 import {
   MAP_OPEN_PATH,
   WAYFINDING_CLOSURE_MAX_REFS,
-  WAYFINDING_FILES,
   WAYFINDING_OPEN_MAX_CLOSURES,
   WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
   WAYFINDING_V2_LIMITS,
   WayfindingOpenResponseSchema,
-  type WayfindingFile,
   type WayfindingRef,
 } from '@tinnox/contracts';
 import type { ClosureWindow } from '../core/closures.ts';
@@ -16,28 +14,17 @@ import type { SiteFiles } from '../core/site.ts';
 // Where the page gets its map, and the only two ways it talks to its own origin:
 // - through a link (openMap): one POST of the token to /map/v1/open, which is how a visitor's
 //   page gets a map (plan 6.3 and 6.4);
-// - from same-origin files next to the page, by fixed names only (loadMap): one format 2 file
-//   (map/site.json), or, when the server has none, the three format 1 files. The development
-//   and preview servers serve them (README.md); a deployed host has none.
+// - from a same-origin file next to the page, by its fixed name only (loadMap): map/site.json.
+//   The development and preview servers serve it (README.md); a deployed host has none.
 
 /**
- * A map file larger than this is refused, and no more of it is read. The format's own limits
- * (WAYFINDING_LIMITS) put any file the checker can accept well under it: a map holds at most
- * 5,000 coordinates in its three files together, each about 30 bytes at the 7 decimals the
- * checker keeps and under 50 as QGIS writes one at full precision, so under 250 kB; and a file
- * holds at most 500 features, each a name of at most 120 characters (4 bytes a character at
- * most) and some 200 bytes of GeoJSON around it, so under 350 kB. The rest of the megabyte is
- * room for indentation.
- */
-export const MAX_MAP_FILE_BYTES = 1_000_000;
-
-/**
- * The format 2 file's own limit: the largest document the format allows (the limit holds the
- * normalised text as it is, so a file over it cannot be a map).
+ * The map file's limit: the largest document the format allows (the limit holds the normalised
+ * text as it is, so a file over it cannot be a map). A larger file is refused, and no more of it
+ * is read.
  */
 export const MAX_SITE_FILE_BYTES = WAYFINDING_V2_LIMITS.maxDocumentBytes;
 
-/** How long one map file may take, body included, before the page gives it up. */
+/** How long the map file may take, body included, before the page gives it up. */
 export const MAP_FILE_DEADLINE_MS = 15_000;
 
 /** What was read, not yet checked (src/core/site.ts checks it), or what could not be read. */
@@ -46,20 +33,15 @@ export type MapLoad =
   | {
       readonly kind: 'unreadable';
       readonly problems: readonly LoadProblem[];
-      /** True when the server has no map file at all: every file asked for answered 404. */
+      /** True when the server has no map file: the file asked for answered 404. */
       readonly absent?: true;
     };
 
 /**
- * The only addresses this module asks for: the format 2 file and the three format 1 files,
- * relative to the page, so each request goes to the page's own origin (connect-src 'self').
+ * The only address this module asks for a file at, relative to the page, so the request goes to
+ * the page's own origin (connect-src 'self').
  */
 const SITE_PATH = 'map/site.json';
-const MAP_PATHS = {
-  roads: 'map/roads.geojson',
-  places: 'map/places.geojson',
-  areas: 'map/areas.geojson',
-} as const satisfies Record<WayfindingFile, string>;
 
 /**
  * Stops a download that is no longer wanted: `source` is the body, or its reader once it has one
@@ -168,10 +150,8 @@ async function readFile(
 }
 
 /**
- * Fetches map/site.json (a format 2 map, one file); when the server has none (404), the three
- * format 1 files map/roads.geojson, map/places.geojson and map/areas.geojson. It reads and
- * checks nothing: src/core/site.ts runs the checkers on what it returns, the same checkers the
- * portal and the API will run.
+ * Fetches map/site.json (the map, one file). It reads and checks nothing: src/core/site.ts runs
+ * the checker on what it returns, the same checker the portal and the API run.
  *
  * This is the development and preview mode (README.md): a visitor's page opens a link instead
  * (`openMap`), and never reads files.
@@ -185,29 +165,10 @@ export async function loadMap(): Promise<MapLoad> {
     'is not valid JSON. Export it again.',
   );
   if (site.ok) return { kind: 'files', files: { kind: 'v2', document: site.value } };
-  if (!site.notFound) return { kind: 'unreadable', problems: [site.problem] };
-  const [roads, places, areas] = await Promise.all(
-    WAYFINDING_FILES.map((file) =>
-      readFile(
-        MAP_PATHS[file],
-        `${file}.geojson`,
-        MAX_MAP_FILE_BYTES,
-        'is larger than 1 MB, too large to be a map: a map has at most 500 features in a file and 5,000 coordinates in all',
-        'is not valid JSON. Export it again as GeoJSON.',
-      ),
-    ),
-  );
-  const problems = [roads, places, areas].flatMap((read) =>
-    read === undefined ? [] : read.ok ? [] : [read.problem],
-  );
-  if (roads?.ok !== true || places?.ok !== true || areas?.ok !== true) {
-    const absent = [roads, places, areas].every((read) => read?.ok === false && read.notFound);
-    return absent ? { kind: 'unreadable', problems, absent } : { kind: 'unreadable', problems };
-  }
-  return {
-    kind: 'files',
-    files: { kind: 'v1', roads: roads.value, places: places.value, areas: areas.value },
-  };
+  const problems = [site.problem];
+  return site.notFound
+    ? { kind: 'unreadable', problems, absent: true }
+    : { kind: 'unreadable', problems };
 }
 
 /**
