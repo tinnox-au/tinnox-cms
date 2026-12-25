@@ -1,0 +1,128 @@
+/*
+ * TINNOX CMS, government direction "Public register": design tokens.
+ * Token names follow apps/portal/src/styles/tokens.css; plain colour values, one light theme.
+ * New tokens (not in the portal) are marked NEW and listed in DESIGN.md.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces: a white page; sections are ruled, not boxed */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f4f4f2;
+  --surface-3: #e8e8e5;
+  --row-selected-hover: #eeeeeb;
+  --glass: rgb(255 255 255 / 0.96);
+  --scrim: rgb(11 12 14 / 0.5);
+
+  /* Translucent fills */
+  --fill: rgb(11 12 14 / 0.06);
+  --fill-hover: rgb(11 12 14 / 0.1);
+  --fill-disabled: rgb(11 12 14 / 0.04);
+
+  /* Lines: visible row rules, and an ink rule that opens every section */
+  --line: #cfcfca;
+  --line-strong: #0b0c0e;
+  --line-control: #5f6166;
+
+  /* Text */
+  --ink: #0b0c0e;
+  --ink-2: #474a50;
+  --ink-3: #7a7d82;
+
+  /* Accent: the main action is black; links are one sober blue, always underlined */
+  --accent: #0b0c0e;
+  --accent-hover: #34373c;
+  --on-accent: #ffffff;
+  --link: #1849a9;
+  --link-hover: #0b0c0e;
+  --nav-icon: #34373c;
+  --focus: #1d4ed8;
+  --focus-halo: rgb(29 78 216 / 0.2);
+
+  /* Status */
+  --ok: #0f6b37;
+  --ok-bg: #e7f2ea;
+  --ok-hover: #0b5a2d;
+  --warn: #8a4600;
+  --warn-bg: #fbefe1;
+  --danger: #b3191b;
+  --danger-bg: #fbe9e8;
+  --danger-text-hover: #8e1113;
+  --danger-solid-hover: #951416;
+  --on-danger: #ffffff;
+  --neutral-bg: #ececea;
+  --chip-pressed-hover: #34373c;
+
+  /* NEW: emergency message severity "notice" (emergency uses --danger, warning uses --warn) */
+  --notice: #1849a9;
+  --notice-bg: #e8eefa;
+
+  /* Tag colours */
+  --tag-teal: #00788a;
+  --tag-sky: #1d5fc9;
+  --tag-slate: #5f6166;
+  --tag-green: #1f7a3f;
+  --tag-amber: #9a5200;
+  --tag-red: #b3191b;
+  --tag-violet: #5b46c9;
+  --tag-pink: #b62a63;
+
+  /* NEW: drawn screens in schematics, and labels over artwork */
+  --canvas: #1d1e21;
+  --canvas-line: #7a7d82;
+  --overlay: rgb(11 12 14 / 0.72);
+  --on-overlay: #ffffff;
+
+  /* Type */
+  --font-body: 'Atkinson Hyperlegible Next', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: var(--font-body);
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape: square sections, a 2 px corner on controls */
+  --r-xs: 2px;
+  --r-sm: 2px;
+  --r-md: 2px;
+  --r-lg: 0px;
+  --r-pill: 980px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 36px;
+  --h-md: 44px;
+  --h-lg: 48px;
+
+  /* Depth: none on the page; only floating layers would get one */
+  --shadow-1: 0 1px 2px rgb(11 12 14 / 0.12);
+  --shadow-2: 0 8px 24px rgb(11 12 14 / 0.16);
+  --shadow-3: 0 24px 64px rgb(11 12 14 / 0.24);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 5px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  /* Layout */
+  --sidebar-w: 264px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 56px;
+  --content-max: 1176px;
+  --gutter: 40px;
+
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
