@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. The sections below describe the four slices as planned; question 7 records what it adds to them.
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -33,9 +33,9 @@ Each choice, with its reason in a line or two.
 10. **Least size for a drag, a Split or a Fill.** It is 16 px on the chosen shape and on every screen that uses the layout, and never under 1 %.
 11. **Split adds a zone. Remove gives the space to the zones that exactly cover one of its sides.** If no side is covered that way, Remove leaves a gap.
 12. **One preset.** There is no Align, Distribute or Fill space. Fill width and Fill height are offered.
-13. **Undo and Redo are buttons only.** There are no shortcut keys, and fields keep the browser's own text undo. Both buttons come in slice 1 with Remove, so a removal can always be undone.
+13. **Undo and Redo are buttons, and the usual keys outside a field** (since CMS-173): Ctrl or Cmd+Z, Shift with it, and Ctrl+Y. Fields keep the browser's own text undo. Both buttons come in slice 1 with Remove, so a removal can always be undone.
 14. **Undo covers the zones and the band text, never the name or the description.** One drag is one step, recorded on release.
-15. **Today's page arrangement stays.** Details sits beside Preview, and Zones runs across the full width under them (`docs/portal-v2/design-system.md:214`).
+15. **The preview stays in view beside the fields** on a wide, tall enough window (since CMS-173). Elsewhere Details sits beside Preview, and Zones runs across the full width under them (`docs/portal-v2/design-system.md:214`).
 16. **The held-save check finds pointer surfaces by their computed `touch-action: none`.** It does not rely on an attribute the author must remember to add.
 17. **No playlist pictures in zones.** SH-36 stays.
 18. **This plan has no player test for gapped and inset layouts.** That is open question 5.
@@ -91,35 +91,34 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - autosave. Every PUT writes a `layout.update` audit row, even when nothing changed (`apps/api/src/routes/layouts.ts:156-196`).
 
 **Not planned, by choice.** Each of these is portal-only and is later work:
-- canvas keys, and shortcut keys for undo;
+- canvas keys;
 - zoom or a 1:1 view, and a taller frame;
 - playlist pictures or playback in zones;
 - align, distribute and Fill space;
 - multi-select;
-- more presets, a gallery, and presets in the create dialog;
+- more presets and a gallery (the create dialog offers one other starting shape since CMS-173: a main zone with two zones beside it);
 - adding a zone into a gap, and swapping zones by drag;
 - handles on the canvas border;
-- a page rearranged around a sticky preview;
 - a setting that turns snapping off.
 
 **Wording that is no longer true.**
 - The empty state says a layout splits a screen "into a main zone and a band along the bottom" (`apps/portal/src/lib/guidance.ts:68-72`). Slice 1 changes it to "A layout splits a screen into two to four zones, each with its own playlist."
-- The create dialog's description stays (`apps/portal/src/features/layouts/CreateLayoutDialog.tsx:166`), because the dialog still makes the preset.
+- The create dialog's description names no band since CMS-173: "Name the layout, choose the shape it starts with and a playlist for each zone. You size the zones in the editor, which opens next."
 - The list's Band column stays. It shows the band height for the preset and "Custom" for anything else (`lib/layouts.ts:364-368`), and that stays true. A picker shows "3 zones" (`:370-376`).
 
 ## 4. UX
 
 ### 4.1 Arrangement at each width
 
-The arrangement does not change at any width. Details sits beside Preview, and Zones runs across the full width under them (`LayoutEditor.tsx:319-443`; `design-system.md:214`). From 1100 px the grid has a narrow and a wide column (`apps/portal/src/styles/layout.css:284-292`): Details is in the narrow one and Preview in the wide one. The DOM order and the tab order stay as they are.
+From 1100 px wide and 720 px tall, Details and Zones share the left of two equal columns, and the Preview card stays in view on the right, below the page header (CMS-173, after the usability test). The frame shrinks with the window's height, so the whole card shows. In a lower window Details sits beside Preview, with Zones across the full width under them; under 1100 px there is one column. The DOM order and the tab order do not change.
 
-- **Desktop (1100 px and up).** Zones sit side by side in the auto-fit grid, each at least 280 px wide (`apps/portal/src/features/layouts/layouts.css:102-107`).
+- **Desktop (1100 px and up).** As above. Zones sit side by side in the auto-fit grid where the card has room, each at least 280 px wide (`apps/portal/src/features/layouts/layouts.css:102-107`).
 - **Tablet (768 to 1099 px).** One column. Each control column stays at most 560 px wide (`apps/portal/src/features/fieldColumn.tablet.test.tsx:73-87`).
 - **Phone (414 px and under).** One column.
 
 **Edge fields.** In every zone, the four edge Steppers sit in a grid of at most two columns: Left with Right, then Top with Bottom. When two do not fit, they stack one per row.
 
-One Stepper holding "33.33 %" is about 140 px wide with a mouse and about 150 px on touch. That comes from two 32 px buttons, or two 40 px buttons on touch, a number of 5 ch, the unit and the padding (`apps/portal/src/styles/controls.css:208-253`, `:290`, `:326-338`). So the Steppers stack at phone widths and in a narrow zone card. The exact widths are unverified pending runtime.
+One Stepper holding "33.33 %" is about 148 px wide with a mouse and about 163 px on touch. That comes from two 32 px buttons, or two 40 px buttons on touch, a number of 5 ch, the unit and the padding (`apps/portal/src/styles/controls.css:208-253`, `:290`, `:326-338`). They pair from 336 px inside a zone, with a mouse and with touch, and stack one per row below that.
 
 This is an exception to "paired number fields stay side by side on a phone" (`design-system.md:217`). Slice 1 records it there. The 390 and 320 px no-scroll test (`tests/e2e/12-layouts-portal.spec.ts:367-384`) guards it.
 
@@ -128,7 +127,9 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - The canvas is today's Preview: a `CanvasFrame` in the shape chosen in **Preview on** (`LayoutPreview.tsx:56-83`). The choices stay Landscape, Portrait and every screen of the organisation (`apps/portal/src/lib/apps.ts:317-329`).
 - **Slice 1 lifts the shape choice and the displays read** out of `LayoutPreview` (`:37-41`) into `LayoutEditor`. `LayoutPreview` then gets them as props. Both the size lines and the least size (5.5) need the shape. No new read is added.
 - **From slice 4, the default shape** is the first screen whose `assignedLayout.id` is this layout, otherwise Landscape. The choice is never saved. A Viewer may still change it (`tests/e2e/11-accessibility.spec.ts:453-457`).
-- The frame keeps its 360 px maximum height (`screenDetail.css:297-299`).
+- The frame keeps its 360 px maximum height (`screenDetail.css:297-299`), and takes less in a low window while the card stays in view.
+- Zones have a faint fill. A part of the screen that no zone covers is said in the frame's description and under the frame: "Part of the screen has no zone and stays black." A zone under 80 px wide shows "Main", "2", "3" or "4".
+- Under the frame a line gives the selected zone's edges and pixel size, live during a drag, and says "Smallest size on {label}" at the least size. It is not a live region: the announcer speaks on release.
 - Each zone is drawn from the pixel rectangle a push gives it (`zoneSizes`, `lib/layouts.ts:331-346`), so it rounds as the player does.
 - **From slice 1, the preview draws each zone whose edges read and leaves the others out.** Every zone keeps its index, so test ids and labels stay in step (`LayoutPreview.tsx:44-45`, `:85-86`). When no zone reads, the frame shows "No zone has edges that read yet." That replaces the band-height text at `:81`. In the preset, an unreadable band height does not blank the canvas, because the zones keep their last valid sizes (6.2, `withBand`).
 - The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`.
@@ -158,17 +159,17 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 ### 4.5 Resize
 
 - **Handles sit only on edges that are strictly inside the content area**, never at 0 or 10000 bp. A corner handle appears where both of its edges are inside. In the preset, the main zone has one handle (bottom), and so does the band (top).
-- Each handle has a 10 px mark and a 24 × 24 px hit box. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
+- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
 - Handles sit in an overlay over the selected zone, not inside it, because a zone clips its content (`layouts.css:188`).
 - **Small zones and strips:**
-  - A zone under 48 px on screen across an axis shows at most one handle on that axis: on its top (or left) inner edge.
+  - A zone under 48 px on screen across an axis shows at most one handle on that axis, on its top (or left) inner edge, and no corner handle.
   - A content area under 48 px across an axis, such as a long LED strip, gets no handle on that axis. The fields do that job, and the hint says so (7.2).
 - Where hit boxes overlap, a corner is on top of an edge, and an edge is on top of the body.
 - **Edges that touch move together.** These edges move with the dragged one:
   - every zone edge on the same line whose span overlaps the dragged edge's span by more than 0 bp, gathered until nothing new joins;
   - any edge within the snap tolerance of the line at pointer-down. It moves onto the line, which closes a hairline gap left by typing.
 
-  Spans that meet only at a point do not join. So a 2 × 2 grid can be made staggered.
+  For an edge, spans that meet only at a point do not join, so a 2 × 2 grid can be made staggered. For a corner, an edge on the line that ends exactly at the corner joins too, so both full lines move and no hole opens.
 - Examples:
   - Dragging the band's top handle also moves the main zone's bottom.
   - In an L-shape (the main zone, a right panel, and a band under both), the band's top line carries three edges.
@@ -182,32 +183,33 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - Values may have up to two decimals. One hundredth of a per cent is one basis point, so a typed value is saved exactly.
 - Arrow Up and Down step 1 %; Page Up and Page Down step 10 % (`Stepper.tsx:50-53`). A value between whole per cents steps to the next whole one (`apps/portal/src/lib/stepper.ts:39-64`).
 - The Steppers pass `inputMode="decimal"`, so a phone keyboard has a decimal point.
-- Under the four fields, **one size line** is always visible, for example: "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." When true, it adds "Too small on this shape." or "Overlaps the main zone." This is the text form of the canvas marks, and a screen reader reaches it in the fieldset.
+- Under the four fields, **one size line** is always visible, for example: "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." Under it, each on a line of its own with a warning icon, come "Overlaps zone 2 · Opening hours." (on both zones, with the other zone's name) and "Too small on this shape.", when true. An editor's page keeps the room of both, so nothing below moves. "Too small" waits until typing has paused for 700 ms or the field is left, and goes at once. This is the text form of the canvas marks, and a screen reader reaches it in the fieldset.
 - The canvas follows each keystroke.
 - A field changes only its own zone. It does not move touching edges: typing passes through values such as "8" on the way to "80".
-- A field may hold text that does not read ("", "12.345"). The preview then leaves that zone out, and drags wait until every value reads.
+- A field may hold text that does not read ("", "12.345"). The preview then leaves that zone out, and drags wait until every value reads; the hint under the frame says so.
 - A field may make an overlap, or put Right left of Left. The size line and the canvas say so, and Save refuses it (4.17).
 - The first keystroke in an edge field leaves the preset at once. The Band height field goes, and "Band" becomes "Zone 2". When focus leaves the field, the preset is worked out again (4.10).
+- Under the Playlist select a polite status says when the chosen playlist has no items, because a push is then refused (`playlist_empty`). It shares its kept room with the band's hint. The zone name counts its characters ("26 of 40 characters.").
 
 ### 4.7 Fill
 
 - From slice 3, the actions menu offers **Fill width** and **Fill height**.
 - Fill width moves the left edge left and the right edge right, until each meets a neighbour or the border. Fill height does the same up and down.
-- An item is disabled when it would change nothing.
+- An item is disabled when it would change nothing, with the hint "No gap on either side" or "No gap above or below".
 - There is no Fill space: Fill width then Fill height does the same.
 
 ### 4.8 The zone list, order and the main zone
 
 - The Zones card lists the zones in position order, one fieldset each, as today (`LayoutEditor.tsx:423-441`).
 - Order means one thing: **zone 0 is the main zone**. Its playlist sets the screen's status and the waiting and fault slates, and the whole canvas follows its publication (`player-protocol-v1.md:320-322`).
-- A fact line in the Zones card says: "The main zone speaks for the screen: the screen reports its status from it, and shows Waiting or a fault over the whole screen when it has nothing to play."
+- The Zones card opens with what a zone is and, for an editor, that its actions menu splits it. The player-version note is last in the card, after a fact line that says: "The main zone speaks for the screen: the screen reports its status from it, and shows Waiting or a fault over the whole screen when it has nothing to play."
 - **Make main zone** is in the actions of every zone but zone 0. It moves that zone to position 0, and the others keep their order.
 - There is no drag to reorder.
 - Zones are keyed by index (`LayoutEditor.tsx:426`). Index is also their only identity in the API and the database (`db/migrations/0011_stage_b_layouts.sql:46`). So every structural action (Split, Remove, Make main zone, Undo, Redo) clears all zone messages, and the selection moves with the zone.
 
 ### 4.9 Adding and removing zones
 
-Each zone has an actions `IconButton` named "Actions for {zone label}", which opens a `Menu`.
+Each zone has an actions `IconButton` named "Actions for {zone label}", which opens a `Menu`. It is the first control of the zone's fieldset, drawn at the top right. A disabled item takes focus, so its hint is read; pressing it does nothing.
 
 **Split into columns** and **Split into rows** halve the zone.
 - The left or top half keeps the playlist. The new half goes last in the list with no playlist. Save then asks for one ("Choose a playlist.", `lib/layouts.ts:205`).
@@ -227,7 +229,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 ### 4.10 The preset
 
-- The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog still makes it (`CreateLayoutDialog.tsx:127-130`).
+- The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shape, a main zone 70 % wide with two zones stacked beside it (`besideZones`), is not a preset, so the editor shows no Band height field for it (CMS-173).
 - **The preset is worked out from the zones.** This happens after a drag, after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
 - It is never worked out while someone types in an edge field. The first edge keystroke sets `bandPercent` to null at once. So the Band height field never jumps in above the field being typed in.
 - What follows:
@@ -247,8 +249,9 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 | Enter, Space | Undo, Redo, a zone's actions button | Press |
 | Arrows, Home, End, typeahead, Escape | a zone's actions menu | The existing menu pattern (`design-system.md:163`) |
 | Ctrl+Z, Cmd+Z | inside a text field or Stepper | The browser's own text undo for that field |
+| Ctrl+Z or Cmd+Z; with Shift, or Ctrl+Y | outside a field, with no menu or dialog open | Undo; Redo |
 
-- There are no shortcut keys and no global key listener. The portal has none today.
+- One window key listener, while the editor is open, serves undo and redo only (`useUndoKeys`).
 - A drag has no Escape cancel. One Undo reverts a drag.
 
 ### 4.12 Undo and redo
@@ -272,7 +275,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 ### 4.13 Zoom and snapping
 
-- **No zoom.** Pixel sizes are in the frame's description (`LayoutPreview.tsx:78-80`), in each size line and in the warnings. SH-36 stays as it is.
+- **No zoom.** Pixel sizes are in the frame's description (`LayoutPreview.tsx:78-80`), under the frame, in each size line and in the warnings. SH-36 stays as it is.
 - **Snapping** applies to pointer drags only:
   - The tolerance on each axis is the smaller of 8 screen px and 2 % of that side (200 bp).
   - The targets are 0, 10000, and other zones' edges on that axis that are not moving with the line.
@@ -289,7 +292,8 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 - On the canvas, a zone under 16 px on the chosen shape gets a hatch. That is a visual extra only: a zone label is hidden in a zone under 15 px tall (`layouts.css:195-200`). The text is in the zone's size line (4.6).
 - Slice 4 adds a warning Banner that names every screen that uses this layout and has a zone under 16 px. For example: "On Lobby · 192 × 96, the band is 192 × 5 px." The 16 px sentence follows, as today.
 - It uses the displays already loaded, so there is no new read.
-- As built, both warnings sit last in the Zones card, under the Band height field, the chosen shape's first, so their coming and going moves no control above them, as the Band height field's does under the zones.
+- As built, both warnings sit under every control of the Zones card, the chosen shape's first, so their coming and going moves no control above them, as the Band height field's does under the zones.
+- A zone that becomes too small while an edge or the band height is typed is named after a 700 ms pause, or when the field is left.
 - Saving is not blocked. That keeps the default of client question 12: a thin band blocks that screen only (`stage-b.md:2850`).
 
 ### 4.16 Viewer and read-only
@@ -299,6 +303,7 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
   - every Stepper and select is disabled, so the Viewer walk skips them (`tests/e2e/support/viewer-walk.ts:116`);
   - there are no actions menus, no Undo or Redo, no selection, no handles and no pointer editing (none of them are rendered);
   - the canvas is the picture it is today;
+  - a zone without a name shows no Zone name field;
   - the note "You can view this layout. Editors make changes." stays (`LayoutEditor.tsx:273`).
 - **The Viewer walk is taught the new verbs.** Slice 1 adds "Split", "Undo", "Redo" and "Make" to `CONTROL_WORDS`, and slice 3 adds "Fill" (`packages/domain/src/viewer-wording.ts:66`). "Remove" is already an instruction word (`:46`). The list is checked against control names only, so sentences are not affected. Then an enabled control with one of these names, shown to a Viewer, fails the e2e Viewer walk.
 - Before each addition, search for enabled controls a Viewer sees whose names start with the word. The only "Undo" label in portal source today is in the styleguide (`apps/portal/src/features/styleguide/ActionSections.tsx:569`). The list's own test pins its contents (`scripts/lib/viewer-wording.test.ts:81`) and is updated too.
@@ -313,12 +318,17 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 - Save first runs the checks of 5.7. Messages show under their fields and in the summary. The summary's links focus `layout-zone-{n}-left|right|top|bottom`.
 - Server refusals go to fields (today they all go to the form line, `lib/layouts.ts:222-253`):
   - `zones.N.x` goes to Left, `zones.N.y` to Top, `zones.N.width` to Right, and `zones.N.height` to Bottom;
-  - `zones.N` (an overlap) goes to Left;
+  - `zones.N` (an overlap) goes to the later zone's edge that has least to move to clear the earlier zone, or to Left when the draft shows no overlap;
   - `zones.N.playlistId` goes to the Playlist select, as today.
-- **After a geometry edit** (a field, a drag or Fill), the geometry checks run again. Every geometry message that is no longer true is dropped.
+- **After a geometry edit** (a field, a drag or Fill), the geometry checks run again. Every geometry message that is no longer true is dropped. An overlap's message stays at the field where it was shown while the zones overlap, whichever edge is then nearest.
+- A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
   - Example: Save says zone 3 overlaps zone 2. The editor moves zone 2's Right edge so the two zones only touch. Zone 3's message and its summary line go.
 - Structural edits and Undo or Redo clear all zone messages (4.8). Playlist messages behave as today.
 - A drag never saves. One Save is one PUT and one audit row.
+
+### 4.18 The screens that use the layout
+
+The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, a role that can assign content gets a link to Screens. The delete dialog says first which screens have the layout. All of it comes from reads the page or the shell already makes.
 
 ## 5. Geometry rules
 
@@ -672,15 +682,15 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
 ### 7.2 Roles, names, focus, announcements
 
 - **Frame.** It stays `role="img"` with its description (`CanvasFrame.tsx:58-63`; `zoneSizeSentence`). The description names overlapping zones. A too-small zone is named by the existing live Banner (`LayoutPreview.tsx:108-119`). Zones and handles inside the frame are not focusable, and handles are `aria-hidden`.
-- **Canvas marks.** The hatch, the overlap mark and the zone labels on the canvas are visual extras only. Their text is in each fieldset's size line.
+- **Canvas marks.** The hatch, the overlap mark and the zone labels on the canvas are visual extras only. Their text is in and under each fieldset's size line.
 - **Steppers.** Native `role="spinbutton"` (`Stepper.tsx:84`) with value text such as "12 %" (`:92-94`). Each sits in its zone's named `fieldset`, so "Left (%)" has its own context per zone, as the Playlist select does today (`LayoutZoneFields.tsx:26-29`).
 - **Actions.** An `IconButton` named "Actions for {zone label}", since a label is required (`IconButton.tsx:14`). `MenuItem`s use `disabled` and a short `hint` when they do not apply.
-- **Undo and Redo.** `IconButton`s named "Undo" and "Redo". There are no `aria-keyshortcuts`, because there are no shortcut keys.
+- **Undo and Redo.** `IconButton`s named "Undo" and "Redo". There are no `aria-keyshortcuts`.
 - **Focus:**
   - after Split: the new zone's Playlist select;
   - after Remove: the actions button of the first zone that took its place, otherwise of the main zone;
   - after Make main zone: the moved zone's actions button;
-  - after Undo or Redo: it stays on the button;
+  - after Undo or Redo: it stays on the button; after a key it stays where it is, or goes to Undo when its control went with the zone;
   - a failed Save still focuses the summary (`LayoutEditor.tsx:179-190`).
 - **Announcements.** One polite live region. It speaks:
   - the new edges after a drag, a Fill or a Split;
@@ -689,7 +699,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - "Undone: {label}." and "Redone: {label}."
 
   It does not speak on every pointer move, or when focus moves into a fieldset.
-- **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields." It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
+- **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields." While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
 - **Nothing is shown by colour alone.** A selected zone has a solid outline (the others are dashed) and the word "Selected" in its fieldset.
 - **Motion.** No transitions are added.
 - **Target size.** The Steppers keep 40 px buttons on touch (`controls.css:326-338`).
@@ -761,10 +771,10 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
 - checks:
   - an unreadable edge on a custom layout gives a message at that edge and no Band height entry;
   - an inverted pair gives a message at Right;
-  - a `safeParse` overlap goes to the later zone's Left;
+  - a `safeParse` overlap goes to the later zone's edge that has least to move;
 - routing: API paths `zones.1.x`, `zones.1.height`, `zones.1` and `zones.1.playlistId` reach their fields;
 - `recheckedGeometry`: the example of 4.17 drops zone 3's message and keeps a playlist message;
-- `zoneSizeLine` and `zoneSizeSentence` with an overlap;
+- `zoneOverlapLine` and `zoneSizeSentence` with an overlap;
 - `assignedAreas`; slice 4: `assignedScreenWarnings` picks only screens that use the layout, and `defaultShapeValue`;
 - existing tests that build numeric zone drafts are updated (`layouts.test.ts:123-238`).
 
@@ -772,7 +782,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
 
 ### 8.2 Component tests (Chromium project, `*.test.tsx`)
 
-Keys are sent with `userEvent.type(locator, '{ArrowUp}')`, never `userEvent.keyboard` (`NO_BARE_KEYBOARD`, `eslint.config.js:1600`). No test needs modifier keys.
+Keys are sent with `userEvent.type(locator, '{ArrowUp}')`, never `userEvent.keyboard` (`NO_BARE_KEYBOARD`, `eslint.config.js:1600`). Only the tests of the undo keys need modifier keys.
 
 `features/layouts/LayoutEditorGeometry.test.tsx` (new, slice 1), rendered as `LayoutEditorWebPages.test.tsx` does:
 - Typing Band Top moves `layout-preview-zone-1`. The first keystroke leaves the preset: Band height goes, and "Band" becomes "Zone 2". Typing it back to the preset and leaving the field brings Band height back.
@@ -821,7 +831,7 @@ The 'reload' cases expect `row.read(screen)` to equal `THEIRS`, the name `savedE
 ### 8.4 Accessibility scans
 
 - **`pages.a11y`.** No new entry. `/layouts/:id` is already scanned as editor and as Viewer at about 414 px, in both themes (`apps/portal/src/pageScans.test-support.tsx:503`). The main zone is selected at the start, so the editor scan sees its handle.
-- **`MID_WIDTH_PAGES` does not change.** The page's arrangement does not change, and the list is "one for each layout the portal has" (`:376-389`). Widths between a phone and 1280 px other than 768 are not scanned; that is a known residual, RES-93 (`controls.json:2503-2509`). The RES-100 comment stays at `pageScans.test-support.tsx:500`, where `controls.json:2589` pins it.
+- **`MID_WIDTH_PAGES` does not change.** The page's arrangement changes from 1100 px only, which `LayoutEditorNarrow.test.tsx` covers, and the list is "one for each layout the portal has" (`:376-389`). Widths between a phone and 1280 px other than 768 are not scanned; that is a known residual, RES-93 (`controls.json:2503-2509`). The RES-100 comment stays at `pageScans.test-support.tsx:500`, where `controls.json:2589` pins it.
 - No dialog is added, so the dialog scan registers do not change.
 - `fieldColumn.tablet.test.tsx:73-87` needs no change and must still pass.
 - **e2e `11-accessibility.spec.ts`.** No new route. `VIEWER_PAGE_CONTROLS` does not change ("Preview on" only, `:453-457`), and the count stays 105 (`tests/test-counts.json:15`).
@@ -927,7 +937,7 @@ Gated by question 1, option (a).
 - **Tests**: unit and component only.
 - **Proves:** a zone that would block a real screen's push is named while editing, with no new read.
 
-**Cut, possible later:** canvas keys and shortcut keys; swapping zones by drag; pictures per zone (`PlaylistMosaic`, `apps/portal/src/features/shared/PlaylistMosaic.tsx:31-60`); zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
+**Cut, possible later:** canvas keys; swapping zones by drag; pictures per zone (`PlaylistMosaic`, `apps/portal/src/features/shared/PlaylistMosaic.tsx:31-60`); zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
 
 ## 10. Risks and things unverified pending runtime
 
@@ -1074,7 +1084,7 @@ Code-truth critic:
 9. A one-column fallback contradicts `design-system.md:217`: **fixed** (4.1, 8.6: the exception is written at `:217`).
 10. Wrong `open-questions.md` row cited: **fixed** (Q1 cites `stage-b.md:2839` and SH-44; Y7 is named as a separate item).
 11. Move snapping is undefined for two parallel lines: **fixed** (5.3: one offset per axis, the smaller correction wins; test).
-12. `historyCommand` misreads Shift+Z: **fixed** (shortcut keys removed; there is no `historyCommand`).
+12. `historyCommand` misreads Shift+Z: **fixed** (shortcut keys removed; there is no `historyCommand`; CMS-173 brings the keys back in `useUndoKeys`, with tests of Shift).
 
 Checks-and-rules critic:
 1. Second row fails the 'reload' cases (blocker): **fixed** (same as code-truth 1; both test files listed in 6.1).
@@ -1096,10 +1106,10 @@ Scope-and-questions critic:
 3. DEC-30 makes Yodeck the decided reference: **fixed** (section 2 compares Yodeck; Q3 rewritten with options a to c).
 4. The pointer-control blind spot is hidden: **fixed** (Q6 with options; the check is now structural).
 5. Remove has no undo until slice 3: **fixed** (Undo and Redo moved into slice 1).
-6. Rearranging the page is over-engineering and breaks "longer content in the wide column": **fixed** (4.1: today's arrangement stays; the sticky card, skeleton change, MID_WIDTH addition and `:214` rewrite are dropped).
-7. The editor's own Ctrl/Cmd+Z is over-engineering: **fixed** (buttons only; no form focusing, key handler or Escape cancel).
+6. Rearranging the page is over-engineering and breaks "longer content in the wide column": **fixed** (4.1: today's arrangement stays; the sticky card, skeleton change, MID_WIDTH addition and `:214` rewrite are dropped; superseded by CMS-173, whose testers never had the preview and the fields on screen together).
+7. The editor's own Ctrl/Cmd+Z is over-engineering: **fixed** (buttons only; no form focusing, key handler or Escape cancel; the keys came with CMS-173).
 8. Fill space and a hand copy of `checkLayoutZones`: **fixed** (Fill space cut; Save runs `LayoutInputSchema.safeParse`; `overlapsOf` is kept only for the live "Overlaps" words; the equality property test is dropped).
-9. Texts still describe a band: **fixed** (section 3: `LAYOUTS_EMPTY` reworded; the create dialog and the Band column stay, with reasons).
+9. Texts still describe a band: **fixed** (section 3: `LAYOUTS_EMPTY` reworded; the Band column stays, with reasons; the create dialog was reworded with its starting shapes in CMS-173).
 10. Q3 is not neutral: **fixed** (now Q4, with plain costs and what each option changes in the slices; the `stage-b.md:2844` record noted).
 
 Geometry-and-UX critic:

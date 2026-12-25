@@ -140,6 +140,22 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
     },
   );
 
+  it.each([320, 390, 1100])(
+    'moves no field of the band when its first edge change takes its hint, at %i px',
+    async (width) => {
+      await page.viewport(width, 4000);
+      listDisplays.mockResolvedValue([]);
+      const screen = await renderLayoutEditor();
+      const hint = screen.getByText(/^Put a Ticker or Text app in the band/);
+      await expect.element(hint).toBeVisible();
+      const top = screen.getByTestId('layout-zone-1-top').element();
+      const at = top.getBoundingClientRect().top;
+      await screen.getByTestId('layout-zone-1-left').fill('1');
+      await expect.element(hint).not.toBeInTheDocument();
+      expect(top.getBoundingClientRect().top).toBe(at);
+    },
+  );
+
   it('moves no field of a zone when a press on it makes the zone above overlap', async () => {
     await page.viewport(320, 4000);
     listDisplays.mockResolvedValue([]);

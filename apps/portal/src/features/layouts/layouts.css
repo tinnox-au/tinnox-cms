@@ -258,8 +258,12 @@
   margin-block-start: 1px;
 }
 
-/* Two lines, the most the words take, so a choice moves no field. */
-.tx-layout-zone__empty {
+/* Two lines, the most the words take, kept for an editor so that a choice or an edge moves no field. */
+.tx-layout-zone__under {
+  display: block;
+}
+
+.tx-layout-zone__under.is-kept {
   min-block-size: 36px;
 }
 
@@ -405,8 +409,8 @@
 
   .tx-layout-editor__columns > .tx-layout-preview-card {
     position: sticky;
-    /* The editor header is --header-h (88 px) plus its 1 px hairline; then the page's own padding. */
-    inset-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 1px + var(--s-3));
+    /* Below what sticks above it, as tall as it is drawn (shell.css). */
+    inset-block-start: calc(var(--tx-covered-h) + var(--s-1));
     grid-area: 1 / 2 / span 2;
     align-self: start;
   }

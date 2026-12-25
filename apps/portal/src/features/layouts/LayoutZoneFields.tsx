@@ -14,7 +14,7 @@ import {
   type LayoutZoneErrors,
 } from '../../lib/layouts.ts';
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
-import { Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
+import { cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import './layouts.css';
@@ -209,14 +209,15 @@ export function LayoutZoneFields({
           error={errors?.playlistId}
           hint={
             band || empty || !readOnly ? (
-              <>
-                {band && guidanceText(LAYOUT_BAND_HINT, !readOnly)}
-                {/* Always there for an editor: the words are announced, and move no field, when a
-                    choice brings them. */}
+              // One room for both, the more pressing first: the band's hint goes with the first
+              // edge typed, and moves no field.
+              <span className={cx('tx-layout-zone__under', !readOnly && 'is-kept')}>
+                {band && !empty && guidanceText(LAYOUT_BAND_HINT, !readOnly)}
+                {/* Always there for an editor: the words are announced when a choice brings them. */}
                 {(empty || !readOnly) && (
                   <span
                     role="status"
-                    className="tx-layout-zone__warning tx-layout-zone__empty"
+                    className="tx-layout-zone__warning"
                     data-testid={`${testId}-empty`}
                   >
                     {empty && (
@@ -227,7 +228,7 @@ export function LayoutZoneFields({
                     )}
                   </span>
                 )}
-              </>
+              </span>
             ) : undefined
           }
           required
