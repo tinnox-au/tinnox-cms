@@ -874,6 +874,7 @@ from: CMS-117
 
 **Notes**
 - 25 Dec: Michael on the 27 inch bench monitor, player 0.11.0: the size does not look right and names overflow. Seen in the Pi's own picture: names are wider than their shops and run over walls, neighbours and the dark areas
+- 25 Dec: Likely causes: text is a fixed share of the short side, whatever the shop's size on the map; and the Pi falls back to DejaVu Sans, wider than the width the label code assumes. To consider: ship a font in the image, fit names to shops, wrap or shorten them
 
 ### CMS-175
 from: CMS-117
