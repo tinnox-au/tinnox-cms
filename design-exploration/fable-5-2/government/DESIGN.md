@@ -223,6 +223,7 @@ person who knows it. S is up to 2 days, M up to 5, L more.
 | Dashboard: recent activity as a table with result and role, under day lines | An audit trail a manager can read | S, 2 days (role at the time needs a join) |
 | Dashboard: people by role with what each role may do; library and licences as a record | Access reviews are an audit finding in councils | S, 2 days (Admins and Owners only) |
 | The open item beside its list: a playlist's sequence, a layout's zones drawn to scale, each with last change and where used | The page speaks without opening an editor; the list stays | L, 8 days |
+| No three-dot row menu: a row is opened by its name, its actions are words on the open record (Edit, Duplicate, Delete), and ticked rows are acted on together | Nothing is hidden behind an icon | S, 2 days |
 | A schedule's week drawn from its weekly events, with the events in words beside it | A week is how a council thinks about opening hours and meeting nights | M, 5 days (new view; the editor has no calendar yet) |
 | Wayfinding entry with its maps, the closures in force and who entered them, and a drawing of a map | Closures are safety information with an author | S, 2 days |
 | Playback report: a bar for time shown; time that was not counted (an emergency message) as a row in the screen's table | Reads at a glance; ties the report to the emergency record | S, 2 days |
@@ -274,7 +275,9 @@ zones as an outline with its band filled in. Ad hoc inline styles replaced by cl
 geometry properties remain inline.
 
 Sign-in sat high on the page with an empty lower half: now set in the optical middle between
-masthead and foot.
+masthead and foot. The lists gave no sign of their order and the open records no way to act:
+the sorted column carries an arrow (and `aria-sort`), and each open record has Edit, Duplicate
+or Delete in words.
 
 **What is still weakest.** The sign-in page is correct and plain and has no picture, by intent;
 beside the other sectors it will look bare. The side navigation is words and numbers only, which is the

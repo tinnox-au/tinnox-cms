@@ -620,6 +620,18 @@ h3 {
 .reg th.w {
   width: var(--w);
 }
+.sortbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  margin: -2px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+  cursor: pointer;
+}
 .reg .st {
   font-weight: 600;
 }
@@ -1008,11 +1020,38 @@ h3 {
   padding-top: 12px;
   border-top: var(--rule) solid var(--line-strong);
 }
+.open__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px 24px;
+}
 .open__kicker {
   color: var(--ink-2);
   font-size: 14px;
   line-height: 20px;
   font-weight: 700;
+}
+.open__acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 18px;
+  margin: -4px 0 -4px;
+  font-size: 15px;
+  line-height: 20px;
+}
+.open__acts a,
+.open__acts .linkbtn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+}
+.linkbtn--danger {
+  color: var(--danger);
+}
+.linkbtn--danger:hover {
+  color: var(--danger-text-hover);
 }
 .open .rec {
   margin-top: 12px;

@@ -79,7 +79,9 @@ function thumb(art, shape = 'land', fallback = 'globe') {
 function table({ caption, cols, rows, recs = false, title = cols.findIndex((c) => c.name) }) {
   const th = (c) => {
     const klass = [c.num ? 'num' : '', c.w ? 'w' : '', c.drop ? `drop-${c.drop}` : ''].filter(Boolean).join(' ');
-    return `<th scope="col"${klass ? ` class="${klass}"` : ''}${c.w ? ` style="--w:${c.w}"` : ''}>${c.check ? '<span class="vh">Select</span>' : c.h}</th>`;
+    const sort = c.sort ? ` aria-sort="${c.sort === 'asc' ? 'ascending' : 'descending'}"` : '';
+    const text = c.check ? '<span class="vh">Select</span>' : c.sort ? `<button type="button" class="sortbtn">${c.h}${ic(c.sort === 'asc' ? 'arrow-up' : 'arrow-down', 14)}</button>` : c.h;
+    return `<th scope="col"${klass ? ` class="${klass}"` : ''}${c.w ? ` style="--w:${c.w}"` : ''}${sort}>${text}</th>`;
   };
   const cell = (c, html) => {
     if (c.name) return `<th scope="row" class="name">${html}</th>`;
@@ -433,7 +435,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Folders"><ul class="tabs">${folders.map(([n, c, on]) => `<li><a href="media.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav></div>
 ${table({
   caption: 'Media files, newest first',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '86px' }, { h: 'Details', w: '166px', drop: 'lg' }, { h: 'Size', num: true, w: '74px', drop: 'lg' }, { h: 'Tags', w: '152px', drop: 'md' }, { h: 'Modified', w: '128px' }, { h: 'Status', w: '104px' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '86px' }, { h: 'Details', w: '166px', drop: 'lg' }, { h: 'Size', num: true, w: '74px', drop: 'lg' }, { h: 'Tags', w: '152px', drop: 'md' }, { h: 'Modified', w: '128px', sort: 'desc' }, { h: 'Status', w: '104px' }],
   rows,
 })}
 ${pager(1, 10, 64, 'files')}`;
@@ -480,7 +482,7 @@ ${select('type', 'Type', 'All types')}
 <div class="listblock">
 ${table({
   caption: 'Apps',
-  cols: [{ h: 'Name', name: true }, { h: 'Type', w: '200px' }, { h: 'Used in', w: '200px' }, { h: 'Updated', w: '160px' }],
+  cols: [{ h: 'Name', name: true, sort: 'asc' }, { h: 'Type', w: '200px' }, { h: 'Used in', w: '200px' }, { h: 'Updated', w: '160px' }],
   rows: [
     row('Civic Centre clock', 'Clock', '3 playlists', '4 Jan, 8:40 am'),
     row('Civic Centre directory', 'Directory', '1 playlist', '11 Jan, 2:15 pm'),
@@ -514,7 +516,7 @@ ${search('q', 'Search playlists')}
 <div>
 ${table({
   caption: 'Playlists, newest first',
-  cols: [{ h: 'Name and description', name: true }, { h: 'Items', num: true, w: '60px' }, { h: 'Length', num: true, w: '72px' }, { h: 'Screens', num: true, w: '80px' }, { h: 'Modified', w: '128px' }],
+  cols: [{ h: 'Name and description', name: true }, { h: 'Items', num: true, w: '60px' }, { h: 'Length', num: true, w: '72px' }, { h: 'Screens', num: true, w: '80px' }, { h: 'Modified', w: '128px', sort: 'desc' }],
   rows: [
     row('Service notices', 'Counters, queue and waiting areas', 6, '1:20', 3, '13 Jan, 10:02 am'),
     row('Civic Centre foyer, weekdays', 'The foyer loop outside events', 8, '2:10', 1, '12 Jan, 2:31 pm', true),
@@ -531,7 +533,7 @@ ${table({
 ${pager(1, 10, 15, 'playlists')}
 </div>
 <section class="open" aria-labelledby="open-h">
-<p class="open__kicker">Open playlist</p>
+<div class="open__top"><p class="open__kicker">Open playlist</p><p class="open__acts"><a href="#">Edit</a><button type="button" class="linkbtn">Duplicate</button><button type="button" class="linkbtn linkbtn--danger">Delete</button></p></div>
 <h2 id="open-h">Civic Centre foyer, weekdays</h2>
 <dl class="rec" style="--label:108px">
 <div><dt>Loop</dt><dd>8 items, 2 min 10 s. Fade; shuffle is off.</dd></div>
@@ -568,7 +570,7 @@ ${search('q', 'Search layouts')}
 <div>
 ${table({
   caption: 'Layouts',
-  cols: [{ h: 'Name', name: true }, { h: 'Main zone', w: '176px' }, { h: 'Band', num: true, w: '56px' }, { h: 'Screens', num: true, w: '76px' }, { h: 'Updated', w: '120px' }],
+  cols: [{ h: 'Name', name: true, sort: 'asc' }, { h: 'Main zone', w: '176px' }, { h: 'Band', num: true, w: '56px' }, { h: 'Screens', num: true, w: '76px' }, { h: 'Updated', w: '120px' }],
   rows: [
     row('Chamber agenda with clock', 'Council meeting nights', '10%', 0, '12 Jan, 2:40 pm'),
     row('Depot roster with safety band', 'Works Depot, safety and rosters', '15%', 1, '11 Jan, 7:02 am'),
@@ -580,7 +582,7 @@ ${table({
 <p class="note note--below">A layout has two to four zones, each playing a playlist. The main zone speaks for the screen: the screen reports its status from it.</p>
 </div>
 <section class="open" aria-labelledby="open-h">
-<p class="open__kicker">Open layout, on a 1920 × 1080 px canvas</p>
+<div class="open__top"><p class="open__kicker">Open layout, on a 1920 × 1080 px canvas</p><p class="open__acts"><a href="#">Edit</a><button type="button" class="linkbtn linkbtn--danger">Delete</button></p></div>
 <h2 id="open-h">Notices with service ticker</h2>
 <div class="canvas" role="img" aria-label="Two zones on a 1920 by 1080 canvas: the main zone fills the top 88 per cent, the band the bottom 12 per cent.">
 <div class="zone" style="--x:0%;--y:0%;--zw:100%;--zh:88%"><img src="art/customer-service-hours.svg" alt="" width="480" height="270"><span class="zone__label">Main zone</span></div>
@@ -622,7 +624,7 @@ ${search('q', 'Search schedules')}
 <div>
 ${table({
   caption: 'Schedules',
-  cols: [{ h: 'Name, default playlist, updated', name: true }, { h: 'Events', num: true, w: '60px' }, { h: 'Screens', num: true, w: '72px' }],
+  cols: [{ h: 'Name, default playlist, updated', name: true, sort: 'asc' }, { h: 'Events', num: true, w: '60px' }, { h: 'Screens', num: true, w: '72px' }],
   rows: [
     row('Aquatic Centre, daily program', 'Aquatic Centre, timetable', '5 Jan 2027, 6:12 am', 3, 2),
     row('Civic Centre foyer hours', 'Civic Centre foyer, weekdays', '12 Jan 2027, 2:33 pm', 4, 1, true),
@@ -639,7 +641,7 @@ ${table({
 </ul>
 </div>
 <section class="open" aria-labelledby="open-h">
-<p class="open__kicker">Open schedule: the week, in the time zone of the screen’s site (Australia/Sydney)</p>
+<div class="open__top"><p class="open__kicker">Open schedule: the week, in the time zone of the screen’s site (Australia/Sydney)</p><p class="open__acts"><a href="#">Edit</a><button type="button" class="linkbtn linkbtn--danger">Delete</button></p></div>
 <h2 id="open-h">Civic Centre foyer hours</h2>
 <div class="week" role="img" aria-label="The week of this schedule, 7 am to 10 pm. The weekly events are listed beside it.">
 <div class="week__day"></div>${days.map((d) => `<div class="week__day">${d}</div>`).join('')}
@@ -680,7 +682,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP} <button type="button" class="linkbtn">Refresh</button></p></div>
 ${table({
   caption: 'Screens, as each player last reported',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '220px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '152px', drop: 'md' }, { h: 'Canvas', w: '132px', drop: 'lg' }, { h: 'Tags', w: '124px', drop: 'lg' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true, sort: 'asc' }, { h: 'Status', w: '220px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '152px', drop: 'md' }, { h: 'Canvas', w: '132px', drop: 'lg' }, { h: 'Tags', w: '124px', drop: 'lg' }],
   rows,
 })}
 ${pager(1, 10, TOTAL, 'screens')}`;

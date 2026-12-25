@@ -56,7 +56,7 @@
 </div>
 <div class="split" style="--open-w:432px;--gap:12px">
 <div>
-<div class="scroll"><table class="reg"><caption class="vh">Playlists, newest first</caption><thead><tr><th scope="col">Name and description</th><th scope="col" class="num w" style="--w:60px">Items</th><th scope="col" class="num w" style="--w:72px">Length</th><th scope="col" class="num w" style="--w:80px">Screens</th><th scope="col" class="w" style="--w:128px">Modified</th></tr></thead>
+<div class="scroll"><table class="reg"><caption class="vh">Playlists, newest first</caption><thead><tr><th scope="col">Name and description</th><th scope="col" class="num w" style="--w:60px">Items</th><th scope="col" class="num w" style="--w:72px">Length</th><th scope="col" class="num w" style="--w:80px">Screens</th><th scope="col" class="w" style="--w:128px" aria-sort="descending"><button type="button" class="sortbtn">Modified<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></button></th></tr></thead>
 <tbody>
 <tr><th scope="row" class="name"><a href="#">Service notices</a><span class="sub">Counters, queue and waiting areas</span></th><td class="num">6</td><td class="num">1:20</td><td class="num">3</td><td><span class="nowrap">13 Jan, 10:02 am</span></td></tr>
 <tr class="is-open"><th scope="row" class="name"><a href="#" aria-current="true">Civic Centre foyer, weekdays</a><span class="sub">The foyer loop outside events</span></th><td class="num">8</td><td class="num">2:10</td><td class="num">1</td><td><span class="nowrap">12 Jan, <span class="fs"> </span>2:31 pm</span></td></tr>
@@ -72,7 +72,7 @@
 <div class="pager"><p>Showing 1 to 10 of 15 playlists</p><div class="pager__nav"><label>Rows per page<span class="selectwrap"><select class="select" name="per-page"><option>10</option></select><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg></span></label><a role="link" aria-disabled="true">Previous</a><a href="#">Next</a></div></div>
 </div>
 <section class="open" aria-labelledby="open-h">
-<p class="open__kicker">Open playlist</p>
+<div class="open__top"><p class="open__kicker">Open playlist</p><p class="open__acts"><a href="#">Edit</a><button type="button" class="linkbtn">Duplicate</button><button type="button" class="linkbtn linkbtn--danger">Delete</button></p></div>
 <h2 id="open-h">Civic Centre foyer, weekdays</h2>
 <dl class="rec" style="--label:108px">
 <div><dt>Loop</dt><dd>8 items, 2 min 10 s. Fade; shuffle is off.</dd></div>
