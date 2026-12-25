@@ -842,6 +842,8 @@ h3 {
 .table-wrap {
   position: relative;
   overflow-x: auto;
+  margin-inline: -24px;
+  padding-inline: 24px;
 }
 
 .table {
@@ -1412,7 +1414,7 @@ h3 {
 }
 
 .table tbody tr[aria-current='true'] > :first-child {
-  box-shadow: -10px 0 0 var(--rule);
+  box-shadow: -14px 0 0 var(--surface), -24px 0 0 var(--rule);
 }
 
 .table-wrap:focus-visible {
@@ -1431,6 +1433,15 @@ h3 {
 
 .table--media tbody tr {
   block-size: 48px;
+}
+
+.table--attention td,
+.table--attention th {
+  padding-block: 6px;
+}
+
+.table--attention tbody tr {
+  block-size: 52px;
 }
 
 .table--apps tbody tr {
