@@ -112,7 +112,7 @@ afterEach(async () => {
 
 describe("a list's summary line on a phone", () => {
   for (const { path, row, facts } of [
-    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · No screens directly' },
+    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · No direct screens' },
     {
       path: '/schedules',
       row: 'Schedule 1',
@@ -152,4 +152,16 @@ describe("a list's summary line on a phone", () => {
         .toBe(0);
     });
   }
+
+  it('/playlists: a fact wider than its cell is cut inside it, not drawn past it', async () => {
+    await setPageWidth(375);
+    const screen = await open('/playlists');
+    await expect.element(screen.getByText('Playlist 8')).toBeInTheDocument();
+    await expect.poll(() => Math.min(...drawn())).toBeGreaterThan(0);
+    const { line, cell } = summaries()[0]!;
+    const fact = line.querySelector('.tx-list-summary__fact')!;
+    fact.textContent = 'A fact that is wider than any phone '.repeat(3);
+    expect(fact.scrollWidth).toBeGreaterThan(fact.clientWidth);
+    expect(box(line).right).toBeLessThanOrEqual(box(cell).right);
+  });
 });

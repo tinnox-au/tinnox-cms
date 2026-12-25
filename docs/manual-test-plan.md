@@ -322,7 +322,7 @@ Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboar
 
 Expected:
 
-- [ ] Four playlists are listed with Items, Length and Screens ("No screens directly") columns. `Main loop` shows a small mosaic of its images.
+- [ ] Four playlists are listed with Items, Length and Screens ("No direct screens") columns. `Main loop` shows a small mosaic of its images.
 - [ ] Row menu of `Main loop` → **Duplicate**: toast 'Duplicated as "Copy of Main loop"' with an **Open copy** action. The copy appears in the list.
 - [ ] Row menu of the copy → **Delete**: the dialog "Delete this playlist?" explains that the media stays in the library; confirm. Toast that it was deleted.
 
