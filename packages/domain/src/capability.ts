@@ -93,7 +93,7 @@ export function checkCapabilities(
         issues.push({
           index: at,
           code: 'wayfinding_not_enabled',
-          message: `Item ${at + 1} is a map, which ${route} cannot show.`,
+          message: `Item ${at + 1} is a Wayfinding app, which ${route} cannot show.`,
         });
       }
       return;

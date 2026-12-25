@@ -401,11 +401,16 @@ describe('pushing a map to a screen', () => {
       appItem(screen.appId, 30),
       appItem(screen.appId, 30),
     ]);
-    expect(
-      ((await expectError(twice, 'validation_failed')) as { details?: unknown }).details,
-    ).toEqual([
-      { path: 'items[1]', message: 'This item is a map, and wayfinding is not switched on.' },
-    ]);
+    expect(await expectError(twice, 'validation_failed')).toMatchObject({
+      message:
+        'Wayfinding is not switched on for this organisation, so no Wayfinding app can be added to a playlist. Ask TINNOX to turn it on.',
+      details: [
+        {
+          path: 'items[1]',
+          message: 'This item is a Wayfinding app, and wayfinding is not switched on.',
+        },
+      ],
+    });
     const empty = await createPlaylist(alice, 'Gated, empty');
     await expectError(
       await save(empty, 'Gated, empty', [appItem(screen.appId, 30)]),

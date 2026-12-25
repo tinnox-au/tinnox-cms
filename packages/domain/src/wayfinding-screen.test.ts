@@ -83,7 +83,7 @@ describe('a route and a map', () => {
       {
         index: 1,
         code: 'wayfinding_not_enabled',
-        message: `Item 2 is a map, which ${profile.label} cannot show.`,
+        message: `Item 2 is a Wayfinding app, which ${profile.label} cannot show.`,
       },
     ]);
   });
@@ -258,19 +258,32 @@ describe('a Wayfinding app in a playlist', () => {
   });
 
   it.each([
-    ['not_enabled', 'wayfinding_not_enabled', 'wayfinding is not switched on'],
-    ['map_unavailable', 'wayfinding_map_unavailable', 'deleted or has nothing published'],
-    ['place_hidden', 'wayfinding_place_hidden', 'is not on the published map'],
-    ['link_unavailable', 'wayfinding_link_unavailable', 'link was revoked'],
-  ] as const)('is refused a push when its app is %s, by its position', (problem, code, words) => {
+    [
+      'not_enabled',
+      'wayfinding_not_enabled',
+      'Item 2 is a Wayfinding app, and wayfinding is not switched on for this organisation. Ask TINNOX to turn it on.',
+    ],
+    [
+      'map_unavailable',
+      'wayfinding_map_unavailable',
+      'Item 2 is a Wayfinding app whose map was deleted or has nothing published. Publish the map, or choose another map for the Wayfinding app.',
+    ],
+    [
+      'place_hidden',
+      'wayfinding_place_hidden',
+      'Item 2 is a Wayfinding app whose "You are here" place is not on the published map. Choose another place for the Wayfinding app.',
+    ],
+    [
+      'link_unavailable',
+      'wayfinding_link_unavailable',
+      'Item 2 is a Wayfinding app whose link was revoked or cannot be shown. Choose another link for the Wayfinding app, or none.',
+    ],
+  ] as const)('is refused a push when its app is %s, by its position', (problem, code, message) => {
     const planned = planWith([image, mapItem], withApp(mapApp({ ok: false, problem })));
     expect(planned.ok).toBe(false);
     if (planned.ok) return;
-    expect(planned.issues).toHaveLength(1);
-    expect(planned.issues[0]).toMatchObject({ index: 1, code });
-    expect(planned.issues[0]?.message).toContain(words);
-    // Never the place, the token or an id.
-    expect(planned.issues[0]?.message).toMatch(/^Item 2 is a map/);
+    // The whole sentence: never the place, the token or an id.
+    expect(planned.issues).toEqual([{ index: 1, code, message }]);
     for (const secret of [MAP.hereRef, 'AAAA', MAP.map.assetId]) {
       expect(planned.issues[0]?.message).not.toContain(secret);
     }
@@ -313,7 +326,7 @@ describe('a map with touch on and a web page in one publication', () => {
   const off = withApp(mapApp());
   const playlist = (...items: DraftItem[]): FixturePlaylist => ({ name: 'Foyer', items });
   const MESSAGE =
-    'A map that visitors can touch cannot be sent to a screen together with a web page. Remove every web page, or switch touch off in the Wayfinding app.';
+    'A Wayfinding app with touch on cannot be sent to a screen together with a web page. Remove every web page, or switch touch off in the Wayfinding app.';
 
   // Where the two can meet: one playlist, two of a schedule, two zones of a layout.
   const zones = bandZones(20, ID.listDefault, ID.listBand);

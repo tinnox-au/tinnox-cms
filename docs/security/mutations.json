@@ -6480,8 +6480,8 @@
           "title": "[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "b2d38c0efe21f045d2f01fdd4faa462745fb6e45eb560bf844d4e937693bd0d8"
+      "failedOn": "2026-12-25",
+      "digest": "d5ba97c2458e7e14a125cbb64c73099e855a6d75ea29d8e77dba7634fb1d4c0e"
     },
     {
       "id": "push-map-link-revoked",

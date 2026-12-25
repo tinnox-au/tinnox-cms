@@ -106,8 +106,8 @@ const WEB_ITEM_REFUSED =
 const MAX_WEB_ITEM_DETAILS = 50;
 /** The same refusal for maps while wayfinding is switched off (W16). */
 const MAP_ITEMS_REFUSED =
-  'Wayfinding is not switched on for this organisation, so no map can be added to a playlist. Ask TINNOX to turn it on.';
-const MAP_ITEM_REFUSED = 'This item is a map, and wayfinding is not switched on.';
+  'Wayfinding is not switched on for this organisation, so no Wayfinding app can be added to a playlist. Ask TINNOX to turn it on.';
+const MAP_ITEM_REFUSED = 'This item is a Wayfinding app, and wayfinding is not switched on.';
 /** A playlist save that adds a directory while DIRECTORY_APPS_ENABLED is off (CMS-142). */
 const DIRECTORY_ITEMS_REFUSED =
   'Directories are not switched on yet, so a directory cannot be added to a playlist: screens cannot show one until their player is updated.';
