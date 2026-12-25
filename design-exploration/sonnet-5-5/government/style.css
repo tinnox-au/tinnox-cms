@@ -719,8 +719,8 @@ h3 {
 }
 
 .check input {
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 24px;
+  block-size: 24px;
   margin: 0;
   accent-color: var(--ink);
 }
