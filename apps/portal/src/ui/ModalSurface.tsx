@@ -167,6 +167,9 @@ export function ModalSurface({
   };
 
   const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
+    // Only this element's own cancel is Escape. A file field's is sent when its picker is closed
+    // with Cancel, and it bubbles; a window inside this one has its own. Neither is touched.
+    if (event.target !== event.currentTarget) return;
     // Escape. The parent owns `open`, so the element is not allowed to close itself.
     event.preventDefault();
     requestClose();

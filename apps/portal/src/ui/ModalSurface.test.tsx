@@ -144,3 +144,126 @@ describe('ModalSurface held for a save (step 41a)', () => {
     });
   });
 });
+
+/** A window with a file field in it. */
+function WithFile({ busy = false }: { readonly busy?: boolean }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <ModalSurface
+      open={open}
+      busy={busy}
+      aria-label="Import"
+      onClose={() => {
+        onClose();
+        setOpen(false);
+      }}
+      data-testid="surface"
+    >
+      <input type="file" aria-label="File" />
+    </ModalSurface>
+  );
+}
+
+const onCloseInner = vi.fn<() => void>();
+
+/** A confirm window over another window, mounted beside it and opened from it. */
+function Two() {
+  const [outer, setOuter] = useState(true);
+  // Opened from the form, after it: the window opened last is the one on top.
+  const [inner, setInner] = useState(false);
+  return (
+    <>
+      <ModalSurface
+        open={outer}
+        aria-label="Form"
+        onClose={() => {
+          onClose();
+          setOuter(false);
+        }}
+        data-testid="surface"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setInner(true);
+          }}
+        >
+          Ask
+        </button>
+      </ModalSurface>
+      <ModalSurface
+        open={inner}
+        aria-label="Question"
+        onClose={() => {
+          onCloseInner();
+          setInner(false);
+        }}
+        data-testid="question"
+      >
+        <button type="button">Discard</button>
+      </ModalSurface>
+    </>
+  );
+}
+
+describe('ModalSurface and a cancel event that is not its own (CMS-175)', () => {
+  /**
+   * What the browser sends to a file field when its picker is closed with Cancel: an event named
+   * `cancel` that bubbles, where the window's own (Escape) does not.
+   */
+  const cancelPicker = (): Event => {
+    const field = surface().querySelector('input[type="file"]');
+    if (field === null) throw new Error('no file field');
+    const cancelled = new Event('cancel', { bubbles: true, cancelable: true });
+    field.dispatchEvent(cancelled);
+    return cancelled;
+  };
+
+  it('stays open when the picker of a file field in it is cancelled, and leaves that event alone', async () => {
+    await render(<WithFile />);
+    const cancelled = cancelPicker();
+    // requestClose runs synchronously in the handler, so the result is already in.
+    expect(onClose).not.toHaveBeenCalled();
+    expect(surface().open).toBe(true);
+    expect(cancelled.defaultPrevented).toBe(false);
+  });
+
+  it('still closes on Escape after a picker was cancelled', async () => {
+    await render(<WithFile />);
+    cancelPicker();
+    surface().focus();
+    await userEvent.type(surface(), '{Escape}', { skipClick: true });
+    await vi.waitFor(() => {
+      expect(surface().open).toBe(false);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('still refuses its own cancel event while held for a save, and does not close itself', async () => {
+    await render(<WithFile busy />);
+    cancelPicker();
+    const own = new Event('cancel', { cancelable: true });
+    surface().dispatchEvent(own);
+    expect(own.defaultPrevented).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(surface().open).toBe(true);
+  });
+
+  it('Escape in a confirm window over another closes the confirm window only', async () => {
+    const screen = await render(<Two />);
+    await screen.getByRole('button', { name: 'Ask' }).click();
+    const question = document.querySelector<HTMLDialogElement>('[data-testid="question"]');
+    if (question === null) throw new Error('no question');
+    await vi.waitFor(() => {
+      expect(question.open).toBe(true);
+    });
+    question.focus();
+    await userEvent.type(question, '{Escape}', { skipClick: true });
+    await vi.waitFor(() => {
+      expect(question.open).toBe(false);
+    });
+    expect(onCloseInner).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(surface().open).toBe(true);
+  });
+});
