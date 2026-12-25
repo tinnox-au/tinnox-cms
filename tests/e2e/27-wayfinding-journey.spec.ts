@@ -177,6 +177,10 @@ test('an Editor renames a shop and changes its hours, an Admin publishes, and th
   await page.getByTestId('place-name').fill('Night Owl Coffee');
   await page.getByTestId('place-hours').fill('Every day 7 am to 11 pm');
   await expect(page.getByTestId('places-changes').getByRole('listitem')).toHaveCount(2);
+  // The room drawn for the shop follows its name, and the page says so before the save.
+  await expect(page.getByTestId('places-warning')).toContainText(
+    'The room “Bean Theory” (Ground) is renamed “Night Owl Coffee” with its place.',
+  );
   await page.getByTestId('places-save').click();
   await expect(page.getByRole('heading', { level: 1, name: MAP_NAME, exact: true })).toBeVisible();
   await expect(page.getByTestId('wayfinding-draft-waiting')).toBeVisible();
@@ -206,13 +210,15 @@ test('an Editor renames a shop and changes its hours, an Admin publishes, and th
   await expect(
     dialog.getByText('No place becomes public that visitors do not see now'),
   ).toBeVisible();
-  // The shop's new name, and the room drawn for it, which keeps the old one (T24).
+  // The shop's new name, and the room drawn for it, which got it with the shop (T24): no room
+  // is left under the old one.
   await expect(dialog.getByTestId('wayfinding-publish-relabelled')).toContainText(
     'Night Owl Coffee',
   );
-  await expect(dialog.getByTestId('wayfinding-publish-rooms')).toContainText(
-    'The room “Bean Theory” keeps its name',
+  await expect(dialog.getByTestId('wayfinding-publish-relabelled-areas')).toContainText(
+    '“Bean Theory” (Ground) → “Night Owl Coffee” (Ground)',
   );
+  await expect(dialog.getByTestId('wayfinding-publish-rooms')).toHaveCount(0);
   await dialog.getByText(CONFIRMATION).click();
   await dialog.getByTestId('wayfinding-publish-submit').click();
   await expect(dialog).toBeHidden();

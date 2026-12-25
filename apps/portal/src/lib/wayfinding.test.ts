@@ -7,6 +7,7 @@ import {
   withRoom,
 } from '../features/wayfinding/wayfinding.test-support.ts';
 import {
+  checkForEditing,
   checkPickedFiles,
   checkStoredDocument,
   filesTooLarge,
@@ -20,6 +21,7 @@ import {
   previewLine,
   publicChange,
   reachLine,
+  roomsFollowing,
   shortHost,
   type MapFileCheck,
 } from './wayfinding.ts';
@@ -421,6 +423,171 @@ describe('what a publish changes for visitors: the public part next against the 
     const change = publicChange(next, now);
     expect([change.paths, change.connectors]).toEqual([1, 1]);
     expect(change.places.map(({ ref }) => ref)).toEqual(['plant']);
+  });
+});
+
+describe('a room follows its place, in sentences (plan 14.53)', () => {
+  const { map } = checkForEditing(withRoom(inventedMap(), 'Store')).checked;
+  const [kiosk] = map.places.features.filter(({ properties }) => properties.ref === 'kiosk');
+  const [drawn] = map.areas.features;
+  if (kiosk === undefined || drawn === undefined) throw new Error('the map has both');
+  type Entry = Parameters<typeof roomsFollowing>[1][number];
+  const place = (name: string): Entry['place'] => ({
+    ...kiosk,
+    properties: { ...kiosk.properties, name },
+  });
+  const room = (
+    name: string | null,
+    kind: Entry['room']['properties']['kind'] = 'room',
+  ): Entry['room'] => ({ ...drawn, properties: { ...drawn.properties, name, kind } });
+  const said = (entry: Entry) =>
+    roomsFollowing(map, [entry]).map(({ does, message }) => [does, message]);
+  const inside = true;
+
+  it('says a room that is hidden or renamed with its place, and how it was found', () => {
+    expect(said({ place: place('Kiosk'), room: room('Store'), inside, does: 'hidden' })).toEqual([
+      ['hidden', 'The room “Store” (Ground) is hidden with its place “Kiosk”.'],
+    ]);
+    expect(said({ place: place('Kiosk'), room: room(null), inside, does: 'hidden' })).toEqual([
+      ['hidden', 'The room with no name around “Kiosk” (Ground) is hidden with it.'],
+    ]);
+    expect(
+      said({ place: place('Shop'), room: room('Store'), inside, does: 'renamed', name: 'Shop' }),
+    ).toEqual([['renamed', 'The room “Store” (Ground) is renamed “Shop” with its place.']]);
+    const byName = ' It was found by its name: the place does not stand in it.';
+    expect(
+      said({ place: place('Store'), room: room('Store'), inside: false, does: 'hidden' }),
+    ).toEqual([['hidden', `The room “Store” (Ground) is hidden with its place “Store”.${byName}`]]);
+    expect(
+      said({
+        place: place('Parking'),
+        room: room('Car park', 'parking'),
+        inside: false,
+        does: 'renamed',
+        name: 'Parking',
+      }),
+    ).toEqual([
+      [
+        'renamed',
+        `The parking area “Car park” (Ground) is renamed “Parking” with its place.${byName}`,
+      ],
+    ]);
+  });
+
+  it('says a room that becomes public with its place, under which name (T24)', () => {
+    const shown = { inside, does: 'shown' } as const;
+    expect(
+      said({ ...shown, place: place('Reading room'), room: room('Archive'), name: null }),
+    ).toEqual([
+      [
+        'shown',
+        'The room “Archive” (Ground) becomes public with its place “Reading room”: visitors will see it and its name.',
+      ],
+    ]);
+    expect(
+      said({ ...shown, place: place('Records'), room: room('Archive'), name: 'Records' }),
+    ).toEqual([
+      [
+        'shown',
+        'The room “Archive” (Ground) becomes public with its place, under the name “Records”.',
+      ],
+    ]);
+    expect(said({ ...shown, place: place('Plant'), room: room(null), name: null })).toEqual([
+      [
+        'shown',
+        'The room with no name around “Plant” (Ground) becomes public with it: visitors will see that a room is there.',
+      ],
+    ]);
+  });
+
+  it('says why a room is left as it is', () => {
+    const left = { inside, does: 'left' } as const;
+    const [hid, store] = [place('Kiosk'), room('Store')];
+    expect(said({ ...left, place: hid, room: store, why: 'holds', other: place('Cash') })).toEqual([
+      ['left', 'The room “Store” (Ground) stays on the visitors’ map: “Cash” is in it.'],
+    ]);
+    expect(
+      said({ ...left, place: hid, room: room(null), why: 'holds', other: place('Cash') }),
+    ).toEqual([
+      [
+        'left',
+        'The room with no name around “Kiosk” (Ground) stays on the visitors’ map: “Cash” is in it.',
+      ],
+    ]);
+    expect(said({ ...left, place: hid, room: room('Hall', 'corridor'), why: 'shared' })).toEqual([
+      ['left', 'The corridor “Hall” (Ground) stays on the visitors’ map: it is a shared area.'],
+    ]);
+    const vacant = { ...left, place: place('Vacant'), room: room('Vacant'), why: 'name_shared' };
+    expect(said({ ...vacant, inside: false, places: 5, rooms: 1 } as Entry)).toEqual([
+      [
+        'left',
+        'The room “Vacant” (Ground) is not changed: 5 places on that level have or had this name, and the place you changed does not stand in it.',
+      ],
+    ]);
+    expect(said({ ...vacant, inside: false, places: 1, rooms: 2 } as Entry)).toEqual([
+      [
+        'left',
+        'The room “Vacant” (Ground) is not changed: 2 areas on that level have this name, and the place you changed does not stand in it.',
+      ],
+    ]);
+    // In a shared area the place may stand, and is still not the one it is named for.
+    expect(
+      said({ ...vacant, room: room('Hall', 'corridor'), places: 2, rooms: 1 } as Entry),
+    ).toEqual([
+      [
+        'left',
+        'The corridor “Hall” (Ground) is not changed: 2 places on that level have or had this name.',
+      ],
+    ]);
+    expect(
+      said({
+        ...left,
+        place: place('Reading room'),
+        room: room('Archive'),
+        why: 'names_hidden',
+        other: place('Archive'),
+      }),
+    ).toEqual([
+      [
+        'left',
+        'The room “Archive” (Ground) stays hidden: another place called “Archive” is still hidden, and the room would show its name.',
+      ],
+    ]);
+  });
+
+  it('says a room that is left under a renamed place, or a place hidden before, as before', () => {
+    const left = { inside, does: 'left' } as const;
+    expect(said({ ...left, place: place('Shop'), room: room('Store'), why: 'other_name' })).toEqual(
+      [
+        [
+          'left',
+          'The room “Store” keeps its name on the visitors’ map (Ground), although its place is now “Shop”.',
+        ],
+      ],
+    );
+    const before = ' The place was hidden before, so its room is not changed now.';
+    expect(
+      said({ ...left, place: place('Old store'), room: room('Store'), why: 'hidden_before' }),
+    ).toEqual([
+      [
+        'left',
+        `The room “Store” stays on the visitors’ map (Ground), although its place “Old store” is hidden: visitors still see it and its name.${before}`,
+      ],
+    ]);
+    expect(
+      said({ ...left, place: place('Old store'), room: room(null), why: 'hidden_before' }),
+    ).toEqual([
+      [
+        'left',
+        `A room with no name stays on the visitors’ map (Ground), although its place “Old store” is hidden: visitors still see that a room is there.${before}`,
+      ],
+    ]);
+  });
+
+  it('keys each line by its place and room', () => {
+    expect(
+      roomsFollowing(map, [{ place: place('Kiosk'), room: room('Store'), inside, does: 'hidden' }]),
+    ).toMatchObject([{ key: 'kiosk:room', roomRef: 'room' }]);
   });
 });
 

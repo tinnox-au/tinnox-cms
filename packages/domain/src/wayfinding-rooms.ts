@@ -199,7 +199,7 @@ const unchanged = (a: Place, b: Place): boolean =>
   a.geometry.coordinates[1] === b.geometry.coordinates[1];
 
 /**
- * A room follows its place (docs/wayfinding-plan.md, "A room follows its place"): what a save that turns the
+ * A room follows its place (docs/wayfinding-plan.md section 14.53): what a save that turns the
  * places of `before` into those of `after` does to the areas, which are the same in both. `map` is
  * `after` with those areas changed, and `after` itself when none is. It is not checked here.
  *

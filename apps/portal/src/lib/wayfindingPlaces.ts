@@ -35,8 +35,7 @@ import { formatTimestamp } from './format.ts';
 import {
   checkForEditing,
   mapWarnings,
-  placeNames,
-  roomsLeftPublic,
+  roomsFollowing,
   type EditingCheck,
   type MapFinding,
 } from './wayfinding.ts';
@@ -417,17 +416,16 @@ export function checkDraft(
     }
   }
 
-  // Of every place the draft changes, also one the version opened had hidden already (T24).
-  const rooms = roomsLeftPublic(
-    result.checked.map,
-    placeNames(base.checked.map),
-    new Set(pending.map(({ ref }) => wayfindingRefKey(ref))),
-  );
-  for (const { key, message } of rooms) {
+  // A room follows its place (T24): what the save does to each, and why not to the others, of
+  // every place the draft changes, also one the version opened had hidden already.
+  for (const { key, message, does } of roomsFollowing(base.checked.map, result.rooms)) {
     effects.push({
       key: `room:${key}`,
-      tone: 'warning',
-      message: `${message} A room cannot be changed here. Change it in the map file, then import the map again.`,
+      tone: does === 'shown' ? 'public' : 'warning',
+      message:
+        does === 'left'
+          ? `${message} To change the room, change it in the map file, then import the map again.`
+          : message,
     });
   }
 
@@ -529,7 +527,7 @@ export function checkDraft(
   }
 
   const known = new Set(base.warnings.map(warningKey));
-  const saidRooms = new Set(rooms.map(({ roomRef }) => wayfindingRefKey(roomRef)));
+  const saidRooms = new Set(result.rooms.map(({ room }) => wayfindingRefKey(room.properties.ref)));
   /** A place out of reach or a room left public, said above: not said again. */
   const said = ({ code, feature }: MapFinding): boolean => {
     if (feature === null) return false;

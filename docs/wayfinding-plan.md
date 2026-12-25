@@ -2254,3 +2254,40 @@ Michael asked on 23 December for the wayfinding app to be reviewed, fixed and si
 **Not verified.** No screen reader and Chromium only. The end-to-end and integration suites ran in CI, not on the reviewer's machine.
 
 No migration, grant, route change, residual, allow-list entry, shortcut or dependency.
+
+### 14.53 A room follows its place (CMS-155, 2026-12-25)
+
+Until now a room was a feature of its own: hiding or renaming a place left the area drawn for it as it was, and the editor, the list dialog and the publish dialog named it (T24; 14.43, 14.44). Michael decided on 24 December 2026, among ten recommendations, "Hidden or renamed places: their room follows" ("Accept all"), and on 25 December, asked whether a room comes back when its hidden place is shown again, "Yes, show both". This section is the rule as built; it replaces the notices of 14.43 and 14.44 where a room follows.
+
+**The rule** (`wayfindingRoomsFollowing` in `packages/domain/src/wayfinding-rooms.ts`): from the map before a save and the map after its place edits, the areas the save changes with their places, and for every other room the finder gives, why it is left. A place's room is the public area `wayfindingRoomsLeftPublic` finds for it, on the place's own level.
+
+| The save | The room |
+| --- | --- |
+| hides a place | Hidden in the same map. Left when a public place stands in it (that place is named), and when it is a corridor, lobby, building, yard or parking area: a shared area is never hidden. |
+| renames a place visitors see | Gets the new name, as typed, when it had the old one (capitals and spaces do not count). A room of another name is left and said as before; a room with no name is given none. |
+| shows a place again | A hidden room the place stands in becomes public; under the new name, when it had the place's old one and the place is renamed in the same save. It stays hidden when it has the name of another place that is still hidden, on any level: showing one place never publishes a second place's name. Never a shared area, and never by the name alone. |
+| by the name alone (the place does not stand in the room, or the area is shared) | Follows only where one place of the level has, or had, the name and one public area has it. Otherwise it is left, with both counts. |
+
+Only what the save does is followed. The room of a place that an earlier version hid is left when the save changes that place in another way, and said as before: so a list, which hides no place, hides no room, and by a list only names follow. No area the rule does not name is changed.
+
+**Where it runs.** `applyWayfindingPlaceEdits` applies the rule before its one run of the checker and answers the rooms beside the checked map, so the editor and the list save it by the call they made already. The whole map goes to the import route as before: no route, migration, grant, dependency or map-format field. A map saved by hand through the import route is taken as before; its rooms are the file's.
+
+**Said before the save** (`roomsFollowing` in `apps/portal/src/lib/wayfinding.ts`). The editor says each room under "Before you save": a room that becomes public under "Visitors will see more than before", the others under "This changes something else". The list dialog says them under "Rooms that follow their places", apart from "Rooms that do not follow their places". The sentences:
+
+- "The room “Room 1.01” (Level 1) is hidden with its place “Store”." With no name: "The room with no name around “Store” (Level 1) is hidden with it."
+- "The room “Bean Theory” (Ground) is renamed “Night Owl Coffee” with its place."
+- Found by the name alone, added to either: "It was found by its name: the place does not stand in it."
+- "The room “Archive” (Level 1) becomes public with its place “Reading room”: visitors will see it and its name." Renamed too: "… becomes public with its place, under the name “Records”."
+- "The room “Store” (Level 1) stays on the visitors’ map: “Cash machine” is in it."
+- "The corridor “Hall” (Level 1) stays on the visitors’ map: it is a shared area."
+- "The room “Vacant” (Ground) is not changed: 5 places on that level have or had this name, and the place you changed does not stand in it."
+- "The room “Archive” (Level 1) stays hidden: another place called “Archive” is still hidden, and the room would show its name."
+- A room of another name, and the room of a place hidden before: the sentences of 14.43, the second with "The place was hidden before, so its room is not changed now."
+
+The hint under "Who sees it" in the editor says that the room is hidden with the place unless another public place is in it.
+
+**At the publish.** The dialog compares the public part next with the one visitors see now, as before, so it needed no change: a room that followed is no longer under "Rooms that do not follow their places"; a room renamed with its place is among the areas that get another name; a room shown again with its place is among the rooms that become public (T24). A map imported by hand with a room left behind is named as before.
+
+**Tests.** The rule: 21 examples, at least one for each of the nine doubtful cases put to Michael, and 500 random saves (only the rooms named change, and only as said; no room is hidden around a public place; no shared area changes its audience; a room shown or renamed never has the name of a place that stays hidden, unless it is the name of the public place it follows). Faults planted one at a time, 19 in the rule and 7 in the applier, the sentences and the notice: each failed a test, three of them only after a test was added. The applier, the sentences, the editor's checks and the list's notice in unit tests; the editor, the list dialog and the publish dialog in the browser tests; the journey of `tests/e2e/27` expects the room of the renamed shop to be renamed.
+
+**Left.** A room left public by an earlier version stays so until its place is shown and hidden again, or the map file is changed. An area's own editor is not built. Not verified: no screen reader, Chromium only; the end-to-end and integration suites run in CI.

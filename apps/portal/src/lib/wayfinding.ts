@@ -39,6 +39,7 @@ import {
   deriveWayfindingPublicMap,
   wayfindingMapMetres,
   wayfindingRoomsLeftPublic,
+  type WayfindingRoomFollows,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingFinding,
@@ -386,11 +387,13 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
   };
 }
 
-/** A room that visitors still see as it was, in a sentence. */
+/** A room that visitors still see as it was, or that follows its place, in a sentence. */
 export interface RoomLine {
   readonly key: string;
   readonly roomRef: string;
   readonly message: string;
+  /** What a save does to the room. Absent at a publish, which changes no room. */
+  readonly does?: WayfindingRoomFollows['does'];
 }
 
 /**
@@ -414,32 +417,115 @@ export function roomsLeftPublic(
   const levels = new Map(
     map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
   );
-  return wayfindingRoomsLeftPublic(map, oldNames, touched).map(({ why, place, room }) => {
-    const level = levels.get(room.properties.level) ?? room.properties.level;
-    const { name } = room.properties;
-    const its = place.properties.name;
-    const how = said(room.properties.ref);
-    const [verb, see] =
-      how === 'comes'
-        ? ['becomes public on', 'visitors will see']
+  return wayfindingRoomsLeftPublic(map, oldNames, touched).map(({ why, place, room }) => ({
+    key: roomKey(place, room),
+    roomRef: room.properties.ref,
+    message: leftPublic(
+      why,
+      room.properties.name,
+      levels.get(room.properties.level) ?? room.properties.level,
+      place.properties.name,
+      said(room.properties.ref),
+    ),
+  }));
+}
+
+type RoomPlace = WayfindingRoomFollows['place'];
+type Room = WayfindingRoomFollows['room'];
+
+const roomKey = (place: RoomPlace, room: Room): string =>
+  `${wayfindingRefKey(place.properties.ref)}:${wayfindingRefKey(room.properties.ref)}`;
+
+/** A room that is public though its place, `its`, is hidden or has another name. */
+function leftPublic(
+  why: 'hidden' | 'renamed',
+  name: string | null,
+  level: string,
+  its: string,
+  how: RoomSaid,
+): string {
+  const [verb, see] =
+    how === 'comes'
+      ? ['becomes public on', 'visitors will see']
+      : how === 'is'
+        ? ['is on', 'visitors see']
+        : ['stays on', 'visitors still see'];
+  return name === null
+    ? `A room with no name ${verb} the visitors’ map (${level}), although its place “${its}” is hidden: ${see} that a room is there.`
+    : why === 'hidden'
+      ? `The room “${name}” ${verb} the visitors’ map (${level}), although its place “${its}” is hidden: ${see} it and its name.`
+      : how === 'comes'
+        ? `The room “${name}” becomes public on the visitors’ map (${level}) under that name, although its place is now “${its}”.`
         : how === 'is'
-          ? ['is on', 'visitors see']
-          : ['stays on', 'visitors still see'];
-    const message =
-      name === null
-        ? `A room with no name ${verb} the visitors’ map (${level}), although its place “${its}” is hidden: ${see} that a room is there.`
-        : why === 'hidden'
-          ? `The room “${name}” ${verb} the visitors’ map (${level}), although its place “${its}” is hidden: ${see} it and its name.`
-          : how === 'comes'
-            ? `The room “${name}” becomes public on the visitors’ map (${level}) under that name, although its place is now “${its}”.`
-            : how === 'is'
-              ? `The room “${name}” has that name on the visitors’ map (${level}), although its place is now “${its}”.`
-              : `The room “${name}” keeps its name on the visitors’ map (${level}), although its place is now “${its}”.`;
-    return {
-      key: `${wayfindingRefKey(place.properties.ref)}:${wayfindingRefKey(room.properties.ref)}`,
-      roomRef: room.properties.ref,
-      message,
-    };
+          ? `The room “${name}” has that name on the visitors’ map (${level}), although its place is now “${its}”.`
+          : `The room “${name}” keeps its name on the visitors’ map (${level}), although its place is now “${its}”.`;
+}
+
+/** What an area that holds many places is called; any other is a room. */
+const SHARED_AREA_WORDS: { readonly [kind: string]: string } = {
+  corridor: 'corridor',
+  lobby: 'lobby',
+  building: 'building',
+  yard: 'yard',
+  parking: 'parking area',
+};
+
+/**
+ * What a save does to the rooms of the places it hides, shows again or renames, each in a
+ * sentence (docs/wayfinding-plan.md 14.53; threat T24): `rooms` is what
+ * `applyWayfindingPlaceEdits` or `wayfindingRoomsFollowing` answered for the map.
+ */
+export function roomsFollowing(
+  map: CheckedWayfindingMap['map'],
+  rooms: readonly WayfindingRoomFollows[],
+): RoomLine[] {
+  const levels = new Map(
+    map.levels.features.map(({ properties }) => [properties.ref, properties.name]),
+  );
+  return rooms.map((one) => {
+    const { place, room } = one;
+    const { name, kind } = room.properties;
+    const level = levels.get(room.properties.level) ?? room.properties.level;
+    const its = place.properties.name;
+    const word = SHARED_AREA_WORDS[kind] ?? 'room';
+    const the =
+      name === null ? `The ${word} with no name around “${its}”` : `The ${word} “${name}”`;
+    const here = `${the} (${level})`;
+    const withIt = name === null ? 'with it' : `with its place “${its}”`;
+    const byName = one.inside ? '' : ' It was found by its name: the place does not stand in it.';
+    const message = ((): string => {
+      switch (one.does) {
+        case 'hidden':
+          return `${here} is hidden ${withIt}.${byName}`;
+        case 'renamed':
+          return `${here} is renamed “${one.name}” with its place.${byName}`;
+        case 'shown':
+          return one.name !== null
+            ? `${here} becomes public with its place, under the name “${one.name}”.`
+            : `${here} becomes public ${withIt}: visitors will see ${name === null ? 'that a room is there' : 'it and its name'}.`;
+        case 'left':
+          break;
+      }
+      switch (one.why) {
+        case 'holds':
+          return `${here} stays on the visitors’ map: “${one.other.properties.name}” is in it.`;
+        case 'shared':
+          return `${here} stays on the visitors’ map: it is a shared area.`;
+        case 'name_shared':
+          return `${here} is not changed: ${
+            one.places === 1
+              ? `${String(one.rooms)} areas on that level have this name`
+              : `${String(one.places)} places on that level have or had this name`
+          }${one.inside ? '' : ', and the place you changed does not stand in it'}.`;
+        case 'names_hidden':
+          return `${here} stays hidden: another place called “${one.other.properties.name}” is still hidden, and the room would show its name.`;
+        case 'other_name':
+          return leftPublic('renamed', name, level, its, 'stays');
+        case 'hidden_before':
+          return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
+      }
+    })();
+    return { key: roomKey(place, room), roomRef: room.properties.ref, message, does: one.does };
   });
 }
 
