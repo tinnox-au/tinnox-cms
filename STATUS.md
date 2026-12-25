@@ -790,6 +790,7 @@ from: CMS-112
 - 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
 - 25 Dec: PR 332 (routes) and PR 334 (phone map: Call 000, much longer step-free routes) merged after an independent review each. PR 333 (portal) is approved and waits for the licence pull request 331
 - 25 Dec: PR 333 merged: long wayfinding forms in the portal ask before what was entered is thrown away. Left in this round: larger portal simplifications, the API split, kiosk refactoring
+- 25 Dec: PR 339 merged: a screen's emergency list starts with the nearest place; the drawing code is in parts. Later, not urgent: a test with more than 100 emergency signs on one level. On a small screen the step-free alternative can stand on the list's second page.
 
 ### CMS-157
 
