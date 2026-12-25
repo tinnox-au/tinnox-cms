@@ -2036,6 +2036,75 @@ describe('review round 2: traversals, walkways, levels (N2, N3, N4, N6, N7)', ()
     expect(result.issues[0]?.message).toContain('the import would add one for the venue');
   });
 
+  // A traversal that is one-way or has hours says the door is not free to walk through both
+  // ways at all times. When the import cannot keep it, R10 must not make the door a plain
+  // two-way entrance: the door would come in with more freedom than the archive gives it (T29).
+  const mainDoor = [{ id: IMDF_ID.entrance, feature_type: 'opening' }];
+  const through = (n: number, properties: Record<string, unknown>) =>
+    imdfFeature('relationship', uuid(n), null, {
+      category: 'traversal',
+      direction: 'directed',
+      origin: { id: IMDF_ID.walkway, feature_type: 'unit' },
+      intermediary: mainDoor,
+      destination: outside,
+      hours: null,
+      ...properties,
+    });
+  const mainDoorOf = (relationships: Record<string, unknown>[]) => {
+    const files = imdfFilesFixture();
+    files.relationship = relationships;
+    const { draft, report } = imported(imdfArchive(files));
+    return {
+      entrances: draft.connectors.features
+        .filter((c) => c.properties.kind === 'entrance')
+        .map((c) => `${c.properties.ref} ${c.properties.direction}`),
+      place: draft.places.features.some((p) => p.properties.ref === IMDF_ID.entrance),
+      report,
+    };
+  };
+
+  it.each([
+    ['a way out only, with no origin', { origin: null }, IMDF_DROPPED.directedNoEnds],
+    [
+      'a way in only, with no destination',
+      { origin: outside, destination: null },
+      IMDF_DROPPED.directedNoEnds,
+    ],
+    [
+      'hours',
+      { direction: 'undirected', hours: 'Mo-Fr 08:00-17:00' },
+      IMDF_DROPPED.relationshipHours,
+    ],
+    [
+      "one way, the end it names on the door's own level",
+      { destination: null },
+      IMDF_DROPPED.relationshipOneLevel,
+    ],
+    ['a one-way traversal.path', { category: 'traversal.path' }, IMDF_DROPPED.relationshipCategory],
+  ])('the door of a dropped traversal gets no entrance: %s', (_, properties, reason) => {
+    const { entrances, place, report } = mainDoorOf([through(740, properties)]);
+    expect(dropped(report, reason)).toBe(1);
+    expect(entrances).toEqual([]);
+    expect(dropped(report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(1);
+    // The door is still a place: a person joins it by hand, as the archive says.
+    expect(place).toBe(true);
+  });
+
+  it('a door named by a dropped traversal and by a good one is joined as the good one says', () => {
+    const { entrances, report } = mainDoorOf([
+      through(741, { origin: null }),
+      traversal(742, mainDoor, outside),
+    ]);
+    expect(dropped(report, IMDF_DROPPED.directedNoEnds)).toBe(1);
+    expect(entrances).toEqual([`${uuid(742)} both`]);
+    expect(dropped(report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(0);
+    // A one-way traversal the import can keep stands as it is, and R10 adds nothing. From the
+    // walkway out: both levels have ordinal 0, the ground floor is named first, so "forward".
+    const kept = mainDoorOf([through(743, {})]);
+    expect(kept.entrances).toEqual([`${uuid(743)} forward`]);
+    expect(dropped(kept.report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(0);
+  });
+
   it('an escalator between openings stands at the openings, whatever is named first', () => {
     const files = imdfFilesFixture();
     const escalator = files.relationship?.[1];

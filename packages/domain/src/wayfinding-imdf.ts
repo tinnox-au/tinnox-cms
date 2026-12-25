@@ -190,7 +190,9 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 // |     | in:  a traversal through exactly ONE opening (its intermediary, as IMDF says) whose
 // |     |      features lie on exactly two levels of different buildings (or a building and the
 // |     |      ground outside) -> connector entrance, as R11, standing at that opening's point
-// |     |      on both levels; R10 makes no second connector for that door. IMDF states this
+// |     |      on both levels; R10 makes no second connector for that door, and none for a
+// |     |      door whose one-way or timed traversal was dropped (it would come in freer than
+// |     |      the archive says; it is counted, and joined by hand). IMDF states this
 // |     |      join, so one across two ordinals is kept, and counted in the needs for a person to
 // |     |      check (`imdfNeedsOrdinalCheck`). Dropped, each with its reason: a traversal with
 // |     |      no opening, or with more than one; every other traversal; and every
@@ -638,6 +640,8 @@ export const IMDF_DROPPED = Object.freeze({
   vehicleOpening: 'a vehicle door: vehicle entrances are drawn by hand (R10)',
   entranceNoOutside: 'an entrance with no single outdoor level to join (R10)',
   entranceOrdinal: "an entrance on a level whose ordinal is not the outdoor level's (R10)",
+  entranceOfDroppedTraversal:
+    'an entrance whose one-way or timed traversal was dropped: it is joined by hand (R10, R12)',
   relationshipHours: 'a relationship with hours (R11)',
   escalatorUndirected: 'an escalator relationship with no direction (R11)',
   walkwayUndirected: 'a moving walkway relationship with no direction (R11)',
@@ -1938,10 +1942,28 @@ function assemble(read: Read): ImdfImported | null {
   const connectors: WayfindingConnectorV2[] = [];
   /** Doors a traversal already joins: R10 makes no second connector for them. */
   const joinedDoors = new Set<string>();
+  /**
+   * Doors a one-way or timed traversal names. Such a traversal says the door is not free both
+   * ways at all times; when it is dropped, R10 must not make the door a plain two-way entrance,
+   * which is more than the archive gives it (threat T29).
+   */
+  const guardedDoors = new Set<string>();
   let notStepFree = 0;
   let acrossOrdinals = 0;
   for (const relationship of read.relationships) {
     const kind = RELATIONSHIP_KIND.get(relationship.category);
+    // A traversal.path too: it is never imported, and one-way or timed it says the same.
+    const traversal =
+      relationship.category === 'traversal' || relationship.category.startsWith('traversal.');
+    if (traversal && (relationship.directed || relationship.timed)) {
+      for (const ref of [
+        relationship.origin,
+        ...relationship.intermediary,
+        relationship.destination,
+      ]) {
+        if (ref?.type === 'opening') guardedDoors.add(ref.id);
+      }
+    }
     if (kind === undefined) {
       drop(IMDF_DROPPED.relationshipCategory);
       continue;
@@ -2121,6 +2143,10 @@ function assemble(read: Read): ImdfImported | null {
       opening.hidden,
     );
     if (joinedDoors.has(opening.id)) continue;
+    if (guardedDoors.has(opening.id)) {
+      drop(IMDF_DROPPED.entranceOfDroppedTraversal);
+      continue;
+    }
     const level = levelOf.get(opening.levelId);
     const ground = outside === undefined ? undefined : levelOf.get(outside);
     if (
