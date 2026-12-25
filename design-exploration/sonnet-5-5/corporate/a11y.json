@@ -3,7 +3,7 @@
     "lane": "sonnet-5-5",
     "sector": "corporate",
     "axeViolations": 0,
-    "axeUndecided": 17,
+    "axeUndecided": 18,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -102,9 +102,10 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 1,
+          "count": 2,
           "targets": [
-            "figure:nth-child(7) > figcaption"
+            "figure:nth-child(7) > figcaption",
+            "figure:nth-child(7) > figcaption > .n"
           ]
         }
       ],
