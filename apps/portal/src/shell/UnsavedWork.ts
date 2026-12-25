@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 /**
- * What the shell knows about unsaved work on the page showing: the number of editor pages that
- * hold a draft with unsaved changes or a save that has not answered (`DraftLeaveGuard` reports
- * it). The notice of a newer build reads it, to say what a reload would lose.
+ * What is known about unsaved work on the page showing: the number of editor pages that hold a
+ * draft with unsaved changes or a save that has not answered (`DraftLeaveGuard` reports it). The
+ * notice of a newer build reads it, to say what a reload would lose, and the session, to say on
+ * the sign-in screen that unsaved work went when the session ended.
  */
 export interface UnsavedWork {
   readonly count: number;
@@ -13,7 +14,7 @@ export interface UnsavedWork {
 
 export const UnsavedWorkContext = createContext<UnsavedWork | null>(null);
 
-/** The value `AppShell` provides: the count of pages holding unsaved work, and how a page joins it. */
+/** The value `SessionProvider` provides: the count of pages holding unsaved work, and how a page joins it. */
 export function useUnsavedWorkValue(): UnsavedWork {
   const [count, setCount] = useState(0);
   const hold = useCallback(() => {
@@ -25,13 +26,13 @@ export function useUnsavedWorkValue(): UnsavedWork {
   return useMemo(() => ({ count, hold }), [count, hold]);
 }
 
-/** True while a page holds unsaved work; false outside the shell. */
+/** True while a page holds unsaved work; false outside a session. */
 export function useHasUnsavedWork(): boolean {
   return (useContext(UnsavedWorkContext)?.count ?? 0) > 0;
 }
 
 /**
- * Reports that this page holds unsaved work while `blocks` is true. Outside the shell (a test
+ * Reports that this page holds unsaved work while `blocks` is true. Outside a session (a test
  * that renders the guard alone) it reports nowhere.
  */
 export function useReportUnsavedWork(blocks: boolean): void {

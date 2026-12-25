@@ -150,6 +150,14 @@ const SCANS = {
       ready: (screen) => screen.getByText('Your session has ended. Sign in again to continue.'),
     },
     {
+      name: 'sign-in after the session ended with unsaved work open',
+      element: () => <SignInScreen reason="ended_unsaved" loginHref="/api/auth/login" />,
+      ready: (screen) =>
+        screen.getByText(
+          'Your session has ended. Changes that were not saved have been lost. Sign in again to continue, then check what was saved.',
+        ),
+    },
+    {
       name: 'sign-in after signing out',
       element: () => <SignInScreen reason="signed_out" loginHref="/api/auth/login" />,
       ready: (screen) => screen.getByText('You have signed out.'),

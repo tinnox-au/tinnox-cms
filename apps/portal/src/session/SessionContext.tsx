@@ -19,6 +19,7 @@ import {
 } from '../api/index.ts';
 import { takeAuthError } from '../lib/authError.ts';
 import { consumeUrlMarker, leaveTo } from '../lib/urlMarker.ts';
+import { UnsavedWorkContext, useUnsavedWorkValue } from '../shell/UnsavedWork.ts';
 import type { AuthenticatedSession } from './AuthenticatedSession.tsx';
 
 // The signed-in part lives in AuthenticatedSession.tsx, which imports nothing from api/.
@@ -36,7 +37,8 @@ export type SessionState =
   | { readonly status: 'error'; readonly error: unknown }
   | {
       readonly status: 'anonymous';
-      readonly reason: 'signed_out' | 'ended' | 'none';
+      /** `ended_unsaved`: the session ended while a page held unsaved work (shell/UnsavedWork.ts). */
+      readonly reason: 'signed_out' | 'ended' | 'ended_unsaved' | 'none';
       /** Why the last sign-in failed (`?authError=` on the portal root), read once at load. */
       readonly authError: AuthErrorCode | null;
     }
@@ -80,7 +82,11 @@ function sameMember(a: AuthenticatedSession, b: AuthenticatedSession): boolean {
   return a.user.membershipId === b.user.membershipId && a.organization.id === b.organization.id;
 }
 
-const ENDED: SessionState = { status: 'anonymous', reason: 'ended', authError: null };
+/** `previous` after the session has ended. Only whether work was unsaved is kept, never the work. */
+function endedFrom(previous: SessionState, unsaved: boolean): SessionState {
+  if (previous.status !== 'authenticated') return previous;
+  return { status: 'anonymous', reason: unsaved ? 'ended_unsaved' : 'ended', authError: null };
+}
 
 export function SessionProvider({ children }: { readonly children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
@@ -90,6 +96,13 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  // How many pages hold unsaved work, provided here and not in the shell: the end of the session
+  // takes the shell and its pages away, and the sign-in screen then says what went with them.
+  const unsavedWork = useUnsavedWorkValue();
+  const unsavedRef = useRef(false);
+  useEffect(() => {
+    unsavedRef.current = unsavedWork.count > 0;
+  }, [unsavedWork]);
   /** When a session load last started (`Date.now()`), for the focus throttle. */
   const lastLoadAt = useRef(Number.NEGATIVE_INFINITY);
   const refreshSeq = useRef(0);
@@ -128,7 +141,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   useEffect(
     () =>
       onUnauthenticated(() => {
-        setState((previous) => (previous.status === 'authenticated' ? ENDED : previous));
+        // Read now: the pages, and what they report, are gone by the time React has drawn this.
+        const unsaved = unsavedRef.current;
+        setState((previous) => endedFrom(previous, unsaved));
       }),
     [],
   );
@@ -158,7 +173,8 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     const current = stateRef.current;
     if (refreshSeq.current !== mine || current.status !== 'authenticated') return;
     if (!next.authenticated) {
-      setState((previous) => (previous.status === 'authenticated' ? ENDED : previous));
+      const unsaved = unsavedRef.current;
+      setState((previous) => endedFrom(previous, unsaved));
     } else if (sameMember(current.session, next)) {
       setState((previous) =>
         previous.status === 'authenticated' ? { status: 'authenticated', session: next } : previous,
@@ -249,7 +265,11 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     () => ({ state, retry, refresh, signOut }),
     [state, retry, refresh, signOut],
   );
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={value}>
+      <UnsavedWorkContext value={unsavedWork}>{children}</UnsavedWorkContext>
+    </SessionContext.Provider>
+  );
 }
 
 export function useSessionState(): SessionContextValue {
