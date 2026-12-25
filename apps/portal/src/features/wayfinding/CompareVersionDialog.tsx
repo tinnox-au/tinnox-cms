@@ -1,5 +1,5 @@
 import type { WayfindingVersionDto } from '@tinnox/contracts';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { formatTimestamp } from '../../lib/format.ts';
@@ -25,6 +25,12 @@ export function CompareVersionDialog({ version, published, onClose }: CompareVer
   if (pair !== null && (pair.version !== shown?.version || pair.published !== shown.published)) {
     setShown(pair);
   }
+  // Nothing is published any more (a withdrawal the page has just read): the window closes, and
+  // the page is told, or it would open by itself when a version is published again.
+  const orphaned = version !== null && published === null;
+  useEffect(() => {
+    if (orphaned) onClose();
+  }, [orphaned, onClose]);
   return (
     <Dialog
       open={pair !== null}

@@ -225,6 +225,18 @@ export function closureLines(closure: ClosedRefs, map: ClosureMap | null): strin
   return gone === 0 ? found : [...found, `${String(gone)} no longer on the published map`];
 }
 
+/** Whether the published map (`map`) has none of what a closure names: it closes nothing there. */
+export function closesNothing(closure: ClosedRefs, map: ClosureMap): boolean {
+  const onMap = new Set(map.items.map((item) => item.key));
+  return !closureKeys(closure).some((key) => onMap.has(key));
+}
+
+/**
+ * Said on a map's page while closures stand and no version is published: a fact, for every member.
+ */
+export const CLOSURES_WHILE_UNPUBLISHED =
+  'No version of this map is published, so nothing is closed for visitors now. A closure applies again once a version with the ways it names is published.';
+
 /** What is closed now and what is to be, by the keys of `ClosureItem`; closed now wins. */
 export function closedKeys(
   closures: readonly WayfindingClosureDto[],
@@ -238,16 +250,20 @@ export function closedKeys(
   return keys;
 }
 
-/** What other closures in force now close of `closure` too, so that ending it opens nothing. */
+/**
+ * What other closures in force now close of `closure` too, so that ending it opens nothing; or,
+ * asked for those to `'coming'`, what the planned ones close of it later.
+ */
 export function stillClosed(
   closure: WayfindingClosureDto,
   closures: readonly WayfindingClosureDto[],
+  state: 'current' | 'coming' = 'current',
 ): { readonly refs: ClosedRefs; readonly closure: WayfindingClosureDto }[] {
   const own = new Set(closureKeys(closure));
   const shared = (layer: Layer, refs: readonly string[]) =>
     refs.filter((ref) => own.has(itemKey(layer, ref)));
   return closures.flatMap((other) => {
-    if (other.id === closure.id || other.state !== 'current') return [];
+    if (other.id === closure.id || other.state !== state) return [];
     const refs = {
       pathRefs: shared('path', other.pathRefs),
       connectorRefs: shared('connector', other.connectorRefs),

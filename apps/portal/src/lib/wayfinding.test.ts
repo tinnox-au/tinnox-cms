@@ -2,6 +2,7 @@ import { WAYFINDING_V2_LIMITS } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   inventedFormat1,
+  inventedHall,
   inventedMap,
   withRoom,
 } from '../features/wayfinding/wayfinding.test-support.ts';
@@ -225,7 +226,19 @@ describe('what a publish changes for visitors: the public part next against the 
     (map: Loose) => {
       for (const change of changes) change(map);
     };
-  const NOTHING = { places: [], renamed: [], areas: [], renamedAreas: [], paths: 0, connectors: 0 };
+  const NOTHING = {
+    places: [],
+    renamed: [],
+    reused: [],
+    moved: [],
+    areas: [],
+    renamedAreas: [],
+    emptyLevels: [],
+    paths: 0,
+    connectors: 0,
+    steppedPaths: 0,
+    steppedConnectors: 0,
+  };
 
   it('says nothing of a version that shows what visitors see now', () => {
     expect(publicChange(yard(), yard())).toEqual(NOTHING);
@@ -283,6 +296,73 @@ describe('what a publish changes for visitors: the public part next against the 
     expect(renamedLevel.renamedAreas).toEqual([
       { ref: 'room', from: '“Store” (Ground)', to: '“Store” (Yard)' },
     ]);
+  });
+
+  it('names a place visitors see now that gets another use, by both uses', () => {
+    // The kiosk becomes a defibrillator: a visitor is sent to one that may not be there.
+    const change = publicChange(yard(set('places', 1, { kind: 'aed' })), yard());
+    expect(change.reused).toEqual([
+      { ref: 'kiosk', label: 'Visitor kiosk (Ground)', from: 'information', to: 'aed' },
+    ]);
+    expect([change.places, change.renamed, change.moved]).toEqual([[], [], []]);
+    // A place that is new has no use to change.
+    expect(publicChange(yard(set('places', 1, { kind: 'aed' })), null).reused).toEqual([]);
+  });
+
+  it('names a place that moves by a metre or more, with how far, and not one that moves less', () => {
+    const moveTo = (index: number, lon: number) => (map: Loose) => {
+      const point = map.places.features[index]?.geometry as { coordinates: number[] };
+      point.coordinates[0] = lon;
+    };
+    // At 30 degrees south, 0.0001 degrees of longitude are 9.6 m and 0.000005 are half a metre.
+    const next = yard(both(moveTo(0, 135.00011), moveTo(1, 135.000295)));
+    const change = publicChange(next, yard());
+    expect(change.moved).toEqual([{ ref: 'front-gate', label: 'Front gate (Ground): 10 m' }]);
+    expect([change.places, change.renamed, change.reused]).toEqual([[], [], []]);
+  });
+
+  it('names a level that becomes public with no place or room on it', () => {
+    const roof = (audience: 'public' | 'hidden') => (map: Loose) => {
+      const [ground] = map.levels.features;
+      if (ground === undefined) throw new Error('yard');
+      map.levels.features.push({
+        ...ground,
+        properties: {
+          ...ground.properties,
+          ref: 'roof',
+          ordinal: 1,
+          name: 'Roof',
+          short_name: 'R',
+          audience,
+        },
+      });
+    };
+    const named = [{ ref: 'roof', label: 'Roof' }];
+    expect(publicChange(yard(roof('public')), yard(roof('hidden'))).emptyLevels).toEqual(named);
+    expect(publicChange(yard(roof('public')), yard()).emptyLevels).toEqual(named);
+    // With nothing published every level is new: one with places is named by them, this one here.
+    expect(publicChange(yard(roof('public')), null).emptyLevels).toEqual(named);
+    // Not a level visitors see now, and not one a place or a room is on.
+    expect(publicChange(yard(roof('public')), yard(roof('public'))).emptyLevels).toEqual([]);
+    expect(publicChange(yard(), null).emptyLevels).toEqual([]);
+  });
+
+  it('counts the paths and connectors visitors use now that stop being step-free', () => {
+    const steps = set('paths', 0, { step_free: false });
+    const change = publicChange(yard(steps), yard());
+    expect([change.steppedPaths, change.steppedConnectors]).toEqual([1, 0]);
+    expect([change.paths, change.connectors]).toEqual([0, 0]);
+    // Not one that becomes step-free, and not one that is new.
+    expect(publicChange(yard(), yard(steps)).steppedPaths).toBe(0);
+    expect(publicChange(yard(steps), null).steppedPaths).toBe(0);
+    // The hall's lift, which a wheelchair can no longer take.
+    const hall = (stepFree: boolean) => {
+      const map = inventedHall() as unknown as Loose;
+      set('connectors', 0, { step_free: stepFree })(map);
+      return checkStoredDocument(map).preview;
+    };
+    const lift = publicChange(hall(false), hall(true));
+    expect([lift.steppedPaths, lift.steppedConnectors]).toEqual([0, 1]);
   });
 
   it('names a room with no name by what it is', () => {
