@@ -84,6 +84,29 @@ async function act(screen: Screen, zone: number, item: string) {
 }
 
 describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor plan, slice 1)', () => {
+  it.each([
+    {
+      role: 'editor' as const,
+      intro:
+        'A zone is a part of the screen with its own playlist. To add one, open a zone’s actions menu (…) and split it.',
+    },
+    { role: 'viewer' as const, intro: 'A zone is a part of the screen with its own playlist.' },
+  ])(
+    'opens the Zones card with what a zone is, and keeps the other facts under the fields, for $role',
+    async ({ role, intro }) => {
+      const screen = await renderEditor(role);
+      const top = screen.getByTestId('layout-zones-intro');
+      await expect.element(top).toHaveTextContent(intro);
+      expect(top.element().textContent).toBe(intro);
+      const under = (later: Element, earlier: Element) =>
+        (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(under(screen.getByTestId('layout-zone-0').element(), top.element())).toBe(true);
+      const band = screen.getByTestId('layout-band-percent').element();
+      expect(under(screen.getByTestId('layout-main-fact').element(), band)).toBe(true);
+      expect(under(screen.getByTestId('layout-player-fact').element(), band)).toBe(true);
+    },
+  );
+
   it('moves the band as its Top edge is typed, leaves the preset at once and finds it again on leaving the field', async () => {
     const screen = await renderEditor();
     const top = screen.getByTestId('layout-zone-1-top');

@@ -229,6 +229,12 @@ export const LAYOUT_CANVAS_HINT: Guided = {
     'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
 };
 
+/** The first words of a layout's Zones card. */
+export const LAYOUT_ZONES_INTRO: Guided = {
+  fact: 'A zone is a part of the screen with its own playlist.',
+  action: 'To add one, open a zone’s actions menu (…) and split it.',
+};
+
 /** Under a zone's Playlist select while the chosen playlist is empty: every push checks it (`playlist_empty`). */
 export const LAYOUT_EMPTY_PLAYLIST: Guided = {
   fact: 'This playlist has no items, so this layout cannot be pushed.',

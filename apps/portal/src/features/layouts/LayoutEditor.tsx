@@ -6,6 +6,7 @@ import { api } from '../../api/index.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
+import { guidanceText, LAYOUT_ZONES_INTRO } from '../../lib/guidance.ts';
 import {
   BAND_PERCENT,
   contentArea,
@@ -454,14 +455,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           <Card as="section" className="tx-editor__full" aria-labelledby={`${baseId}-zones`}>
             <CardHeader id={`${baseId}-zones`} title="Zones" size="title" />
             <div className="tx-layout-editor__fields">
-              <p className="tx-layout-editor__help">
-                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
-                screen after this update; until then an older player keeps its last content and the
-                screen&rsquo;s page says so.
-              </p>
-              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
-                The main zone speaks for the screen: the screen reports its status from it, and
-                shows Waiting or a fault over the whole screen when it has nothing to play.
+              <p className="tx-layout-editor__help" data-testid="layout-zones-intro">
+                {guidanceText(LAYOUT_ZONES_INTRO, !readOnly)}
               </p>
               <LayoutZoneNotices zones={draft.zones} playlists={playlists} />
               <FieldGroup
@@ -546,7 +541,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                   onLeave={edits.leaveField}
                 />
               )}
-              {/* Last, under the band height: the warnings come and go with the edges, and move no control above them. */}
+              {/* Under every control: the warnings come and go with the edges, and move no control above them. */}
               <LayoutSizeWarnings
                 layoutId={saved.id}
                 option={option}
@@ -556,6 +551,15 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 editable={!readOnly}
                 typing={edits.typing}
               />
+              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
+                The main zone speaks for the screen: the screen reports its status from it, and
+                shows Waiting or a fault over the whole screen when it has nothing to play.
+              </p>
+              <p className="tx-layout-editor__help" data-testid="layout-player-fact">
+                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
+                screen after this update; until then an older player keeps its last content and the
+                screen&rsquo;s page says so.
+              </p>
             </div>
           </Card>
         </div>
