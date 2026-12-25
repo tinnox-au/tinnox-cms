@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { isApiRequestError, isRoleRefusal } from '../api/client.ts';
 import {
   rereadOf,
@@ -44,8 +44,16 @@ export interface WriteErrorNoticeProps extends WriteErrorWords {
   readonly onReload?: () => void;
   /** Adds a close button. */
   readonly onDismiss?: () => void;
+  /**
+   * The write ran by itself while the person did something else (a file of the upload queue): its
+   * failure is announced, but what they are reading or pressing does not scroll away from them.
+   */
+  readonly background?: boolean;
   readonly className?: string;
 }
+
+/** The errors already brought into view, so a tab opened again does not scroll to an old one. */
+const broughtIntoView = new WeakSet<object>();
 
 /**
  * The notice of a write that did not go through (SCR-11, UTX-04; adoption plan step 41a). A
@@ -56,8 +64,13 @@ export interface WriteErrorNoticeProps extends WriteErrorWords {
  * A 409 `stale` (step 41c, D24) is its own state: the document was saved after the version the
  * save named (by someone else, from another tab, or by a save of the person's own whose answer
  * was lost), the draft is kept, and the notice offers the current version (`onReload`), never
- * "Try again", which would be refused the same way. Every portal write shows its failure here
- * (lint: tinnox/write-error-notice).
+ * "Try again", which would be refused the same way.
+ *
+ * A new failure scrolls the notice into view, clear of the sticky page header (shell.css), since
+ * Save is in that header or at a form's end and the notice may be a screen away. Focus stays
+ * where it is: the notice is an alert, so it is read without it.
+ *
+ * Every portal write shows its failure here (lint: tinnox/write-error-notice).
  */
 export function WriteErrorNotice({
   failure,
@@ -70,13 +83,23 @@ export function WriteErrorNotice({
   stale,
   onReload,
   onDismiss,
+  background = false,
   className,
 }: WriteErrorNoticeProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const error = failure?.error ?? null;
+  useEffect(() => {
+    if (background || typeof error !== 'object' || error === null) return;
+    if (broughtIntoView.has(error)) return;
+    broughtIntoView.add(error);
+    ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, background]);
+
   if (failure === null) return null;
-  const { error } = failure;
   if (failure.kind === 'stale') {
     return (
       <StaleNotice
+        ref={ref}
         words={stale ?? STALE_WORDS}
         error={error}
         onReload={onReload}
@@ -87,9 +110,10 @@ export function WriteErrorNotice({
   }
   if (failure.kind === 'refused') {
     const own = renderRefusal?.(error) ?? null;
-    if (own !== null) return own;
+    if (own !== null) return <div ref={ref}>{own}</div>;
     return (
       <ErrorNotice
+        ref={ref}
         error={error}
         title={refused}
         onRetry={onRetry}
@@ -101,6 +125,7 @@ export function WriteErrorNotice({
   const api = isApiRequestError(error) ? error : null;
   return (
     <Banner
+      ref={ref}
       tone="danger"
       live="assertive"
       title={unconfirmed}
@@ -129,6 +154,7 @@ export function WriteErrorNotice({
 }
 
 interface StaleNoticeProps {
+  readonly ref: Ref<HTMLDivElement>;
   readonly words: StaleWords;
   readonly error: unknown;
   readonly onReload: (() => void) | undefined;
@@ -142,12 +168,13 @@ interface StaleNoticeProps {
  * from is the other choice: the person dismisses the notice, or leaves it, and saves are refused
  * until they load the current version.
  */
-function StaleNotice({ words, error, onReload, onDismiss, className }: StaleNoticeProps) {
+function StaleNotice({ ref, words, error, onReload, onDismiss, className }: StaleNoticeProps) {
   const [confirming, setConfirming] = useState(false);
   const api = isApiRequestError(error) ? error : null;
   return (
     <>
       <Banner
+        ref={ref}
         tone="warn"
         live="assertive"
         title={words.title}

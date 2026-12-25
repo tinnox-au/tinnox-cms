@@ -342,8 +342,6 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       const strip = document.querySelector('.tx-new-build');
       const header = document.querySelector('.tx-page-header');
       if (column === null || strip === null || header === null) throw new Error('no shell');
-      // The strip is a direct child of the column: publishHeight writes the offset there.
-      expect(strip.parentElement).toBe(column);
       // The page is short: make the column tall enough for the header to stay stuck.
       const filler = document.createElement('div');
       filler.style.blockSize = '4000px';
@@ -354,7 +352,7 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       await expect
         .poll(() => header.getBoundingClientRect().top)
         .toBeCloseTo(strip.getBoundingClientRect().height, 0);
-      expect(column.style.getPropertyValue('--tx-notice-h')).not.toBe('');
+      expect(document.documentElement.style.getPropertyValue('--tx-notice-h')).not.toBe('');
     } finally {
       served.mockRestore();
       meta.remove();

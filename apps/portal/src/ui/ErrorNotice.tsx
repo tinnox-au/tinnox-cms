@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { isApiRequestError, isRoleRefusal } from '../api/client.ts';
 import { Banner } from './Banner.tsx';
 import { Button } from './Button.tsx';
@@ -19,6 +19,8 @@ export interface ErrorNoticeProps {
    * in-use note of a read-only organisation), so it is announced and seen with it.
    */
   readonly children?: ReactNode;
+  /** The banner's element, for WriteErrorNotice to bring into view. */
+  readonly ref?: Ref<HTMLDivElement>;
 }
 
 /**
@@ -33,12 +35,14 @@ export function ErrorNotice({
   onDismiss,
   className,
   children,
+  ref,
 }: ErrorNoticeProps) {
   const api = isApiRequestError(error) ? error : null;
   const message =
     api?.message ?? (error instanceof Error ? error.message : 'An unexpected error occurred.');
   return (
     <Banner
+      ref={ref}
       tone="danger"
       live="assertive"
       title={title ?? 'The request did not succeed'}

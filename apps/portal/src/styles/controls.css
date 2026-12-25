@@ -514,6 +514,32 @@
   }
 }
 
+/*
+ * Forced colours: the white segment and its shadow are dropped, so the chosen option takes the
+ * system's colours of a selection, and the focus ring (a shadow too) is an outline.
+ */
+@media (forced-colors: active) {
+  .tx-segmented__option:has(:checked) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  .tx-segmented__option:has(:disabled) {
+    color: GrayText;
+  }
+
+  .tx-segmented__option:has(:checked):has(:disabled) {
+    background: GrayText;
+    color: Canvas;
+  }
+
+  .tx-segmented__option:has(:focus-visible) {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+}
+
 .tx-segmented__input,
 .tx-segmented__input:focus-visible {
   position: absolute;
