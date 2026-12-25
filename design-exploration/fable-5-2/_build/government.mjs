@@ -554,9 +554,10 @@ ${item('waste-collection', 'Bin day changes', 'Image', '20 s')}
 // ---------- Layouts ----------
 
 function layouts() {
-  const row = (name, main, band, screens, updated, open) => ({
+  // Each layout's zones as a small outline: the canvas, and its band filled in at its share.
+  const row = (name, main, band, screens, updated, open, portrait = false) => ({
     cls: open ? 'is-open' : '',
-    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a>`, main, band, screens, when(updated)],
+    cells: [`<span class="namecell"><span class="zmini${portrait ? ' zmini--portrait' : ''}" style="--zb:${band}"><span></span></span><a href="#"${open ? ' aria-current="true"' : ''}>${name}</a></span>`, main, band, screens, when(updated)],
   });
   const body = `
 <div class="filters">
@@ -567,13 +568,13 @@ ${search('q', 'Search layouts')}
 <div>
 ${table({
   caption: 'Layouts',
-  cols: [{ h: 'Name', name: true }, { h: 'Main zone', w: '200px' }, { h: 'Band', num: true, w: '56px' }, { h: 'Screens', num: true, w: '76px' }, { h: 'Updated', w: '120px' }],
+  cols: [{ h: 'Name', name: true }, { h: 'Main zone', w: '176px' }, { h: 'Band', num: true, w: '56px' }, { h: 'Screens', num: true, w: '76px' }, { h: 'Updated', w: '120px' }],
   rows: [
     row('Chamber agenda with clock', 'Council meeting nights', '10%', 0, '12 Jan, 2:40 pm'),
     row('Depot roster with safety band', 'Works Depot, safety and rosters', '15%', 1, '11 Jan, 7:02 am'),
     row('Library notices with clock band', 'Library notices, all branches', '10%', 2, '8 Jan, 4:50 pm'),
     row('Notices with service ticker', 'Service notices', '12%', 3, '6 Jan, 9:44 am', true),
-    row('Pool timetable, portrait', 'Aquatic Centre, timetable', '20%', 1, '5 Jan, 6:20 am'),
+    row('Pool timetable, portrait', 'Aquatic Centre, timetable', '20%', 1, '5 Jan, 6:20 am', false, true),
   ],
 })}
 <p class="note note--below">A layout has two to four zones, each playing a playlist. The main zone speaks for the screen: the screen reports its status from it.</p>

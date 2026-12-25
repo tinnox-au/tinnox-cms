@@ -215,7 +215,7 @@ person who knows it. S is up to 2 days, M up to 5, L more.
 | Emergency line under the masthead on every page: the state in words, when the last one ended, "Send emergency message" for Owners and Admins | Emergency override is a gate in tenders; the line is where the live banner already goes | S, 2 days |
 | Side navigation in words, with counts | Plain language; the navigation becomes the register's index | S, 2 days (one small counts read) |
 | Status, result and push state as a shape plus words, in lists and counters | Status must not depend on colour or on a dot | S, 2 days |
-| Lists as ruled tables without cards; a first tag and "+N" (exists); a canvas outline beside its size; columns that leave by priority | Exact, printable, dense enough for six real columns | M, 4 days |
+| Lists as ruled tables without cards; a first tag and "+N" (exists); a canvas outline beside a screen's size and a zones outline beside a layout's name; columns that leave by priority | Exact, printable, dense enough for six real columns | M, 4 days |
 | Filters with a label above each control; the status filter and the folders as counted tabs | Labels that stay visible; counts where the choice is made | S, 2 days |
 | Dashboard: the four counters in one ruled row with "as at" and a plain Refresh | A figure says when it was true | S, 1 day |
 | Dashboard: "Changes waiting" lists each screen with what changed, by whom and when | The push is the accountable act; this joins the push plan with the audit log | M, 4 days (API: last change per waiting screen) |
@@ -269,10 +269,14 @@ findings closed (above). A double rule had appeared over the report tables: remo
 checked at 768, 1024 and 1280 px: Media scrolled sideways at 1280, so columns now leave by
 priority and the open record moves under its list. Playlists' fold cut a row's second line:
 24 px less above the list on that page, and it now ends on a rule. Every screen's canvas is
-drawn as a small outline beside its size (portrait, landscape, LED ribbon). Ad hoc inline
-styles replaced by classes, so only geometry properties remain inline.
+drawn as a small outline beside its size (portrait, landscape, LED ribbon), and every layout's
+zones as an outline with its band filled in. Ad hoc inline styles replaced by classes, so only
+geometry properties remain inline.
 
-**What is still weakest.** The sign-in page is correct and plain but has little to hold the eye
-below the fold of its content. The side navigation is words and numbers only, which is the
+Sign-in sat high on the page with an empty lower half: now set in the optical middle between
+masthead and foot.
+
+**What is still weakest.** The sign-in page is correct and plain and has no picture, by intent;
+beside the other sectors it will look bare. The side navigation is words and numbers only, which is the
 point, and leaves a tall white column on short lists. Grid view is drawn as a control only.
 The artwork uses system typefaces, because an SVG shown as a picture cannot load a font.
