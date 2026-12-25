@@ -23,7 +23,7 @@ a:hover { color: var(--link-hover); text-decoration: underline; text-underline-o
 .wordmark { display: flex; align-items: center; height: 62px; padding: 0 var(--s-3); font-weight: 800; font-size: 19px; letter-spacing: 0.09em; }
 .org { display: flex; align-items: center; justify-content: space-between; padding: 10px var(--s-3) 14px; border-top: 1px solid var(--sign-line); font: 650 16px/20px var(--font-head); }
 .org small { display: block; font: 450 12.5px/17px var(--font-body); color: var(--sign-ink-2); }
-.sign nav { display: flex; flex-direction: column; flex: 1; min-height: 0; border-top: 1px solid var(--sign-line); padding-top: var(--s-3); }
+.sign nav { display: flex; flex-direction: column; flex: 1 0 auto; border-top: 1px solid var(--sign-line); padding-top: var(--s-3); }
 .sign li a, .group-t, .nav-off { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 var(--s-3); border-radius: var(--r-md); font-weight: 600; font-size: 15px; }
 .sign li a:hover { background: var(--sign-2); }
 .sign li a[aria-current] { background: var(--surface); color: var(--sign); font-weight: 700; }
@@ -37,6 +37,8 @@ a:hover { color: var(--link-hover); text-decoration: underline; text-underline-o
 .me .ic { margin-left: auto; }
 .me-i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--lit); color: var(--ink); font-size: 13px; font-weight: 750; }
 .menu { display: none; }
+/* In a low window the sign scrolls by itself, so nothing on it is covered */
+@media (min-width: 1201px) { .sign { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--sign-ink-2) transparent; } .sign > * { flex-shrink: 0; } }
 
 /* The page head is the sky over the campus; it ends at the lawn */
 .hero { position: relative; background: var(--sky); padding: 0 var(--gutter); }
@@ -114,7 +116,7 @@ section { position: relative; }
 .day > ul > li > b { font-weight: 620; }
 .day .plate { height: 19px; line-height: 19px; font-size: 12px; }
 .day ol { position: relative; height: 20px; }
-.day ol li { position: absolute; left: var(--a); width: var(--w); top: 0; height: 20px; border-radius: var(--r-xs); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-strong); font-size: 12.5px; font-weight: 600; line-height: 20px; padding: 0 0 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.day ol li { position: absolute; left: var(--a); width: var(--w); top: 0; height: 20px; border-radius: var(--r-xs); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-control); font-size: 12.5px; font-weight: 600; line-height: 20px; padding: 0 0 0 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .day ol li.on { background: var(--b); color: var(--on-b); box-shadow: none; }
 .day time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .now { position: absolute; top: 20px; bottom: 0; left: calc(164px + (100% - 164px) * var(--x)); width: 2px; margin-left: -1px; background: var(--danger); }
@@ -198,10 +200,9 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 .wide .cap-m p { white-space: nowrap; }
 .cap-m h3 { font: 680 14.5px/20px var(--font-body); min-width: 0; }
 .cap-m h3 a { display: block; padding: 2px 0; margin: -2px 0; color: var(--ink); }
-.wide h3 a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tall .cap-m { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .tall p > span { display: block; }
-.tall h3 { overflow-wrap: anywhere; }
+.cap-m h3 { overflow-wrap: anywhere; }
 
 /* Tables: the heading cell of each row carries the drawing */
 .t { width: 100%; border-collapse: collapse; }
@@ -209,7 +210,7 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 .t thead th, .t thead td { border-top: 0; height: 28px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .t tbody tr:hover { background: var(--surface-2); }
 .t tbody th a { color: var(--ink); font-weight: 650; }
-.t td:last-child { width: 30px; padding: 0; }
+.t tr > :last-child { width: 30px; padding: 0; }
 .t .at { display: inline-block; min-width: 124px; font-variant-numeric: tabular-nums; }
 .t .by { display: inline-block; color: var(--ink-2); white-space: nowrap; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -287,8 +288,8 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 .plays a { font-weight: 620; }
 .t .r { text-align: right; }
 .t .on { background: var(--surface-2); }
-.film { display: flex; gap: 0; width: 214px; }
-.film i { flex: none; height: 24px; display: grid; place-items: center; border-radius: 2px; background: var(--surface-3); box-shadow: inset -2px 0 0 var(--surface), inset 0 0 0 1px var(--line); overflow: hidden; }
+.film { --k: 2.6px; display: flex; width: 214px; }
+.film i { flex: none; width: calc(var(--s) * var(--k)); height: 24px; display: grid; place-items: center; border-radius: 2px; background: var(--surface-3); box-shadow: inset -2px 0 0 var(--surface), inset 0 0 0 1px var(--line); overflow: hidden; }
 .film img { object-fit: cover; }
 .wait { margin-left: 8px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--fill-hover); color: var(--accent); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .p-playlists .body { padding-top: 22px; }
@@ -315,10 +316,10 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 /* Schedules: one week as a timetable, the default playlist wherever nothing is planned */
 .tt { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0 36px; padding-top: 2px; }
 .tt-t { grid-column: 1 / -1; }
-.week { position: relative; display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); margin-left: calc(var(--gutter) * -1); padding-left: var(--gutter); }
+.week { --p: 37px; position: relative; display: grid; grid-template-columns: 44px repeat(7, minmax(0, 1fr)); margin-left: calc(var(--gutter) * -1); padding-left: var(--gutter); }
 .week::before { content: ""; position: absolute; z-index: -1; left: 0; width: 100vw; top: 32px; height: 1400px; background: var(--surface); border-top: 7px solid var(--lawn); }
 .p-schedules .hero { isolation: isolate; overflow: clip; }
-.hours { position: relative; margin-top: 39px; height: 296px; font-size: 12px; line-height: 14px; color: var(--ink-2); }
+.hours { position: relative; margin-top: 39px; height: calc(var(--p) * 8); font-size: 12px; line-height: 14px; color: var(--ink-2); }
 .hours span { position: absolute; right: 9px; translate: 0 -50%; white-space: nowrap; }
 .hours span:first-child { translate: 0 2px; }
 .hours span:last-child { translate: 0 -100%; }
@@ -326,11 +327,12 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 .week h3 { height: 32px; padding: 6px 4px 0; font: 640 14px/20px var(--font-body); }
 .week h3 b { font: 680 17px/20px var(--font-head); margin-left: 3px; }
 .week .today h3 { width: fit-content; margin-top: 4px; height: 28px; padding: 3px 9px 0 8px; background: var(--ink); color: var(--on-accent); border-radius: var(--r-xs) var(--r-xs) 0 0; }
-.slots { position: relative; height: 296px; margin-top: 7px; background: var(--surface-2) repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px 37px); border-left: 1px solid var(--line-strong); }
+.slots { position: relative; height: calc(var(--p) * 8); margin-top: 7px; background: var(--surface-2) repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--p)); border-left: 1px solid var(--line-strong); }
 .week li:last-child > .slots { border-right: 1px solid var(--line-strong); }
 .slots > li { position: absolute; left: 0; right: 0; overflow: hidden; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--b); padding: 2px 5px 0 8px; font-size: 12px; line-height: 15px; }
 .slots > li b { display: block; font-size: 12.5px; font-weight: 680; white-space: nowrap; }
 .slots > li img { width: calc(100% + 13px); height: 56px; object-fit: cover; object-position: top; margin: -2px 0 3px -8px; }
+@media (min-width: 1600px) { .week { --p: 54px; } .slots > li img { height: auto; max-height: calc(100% - 33px); aspect-ratio: 16 / 9; } }
 .slots > .on { background: var(--b); color: var(--on-b); box-shadow: none; }
 .slots > .over { left: 12px; box-shadow: inset 0 0 0 1px var(--line-strong), inset 3px 0 0 var(--b), 0 0 0 2px var(--surface); }
 .slots > .def { background: none; box-shadow: none; color: var(--ink-2); padding-top: 2px; }
@@ -350,13 +352,13 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 
 /* Sign-in: the same sign, standing on the main lawn */
 .door { display: flow-root; min-height: 100vh; position: relative; overflow-x: clip; background: var(--sky); }
-.scene { position: absolute; inset: 0; width: 100%; height: 100%; }
-.scene.front { pointer-events: none; }
+.scene { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+.scene.front { position: absolute; top: auto; height: 100vh; pointer-events: none; }
 .totem { position: relative; width: 440px; min-height: calc(100vh - 96px); margin: 96px 0 0 88px; padding: 32px 40px 72px; background: var(--sign); color: var(--sign-ink); border-radius: 6px 6px 0 0; border-right: 9px solid var(--accent-hover); }
 .totem :focus-visible { outline-color: var(--sign-focus); }
 .totem .wordmark { height: auto; padding: 0 0 20px; border-bottom: 1px solid var(--sign-line); font-size: 21px; line-height: 24px; }
 .totem h1 { font-size: 37px; line-height: 43px; margin: 26px 0 12px; }
-.totem .lead { font-size: 16.5px; line-height: 25px; color: var(--sign-ink-2); }
+.totem .lead { font-size: 16.5px; line-height: 25px; color: var(--sign-ink-2); max-width: 300px; }
 .totem ol { margin: 22px 0 26px; border-bottom: 1px solid var(--sign-line); counter-reset: n; }
 .totem li { counter-increment: n; display: flex; gap: 14px; padding: 12px 0; border-top: 1px solid var(--sign-line); font-size: 16.5px; line-height: 24px; font-weight: 550; }
 .totem li::before { content: counter(n); flex: none; display: grid; place-items: center; width: 27px; height: 24px; border-radius: var(--r-xs); background: var(--lit); color: var(--ink); font: 700 14.5px/24px var(--font-head); }
@@ -398,7 +400,7 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 }
 
 /* Narrow windows: the sign lies down along the top */
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .app { display: block; }
   .sign { position: relative; height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 0 var(--gutter); z-index: var(--z-float); }
   .sign .full, .sign > .me { display: none; }
@@ -413,12 +415,17 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
   .menu li a, .menu .group-t { min-height: 44px; }
   .street h3 a { white-space: normal; }
 }
-@media (max-width: 900px) {
+@media (max-width: 960px) {
   .cols, .cols > div { display: block; }
   .cols section { margin-bottom: 30px; }
   .split { display: block; }
   .board { margin-bottom: var(--s-6); }
   .bar { flex-wrap: wrap; }
+  .t { font-size: 14px; }
+  .t .by { display: block; margin: 0; line-height: 17px; }
+  .t .at { min-width: 0; white-space: nowrap; }
+  .p-playlists .t tr > :nth-child(2) { display: none; }
+  .board ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--s-4); }
 }
 
 /* Phone: the campus becomes three short streets, the day a list */
@@ -455,7 +462,12 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
   .act p { order: 3; grid-column: 2 / -1; white-space: normal; }
   .att p > span + span { margin-left: 0; display: block; }
   .lib { display: block; }
+  .board ul { display: block; }
+  .p-playlists .t tr > :nth-child(2) { display: block; }
   .wall { grid-template-columns: minmax(0, 1fr); }
+  .bar .end { flex-wrap: wrap; }
+  .bar .search { flex: 1 1 190px; }
+  .t .by { display: inline; }
   .line-h, .set { flex-wrap: wrap; }
   .stand { display: block; margin: 12px 0 0; }
   .stand::before, .stand::after, .stand a::after { display: none; }
@@ -485,7 +497,7 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
   .t tbody tr > * { height: auto !important; border: 0; }
   .t td:last-child { position: absolute; right: 0; top: 10px; }
   .lib dl { margin-top: 8px; }
-  .totem { width: auto; margin: 16px 16px 0; padding: 26px 24px 64px; min-height: 0; }
+  .totem { width: auto; margin: 16px 16px 0; padding: 26px 24px 84px; min-height: calc(100vh - 16px); }
 }
 
 /* Screens: pick a building in the street, then see what hangs in it */
@@ -504,7 +516,7 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 .t-3 { stroke: var(--sign-ink-2); stroke-width: 2; }
 .p-screens .body { padding-top: 14px; padding-bottom: 8px; }
 .p-screens .bar { margin-bottom: 18px; }
-.sc { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px 24px; }
+.sc { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 15px 20px; }
 .sc li { min-width: 0; font-size: 13.5px; line-height: 18px; }
 .sc-p { position: relative; display: flex; align-items: flex-end; gap: 10px; height: 84px; }
 .sc-f { display: block; border: 4px solid var(--ink); border-radius: 3px; background: var(--ink); box-shadow: var(--shadow-2); }
@@ -530,9 +542,12 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
   .p-screens .chips button { padding: 0 9px; }
   .p-screens .bar .search { width: 162px !important; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .p-screens .bar { flex-wrap: wrap; }
   .sc { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .sc { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .sc-b { overflow-x: auto; margin: 0 calc(var(--gutter) * -1); padding: 0 var(--gutter) 6px; }
@@ -552,7 +567,7 @@ select { height: 32px; padding: 0 8px; border: 1px solid var(--line-control); bo
 
 /* One arrow for every select, drawn from the ink token */
 select { appearance: none; padding-right: 26px; background: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%) calc(100% - 14px) 54% / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--ink-2) 50%) calc(100% - 9px) 54% / 5px 5px no-repeat, var(--surface); }
-@media (forced-colors: active) { select { appearance: auto; } }
+@media (forced-colors: active) { select { appearance: auto; padding-right: 4px; } }
 
 /* Reports: last week's posters stand on the lawn; the longer the post, the longer the time */
 .p-reports .top p { max-width: 720px; }
@@ -610,7 +625,7 @@ select { appearance: none; padding-right: 26px; background: linear-gradient(45de
   .r-t tbody th > span:first-child { width: 34px; }
   .r-t tbody th img { max-width: 34px; height: auto; max-height: 23px; }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .r-three { grid-template-columns: minmax(0, 1fr); gap: 30px; }
   .r-t { font-size: inherit; }
   .r-t thead th:last-child { white-space: nowrap; width: auto; }
@@ -640,6 +655,7 @@ select { appearance: none; padding-right: 26px; background: linear-gradient(45de
   .btn, .seg, .search, .chips button, .menu summary, .pager button, .no { border: 1px solid currentColor; }
   .sign [aria-current], .board [aria-current], .seg [aria-pressed="true"], .chips [aria-pressed="true"], .t .on, .today h3 { outline: 2px solid Highlight; outline-offset: -2px; }
   .plate { border: 1px solid currentColor; }
+  .search:focus-within { outline: 2px solid Highlight; outline-offset: 2px; }
   .day ol li { border: 1px solid currentColor; padding-top: 0; line-height: 18px; }
   .day ol li.on { border-width: 2px; line-height: 16px; }
   .now, .room > i > i, .wk i { forced-color-adjust: none; background: CanvasText; }

@@ -2,8 +2,8 @@
   "summary": {
     "lane": "opus-5-6",
     "sector": "education",
-    "axeViolations": 1,
-    "axeUndecided": 285,
+    "axeViolations": 0,
+    "axeUndecided": 284,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -20,7 +20,7 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 47,
+          "count": 46,
           "targets": [
             "h1",
             "div:nth-child(1) > p",
@@ -195,19 +195,7 @@
     },
     {
       "page": "screens",
-      "violations": [
-        {
-          "id": "heading-order",
-          "impact": "moderate",
-          "count": 1,
-          "nodes": [
-            {
-              "target": "li:nth-child(1) > .sc-n > h3",
-              "why": "Heading order invalid"
-            }
-          ]
-        }
-      ],
+      "violations": [],
       "incomplete": [
         {
           "id": "color-contrast",
@@ -215,16 +203,16 @@
           "targets": [
             "a[href$=\"#all\"] > b",
             "a[href$=\"#all\"] > span",
-            "li:nth-child(2) > a[href$=\"#building\"] > b",
+            "a[href$=\"#a1\"] > b",
             ".b-a1",
-            "li:nth-child(2) > a[href$=\"#building\"] > span",
-            "li:nth-child(3) > a[href$=\"#building\"] > b",
+            "a[href$=\"#a1\"] > span",
+            "a[href$=\"#b3\"] > b",
             "b > .b-b3.plate",
-            "li:nth-child(3) > a[href$=\"#building\"] > span"
+            "a[href$=\"#b3\"] > span"
           ]
         }
       ],
-      "passes": 42,
+      "passes": 43,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -249,7 +237,7 @@
           ]
         }
       ],
-      "passes": 21,
+      "passes": 24,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
