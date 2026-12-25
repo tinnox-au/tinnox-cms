@@ -9,6 +9,7 @@ import type {
   WayfindingLinkDto,
   WayfindingMapDto,
   WayfindingPlaceEdit,
+  WayfindingVersionDto,
 } from '@tinnox/contracts';
 import { applyWayfindingPlaceEdits } from '@tinnox/domain';
 import type { ReactNode } from 'react';
@@ -353,6 +354,70 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
     await expect.element(screen.getByText('42 opens')).toBeVisible();
     expect(document.body.textContent).not.toContain(LINK_TOKEN);
+  });
+});
+
+describe('reading a map again', () => {
+  it('still shows what a refresh was fetching when the details are saved before it answers', async () => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('editor');
+    await expect.element(screen.getByRole('heading', { level: 1, name: MAP.name })).toBeVisible();
+    // A colleague imported a draft. Refresh is pressed, and its answer is slow.
+    let answerSlow: (versions: WayfindingVersionDto[]) => void = () => undefined;
+    api.listWayfindingVersions.mockImplementationOnce(
+      () =>
+        new Promise<WayfindingVersionDto[]>((resolve) => {
+          answerSlow = resolve;
+        }),
+    );
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    const renamed = { ...MAP, name: 'South campus' };
+    serve(renamed, [DRAFT, PUBLISHED]);
+    api.patchWayfindingMap.mockResolvedValue(renamed);
+    await screen.getByTestId('wayfinding-edit').click();
+    const dialog = screen.getByTestId('wayfinding-details-dialog');
+    await dialog.getByTestId('wayfinding-details-name').fill('South campus');
+    await dialog.getByTestId('wayfinding-details-submit').click();
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'South campus' }))
+      .toBeVisible();
+    // The slow answer started before the save and is dropped: the page reads once more.
+    answerSlow([DRAFT, PUBLISHED]);
+    await expect.element(screen.getByTestId(`wayfinding-version-${DRAFT.id}`)).toBeVisible();
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'South campus' }))
+      .toBeVisible();
+  });
+
+  it('says the map is gone when a refresh finds it deleted, and offers nothing to do on it', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    api.getWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 404,
+        code: 'not_found',
+        message: 'No such map.',
+        requestId: 'req_9',
+        fromApi: true,
+      }),
+    );
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    await expect.element(screen.getByTestId('wayfinding-map-missing')).toBeVisible();
+    await expect.element(screen.getByRole('link', { name: 'Go to all maps' })).toBeVisible();
+    for (const control of ['wayfinding-edit', 'wayfinding-import', 'wayfinding-version-publish']) {
+      expect(screen.getByTestId(control).query()).toBeNull();
+    }
+  });
+
+  it('keeps the page and says so when a refresh fails for another reason', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    api.getWayfindingMap.mockRejectedValueOnce(new Error('offline'));
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    await expect.element(screen.getByText('The map could not be refreshed')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
   });
 });
 

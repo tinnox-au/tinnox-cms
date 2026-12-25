@@ -541,11 +541,14 @@ export const ALERT_ADDRESSES_EMPTY: Guided = {
 // Apps › Wayfinding (CMS-116, step 2.4): maps by `map.write`, publishing by `map.publish` (Admin
 // and Owner, decision W4), links by `map.link`.
 
-/** The empty list of maps. */
+/**
+ * The empty list of maps. Read by whoever may create one, an Editor too, who publishes nothing
+ * (W4): it says who does, and gives no instruction to publish.
+ */
 export const WAYFINDING_MAPS_EMPTY: Guided = {
   fact: '',
   action:
-    'Create a map, import its file, then publish it and make a link whose code visitors scan.',
+    'Create a map and import its file. Once an Admin or Owner has published it, make a link whose code visitors scan.',
   otherwise: 'An editor creates maps and imports their files.',
 };
 

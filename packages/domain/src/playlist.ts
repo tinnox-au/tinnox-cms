@@ -109,25 +109,25 @@ export function wayfindingIssue(index: number, problem: WayfindingAppProblem): P
       return {
         index,
         code: 'wayfinding_not_enabled',
-        message: `Item ${n} is a map, and wayfinding is not switched on for this organisation. Ask TINNOX to turn it on.`,
+        message: `Item ${n} is a Wayfinding app, and wayfinding is not switched on for this organisation. Ask TINNOX to turn it on.`,
       };
     case 'map_unavailable':
       return {
         index,
         code: 'wayfinding_map_unavailable',
-        message: `Item ${n} is a map whose map was deleted or has nothing published. Publish the map, or choose another map for the Wayfinding app.`,
+        message: `Item ${n} is a Wayfinding app whose map was deleted or has nothing published. Publish the map, or choose another map for the Wayfinding app.`,
       };
     case 'place_hidden':
       return {
         index,
         code: 'wayfinding_place_hidden',
-        message: `Item ${n} is a map whose "You are here" place is not on the published map. Choose another place for the Wayfinding app.`,
+        message: `Item ${n} is a Wayfinding app whose "You are here" place is not on the published map. Choose another place for the Wayfinding app.`,
       };
     case 'link_unavailable':
       return {
         index,
         code: 'wayfinding_link_unavailable',
-        message: `Item ${n} is a map whose link was revoked or cannot be shown. Choose another link for the Wayfinding app, or none.`,
+        message: `Item ${n} is a Wayfinding app whose link was revoked or cannot be shown. Choose another link for the Wayfinding app, or none.`,
       };
   }
 }
@@ -147,7 +147,7 @@ export function touchWithWebIssues(items: readonly ResolvedItem[]): PublishIssue
       index: null,
       code: 'wayfinding_touch_with_web',
       message:
-        'A map that visitors can touch cannot be sent to a screen together with a web page. Remove every web page, or switch touch off in the Wayfinding app.',
+        'A Wayfinding app with touch on cannot be sent to a screen together with a web page. Remove every web page, or switch touch off in the Wayfinding app.',
     },
   ];
 }
@@ -364,7 +364,7 @@ export function validatePlaylist(
         issues.push({
           index,
           code: 'duration_out_of_range',
-          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : map ? 'maps' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
+          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : map ? 'Wayfinding apps' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
         });
       } else if (web && options.mode === 'publish') {
         // Both switches (section 4.2); the route's capability and the one-zone rule are judged

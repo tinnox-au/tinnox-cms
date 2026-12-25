@@ -1319,6 +1319,18 @@ describe('renderWayfindingKiosk: the route', () => {
     expect(still.drawing.element.getAnimations({ subtree: true })).toEqual([]);
   });
 
+  it('keeps no map of a session once it has ended: the same route is drawn anew', async () => {
+    const m = await mount([restOf(), routeOf()]);
+    const line = () => m.host.querySelector('[data-wayfinding="route"]');
+    const drawn = line();
+    expect(drawn).not.toBeNull();
+    m.drawing.update(restOf());
+    expect(line()).toBeNull();
+    m.drawing.update(routeOf());
+    expect(line()).not.toBeNull();
+    expect(line()).not.toBe(drawn);
+  });
+
   it('shows every step once over its pages, none cut at a page’s end', async () => {
     const m = await mount([restOf()]);
     let words = '';

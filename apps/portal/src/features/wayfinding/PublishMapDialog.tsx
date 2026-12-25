@@ -268,6 +268,14 @@ export function PublishMapDialog({
     [mapId],
   );
   const closures = useReadAtOpening(open, `${subject}:${String(closuresRead)}`, readClosures);
+  // The "Reading…" lines are plain text, and what replaces them is too long to be read out: a
+  // screen reader says one short line once the window has read everything it shows.
+  const reads = [loaded.status, now.status, apps.status, closures.status];
+  const readSaid = reads.includes('loading')
+    ? ''
+    : reads.includes('error')
+      ? 'Not everything this window shows could be read.'
+      : 'Everything this window shows has been read.';
   const closed = closures.status === 'ready' ? closures.data : null;
   // What each closure does on this version, and what all of them cut off on it: a closure was
   // judged on the map of its day, and this version may lack the way it left open.
@@ -432,6 +440,10 @@ export function PublishMapDialog({
       }
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
+        {/* There, empty, from the start: what comes into it is what a screen reader says. */}
+        <p role="status" className="tx-visually-hidden" data-testid="wayfinding-publish-read">
+          {readSaid}
+        </p>
         <div ref={problem}>
           <WriteErrorNotice failure={form.failure} {...PUBLISH_WORDS} renderRefusal={refusal} />
         </div>
