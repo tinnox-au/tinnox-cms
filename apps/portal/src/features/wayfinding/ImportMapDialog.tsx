@@ -64,10 +64,11 @@ const IMPORT_WORDS: WriteErrorWords = {
 };
 
 /**
- * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file:
- * one format 2 file, or the roads, places and areas files of a format 1 map. The browser runs
- * the checker first and lists its faults with where they are and what to do; only with none is
- * the checked document sent. The server checks it again, and its refusal is listed the same way.
+ * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file,
+ * one format 2 file. The browser runs the checker first and lists its faults with where they are
+ * and what to do; only with none is the checked document sent. The server checks it again, and
+ * its refusal is listed the same way. Several files, or one file that is no whole map, are told
+ * what a map's file is, and that the older kind in three files is imported no more.
  * Nothing is published here: visitors see a version only once an Admin or Owner publishes it.
  */
 export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMapDialogProps) {
@@ -189,10 +190,7 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
         <WriteErrorNotice failure={form.failure} {...IMPORT_WORDS} />
-        <Field
-          label="Map file"
-          hint="A format 2 map is one .json or .geojson file. A format 1 map is three files, its roads, places and areas: choose them together."
-        >
+        <Field label="Map file" hint="A format 2 map is one .json or .geojson file.">
           {(control) => (
             <input
               {...control}
@@ -239,7 +237,6 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
           {!reading && check?.ok === true && serverFaults.length === 0 && (
             <Banner tone="ok" title="The map passed the check">
               <p data-testid="wayfinding-import-summary">
-                {check.format === 1 ? 'A format 1 map, converted to format 2. ' : ''}
                 Visitors would see {previewLine(check.preview)}.
                 {hiddenLines(check.preview).length > 0 && ' Some features are hidden from them.'}
               </p>

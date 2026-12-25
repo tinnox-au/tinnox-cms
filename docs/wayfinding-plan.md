@@ -198,7 +198,7 @@ A second study, 15 December 2026, of the signage products that sell wayfinding t
 - A path network that says how to move, with the flags routing needs.
 - **Stable references** (`ref`): every place, area, level and path that someone may link to keeps its reference across versions, such as a room code from the customer's space system, so deep links, kiosk starting points and closures survive a new version.
 - **Audience on every feature**: `public` (published) or `hidden` (kept in the organisation's map, never published). Restricted areas (IMDF `restriction`) are hidden by default. Later, `staff` with single sign-on.
-- Format 1 files (stage 1A) convert to format 2 without loss: roads become vehicle paths on one outdoor level.
+- Format 1 files (stage 1A) convert to format 2 without loss: roads become vehicle paths on one outdoor level. The portal imports them no more (25 December 2026: no customer was given one); it says so and asks for one file.
 - **An indoor map needs no survey.** With no GPS indoors, a building only has to sit roughly where it is: its outline comes from the site plan or the address, and each floor is fitted to it. Metres inside the building must be right; its place on the globe need not be.
 - **A floor plan picture is a tracing source, not a published layer.** The public map is drawn from features, rooms as shapes, as 22Miles draws its room layer over the floor picture. Showing the customer's own drawing under the features is a later option (W7); the editor of phase 6 works over an uploaded floor plan picture, as the editors of section 3.8 do. So a kiosk shows a floor map as a traditional kiosk does (rooms, corridors, lifts and stairs with their names, and the route over them), drawn from the features in one TINNOX style, not the customer's own artwork.
 
@@ -248,7 +248,7 @@ Closures are not part of a version (section 6.2): they come and go faster than v
 
 | Format | In | Out | Where it is parsed | Phase |
 |---|---|---|---|---|
-| TINNOX GeoJSON, format 1 (stage 1A) | Yes, converted | No | Browser, then API | 1 |
+| TINNOX GeoJSON, format 1 (stage 1A) | No, since 25 December 2026 (before: yes, converted) | No | Refused in the browser | 1 |
 | TINNOX GeoJSON, format 2 | Yes | Yes | Browser, then API | 1 |
 | IMDF ZIP | Yes, with paths added by hand or by a generator later | Yes | Browser unpacks; API receives the converted document | 1, 5 |
 | DXF floor plans, one per level, georeferenced by three points | Yes | No | Media worker, confined (DEC-43, decision E) | 6 |
@@ -282,7 +282,7 @@ All tables have `org_id`, forced row-level security, the tenant policy and compo
 ### 6.2 The portal
 
 - **Apps › Wayfinding** (W9): the list of maps; a map's page with its versions (draft, published, earlier), its links, and later its closures.
-- **Import:** pick files (format 1 or 2 GeoJSON, or an IMDF ZIP); the browser runs the checker and lists faults with file, feature, point and what to do (stage 1A's list); with none, the draft is sent.
+- **Import:** pick the file (format 2 GeoJSON, or an IMDF ZIP; the three files of format 1 are refused with a sentence since 25 December 2026); the browser runs the checker and lists faults with file, feature, point and what to do (stage 1A's list); with none, the draft is sent.
 - **Publish** (`map.publish`, W4): shows the public part (what visitors will see), the reachability report and the warnings, names every place that becomes public and that visitors do not see now, every place that gets another name, and every room that stays public though its place is hidden or renamed (section 14.43), then asks the member to confirm "This map shows only what visitors should see, and its routes are safe to follow." The confirmation is a field of the audit row. The publish names the version it replaces and answers 409 `stale` when another publish came first, as the playlist, schedule and layout saves do (D24). A publish never changes a screen by itself (DEC-33): the portal shows how many screens show an older version and offers the push.
 - **Links** (`map.link`): create with a label and an optional starting place; show the address, the QR code and a printable sheet (with the short host written under the code); revoke; replace. A screen keeps the code it was pushed with, so revoking a link that screens still show first says how many, and "replace" makes the new link, offers the push of those screens, and revokes the old link once they are pushed; a revocation for a leak can still be done at once, leaving those screens with a dead code until the push.
 - **Places and closures** (phase 5): edit a place's name, kind, code, opening hours and audience; move it (built in step 5.1: the map's page, "Edit places"; the edited map is saved as a new version through the import, section 14.43); add a closure with a start and end; all as drafts that publish like a version, except closures, which act at once. Because they bypass the publish confirmation, closures carry no text of their own, only a reason from a closed list. As built (section 14.42), the portal says what a closure cuts off before it is saved, and one that cuts places off is confirmed.

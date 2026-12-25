@@ -219,7 +219,10 @@ export function wayfindingClosure(
   };
 }
 
-/** The same yard as a format 1 map (stage 1A): its roads, places and areas files. */
+/**
+ * The same yard as a map of the older kind (format 1, stage 1A): its roads, places and areas
+ * files. The import refuses them now; the tests of that refusal choose them.
+ */
 export function inventedFormat1(): { roads: unknown; places: unknown; areas: unknown } {
   const road = (from: number, to: number) => ({
     type: 'Feature',
