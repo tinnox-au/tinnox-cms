@@ -12,7 +12,7 @@ small { font-size: inherit; }
 .side :focus-visible, .stage :focus-visible { outline-color: var(--stage-focus); }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: var(--s-4); top: -60px; z-index: var(--z-toast); background: var(--stage-accent); color: var(--stage-on-accent); padding: var(--s-2) var(--s-4); border-radius: var(--r-md); }
-.skip:focus { top: var(--s-3); }
+.skip:focus { top: var(--s-3); outline-color: var(--stage-focus); }
 
 /* Frame: sidebar and stage are one L-shaped piece of graphite */
 .app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100vh; }
