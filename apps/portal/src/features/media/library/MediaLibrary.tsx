@@ -2,6 +2,7 @@ import type { FolderDto, MediaDto, MediaListResponse, MediaStatus } from '@tinno
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { useFileDrop } from '../../../hooks/useFileDrop.ts';
 import { useLoad, type LoadState } from '../../../hooks/useLoad.ts';
 import {
   FOLDER_NO_FILES,
@@ -111,7 +112,6 @@ import { FolderChips } from './FolderChips.tsx';
 import { MediaFailureNote, MediaKindLabel, MediaStatusPill } from './MediaParts.tsx';
 import { MediaRowMenu } from './MediaRowMenu.tsx';
 import './mediaLibrary.css';
-import { useFileDrop } from './useFileDrop.ts';
 import { useLibraryQuery } from './useLibraryQuery.ts';
 import { useUploadQueue } from './useUploadQueue.ts';
 

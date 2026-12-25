@@ -27,6 +27,9 @@ export const PLACE_LIST_NOT_UTF8 =
 export const PLACE_LIST_UNREADABLE =
   'The browser could not read the file. Check it is still where you chose it from, then choose it again.';
 
+export const PLACE_LIST_SEVERAL =
+  'Only one list can be read at a time. Choose one file, or drag one onto this window.';
+
 export type PlaceListRead =
   | {
       readonly ok: true;

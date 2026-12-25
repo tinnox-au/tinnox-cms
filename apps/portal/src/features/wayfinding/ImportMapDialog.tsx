@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useFileDrop } from '../../hooks/useFileDrop.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import {
   checkPickedFiles,
@@ -20,7 +21,7 @@ import {
   type PublicPreview,
 } from '../../lib/wayfinding.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
-import { Banner, Button, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
+import { Banner, Button, cx, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
 import './wayfinding.css';
 
@@ -65,7 +66,7 @@ const IMPORT_WORDS: WriteErrorWords = {
 
 /**
  * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file,
- * one format 2 file. The browser runs the checker first and lists its faults with where they are
+ * one format 2 file, or drags it onto the page while the dialog is open. The browser runs the checker first and lists its faults with where they are
  * and what to do; only with none is the checked document sent. The server checks it again, and
  * its refusal is listed the same way. Several files, or one file that is no whole map, are told
  * what a map's file is, and that the older kind in three files is imported no more.
@@ -112,10 +113,8 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
   const check = picked?.check ?? null;
   const ready = check?.ok === true && serverFaults.length === 0;
 
-  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(event.target.files ?? [])];
-    if (form.locked || files.length === 0) return;
-    const input = event.target;
+  const take = async (files: readonly File[]) => {
+    if (!open || form.locked || files.length === 0) return;
     const names = files.map((file) => file.name);
     picks.current += 1;
     const mine = picks.current;
@@ -123,9 +122,6 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       if (picks.current !== mine) return;
       setReadingIn(null);
       form.edit({ picked: { names, check }, serverFaults: [] });
-      // Every pick empties the picker, so the same file, once changed, can be chosen again (a
-      // browser sends no change event for a file it still holds). The names are shown below.
-      input.value = '';
     };
     const refuse = (key: string, message: string) => {
       show({
@@ -148,6 +144,16 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       refuse('read', READ_FAILED_MESSAGE);
     }
   };
+  const pick = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    // Every pick empties the picker, so the same file, once changed, can be chosen again (a
+    // browser sends no change event for a file it still holds). The names are shown below.
+    event.target.value = '';
+    void take(files);
+  };
+  // Mounted while the dialog is closed too: a file dropped on the page then is ignored, where the
+  // browser would leave the portal to open it.
+  const dragging = useFileDrop((files) => void take(files)) && !form.locked;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -192,30 +198,35 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
         <WriteErrorNotice failure={form.failure} {...IMPORT_WORDS} />
         <Field label="Map file" hint="A format 2 map is one .json or .geojson file.">
           {(control) => (
-            <input
-              {...control}
-              // The emptied picker says "No file chosen": the line below says which it took.
-              aria-describedby={
-                picked === null || reading
-                  ? control['aria-describedby']
-                  : `${control['aria-describedby'] ?? ''} ${formId}-files`.trim()
-              }
-              type="file"
-              multiple
-              accept={MAP_FILE_ACCEPT}
-              className="tx-wf-file"
-              disabled={form.locked}
-              data-testid="wayfinding-import-file"
-              onChange={(event) => {
-                void pick(event);
-              }}
-            />
+            <div className={cx('tx-wf-drop', dragging && 'is-dragging')}>
+              <input
+                {...control}
+                // The emptied picker says "No file chosen": the line below says which it took.
+                aria-describedby={
+                  picked === null || reading
+                    ? control['aria-describedby']
+                    : `${control['aria-describedby'] ?? ''} ${formId}-files`.trim()
+                }
+                type="file"
+                multiple
+                accept={MAP_FILE_ACCEPT}
+                className="tx-wf-file"
+                disabled={form.locked}
+                data-testid="wayfinding-import-file"
+                onChange={pick}
+              />
+              <p>{dragging ? 'Drop the file to check it' : 'or drag it onto this window'}</p>
+            </div>
           )}
         </Field>
         <div aria-live="polite" className="tx-stack" data-testid="wayfinding-import-result">
           {reading && <p className="tx-muted">Checking the map…</p>}
           {!reading && picked !== null && (
-            <p className="tx-muted" id={`${formId}-files`} data-testid="wayfinding-import-files">
+            <p
+              className="tx-muted tx-wf-list__file"
+              id={`${formId}-files`}
+              data-testid="wayfinding-import-files"
+            >
               Last chosen: {picked.names.join(', ')}
             </p>
           )}

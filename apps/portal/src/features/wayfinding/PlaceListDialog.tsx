@@ -12,11 +12,13 @@ import { useId, useMemo, useRef, useState, type ChangeEvent, type FormEvent } fr
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useFileDrop } from '../../hooks/useFileDrop.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { pageInfo } from '../../lib/listView.ts';
 import {
   editsOf,
   PLACE_LIST_ACCEPT,
+  PLACE_LIST_SEVERAL,
   placeListSummary,
   placeRowId,
   readPlaceFile,
@@ -34,6 +36,7 @@ import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
   Button,
+  cx,
   DataTable,
   Dialog,
   Field,
@@ -68,7 +71,7 @@ export interface PlaceListDialogProps {
 }
 
 interface ListDraft {
-  /** The list as read; `name` is the file's, null for a pasted list. */
+  /** The list as read; `name` is the file's, or how many were dropped; null for a pasted list. */
   readonly picked: { readonly name: string | null; readonly read: PlaceListRead } | null;
   /** The text in the paste field; empty once a file was chosen. */
   readonly pasted: string;
@@ -260,21 +263,30 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
     setPage(1);
   };
 
-  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.target;
-    const file = input.files?.[0];
-    if (form.locked || file === undefined || base === null) return;
+  const take = async (files: readonly File[]) => {
+    const [file] = files;
+    if (form.locked || leaving.asking || file === undefined || base === null) return;
     picks.current += 1;
     const mine = picks.current;
     setReadingIn(subject);
-    const next = await readPlaceFile(file, base.checked);
+    const next: PlaceListRead =
+      files.length > 1
+        ? { ok: false, message: PLACE_LIST_SEVERAL }
+        : await readPlaceFile(file, base.checked);
     if (picks.current !== mine) return;
     setReadingIn(null);
-    show(file.name, '', next);
+    show(files.length === 1 ? file.name : `${String(files.length)} files`, '', next);
+  };
+  const pick = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
     // The same file, once changed, can be chosen again (a browser sends no change event for a
     // file it still holds). Its name is shown below.
-    input.value = '';
+    event.target.value = '';
+    void take(files);
   };
+  // Mounted while the window is closed too: a file dropped on the page then is ignored, where the
+  // browser would leave the portal to open it.
+  const dragging = useFileDrop((files) => void take(files)) && !form.locked && !leaving.asking;
 
   const paste = (text: string) => {
     if (form.locked || reading || base === null) return;
@@ -394,23 +406,24 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
             hint="A CSV file saved as UTF-8, up to 1 MiB and 5,000 rows. It is read in this browser and not uploaded."
           >
             {(control) => (
-              <input
-                {...control}
-                // The emptied picker says "No file chosen": the line below says which it took.
-                aria-describedby={
-                  picked === null || picked.name === null || reading
-                    ? control['aria-describedby']
-                    : `${control['aria-describedby'] ?? ''} ${formId}-file`.trim()
-                }
-                type="file"
-                accept={PLACE_LIST_ACCEPT}
-                className="tx-wf-file"
-                disabled={form.locked}
-                data-testid="wayfinding-place-list-file"
-                onChange={(event) => {
-                  void pick(event);
-                }}
-              />
+              <div className={cx('tx-wf-drop', dragging && 'is-dragging')}>
+                <input
+                  {...control}
+                  // The emptied picker says "No file chosen": the line below says which it took.
+                  aria-describedby={
+                    picked === null || picked.name === null || reading
+                      ? control['aria-describedby']
+                      : `${control['aria-describedby'] ?? ''} ${formId}-file`.trim()
+                  }
+                  type="file"
+                  accept={PLACE_LIST_ACCEPT}
+                  className="tx-wf-file"
+                  disabled={form.locked}
+                  data-testid="wayfinding-place-list-file"
+                  onChange={pick}
+                />
+                <p>{dragging ? 'Drop the file to read it' : 'or drag it onto this window'}</p>
+              </div>
             )}
           </Field>
           <Field
