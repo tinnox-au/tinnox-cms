@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 178
+next_id: 179
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -84,6 +84,7 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
+| CMS-178 | Portal: a notice 10 minutes before the 8-hour session limit, so unsaved changes can be saved in time | Michael 25 Dec | - | 25 Dec |
 
 ## In review
 
@@ -907,3 +908,6 @@ from: CMS-117
 **Notes**
 - 25 Dec: Michael, 25 Dec: 'maybe we do offline test later, can defer this'. It needs the Wi-Fi off at the router, because the Pi turns its own Wi-Fi on again at every start
 - 25 Dec: The ten-minute network-off check (run sheet S12) passed on 25 Dec in portrait, player 0.11.0: the map stayed and turned its pages, the portal said Not reporting, then In sync again. Only the restart with no network is left
+
+### CMS-178
+from: CMS-173
