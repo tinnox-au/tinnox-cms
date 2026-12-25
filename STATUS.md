@@ -880,6 +880,7 @@ from: CMS-117
 - 25 Dec: Likely causes: text is a fixed share of the short side, whatever the shop's size on the map; and the Pi falls back to DejaVu Sans, wider than the width the label code assumes. To consider: ship a font in the image, fit names to shops, wrap or shorten them
 - 25 Dec: Also: much empty space around the map (most in portrait); the accessible toilet sign covers WC; some names are left out in portrait (East Entrance, Stairs B, Koto Sushi); many directory pages with few rows; check on larger screens
 - 25 Dec: Run sheet 1.6 and section 2: portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation; and the portrait playlist needs more than 240 s to show every page
+- 25 Dec: Marked-up pictures from the bench Pi, landscape and portrait: docs/evidence/wayfinding-screen-overflow-landscape.png and docs/evidence/wayfinding-screen-overflow-portrait.png, in PR 337 (on main once it is merged)
 
 ### CMS-175
 from: CMS-117
