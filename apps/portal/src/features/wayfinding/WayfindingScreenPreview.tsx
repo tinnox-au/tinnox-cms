@@ -1,7 +1,7 @@
 import { renderWayfinding } from '@tinnox/app-render';
 import type { WayfindingCategoryV2 } from '@tinnox/contracts';
 import { prepareWayfindingScreenV2 } from '@tinnox/domain';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import './wayfinding.css';
 
@@ -23,21 +23,42 @@ export interface WayfindingScreenPreviewProps {
   readonly onListed?: (directory: { rows: number; notListed: number } | null) => void;
 }
 
+/** The pause that ends typing a direction: the screen is drawn then, not at each key. */
+const DRAW_AFTER_MS = 300;
+
+/** `value` once it has stayed the same for `ms`; the first one at once. */
+function useAfterPause<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSettled(value);
+    }, ms);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [value, ms]);
+  return settled;
+}
+
 /**
  * A wayfinding screen as a player draws it (CMS-117, step 3.2): the same checker and route
  * finder (`prepareWayfindingScreenV2` of @tinnox/domain) and the same drawing
  * (`renderWayfinding` of @tinnox/app-render), so the preview is proportionally honest. It fills
  * its parent, which must be positioned and sized. A document that cannot be shown draws the
  * screen's own "cannot be shown". Nothing is fetched: the caller hands the document in.
+ *
+ * A direction is typed a digit at a time, and on a map at the format's limits one drawing holds
+ * the tab for most of a second: a new direction is drawn once it has stood for a moment.
  */
 export function WayfindingScreenPreview({
   document,
   hereRef,
-  facingDegrees,
+  facingDegrees: facingNow,
   categories,
   code,
   onListed,
 }: WayfindingScreenPreviewProps) {
+  const facingDegrees = useAfterPause(facingNow, DRAW_AFTER_MS);
   const boxRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const screen = useMemo(

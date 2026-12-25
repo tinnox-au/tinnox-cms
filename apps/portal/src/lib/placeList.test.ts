@@ -95,22 +95,52 @@ const MATCHES: readonly WayfindingPlaceListMatch[] = [
 ];
 
 describe('roomsOfList (T24)', () => {
-  const lines = (text: string, kept: readonly string[], room = 'Visitor kiosk') => {
-    const base = checkForEditing(withRoom(inventedMap(), room)).checked;
+  const lines = (text: string, kept: readonly string[], room = 'Visitor kiosk', hidden = false) => {
+    const document = withRoom(inventedMap(), room) as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of document.places.features) {
+      if (hidden && properties['ref'] === 'kiosk') properties['audience'] = 'hidden';
+    }
+    const base = checkForEditing(document).checked;
     const list = readPlaceText(text, base);
     return roomsOfList(base.map, list.ok ? list.matches : [], new Set(kept)).map(
-      ({ message }) => message,
+      ({ does, message }) => [does, message],
     );
   };
 
-  it('names the room of a kept rename, and none of a row taken out or a room with the new name', () => {
+  it('names the room that a kept rename renames, and none of a row taken out or a room with the new name', () => {
     const rename = 'Reference,Name\nkiosk,Desk\n';
     expect(lines(rename, ['2'])).toEqual([
-      'The room “Visitor kiosk” keeps its name on the visitors’ map (Ground), although its place is now “Desk”.',
+      ['renamed', 'The room “Visitor kiosk” (Ground) is renamed “Desk” with its place.'],
     ]);
     expect(lines(rename, [])).toEqual([]);
     expect(lines(rename, ['2'], 'Desk')).toEqual([]);
     expect(lines('Reference,Use\nkiosk,cafe\n', ['2'])).toEqual([]);
+    // A room of another name is left, and said as before.
+    expect(lines(rename, ['2'], 'Store')).toEqual([
+      [
+        'left',
+        'The room “Store” keeps its name on the visitors’ map (Ground), although its place is now “Desk”.',
+      ],
+    ]);
+  });
+
+  it('hides no room: a list cannot hide a place, so the room of a hidden one is left', () => {
+    const left = [
+      [
+        'left',
+        'The room “Visitor kiosk” stays on the visitors’ map (Ground), although its place “Desk” is hidden: visitors still see it and its name. The place was hidden before, so its room is not changed now.',
+      ],
+    ];
+    expect(lines('Reference,Name\nkiosk,Desk\n', ['2'], 'Visitor kiosk', true)).toEqual(left);
+    // Its use alone is a change of the place too.
+    expect(lines('Reference,Use\nkiosk,cafe\n', ['2'], 'Visitor kiosk', true)).toEqual([
+      [
+        'left',
+        'The room “Visitor kiosk” stays on the visitors’ map (Ground), although its place “Visitor kiosk” is hidden: visitors still see it and its name. The place was hidden before, so its room is not changed now.',
+      ],
+    ]);
   });
 });
 

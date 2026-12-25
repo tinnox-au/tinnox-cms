@@ -1,4 +1,5 @@
 import type { WayfindingKioskEnv } from '@tinnox/contracts';
+import { isWide } from './wayfinding-layout.ts';
 
 // Where everything of a touch session goes, in millimetres of the panel (CMS-118;
 // docs/wayfinding-kiosk-design.md section 7). A finger is the same size at every panel, so the
@@ -123,8 +124,8 @@ function layoutFor(box: KioskBox, keyMm: number): KioskLayout | null {
       sizes: { key, control, font: kioskFont(pxPerMm) },
     };
   };
-  // Wide as the resting view judges it (wayfinding.ts), the other way when only that has room.
-  const beside = width >= 1.15 * height;
+  // Wide as the resting view judges it, the other way when only that has room.
+  const beside = isWide(width, height);
   return at(beside) ?? at(!beside);
 }
 
@@ -158,7 +159,7 @@ export function wayfindingKioskFits(
   return kioskLayout(kioskBox(size, env)) !== null;
 }
 
-export interface KioskCode {
+interface KioskCode {
   /** The code's square, its white edge included. */
   readonly square: KioskRect;
   readonly words: KioskRect;
@@ -224,7 +225,7 @@ export function placeCode(
 }
 
 /** A part of a step on a page: which step, its first line shown and how many. */
-export interface StepPart {
+interface StepPart {
   readonly step: number;
   readonly from: number;
   readonly lines: number;

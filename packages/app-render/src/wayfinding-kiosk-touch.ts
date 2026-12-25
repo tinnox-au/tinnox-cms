@@ -9,7 +9,7 @@ import { setStyles } from './dom.ts';
 /** A finger down for longer presses nothing, and no longer keeps the next one from working. */
 const HOLD_MS = 5000;
 
-export interface KioskTouchHandlers {
+interface KioskTouchHandlers {
   /** A finished press of `control`. */
   press(control: HTMLElement): void;
   /** A finger went down, on a control or on none. */
@@ -20,7 +20,7 @@ export interface KioskTouchHandlers {
   fault(): void;
 }
 
-export interface KioskTouches {
+interface KioskTouches {
   /** The drawing has changed: the finger that is down presses nothing when it lifts. */
   forget(): void;
   dispose(): void;

@@ -11,16 +11,11 @@ import {
   matchWayfindingPlaceList,
   readWayfindingPlaceList,
   WAYFINDING_PLACE_LIST_LIMITS,
+  wayfindingRoomsFollowing,
   type CheckedWayfindingMap,
   type WayfindingPlaceListMatch,
 } from '@tinnox/domain';
-import {
-  findingsFromApi,
-  placeNames,
-  roomsLeftPublic,
-  type MapFinding,
-  type RoomLine,
-} from './wayfinding.ts';
+import { findingsFromApi, roomsFollowing, type MapFinding, type RoomLine } from './wayfinding.ts';
 
 export const PLACE_LIST_ACCEPT = '.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain';
 /** The same for every map: no text of a map or a file goes into a file's name. */
@@ -112,31 +107,37 @@ export function editsOf(
 }
 
 /**
- * The rooms that visitors would still see as they were, once the kept rows are saved (threat T24):
- * a room is a feature of its own, and a list changes places alone.
+ * What a save of the kept rows does to the rooms of the places it renames, and which rooms it
+ * leaves as they were (threat T24): a room follows its place. A list hides no place, so it hides
+ * no room. The save itself goes through `applyWayfindingPlaceEdits`, which answers the same.
  */
 export function roomsOfList(
   map: CheckedWayfindingMap['map'],
   matches: readonly WayfindingPlaceListMatch[],
   kept: ReadonlySet<string>,
 ): RoomLine[] {
-  const edits = editsOf(matches, kept);
-  const names = new Map(edits.flatMap(({ edit, ref, to }) => (edit === 'name' ? [[ref, to]] : [])));
+  const edits = new Map<string, WayfindingPlaceEdit[]>();
+  for (const edit of editsOf(matches, kept)) {
+    edits.set(edit.ref, [...(edits.get(edit.ref) ?? []), edit]);
+  }
+  if (edits.size === 0) return [];
   const next: typeof map = {
     ...map,
     places: {
       ...map.places,
       features: map.places.features.map((place) => {
-        const name = names.get(place.properties.ref);
-        return name === undefined ? place : { ...place, properties: { ...place.properties, name } };
+        const set = edits.get(place.properties.ref);
+        if (set === undefined) return place;
+        const properties = { ...place.properties };
+        for (const edit of set) {
+          if (edit.edit === 'name') properties.name = edit.to;
+          else if (edit.edit === 'kind') properties.kind = edit.to;
+        }
+        return { ...place, properties };
       }),
     },
   };
-  return roomsLeftPublic(
-    next,
-    placeNames(map),
-    new Set(edits.map(({ ref }) => wayfindingRefKey(ref))),
-  );
+  return roomsFollowing(map, wayfindingRoomsFollowing(map, next).rooms);
 }
 
 /** Where a member finds a place that was refused: its row, and its name as the row shows it. */

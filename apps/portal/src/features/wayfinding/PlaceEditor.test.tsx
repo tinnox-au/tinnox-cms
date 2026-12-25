@@ -443,17 +443,31 @@ describe('what a change does to others', () => {
     await expectAccessible('page wayfinding places, with warnings');
   });
 
-  it('T24: says before the save that a hidden place’s room stays public', async () => {
+  it('T24: says before the save that the room is hidden with its place, and saves it so', async () => {
     serve([[DRAFT, withRoom(inventedMap(), 'Visitor kiosk')]]);
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
     const screen = await open();
     await choose(screen, /Visitor kiosk/);
     await expect
-      .element(screen.getByText(/A room drawn for it stays on their map, with its own name/))
+      .element(
+        screen.getByText(
+          /Its room on the map is hidden with it, unless another public place is in the room/,
+        ),
+      )
       .toBeVisible();
     await screen.getByRole('radio', { name: 'Hidden' }).click({ force: true });
     await expect
       .poll(textOf(screen.getByTestId('places-warning')))
-      .toContain('The room “Visitor kiosk” stays on the visitors’ map (Ground)');
+      .toContain('The room “Visitor kiosk” (Ground) is hidden with its place “Visitor kiosk”.');
+    await screen.getByTestId('places-save').click();
+    await expect.poll(() => api.importWayfindingVersion.mock.calls.length).toBe(1);
+    const [, checked] = api.importWayfindingVersion.mock.lastCall as [
+      string,
+      { map: { areas: { features: { properties: Record<string, unknown> }[] } } },
+    ];
+    expect(checked.map.areas.features.map(({ properties }) => properties)).toMatchObject([
+      { ref: 'room', name: 'Visitor kiosk', audience: 'hidden' },
+    ]);
   });
 
   it('says plainly that a hidden place becomes public', async () => {

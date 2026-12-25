@@ -4,7 +4,14 @@
  * page: import with the browser's check, publish with the preview and the confirmation of W4,
  * a refused publish, links with their code and print sheet, revoke and delete.
  */
-import type { Role, WayfindingLinkDto, WayfindingMapDto } from '@tinnox/contracts';
+import type {
+  Role,
+  WayfindingLinkDto,
+  WayfindingMapDto,
+  WayfindingPlaceEdit,
+  WayfindingVersionDto,
+} from '@tinnox/contracts';
+import { applyWayfindingPlaceEdits } from '@tinnox/domain';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +20,7 @@ import { cleanup, render } from 'vitest-browser-react';
 import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
 import {
+  checkForEditing,
   PUBLISH_CONFIRMATION_SENTENCE,
   READ_FAILED_MESSAGE,
   WAYFINDING_OFF,
@@ -346,6 +354,70 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
     await expect.element(screen.getByText('42 opens')).toBeVisible();
     expect(document.body.textContent).not.toContain(LINK_TOKEN);
+  });
+});
+
+describe('reading a map again', () => {
+  it('still shows what a refresh was fetching when the details are saved before it answers', async () => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('editor');
+    await expect.element(screen.getByRole('heading', { level: 1, name: MAP.name })).toBeVisible();
+    // A colleague imported a draft. Refresh is pressed, and its answer is slow.
+    let answerSlow: (versions: WayfindingVersionDto[]) => void = () => undefined;
+    api.listWayfindingVersions.mockImplementationOnce(
+      () =>
+        new Promise<WayfindingVersionDto[]>((resolve) => {
+          answerSlow = resolve;
+        }),
+    );
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    const renamed = { ...MAP, name: 'South campus' };
+    serve(renamed, [DRAFT, PUBLISHED]);
+    api.patchWayfindingMap.mockResolvedValue(renamed);
+    await screen.getByTestId('wayfinding-edit').click();
+    const dialog = screen.getByTestId('wayfinding-details-dialog');
+    await dialog.getByTestId('wayfinding-details-name').fill('South campus');
+    await dialog.getByTestId('wayfinding-details-submit').click();
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'South campus' }))
+      .toBeVisible();
+    // The slow answer started before the save and is dropped: the page reads once more.
+    answerSlow([DRAFT, PUBLISHED]);
+    await expect.element(screen.getByTestId(`wayfinding-version-${DRAFT.id}`)).toBeVisible();
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: 'South campus' }))
+      .toBeVisible();
+  });
+
+  it('says the map is gone when a refresh finds it deleted, and offers nothing to do on it', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    api.getWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 404,
+        code: 'not_found',
+        message: 'No such map.',
+        requestId: 'req_9',
+        fromApi: true,
+      }),
+    );
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    await expect.element(screen.getByTestId('wayfinding-map-missing')).toBeVisible();
+    await expect.element(screen.getByRole('link', { name: 'Go to all maps' })).toBeVisible();
+    for (const control of ['wayfinding-edit', 'wayfinding-import', 'wayfinding-version-publish']) {
+      expect(screen.getByTestId(control).query()).toBeNull();
+    }
+  });
+
+  it('keeps the page and says so when a refresh fails for another reason', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    api.getWayfindingMap.mockRejectedValueOnce(new Error('offline'));
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    await expect.element(screen.getByText('The map could not be refreshed')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
   });
 });
 
@@ -795,6 +867,60 @@ describe('import and publish', () => {
       publish.getByTestId('wayfinding-publish-relabelled-areas'),
       '“Store” (Ground) → “Cash office” (Ground)',
     );
+  });
+
+  /** `document` as the place editor or a list saves it with these changes: rooms follow. */
+  const saved = (document: unknown, edits: readonly WayfindingPlaceEdit[]) => {
+    const result = applyWayfindingPlaceEdits(checkForEditing(document).checked, edits);
+    if (!result.ok) throw new Error(JSON.stringify(result.refusals));
+    return JSON.parse(JSON.stringify(result.checked.map)) as unknown;
+  };
+
+  it.each([
+    { edit: 'name', ref: 'kiosk', to: 'Cash office' },
+    { edit: 'audience', ref: 'kiosk', to: 'hidden' },
+  ] as const)(
+    'T24: names no room as left behind once it followed its place ($edit)',
+    async (edit) => {
+      const now = withRoom(inventedMap(), 'Visitor kiosk');
+      const next = saved(now, [edit]);
+      serve();
+      api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+        Promise.resolve(id === DRAFT.id ? next : now),
+      );
+      const screen = await openMap('admin');
+      await screen.getByTestId('wayfinding-version-publish').click();
+      const publish = screen.getByTestId('wayfinding-publish-dialog');
+      await shows(publish, 'No place becomes public that visitors do not see now');
+      if (edit.edit === 'name') {
+        // The room's new name is a change visitors get, and is said as one.
+        await shows(
+          publish.getByTestId('wayfinding-publish-relabelled-areas'),
+          '“Visitor kiosk” (Ground) → “Cash office” (Ground)',
+        );
+      }
+      await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
+      expect(publish.getByTestId('wayfinding-publish-rooms').query()).toBeNull();
+      expect(publish.getByText(/Rooms that do not follow their places/).query()).toBeNull();
+    },
+  );
+
+  it('T24: names the room that is shown again with its place as becoming public', async () => {
+    const now = saved(withRoom(inventedMap(), 'Visitor kiosk'), [
+      { edit: 'audience', ref: 'kiosk', to: 'hidden' },
+    ]);
+    const next = saved(now, [{ edit: 'audience', ref: 'kiosk', to: 'public' }]);
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      Promise.resolve(id === DRAFT.id ? next : now),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    await shows(publish.getByTestId('wayfinding-publish-added'), 'Visitor kiosk');
+    await shows(publish, '1 room or other area becomes public that visitors do not see now:');
+    await shows(publish.getByTestId('wayfinding-publish-added-areas'), '“Visitor kiosk” (Ground)');
+    expect(publish.getByTestId('wayfinding-publish-rooms').query()).toBeNull();
   });
 
   it('opens the place editor from the versions, for a role that may change the map', async () => {

@@ -481,7 +481,7 @@
     },
     {
       "id": "B27.4",
-      "title": "Wayfinding, the open's organisation: the organisation comes only from the token's lookup, every read of the open runs under row-level security in it, and a public document kept in memory is served only to an open of the version the read named, so one organisation's open never returns another's document",
+      "title": "Wayfinding, the open's organisation: the organisation comes only from the token's lookup, every read of the open runs under row-level security in it, and a public document kept in memory is served only to an open, or to a screen's file route, of the version its own read named, so one organisation's open never returns another's document",
       "threats": [
         "T26"
       ],
@@ -551,7 +551,7 @@
     },
     {
       "id": "B28.3",
-      "title": "Maps on screens, the player's file routes: a device is given an address for, and the bytes of, only the public document of a map version its own publication names, sent as JSON with nosniff, a sandbox policy and as an attachment, so no browser runs it",
+      "title": "Maps on screens, the player's file routes: a device is given an address for, and the bytes of, only the public document of a map version its own publication names, the one kept in memory included, sent as JSON with nosniff, a sandbox policy and as an attachment, so no browser runs it",
       "threats": [
         "T2",
         "T24",
@@ -2033,7 +2033,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1402",
+      "source": "apps/api/test/races.integration.test.ts:1349",
       "controls": [
         "B2.2",
         "B16"
@@ -2054,7 +2054,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1587",
+      "source": "apps/api/test/races.integration.test.ts:1533",
       "threats": [
         "T4"
       ],
@@ -2071,7 +2071,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1847",
+      "source": "apps/api/test/races.integration.test.ts:1794",
       "controls": [
         "B14"
       ],
@@ -2091,7 +2091,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1233",
+      "source": "apps/api/test/races.integration.test.ts:1179",
       "reviewBy": "2027-02-15"
     },
     {
@@ -3394,7 +3394,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
       "acceptedOn": "2026-12-20",
-      "source": "apps/api/src/routes/wayfinding.ts:1175",
+      "source": "apps/api/src/routes/wayfinding.ts:822",
       "controls": [
         "B27.2"
       ],

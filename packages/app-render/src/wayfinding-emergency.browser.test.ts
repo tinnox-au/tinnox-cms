@@ -7,7 +7,8 @@ import {
 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { drawMap, renderWayfinding } from './wayfinding.ts';
+import { drawMap } from './wayfinding-map.ts';
+import { renderWayfinding } from './wayfinding.ts';
 import centre from './wayfinding-kiosk.shopping-centre.json';
 
 const pointsOf = (text: string) =>

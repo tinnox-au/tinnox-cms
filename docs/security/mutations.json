@@ -5996,9 +5996,9 @@
       "change": "A publish of an earlier version again no longer compares the publish the member saw with the version's last one, so a request sent twice brings back a map a colleague withdrew in between",
       "edits": [
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
-          "find": "            lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
-          "replace": "            lastPublish === undefined)"
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
+          "replace": "lastPublish === undefined)"
         }
       ],
       "tests": [
@@ -6007,8 +6007,8 @@
           "title": "[B27.1] never brings back a map withdrawn after the publish the member saw, however often the request is sent"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "68fe9dfd8373950ba0731e6fa555a45473667ff311bcdf19aa1289e269a8ca3c"
+      "failedOn": "2026-12-25",
+      "digest": "bb9082d9184a2402171e10f45d9a8bfb8de02c0063dd45ddfe9cfececdab83a7"
     },
     {
       "id": "wayfinding-public-part-keeps-hidden",
@@ -6480,8 +6480,8 @@
           "title": "[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "b2d38c0efe21f045d2f01fdd4faa462745fb6e45eb560bf844d4e937693bd0d8"
+      "failedOn": "2026-12-25",
+      "digest": "69daa4f5e54567f433797d7cb3ecc78dd3e39e7abcaa87b5d84c8929f6642dc0"
     },
     {
       "id": "push-map-link-revoked",
@@ -6768,7 +6768,7 @@
       "change": "The renderer writes a map's names into the page as markup",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding.ts",
+          "file": "packages/app-render/src/wayfinding-look.ts",
           "find": "  el.textContent = text;\n  el.setAttribute('dir', 'auto');",
           "replace": "  el.innerHTML = text;\n  el.setAttribute('dir', 'auto');"
         }
@@ -6783,15 +6783,15 @@
           "title": "[B28.5][B29.3] writes a name that is %s as text, in an element of its own"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "92971a3d00c8a2c00f2d053f86d844648eeb46c6f8271eeef61c58b49ade39c9"
+      "failedOn": "2026-12-25",
+      "digest": "1b5880725cb670ee7f9e1bc7b45c67e9be5924526f3103dc97b1634d7b7c44df"
     },
     {
       "id": "map-name-not-isolated",
       "change": "The renderer draws a map's names without isolating them, so a direction override in one reorders the text beside it",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding.ts",
+          "file": "packages/app-render/src/wayfinding-look.ts",
           "find": "  el.setAttribute('dir', 'auto');\n  el.style.setProperty('unicode-bidi', 'isolate');\n  return el;",
           "replace": "  return el;"
         }
@@ -6802,8 +6802,8 @@
           "title": "[B28.5] keeps a direction override inside its own name: the time beside it stays as it is"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "62c9718a106253bd10996ed7d1b1e32f8ce47afb9d094905b6fb84cb3f708668"
+      "failedOn": "2026-12-25",
+      "digest": "4804a3f043d44cdd7b764f2b9e49bea89893e6d8ab47e24374f10747dd3b8df4"
     },
     {
       "id": "map-screens-deleted-named",
@@ -6834,7 +6834,7 @@
           "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
         },
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
+          "file": "apps/api/src/wayfinding-map-rows.ts",
           "find": "WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);",
           "replace": "WHERE m.id = $1 AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);"
         },
@@ -6850,8 +6850,8 @@
           "title": "[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "077b012973038884f2e81ff27466551a845207b0e32b10abf40b1b2081ab4ff3"
+      "failedOn": "2026-12-25",
+      "digest": "716fcd83c1171177bf37f43a641df7581b4a474e38e5e950d74ed1ad6337eb3f"
     },
     {
       "id": "kiosk-session-logged",
@@ -7020,7 +7020,7 @@
       "edits": [
         {
           "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "      if (view.screen === 'rest') {\n        mapDrawn = null;\n        clear();\n      }\n      return;\n",
+          "find": "      if (view.screen === 'rest') {\n        sessionMap.forget();\n        clear();\n      }\n      return;\n",
           "replace": "      return;\n"
         }
       ],
@@ -7030,8 +7030,8 @@
           "title": "[B29.2] leaves nothing of a session in a box that has no size when it ends"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "28d1fadbc3cc57d2beb7171dea6cc4049190d167d41c2c8f736ef82cee304c6f"
+      "failedOn": "2026-12-25",
+      "digest": "1722fcb7b2cb77d51f5c4d19edccef444bdd3bb4eb817c1f0057f29d86459eaa"
     },
     {
       "id": "kiosk-touch-beside-a-playlist-of-one",
@@ -7057,9 +7057,9 @@
       "change": "The kiosk's drawing puts a link beside the route's code",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "      layer.append(words);",
-          "replace": "      layer.append(words, document.createElement('a'));"
+          "file": "packages/app-render/src/wayfinding-kiosk-map.ts",
+          "find": "  layer.append(words);",
+          "replace": "  layer.append(words, document.createElement('a'));"
         }
       ],
       "tests": [
@@ -7072,8 +7072,8 @@
           "title": "[B29.3] %s: nothing to use but buttons"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6b805115aa263044c890de6d7a474cc175e55b33e515c91947eaffb2d2c9cf9b"
+      "failedOn": "2026-12-25",
+      "digest": "ac485133a072475ab7e888a98f28def78a8e6f63045b7b15378f9189af5779fc"
     },
     {
       "id": "kiosk-gestures-allowed",
@@ -7306,9 +7306,9 @@
       "change": "The drawing writes the code's address into the page beside its picture",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "        layer.append(picture);",
-          "replace": "        picture.setAttribute('data-address', content);\n        layer.append(picture);"
+          "file": "packages/app-render/src/wayfinding-kiosk-map.ts",
+          "find": "  layer.append(picture);",
+          "replace": "  picture.setAttribute('data-address', code.content);\n  layer.append(picture);"
         }
       ],
       "tests": [
@@ -7317,8 +7317,8 @@
           "title": "[B29.5] draws the code of the address it was given, and writes the address nowhere"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "a70ad6e12f3268c78afe6f1ec5a1c4362239858a438f1372c23671f1647aed57"
+      "failedOn": "2026-12-25",
+      "digest": "ef670492116c240d0f36e739ebcce6996ce0dab88706074936c20c30736764cc"
     },
     {
       "id": "push-touch-beside-web",
@@ -7500,9 +7500,9 @@
       "change": "The kiosk's drawing asks for a picture whose address holds the letters a visitor typed, by an element that never joins the page",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "    box.dataset['kiosk'] = 'typed';",
-          "replace": "    box.dataset['kiosk'] = 'typed';\n    document.createElement('img').src = `/x?${find.typed}`;"
+          "file": "packages/app-render/src/wayfinding-kiosk-find.ts",
+          "find": "  box.dataset['kiosk'] = 'typed';",
+          "replace": "  box.dataset['kiosk'] = 'typed';\n  document.createElement('img').src = `/x?${find.typed}`;"
         }
       ],
       "tests": [
@@ -7515,17 +7515,17 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "b230f706b2960db8a9643ce6cb178f176ab884afc760411759e84959c422d1de"
+      "failedOn": "2026-12-25",
+      "digest": "5d19d3f1d1d6a66cb43d9cc30a7e2cf5f08d17bb71aba64c032a095136891b0f"
     },
     {
       "id": "kiosk-style-carries-letters",
       "change": "The kiosk's drawing gives the box of typed letters a style whose picture's address holds them, by a form the source scan does not name",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "    box.dataset['kiosk'] = 'typed';",
-          "replace": "    box.dataset['kiosk'] = 'typed';\n    box.style.setProperty('background-image', `image-set(\"/x?${find.typed}\" 1x)`);"
+          "file": "packages/app-render/src/wayfinding-kiosk-find.ts",
+          "find": "  box.dataset['kiosk'] = 'typed';",
+          "replace": "  box.dataset['kiosk'] = 'typed';\n  box.style.setProperty('background-image', `image-set(\"/x?${find.typed}\" 1x)`);"
         }
       ],
       "tests": [
@@ -7534,8 +7534,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "825d1451d8329d3a2993afe3e1bdc0725fba2d9ad774778f15cf28cb765ab027"
+      "failedOn": "2026-12-25",
+      "digest": "c217094c476eb1ba2dbcf751203da32af3a369a4ded28aded4808fd39bd0fd4c"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
@@ -7660,9 +7660,9 @@
       "change": "A publish no longer refuses a version that lacks or draws differently what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
       "edits": [
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
-          "find": "        if (unconfirmed.length > 0) {\n",
-          "replace": "        if (unconfirmed.length > 9_999) {\n"
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  if (unconfirmed.length > 0) {\n",
+          "replace": "  if (unconfirmed.length > 9_999) {\n"
         }
       ],
       "tests": [
@@ -7675,17 +7675,17 @@
           "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6e9ec1252475d702fa797d3db5ece526b6d3edaa9c837a2d682bc5a8420df61e"
+      "failedOn": "2026-12-25",
+      "digest": "8ee653f2d8ac2992bec34fd2ff875cfcc0d059c5d061b290934c596f54262ce2"
     },
     {
       "id": "wayfinding-publish-passes-an-unseen-closure",
       "change": "A publish no longer refuses while a closure is open that the member was not shown, so one added while the dialog was open is passed over",
       "edits": [
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
-          "find": "        if (unseen.length > 0) {\n",
-          "replace": "        if (unseen.length > 9_999) {\n"
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  if (unseen.length > 0) {\n",
+          "replace": "  if (unseen.length > 9_999) {\n"
         }
       ],
       "tests": [
@@ -7698,8 +7698,8 @@
           "title": "[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "bdeb284d88f917f59aacd746bb45d9cff25246cdb3e8d194a4fe1142d143b0a5"
+      "failedOn": "2026-12-25",
+      "digest": "bd4567232fe116ffd6a70ff90f8b61a38202b43d65bf14bafcea84f52050b94f"
     },
     {
       "id": "wayfinding-publish-compares-references-only",

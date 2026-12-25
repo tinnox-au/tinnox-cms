@@ -83,6 +83,58 @@ afterEach(async () => {
   vi.resetAllMocks();
 });
 
+describe('what a screen reader hears while the dialog reads', () => {
+  // The "Reading…" lines are plain text and what replaces them is long: one short line says when
+  // the window has read everything, in a region that was there, empty, before.
+  const said = (screen: Screen) => screen.getByTestId('wayfinding-publish-read');
+
+  it('is told once that everything has been read, when the last read ends', async () => {
+    let answer: (document: unknown) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
+      version === NOW
+        ? Promise.resolve(inventedHall())
+        : new Promise((resolve) => {
+            answer = resolve;
+          }),
+    );
+    const screen = await show();
+    await expect.element(screen.getByText('Reading what visitors will see…')).toBeVisible();
+    const region = said(screen).element();
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region.textContent).toBe('');
+    answer(redrawn());
+    await expect.poll(() => region.textContent).toBe('Everything this window shows has been read.');
+    // The same element, so the change is what is announced; and nothing new for the eye.
+    expect(region.isConnected).toBe(true);
+    expect(region).toHaveClass('tx-visually-hidden');
+  });
+
+  it('is told when a part could not be read, and again once "Try again" has read it', async () => {
+    let answer: (closures: unknown) => void = () => undefined;
+    api.listWayfindingClosures.mockRejectedValue(new Error('offline'));
+    const screen = await show();
+    await expect
+      .element(screen.getByText('The closures of this map could not be read'))
+      .toBeVisible();
+    const region = said(screen).element();
+    await expect
+      .poll(() => region.textContent)
+      .toBe('Not everything this window shows could be read.');
+    api.listWayfindingClosures.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Reading what is closed on this map…')).toBeVisible();
+    expect(region.textContent).toBe('');
+    answer({ items: [], startRefs: [] });
+    await expect.poll(() => region.textContent).toBe('Everything this window shows has been read.');
+    expect(region.isConnected).toBe(true);
+  });
+});
+
 describe('closures a publish would open again', () => {
   it('lists those that stay closed, asks nothing of them, and names each to the server', async () => {
     api.listWayfindingClosures.mockResolvedValue({
