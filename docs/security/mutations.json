@@ -6768,7 +6768,7 @@
       "change": "The renderer writes a map's names into the page as markup",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding.ts",
+          "file": "packages/app-render/src/wayfinding-look.ts",
           "find": "  el.textContent = text;\n  el.setAttribute('dir', 'auto');",
           "replace": "  el.innerHTML = text;\n  el.setAttribute('dir', 'auto');"
         }
@@ -6791,7 +6791,7 @@
       "change": "The renderer draws a map's names without isolating them, so a direction override in one reorders the text beside it",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding.ts",
+          "file": "packages/app-render/src/wayfinding-look.ts",
           "find": "  el.setAttribute('dir', 'auto');\n  el.style.setProperty('unicode-bidi', 'isolate');\n  return el;",
           "replace": "  return el;"
         }

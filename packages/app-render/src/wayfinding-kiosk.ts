@@ -26,19 +26,17 @@ import {
   codePicture,
   COLOURS,
   cut,
-  drawMap,
   isolated,
   KIND_NAMES,
   lookup,
   NAME_MAX,
   OTHER_FILL,
   OTHER_NAME,
-  renderWayfinding,
   same,
   symbolMark,
-  turnFor,
-  type WayfindingAppView,
-} from './wayfinding.ts';
+} from './wayfinding-look.ts';
+import { drawMap, turnFor } from './wayfinding-map.ts';
+import { renderWayfinding, type WayfindingAppView } from './wayfinding.ts';
 import {
   KIOSK,
   kioskFont,
