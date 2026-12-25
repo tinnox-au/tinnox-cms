@@ -189,5 +189,11 @@ full width at its true 16:3 ratio, with its zones numbered. App names were cut s
 schedule grid lines did not match the hour labels. The sign-in scene was cropped in the portrait panel and was redrawn for
 it. On the phone the library card shrank to its content and the office rows kept a stray rule. All fixed; 0 violations.
 
-**Round 3** (the three dashboards side by side at thumbnail size, wordmark hidden). Recorded at the end of the lane's
-work, after the government and education prototypes were finished.
+**Round 3** (full-length captures, narrower windows, and the three sectors side by side). In full-length captures the
+graphite rail stopped at the first screen's height; the rail colour now runs the whole page, and the content column has
+its own solid page colour so axe can still measure its text. Narrower laptop windows made the screens and report tables
+overflow; side panels now stack under 1200 px and the screens table drops Tags, then Canvas. The person in the rail showed
+a team ("Admin · Workplace experience"): the product stores only a name and a role per person, so the team was removed
+(the education review spotted it). The three dashboards at thumbnail size with the wordmark hidden
+(`../dashboards-thumbnail.png`): corporate reads at once as the graphite rail, stone page and office table, and nothing
+needed to change for recognisability. Final full check: 0 violations, 53 of 53 pairs, 252 undecided (artwork text).
