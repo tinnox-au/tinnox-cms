@@ -27,6 +27,7 @@ import {
   ROUTES,
   WAYFINDING_APP_FIELDS,
   WAYFINDING_APP_TYPE,
+  WAYFINDING_V2_CATEGORIES,
   WayfindingAppCreateSchema,
   WayfindingAppPatchSchema,
   type ApiErrorDetail,
@@ -34,6 +35,7 @@ import {
   type WayfindingAppDto,
   type WayfindingAppField,
   type WayfindingAppListResponse,
+  type WayfindingAppPatch,
   type WayfindingScreenSettings,
 } from '@tinnox/contracts';
 import { readOrg, type OrgReadTx, type OrgTx } from '@tinnox/db';
@@ -121,20 +123,35 @@ const ADDED_MEANWHILE = {
 } as const satisfies ConstraintAnswers;
 
 /** The fields a patch names, in the closed list's order: names only, never a value. */
-function changedFields(patch: object): WayfindingAppField[] {
-  return WAYFINDING_APP_FIELDS.filter((field) => Object.hasOwn(patch, field));
+function changedFields({ categoryChanges, ...patch }: WayfindingAppPatch): WayfindingAppField[] {
+  return WAYFINDING_APP_FIELDS.filter(
+    (field) =>
+      Object.hasOwn(patch, field) || (field === 'categories' && categoryChanges !== undefined),
+  );
+}
+
+/** The categories as a patch leaves them, in the format's order when it adds and removes. */
+function categoriesAfter(
+  { categories, categoryChanges }: WayfindingAppPatch,
+  stored: WayfindingScreenSettings['categories'],
+): WayfindingScreenSettings['categories'] {
+  if (categoryChanges === undefined) return categories ?? stored;
+  const { add, remove } = categoryChanges;
+  return WAYFINDING_V2_CATEGORIES.filter(
+    (one) => add.includes(one) || (stored.includes(one) && !remove.includes(one)),
+  );
 }
 
 /** The settings among a patch's fields; a field left out keeps its stored value. */
 function settingsOf(
-  patch: Partial<WayfindingScreenSettings>,
+  patch: WayfindingAppPatch,
   stored: WayfindingScreenSettings,
 ): WayfindingScreenSettings {
   return {
     mapId: patch.mapId ?? stored.mapId,
     hereRef: patch.hereRef ?? stored.hereRef,
     facingDegrees: patch.facingDegrees ?? stored.facingDegrees,
-    categories: patch.categories ?? stored.categories,
+    categories: categoriesAfter(patch, stored.categories),
     linkId: patch.linkId === undefined ? stored.linkId : patch.linkId,
     touch: patch.touch === undefined ? stored.touch : patch.touch,
   };

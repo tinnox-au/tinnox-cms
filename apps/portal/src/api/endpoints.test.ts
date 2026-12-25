@@ -922,6 +922,8 @@ describe('endpoints: changes', () => {
       api.patchMedia(MEDIA, changed({ tagIds: [TAG] })),
       // @ts-expect-error Hours name the ones they were edited from: use `patchWorkingHours`.
       api.patchDisplay(DISPLAY, changed({ workingHours: null })),
+      // @ts-expect-error A whole set of categories would write over a colleague's: send `categoryChanges`.
+      api.patchWayfindingApp(DISPLAY, changed({ categories: [] })),
     ];
     expect(handWritten).toBeTypeOf('function');
   });

@@ -347,13 +347,14 @@ export interface Endpoints {
    * Wayfinding apps, a map on a screen (CMS-117). Every member reads them, also while the
    * organisation's wayfinding is switched off. Creating and editing need `content.write` and
    * answer 409 `conflict` while it is off; deleting needs `content.delete`. A refused field is a
-   * 400 `validation_failed` with one sentence for it.
+   * 400 `validation_failed` with one sentence for it. An edit sends the categories it added and
+   * removed, never the whole set, which would write over a colleague's (D24).
    */
   listWayfindingApps(signal?: AbortSignal): Promise<WayfindingAppDto[]>;
   createWayfindingApp(input: WayfindingAppCreate): Promise<WayfindingAppDto>;
   patchWayfindingApp(
     id: string,
-    patch: ChangedFields<WayfindingAppPatch>,
+    patch: ChangedFields<Omit<WayfindingAppPatch, 'categories'>>,
   ): Promise<WayfindingAppDto>;
   deleteWayfindingApp(id: string): Promise<void>;
 

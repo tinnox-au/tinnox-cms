@@ -373,7 +373,18 @@ function storedFields(app: WayfindingAppDto): AppFields {
   };
 }
 
-export type AppPatchBody = ChangedFields<AppFields>;
+/** The fields as a patch sends them: the categories as the ones switched on and off since `from`. */
+function patchFields({ categories, ...fields }: AppFields, from: AppFields) {
+  return {
+    ...fields,
+    categoryChanges: {
+      add: categories.filter((one) => !from.categories.includes(one)),
+      remove: from.categories.filter((one) => !categories.includes(one)),
+    },
+  };
+}
+
+export type AppPatchBody = ChangedFields<ReturnType<typeof patchFields>>;
 
 export type AppPatchResult =
   | { readonly ok: true; readonly value: AppPatchBody | null }
@@ -382,6 +393,7 @@ export type AppPatchResult =
 /**
  * The body of `PATCH /api/wayfinding/apps/:id`: only the fields that differ from `editedFrom`,
  * the app as the form opened it (`patchOf`, D24), or null when nothing changed; or the errors.
+ * The categories go as the ones added and removed, so that a colleague's change of others stays.
  * The API judges the map, the place and the link together as the edit leaves them, whichever of
  * them the body names.
  */
@@ -391,7 +403,9 @@ export function appPatchOf(
 ): AppPatchResult {
   const errors = draftErrors(draft, editedFrom.touch);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, value: patchOf(storedFields(editedFrom), fieldsOf(draft, editedFrom.touch)) };
+  const from = storedFields(editedFrom);
+  const fields = fieldsOf(draft, editedFrom.touch);
+  return { ok: true, value: patchOf(patchFields(from, from), patchFields(fields, from)) };
 }
 
 /** The draft field each error is shown at. */
