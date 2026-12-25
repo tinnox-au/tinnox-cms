@@ -87,7 +87,6 @@ None.
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
 | CMS-183 | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | Michael 26 Dec | - | 26 Dec |
 | CMS-184 | Layout editor: swap two zones by dragging, and from a zone's menu | Michael 26 Dec | - | 26 Dec |
-| CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
@@ -97,6 +96,7 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
+| CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | Michael 26 Dec | #353 | 26 Dec |
 
 ## Done, last 14 days
 
