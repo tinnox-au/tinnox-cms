@@ -3,7 +3,7 @@
     "lane": "opus-5-5",
     "sector": "corporate",
     "axeViolations": 0,
-    "axeUndecided": 270,
+    "axeUndecided": 252,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -20,16 +20,16 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 14,
+          "count": 12,
           "targets": [
-            "h1",
-            ".head__sub",
             "text[x=\"84\"]",
             "text[x=\"436\"]",
             "text[x=\"560\"]",
             "text[y=\"88\"]",
             "text[y=\"186\"][fill=\"#9fb8a8\"][x=\"56\"]",
-            "text[y=\"186\"][x=\"190\"][fill=\"#ece2cf\"]"
+            "text[y=\"186\"][x=\"190\"][fill=\"#ece2cf\"]",
+            "text[y=\"278\"][fill=\"#9fb8a8\"][x=\"56\"]",
+            "text[y=\"278\"][x=\"190\"][fill=\"#ece2cf\"]"
           ]
         }
       ],
@@ -42,16 +42,7 @@
     {
       "page": "dashboard",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 2,
-          "targets": [
-            "h1",
-            ".head__sub"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 42,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -74,16 +65,16 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 11,
+          "count": 9,
           "targets": [
-            "h1",
-            ".head__sub",
             "text[x=\"420\"]",
             "text[y=\"690\"]",
             "g[transform=\"translate(3700 900) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]",
             ".zone:nth-child(1) > .zone__n[aria-hidden=\"true\"]",
             "text[x=\"120\"]",
-            "text[x=\"380\"]"
+            "text[x=\"380\"]",
+            "text[x=\"720\"]",
+            "g[transform=\"translate(5100 64) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]"
           ]
         }
       ],
@@ -99,16 +90,16 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 92,
+          "count": 90,
           "targets": [
-            "h1",
-            ".head__sub",
             "text[x=\"420\"]",
             "text[font-size=\"92\"]",
             "g[transform=\"translate(3700 900) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]",
             "text[font-size=\"64\"]",
             "text[x=\"104\"]",
-            "text[y=\"620\"]"
+            "text[y=\"620\"]",
+            "text[x=\"760\"][y=\"380\"][font-size=\"104\"]",
+            "text[y=\"500\"]"
           ]
         }
       ],
@@ -124,16 +115,16 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 141,
+          "count": 139,
           "targets": [
-            "h1",
-            "p",
             ".thumb--letterbox.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[x=\"420\"][font-size=\"230\"][y=\"520\"]",
             ".thumb--letterbox.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"92\"][font-weight=\"450\"][y=\"690\"]",
             ".thumb--letterbox.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > g[transform=\"translate(3700 900) scale(1.6)\"] > text[y=\"33\"][font-size=\"26\"][font-weight=\"650\"]",
             "text[y=\"720\"][x=\"90\"][font-size=\"44\"]",
             "text[y=\"720\"][x=\"250\"][font-size=\"50\"]",
-            "text[y=\"920\"][x=\"90\"][font-size=\"44\"]"
+            "text[y=\"920\"][x=\"90\"][font-size=\"44\"]",
+            "text[y=\"920\"][x=\"250\"][font-size=\"50\"]",
+            "text[y=\"1120\"][x=\"90\"][font-size=\"44\"]"
           ]
         }
       ],
@@ -146,18 +137,7 @@
     {
       "page": "reports",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 4,
-          "targets": [
-            "h1",
-            ".head__sub",
-            ".intro",
-            ".intro > strong"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 42,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -167,16 +147,7 @@
     {
       "page": "schedules",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 2,
-          "targets": [
-            "h1",
-            "p"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 46,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -186,16 +157,7 @@
     {
       "page": "screens",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 2,
-          "targets": [
-            "h1",
-            "p"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 45,
       "scrollsSideways": false,
       "remoteRequests": [],
