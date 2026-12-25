@@ -226,7 +226,7 @@ function pagesOf(
   return pages;
 }
 
-export interface DirectoryList {
+interface DirectoryList {
   readonly list: HTMLElement;
   /** "2 / 5". Its line is kept when it is empty, so the list's height does not change with it. */
   readonly pageMark: HTMLElement;

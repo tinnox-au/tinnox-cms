@@ -159,7 +159,7 @@ export function wayfindingKioskFits(
   return kioskLayout(kioskBox(size, env)) !== null;
 }
 
-export interface KioskCode {
+interface KioskCode {
   /** The code's square, its white edge included. */
   readonly square: KioskRect;
   readonly words: KioskRect;
@@ -225,7 +225,7 @@ export function placeCode(
 }
 
 /** A part of a step on a page: which step, its first line shown and how many. */
-export interface StepPart {
+interface StepPart {
   readonly step: number;
   readonly from: number;
   readonly lines: number;

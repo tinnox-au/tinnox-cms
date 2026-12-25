@@ -54,7 +54,7 @@ const AREA_FILLS: Readonly<Record<string, string>> = {
 const LABEL_MAX = 24;
 
 /** The map's drawing: its size, the room a title takes at its top, 1% of the short side. */
-export interface MapBox {
+interface MapBox {
   readonly width: number;
   readonly height: number;
   readonly top: number;

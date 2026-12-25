@@ -77,7 +77,7 @@ export const ROUTE_WIDTH = 1.4;
 
 export const HERE_LABEL = 'You are here';
 
-export interface LabelStyle {
+interface LabelStyle {
   readonly size: number;
   readonly bold: boolean;
   /** From the place to the name; `above` when it is another over the place. */

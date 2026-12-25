@@ -62,7 +62,7 @@ function drawAlong(lines: readonly SVGPolylineElement[]): void {
 }
 
 /** What a session's map shows. */
-export interface KioskMapShown {
+interface KioskMapShown {
   readonly map: WayfindingScreenView;
   readonly level: string;
   readonly line: WayfindingScreenRoute | null;
@@ -70,7 +70,7 @@ export interface KioskMapShown {
   readonly to: string | null;
 }
 
-export interface KioskMap {
+interface KioskMap {
   /** The map in `rect`, in a box of `size` pixels: the last one while nothing about it changes. */
   readonly draw: (
     shown: KioskMapShown,
