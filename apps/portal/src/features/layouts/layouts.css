@@ -305,9 +305,25 @@
   container-type: size;
 }
 
+/* A cut "Zone 2: Opening hours" would lose the number that tells the zone from the next. */
+.tx-layout-preview__short {
+  display: none;
+}
+
+@container (max-width: 79px) {
+  .tx-layout-preview__label {
+    display: none;
+  }
+
+  .tx-layout-preview__short {
+    display: block;
+  }
+}
+
 /* A zone too thin for one line of text shows its outline only; the frame's description has its size. */
 @container (max-height: 15px) {
-  .tx-layout-preview__label {
+  .tx-layout-preview__label,
+  .tx-layout-preview__short {
     display: none;
   }
 }
@@ -410,9 +426,13 @@
   cursor: nesw-resize;
 }
 
+.tx-layout-preview__label,
+.tx-layout-preview__short {
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .tx-layout-preview__label {
   max-inline-size: 100%;
   padding-inline: var(--s-2);
-  font-size: 12px;
-  line-height: 16px;
 }

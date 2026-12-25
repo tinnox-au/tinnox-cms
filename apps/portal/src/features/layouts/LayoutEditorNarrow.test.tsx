@@ -129,4 +129,23 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
       expect(below(screen)).toEqual(at);
     },
   );
+
+  it('keeps the number of a zone too narrow for its name, on a portrait screen', async () => {
+    await page.viewport(1280, 900);
+    listDisplays.mockResolvedValue([]);
+    const screen = await renderLayoutEditor();
+    await screen.getByLabelText('Preview on').selectOptions('portrait');
+    const label = (index: number, text: string) =>
+      screen.getByTestId(`layout-preview-zone-${String(index)}`).getByText(text, { exact: true });
+    // The band is 202 px wide: its name in full.
+    await expect.element(label(1, 'Band: Playlist 2')).toBeVisible();
+    await expect.element(label(1, '2')).not.toBeVisible();
+
+    await screen.getByTestId('layout-zone-0-right').fill('30');
+    await screen.getByTestId('layout-zone-1-right').fill('30');
+    await expect.element(label(0, 'Main')).toBeVisible();
+    await expect.element(label(1, '2')).toBeVisible();
+    await expect.element(label(0, 'Main zone: Playlist 1')).not.toBeVisible();
+    await expect.element(label(1, 'Zone 2: Playlist 2')).not.toBeVisible();
+  });
 });

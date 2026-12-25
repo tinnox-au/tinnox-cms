@@ -236,6 +236,10 @@ export function LayoutPreview({
                   })}
                 >
                   <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
+                  {/* In its place in a zone too narrow to show which one it is (layouts.css). */}
+                  <span className="tx-layout-preview__short">
+                    {index === 0 ? 'Main' : String(index + 1)}
+                  </span>
                 </div>
               );
             })}

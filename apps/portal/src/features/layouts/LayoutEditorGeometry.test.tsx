@@ -631,7 +631,7 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
       .toHaveAttribute('data-testid', 'layout-zone-1');
     await expect
       .element(screen.getByTestId('layout-preview-zone-1'))
-      .toHaveTextContent('Band · Ticker: Playlist 2');
+      .toMatchTextContent('Band · Ticker: Playlist 2');
     // Naming is no geometry edit: the preset and its field stay.
     await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
 
