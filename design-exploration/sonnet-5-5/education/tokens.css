@@ -1,0 +1,162 @@
+/*
+ * Wattlebrook University: education sector theme for the TINNOX CMS portal ("Campus prospectus").
+ *
+ * Token names follow apps/portal/src/styles/tokens.css wherever one fits. One theme (light) only.
+ * Every colour is a plain value on :root, ahead of any @media block, so the contrast check can read it.
+ *
+ * Added for this sector (not in the portal today):
+ *   --accent-bg, --accent-deep     soft eucalypt tint (selected chips, soft badges) and the darkest green
+ *   --hero, --hero-2, --on-hero, --on-hero-2, --focus-on-dark   the campus band on the dashboard and sign-in
+ *   --info, --info-bg              "Updating" and "Waiting for player" (the portal uses its blue accent there)
+ *   --tag-*-bg                     a tint of each of the eight tag colours (building tiles, tag chips)
+ *   --sand, --sand-2               decorative sandstone tones used by drawn panels and rules, never for text
+ *   --font-display                 editorial serif for page titles, panel titles and big numerals
+ *   --r-xl, --shadow-card, --shadow-lift   larger radius and warm shadows for the soft cards
+ */
+
+:root {
+  /* Surfaces: sandstone cream page, warm white cards, sandstone sidebar and soft panels */
+  --bg: #f6f0e4;
+  --surface: #fffdf8;
+  --surface-2: #efe6d3;
+  --surface-3: #e4d8be;
+  --row-selected-hover: #f3ecdc;
+  --glass: rgb(246 240 228 / 0.88);
+  --scrim: rgb(30 42 37 / 0.42);
+
+  /* Translucent fills over the page */
+  --fill: rgb(80 58 20 / 0.07);
+  --fill-hover: rgb(80 58 20 / 0.11);
+  --fill-disabled: rgb(80 58 20 / 0.05);
+
+  /* Lines */
+  --line: rgb(80 58 20 / 0.14);
+  --line-strong: rgb(80 58 20 / 0.26);
+  --line-control: #857a62;
+
+  /* Text */
+  --ink: #1e2a25;
+  --ink-2: #57564a;
+  --ink-3: #8a816d;
+
+  /* Accent (eucalypt green), links and focus */
+  --accent: #1d5a4a;
+  --accent-hover: #154a3c;
+  --accent-deep: #123f33;
+  --accent-bg: #dcebe1;
+  --on-accent: #ffffff;
+  --link: #17604d;
+  --link-hover: #0d4a3b;
+  --nav-icon: #1d5a4a;
+  --focus: #1b5fa6;
+  --focus-halo: rgb(27 95 166 / 0.2);
+  --focus-on-dark: #fffdf8;
+
+  /* The campus band (dashboard and sign-in) */
+  --hero: #17503f;
+  --hero-2: #1f604d;
+  --on-hero: #fffdf8;
+  --on-hero-2: #cfe1d4;
+
+  /* Status */
+  --ok: #1f6a36;
+  --ok-bg: #e0eedb;
+  --ok-hover: #185a2d;
+  --info: #1d5f93;
+  --info-bg: #dfeaf4;
+  --warn: #8c5000;
+  --warn-bg: #f5e5c3;
+  --danger: #a43a25;
+  --danger-bg: #f7dfd7;
+  --danger-text-hover: #86301f;
+  --danger-solid-hover: #8d2f1d;
+  --on-danger: #ffffff;
+  --neutral-bg: #e9e1ce;
+  --chip-pressed-hover: #33433c;
+
+  /* Tag colours: one per building (the portal's tag palette has eight), each with a tint */
+  --tag-teal: #0f7a74;
+  --tag-teal-bg: #d9eeeb;
+  --tag-sky: #2c6fa6;
+  --tag-sky-bg: #dde9f4;
+  --tag-slate: #5d6a75;
+  --tag-slate-bg: #e3e7ea;
+  --tag-green: #4b8a2d;
+  --tag-green-bg: #e3eed8;
+  --tag-amber: #b4690c;
+  --tag-amber-bg: #f6e6c6;
+  --tag-red: #b4432c;
+  --tag-red-bg: #f6ded6;
+  --tag-violet: #6a4fb0;
+  --tag-violet-bg: #e8e2f5;
+  --tag-pink: #b4457a;
+  --tag-pink-bg: #f5dfe9;
+
+  /* Decorative sandstone, never for text */
+  --sand: #e3cfa5;
+  --sand-2: #cbb07a;
+
+  /* Type: editorial serif for titles and numerals, friendly humanist sans for the interface */
+  --font-body: 'Figtree Variable', 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-head: 'Newsreader Variable', 'Newsreader', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+  --font-display: var(--font-head);
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --r-pill: 999px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 36px;
+  --h-md: 44px;
+  --h-lg: 52px;
+
+  /* Depth: soft warm shadows on cards */
+  --shadow-1: 0 1px 2px rgb(80 58 20 / 0.1);
+  --shadow-card: 0 1px 2px rgb(80 58 20 / 0.06), 0 6px 18px rgb(80 58 20 / 0.06);
+  --shadow-lift: 0 2px 4px rgb(80 58 20 / 0.08), 0 14px 32px rgb(80 58 20 / 0.12);
+  --shadow-2: 0 10px 30px rgb(80 58 20 / 0.16), 0 1px 3px rgb(80 58 20 / 0.08);
+  --shadow-3: 0 24px 64px rgb(30 42 37 / 0.28);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 5px var(--focus);
+
+  /* Motion: none is used in this prototype */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 0ms;
+  --t: 0ms;
+  --t-slow: 0ms;
+
+  /* Layout */
+  --sidebar-w: 272px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 64px;
+  --content-max: 1280px;
+  --gutter: 36px;
+
+  /* Stacking */
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --gutter: 16px;
+    --header-h: 60px;
+  }
+}
