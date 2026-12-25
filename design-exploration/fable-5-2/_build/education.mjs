@@ -392,9 +392,9 @@ const BUILDINGS = [
 ];
 
 /** The four schedules in use, with Monday's weekly events. Hours on a 24 hour clock. */
-const DAY = { from: 8, to: 20 };
+const DAY = { from: 6, to: 22 };
 const TODAY = [
-  { name: 'Orientation week, City campus', screens: 17, events: [[8, 11, 'Find your way'], [12, 14, 'Clubs fair'], [17, 20, 'Tonight on campus']] },
+  { name: 'Orientation week, City campus', screens: 17, events: [[8, 11, 'Find your way'], [12, 14, 'Clubs fair'], [17, 21, 'Tonight on campus']] },
   { name: 'Library, term hours', screens: 12, events: [[9, 12, 'Library tours'], [17, 22, 'Library open late']] },
   { name: 'Sports Centre, daily', screens: 5, events: [[6, 11, 'Morning classes'], [16, 20, 'Evening classes']] },
   { name: 'Riverbend campus, weekdays', screens: 7, events: [[7.5, 10.5, 'Shuttle times'], [11.5, 14, 'Lunch menus']] },
@@ -407,6 +407,13 @@ const clock = (h) => {
   return `${h12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'am' : 'pm'}`;
 };
 const pct = (h) => ((Math.min(Math.max(h, DAY.from), DAY.to) - DAY.from) / (DAY.to - DAY.from)) * 100;
+/** "8 am", "7:30 am". */
+const hour = (h) => clock(h).replace(':00', '');
+/** A time range that never needs to break: "8 to 11 am", "5 to 9 pm", "11:30 am to 2 pm". */
+const range = (a, b) => {
+  const half = (h) => (h < 12 ? ' am' : ' pm');
+  return half(a) === half(b) ? `${hour(a).replace(half(a), '')} to ${hour(b)}` : `${hour(a)} to ${hour(b)}`;
+};
 
 const CLOSURES = [
   { kind: 'Lift', icon: 'lift', place: 'Library, level 2 to 3', reason: 'Lift out of service', until: 'until Wed 24 Feb, 5 pm', map: 'City campus' },
@@ -523,24 +530,27 @@ function dayLine() {
       .map(([a, b, label]) => {
         const on = NOW >= a && NOW < b;
         const cls = `ev${on ? ' ev--now' : ''}${b > DAY.to ? ' ev--open-end' : ''}${a < DAY.from ? ' ev--open-start' : ''}`;
-        return `<span class="${cls}" style="--s:${pct(a).toFixed(2)};--w:${(pct(b) - pct(a)).toFixed(2)}"><span>${esc(label)}<span class="vh">, ${clock(a)} to ${clock(b)}${on ? ', on now' : ''}</span></span></span>`;
+        return `<span class="${cls}" style="--s:${pct(a).toFixed(2)};--w:${(pct(b) - pct(a)).toFixed(2)}"><span>${esc(label)}<span class="vh">, ${range(a, b)}${on ? ', on now' : ''}</span></span></span>`;
       })
       .join('');
-    return `<li class="day__row"><a class="day__name" href="schedules.html">${esc(s.name)}<span class="day__meta">${s.screens} screens</span></a><div class="day__track">${blocks}</div></li>`;
+    return `<li class="day__row"><a class="day__name" href="schedules.html">${esc(s.name)}<span class="vh">, ${s.screens} screens</span></a><div class="day__track">${blocks}</div></li>`;
   }).join('');
-  const axis = [8, 10, 12, 14, 16, 18].map((h) => `<span>${clock(h).replace(':00', '')}</span>`).join('');
+  const ticks = [];
+  for (let h = DAY.from; h < DAY.to; h += 2) ticks.push(h);
+  const axis = ticks.map((h) => `<span><b>${hour(h)}</b>${h + 2 === DAY.to ? `<em>${hour(DAY.to)}</em>` : ''}</span>`).join('');
+  const onScreens = TODAY.reduce((n, s) => n + s.screens, 0);
   const list = TODAY.flatMap((s) => s.events.map(([a, b, label]) => ({ a, b, label, s: s.name })))
     .sort((x, y) => x.a - y.a || x.b - y.b)
     .map((e) => {
       const on = NOW >= e.a && NOW < e.b;
-      return `<li><span class="day__what"><strong>${esc(e.label)}</strong><span>${esc(e.s)}</span></span><span class="day__time num">${clock(e.a).replace(':00', '')} to ${clock(e.b).replace(':00', '')}${on ? ' <span class="day__on">On now</span>' : ''}</span></li>`;
+      return `<li><span class="day__what"><strong>${esc(e.label)}</strong><span>${esc(e.s)}</span></span><span class="day__time num">${range(e.a, e.b)}${on ? ' <span class="day__on">On now</span>' : ''}</span></li>`;
     })
     .join('');
   return `
   <div class="day">
-    <div class="day__head"><p><strong>Monday’s weekly events</strong>, from the 4 schedules in use</p><a href="schedules.html">All schedules</a></div>
+    <div class="day__head"><p><strong>Monday’s weekly events</strong>, from the ${TODAY.length} schedules in use on ${onScreens} screens</p><a href="schedules.html">All schedules</a></div>
     <div class="day__chart">
-      <div class="day__axis" aria-hidden="true">${axis}</div>
+      <div class="day__axis" style="--n:${ticks.length}" aria-hidden="true">${axis}</div>
       <div class="day__now" style="--now:${pct(NOW).toFixed(2)}" aria-hidden="true"><span>Now ${clock(NOW)}</span></div>
       <ul>${rows}</ul>
     </div>
@@ -767,27 +777,74 @@ const APPS = [
   ['Today’s date', 'Date', 'calendar-days', '4 playlists', '12 Feb 2027'],
 ];
 
-/** A drawn plan of the City campus: a route that goes round the closed Lawn walk, and the three closures. */
+/**
+ * The City campus as a small map, in the hand of the sign-in scene: stone footprints, a lawn,
+ * trees, paths that bend. The route goes round the closed Lawn walk; the three closures are the
+ * dashboard's. The names are HTML over the picture, so they stay text. It is no real campus.
+ */
 const MAP = { w: 690, h: 228 };
-const MAP_BUILDINGS = [
-  [44, 18, 124, 60, 'Library', true], [196, 18, 118, 60, 'Science'], [342, 18, 118, 60, 'Engineering'], [488, 18, 134, 60, 'Health Sciences'],
-  [60, 144, 120, 58, 'Arts and Law'], [230, 144, 120, 58, 'Student Hub'], [392, 144, 126, 58, 'Business School'], [540, 144, 96, 58, 'Chancellery'],
+const MARK = { route: '#1b4a3b', here: '#f0b041', pin: '#b3471f', shut: '#8a4b00', stone: '#f3ecdf', shade: '#e2d6bf', lawn: '#235847', lawn2: '#2c6a55' };
+const tree = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+const closed = (x, y) => `<g transform="translate(${x} ${y})"><circle r="8.500" fill="${MARK.shut}" stroke="${S.path}" stroke-width="2"/><path d="M-4 0h8" stroke="${S.path}" stroke-width="2" stroke-linecap="round"/></g>`;
+ART['campus-map.svg'] = svg(MAP.w, MAP.h, `
+<rect width="${MAP.w}" height="${MAP.h}" fill="${S.sky}"/>
+<path d="M0 0h690v14C560 26 470 4 345 12S120 28 0 16z" fill="${S.ground}"/>
+<path d="M0 228h690v-16c-130-12-230 8-345 2S110 204 0 214z" fill="${S.ground}"/>
+<!-- the lawn -->
+<path d="M212 120c0-26 58-32 133-32s133 6 133 32-58 32-133 32-133-6-133-32z" fill="${MARK.lawn}"/>
+<path d="M236 120c12-16 60-22 109-22s97 6 109 22" fill="none" stroke="${MARK.lawn2}" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 9"/>
+<!-- paths -->
+<g fill="none" stroke="${S.path}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M192 120C196 92 250 84 345 84S494 92 498 120"/>
+<path d="M192 120C196 148 250 156 345 156S494 148 498 120"/>
+<path d="M192 120C250 108 300 132 345 120S440 108 498 120"/>
+<path d="M192 120C140 118 80 130 10 126"/>
+<path d="M498 120C560 118 620 128 680 122"/>
+<path d="M76 92C78 106 90 117 106 122"/>
+<path d="M248 72C250 80 262 82 270 87"/>
+<path d="M404 80v6"/>
+<path d="M534 92C528 104 512 114 498 120"/>
+<path d="M92 166C96 150 110 134 128 125"/>
+<path d="M294 164v-8"/>
+<path d="M432 170C432 164 430 160 428 154"/>
+<path d="M596 160C594 146 580 132 560 124"/>
+</g>
+<!-- buildings: Library, Science, Engineering, Health Sciences, Arts and Law, Student Hub, Business School, Chancellery -->
+<g fill="${MARK.stone}">
+<path d="M38 24h118v36h-44v32H38z"/>
+<path d="M196 20h84v14h20v38H196z"/>
+<path d="M338 22h132v28h-46v30h-40V50h-46z"/>
+<path d="M522 32l112-10 10 60-114 10z"/>
+<path d="M36 166h112v50h-30v-22H66v22H36z"/>
+<rect x="232" y="164" width="124" height="52" rx="16"/>
+<path d="M398 170h70v18h46v30H398z"/>
+<rect x="550" y="160" width="92" height="52" rx="4"/>
+</g>
+<g fill="none" stroke="${MARK.shade}" stroke-width="2" stroke-linecap="round">
+<path d="M46 32h102M46 68v16"/><path d="M204 28h68M204 64h88"/><path d="M346 30h116M392 58v14M416 58v14"/><path d="M532 40l96-8"/>
+<path d="M44 174h96M44 190v18M140 190v18"/><path d="M406 178h54M406 210h100"/><path d="M558 204h76"/>
+</g>
+<circle cx="334" cy="198" r="8" fill="${MARK.shade}"/><circle cx="334" cy="198" r="3.500" fill="${MARK.lawn}"/>
+<rect x="621" y="166" width="14" height="14" rx="2" fill="${S.roof}"/>
+<g fill="${S.roof}"><rect x="68" y="88" width="16" height="5" rx="2"/><rect x="240" y="68" width="16" height="5" rx="2"/><rect x="396" y="76" width="16" height="5" rx="2"/><rect x="526" y="88" width="16" height="5" rx="2" transform="rotate(-5 534 90)"/><rect x="84" y="165" width="16" height="5" rx="2"/><rect x="286" y="163" width="16" height="5" rx="2"/><rect x="424" y="169" width="16" height="5" rx="2"/><rect x="588" y="159" width="16" height="5" rx="2"/></g>
+<!-- trees -->
+${[[176, 34, 8, S.leaf], [187, 48, 6, S.leaf2], [318, 36, 7, S.leaf2], [324, 56, 5, S.leaf], [494, 42, 7, S.leaf], [506, 60, 5, S.leaf2], [664, 98, 8, S.leaf], [674, 84, 5, S.leaf2], [22, 104, 7, S.leaf], [32, 150, 6, S.leaf2], [176, 186, 8, S.leaf], [190, 202, 6, S.leaf2], [206, 178, 5, S.leaf2], [374, 186, 7, S.leaf], [382, 204, 5, S.leaf2], [532, 196, 8, S.leaf], [543, 178, 5, S.leaf2], [660, 196, 8, S.leaf2], [670, 178, 5, S.leaf], [252, 104, 5, S.leaf], [436, 137, 5, S.leaf], [420, 102, 4, S.leaf2], [270, 138, 4, S.leaf2]].map(([x, y, r, f]) => tree(x, y, r, f)).join('')}
+<!-- the Lawn walk is closed; the route goes round by the north path -->
+<path d="M192 120C250 108 300 132 345 120S440 108 498 120" fill="none" stroke="${MARK.shut}" stroke-width="7" stroke-dasharray="3 5"/>
+<path d="M596 160C594 146 580 132 560 124C540 119 518 119 498 120C494 92 440 84 345 84S196 92 192 120C162 119 132 120 106 122C90 117 78 106 76 96" fill="none" stroke="${MARK.route}" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0.100 7"/>
+${closed(345, 120)}${closed(138, 42)}${closed(288, 54)}
+<g transform="translate(76 90)"><path d="M0 9c-6-7-9-11-9-15a9 9 0 0 1 18 0c0 4-3 8-9 15z" fill="${MARK.pin}" stroke="${S.path}" stroke-width="1.500"/><circle cy="-6" r="3" fill="${S.path}"/></g>
+<g transform="translate(596 160)"><circle r="8.500" fill="${S.dark}"/><circle r="6.200" fill="${S.path}"/><circle r="4" fill="${MARK.here}"/></g>
+<g fill="${S.path}" opacity=".8"><path d="M664 16l5 12-5-3-5 3z"/><text x="664" y="40" font-size="8" font-weight="800" text-anchor="middle">N</text></g>`);
+
+const MAP_LABELS = [
+  [84, 44, 'Library'], [240, 50, 'Science'], [404, 37, 'Engineering'], [580, 57, 'Health Sciences'],
+  [92, 181, 'Arts and Law'], [286, 184, 'Student Hub'], [456, 204, 'Business School'], [594, 191, 'Chancellery'],
 ];
 function campusMap() {
-  const shut = (x, y) => `<g transform="translate(${x} ${y})"><circle class="mp-x" r="9"/><path class="mp-x-i" d="M-4 0h8"/></g>`;
   const label = (x, y, text, cls = '') => `<span class="map__l${cls ? ` map__l--${cls}` : ''}" style="--x:${((x / MAP.w) * 100).toFixed(2)};--y:${((y / MAP.h) * 100).toFixed(2)}">${text}</span>`;
-  return `<svg viewBox="0 0 ${MAP.w} ${MAP.h}" role="img" aria-label="Plan of the City campus. A route runs from the Chancellery round the south of the campus to the Library, because the Lawn walk is closed. Closures are marked at the Library lift, the Science east stair and the Lawn walk.">
-  <rect class="mp-ground" width="${MAP.w}" height="${MAP.h}"/>
-  <rect class="mp-lawn" x="186" y="92" width="318" height="38" rx="19"/>
-  <path class="mp-walk" d="M30 111H660M30 111V214H660V111M106 78v33M255 78v33M401 78v33M555 78v33M120 144v-33M290 144v-33M455 144v-33M588 144v-33M588 202v12"/>
-  ${MAP_BUILDINGS.map(([x, y, w, h, , to]) => `<rect class="mp-b${to ? ' mp-b--to' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>`).join('')}
-  <path class="mp-shut" d="M304 111h136"/>
-  <path class="mp-route" d="M588 206v8H30V111h76V84"/>
-  <circle class="mp-here" cx="588" cy="206" r="6"/>
-  <g transform="translate(106 70)"><path class="mp-pin" d="M0 12c-5-6-8-9.500-8-13a8 8 0 0 1 16 0c0 3.500-3 7-8 13z"/><circle class="mp-pin-dot" cy="-1.500" r="2.800"/></g>
-  ${shut(456, 111)}${shut(156, 30)}${shut(302, 30)}
-</svg>
-<div aria-hidden="true">${MAP_BUILDINGS.map(([x, y, w, h, text, to]) => label(x + w / 2, y + (to ? 24 : h / 2), text, to ? 'to' : '')).join('')}${label(372, 100, 'Lawn walk', 'lawn')}</div>`;
+  return `<img src="art/campus-map.svg" width="${MAP.w}" height="${MAP.h}" alt="Map of the City campus: eight buildings round a lawn. A route runs from the Chancellery round the north of the lawn to the Library, because the Lawn walk is closed. Closures are marked at the Library lift, the Science east stair and the Lawn walk.">
+<div aria-hidden="true">${MAP_LABELS.map(([x, y, text]) => label(x, y, text)).join('')}${label(300, 104, 'Lawn walk', 'lawn')}</div>`;
 }
 
 function apps() {
@@ -813,8 +870,8 @@ function apps() {
     <ul class="legend" aria-hidden="true">
       <li><span class="lg lg--here"></span>You are here</li>
       <li><span class="lg lg--route"></span>Route on a phone</li>
-      <li><span class="lg lg--to"></span>Destination</li>
-      <li><span class="lg lg--shut"></span>Closure, routes go round it</li>
+      <li><span class="lg lg--to">${icon('map-pin', { size: 15 })}</span>Destination</li>
+      <li><span class="lg lg--shut"></span>Closure: routes go round it</li>
     </ul>
   </div>
 </section>
@@ -998,17 +1055,17 @@ const WEEK = { from: 7, to: 21 };
 const WEEK_EVENTS = [
   { days: [0, 1, 2, 3, 4], a: 8, b: 11, name: 'Find your way', tint: 1 },
   { days: [0, 2], a: 12, b: 14, name: 'Clubs fair', tint: 2 },
-  { days: [0, 1, 2, 3], a: 17, b: 20, name: 'Tonight on campus', tint: 4 },
+  { days: [0, 1, 2, 3], a: 17, b: 21, name: 'Tonight on campus', tint: 4 },
 ];
 
 function schedules() {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const hours = WEEK.to - WEEK.from;
-  const times = Array.from({ length: hours / 2 + 1 }, (_, i) => `<span style="--i:${i * 2}">${clock(WEEK.from + i * 2).replace(':00', '')}</span>`).join('');
+  const times = Array.from({ length: hours / 2 + 1 }, (_, i) => `<span style="--i:${i * 2}">${hour(WEEK.from + i * 2)}</span>`).join('');
   const cols = days
     .map((d, i) => {
       const evs = WEEK_EVENTS.filter((e) => e.days.includes(i))
-        .map((e) => `<div class="wev${e.tint > 1 ? ` wev--${e.tint}` : ''}" style="--a:${e.a - WEEK.from};--d:${e.b - e.a}">${esc(e.name)}<small>${clock(e.a).replace(':00', '')} to ${clock(e.b).replace(':00', '')}</small></div>`)
+        .map((e) => `<div class="wev${e.tint > 1 ? ` wev--${e.tint}` : ''}" style="--a:${e.a - WEEK.from};--d:${e.b - e.a}">${esc(e.name)}<small>${range(e.a, e.b)}</small></div>`)
         .join('');
       const now = i === 0 ? `<div class="week__now" style="--at:${(NOW - WEEK.from).toFixed(3)}" aria-hidden="true"></div>` : '';
       return `<div class="week__col${i === 0 ? ' week__col--today' : ''}" role="group" aria-label="${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i]}">${evs}${now}</div>`;
@@ -1043,9 +1100,9 @@ function schedules() {
     </div>
     <ul class="wkey">
       <li><strong>Welcome to Wrenfield</strong><span>Default playlist, all other times</span></li>
-      <li class="k1"><strong>Find your way</strong><span>Mon to Fri, 8 am to 11 am</span></li>
-      <li class="k2"><strong>Clubs fair</strong><span>Mon and Wed, 12 pm to 2 pm</span></li>
-      <li class="k4"><strong>Tonight on campus</strong><span>Mon to Thu, 5 pm to 8 pm</span></li>
+      <li class="k1"><strong>Find your way</strong><span>Mon to Fri, 8 to 11 am</span></li>
+      <li class="k2"><strong>Clubs fair</strong><span>Mon and Wed, 12 to 2 pm</span></li>
+      <li class="k4"><strong>Tonight on campus</strong><span>Mon to Thu, 5 to 9 pm</span></li>
     </ul>
   </section>
 </div>`;

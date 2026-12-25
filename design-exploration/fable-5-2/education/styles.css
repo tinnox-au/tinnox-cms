@@ -784,7 +784,7 @@ h3,
 .today {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
-  gap: 32px;
+  gap: 28px;
   padding: 18px 28px 18px;
   border-radius: var(--r-xl);
   background: var(--today);
@@ -843,7 +843,7 @@ h3,
 .day {
   position: relative;
   min-width: 0;
-  --lab: 212px;
+  --lab: 148px;
 }
 .day__chart {
   position: relative;
@@ -873,9 +873,9 @@ h3,
 }
 .day__axis {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  margin: 10px 0 0 var(--lab);
-  padding-bottom: 5px;
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 23px;
+  margin: 9px 0 0 var(--lab);
   border-bottom: 1px solid var(--today-line);
   color: var(--on-today-2);
   font-size: 12px;
@@ -883,8 +883,39 @@ h3,
   font-variant-numeric: tabular-nums;
 }
 .day__axis span {
-  padding-left: 6px;
-  border-left: 1px solid var(--today-line);
+  position: relative;
+}
+.day__axis span::before,
+.day__axis span:last-child::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--on-today-2);
+}
+.day__axis span:last-child::after {
+  left: auto;
+  right: 0;
+}
+.day__axis b,
+.day__axis em {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translateX(-50%);
+  font-weight: 400;
+  font-style: normal;
+  white-space: nowrap;
+}
+.day__axis span:first-child b {
+  transform: none;
+}
+.day__axis em {
+  left: auto;
+  right: 0;
+  transform: none;
 }
 .day__row {
   display: grid;
@@ -897,26 +928,19 @@ h3,
   border-bottom: 0;
 }
 .day__name {
-  display: block;
+  display: flex;
+  align-items: center;
+  min-height: 32px;
   padding-right: 12px;
-  font-size: 13.5px;
-  line-height: 17px;
+  font-size: 13px;
+  line-height: 16px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  text-wrap: balance;
   border-radius: 4px;
 }
 .day__name:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-.day__meta {
-  display: block;
-  color: var(--on-today-2);
-  font-size: 12.5px;
-  line-height: 15px;
-  font-weight: 400;
 }
 .day__track {
   position: relative;
@@ -932,7 +956,7 @@ h3,
   width: calc(var(--w) * 1% - 2px);
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 7px;
   overflow: hidden;
   border-radius: var(--r-sm);
   background: var(--on-today);
@@ -960,7 +984,7 @@ h3,
 }
 .day__now {
   position: absolute;
-  top: 28px;
+  top: 33px;
   bottom: 0;
   left: calc(var(--lab) + (100% - var(--lab)) * var(--now) / 100);
   width: 2px;
@@ -1612,96 +1636,32 @@ h3,
   position: relative;
   border-radius: var(--r-md);
   overflow: hidden;
-  background: var(--surface-2);
+  background: var(--today);
 }
-.map svg {
+.map img {
   width: 100%;
   height: auto;
-}
-.mp-ground {
-  fill: var(--surface-2);
-}
-.mp-lawn {
-  fill: var(--ev-1-bg);
-}
-.mp-walk {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.mp-b {
-  fill: var(--surface);
-  stroke: var(--line-strong);
-  stroke-width: 1;
-}
-.mp-b--to {
-  fill: var(--ev-1-bg);
-  stroke: var(--accent);
-  stroke-width: 1.5;
 }
 .map__l {
   position: absolute;
   left: calc(var(--x) * 1%);
   top: calc(var(--y) * 1%);
   transform: translate(-50%, -50%);
-  padding: 0 3px;
+  padding: 0 4px;
   border-radius: 3px;
-  background: var(--surface);
+  background: var(--surface-2);
   color: var(--ink);
   font-size: 11.5px;
   line-height: 15px;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
 }
-.map__l--to {
-  background: var(--ev-1-bg);
-}
 .map__l--lawn {
-  background: var(--ev-1-bg);
-  color: var(--ink-2);
+  background: var(--today-2);
+  color: var(--on-today);
   font-size: 10.5px;
-  line-height: 13px;
-  font-weight: 500;
-}
-.mp-route {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1 7;
-}
-.mp-shut {
-  fill: none;
-  stroke: var(--warn);
-  stroke-width: 9;
-  stroke-linecap: butt;
-  stroke-dasharray: 3 4;
-}
-.mp-here {
-  fill: var(--accent);
-  stroke: var(--surface);
-  stroke-width: 2.5;
-}
-.mp-pin {
-  fill: var(--accent);
-}
-.mp-pin-dot {
-  fill: var(--surface);
-}
-.mp-x {
-  fill: var(--warn);
-  stroke: var(--surface);
-  stroke-width: 2;
-}
-.mp-x-i {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  line-height: 14px;
+  font-weight: 600;
 }
 .legend {
   display: flex;
@@ -1722,28 +1682,26 @@ h3,
   flex: none;
 }
 .lg--here {
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
+  border: 3px solid var(--surface);
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--sun);
+  box-shadow: 0 0 0 2px var(--today);
 }
 .lg--route {
-  width: 22px;
+  width: 24px;
   height: 0;
-  border-top: 3px dotted var(--accent);
-}
-.lg--shut {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--warn);
+  border-top: 3px dotted var(--today);
 }
 .lg--to {
-  width: 14px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--ev-1-bg);
-  box-shadow: 0 0 0 1.5px var(--accent);
+  color: var(--ev-3);
+}
+.lg--shut {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--warn);
 }
 
 /* ---------- Playlists: the open playlist and the cards ---------- */
@@ -2228,6 +2186,7 @@ h3,
 }
 .wev {
   position: absolute;
+  z-index: 1;
   left: 3px;
   right: 3px;
   top: calc(var(--a) * var(--hh) + 2px);
@@ -2248,6 +2207,7 @@ h3,
   line-height: 15px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .wev--2 {
   background: var(--ev-2-bg);
@@ -2263,8 +2223,9 @@ h3,
 }
 .week__now {
   position: absolute;
+  z-index: 0;
   left: 0;
-  right: 0;
+  right: 3px;
   top: calc(var(--at) * var(--hh));
   height: 2px;
   margin-top: -1px;
@@ -2273,13 +2234,22 @@ h3,
 .week__now::before {
   content: '';
   position: absolute;
-  left: -4px;
-  top: -3px;
-  width: 8px;
-  height: 8px;
+  left: -5px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--sun);
   box-shadow: 0 0 0 2px var(--surface);
+}
+.week__nowkey i::before {
+  content: '';
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: var(--sun);
 }
 .week__nowkey {
   display: inline-flex;
@@ -2390,10 +2360,10 @@ h3,
 }
 .grp {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 12px;
   height: 38px;
-  padding: 0 20px;
+  padding: 7px 40px 0 20px;
   background: var(--surface-2);
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -2409,9 +2379,16 @@ h3,
 }
 .grp__sum {
   display: flex;
+  align-items: baseline;
   gap: 14px;
   margin-left: auto;
   font-size: 13px;
+}
+.grp__sum .st {
+  align-items: baseline;
+}
+.grp__sum .st .ic {
+  align-self: center;
 }
 .scr {
   overflow: hidden;

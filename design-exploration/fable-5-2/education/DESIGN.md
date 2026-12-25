@@ -161,7 +161,7 @@ From `node design-exploration/tools/check.mjs fable-5-2 education`, last full ru
 files (`a11y.json`):
 
 - axe, WCAG 2.0 to 2.2 A and AA, on the nine pages at 1440 x 900 and the dashboard at 390 px:
-  **0 violations, 0 undecided**, 403 rule passes over the ten captures.
+  **0 violations, 0 undecided**, 400 rule passes over the ten captures.
 - Token contrast: **53 pairs measured, 0 failing, 0 unmeasured.** The lowest text pair is
   `--ink-2` on `--surface-3` at 4.93:1; the lowest boundary pair is `--line-control` on
   `--surface-2` at 3.89:1.
@@ -180,8 +180,8 @@ Checked by me beyond the tool:
 - Structure: one `main`, labelled `nav` (and the sign-in panel as the banner), a skip link, one
   `h1`, headings in order, real tables with `scope` and captions. The Screens page is one table
   per building under an `h2`.
-- The map on the Apps page is one image with a text alternative that says what it shows; its
-  labels are HTML, so their contrast is measured.
+- The map on the Apps page is one picture with a text alternative that says what it shows; its
+  names are HTML over the picture, each on its own ground, so their contrast is measured.
 
 Not verified:
 
@@ -212,7 +212,7 @@ today or closures.
 
 | Change | Why | Rough cost |
 |---|---|---|
-| "Today on campus" panel: the four counters and a day line of today's weekly events, by schedule in use, with a "now" line | The campus question is what is on today. A new arrangement of schedule events | M, 3 to 4 days |
+| "Today on campus" panel: the four counters and a day line (6 am to 10 pm) of today's weekly events, by schedule in use, with a "now" line | The campus question is what is on today. A new arrangement of schedule events | M, 3 to 4 days |
 | Buildings grid: per building tag, the screen count, the status exceptions in words, and the content assigned to most of its screens as a poster | Status counts by building tag; the poster makes a building recognisable | M, 3 days |
 | Changes waiting as a strip with the push sentence and "Review and push" | Guidance where an occasional user needs it; frees the first screen | S, half a day |
 | Wayfinding closures card on the dashboard | A closed lift is the campus's "needs attention" | S, 1 day |
@@ -221,7 +221,7 @@ today or closures.
 | Sidebar: icons in tiles, the current page as a filled pill, the organisation at the top of the sidebar | Larger, friendlier targets; the header is left for the page's actions | S, 1 day |
 | Status as a shape, words and colour everywhere (one icon per status word) | Never colour alone; reads at a glance in a long table | S, 1 day |
 | Media: the poster grid first, cards with kind, details, tag and status | The poster is the unit of work | S, 1 day |
-| Apps: the Wayfinding entry as a wide card with a drawn plan, a route and the closures | Wayfinding is half of what a campus buys | M, 3 to 5 days (S if the plan is a fixed drawing) |
+| Apps: the Wayfinding entry as a wide card with a small campus map, a route and the closures | Wayfinding is half of what a campus buys | M, 3 to 5 days (S if the map is a fixed drawing) |
 | Playlists: the open playlist as a band with its sequence; cards with two posters and a count | The page shows what a playlist is before anyone opens one | M, 2 to 3 days |
 | Layouts as cards with their zones drawn | A layout is a picture; a table row hides it | M, 2 to 3 days |
 | Schedules: the list beside the open schedule's week as a timetable | Universities read timetables. The product plan defers a calendar view | M, 4 to 5 days |
@@ -291,6 +291,26 @@ crops at double size where detail mattered.
   small pictures are assigned content, not pictures of screens.
 - An unused new token was removed.
 
-What is still weakest: the campus plan on the Apps page is a diagram, not a map with the charm
-of the posters; the Screens page is the plainest of the nine; and the day line shows only the
-hours 8 am to 8 pm, so an event that runs past 8 pm ends at the panel's edge with no mark.
+**Lane review** (the lane's coordinator read all ten pictures and this document)
+
+- Schedules: the marigold "now" line ran through an event's name on Monday, and the time under
+  a name broke before "am" or "pm". The line now lies behind the event blocks and stops where a
+  block begins, with its dot on the time axis; a range is written "8 to 11 am", "12 to 2 pm",
+  "5 to 9 pm" and never breaks.
+- Dashboard: the day line showed 8 am to 8 pm and cut three events at the panel's edge with no
+  sign. It now runs from 6 am to 10 pm, so every event of the day fits with its name readable,
+  and its labels sit on their ticks with the day's end marked. Schedule names take two lines,
+  and the number of screens is said once in the line above. The phone list tells the same nine
+  events with the same times.
+- Apps: the Wayfinding plan was a block diagram beside posters with more charm. It is redrawn
+  as a small campus map in the hand of the sign-in scene: stone footprints of different shapes,
+  a lawn, trees, paths that bend, the route going round the closed Lawn walk, the three closures
+  of the dashboard and a key. The names are still text over the picture. It is no real campus.
+- Screens: in a group's header the building name now sits on the same baseline as its facts
+  (measured), and the two summaries end on the Tags column's right edge.
+- The evening event of the open schedule runs to 9 pm, so the dashboard, the schedule and the
+  poster agree.
+
+What is still weakest: the Screens page is the plainest of the nine; the campus map is a
+fixed drawing, and a real one would have to be made from a published map version; and on the
+week timetable "now" is only a dot on the axis while an event is on.

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 690 228" width="690" height="228" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="690" height="228" fill="#1b4a3b"/>
+<path d="M0 0h690v14C560 26 470 4 345 12S120 28 0 16z" fill="#163d31"/>
+<path d="M0 228h690v-16c-130-12-230 8-345 2S110 204 0 214z" fill="#163d31"/>
+<!-- the lawn -->
+<path d="M212 120c0-26 58-32 133-32s133 6 133 32-58 32-133 32-133-6-133-32z" fill="#235847"/>
+<path d="M236 120c12-16 60-22 109-22s97 6 109 22" fill="none" stroke="#2c6a55" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 9"/>
+<!-- paths -->
+<g fill="none" stroke="#f6f1e6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+<path d="M192 120C196 92 250 84 345 84S494 92 498 120"/>
+<path d="M192 120C196 148 250 156 345 156S494 148 498 120"/>
+<path d="M192 120C250 108 300 132 345 120S440 108 498 120"/>
+<path d="M192 120C140 118 80 130 10 126"/>
+<path d="M498 120C560 118 620 128 680 122"/>
+<path d="M76 92C78 106 90 117 106 122"/>
+<path d="M248 72C250 80 262 82 270 87"/>
+<path d="M404 80v6"/>
+<path d="M534 92C528 104 512 114 498 120"/>
+<path d="M92 166C96 150 110 134 128 125"/>
+<path d="M294 164v-8"/>
+<path d="M432 170C432 164 430 160 428 154"/>
+<path d="M596 160C594 146 580 132 560 124"/>
+</g>
+<!-- buildings: Library, Science, Engineering, Health Sciences, Arts and Law, Student Hub, Business School, Chancellery -->
+<g fill="#f3ecdf">
+<path d="M38 24h118v36h-44v32H38z"/>
+<path d="M196 20h84v14h20v38H196z"/>
+<path d="M338 22h132v28h-46v30h-40V50h-46z"/>
+<path d="M522 32l112-10 10 60-114 10z"/>
+<path d="M36 166h112v50h-30v-22H66v22H36z"/>
+<rect x="232" y="164" width="124" height="52" rx="16"/>
+<path d="M398 170h70v18h46v30H398z"/>
+<rect x="550" y="160" width="92" height="52" rx="4"/>
+</g>
+<g fill="none" stroke="#e2d6bf" stroke-width="2" stroke-linecap="round">
+<path d="M46 32h102M46 68v16"/><path d="M204 28h68M204 64h88"/><path d="M346 30h116M392 58v14M416 58v14"/><path d="M532 40l96-8"/>
+<path d="M44 174h96M44 190v18M140 190v18"/><path d="M406 178h54M406 210h100"/><path d="M558 204h76"/>
+</g>
+<circle cx="334" cy="198" r="8" fill="#e2d6bf"/><circle cx="334" cy="198" r="3.500" fill="#235847"/>
+<rect x="621" y="166" width="14" height="14" rx="2" fill="#cf6a45"/>
+<g fill="#cf6a45"><rect x="68" y="88" width="16" height="5" rx="2"/><rect x="240" y="68" width="16" height="5" rx="2"/><rect x="396" y="76" width="16" height="5" rx="2"/><rect x="526" y="88" width="16" height="5" rx="2" transform="rotate(-5 534 90)"/><rect x="84" y="165" width="16" height="5" rx="2"/><rect x="286" y="163" width="16" height="5" rx="2"/><rect x="424" y="169" width="16" height="5" rx="2"/><rect x="588" y="159" width="16" height="5" rx="2"/></g>
+<!-- trees -->
+<circle cx="176" cy="34" r="8" fill="#7fb295"/><circle cx="187" cy="48" r="6" fill="#5a9b80"/><circle cx="318" cy="36" r="7" fill="#5a9b80"/><circle cx="324" cy="56" r="5" fill="#7fb295"/><circle cx="494" cy="42" r="7" fill="#7fb295"/><circle cx="506" cy="60" r="5" fill="#5a9b80"/><circle cx="664" cy="98" r="8" fill="#7fb295"/><circle cx="674" cy="84" r="5" fill="#5a9b80"/><circle cx="22" cy="104" r="7" fill="#7fb295"/><circle cx="32" cy="150" r="6" fill="#5a9b80"/><circle cx="176" cy="186" r="8" fill="#7fb295"/><circle cx="190" cy="202" r="6" fill="#5a9b80"/><circle cx="206" cy="178" r="5" fill="#5a9b80"/><circle cx="374" cy="186" r="7" fill="#7fb295"/><circle cx="382" cy="204" r="5" fill="#5a9b80"/><circle cx="532" cy="196" r="8" fill="#7fb295"/><circle cx="543" cy="178" r="5" fill="#5a9b80"/><circle cx="660" cy="196" r="8" fill="#5a9b80"/><circle cx="670" cy="178" r="5" fill="#7fb295"/><circle cx="252" cy="104" r="5" fill="#7fb295"/><circle cx="436" cy="137" r="5" fill="#7fb295"/><circle cx="420" cy="102" r="4" fill="#5a9b80"/><circle cx="270" cy="138" r="4" fill="#5a9b80"/>
+<!-- the Lawn walk is closed; the route goes round by the north path -->
+<path d="M192 120C250 108 300 132 345 120S440 108 498 120" fill="none" stroke="#8a4b00" stroke-width="7" stroke-dasharray="3 5"/>
+<path d="M596 160C594 146 580 132 560 124C540 119 518 119 498 120C494 92 440 84 345 84S196 92 192 120C162 119 132 120 106 122C90 117 78 106 76 96" fill="none" stroke="#1b4a3b" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0.100 7"/>
+<g transform="translate(345 120)"><circle r="8.500" fill="#8a4b00" stroke="#f6f1e6" stroke-width="2"/><path d="M-4 0h8" stroke="#f6f1e6" stroke-width="2" stroke-linecap="round"/></g><g transform="translate(138 42)"><circle r="8.500" fill="#8a4b00" stroke="#f6f1e6" stroke-width="2"/><path d="M-4 0h8" stroke="#f6f1e6" stroke-width="2" stroke-linecap="round"/></g><g transform="translate(288 54)"><circle r="8.500" fill="#8a4b00" stroke="#f6f1e6" stroke-width="2"/><path d="M-4 0h8" stroke="#f6f1e6" stroke-width="2" stroke-linecap="round"/></g>
+<g transform="translate(76 90)"><path d="M0 9c-6-7-9-11-9-15a9 9 0 0 1 18 0c0 4-3 8-9 15z" fill="#b3471f" stroke="#f6f1e6" stroke-width="1.500"/><circle cy="-6" r="3" fill="#f6f1e6"/></g>
+<g transform="translate(596 160)"><circle r="8.500" fill="#123228"/><circle r="6.200" fill="#f6f1e6"/><circle r="4" fill="#f0b041"/></g>
+<g fill="#f6f1e6" opacity=".8"><path d="M664 16l5 12-5-3-5 3z"/><text x="664" y="40" font-size="8" font-weight="800" text-anchor="middle">N</text></g>
+</svg>
