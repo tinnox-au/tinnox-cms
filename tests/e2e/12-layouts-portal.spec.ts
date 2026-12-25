@@ -325,6 +325,8 @@ test('a layout on a screen, and a playlist in a layout, cannot be deleted', asyn
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete ${layoutName}?` });
   await expect(dialog).toBeVisible();
+  // The list knows how many screens have it: the dialog says so before the server is asked.
+  await expect(dialog.getByText('Assigned to 1 screen')).toBeVisible();
   await page.getByTestId('layouts-delete-dialog-confirm').click();
   await expect(dialog.getByTestId('layouts-delete-screens')).toContainText(screenName);
   await expect(dialog.getByText('layout_in_use')).toBeVisible();

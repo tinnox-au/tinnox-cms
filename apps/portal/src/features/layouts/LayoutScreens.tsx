@@ -71,7 +71,7 @@ export function LayoutScreens({ layoutId, count, screens }: LayoutScreensProps) 
       <>
         {assignedScreensLabel(0)}{' '}
         {where !== null && (
-          <Link className="tx-layout-screens__assign" to="/screens">
+          <Link className="tx-layout-screens__link" to="/screens">
             {where}
           </Link>
         )}

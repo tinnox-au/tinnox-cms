@@ -143,9 +143,11 @@
   min-inline-size: 0;
 }
 
-.tx-layout-screens__assign {
+/* A link on a line of its own: 24 px high. */
+.tx-layout-screens__link {
   display: block;
   inline-size: fit-content;
+  padding-block: 2px;
 }
 
 @media (pointer: coarse) {
@@ -155,7 +157,7 @@
   }
 
   .tx-layout-screens a,
-  .tx-layout-screens__assign {
+  .tx-layout-screens__link {
     padding-block: 10px;
   }
 }

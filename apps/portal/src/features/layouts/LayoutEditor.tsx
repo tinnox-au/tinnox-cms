@@ -563,6 +563,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
       </form>
       <DeleteLayoutDialog
         layout={deleting}
+        screens={screens}
         onClose={() => {
           setDeleting(null);
         }}

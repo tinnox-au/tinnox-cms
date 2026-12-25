@@ -235,6 +235,12 @@ export const LAYOUT_NOT_ASSIGNED: Guided = {
   action: 'Open Screens to assign it',
 };
 
+/** The delete dialog of a layout that a screen has assigned, before the server is asked. */
+export const LAYOUT_IN_USE: Guided = {
+  fact: 'A layout cannot be deleted while a screen has it assigned.',
+  action: 'Assign other content there first, or this delete will be refused.',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',
