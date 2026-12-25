@@ -95,4 +95,4 @@ Estimates are developer days including tests and accessibility checks.
 
 **Round 3 (measured target sizes).** Table checkboxes were 16px and several text links 17 to 20px tall. Both now have a 24px hit area; the layout did not move.
 
-**Last pass before committing.** The reason shown under a screen in Error was wording I had made up; it is now the player's own ("image could not be displayed").
+**Last pass before committing.** The reason shown under a screen in Error was wording I had made up; it is now the player's own ("image could not be displayed"). The report tables were cut off at 1280px; below 1400px they now stack.

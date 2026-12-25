@@ -373,6 +373,10 @@ tr.is-selected td { background: var(--surface-2); }
   .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .report-list, .dash-grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* The per-screen report tables need two 545px columns; below this they stack. */
+@media (max-width: 1399px) {
+  .report-list { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* ---------- phone ---------- */
 @media (max-width: 760px) {
