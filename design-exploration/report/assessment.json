@@ -1,0 +1,202 @@
+{
+ "intro": "This section is my judgement, not the lanes'. I looked at all 135 pages (dashboards at full size, the rest on contact sheets), re-ran the accessibility checks, and had every page checked against your hard rules. Each criterion is scored from 1 to 5 and all count equally.",
+ "criteria": [
+  {
+   "key": "fit",
+   "name": "Sector fit",
+   "high": "A buyer in this sector would think it was made for them",
+   "low": "Could be for anyone"
+  },
+  {
+   "key": "trust",
+   "name": "Professionalism and trust",
+   "high": "Calm, exact and accountable; status wording is honest",
+   "low": "Cute, vague or careless"
+  },
+  {
+   "key": "distinct",
+   "name": "Distinctness",
+   "high": "The sector is recognisable at thumbnail size, and it does not look like a template",
+   "low": "A generic admin panel"
+  },
+  {
+   "key": "a11y",
+   "name": "Accessibility",
+   "high": "Clean checks, large text and targets, status shown by shape and word as well as colour",
+   "low": "Failing checks. No design is near this: the scores separate text size, legibility and evidence"
+  },
+  {
+   "key": "cost",
+   "name": "Cost to implement",
+   "high": "Mostly theme and restyling",
+   "low": "Much new drawing, new data or customer-specific artwork"
+  }
+ ],
+ "scores": {
+  "corporate": {
+   "fable-5-2": {
+    "fit": 5,
+    "trust": 5,
+    "distinct": 4,
+    "a11y": 4,
+    "cost": 3,
+    "blind": "1.7",
+    "why": "One mark per screen, by site, with local time on every page. It says plainly that a status \"is not proof that a panel is lit\". Dense, with small marks that need the legend."
+   },
+   "opus-5-6": {
+    "fit": 5,
+    "trust": 4,
+    "distinct": 5,
+    "a11y": 4,
+    "cost": 2,
+    "blind": "2.3",
+    "why": "The boldest idea: a wall of all 84 screens showing their assigned content. A brand team will love it. Faults are harder to spot, and the wall could be mistaken for live pictures despite its caption."
+   },
+   "opus-5-5": {
+    "fit": 4,
+    "trust": 4,
+    "distinct": 3,
+    "a11y": 4,
+    "cost": 4,
+    "blind": "3.3",
+    "why": "Clear office table and a good record of who changed what. Solid and affordable, but close to a familiar admin template."
+   },
+   "sonnet-5-6": {
+    "fit": 4,
+    "trust": 4,
+    "distinct": 5,
+    "a11y": 3,
+    "cost": 4,
+    "blind": "4.3",
+    "why": "Screens drawn as outlines under each office is an elegant idea. The dark-only theme with thin serif figures reads more like a hotel than IT, and small grey text on charcoal is tiring."
+   },
+   "sonnet-5-5": {
+    "fit": 4,
+    "trust": 4,
+    "distinct": 3,
+    "a11y": 3,
+    "cost": 3,
+    "blind": "3.3",
+    "why": "The most practical table for an IT manager. At thumbnail size it is a standard navy admin panel, and its column labels are 10.5 to 11 px capitals."
+   }
+  },
+  "government": {
+   "fable-5-2": {
+    "fit": 4,
+    "trust": 5,
+    "distinct": 4,
+    "a11y": 5,
+    "cost": 3,
+    "blind": "4.0",
+    "why": "Calm, large and very readable, with the emergency state on every page. The first screenful gives faulty screens only as a count, with no list and no activity."
+   },
+   "opus-5-6": {
+    "fit": 5,
+    "trust": 5,
+    "distinct": 5,
+    "a11y": 4,
+    "cost": 3,
+    "blind": "1.3",
+    "why": "Looks like a register and works like one: person, role, time and result on every line, including a refused push. The only one to show an active emergency message. Very dense for occasional users."
+   },
+   "opus-5-5": {
+    "fit": 4,
+    "trust": 4,
+    "distinct": 3,
+    "a11y": 4,
+    "cost": 4,
+    "blind": "3.7",
+    "why": "A good emergency record that explains which players did not report. That record and the large counters push the current problems down the page. Contains two wrong statements about sign-in records."
+   },
+   "sonnet-5-6": {
+    "fit": 5,
+    "trust": 4,
+    "distinct": 4,
+    "a11y": 4,
+    "cost": 4,
+    "blind": "1.7",
+    "why": "Explains every status in plain words and tells people what their role allows. The solid red emergency button is too loud, and \"Previous sign-in\" does not exist in the product."
+   },
+   "sonnet-5-5": {
+    "fit": 4,
+    "trust": 4,
+    "distinct": 4,
+    "a11y": 5,
+    "cost": 4,
+    "blind": "4.3",
+    "why": "Names the people who may send an emergency message, and has the cleanest automated result. The red edge makes \"no message\" look like an alarm, and the beige paper looks dated."
+   }
+  },
+  "education": {
+   "fable-5-2": {
+    "fit": 5,
+    "trust": 5,
+    "distinct": 5,
+    "a11y": 4,
+    "cost": 3,
+    "blind": "1.3",
+    "why": "Today's events, buildings with their posters, and closures on one page: it answers what a campus team asks each morning. Bright posters slightly outweigh the fault messages."
+   },
+   "opus-5-6": {
+    "fit": 5,
+    "trust": 3,
+    "distinct": 5,
+    "a11y": 4,
+    "cost": 1,
+    "blind": "4.0",
+    "why": "The most memorable of all fifteen: each lit window is a screen. It is also the closest to \"too friendly, not professional\", and every customer would need its own drawn buildings."
+   },
+   "opus-5-5": {
+    "fit": 4,
+    "trust": 4,
+    "distinct": 3,
+    "a11y": 4,
+    "cost": 4,
+    "blind": "3.3",
+    "why": "Credible and restrained, with a helpful sentence on each page. The dashboard shows nothing about events or the week, and the cards are a familiar pattern."
+   },
+   "sonnet-5-6": {
+    "fit": 5,
+    "trust": 4,
+    "distinct": 4,
+    "a11y": 3,
+    "cost": 3,
+    "blind": "2.0",
+    "why": "Letters and colours for buildings carry through the week, the map, the screens and the reports, like real campus signs. Busy, with labels down to 11 px."
+   },
+   "sonnet-5-5": {
+    "fit": 4,
+    "trust": 3,
+    "distinct": 4,
+    "a11y": 4,
+    "cost": 2,
+    "blind": "4.3",
+    "why": "Warm and easy to learn by building. The illustrated banner, skyline and eight pastel tiles tip into cute, which is the look you asked to avoid."
+   }
+  }
+ },
+ "caveat": "**How far to trust this.** I am Opus 5.6 and one lane is Opus 5.6, so I saved my scores first and then had three reviewers (Fable, Opus and Sonnet) rank the designs without model names. \"Blind rank\" is their average, where 1 is best. After reading their reasons I lowered four scores by one point each: Sonnet 5.6 corporate accessibility, Fable 5.2 government sector fit, Sonnet 5.5 government trust and Opus 5.5 education distinctness. Equal totals are ordered by blind rank. No real buyer has seen any of these, and gaps of one or two points are not meaningful.",
+ "picks": {
+  "corporate": {
+   "top": "fable-5-2",
+   "second": "opus-5-6",
+   "topWhy": "The estate table answers the two questions a multi-office company asks: is every office showing what it should, and where is the problem? It feels secure because it is exact, not because it says so. It also had the best blind rank.",
+   "secondWhy": "The wall of content is the strongest sales image in the corporate set and the best answer to brand consistency. It needs a clearer way to show faults and costs more to build. The Opus reviewer ranked it first; the other two ranked it third.",
+   "watch": "**Worth combining:** Fable's table with Opus 5.6's strip of assigned content as a second view. Sonnet 5.6 has the same total as Opus 5.6 but the worst blind rank in this sector."
+  },
+  "government": {
+   "top": "opus-5-6",
+   "second": "sonnet-5-6",
+   "topWhy": "It makes accountability the layout itself. Organisation, person, role and time sit in the header, and every change has a name and a result. It ranked first with two reviewers and second with the third. Before real use it needs more space between sections.",
+   "secondWhy": "The plain-English \"What it means\" column and the \"Your access\" panel are the best ideas for occasional council users, and it is cheaper to build. Remove \"Previous sign-in\" or build it, and quieten the red button.",
+   "watch": "**A claim to correct:** four of the five government sign-in pages (all but Opus 5.6) say every sign-in attempt is recorded in the audit log. Attempts that fail at the identity provider may never reach TINNOX, and failures before a person is known are not shown to the organisation. **Close result:** three designs share 21 points, so blind rank decided the runner-up."
+  },
+  "education": {
+   "top": "fable-5-2",
+   "second": "sonnet-5-6",
+   "topWhy": "It is warm without being childish. Events, buildings, posters and closures are all real product data, arranged the way a campus works. Two reviewers ranked it first and the third ranked it second.",
+   "secondWhy": "Its building letters and colours form a real wayfinding system that someone who signs in twice a term can follow. It ties with Opus 5.5 on points and wins clearly on blind rank. It needs fewer panels and larger small text.",
+   "watch": "**Opus 5.6** has the most striking picture in the exploration, but it is a risk for buyers who want the product to look serious. Its street could suit a sales page or a sign-in screen better than a daily tool."
+  }
+ }
+}

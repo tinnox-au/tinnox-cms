@@ -1,0 +1,257 @@
+{
+ "summary": "Models down, sectors across. All fifteen prototypes were delivered, so nothing is missing. **My picks:** corporate, Fable 5.2; government, Opus 5.6; education, Fable 5.2.",
+ "oneLine": {
+  "fable-5-2": {
+   "corporate": "An estate ledger: near-black and paper, one small mark per screen, sites first.",
+   "government": "A plain service page: navy masthead, large type, the emergency state on every page.",
+   "education": "A campus noticeboard: today's events, then buildings with their posters."
+  },
+  "opus-5-6": {
+   "corporate": "A lit wall: every screen as a tile of its assigned content, over a light work area.",
+   "government": "A ruled register: dense tables with person, time and result, and an active warning.",
+   "education": "A drawn street: buildings in a row, where each window is one screen."
+  },
+  "opus-5-5": {
+   "corporate": "An estate console: dark sidebar, warm page, offices with status bars.",
+   "government": "Black rules on white: the last emergency message comes first, then large counters.",
+   "education": "A purple page band, serif titles and a grid of building cards."
+  },
+  "sonnet-5-6": {
+   "corporate": "Dark throughout: charcoal, ivory and brass, with screens drawn as outlines by office.",
+   "government": "A council record: a status table that explains itself, activity and your access.",
+   "education": "A campus directory: a letter and colour for each building, a week and a map."
+  },
+  "sonnet-5-5": {
+   "corporate": "A dense operations console: navy sidebar and a full table of offices.",
+   "government": "Ink on cream paper: heavy rules, boxed navigation and a large emergency panel.",
+   "education": "An illustrated prospectus: campus banner and a pastel tile for each building."
+  }
+ },
+ "pages": [
+  {
+   "title": "Method: models, time and usage",
+   "blocks": [
+    {
+     "text": "**How the lanes ran.** Five separate background sessions in the desktop app, each fixed to one model and working in its own git worktree, with the identical brief. They ran at the same time on 25 December 2026. Lanes could start helpers on their own model."
+    },
+    {
+     "table": [
+      [
+       "Lane",
+       "Model ID",
+       "Effort",
+       "First to last message",
+       "Helpers",
+       "Model replies",
+       "Output tokens",
+       "Cached input read"
+      ],
+      [
+       "Fable 5.2",
+       "`claude-fable-5-2`",
+       "max",
+       "88 min",
+       "3",
+       "477",
+       "1.17 M",
+       "263.19 M"
+      ],
+      [
+       "Opus 5.6",
+       "`claude-opus-5-6`",
+       "max",
+       "100 min",
+       "2",
+       "450",
+       "1.26 M",
+       "109.67 M"
+      ],
+      [
+       "Opus 5.5",
+       "`claude-opus-5-5`",
+       "max",
+       "62 min",
+       "2",
+       "279",
+       "0.52 M",
+       "132.45 M"
+      ],
+      [
+       "Sonnet 5.6",
+       "`claude-sonnet-5-6`",
+       "max",
+       "66 min",
+       "0",
+       "277",
+       "0.55 M",
+       "65.95 M"
+      ],
+      [
+       "Sonnet 5.5",
+       "`claude-sonnet-5-5`",
+       "max",
+       "75 min",
+       "3",
+       "435",
+       "1.29 M",
+       "234.74 M"
+      ]
+     ]
+    },
+    {
+     "list": [
+      "**Model IDs come from the session records,** not from what a model said about itself. I checked every reply in every lane, helpers included.",
+      "**One exception:** the Fable session opened on Opus 5.6. Opus wrote one word, \"Ready\", before I set the model to Fable and sent the brief. No design work was done by another model.",
+      "**Effort:** each session's opening reply ran at medium effort (two replies in Sonnet 5.6). All work after the brief was sent ran at max.",
+      "**Time** is wall-clock time and includes about two minutes of setup. Lanes shared one computer, so do not read it as a speed test.",
+      "**Plan usage:** the weekly limit went from 44% to 61% for all models, and from 51% to 77% for Fable, read just after the last lane finished. That includes my first round of checks and anything else run on the account in that time.",
+      "**Independence:** I found no lane opening another lane's folder in the transcripts. Three lanes chose the name \"Wrenfield\" by coincidence."
+     ]
+    },
+    {
+     "heading": "Cost estimates by the lanes, in working days for the whole design",
+     "table": [
+      [
+       "Lane",
+       "Corporate",
+       "Government",
+       "Education"
+      ],
+      [
+       "Fable 5.2",
+       "50",
+       "52",
+       "27 to 34 *"
+      ],
+      [
+       "Opus 5.6",
+       "36 to 41",
+       "30 to 35",
+       "47 to 58"
+      ],
+      [
+       "Opus 5.5",
+       "21.5",
+       "21",
+       "19"
+      ],
+      [
+       "Sonnet 5.6",
+       "23",
+       "21.5",
+       "30.5"
+      ],
+      [
+       "Sonnet 5.5",
+       "33.5 to 35.5",
+       "28.5",
+       "34.5 to 39.5"
+      ]
+     ]
+    },
+    {
+     "text": "These are sums of each lane's own rough guesses, and some lanes guess more cautiously than others, so I scored cost on the work involved and not on these totals. * Fable's education table has three rows without a number of days, which are not counted. **One shared point:** the lanes that estimated a colours-and-fonts change put it at half a day to two days, and every lane says it gives only part of the effect."
+    }
+   ]
+  },
+  {
+   "title": "Method: checks and what they found",
+   "blocks": [
+    {
+     "heading": "Accessibility",
+     "list": [
+      "Tool: axe for WCAG 2.0 to 2.2, levels A and AA, on nine pages at 1440 x 900 and the dashboard at 390 px, plus 53 colour pairs from each `tokens.css`. I re-ran it on all fifteen final designs. The totals matched the lanes' own.",
+      "Result: 0 violations, all pairs passing, no sideways scroll, no remote requests and no broken links, in all fifteen.",
+      "\"Undecided\" counts text axe cannot measure. The lanes report that this is almost all text inside drawn signage artwork.",
+      "**This is not a statement of WCAG conformance.** Nobody used a screen reader, Windows high contrast, a real phone, or tested with people with disability. Most lanes also did not test 200% zoom, Safari or Firefox."
+     ]
+    },
+    {
+     "heading": "Your hard rules",
+     "text": "One reviewer per lane read all 27 pages against the product code. A second reviewer then tried to disprove each finding. These are the findings that held:"
+    },
+    {
+     "table": [
+      [
+       "Lane",
+       "Rule breaks",
+       "Needs new product data",
+       "Numbers that contradict",
+       "Small visual faults"
+      ],
+      [
+       "Fable 5.2",
+       "1",
+       "0",
+       "10",
+       "4"
+      ],
+      [
+       "Opus 5.6",
+       "1",
+       "0",
+       "6",
+       "2"
+      ],
+      [
+       "Opus 5.5",
+       "2",
+       "1",
+       "12",
+       "10"
+      ],
+      [
+       "Sonnet 5.6",
+       "1",
+       "4",
+       "12",
+       "3"
+      ],
+      [
+       "Sonnet 5.5",
+       "1",
+       "2",
+       "20",
+       "5"
+      ]
+     ]
+    },
+    {
+     "list": [
+      "**Rule breaks:** four government sign-in pages claim too much about sign-in records (Fable 5.2, Opus 5.5, Sonnet 5.6, Sonnet 5.5). Opus 5.5's government dashboard shows a member's sign-in as \"Failed\", where the product would say \"Refused\". Opus 5.6's corporate Media page says a web page \"Refreshes every 5 minutes\", which is not a setting in the product.",
+      "**Needs new data:** \"Previous sign-in\" and a history for one file (Sonnet 5.6 government); screen counts for playlists that include schedules and layouts (both Sonnet lanes); a zone column in the report (Sonnet 5.5 corporate); a pixel size for a layout (Opus 5.5 government).",
+      "**Contradicting numbers** are slips in invented demo data, such as a count that differs between two pages. They do not affect the design, but must be fixed before any demo.",
+      "**Address to change:** Fable 5.2's invented council uses a web address ending in `.nsw.gov.au`, which is a real, restricted government domain. The name is invented and nobody copied a crest or government design.",
+      "No invented certifications, real organisation names or competitor material were confirmed in any lane."
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Method: what failed, was skipped or is uncertain",
+   "blocks": [
+    {
+     "list": [
+      "**My reference picture was wrong.** The file I named \"styleguide\" shows the sign-in page, and I did not look at it before sending the brief. Every lane got the same file, so the comparison is fair, but they worked from page captures, documents and code for today's components.",
+      "**No capture of the schedule editor,** because the local portal had no schedule to open.",
+      "**The lanes did not run the portal themselves.** They used my captures from the local development copy. I did not open the test site and found no sign that a lane did.",
+      "**I did not correct the designs.** You asked for no redesign, so the faults listed on the previous page are still in the prototypes.",
+      "**Only the dashboard was designed for a phone.** The other pages are 1440 x 900 designs.",
+      "**Buttons, menus and dialogs do nothing,** as you asked. Navigation links work.",
+      "**Sector research is uneven.** Lanes report that some sources were seen only as search summaries and that some university sites would not open. I did not check their sources.",
+      "**Page generators are not all kept.** Fable 5.2 committed its scripts. Opus 5.5 and Opus 5.6 did not. All pages are plain HTML and CSS.",
+      "**Text in this report:** \"The idea\" is quoted from each lane. \"Tokens only\" and the structural list are shortened by a script from each lane's `DESIGN.md`, which has the full text and costs. Key screens show six of the nine pages; the gallery has all of them."
+     ]
+    },
+    {
+     "heading": "Where everything is",
+     "list": [
+      "Gallery: `design-exploration/index.html`",
+      "Each design: `design-exploration/<model>/<sector>/`, with `DESIGN.md`, `tokens.css`, `a11y.json` and `screenshots/`",
+      "Branch: `design/sector-ui-exploration`. No pull request was opened, and no production code was changed."
+     ]
+    }
+   ]
+  }
+ ]
+}

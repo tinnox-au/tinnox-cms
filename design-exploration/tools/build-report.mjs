@@ -166,13 +166,12 @@ for (const [s, sName] of SECTORS) {
     }).join('');
     const a = d.a11y?.summary;
     const lows = (d.a11y?.contrast ?? []).map((c) => c.ratio).filter((x) => typeof x === 'number');
-    const mine = M.recheck?.[`${l}/${s}`];
     out.push(page(`${name} · ${sName}: idea, palette and type`, `<div class="one">
 <div class="left">${figure(l, name, s, sName, 'dashboard', 1440)}<div class="idea"><h3>The idea (the lane's own words)</h3><p>${md(d.idea)}</p></div></div>
 <div class="right">${figure(l, name, s, sName, 'dashboard-390', 390, 'phone')}
 <h3>Palette</h3><div class="sw">${d.swatches.map(([k, v]) => `<div><i style="background:${v}"></i><b>${k}</b><code>${v}</code></div>`).join('')}</div>
 <h3>Type</h3>${type}
-<h3>Accessibility</h3>${a ? `<table class="kv"><tr><th>axe violations</th><td>${a.axeViolations}</td></tr><tr><th>Contrast pairs passing</th><td>${a.contrastPairs - a.contrastFailing.length} of ${a.contrastPairs}</td></tr>${lows.length ? `<tr><th>Lowest ratio, any pair</th><td>${Math.min(...lows).toFixed(2)}:1</td></tr>` : ''}<tr><th>Undecided by axe</th><td>${a.axeUndecided}</td></tr><tr><th>Pages that scroll sideways</th><td>${a.scrollsSideways.length}</td></tr>${mine ? `<tr><th>My re-run</th><td>${esc(mine)}</td></tr>` : ''}</table>` : '<p>No results: a11y.json is missing.</p>'}
+<h3>Accessibility</h3>${a ? `<table class="kv"><tr><th>axe violations</th><td>${a.axeViolations}</td></tr><tr><th>Contrast pairs passing</th><td>${a.contrastPairs - a.contrastFailing.length} of ${a.contrastPairs}</td></tr>${lows.length ? `<tr><th>Lowest ratio, any pair</th><td>${Math.min(...lows).toFixed(2)}:1</td></tr>` : ''}<tr><th>Undecided by axe</th><td>${a.axeUndecided}</td></tr><tr><th>Pages that scroll sideways</th><td>${a.scrollsSideways.length}</td></tr></table>` : '<p>No results: a11y.json is missing.</p>'}
 </div></div>`));
     out.push(page(`${name} · ${sName}: key screens and cost`, `<div class="six">${KEY.map((p) => figure(l, name, s, sName, p, 960)).join('')}</div>
 <div class="cost"><div><h3>Tokens only (the lane's notes, shortened)</h3><p>${md(d.tokensOnly)}</p></div>
@@ -189,7 +188,7 @@ for (const [s, sName] of SECTORS) {
   const p = A.picks[s];
   const nm = Object.fromEntries(LANES);
   out.push(page(`Assessment: ${sName}`, `<div class="picks"><div><h3>Top pick: ${nm[p.top]}</h3><p>${md(p.topWhy)}</p></div><div><h3>Runner-up: ${nm[p.second]}</h3><p>${md(p.secondWhy)}</p></div></div>
-<table class="rubric scores"><thead><tr><th>Model</th>${A.criteria.map((c) => `<th>${c.name}</th>`).join('')}<th>Total of ${A.criteria.length * 5}</th><th class="why">Why</th></tr></thead><tbody>${LANES.map(([l, name]) => `<tr class="${l === p.top ? 'top' : ''}"><th>${name}</th>${A.criteria.map((c) => `<td>${A.scores[s][l][c.key]}</td>`).join('')}<td><b>${total(A.scores[s][l])}</b></td><td class="why">${md(A.scores[s][l].why)}</td></tr>`).join('')}</tbody></table>
+<table class="rubric scores"><thead><tr><th>Model</th>${A.criteria.map((c) => `<th>${c.name}</th>`).join('')}<th>Total of ${A.criteria.length * 5}</th><th>Blind rank</th><th class="why">Why</th></tr></thead><tbody>${LANES.map(([l, name]) => `<tr class="${l === p.top ? 'top' : ''}"><th>${name}</th>${A.criteria.map((c) => `<td>${A.scores[s][l][c.key]}</td>`).join('')}<td><b>${total(A.scores[s][l])}</b></td><td>${A.scores[s][l].blind}</td><td class="why">${md(A.scores[s][l].why)}</td></tr>`).join('')}</tbody></table>
 <p class="note">${md(p.watch)}</p>`));
 }
 for (const x of M.pages) {
@@ -209,7 +208,7 @@ figure{margin:0}figure img{display:block;width:100%;border:1px solid #c9ccd1}fig
 .missing{aspect-ratio:1440/900;display:grid;place-items:center;background:#eee;border:1px dashed #888}.missing.big{height:400px;aspect-ratio:auto}
 .lead{max-width:125ch}
 .matrix{display:grid;grid-template-columns:74px repeat(3,186px);gap:5px 26px;justify-content:center;align-items:center}.matrix .col{text-align:center}
-.summary .matrix img{height:104px;object-fit:cover;object-position:top}.summary .lead{margin-bottom:5px}.summary figcaption{font-size:8.5px;margin-top:1px}
+.summary .matrix img{height:104px;object-fit:cover;object-position:top}.summary .lead{margin-bottom:5px;max-width:none}.summary figcaption{font-size:8.5px;margin-top:1px}
 .five{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 16px}.ideas h3{margin-top:0}.ideas p{font-size:11.5px;line-height:1.38;margin-bottom:5px}
 .one{display:grid;grid-template-columns:1fr 290px;gap:20px}.idea p{font-size:13.5px;line-height:1.5}
 .right{position:relative}.right h3:first-of-type{margin-top:0}.phone{float:right;width:112px;margin:0 0 8px 12px}.phone img{height:240px;object-fit:cover;object-position:top}
@@ -220,7 +219,7 @@ table{border-collapse:collapse;width:100%}th{text-align:left}.kv th{font-weight:
 .six img{height:199px;object-fit:cover;object-position:top}
 .cost{display:grid;grid-template-columns:300px 1fr;gap:22px;margin-top:2px}.cost p{font-size:10.5px;line-height:1.38}.cost ul{columns:2;column-gap:18px;margin:0;padding-left:13px;font-size:9.6px;line-height:1.3}.cost li{break-inside:avoid;margin-bottom:1.5px}.cost h3{margin-top:8px}
 .rubric th,.rubric td{border-bottom:1px solid #d5d7db;padding:6px 10px 6px 0;vertical-align:top}.rubric thead th{border-bottom:1.5px solid #1b1d21;vertical-align:bottom;font-size:11.5px}.scores td:not(.why),.scores thead th:not(:first-child):not(.why){text-align:center;font-variant-numeric:tabular-nums}.scores .why{width:46%}.scores .top{background:#eef2f8}.scores tbody th{padding-left:6px;white-space:nowrap}
-.method th,.method td{font-size:11px;padding:5px 10px 5px 0}
+.method{margin-bottom:9px}.method th,.method td{font-size:11px;padding:5px 10px 5px 0}
 .picks{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-bottom:10px}.picks h3{font-size:15px;margin-top:2px}.note{margin-top:12px;color:#3d424a;max-width:130ch}.plain{margin:0 0 8px;padding-left:16px}.plain li{margin-bottom:4px;max-width:135ch}
 `;
 const html = `<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><title>TINNOX sector UI report</title><style>${faces.join('\n')}${css}</style></head><body>${out.join('\n')}</body></html>`;
