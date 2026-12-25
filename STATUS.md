@@ -904,6 +904,10 @@ from: CMS-117
 - Names turned on their side in narrow shops
 - The shorter directory, which changes his answer of 22 Dec, every named place
 
+**Notes**
+- 25 Dec: bench Pi, 27 inch, player 0.11.0: names over walls and neighbours, unused space, one sign over another, names left out in portrait. Pictures: docs/evidence/wayfinding-screen-overflow-landscape.png and -portrait.png; causes with path and line: text of PR 339
+- 25 Dec: Portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation (run sheet 1.6). Check on larger screens too
+
 ### CMS-175
 from: CMS-117
 
