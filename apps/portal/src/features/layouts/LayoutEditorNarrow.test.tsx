@@ -64,14 +64,15 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
   });
 });
 
-/** Where the hint and the Zones card start on the page, however far it has scrolled. */
+/** Where the hint starts in its card and the Zones card on the page, however far it has scrolled. */
 function below(screen: EditorScreen): readonly number[] {
   const top = (element: Element) => element.getBoundingClientRect().top;
-  const form = top(screen.getByTestId('layout-editor').element());
+  const region = (name: string) => screen.getByRole('region', { name, exact: true }).element();
   return [
-    screen.getByTestId('layout-preview-hint').element(),
-    screen.getByRole('region', { name: 'Zones' }).element(),
-  ].map((element) => top(element) - form);
+    // The card moves with the page where it stays in view.
+    top(screen.getByTestId('layout-preview-hint').element()) - top(region('Preview')),
+    top(region('Zones')) - top(screen.getByTestId('layout-editor').element()),
+  ];
 }
 
 describe('LayoutEditor: the preview with the portal’s styles', () => {
@@ -90,10 +91,14 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
     },
   );
 
-  it.each([1280, 390])(
-    'says under the frame what changes with a zone, and moves nothing below, at %i px',
-    async (width) => {
-      await page.viewport(width, 900);
+  it.each([
+    [1280, 900],
+    [1280, 600],
+    [390, 900],
+  ])(
+    'says under the frame what changes with a zone, and moves nothing below, at %i × %i px',
+    async (width, height) => {
+      await page.viewport(width, height);
       listDisplays.mockResolvedValue([]);
       const screen = await renderLayoutEditor();
       const note = screen.getByTestId('layout-preview-gap');
@@ -147,5 +152,66 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
     await expect.element(label(1, '2')).toBeVisible();
     await expect.element(label(0, 'Main zone: Playlist 1')).not.toBeVisible();
     await expect.element(label(1, 'Zone 2: Playlist 2')).not.toBeVisible();
+  });
+});
+
+/** The editor in the portal's frame: beside the sidebar's width, inside the page's gutters. */
+async function renderInShell(width: number, height: number) {
+  await page.viewport(width, height);
+  listDisplays.mockResolvedValue([]);
+  const screen = await renderLayoutEditor({
+    wrap: (children) => (
+      <div className="tx-shell">
+        <div />
+        <div className="tx-shell__column">
+          <div className="tx-page-main">{children}</div>
+        </div>
+      </div>
+    ),
+  });
+  const rect = (name: string) =>
+    screen.getByRole('region', { name, exact: true }).element().getBoundingClientRect();
+  return { screen, rect };
+}
+
+const sideways = () => document.documentElement.scrollWidth > document.documentElement.clientWidth;
+
+describe('LayoutEditor: the preview beside the fields', () => {
+  it.each([
+    [1100, 720],
+    [1280, 800],
+    [1440, 900],
+  ])(
+    'keeps the whole preview in view beside the last zone’s fields at %i × %i px',
+    async (width, height) => {
+      const { screen, rect } = await renderInShell(width, height);
+      expect(sideways()).toBe(false);
+      expect(rect('Zones').left).toBe(rect('Details').left);
+      expect(rect('Zones').top).toBe(rect('Details').bottom + 24);
+      for (const shape of ['landscape', 'portrait', 'square']) {
+        await screen.getByTestId('layout-preview-shape').selectOptions(shape);
+        const field = screen.getByTestId('layout-zone-1-bottom').element();
+        field.scrollIntoView({ block: 'center' });
+        const preview = rect('Preview');
+        // Under the page's header, 88 px and its hairline, and the page's padding.
+        expect(preview.top, shape).toBe(88 + 1 + 12);
+        expect(preview.bottom, shape).toBeLessThanOrEqual(height);
+        expect(preview.left, shape).toBe(rect('Zones').right + 24);
+        expect(field.getBoundingClientRect().bottom, shape).toBeLessThan(height);
+      }
+      expect(sideways()).toBe(false);
+    },
+  );
+
+  it.each([
+    { name: 'a window too low for the whole card', width: 1280, height: 719, beside: true },
+    { name: 'a window under 1100 px', width: 1099, height: 900, beside: false },
+  ])('keeps the zones under the preview in $name', async ({ width, height, beside }) => {
+    const { screen, rect } = await renderInShell(width, height);
+    expect(rect('Preview').left > rect('Details').right).toBe(beside);
+    expect(rect('Zones').top).toBeGreaterThan(rect('Preview').bottom);
+    expect(rect('Zones').right).toBe(rect('Preview').right);
+    screen.getByTestId('layout-zone-1-bottom').element().scrollIntoView({ block: 'center' });
+    expect(rect('Preview').top).toBeLessThan(0);
   });
 });

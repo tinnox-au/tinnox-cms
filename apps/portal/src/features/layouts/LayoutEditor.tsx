@@ -363,7 +363,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           </div>
         )}
 
-        <div className="tx-editor tx-editor--even">
+        <div className="tx-editor tx-editor--even tx-layout-editor__columns">
           <Card as="section" aria-labelledby={`${baseId}-details`}>
             <CardHeader id={`${baseId}-details`} title="Details" size="title" />
             <div className="tx-layout-editor__fields">

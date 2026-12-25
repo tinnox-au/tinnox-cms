@@ -93,7 +93,7 @@
   min-inline-size: 0;
 }
 
-/* The zones side by side under the preview that draws them; they wrap when the card is narrow. */
+/* The zones side by side where the card has room; they wrap when it is narrow. */
 .tx-layout-editor__zones {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -277,6 +277,36 @@
 
 .tx-layout-preview__readout-smallest {
   color: var(--ink-2);
+}
+
+/*
+ * From 1100 px, in a window tall enough for the whole card, the preview stays in view beside the
+ * details and the zones while their fields are used; in a lower window it keeps its place between
+ * them (.tx-editor). The frame takes the height that is left by the header (101 px with the gap
+ * under it), the card's other parts at their tallest (384 px), the page's end (56 px) and the strip
+ * above the header, so no part of the card is cut off, whatever the shape.
+ */
+@media (min-width: 1100px) and (min-height: 720px) {
+  .tx-editor.tx-layout-editor__columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .tx-layout-editor__columns > .tx-editor__full {
+    grid-column: 1;
+  }
+
+  .tx-layout-editor__columns > .tx-layout-preview-card {
+    position: sticky;
+    /* The editor header is --header-h (88 px) plus its 1 px hairline; then the page's own padding. */
+    inset-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 1px + var(--s-3));
+    grid-area: 1 / 2 / span 2;
+    align-self: start;
+  }
+
+  .tx-layout-preview .tx-screen-detail-stage--xl {
+    --tx-screen-detail-frame-max: min(360px, calc(100vh - 544px - var(--tx-notice-h, 0px)));
+  }
 }
 
 /*
