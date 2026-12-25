@@ -6834,7 +6834,7 @@
           "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
         },
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
+          "file": "apps/api/src/wayfinding-map-rows.ts",
           "find": "WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);",
           "replace": "WHERE m.id = $1 AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);"
         },

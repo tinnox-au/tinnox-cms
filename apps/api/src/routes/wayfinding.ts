@@ -50,13 +50,10 @@ import {
   WAYFINDING_VERSIONS_PER_ORG_MAX,
   WayfindingLinkCreateSchema,
   WayfindingLinkRevokeRequestSchema,
-  wayfindingLinkAddress,
   WayfindingMapCreateSchema,
   WayfindingMapPatchSchema,
-  WayfindingPublishConfirmationSchema,
   WayfindingPublishRequestSchema,
   WayfindingVersionParamsSchema,
-  WayfindingVersionStatusSchema,
   WayfindingWithdrawRequestSchema,
   wayfindingRefKey,
   type ApiErrorDetail,
@@ -69,19 +66,36 @@ import {
   type WayfindingVersionDto,
   type WayfindingVersionListResponse,
 } from '@tinnox/contracts';
-import { readOrg, withCountedLimit, type Change, type OrgReadTx, type OrgTx } from '@tinnox/db';
+import { readOrg, withCountedLimit, type Change, type OrgTx } from '@tinnox/db';
 import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { changeAsOperator, licenceRequired } from '../auth/permissions.ts';
 import { readLicenceState } from '../licence.ts';
 import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
-import { accept, bigintToNumber, iso, isoOrNull, refuse, type Decision } from '../db-helpers.ts';
+import { accept, refuse, type Decision } from '../db-helpers.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { createInFlightLimit } from '../in-flight.ts';
 import { randomToken } from '../security.ts';
 import { checkImportInWorker, derivePublicInWorker } from '../wayfinding-check.ts';
-import { IS_OPEN_CLOSURE, lockLiveMap, openClosures, preCheck } from '../wayfinding-map-rows.ts';
+import {
+  IS_OPEN_CLOSURE,
+  LINK_COLUMNS,
+  lastPublishes,
+  loadLink,
+  loadMap,
+  lockLiveMap,
+  MAP_COLUMNS,
+  openClosures,
+  preCheck,
+  toLinkDto,
+  toMapDto,
+  toVersionDto,
+  VERSION_COLUMNS,
+  type LinkRow,
+  type MapRow,
+  type VersionRow,
+} from '../wayfinding-map-rows.ts';
 import type {
   WayfindingDocumentRefusal,
   WayfindingImportResult,
@@ -97,179 +111,6 @@ const MAP = 'The map';
 const VERSION = 'The map version';
 const LINK = 'The link';
 const SITE = 'The site';
-
-// --------------------------------------------------------------------------------- reading
-
-interface MapRow {
-  id: string;
-  name: string;
-  public_title: string;
-  site_id: string | null;
-  published_version_id: string | null;
-  created_at: Date;
-  updated_at: Date;
-  version_count: number;
-  active_link_count: number;
-}
-
-/** Select list for `wayfinding_map m`. */
-const MAP_COLUMNS = `m.id, m.name, m.public_title, m.site_id, m.published_version_id,
-  m.created_at, m.updated_at,
-  (SELECT count(*)::int FROM wayfinding_map_version v
-   WHERE v.map_id = m.id AND v.org_id = m.org_id) AS version_count,
-  (SELECT count(*)::int FROM wayfinding_link l
-   WHERE l.map_id = m.id AND l.org_id = m.org_id AND l.revoked_at IS NULL) AS active_link_count`;
-
-function toMapDto(row: MapRow): WayfindingMapDto {
-  return {
-    id: row.id,
-    name: row.name,
-    publicTitle: row.public_title,
-    siteId: row.site_id,
-    publishedVersionId: row.published_version_id,
-    versionCount: row.version_count,
-    activeLinkCount: row.active_link_count,
-    createdAt: iso(row.created_at),
-    updatedAt: iso(row.updated_at),
-  };
-}
-
-/** One map that is not deleted, or null (another organisation's reads as never issued). */
-async function loadMap(tx: OrgReadTx, id: string): Promise<WayfindingMapDto | null> {
-  const { rows } = await tx.query<MapRow>(
-    `SELECT ${MAP_COLUMNS} FROM wayfinding_map m
-     WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL`,
-    [id],
-  );
-  const row = rows[0];
-  return row === undefined ? null : toMapDto(row);
-}
-
-interface VersionRow {
-  id: string;
-  map_id: string;
-  status: string;
-  checker_version: number;
-  warning_codes: string[];
-  document_sha256: string;
-  document_bytes: number;
-  imported_at: Date;
-  imported_by: string;
-  published_at: Date | null;
-  published_by: string | null;
-  publish_confirmation: string | null;
-  public_sha256: string | null;
-  public_bytes: number | null;
-}
-
-/**
- * Select list for `wayfinding_map_version v` joined to its map `m`: every column but the two
- * documents, which no list reads.
- */
-const VERSION_COLUMNS = `v.id, v.map_id,
-  CASE WHEN v.published_at IS NULL THEN 'draft'
-       WHEN v.id = m.published_version_id THEN 'published'
-       ELSE 'earlier' END AS status,
-  v.checker_version, v.warning_codes, encode(v.document_sha256, 'hex') AS document_sha256,
-  v.document_bytes, v.imported_at, v.imported_by, v.published_at, v.published_by,
-  v.publish_confirmation, encode(v.public_sha256, 'hex') AS public_sha256, v.public_bytes`;
-
-interface LastPublish {
-  readonly occurred_at: Date;
-  readonly actor_id: string;
-}
-
-/**
- * The last successful publish of each version of a map, by the version's id. A version's row
- * keeps its first publish and never changes (0027), so the last is read from the audit row each
- * publish commits with. A version whose row retention has removed is not in the answer: its own
- * columns are what is left.
- */
-async function lastPublishes(tx: OrgReadTx, mapId: string): Promise<Map<string, LastPublish>> {
-  const { rows } = await tx.query<LastPublish & { readonly version_id: string }>(
-    `SELECT DISTINCT ON (detail ->> 'versionId')
-            detail ->> 'versionId' AS version_id, occurred_at, actor_id
-     FROM audit_event
-     WHERE org_id = app_org_id() AND category = 'wayfinding'
-       AND action = 'wayfinding.publish' AND result = 'success' AND object_id = $1::text
-     ORDER BY detail ->> 'versionId', id DESC`,
-    [mapId],
-  );
-  return new Map(rows.map((row) => [row.version_id, row]));
-}
-
-function toVersionDto(row: VersionRow): WayfindingVersionDto {
-  return {
-    id: row.id,
-    mapId: row.map_id,
-    status: WayfindingVersionStatusSchema.parse(row.status),
-    checkerVersion: row.checker_version,
-    warningCodes: row.warning_codes,
-    documentSha256: row.document_sha256,
-    documentBytes: row.document_bytes,
-    importedAt: iso(row.imported_at),
-    importedBy: row.imported_by,
-    publishedAt: isoOrNull(row.published_at),
-    publishedBy: row.published_by,
-    publishConfirmation:
-      row.publish_confirmation === null
-        ? null
-        : WayfindingPublishConfirmationSchema.parse(row.publish_confirmation),
-    publicSha256: row.public_sha256,
-    publicBytes: row.public_bytes,
-  };
-}
-
-interface LinkRow {
-  id: string;
-  map_id: string;
-  label: string;
-  start_ref: string | null;
-  token: string;
-  created_at: Date;
-  created_by: string;
-  revoked_at: Date | null;
-  revoked_by: string | null;
-  opens: string;
-}
-
-/**
- * Select list for `wayfinding_link l`. The opens of the last 30 days by the database's calendar;
- * the counting job keeps each day by the map's site (step 2.3), so a day at either end may be cut.
- */
-const LINK_COLUMNS = `l.id, l.map_id, l.label, l.start_ref, l.token, l.created_at, l.created_by,
-  l.revoked_at, l.revoked_by,
-  (SELECT coalesce(sum(d.opens), 0)::bigint FROM wayfinding_link_day d
-   WHERE d.org_id = l.org_id AND d.link_id = l.id AND d.day > current_date - 30) AS opens`;
-
-function toLinkDto(ctx: AppContext, row: LinkRow): WayfindingLinkDto {
-  const { mapOrigin } = ctx.config;
-  return {
-    id: row.id,
-    mapId: row.map_id,
-    label: row.label,
-    startRef: row.start_ref,
-    token: row.token,
-    address: mapOrigin === null ? null : wayfindingLinkAddress(mapOrigin, row.token),
-    createdAt: iso(row.created_at),
-    createdBy: row.created_by,
-    revokedAt: isoOrNull(row.revoked_at),
-    revokedBy: row.revoked_by,
-    opensLast30Days: bigintToNumber(row.opens),
-  };
-}
-
-async function loadLink(ctx: AppContext, tx: OrgReadTx, id: string): Promise<WayfindingLinkDto> {
-  const { rows } = await tx.query<LinkRow>(
-    `SELECT ${LINK_COLUMNS} FROM wayfinding_link l WHERE l.id = $1 AND l.org_id = app_org_id()`,
-    [id],
-  );
-  const row = rows[0];
-  if (row === undefined) throw new Error('a link just written is not visible');
-  return toLinkDto(ctx, row);
-}
-
-// --------------------------------------------------------------------------------- writing
 
 /**
  * A site of the caller's organisation, or 404: another organisation's site is invisible here, so
