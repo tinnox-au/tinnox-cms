@@ -6,7 +6,7 @@
 // The pages are plain HTML and CSS and open from file:// with no build step. This script only
 // keeps the shell and the invented data (one customer, one moment) the same on every page.
 // Sections: 1 artwork, 2 data, 3 parts, 4 pages, 5 write.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { LANE, NAV, SETTINGS, doc, esc, icon, num, write } from './lib.mjs';
 
@@ -261,85 +261,92 @@ function artwork() {
 <rect x="166" y="108" width="24" height="2" fill="${C.verm}"/>`,
   );
 
-  // What two zones of a layout show: a clock and date rail, and a ticker band.
-  A['zone-clock'] = svg(
-    115,
-    232,
-    `<rect width="115" height="232" fill="${C.paper}"/>
-<rect x="14" y="16" width="8" height="8" fill="${C.verm}"/>
-<text x="14" y="92" font-size="34" font-weight="700" letter-spacing="-1.2" fill="${C.petrol}">9:41</text>
-<text x="15" y="110" font-size="10" font-weight="700" letter-spacing="1.4" fill="${C.petrol}">AM · SYDNEY</text>
-<path d="M14 128h87" stroke="${C.paperLine}"/>
-<text x="14" y="152" font-size="13" font-weight="700" fill="${C.petrol}">Tuesday</text>
-<text x="14" y="169" font-size="13" fill="${C.petrol}">9 February</text>
-<rect x="14" y="208" width="24" height="3" fill="${C.verm}"/>`,
-  );
-  A['zone-ticker'] = svg(
-    480,
-    38,
-    `<rect width="480" height="38" fill="${C.petrol}"/>
-<rect width="92" height="38" fill="${C.verm}"/>
-<text x="46" y="23.5" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="1.6" fill="${C.deep}">STAFF NEWS</text>
-<text x="108" y="24" font-size="12" fill="${C.paper}">Town hall this Thursday, 10:00 am AEDT, every office</text>
-<circle cx="408" cy="19.5" r="2" fill="${C.verm}"/>
-<text x="420" y="24" font-size="12" fill="${C.paper}">Flu vaccinations, Level 3</text>`,
-  );
+  // Built-in apps, drawn as the player draws them (packages/app-render/src/render.ts): one
+  // background colour and one text colour from the app's settings, bold system type, centred,
+  // sized to the box with 4% of its short side as padding. Quarter scale of 1920 x 1080.
+  const SYS = `system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
+  const app = (w, h, bg, inner) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${SYS}" font-weight="700" text-anchor="middle" style="font-variant-numeric:tabular-nums"><rect width="${w}" height="${h}" fill="${bg}"/>${inner}</svg>\n`;
+  const t = (x, y, size, fill, text, more = '') => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}"${more}>${text}</text>`;
 
-  // Previews of built-in apps, as the player would draw them in the customer's colours.
-  const clock = (time, ampm, city, day) =>
-    slide({
-      ground: 'petrol',
-      cat: 'LOCAL TIME',
-      sub: `${city} · ${day}`,
-      extra: `<text x="26" y="186" font-size="104" font-weight="700" letter-spacing="-5" fill="${C.paper}">${time}</text><text x="${time.length > 4 ? 300 : 244}" y="186" font-size="26" font-weight="700" letter-spacing="1" fill="${C.verm}">${ampm}</text>`,
-    });
-  A['app-clock-syd'] = clock('9:41', 'AM', 'Sydney', 'Tuesday 9 February');
-  A['app-clock-per'] = clock('6:41', 'AM', 'Perth', 'Tuesday 9 February');
-  A['app-date'] = slide({ ground: 'paper', cat: 'TODAY', lines: ['Tuesday', '9 February'], size: 46, sub: '2027 · Week 6' });
-  const countdown = (cat, title, parts, sub) =>
-    slide({
-      ground: 'petrol',
-      cat,
-      sub,
-      extra: `<text x="28" y="92" font-size="20" font-weight="700" letter-spacing="-0.3" fill="${C.paper}">${title}</text>${parts
-        .map(
-          ([n, unit], i) =>
-            `<rect x="${28 + i * 112}" y="110" width="100" height="84" fill="none" stroke="${C.verm}" stroke-width="2"/><text x="${78 + i * 112}" y="162" text-anchor="middle" font-size="46" font-weight="700" letter-spacing="-1.5" fill="${C.paper}">${n}</text><text x="${78 + i * 112}" y="184" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="1.8" fill="${C.verm}">${unit}</text>`,
-        )
-        .join('')}`,
-    });
-  A['app-countdown-townhall'] = countdown('TOWN HALL', 'The town hall starts in', [['2', 'DAYS'], ['0', 'HOURS'], ['19', 'MINUTES']], 'Thursday 11 February · 10:00 am AEDT');
-  A['app-countdown-quarter'] = countdown('QUARTER END', 'The quarter closes in', [['50', 'DAYS'], ['14', 'HOURS'], ['19', 'MINUTES']], 'Wednesday 31 March 2027');
-  const ticker = (label, text, second) =>
-    svg(
+  // Clock: one line, fitted to the width. "9:41 am" is en-AU with a 12-hour cycle.
+  A['app-clock-12'] = app(480, 270, C.petrol, t(240, 174, 108, C.paper, '9:41 am'));
+  A['app-clock-24'] = app(480, 270, C.paper, t(240, 190, 152, C.petrol, '09:41'));
+  // Date, long format.
+  A['app-date'] = app(480, 270, C.paper, t(240, 147, 35, C.petrol, 'Tuesday 9 February 2027'));
+  // Countdown: the label above the value, the label at 0.25 / 0.6 of the value's size.
+  const countdown = (bg, fg, label, value, size) => {
+    const small = size * (0.25 / 0.6);
+    const top = 135 - ((small + size) * 1.15) / 2;
+    return app(
       480,
       270,
-      `<rect width="480" height="270" fill="${C.paper}"/>
-<g fill="${C.paperLine}"><rect x="28" y="40" width="200" height="10"/><rect x="28" y="62" width="320" height="6"/><rect x="28" y="78" width="280" height="6"/><rect x="28" y="94" width="300" height="6"/></g>
-<rect y="176" width="480" height="54" fill="${C.petrol}"/><rect y="176" width="112" height="54" fill="${C.verm}"/>
-<text x="56" y="208" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="1.8" fill="${C.deep}">${label}</text>
-<text x="130" y="209" font-size="15" fill="${C.paper}">${text}</text><circle cx="${138 + text.length * 7.3}" cy="203.5" r="2.5" fill="${C.verm}"/><text x="${150 + text.length * 7.3}" y="209" font-size="15" fill="${C.paper}">${second}</text>`,
+      bg,
+      t(240, (top + small * 0.575 + small * 0.34).toFixed(1), small.toFixed(1), fg, label) + t(240, (top + small * 1.15 + size * 0.575 + size * 0.36).toFixed(1), size, fg, value),
     );
-  A['app-ticker-safety'] = ticker('SAFETY', 'Take five before you start', 'Report a hazard on the intranet');
-  A['app-ticker-news'] = ticker('STAFF NEWS', 'Town hall this Thursday, 10:00 am AEDT', 'Flu vaccinations, Level 3');
-  A['app-qr-wifi'] = slide({ ground: 'paper', cat: 'QR CODE', lines: ['Guest Wi-Fi'], sub: 'Scan to join Halvern-Guest', extra: qr(338, 66, 105, C.petrol, '#ffffff') });
-  A['app-qr-survey'] = slide({ ground: 'sand', cat: 'QR CODE', lines: ['How was', 'your visit?'], sub: 'Scan to tell us. It takes a minute.', extra: qr(338, 66, 105, C.petrol, '#ffffff') });
-  A['app-text'] = slide({ ground: 'sand', cat: 'NOTICE', lines: ['Quiet, please.'], sub: 'Meetings are in progress on this floor.' });
-  const directory = (cat, rows) =>
-    svg(
+  };
+  A['app-countdown-townhall'] = countdown(C.petrol, C.paper, 'The town hall starts in', '2 days 00:19', 70);
+  A['app-countdown-quarter'] = countdown(C.paper, C.petrol, 'The quarter closes in', '50 days 07:19', 64);
+  // Ticker: the text runs edge to edge, as tall as 0.6 of the height or a quarter of the width.
+  const ticker = (bg, fg, text, w = 480, h = 270, x = -36) => {
+    const size = Math.min(0.6 * h, 0.25 * w);
+    return app(w, h, bg, t(x, (h / 2 + size * 0.34).toFixed(1), size.toFixed(1), fg, text, ' text-anchor="start"'));
+  };
+  A['app-ticker-safety'] = ticker(C.verm, C.deep, 'Take five before you start');
+  A['app-ticker-news'] = ticker(C.petrol, C.paper, 'Town hall this Thursday');
+  // QR code: always black on white with a quiet zone; in a wide box the caption sits beside it.
+  const qrApp = (bg, fg, lines) => {
+    const side = 223;
+    const m = side / 29;
+    const x0 = 11;
+    const y0 = (270 - side) / 2;
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const finder = (r, k) => (r < 7 && k < 7) || (r < 7 && k >= 14) || (r >= 14 && k < 7);
+    let cells = '';
+    for (let r = 0; r < 21; r += 1) for (let k = 0; k < 21; k += 1) if (!finder(r, k) && rnd() > 0.5) cells += `<rect x="${(x0 + (k + 4) * m).toFixed(2)}" y="${(y0 + (r + 4) * m).toFixed(2)}" width="${(m + 0.05).toFixed(2)}" height="${(m + 0.05).toFixed(2)}"/>`;
+    const eye = (k, r) => {
+      const ex = x0 + (k + 4) * m;
+      const ey = y0 + (r + 4) * m;
+      return `<rect x="${ex.toFixed(2)}" y="${ey.toFixed(2)}" width="${(7 * m).toFixed(2)}" height="${(7 * m).toFixed(2)}"/><rect x="${(ex + m).toFixed(2)}" y="${(ey + m).toFixed(2)}" width="${(5 * m).toFixed(2)}" height="${(5 * m).toFixed(2)}" fill="#ffffff"/><rect x="${(ex + 2 * m).toFixed(2)}" y="${(ey + 2 * m).toFixed(2)}" width="${(3 * m).toFixed(2)}" height="${(3 * m).toFixed(2)}"/>`;
+    };
+    const size = 44;
+    const top = 135 - (lines.length * size * 1.15) / 2;
+    const caption = lines.map((line, i) => t(357, (top + i * size * 1.15 + size * 0.575 + size * 0.34).toFixed(1), size, fg, line)).join('');
+    return app(480, 270, bg, `<rect x="${x0}" y="${y0}" width="${side}" height="${side}" fill="#ffffff"/><g fill="#000000">${cells}${eye(0, 0)}${eye(14, 0)}${eye(0, 14)}</g>${caption}`);
+  };
+  A['app-qr-wifi'] = qrApp(C.paper, C.petrol, ['Scan for', 'guest', 'Wi-Fi']);
+  A['app-qr-survey'] = qrApp(C.sand, C.petrol, ['Tell us', 'how we', 'did']);
+  // Text: a heading at 1.6 times the body, over the body.
+  A['app-text'] = app(480, 270, C.sand, t(240, 110, 54, C.petrol, 'Quiet, please.') + t(240, 162, 34, C.petrol, 'Meetings are in progress') + t(240, 201, 34, C.petrol, 'on this floor.'));
+  // Directory: a title bar, a header row and striped row slots of one height; the arrow is the
+  // renderer's own path.
+  const directory = (title, head, rows) => {
+    const pad = 10.8;
+    const w = 480 - 2 * pad;
+    const slot = (270 - 2 * pad) / (rows.length + 2);
+    const size = 15;
+    const base = (i) => (pad + i * slot + slot / 2 + size * 0.35).toFixed(1);
+    const cx = { a: pad + 62, b: pad + 78, c: pad + w - 28 };
+    const row = (cells, i, fill) =>
+      t(cx.a, base(i), size, fill, cells[0], ' text-anchor="end"') +
+      t(cx.b, base(i), size, fill, cells[1], ' text-anchor="start"') +
+      (cells[2] ? `<path d="M2 10h12V4l8 8-8 8v-6H2z" fill="${fill}" transform="translate(${(cx.c - 9).toFixed(1)} ${(pad + i * slot + slot / 2 - 9).toFixed(1)}) scale(0.75) rotate(${cells[2]} 12 12)"/>` : '');
+    return app(
       480,
       270,
-      `<rect width="480" height="270" fill="${C.paper}"/>
-<rect x="28" y="24" width="10" height="10" fill="${C.verm}"/><text x="46" y="33" font-size="10" font-weight="700" letter-spacing="2.4" fill="${C.petrol}">HALVERN</text>
-<text x="452" y="33" text-anchor="end" font-size="9" font-weight="600" letter-spacing="1.6" fill="${C.petrol}" opacity="0.72">${cat}</text>
-<text x="28" y="80" font-size="30" font-weight="700" letter-spacing="-0.8" fill="${C.petrol}">Directory</text>
-<g font-size="13" fill="${C.petrol}">${rows
-        .map(([a, b], i) => `<path d="M28 ${100 + i * 30}h424" stroke="${C.paperLine}"/><text x="28" y="${120 + i * 30}" font-weight="700">${a}</text><text x="96" y="${120 + i * 30}">${b}</text><path d="M436 ${115 + i * 30}h14m-5-5 5 5-5 5" fill="none" stroke="${C.verm}" stroke-width="1.75"/>`)
-        .join('')}</g>
-<rect x="28" y="246" width="36" height="3" fill="${C.verm}"/>`,
+      C.paper,
+      `<rect x="${pad}" y="${pad}" width="${w}" height="${slot.toFixed(2)}" fill="${C.petrol}"/>${t(pad + 8, base(0), size, C.paper, title, ' text-anchor="start"')}
+<rect x="${pad}" y="${(pad + slot).toFixed(2)}" width="${w}" height="${slot.toFixed(2)}" fill="${C.sand}"/>${row(head, 1, C.petrol)}
+${rows.map((r, i) => (i % 2 ? `<rect x="${pad}" y="${(pad + (i + 2) * slot).toFixed(2)}" width="${w}" height="${slot.toFixed(2)}" fill="#ebe6da"/>` : '') + row(r, i + 2, C.petrol)).join('')}`,
     );
-  A['app-directory-12'] = directory('LEVEL 12', [['12.01', 'Harbour room'], ['12.02', 'Foreshore room'], ['12.04', 'Client suite'], ['12.07', 'Boardroom']]);
-  A['app-directory-ground'] = directory('GROUND FLOOR', [['12', 'Reception and client suites'], ['11', 'Transport and rail'], ['10', 'Water and energy'], ['9', 'Advisory and digital']]);
+  };
+  A['app-directory-12'] = directory('Level 12', ['Room', 'Name', ''], [['12.01', 'Harbour room', '0'], ['12.02', 'Foreshore room', '0'], ['12.04', 'Client suite', '180'], ['12.07', 'Boardroom', '180'], ['12.09', 'Project room', '-90']]);
+  A['app-directory-ground'] = directory('Halvern Group', ['Level', 'Team', ''], [['12', 'Reception and client suites', '-90'], ['11', 'Transport and rail', '-90'], ['10', 'Water and energy', '-90'], ['9', 'Advisory and digital', '-90'], ['3', 'Wellbeing and events', '-90']]);
+
+  // What two zones of the selected layout show: a clock in the side zone, a ticker in the band.
+  A['zone-clock'] = app(115, 232, C.petrol, t(57.5, 125.5, 27, C.paper, '9:41 am'));
+  A['zone-ticker'] = ticker(C.petrol, C.paper, 'Town hall this Thursday, 10:00 am AEDT, every office', 480, 38, 8);
 
   return A;
 }
@@ -485,7 +492,8 @@ const MEDIA = [
 
 const APP_ICON = { Clock: 'clock', Date: 'calendar', Countdown: 'timer', Ticker: 'move-horizontal', 'QR code': 'qr-code', Text: 'type', Directory: 'list' };
 const APPS = [
-  { name: 'Clock, Perth office', type: 'Clock', used: '1 playlist', mod: '1 Feb, 9:20 am', art: 'app-clock-per' },
+  { name: 'Clock, 24-hour', type: 'Clock', used: '1 playlist', mod: '1 Feb, 9:20 am', art: 'app-clock-24' },
+  { name: 'Clock, lobby', type: 'Clock', used: '3 playlists', mod: '12 Jan, 8:50 am', art: 'app-clock-12' },
   { name: 'Date line, lobby', type: 'Date', used: '2 playlists', mod: '28 Jan, 2:04 pm', art: 'app-date' },
   { name: 'Feedback survey QR', type: 'QR code', used: '', mod: '20 Jan, 10:41 am', art: 'app-qr-survey' },
   { name: 'Ground floor directory', type: 'Directory', used: '1 playlist', mod: '14 Jan, 4:12 pm', art: 'app-directory-ground' },
@@ -494,9 +502,8 @@ const APPS = [
   { name: 'Quarter-end countdown', type: 'Countdown', used: '', mod: '11 Dec 2026, 9:15 am', art: 'app-countdown-quarter' },
   { name: 'Safety ticker', type: 'Ticker', used: '1 playlist', mod: '2 Feb, 2:40 pm', art: 'app-ticker-safety' },
   { name: 'Staff news ticker', type: 'Ticker', used: '2 playlists', mod: '8 Feb, 4:38 pm', art: 'app-ticker-news' },
-  { name: 'Town hall countdown', type: 'Countdown', used: '1 playlist', mod: '9 Feb, 9:02 am', art: 'app-countdown-townhall' },
+  { name: 'Town hall countdown', type: 'Countdown', used: '1 playlist', mod: '9 Feb, 9:02 am', art: 'app-countdown-townhall', selected: true },
   { name: 'Visitor Wi-Fi QR', type: 'QR code', used: '2 playlists', mod: '15 Jan, 11:26 am', art: 'app-qr-wifi' },
-  { name: 'World clock, Sydney', type: 'Clock', used: '3 playlists', mod: '12 Jan, 8:50 am', art: 'app-clock-syd' },
 ];
 
 // The first page of Playlists (newest first), of 31. "screens" counts direct assignment.
@@ -622,11 +629,11 @@ const glyph = (name) =>
 /** A status: shape and words, the colour only as a third signal. */
 const pill = (def, cls = '') => `<span class="status status--${def.tone}${cls ? ` ${cls}` : ''}">${glyph(def.glyph)}<span>${def.label}</span></span>`;
 
-const IMG = { land: [64, 36], port: [20, 36], ribbon: [64, 9] };
+const IMG = { land: [64, 36], port: [20, 36], ribbon: [64, 10] };
 /** A 16:9 (or portrait, or ribbon) thumbnail of signage artwork, or an icon tile. */
 function thumb({ art = '', shape = 'land', app = '', glyphIcon = '' } = {}, big = false) {
   if (app || glyphIcon || !art) {
-    return `<span class="thumb thumb--icon${big ? ' thumb--big' : ''}">${icon(glyphIcon || APP_ICON[app] || 'globe', { size: big ? 18 : 15 })}</span>`;
+    return `<span class="thumb thumb--icon${big ? ' thumb--big' : ''}">${icon(glyphIcon || APP_ICON[app] || 'globe', { size: big ? 18 : 16 })}</span>`;
   }
   const [w, h] = IMG[shape];
   return `<span class="thumb thumb--${shape}${big ? ' thumb--big' : ''}"><img src="art/${art}.svg" alt="" width="${w}" height="${h}"></span>`;
@@ -666,7 +673,7 @@ function navList(page) {
 }
 
 const pushButton = () =>
-  `<button type="button" class="btn btn--primary">${icon('send', { size: 15 })}<span>Push to screens</span><span class="btn__count"><span aria-hidden="true">${TOTAL.waiting}</span><span class="vh">, ${TOTAL.waiting} screens have changes waiting</span></span></button>`;
+  `<button type="button" class="btn btn--primary">${icon('send', { size: 16 })}<span>Push to screens</span><span class="btn__count"><span aria-hidden="true">${TOTAL.waiting}</span><span class="vh">, ${TOTAL.waiting} screens have changes waiting</span></span></button>`;
 const emergencyButton = () => `<button type="button" class="btn btn--danger">${icon('megaphone', { size: 16 })}<span>Send emergency message</span></button>`;
 
 /**
@@ -701,7 +708,7 @@ function shell({ page, title, heading = title, sub, emergency = false, stamp = f
 <div class="top">
 <div class="top__title"><h1>${heading}</h1>${sub ? `<p class="sub">${sub}</p>` : ''}</div>
 <div class="top__actions">
-${stamp ? `<span class="stamp"><span class="stamp__label">Reported</span> <span class="mono">${NOW.time} ${NOW.zone}</span></span><button type="button" class="iconbtn" aria-label="Refresh">${icon('refresh-cw', { size: 15 })}</button><span class="top__rule" aria-hidden="true"></span>` : ''}
+${stamp ? `<span class="stamp"><span class="stamp__label">Reported</span> <span class="mono">${NOW.time} ${NOW.zone}</span></span><button type="button" class="iconbtn" aria-label="Refresh">${icon('refresh-cw', { size: 16 })}</button><span class="top__rule" aria-hidden="true"></span>` : ''}
 ${emergency ? emergencyButton() : ''}
 ${pushButton()}
 </div>
@@ -716,21 +723,21 @@ ${body.trim()}
 function toolbar({ search, filters = '', end = '', create, createIcon = 'plus' }) {
   const id = `q-${search.replace(/\W+/g, '-').toLowerCase()}`;
   return `<div class="toolbar">
-<label class="search" for="${id}">${icon('search', { size: 15 })}<span class="vh">${search}</span><input id="${id}" type="search" name="q" placeholder="${search}…" autocomplete="off"></label>
+<label class="search" for="${id}">${icon('search', { size: 16 })}<span class="vh">${search}</span><input id="${id}" type="search" name="q" placeholder="${search}…" autocomplete="off"></label>
 ${filters}
-<div class="toolbar__end">${end}<button type="button" class="btn btn--primary">${icon(createIcon, { size: 15 })}<span>${create}</span></button></div>
+<div class="toolbar__end">${end}<button type="button" class="btn btn--primary">${icon(createIcon, { size: 16 })}<span>${create}</span></button></div>
 </div>`;
 }
 const viewToggle = (pressed = 'list') =>
-  `<div class="seg seg--icons" role="group" aria-label="View"><button type="button" aria-pressed="${pressed === 'list'}" aria-label="List view">${icon('list', { size: 15 })}</button><button type="button" aria-pressed="${pressed === 'grid'}" aria-label="Grid view">${icon('layout-grid', { size: 15 })}</button></div>`;
-const refreshButton = () => `<button type="button" class="iconbtn" aria-label="Refresh">${icon('refresh-cw', { size: 15 })}</button>`;
+  `<div class="seg seg--icons" role="group" aria-label="View"><button type="button" aria-pressed="${pressed === 'list'}" aria-label="List view">${icon('list', { size: 16 })}</button><button type="button" aria-pressed="${pressed === 'grid'}" aria-label="Grid view">${icon('layout-grid', { size: 16 })}</button></div>`;
+const refreshButton = () => `<button type="button" class="iconbtn" aria-label="Refresh">${icon('refresh-cw', { size: 16 })}</button>`;
 const rowMenu = (name) => `<button type="button" class="iconbtn iconbtn--row" aria-label="Actions for ${esc(name)}">${icon('ellipsis', { size: 16 })}</button>`;
 const check = (name) => `<label class="boxhit"><input type="checkbox" class="box" aria-label="Select ${esc(name)}"></label>`;
 const sortable = (label, dir = '') =>
   `<button type="button" class="sort"${dir ? ` aria-label="${label}, sorted ${dir === 'up' ? 'ascending' : 'descending'}"` : ''}>${label}${icon(dir === 'up' ? 'arrow-up' : dir === 'down' ? 'arrow-down' : 'chevrons-up-down', { size: 12 })}</button>`;
 
 function pager({ from, to, of, per = 12 }) {
-  return `<div class="pager"><label class="pager__per">Per page <span class="select select--sm"><select name="per" aria-label="Rows per page"><option>${per}</option><option>25</option><option>50</option></select>${icon('chevron-down', { size: 13 })}</span></label><span class="pager__range">${from} to ${to} of ${of}</span><span class="pager__nav"><button type="button" class="iconbtn" aria-label="Previous page" aria-disabled="true">${icon('chevron-left', { size: 15 })}</button><button type="button" class="iconbtn" aria-label="Next page">${icon('chevron-right', { size: 15 })}</button></span></div>`;
+  return `<div class="pager"><label class="pager__per">Per page <span class="select select--sm"><select name="per" aria-label="Rows per page"><option>${per}</option><option>25</option><option>50</option></select>${icon('chevron-down', { size: 14 })}</span></label><span class="pager__range">${from} to ${to} of ${of}</span><span class="pager__nav"><button type="button" class="iconbtn" aria-label="Previous page" aria-disabled="true">${icon('chevron-left', { size: 16 })}</button><button type="button" class="iconbtn" aria-label="Next page">${icon('chevron-right', { size: 16 })}</button></span></div>`;
 }
 
 /** "Name · Site" where a screen is named outside the Screens table. */
@@ -812,7 +819,7 @@ ${n(s.insync + s.standby)}${n(s.pending, true)}${n(s.attention, true)}${n(s.unpa
 
 <div class="dash__side">
 <section class="panel" aria-labelledby="h-changes">
-<div class="panel__head"><h2 id="h-changes">Changes waiting</h2><span class="panel__meta">${TOTAL.waiting} screens</span><a class="panel__link" href="screens.html">Review${icon('chevron-right', { size: 13 })}</a></div>
+<div class="panel__head"><h2 id="h-changes">Changes waiting</h2><span class="panel__meta">${TOTAL.waiting} screens</span><a class="panel__link" href="screens.html">Review${icon('chevron-right', { size: 14 })}</a></div>
 <ul class="rows">
 ${CHANGES.map(
   (c) => `<li class="row"><div class="row__main"><span class="row__title">${esc(c.what)}</span>${c.site ? `<span class="at">${c.site}</span>` : `<span class="kind">${c.kind}</span>`}<span class="row__sub">${esc(c.why)} · ${esc(c.who)}, ${c.when}</span></div><div class="row__end"><span class="row__n">${c.screens}</span><span class="row__sub">${c.screens === 1 ? 'screen' : 'screens'}</span></div></li>`,
@@ -821,7 +828,7 @@ ${CHANGES.map(
 <p class="panel__foot">Nothing changes on a screen until someone presses Push to screens.</p>
 </section>
 <section class="panel dash__attn" aria-labelledby="h-attn">
-<div class="panel__head"><h2 id="h-attn">Needs attention</h2><span class="panel__meta">${TOTAL.attention} screens</span><a class="panel__link" href="screens.html">All screens${icon('chevron-right', { size: 13 })}</a></div>
+<div class="panel__head"><h2 id="h-attn">Needs attention</h2><span class="panel__meta">${TOTAL.attention} screens</span><a class="panel__link" href="screens.html">All screens${icon('chevron-right', { size: 14 })}</a></div>
 <ul class="rows">
 ${ATTENTION.map(
   (s) => `<li class="row"><div class="row__main"><a class="row__title rowlink" href="screens.html">${esc(s.name)}</a><span class="row__sub">${s.site}</span></div><div class="row__end">${pill(STATUS[s.status])}<span class="row__sub">${s.report}</span></div></li>`,
@@ -840,7 +847,7 @@ ${ASSIGNED.map(
 </section>
 
 <section class="panel dash__activity" aria-labelledby="h-activity">
-<div class="panel__head"><h2 id="h-activity">Recent activity</h2><span class="panel__meta">From the audit log</span><a class="panel__link" href="#">Audit log${icon('chevron-right', { size: 13 })}</a></div>
+<div class="panel__head"><h2 id="h-activity">Recent activity</h2><span class="panel__meta">From the audit log</span><a class="panel__link" href="#">Audit log${icon('chevron-right', { size: 14 })}</a></div>
 <ol class="feed">
 ${ACTIVITY.map(
   (a) => `<li><span class="mono feed__time">${a.time}</span><span class="feed__what">${esc(a.what)}${a.object ? `: <strong>${esc(a.object)}</strong>` : ''}</span><span class="feed__who">${esc(a.who)}</span></li>`,
@@ -849,7 +856,7 @@ ${ACTIVITY.map(
 </section>
 
 <section class="panel dash__library" aria-labelledby="h-library">
-<div class="panel__head"><h2 id="h-library">Library</h2><a class="panel__link" href="media.html">Media${icon('chevron-right', { size: 13 })}</a></div>
+<div class="panel__head"><h2 id="h-library">Library</h2><a class="panel__link" href="media.html">Media${icon('chevron-right', { size: 14 })}</a></div>
 <dl class="stats">
 <div><dt>Media files</dt><dd>${LIBRARY.media}</dd></div>
 <div><dt>Playlists</dt><dd>${LIBRARY.playlists}</dd></div>
@@ -951,7 +958,7 @@ function media() {
   const body = `
 ${toolbar({ search: 'Search media', filters, create: 'Add media' })}
 <div class="toolbar toolbar--second">
-<div class="chips" role="group" aria-label="Folders">${FOLDERS.map(([name, n], i) => `<button type="button" class="chip chip--folder" aria-pressed="${i === 0}">${icon(i === 0 ? 'folder-open' : 'folder', { size: 13 })}${name} <span class="n">${n}</span></button>`).join('')}<button type="button" class="btn btn--sm btn--link">${icon('folder-plus', { size: 14 })}New folder</button></div>
+<div class="chips" role="group" aria-label="Folders">${FOLDERS.map(([name, n], i) => `<button type="button" class="chip chip--folder" aria-pressed="${i === 0}">${icon(i === 0 ? 'folder-open' : 'folder', { size: 14 })}${name} <span class="n">${n}</span></button>`).join('')}<button type="button" class="btn btn--sm btn--link">${icon('folder-plus', { size: 14 })}New folder</button></div>
 <div class="toolbar__end">${viewToggle('list')}${refreshButton()}</div>
 </div>
 <div class="split split--media split--stretch">
@@ -987,7 +994,7 @@ ${pager({ from: 1, to: MEDIA.length, of: LIBRARY.media })}
 <div class="inspector__head">
 <p class="eyebrow">Image</p>
 <h2 id="h-inspect">Town hall, 11 Feb.png</h2>
-<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 13 })}Open details</a><button type="button" class="btn btn--secondary btn--sm">${icon('folder-input', { size: 13 })}Move to folder</button></div>
+<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 14 })}Open details</a><button type="button" class="btn btn--secondary btn--sm">${icon('folder-input', { size: 14 })}Move to folder</button></div>
 </div>
 <div class="inspector__sec">
 <figure class="preview"><img src="art/town-hall.svg" alt="The slide: All-hands town hall, Thursday 11 February, 10:00 am AEDT, every office." width="480" height="270"></figure>
@@ -1017,9 +1024,10 @@ function apps() {
 <svg class="plan" width="148" height="64" viewBox="0 0 148 64" fill="none" aria-hidden="true" focusable="false"><rect class="plan__wall" x=".75" y=".75" width="146.5" height="62.5" rx="1.5"/><path class="plan__wall" d="M40 .75V22M78 .75V22M112 .75V22M.75 22H14M22 22H52M60 22H90M98 22H124M132 22h15.25M34 63.25V42M70 63.25V42M106 63.25V42M.75 42H10M18 42h28M54 42h28M94 42h24M126 42h21.25"/><path class="plan__route" d="M12 32h116V13"/><circle class="plan__here" cx="12" cy="32" r="3.25"/><circle class="plan__pin" cx="128" cy="11" r="3.5"/><rect class="plan__closed" x="82" y="47" width="12" height="11" rx="1"/><path class="plan__closed" d="m85 50 6 5m0-5-6 5"/></svg>
 <div class="wayfinding__text"><h2 id="h-wayfinding">Wayfinding</h2><p>Indoor and outdoor maps that visitors open on their phone from a printed code, and on a touch screen: search a place, then follow the route.</p></div>
 <dl class="wayfinding__facts"><div><dt>Maps</dt><dd>2</dd></div><div><dt>Closures now</dt><dd>1 lift</dd></div></dl>
-<a class="btn btn--secondary" href="#">Open maps${icon('arrow-right', { size: 15 })}</a>
+<a class="btn btn--secondary" href="#">Open maps${icon('arrow-right', { size: 16 })}</a>
 </section>
 ${toolbar({ search: 'Search apps', filters, end: refreshButton(), create: 'Create app' })}
+<div class="split split--apps split--stretch">
 <section class="panel" aria-label="Apps">
 <table class="ledger ledger--apps">
 <thead><tr>
@@ -1031,7 +1039,7 @@ ${toolbar({ search: 'Search apps', filters, end: refreshButton(), create: 'Creat
 </tr></thead>
 <tbody>
 ${APPS.map(
-  (a) => `<tr>
+  (a) => `<tr${a.selected ? ' class="is-selected" aria-selected="true"' : ''}>
 <th scope="row"><span class="namecell">${thumb(a)}<a class="rowlink" href="#">${esc(a.name)}</a></span></th>
 <td><span class="kindcell">${icon(APP_ICON[a.type], { size: 14 })}${a.type}</span></td>
 <td>${a.used || '<span class="muted">Not used</span>'}</td>
@@ -1041,7 +1049,33 @@ ${APPS.map(
 ).join('\n')}
 </tbody>
 </table>
-</section>`;
+</section>
+
+<aside class="inspector" aria-labelledby="h-inspect">
+<div class="inspector__head">
+<p class="eyebrow">App · Countdown</p>
+<h2 id="h-inspect">Town hall countdown</h2>
+<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 14 })}Open editor</a></div>
+</div>
+<div class="inspector__sec">
+<figure class="preview"><img src="art/app-countdown-townhall.svg" alt="The app as the player draws it: the label, The town hall starts in, above the time left, 2 days 00:19, in light text on dark green." width="480" height="270"></figure>
+<p class="fineprint">Drawn from the app's settings on a <span class="mono">1920 × 1080</span> canvas. It is not a picture of a screen.</p>
+</div>
+<div class="inspector__sec">
+<dl class="facts">
+<div><dt>Type</dt><dd>Countdown</dd></div>
+<div><dt>Counts down to</dt><dd>Thu 11 Feb 2027, 10:00 am</dd></div>
+<div class="facts__note"><dt class="vh">Time zone</dt><dd>Local time at each screen's site</dd></div>
+<div><dt>Label</dt><dd>The town hall starts in</dd></div>
+<div><dt>When it ends, show</dt><dd>The town hall has started</dd></div>
+<div><dt>Show seconds</dt><dd>Off</dd></div>
+<div><dt>Colours</dt><dd>Text <span class="mono">#f4f1ea</span> on <span class="mono">#0f3d3e</span></dd></div>
+<div class="facts__rule"><dt>Used in</dt><dd>1 playlist: <a class="plainlink" href="playlists.html">Town hall, 11 Feb</a></dd></div>
+<div><dt>Updated</dt><dd>9 Feb, 9:02 am, Tom Aldridge</dd></div>
+</dl>
+</div>
+</aside>
+</div>`;
   return shell({ page: 'apps', title: 'Apps', sub: `${LIBRARY.apps} apps, and wayfinding`, body });
 }
 
@@ -1083,7 +1117,7 @@ ${pager({ from: 1, to: PLAYLISTS.length, of: LIBRARY.playlists })}
 <p class="eyebrow">Playlist</p>
 <h2 id="h-inspect">${esc(sel.name)}</h2>
 <p class="inspector__desc">${esc(sel.desc)}</p>
-<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 13 })}Open editor</a><button type="button" class="btn btn--secondary btn--sm">${icon('monitor', { size: 13 })}Assign to screens</button></div>
+<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 14 })}Open editor</a><button type="button" class="btn btn--secondary btn--sm">${icon('monitor', { size: 14 })}Assign to screens</button></div>
 </div>
 <div class="inspector__sec">
 <div class="inspector__title"><h3>Sequence</h3><span>${sel.items} items · loop <span class="mono">${sel.len}</span></span></div>
@@ -1158,13 +1192,18 @@ ${LAYOUT_SITES.map((s) => `<tr><th scope="row"><a class="rowlink" href="screens.
 <div class="inspector__head">
 <p class="eyebrow">Layout · 3 zones</p>
 <h2 id="h-inspect">${esc(sel.name)}</h2>
-<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 13 })}Open editor</a><button type="button" class="btn btn--secondary btn--sm">${icon('monitor', { size: 13 })}Assign to screens</button></div>
+<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 14 })}Open editor</a><button type="button" class="btn btn--secondary btn--sm">${icon('monitor', { size: 14 })}Assign to screens</button></div>
 </div>
 <div class="inspector__sec">
 <figure class="zones" role="img" aria-label="The layout drawn on a 1920 by 1080 canvas: a main zone at the left, a side zone at the right, and a band along the bottom.">
-<div class="zone zone--main"><img src="art/people-moves.svg" alt="" width="480" height="270"><span class="zone__n">1</span></div>
-<div class="zone zone--side"><img src="art/zone-clock.svg" alt="" width="115" height="232"><span class="zone__n">2</span></div>
-<div class="zone zone--band"><img src="art/zone-ticker.svg" alt="" width="480" height="38"><span class="zone__n">3</span></div>
+<span class="zonemark zonemark--main">1</span>
+<span class="zonemark zonemark--side">2</span>
+<div class="zones__canvas">
+<div class="zone zone--main"><img src="art/people-moves.svg" alt="" width="480" height="270"></div>
+<div class="zone zone--side"><img src="art/zone-clock.svg" alt="" width="115" height="232"></div>
+<div class="zone zone--band"><img src="art/zone-ticker.svg" alt="" width="480" height="38"></div>
+</div>
+<span class="zonemark zonemark--band">3</span>
 </figure>
 <p class="fineprint">Drawn from the library on a <span class="mono">1920 × 1080</span> canvas. It is not a picture of a screen.</p>
 </div>
@@ -1172,9 +1211,9 @@ ${LAYOUT_SITES.map((s) => `<tr><th scope="row"><a class="rowlink" href="screens.
 <table class="minitable">
 <thead><tr><th scope="col">Zone</th><th scope="col">Plays</th><th scope="col" class="num">Size</th></tr></thead>
 <tbody>
-<tr><th scope="row"><span class="zone__n zone__n--inline" aria-hidden="true">1</span>Main zone</th><td><a class="plainlink" href="playlists.html">Staff news, week 6</a></td><td class="num mono">76 × 86%</td></tr>
-<tr><th scope="row"><span class="zone__n zone__n--inline" aria-hidden="true">2</span>Side zone</th><td><a class="plainlink" href="playlists.html">Clock and date rail</a></td><td class="num mono">24 × 86%</td></tr>
-<tr><th scope="row"><span class="zone__n zone__n--inline" aria-hidden="true">3</span>Band</th><td><a class="plainlink" href="playlists.html">Staff news ticker</a></td><td class="num mono">100 × 14%</td></tr>
+<tr><th scope="row"><span class="zonemark zonemark--inline" aria-hidden="true">1</span>Main zone</th><td><a class="plainlink" href="playlists.html">Staff news, week 6</a></td><td class="num mono">76 × 86%</td></tr>
+<tr><th scope="row"><span class="zonemark zonemark--inline" aria-hidden="true">2</span>Side zone</th><td><a class="plainlink" href="playlists.html">Clock rail</a></td><td class="num mono">24 × 86%</td></tr>
+<tr><th scope="row"><span class="zonemark zonemark--inline" aria-hidden="true">3</span>Band</th><td><a class="plainlink" href="playlists.html">Staff news ticker</a></td><td class="num mono">100 × 14%</td></tr>
 </tbody>
 </table>
 </div>
@@ -1262,7 +1301,7 @@ function reports() {
 <div class="reportbar">
 <label class="field"><span class="field__label">Period</span><span class="select"><select name="period"><option>Last 7 days</option><option>Yesterday</option><option>Last 30 days</option></select>${icon('chevron-down', { size: 14 })}</span></label>
 <div class="field"><span class="field__label">Screens</span><span class="fieldrow"><span class="fieldrow__value">All screens</span><button type="button" class="btn btn--secondary">${icon('funnel', { size: 14 })}Filter screens</button></span></div>
-<div class="reportbar__end"><button type="button" class="btn btn--secondary">${icon('download', { size: 15 })}Download summary (CSV)</button><button type="button" class="btn btn--secondary">${icon('download', { size: 15 })}Download detail (CSV)</button></div>
+<div class="reportbar__end"><button type="button" class="btn btn--secondary">${icon('download', { size: 16 })}Download summary (CSV)</button><button type="button" class="btn btn--secondary">${icon('download', { size: 16 })}Download detail (CSV)</button></div>
 </div>
 <p class="fineprint"><span class="mono">${REPORT.range}</span> · Each day runs from midnight to midnight in the time zone of the screen's site.</p>
 </div>
@@ -1345,8 +1384,11 @@ function signIn() {
 
 const artDir = join(LANE, SECTOR, 'art');
 mkdirSync(artDir, { recursive: true });
-for (const [name, svgText] of Object.entries(artwork())) writeFileSync(join(artDir, `${name}.svg`), svgText);
+const pieces = artwork();
+// A piece that was renamed or dropped leaves no file behind.
+for (const file of readdirSync(artDir)) if (file.endsWith('.svg') && !(file.slice(0, -4) in pieces)) rmSync(join(artDir, file));
+for (const [name, svgText] of Object.entries(pieces)) writeFileSync(join(artDir, `${name}.svg`), svgText);
 
 const pages = { signIn, dashboard, media, apps, playlists, layouts, schedules, screens, reports };
 for (const [name, build] of Object.entries(pages)) write(SECTOR, `${name === 'signIn' ? 'sign-in' : name}.html`, build());
-console.log(`corporate: ${Object.keys(pages).length} pages, ${Object.keys(artwork()).length} artworks`);
+console.log(`corporate: ${Object.keys(pages).length} pages, ${Object.keys(pieces).length} artworks`);

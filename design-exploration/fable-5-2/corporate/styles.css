@@ -58,8 +58,10 @@ ol {
   padding: 0;
   list-style: none;
 }
+/* Separate borders, no spacing: collapsed borders give tables half-pixel heights. */
 table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   width: 100%;
 }
 th {
@@ -125,7 +127,10 @@ strong {
   top: 12px;
 }
 
-/* ---------- Shell: the graphite rail and the paper canvas ---------- */
+/* ---------- Shell: the graphite rail and the paper canvas ----------
+   The rail and each page's top band sit on an 8 px grid with a 4 px half step. In the rail,
+   marks and icons start 24 px in and labels 48 px in; rows are 36 px; the foot is a 36 px row,
+   8 px, and a 48 px row. In the top band the title takes 12 to 60 px and controls 20 to 52 px. */
 
 .app {
   display: grid;
@@ -148,7 +153,7 @@ strong {
 }
 .wm {
   align-self: flex-start;
-  margin-left: 10px;
+  margin-left: 12px;
   color: var(--rail-ink);
   font-size: 14px;
   line-height: 20px;
@@ -161,12 +166,13 @@ strong {
 }
 .org {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 14px;
+  grid-template-columns: 32px minmax(0, 1fr) 16px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  margin: 18px 0 14px;
-  padding: 8px 10px 8px 8px;
+  height: 56px;
+  margin: 16px 0;
+  padding: 0 11px;
   background: transparent;
   border: 1px solid var(--rail-line);
   border-radius: var(--r-md);
@@ -176,15 +182,18 @@ strong {
 .org:hover {
   background: var(--rail-raised);
 }
+.org > .ic {
+  justify-self: end;
+}
 .org__mark {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--r-sm);
   background: var(--rail-raised);
   color: var(--rail-ink);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -195,7 +204,7 @@ strong {
 .org__text strong {
   color: var(--rail-ink);
   font-size: 13.5px;
-  line-height: 18px;
+  line-height: 16px;
 }
 .org__sub {
   color: var(--rail-ink-3);
@@ -208,15 +217,14 @@ strong {
 }
 .nav {
   display: grid;
-  gap: 1px;
 }
 .nav a {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 34px;
-  padding: 0 10px;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: var(--r-sm);
   color: var(--rail-ink-2);
   font-size: 13.5px;
@@ -257,10 +265,10 @@ strong {
   margin-left: auto;
 }
 .nav--sub {
-  margin: 1px 0 4px;
+  margin-bottom: 4px;
 }
 .nav--sub a {
-  height: 30px;
+  height: 32px;
   padding-left: 36px;
   font-size: 13px;
   font-weight: 400;
@@ -277,8 +285,8 @@ strong {
 }
 /* The estate's clocks: each site in its own time zone, on every page. */
 .rail__sites {
-  margin-bottom: 10px;
-  padding: 12px 10px 0;
+  margin-bottom: 12px;
+  padding: 11px 12px 0;
   border-top: 1px solid var(--rail-line);
 }
 .rail__label {
@@ -291,13 +299,12 @@ strong {
 }
 .rail__sites li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 34px;
+  grid-template-columns: minmax(0, 1fr) auto 36px;
   align-items: baseline;
-  column-gap: 2px;
-  height: 21px;
+  height: 20px;
   color: var(--rail-ink-2);
   font-size: 12.5px;
-  line-height: 21px;
+  line-height: 20px;
 }
 .rail__sites .mono {
   color: var(--rail-ink);
@@ -305,36 +312,42 @@ strong {
   text-align: right;
 }
 .rail__sites .tz {
+  margin-left: 0;
   color: var(--rail-ink-3);
   text-align: right;
 }
 .rail__foot {
   display: grid;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: 7px;
   border-top: 1px solid var(--rail-line);
 }
 .me {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 16px;
+  grid-template-columns: 32px minmax(0, 1fr) 16px;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 10px 4px 8px;
-  background: transparent;
+  height: 48px;
+  padding: 0 12px;
   border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--rail-ink-3);
   text-align: left;
+}
+.me:hover {
+  background: var(--rail-raised);
 }
 .me__av {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: var(--rail-raised);
   color: var(--rail-ink);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 .me__text {
@@ -343,7 +356,7 @@ strong {
 .me__text strong {
   color: var(--rail-ink);
   font-size: 13px;
-  line-height: 17px;
+  line-height: 16px;
   font-weight: 600;
 }
 .me__text span {
@@ -359,13 +372,15 @@ strong {
   max-width: var(--content-max);
   padding: 0 var(--gutter) 20px;
 }
+/* The hairline under the top band is drawn inside it, so the band is 72 px to the pixel and
+   what is centred in it lands on whole pixels. */
 .top {
   display: flex;
   align-items: center;
   gap: 16px;
   min-height: var(--header-h);
-  margin-bottom: 20px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 24px;
+  box-shadow: inset 0 -1px 0 var(--line);
 }
 .top h1 {
   font-size: 22px;
@@ -374,10 +389,9 @@ strong {
   letter-spacing: -0.014em;
 }
 .sub {
-  margin-top: 1px;
   color: var(--ink-2);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 20px;
 }
 .top__actions {
   display: flex;
@@ -388,12 +402,13 @@ strong {
 .top__rule {
   width: 1px;
   height: 20px;
-  margin: 0 6px 0 2px;
+  margin: 0 4px;
   background: var(--line-strong);
 }
 .stamp {
   color: var(--ink-2);
   font-size: 12.5px;
+  line-height: 20px;
   white-space: nowrap;
 }
 .stamp .mono {
@@ -408,13 +423,13 @@ strong {
   justify-content: center;
   gap: 8px;
   height: var(--h-md);
-  padding: 0 13px;
+  padding: 0 12px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink);
   font-size: 13.5px;
-  line-height: 1;
+  line-height: 16px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -470,8 +485,8 @@ strong {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: var(--r-sm);
@@ -591,7 +606,7 @@ strong {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
+  height: 28px;
   padding: 0 11px;
   border: 0;
   border-radius: var(--r-xs);
@@ -615,7 +630,7 @@ strong {
   color: var(--ink-2);
 }
 .seg--icons button {
-  width: 32px;
+  width: 30px;
   padding: 0;
   justify-content: center;
 }
@@ -672,7 +687,7 @@ strong {
   margin-left: auto;
 }
 .toolbar--second {
-  margin-top: -2px;
+  min-height: var(--h-md);
 }
 
 /* ---------- Panels and the ledger ---------- */
@@ -686,16 +701,17 @@ strong {
   border-radius: var(--r-md);
   background: var(--surface);
 }
+/* A sheet's edge is 1 px and its content is padded 15 px, so text starts 16 px in, on the grid. */
 .panel__head {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  min-height: 44px;
-  padding: 12px 16px 10px;
+  min-height: 48px;
+  padding: 12px 15px;
 }
 .panel__head h2 {
   font-size: 15px;
-  line-height: 20px;
+  line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.008em;
 }
@@ -718,7 +734,7 @@ strong {
   text-decoration: underline;
 }
 .panel__foot {
-  padding: 10px 16px 12px;
+  padding: 11px 15px 12px;
   border-top: 1px solid var(--line);
   color: var(--ink-2);
   font-size: 12.5px;
@@ -729,7 +745,7 @@ strong {
   font-size: 13.5px;
 }
 .ledger thead th {
-  padding: 8px 10px 7px;
+  padding: 8px 10px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
   color: var(--ink-2);
@@ -751,10 +767,14 @@ strong {
   border-bottom: 0;
 }
 .ledger tr > :first-child {
-  padding-left: 16px;
+  padding-left: 15px;
 }
 .ledger tr > :last-child {
-  padding-right: 16px;
+  padding-right: 15px;
+}
+/* The row's menu button is 28 px around a 16 px icon: the icon, not the button, ends on the edge. */
+.ledger tr > .menucol:last-child {
+  padding-right: 9px;
 }
 .ledger tbody tr:hover > * {
   background: var(--surface-2);
@@ -852,7 +872,7 @@ strong {
   align-items: center;
   justify-content: flex-end;
   gap: 16px;
-  padding: 7px 10px 7px 16px;
+  padding: 7px 7px 8px 15px;
   border-top: 1px solid var(--line);
   color: var(--ink-2);
   font-size: 12.5px;
@@ -892,8 +912,8 @@ strong {
 }
 .thumb--ribbon {
   width: 64px;
-  height: 9px;
-  margin: 13.5px 0;
+  height: 10px;
+  margin: 13px 0;
 }
 .thumb--icon {
   display: grid;
@@ -951,8 +971,8 @@ strong {
   white-space: nowrap;
 }
 .tag__dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
 }
 .tag__dot--teal {
@@ -1070,27 +1090,25 @@ strong {
 .counter {
   display: flex;
   align-items: flex-start;
-  gap: 18px;
-  min-height: 86px;
-  padding: 16px 20px 14px;
+  gap: 16px;
+  min-height: 91px;
+  padding: 16px 20px 14px 23px;
   border-left: 1px solid var(--line);
   color: var(--ink);
   text-decoration: none;
 }
+/* No radius of their own: the band clips its four outer corners, at every width. */
 .counter:first-of-type {
+  padding-left: 23px;
   border-left: 0;
-  border-radius: var(--r-md) 0 0 var(--r-md);
-}
-.counter:last-of-type {
-  border-radius: 0 var(--r-md) var(--r-md) 0;
 }
 .counter:hover {
   background: var(--surface-2);
   color: var(--ink);
 }
+/* As wide as its digits, so the label starts the same distance after every count. */
 .counter__n {
   flex: none;
-  min-width: 46px;
   font-size: 42px;
   line-height: 44px;
   font-weight: 400;
@@ -1121,7 +1139,7 @@ strong {
 
 .dash {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr) 348px;
+  grid-template-columns: minmax(0, 408fr) minmax(0, 352fr) 352px;
   gap: 16px;
   margin-top: 16px;
 }
@@ -1188,18 +1206,22 @@ strong {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 54px;
-  padding: 8px 16px;
+  min-height: 52px;
+  padding: 7px 15px;
   border-top: 1px solid var(--line);
 }
 .rows--tight .row {
-  min-height: 46px;
-  padding: 5px 16px;
+  min-height: 45px;
+  padding: 4px 15px;
+}
+.rows--tight,
+.feed {
+  padding-bottom: 2px;
 }
 .rows--tight .thumb--land,
 .rows--tight .thumb--icon {
   width: 56px;
-  height: 31.5px;
+  height: 32px;
 }
 .rows--tight .row__main > * {
   display: block;
@@ -1245,8 +1267,8 @@ strong {
   grid-template-columns: 58px minmax(0, 1fr);
   column-gap: 10px;
   align-content: center;
-  min-height: 36.8px;
-  padding: 2px 16px;
+  min-height: 36px;
+  padding: 1px 15px 2px;
   border-top: 1px solid var(--line);
   font-size: 13px;
   line-height: 16px;
@@ -1274,7 +1296,7 @@ strong {
 .stats > div {
   display: flex;
   flex-direction: column-reverse;
-  padding: 10px 16px 9px;
+  padding: 10px 15px 9px;
   border-bottom: 1px solid var(--line);
 }
 .stats > div:nth-child(odd) {
@@ -1292,7 +1314,7 @@ strong {
   letter-spacing: -0.02em;
 }
 .storage {
-  padding: 12px 16px 14px;
+  padding: 12px 15px 14px;
 }
 .storage__line {
   display: flex;
@@ -1322,10 +1344,10 @@ strong {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 14px;
+  margin-top: 16px;
   color: var(--ink-2);
   font-size: 12.5px;
-  line-height: 18px;
+  line-height: 20px;
 }
 
 /* ---------- List pages ---------- */
@@ -1340,7 +1362,7 @@ strong {
   width: 44px;
 }
 .ledger tr > .boxcol:first-child {
-  padding-left: 12px;
+  padding-left: 11px;
   padding-right: 4px;
 }
 /* The checkbox is drawn at 16 px; its label makes the target 24 px. */
@@ -1450,7 +1472,8 @@ strong {
   align-content: start;
   column-gap: 8px;
   min-width: 0;
-  padding: 10px 14px 11px;
+  min-height: 78px;
+  padding: 10px 15px;
   border: 0;
   border-left: 1px solid var(--line);
   background: transparent;
@@ -1537,8 +1560,9 @@ strong {
   display: flex;
   align-items: center;
   gap: 16px;
+  min-height: 96px;
   margin-bottom: 16px;
-  padding: 14px 16px;
+  padding: 14px 15px;
 }
 .wayfinding__text {
   flex: 1;
@@ -1575,14 +1599,14 @@ strong {
 }
 .ledger--apps tbody td,
 .ledger--apps tbody th {
-  height: 44px;
+  height: 48px;
 }
 
 /* ---------- A table with the selected row opened beside it ---------- */
 
 .split {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 376px;
+  grid-template-columns: minmax(0, 1fr) 384px;
   gap: 16px;
   align-items: start;
 }
@@ -1594,7 +1618,7 @@ strong {
   background: var(--surface);
 }
 .inspector__head {
-  padding: 14px 16px 14px;
+  padding: 16px 15px;
 }
 .eyebrow {
   color: var(--ink-2);
@@ -1604,17 +1628,15 @@ strong {
   letter-spacing: 0.01em;
 }
 .inspector h2 {
-  margin-top: 2px;
   font-size: 17px;
-  line-height: 22px;
+  line-height: 24px;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 .inspector__desc {
-  margin-top: 2px;
   color: var(--ink-2);
   font-size: 13px;
-  line-height: 18px;
+  line-height: 20px;
 }
 .inspector__actions {
   display: flex;
@@ -1622,7 +1644,7 @@ strong {
   margin-top: 12px;
 }
 .inspector__sec {
-  padding: 12px 16px;
+  padding: 12px 15px 11px;
   border-top: 1px solid var(--line);
 }
 .inspector__title {
@@ -1642,12 +1664,12 @@ strong {
 }
 .seq .thumb--land,
 .seq .thumb--icon {
-  width: 52px;
-  height: 29.25px;
+  width: 48px;
+  height: 27px;
 }
 .seq li {
   display: grid;
-  grid-template-columns: 14px 52px minmax(0, 1fr) auto;
+  grid-template-columns: 14px 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   height: 40px;
@@ -1689,11 +1711,32 @@ strong {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 26px;
+  min-height: 24px;
   font-size: 13px;
 }
 .facts dt {
+  flex: none;
   color: var(--ink-2);
+}
+.facts dd {
+  min-width: 0;
+  text-align: right;
+}
+/* A hairline between an item's settings and where it is used. */
+.facts > .facts__rule {
+  min-height: 32px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+.facts > .facts__note {
+  justify-content: flex-end;
+  min-height: 0;
+  margin-top: -4px;
+  padding-bottom: 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 16px;
 }
 .fineprint {
   color: var(--ink-2);
@@ -1747,13 +1790,66 @@ strong {
   height: 20px;
   margin: 0 10px;
 }
+/* The drawing, with a numbered mark on the outer edge of each zone: nothing covers the artwork. */
 .zones {
+  position: relative;
+  padding: 24px 0;
+}
+.zones__canvas {
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 3px;
   background: var(--ink);
   box-shadow: 0 0 0 1px var(--line-strong);
+}
+.zonemark {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10.5px;
+  line-height: 1;
+  font-weight: 700;
+}
+.zonemark::after {
+  content: '';
+  position: absolute;
+  left: 7.5px;
+  top: 16px;
+  width: 1px;
+  height: 8px;
+  background: var(--accent);
+}
+.zonemark--main {
+  left: 38%;
+}
+.zonemark--side {
+  left: 88%;
+}
+.zonemark--band {
+  top: auto;
+  bottom: 0;
+  left: 50%;
+}
+.zonemark--band::after {
+  top: auto;
+  bottom: 16px;
+}
+.zonemark--inline {
+  position: static;
+  display: inline-grid;
+  margin: 0 8px 0 0;
+  vertical-align: 1px;
+}
+.zonemark--inline::after {
+  content: none;
 }
 .zone {
   position: absolute;
@@ -1784,35 +1880,8 @@ strong {
   height: 14%;
   border-top: 1px solid var(--surface);
 }
-.zone__n {
-  position: absolute;
-  right: 6px;
-  bottom: 6px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--surface);
-  color: var(--on-accent);
-  font-size: 10.5px;
-  line-height: 1;
-  font-weight: 700;
-}
-.zone--band .zone__n {
-  bottom: 50%;
-  margin-bottom: -8px;
-}
-.zone__n--inline {
-  position: static;
-  display: inline-grid;
-  margin: 0 8px 0 0;
-  box-shadow: none;
-  vertical-align: 1px;
-}
 .zones + .fineprint {
-  margin-top: 8px;
+  margin-top: 0;
 }
 .minitable {
   font-size: 13px;
@@ -1868,7 +1937,7 @@ strong {
 }
 .week {
   --row: 21px;
-  padding: 0 16px 14px;
+  padding: 0 15px 14px;
 }
 .week__head {
   display: grid;
@@ -1998,7 +2067,7 @@ strong {
   margin-left: auto;
 }
 .split--report {
-  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1fr);
+  grid-template-columns: 480px minmax(0, 1fr);
 }
 .panel__total {
   margin-left: auto;
@@ -2014,7 +2083,7 @@ strong {
 .ledger--items .thumb--land,
 .ledger--items .thumb--icon {
   width: 56px;
-  height: 31.5px;
+  height: 32px;
 }
 .bar {
   display: block;
@@ -2177,7 +2246,7 @@ strong {
   min-width: 0;
 }
 .split--layouts {
-  grid-template-columns: minmax(0, 1fr) 392px;
+  grid-template-columns: minmax(0, 1fr) 384px;
 }
 .ledger--layouts {
   table-layout: fixed;
@@ -2235,15 +2304,15 @@ strong {
   display: grid;
   gap: 1px;
   min-width: 0;
-  padding: 9px 10px 11px 12px;
+  padding: 9px 6px 11px 10px;
   border-left: 1px solid var(--line);
 }
 .days li:first-child {
-  padding-left: 16px;
+  padding-left: 15px;
   border-left: 0;
 }
 .days li:last-child {
-  padding-right: 16px;
+  padding-right: 15px;
 }
 .days__day {
   color: var(--ink-2);
@@ -2252,7 +2321,7 @@ strong {
   white-space: nowrap;
 }
 .days__time {
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   font-weight: 600;
   white-space: nowrap;
@@ -2541,6 +2610,7 @@ strong {
   .counter:nth-of-type(n + 3) {
     border-top: 1px solid var(--line);
   }
+  /* In the 2 x 2, the labels of a column line up under each other. */
   .counter__n {
     min-width: 40px;
     font-size: 34px;
@@ -2721,7 +2791,7 @@ strong {
 
 /* Media: the selected file opened beside the list */
 .split--media {
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 336px;
 }
 .ledger--media {
   table-layout: fixed;
@@ -2750,11 +2820,11 @@ strong {
 .ledger--media .thumb--land,
 .ledger--media .thumb--icon {
   width: 56px;
-  height: 31.5px;
+  height: 32px;
 }
 .ledger--media .thumb--port {
   width: 18px;
-  height: 31.5px;
+  height: 32px;
   margin: 0 19px;
 }
 .ledger--media .thumb--ribbon {
@@ -2795,4 +2865,47 @@ strong {
 }
 .facts .tag {
   vertical-align: middle;
+}
+
+/* Apps: the selected app opened beside the list, drawn as the player draws it */
+.split--apps {
+  grid-template-columns: minmax(0, 1fr) 384px;
+}
+.ledger--apps {
+  table-layout: fixed;
+}
+.ledger--apps tr > :nth-child(2) {
+  width: 132px;
+}
+.ledger--apps tr > :nth-child(3) {
+  width: 108px;
+}
+.ledger--apps tr > :nth-child(4) {
+  width: 160px;
+}
+.ledger--apps tr > :nth-child(5) {
+  width: 46px;
+  padding-left: 0;
+}
+.ledger--apps .namecell .rowlink {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Last, so it wins over every split defined above: below 1180 px the opened item goes under
+   its list, and a table with fixed columns keeps a least width and scrolls inside its sheet. */
+@media (max-width: 1180px) {
+  .split,
+  .split--layouts,
+  .split--report,
+  .split--media,
+  .split--apps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledger--media,
+  .ledger--apps,
+  .ledger--layouts {
+    min-width: 680px;
+  }
 }
