@@ -30,6 +30,7 @@ import {
   opensAtPublish,
   standingEffect,
 } from '../../lib/wayfindingClosures.ts';
+import { PLACE_KIND_LABELS } from '../../lib/wayfindingPlaces.ts';
 import { isStale, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import {
   Banner,
@@ -93,10 +94,15 @@ interface ConfirmDraft {
 const NO_CHANGE: PublicChange = {
   places: [],
   renamed: [],
+  reused: [],
+  moved: [],
   areas: [],
   renamedAreas: [],
+  emptyLevels: [],
   paths: 0,
   connectors: 0,
+  steppedPaths: 0,
+  steppedConnectors: 0,
 };
 
 const START: ConfirmDraft = { confirmed: false, reopens: [], against: '', closuresRead: 0 };
@@ -229,14 +235,25 @@ export function PublishMapDialog({
   }, [checked, compared, known, unread]);
   // With nothing to compare with, the places are the list below, not said twice.
   const added = known === null ? [] : change.places;
-  const { renamed, renamedAreas, areas } = change;
+  const { renamed, renamedAreas, areas, reused, moved, emptyLevels } = change;
   const count = (n: number, one: string, many: string) =>
     n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
-  const ways = [
-    ...(change.paths === 0 ? [] : [count(change.paths, 'path', 'paths')]),
-    ...(change.connectors === 0 ? [] : [count(change.connectors, 'connector', 'connectors')]),
-  ].join(' and ');
-  const restCount = areas.length + change.paths + change.connectors;
+  const waysOf = (paths: number, connectors: number) =>
+    [
+      ...(paths === 0 ? [] : [count(paths, 'path', 'paths')]),
+      ...(connectors === 0 ? [] : [count(connectors, 'connector', 'connectors')]),
+    ].join(' and ');
+  const ways = waysOf(change.paths, change.connectors);
+  const stepped = waysOf(change.steppedPaths, change.steppedConnectors);
+  const restCount = areas.length + emptyLevels.length + change.paths + change.connectors;
+  // What visitors see now and get otherwise: other words, another use, another position, a step.
+  const alteredCount =
+    renamed.length +
+    renamedAreas.length +
+    reused.length +
+    moved.length +
+    change.steppedPaths +
+    change.steppedConnectors;
   const saidRooms = new Set(rooms.map(({ roomRef }) => roomRef));
 
   // What the publish means for the Wayfinding apps is said before the confirmation, or that it
@@ -448,10 +465,7 @@ export function PublishMapDialog({
           {checked !== null && compared && (
             <Banner
               tone={
-                known !== null &&
-                added.length + renamed.length + renamedAreas.length + restCount === 0
-                  ? 'info'
-                  : 'warn'
+                known !== null && added.length + alteredCount + restCount === 0 ? 'info' : 'warn'
               }
               title={
                 now.status === 'error'
@@ -503,6 +517,20 @@ export function PublishMapDialog({
                   </ul>
                 </>
               )}
+              {emptyLevels.length > 0 && (
+                <>
+                  <p>
+                    {unread
+                      ? `Visitors will see ${count(emptyLevels.length, 'level with no place or room on it', 'levels with no place or room on them')}:`
+                      : `${count(emptyLevels.length, 'level becomes public with no place or room on it', 'levels become public with no place or room on them')}:`}
+                  </p>
+                  <ul data-testid="wayfinding-publish-empty-levels">
+                    {emptyLevels.map(({ ref, label }) => (
+                      <li key={ref}>{label}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {ways !== '' && (
                 <p data-testid="wayfinding-publish-added-ways">
                   {unread
@@ -525,6 +553,49 @@ export function PublishMapDialog({
                     ))}
                   </ul>
                 </>
+              )}
+              {reused.length > 0 && (
+                <>
+                  <p>
+                    {count(
+                      reused.length,
+                      'place that visitors see now gets',
+                      'places that visitors see now get',
+                    )}{' '}
+                    another use:
+                  </p>
+                  <ul data-testid="wayfinding-publish-reused">
+                    {reused.map(({ ref, label, from, to }) => (
+                      <li key={ref}>
+                        {label}: {PLACE_KIND_LABELS[from]} → {PLACE_KIND_LABELS[to]}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {moved.length > 0 && (
+                <>
+                  <p>
+                    {count(
+                      moved.length,
+                      'place that visitors see now moves',
+                      'places that visitors see now move',
+                    )}{' '}
+                    by a metre or more:
+                  </p>
+                  <ul data-testid="wayfinding-publish-moved">
+                    {moved.map(({ ref, label }) => (
+                      <li key={ref}>{label}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {stepped !== '' && (
+                <p data-testid="wayfinding-publish-stepped">
+                  {stepped} that visitors use now{' '}
+                  {change.steppedPaths + change.steppedConnectors === 1 ? 'is' : 'are'} no longer
+                  step-free.
+                </p>
               )}
               {renamedAreas.length > 0 && (
                 <>

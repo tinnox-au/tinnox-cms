@@ -187,7 +187,8 @@ export function PlacePicture({
   const [seen, setSeen] = useState({ levelRef, selectedRef });
   if (seen.levelRef !== levelRef || seen.selectedRef !== selectedRef) {
     setSeen({ levelRef, selectedRef });
-    if (selectedRef !== picked) setPanned(null);
+    // Another level is another place on the ground: where the last one was looked at is not it.
+    if (seen.levelRef !== levelRef || selectedRef !== picked) setPanned(null);
   }
   const { size, measure } = useSize();
   const { width } = size;

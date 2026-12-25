@@ -29,6 +29,7 @@ import {
   type ApiErrorDetail,
   type WayfindingLayerV2,
   type WayfindingMapV2,
+  type WayfindingPlaceKindV2,
   type WayfindingVersionStatus,
 } from '@tinnox/contracts';
 import {
@@ -36,6 +37,7 @@ import {
   checkWayfindingMapV2,
   convertWayfindingFormat1,
   deriveWayfindingPublicMap,
+  wayfindingMapMetres,
   wayfindingRoomsLeftPublic,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
@@ -248,18 +250,39 @@ export interface PublicChange {
   readonly places: readonly PublicPlace[];
   /** The places they see now that get another name, code or level. */
   readonly renamed: readonly Relabelled[];
+  /** The places they see now that get another use: a kiosk that becomes a defibrillator. */
+  readonly reused: readonly {
+    readonly ref: string;
+    readonly label: string;
+    readonly from: WayfindingPlaceKindV2;
+    readonly to: WayfindingPlaceKindV2;
+  }[];
+  /** The places they see now that move by `PLACE_MOVED_M` or more, each with how far. */
+  readonly moved: readonly { readonly ref: string; readonly label: string }[];
   /** The rooms and other areas that they do not see now, each by its name and its level's. */
   readonly areas: readonly { readonly ref: string; readonly label: string }[];
   /** The rooms and other areas they see now that get another name or level. */
   readonly renamedAreas: readonly Relabelled[];
+  /**
+   * The levels that they do not see now with no place and no room on them: no list above says
+   * that such a level becomes public.
+   */
+  readonly emptyLevels: readonly { readonly ref: string; readonly label: string }[];
   /** The paths and the connectors that they do not see now. */
   readonly paths: number;
   readonly connectors: number;
+  /** The paths and the connectors that they use now and that stop being step-free. */
+  readonly steppedPaths: number;
+  readonly steppedConnectors: number;
 }
+
+/** A place is said to move from this far: a map stores a position to the centimetre. */
+const PLACE_MOVED_M = 1;
 
 /**
  * The public part of a version against the public part visitors see now, for its places, rooms,
- * paths and connectors: what comes, and what gets other words. `now` is null while nothing is
+ * levels, paths and connectors: what comes, what gets other words, and which place gets another
+ * use or moves. `now` is null while nothing is
  * published: everything public then comes. The public parts are compared, not the `audience` of
  * the whole maps, because a public connector is left out while fewer than two of its levels are
  * public, and comes when a level is shown. A room or a path can go from hidden to public as a
@@ -269,7 +292,7 @@ export interface PublicChange {
 export function publicChange(next: PublicPreview, now: PublicPreview | null): PublicChange {
   type Feature = {
     readonly geometry: { readonly coordinates: unknown };
-    readonly properties: { readonly ref: string | null };
+    readonly properties: { readonly ref: string | null; readonly step_free: boolean };
   };
   const keyOf = ({ geometry, properties }: Feature): string =>
     properties.ref === null
@@ -278,6 +301,10 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
   const fresh = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
     const shown = new Set(seen.map(keyOf));
     return layer.filter((one) => !shown.has(keyOf(one))).length;
+  };
+  const stepped = (layer: readonly Feature[], seen: readonly Feature[] = []): number => {
+    const stepFree = new Set(seen.filter((one) => one.properties.step_free).map(keyOf));
+    return layer.filter((one) => !one.properties.step_free && stepFree.has(keyOf(one))).length;
   };
   const areaLabels = (part: PublicPreview['part']) => {
     const levels = new Map(
@@ -298,6 +325,38 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     ]),
   );
   const areas = areaLabels(next.part);
+  // Use and position are not in a `PublicPlace`: both are read from the public parts.
+  const seenFeatures = new Map(
+    (now?.part.places.features ?? []).map((place) => [
+      wayfindingRefKey(place.properties.ref),
+      place,
+    ]),
+  );
+  const { pointOf } = wayfindingMapMetres(next.map);
+  const shownPlaces = new Map(next.places.map((place) => [place.ref, place]));
+  const kept = next.part.places.features.flatMap((place) => {
+    const was = seenFeatures.get(wayfindingRefKey(place.properties.ref));
+    const shown = shownPlaces.get(place.properties.ref);
+    if (was === undefined || shown === undefined) return [];
+    const [from, to] = [pointOf(was.geometry.coordinates), pointOf(place.geometry.coordinates)];
+    return [
+      {
+        ref: shown.ref,
+        label: placeLabel(shown),
+        from: was.properties.kind,
+        to: place.properties.kind,
+        metres: Math.hypot(to.eastM - from.eastM, to.northM - from.northM),
+      },
+    ];
+  });
+  const seenLevels = new Set(
+    (now?.part.levels.features ?? []).map(({ properties }) => wayfindingRefKey(properties.ref)),
+  );
+  const inUse = new Set(
+    [...next.part.places.features, ...next.part.areas.features].map(
+      ({ properties }) => properties.level,
+    ),
+  );
   return {
     places: next.places.filter((place) => !seenPlaces.has(wayfindingRefKey(place.ref))),
     renamed: next.places.flatMap((place) => {
@@ -306,13 +365,24 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       const [from, to] = [placeLabel(was), placeLabel(place)];
       return from === to && was.levelRef === place.levelRef ? [] : [{ ref: place.ref, from, to }];
     }),
+    reused: kept.flatMap(({ ref, label, from, to }) =>
+      from === to ? [] : [{ ref, label, from, to }],
+    ),
+    moved: kept.flatMap(({ ref, label, metres }) =>
+      metres < PLACE_MOVED_M ? [] : [{ ref, label: `${label}: ${metres.toFixed(0)} m` }],
+    ),
     areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))),
     renamedAreas: areas.flatMap(({ ref, label }) => {
       const from = seenAreas.get(wayfindingRefKey(ref));
       return from === undefined || from === label ? [] : [{ ref, from, to: label }];
     }),
+    emptyLevels: next.part.levels.features.flatMap(({ properties: { ref, name } }) =>
+      seenLevels.has(wayfindingRefKey(ref)) || inUse.has(ref) ? [] : [{ ref, label: name }],
+    ),
     paths: fresh(next.part.paths.features, now?.part.paths.features),
     connectors: fresh(next.part.connectors.features, now?.part.connectors.features),
+    steppedPaths: stepped(next.part.paths.features, now?.part.paths.features),
+    steppedConnectors: stepped(next.part.connectors.features, now?.part.connectors.features),
   };
 }
 

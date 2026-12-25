@@ -2948,6 +2948,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
             <EndClosureDialog
               closure={open ? wayfindingClosure(1) : null}
               map={HALL.data}
+              published
               closures={[]}
               zone="Australia/Sydney"
               onClose={onClose}
