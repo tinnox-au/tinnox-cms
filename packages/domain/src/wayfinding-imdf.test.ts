@@ -2081,6 +2081,22 @@ describe('review round 2: traversals, walkways, levels (N2, N3, N4, N6, N7)', ()
       IMDF_DROPPED.relationshipOneLevel,
     ],
     ['a one-way traversal.path', { category: 'traversal.path' }, IMDF_DROPPED.relationshipCategory],
+    // The door wherever the traversal names it, and whatever type the reference gives it.
+    [
+      'one way, the door as its origin',
+      { origin: mainDoor[0], intermediary: null },
+      IMDF_DROPPED.traversalNoDoor,
+    ],
+    [
+      'one way, the door as its destination',
+      { intermediary: null, destination: mainDoor[0] },
+      IMDF_DROPPED.traversalNoDoor,
+    ],
+    [
+      'one way, the door named as a unit',
+      { intermediary: [{ id: IMDF_ID.entrance, feature_type: 'unit' }] },
+      IMDF_DROPPED.traversalNoDoor,
+    ],
   ])('the door of a dropped traversal gets no entrance: %s', (_, properties, reason) => {
     const { entrances, place, report } = mainDoorOf([through(740, properties)]);
     expect(dropped(report, reason)).toBe(1);
