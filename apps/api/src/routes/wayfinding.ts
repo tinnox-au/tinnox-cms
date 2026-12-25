@@ -96,6 +96,7 @@ import {
   type MapRow,
   type VersionRow,
 } from '../wayfinding-map-rows.ts';
+import { publicPlaces } from '../wayfinding-places.ts';
 import type {
   WayfindingDocumentRefusal,
   WayfindingImportResult,
@@ -145,10 +146,9 @@ type PublishRefusal =
 
 /**
  * A link's starting place must be a place of the published public part: the open sends it to
- * visitors as stored (step 2.3), so a hidden place's reference must never be one. Read in the
- * database from the published version's public document, references compared by key (they are
- * ASCII, so `lower` is `wayfindingRefKey`). A map with nothing published yet takes any reference;
- * its first publish then refuses a public part that lacks one (the publish route).
+ * visitors as stored (step 2.3), so a hidden place's reference must never be one. A map with
+ * nothing published yet takes any reference; its first publish then refuses a public part that
+ * lacks one (the publish route).
  */
 async function requireShownStart(
   tx: OrgTx,
@@ -156,16 +156,8 @@ async function requireShownStart(
   startRef: string | null,
 ): Promise<void> {
   if (startRef === null || publishedVersionId === null) return;
-  const { rows } = await tx.query<{ shown: boolean }>(
-    `SELECT EXISTS (
-       SELECT 1 FROM wayfinding_map_version v
-       CROSS JOIN LATERAL jsonb_array_elements(
-         convert_from(v.public_document, 'UTF8')::jsonb -> 'places' -> 'features') f
-       WHERE v.id = $1 AND v.org_id = app_org_id()
-         AND lower(f -> 'properties' ->> 'ref') = lower($2)) AS shown`,
-    [publishedVersionId, startRef],
-  );
-  if (rows[0]?.shown !== true) {
+  const shown = await publicPlaces(tx, publishedVersionId, [startRef]);
+  if (shown(startRef) === null) {
     throw new HttpError('validation_failed', 'The link is not valid.', {
       details: [
         { path: 'startRef', message: 'Choose a place visitors can see on the published map.' },
