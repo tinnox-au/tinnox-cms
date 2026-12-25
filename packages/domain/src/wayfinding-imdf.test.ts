@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  WAYFINDING_V2_LIMITS,
   parseWayfindingMapV2,
   type WayfindingConnectorV2,
   type WayfindingMapV2,
@@ -1459,6 +1460,21 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
     const messageOf = (type: string, index: number, geometry: unknown) => {
       const files = imdfFilesFixture();
       const feature = files[type]?.[index];
+  it('says in its own words that a name is too long', () => {
+    const files = imdfFilesFixture();
+    const building = files.building?.[0];
+    const shop = files.unit?.[1];
+    if (building === undefined || shop === undefined) throw new Error('no feature');
+    const long = { en: 'n'.repeat(WAYFINDING_V2_LIMITS.maxNameLength + 1) };
+    (building.properties as Record<string, unknown>).name = long;
+    (shop.properties as Record<string, unknown>).name = long;
+    const sentence = `text here can be at most ${WAYFINDING_V2_LIMITS.maxNameLength} characters`;
+    expect(refused(imdfArchive(files)).issues.map((issue) => issue.message)).toEqual([
+      sentence,
+      sentence,
+    ]);
+  });
+
       if (feature === undefined) throw new Error(`no ${type}`);
       feature.geometry = geometry;
       return refused(imdfArchive(files)).issues.map((issue) => issue.message);

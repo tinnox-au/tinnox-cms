@@ -493,6 +493,33 @@ describe('places, paths and areas', () => {
     expect(JSON.stringify({ name: 'G\ud8003' })).toMatch(/\\ud800/);
   });
 
+  it("says in its own words that a text is too long, never in the schema library's", () => {
+    const cases: [number, (map: WayfindingMapV2, text: string) => void][] = [
+      [
+        WAYFINDING_V2_LIMITS.maxNameLength,
+        (map, t) => (first(map.places.features).properties.name = t),
+      ],
+      [
+        WAYFINDING_V2_LIMITS.maxNameLength,
+        (map, t) => (first(map.paths.features).properties.name = t),
+      ],
+      [
+        WAYFINDING_V2_LIMITS.maxCodeLength,
+        (map, t) => (first(map.places.features).properties.code = t),
+      ],
+      [
+        WAYFINDING_V2_LIMITS.maxShortNameLength,
+        (map, t) => (first(map.levels.features).properties.short_name = t),
+      ],
+    ];
+    for (const [max, set] of cases) {
+      const parsed = parseWayfindingMapV2(changed((map) => set(map, 'n'.repeat(max + 1))));
+      expect(parsed.ok ? [] : parsed.issues.map((issue) => issue.message)).toEqual([
+        `text here can be at most ${max} characters`,
+      ]);
+      expect(parseWayfindingMapV2(changed((map) => set(map, 'n'.repeat(max)))).ok).toBe(true);
+    }
+  });
   it('let two places share a name: a place is found by its reference', () => {
     const toilets = changed((map) => {
       map.places.features = [

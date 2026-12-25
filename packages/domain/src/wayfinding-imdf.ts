@@ -2,6 +2,7 @@ import {
   WAYFINDING_FORMAT_V2,
   WAYFINDING_V2_LIMITS,
   parseWayfindingMapV2,
+  wayfindingIssueText,
   wayfindingLabelSchema,
   wayfindingOptionalLabelSchema,
   wayfindingRefKey,
@@ -1243,7 +1244,11 @@ function readFeatures(
     }
     const parsed = requiredName.safeParse(label.text);
     if (!parsed.success) {
-      problem(at, parsed.error.issues[0]?.message ?? 'a name breaks the name rules');
+      const [issue] = parsed.error.issues;
+      problem(
+        at,
+        issue === undefined ? 'a name breaks the name rules' : wayfindingIssueText(issue),
+      );
       return undefined;
     }
     return parsed.data;
@@ -1255,7 +1260,11 @@ function readFeatures(
     if (label === null) return null;
     const parsed = optionalName.safeParse(label.text);
     if (!parsed.success) {
-      problem(at, parsed.error.issues[0]?.message ?? 'a name breaks the name rules');
+      const [issue] = parsed.error.issues;
+      problem(
+        at,
+        issue === undefined ? 'a name breaks the name rules' : wayfindingIssueText(issue),
+      );
       return undefined;
     }
     return parsed.data;
