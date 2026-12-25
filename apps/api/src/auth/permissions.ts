@@ -421,6 +421,7 @@ export const DISPLAY_PATCH_KEYS = Object.freeze({
   tagIds: 'screen.details',
   tagChanges: 'screen.details',
   workingHours: 'screen.hours',
+  expectedWorkingHours: 'screen.hours',
   alertOfflineMinutes: 'screen.alerts',
   alertBackOnline: 'screen.alerts',
   canvas: 'screen.setup',

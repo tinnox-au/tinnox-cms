@@ -7,7 +7,7 @@ import {
   type WorkingDayDraft,
   type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
-import { savedWords } from '../../../lib/writeFailure.ts';
+import { savedWords, type StaleWords } from '../../../lib/writeFailure.ts';
 import { CircleExclamationPoint } from '../../../ui/icons.ts';
 import {
   Button,
@@ -21,6 +21,13 @@ import {
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 
 const FORM_ERROR_ID = 'screen-detail-hours-form-error';
+
+/** What a 409 `stale` says (D24): the hours are replaced whole, and others were stored since. */
+const HOURS_STALE: StaleWords = {
+  title: 'These working hours were saved after the version you are editing',
+  detail:
+    'They were saved by someone else, from another tab or window, or by an earlier save of yours whose answer was lost. Your changes are still here, but they were not saved, and every save is refused until you load the current version. Loading it discards your unsaved changes, so note anything you want to keep first.',
+};
 
 export interface WorkingHoursTabProps {
   /** Null when the screen's site is not among the organisation's sites. */
@@ -72,12 +79,21 @@ export function WorkingHoursTab({ site, form }: WorkingHoursTabProps) {
     form.submit(result.value);
   };
 
+  // After a 409 stale the hours as last read here are out of date: discarding loads the current
+  // ones instead (FE-4 of the group E review).
+  const discard = () => {
+    if (form.failure?.kind === 'stale') form.reloadCurrent();
+    else form.discard();
+  };
+
   return (
     <div ref={rootRef} className="tx-screen-detail-hours" data-testid="screen-detail-working-hours">
       {readOnly && <ReadOnlyNote>Editors change working hours.</ReadOnlyNote>}
       <WriteErrorNotice
         failure={form.failure}
         {...savedWords('The working hours were not saved', 'The screen')}
+        stale={HOURS_STALE}
+        onReload={form.reloadCurrent}
         onDismiss={form.dismissFailure}
       />
       <Switch
@@ -168,7 +184,7 @@ export function WorkingHoursTab({ site, form }: WorkingHoursTabProps) {
             Save working hours
           </Button>
           {dirty && (
-            <Button variant="ghost" aria-disabled={saving || undefined} onClick={form.discard}>
+            <Button variant="ghost" aria-disabled={saving || undefined} onClick={discard}>
               Discard changes
             </Button>
           )}

@@ -152,15 +152,35 @@ export const WayfindingAppCreateSchema = z
   .strict();
 export type WayfindingAppCreate = z.infer<typeof WayfindingAppCreateSchema>;
 
+/** The categories an edit adds to the directory's and takes off them. */
+const WayfindingCategoryChangesSchema = z
+  .object({
+    add: WayfindingDirectoryCategoriesSchema,
+    remove: WayfindingDirectoryCategoriesSchema,
+  })
+  .strict()
+  .refine(
+    ({ add, remove }) => {
+      const all = [...add, ...remove];
+      return all.length > 0 && new Set(all).size === all.length;
+    },
+    { message: 'choose at least one category and give each category only one action' },
+  );
+
 /**
  * `PATCH /api/wayfinding/apps/:id`: at least one field; the map, the place and the link are
- * judged together as the edit leaves them. `DELETE` answers 409 `app_in_use` while a live
- * playlist contains the app.
+ * judged together as the edit leaves them. `categoryChanges` adds and removes categories, so
+ * that two people's edits both stay (D24); `categories`, the whole set, is still taken from a
+ * portal tab opened before `categoryChanges` existed. `DELETE` answers 409 `app_in_use` while a
+ * live playlist contains the app.
  */
 export const WayfindingAppPatchSchema = z
-  .object(wayfindingAppInput)
+  .object({ ...wayfindingAppInput, categoryChanges: WayfindingCategoryChangesSchema })
   .partial()
   .strict()
+  .refine((patch) => patch.categories === undefined || patch.categoryChanges === undefined, {
+    message: 'choose either categories or categoryChanges',
+  })
   .refine((patch) => Object.keys(patch).length > 0, { message: 'send at least one field' });
 export type WayfindingAppPatch = z.infer<typeof WayfindingAppPatchSchema>;
 

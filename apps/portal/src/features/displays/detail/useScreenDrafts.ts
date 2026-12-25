@@ -24,6 +24,7 @@ import {
   type CanvasFields,
 } from '../../../lib/screenDetailCanvas.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
+import { tagDeltaBetween } from '../../../lib/tagColours.ts';
 import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
@@ -211,9 +212,14 @@ export function useScreenDrafts({
     draftOf: tagsOf,
     isDirty: tagsDirty,
     readOnly: readOnly.tags,
+    // The tags put on and taken off, never the whole set: a tag someone else changed since the
+    // draft's version stays as they left it.
     save: ({ base, editedFrom, draft }: Submitted<DisplayDto, readonly string[], void>) =>
       sendChanges(
-        patchOf({ tagIds: editedFrom.tagIds }, { tagIds: [...draft] }),
+        patchOf(
+          { tagChanges: { add: [], remove: [] } },
+          { tagChanges: tagDeltaBetween(editedFrom.tagIds, draft) },
+        ),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -239,7 +245,7 @@ export function useScreenDrafts({
     }: Submitted<DisplayDto, WorkingHoursDraft, WorkingHours | null>) =>
       sendChanges(
         patchOf({ workingHours: editedFrom.workingHours }, { workingHours: value }),
-        (patch) => api.patchDisplay(base.id, patch),
+        (patch) => api.patchWorkingHours(editedFrom, patch),
         base,
       ),
     onSavedAnywhere: push.refresh,

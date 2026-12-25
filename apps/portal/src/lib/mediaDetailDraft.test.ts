@@ -1,4 +1,9 @@
-import { MediaPatchSchema, type MediaDto, type PlaylistDto } from '@tinnox/contracts';
+import {
+  MediaPatchSchema,
+  type MediaDto,
+  type MediaPatch,
+  type PlaylistDto,
+} from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { app } from './mediaLibrary.test-support.ts';
 import {
@@ -156,8 +161,21 @@ describe('media details draft', () => {
     expect(patchOf(media, { folderId: ID(10) })).toEqual({ folderId: ID(10) });
     expect(patchOf(image({ folderId: ID(10) }), { folderId: null })).toEqual({ folderId: null });
     expect(patchOf(media, { tagIds: [ID(20), ID(21), ID(20)] })).toEqual({
-      tagIds: [ID(20), ID(21)],
+      tagChanges: { add: [ID(20), ID(21)], remove: [] },
     });
+  });
+
+  it('sends the tags put on and taken off, so what a colleague changed meanwhile stays (D24)', () => {
+    // This person opened the file with two tags, takes the first off and puts a third on.
+    const opened = image({ tagIds: [ID(20), ID(21)] });
+    const patch: MediaPatch | null = patchOf(opened, { tagIds: [ID(21), ID(22)] });
+    // A colleague has since taken the second tag off and put a fourth on.
+    let stored = [ID(20), ID(23)];
+    // As PATCH /api/media/:id does: a whole set replaces, a change adds and removes.
+    if (patch?.tagIds !== undefined) stored = patch.tagIds;
+    const { add = [], remove = [] } = patch?.tagChanges ?? {};
+    stored = [...stored.filter((id) => !remove.includes(id)), ...add];
+    expect(stored).toEqual([ID(23), ID(22)]);
   });
 
   it('goes back to the file name when the name is emptied', () => {
@@ -194,6 +212,10 @@ describe('media details draft', () => {
     expect(errorsOf(media, { tagIds: many }).tagIds).toBe(
       'One item carries at most 50 tags. Remove some.',
     );
+    // Counted over all the tags the file would carry, not only the ones put on now.
+    expect(errorsOf(image({ tagIds: many.slice(0, 50) }), { tagIds: many }).tagIds).toBe(
+      'One item carries at most 50 tags. Remove some.',
+    );
     expect(errorsOf(media, { name: 'a'.repeat(121), durationText: 'soon' })).toEqual({
       name: 'Use at most 120 characters. This name has 121.',
       defaultDurationMs: 'Use a number of seconds, for example 10 or 7.5.',
@@ -215,7 +237,7 @@ describe('media details draft', () => {
     }
     expect(patches[1]).toEqual({ defaultDurationMs: null });
     expect(patches[2]).toEqual({ defaultDurationMs: 12_345 });
-    expect(patches[3]).toEqual({ tagIds: [] });
+    expect(patches[3]).toEqual({ tagChanges: { add: [], remove: [ID(20)] } });
   });
 
   it('sends both sides of the availability window together, and checks their order', () => {
@@ -308,7 +330,7 @@ describe('media details draft', () => {
       fieldErrorsFromApi([
         { path: 'defaultDurationMs', message: 'must be between 1000 and 3600000 milliseconds' },
         { path: 'defaultDurationMs', message: 'second message is not shown twice' },
-        { path: 'tagIds.3', message: 'Invalid UUID' },
+        { path: 'tagChanges.add.3', message: 'Invalid UUID' },
         { path: 'body', message: 'not a field of this form' },
         { path: 'name', message: ' ' },
       ]),

@@ -313,7 +313,7 @@ describe('assign, then push', () => {
       const patch = (json: unknown): Promise<Response> =>
         alice.fetch(`/api/displays/${display.id}`, { method: 'PATCH', json });
 
-      const set = await patch({ rotation: 90, workingHours: hours });
+      const set = await patch({ rotation: 90, workingHours: hours, expectedWorkingHours: null });
       expect(set.status).toBe(200);
       expect(DisplayDtoSchema.parse(await set.json())).toMatchObject({
         rotation: 90,
@@ -324,14 +324,59 @@ describe('assign, then push', () => {
         rotation: 90,
         workingHours: hours,
       });
-      const cleared = await patch({ workingHours: null });
+      const cleared = await patch({ workingHours: null, expectedWorkingHours: hours });
       expect(DisplayDtoSchema.parse(await cleared.json())).toMatchObject({
         rotation: 90,
         workingHours: null,
       });
-      for (const bad of [{ rotation: 45 }, { workingHours: Array<null>(7).fill(null) }]) {
+      const noDay = Array<null>(7).fill(null);
+      for (const bad of [
+        { rotation: 45 },
+        { workingHours: noDay, expectedWorkingHours: null },
+        // The hours the edit started from go with new hours, and only with them (D24).
+        { workingHours: hours },
+        { expectedWorkingHours: null },
+        { name: 'Turned', expectedWorkingHours: null },
+      ]) {
         expect((await patch(bad)).status, JSON.stringify(bad)).toBe(400);
       }
+    });
+
+    it('refuses hours edited from hours that are no longer stored with 409 stale, and changes nothing (D24)', async () => {
+      const { id } = await createDisplay(alice, orgA, 'Hours of two people');
+      const patch = (json: unknown): Promise<Response> =>
+        alice.fetch(`/api/displays/${id}`, { method: 'PATCH', json });
+      const day = { start: '09:00', end: '17:00' };
+      const week = [day, day, day, day, day, null, null];
+      const noMonday = [null, ...week.slice(1)];
+      const withSaturday = [...week.slice(0, 5), day, null];
+      const set = await patch({ workingHours: week, expectedWorkingHours: null });
+      expect(set.status).toBe(200);
+
+      // Both opened `week`. One closes Monday; the other opens Saturday, and renames the screen.
+      const first = { workingHours: noMonday, expectedWorkingHours: week };
+      expect((await patch(first)).status).toBe(200);
+      const second = await patch({
+        name: 'Renamed with it',
+        workingHours: withSaturday,
+        expectedWorkingHours: week,
+      });
+      await expectError(second, 'stale');
+      expect(await getDisplay(alice, id)).toMatchObject({
+        name: 'Hours of two people',
+        workingHours: noMonday,
+      });
+
+      // The first save again, as after a lost answer: what it asks for is already stored.
+      expect((await patch(first)).status).toBe(200);
+      // Only the hours are compared: a rename since they were read refuses nothing.
+      expect((await patch({ name: 'Renamed since' })).status).toBe(200);
+      const next = await patch({ workingHours: null, expectedWorkingHours: noMonday });
+      expect(next.status).toBe(200);
+      expect(await getDisplay(alice, id)).toMatchObject({
+        name: 'Renamed since',
+        workingHours: null,
+      });
     });
   });
 
@@ -524,12 +569,12 @@ describe('assign, then push', () => {
           () =>
             alice.fetch(`/api/displays/${displayId}`, {
               method: 'PATCH',
-              json: { workingHours: hours },
+              json: { workingHours: hours, expectedWorkingHours: null },
             }),
           () =>
             alice.fetch(`/api/displays/${displayId}`, {
               method: 'PATCH',
-              json: { workingHours: null },
+              json: { workingHours: null, expectedWorkingHours: hours },
             }),
         ],
         [
@@ -571,7 +616,7 @@ describe('assign, then push', () => {
       // Pushed with hours, the display is up to date against its v2 publication.
       await alice.fetch(`/api/displays/${displayId}`, {
         method: 'PATCH',
-        json: { workingHours: hours },
+        json: { workingHours: hours, expectedWorkingHours: null },
       });
       const [result] = await pushed(alice, [displayId]);
       expect(result?.outcome).toBe('published');

@@ -160,6 +160,12 @@ export interface StoredVersion {
   readonly updatedAt: string;
 }
 
+/**
+ * A PATCH with no whole set of tags (D24): a form sends the tags it put on and took off
+ * (`tagChanges`), so it cannot write over what someone else changed since it was opened.
+ */
+type WithoutTagSet<P extends { tagIds?: unknown }> = Omit<P, 'tagIds'>;
+
 /** Query of `GET /api/audit`. The filters combine, and paging with `before` keeps them. */
 export interface AuditQuery {
   readonly limit: number;
@@ -189,11 +195,25 @@ export interface Endpoints {
   getDisplay(id: string, signal?: AbortSignal): Promise<DisplayDto>;
   createDisplay(input: DisplayCreateInput): Promise<DisplayDto>;
   /**
-   * Also sets the description, the tags (the complete new set) and the assigned playlist,
+   * Also sets the description, the tags (what to add and remove) and the assigned playlist,
    * schedule or layout: a display has at most one, so assigning one clears the others.
-   * Assigning changes nothing on the display until a push.
+   * Assigning changes nothing on the display until a push. Not the working hours:
+   * `patchWorkingHours`.
    */
-  patchDisplay(id: string, patch: ChangedFields<DisplayPatch>): Promise<DisplayDto>;
+  patchDisplay(
+    id: string,
+    patch: ChangedFields<
+      Omit<WithoutTagSet<DisplayPatch>, 'workingHours' | 'expectedWorkingHours'>
+    >,
+  ): Promise<DisplayDto>;
+  /**
+   * The working hours, edited from those of `from`. They are replaced whole, so they are sent with
+   * the hours they were edited from: 409 `stale` while other hours are stored (D24).
+   */
+  patchWorkingHours(
+    from: Pick<DisplayDto, 'id' | 'workingHours'>,
+    patch: ChangedFields<Pick<DisplayPatch, 'workingHours'>>,
+  ): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -204,8 +224,8 @@ export interface Endpoints {
 
   listMedia(signal?: AbortSignal): Promise<MediaListResponse>;
   getMedia(id: string, signal?: AbortSignal): Promise<MediaDto>;
-  /** Name, description, default duration (images only), folder and tags (the complete new set). */
-  patchMedia(id: string, patch: ChangedFields<MediaPatch>): Promise<MediaDto>;
+  /** Name, description, default duration (images only), folder and tags (what to add and remove). */
+  patchMedia(id: string, patch: ChangedFields<WithoutTagSet<MediaPatch>>): Promise<MediaDto>;
   /**
    * The playlists that contain a media item, the displays currently given it, and the web pages
    * that fall back to it (CMS-18).
@@ -333,13 +353,14 @@ export interface Endpoints {
    * Wayfinding apps, a map on a screen (CMS-117). Every member reads them, also while the
    * organisation's wayfinding is switched off. Creating and editing need `content.write` and
    * answer 409 `conflict` while it is off; deleting needs `content.delete`. A refused field is a
-   * 400 `validation_failed` with one sentence for it.
+   * 400 `validation_failed` with one sentence for it. An edit sends the categories it added and
+   * removed, never the whole set, which would write over a colleague's (D24).
    */
   listWayfindingApps(signal?: AbortSignal): Promise<WayfindingAppDto[]>;
   createWayfindingApp(input: WayfindingAppCreate): Promise<WayfindingAppDto>;
   patchWayfindingApp(
     id: string,
-    patch: ChangedFields<WayfindingAppPatch>,
+    patch: ChangedFields<Omit<WayfindingAppPatch, 'categories'>>,
   ): Promise<WayfindingAppDto>;
   deleteWayfindingApp(id: string): Promise<void>;
 
@@ -496,6 +517,13 @@ export function createEndpoints(client: ApiClient): Endpoints {
     patchDisplay(id, patch) {
       return client.request(
         { method: 'PATCH', path: ROUTES.display(id), body: patch },
+        DisplayDtoSchema,
+      );
+    },
+    patchWorkingHours(from, patch) {
+      const body = { ...patch, expectedWorkingHours: from.workingHours };
+      return client.request(
+        { method: 'PATCH', path: ROUTES.display(from.id), body },
         DisplayDtoSchema,
       );
     },

@@ -1836,7 +1836,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:808",
+      "source": "apps/api/src/auth/permissions.ts:809",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2033,7 +2033,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1348",
+      "source": "apps/api/test/races.integration.test.ts:1349",
       "controls": [
         "B2.2",
         "B16"
@@ -2054,7 +2054,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1532",
+      "source": "apps/api/test/races.integration.test.ts:1533",
       "threats": [
         "T4"
       ],
@@ -2071,7 +2071,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1793",
+      "source": "apps/api/test/races.integration.test.ts:1794",
       "controls": [
         "B14"
       ],
@@ -2091,7 +2091,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1178",
+      "source": "apps/api/test/races.integration.test.ts:1179",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2211,11 +2211,11 @@
       "findings": [
         "RES-55"
       ],
-      "reason": "A screen's PATCH has no version precondition: same-field edits by two people are last-writer-wins, and each is audited (D24).",
+      "reason": "A screen's PATCH has no version precondition, except for its working hours (409 stale while other hours are stored than those edited from), and merges only the tags (tagChanges): other same-field edits by two people are last-writer-wins, and each is audited (D24).",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
-      "source": "apps/api/src/routes/displays.ts:315",
+      "source": "apps/api/src/routes/displays.ts:318",
       "controls": [
         "B11"
       ],
@@ -2240,11 +2240,11 @@
       "findings": [
         "RES-57"
       ],
-      "reason": "After a lost whole-document save that did commit, the hook recognises its own lost draft when the automatic re-read brings it, and the next save names that version. A save sent before the re-read has brought it (Save pressed before the re-read answers, or after a re-read that failed, FE-6) names the old version and is refused 409 stale, worded \"saved after the version you are editing\"; in the first case, if the re-read then brings the person's own version, the header says \"Saved\" beside the stale notice. Replaces the residual worded at step 41c (BEH-4 of the group E review).",
+      "reason": "After a lost save that did commit, of a whole document, an app's content or a screen's working hours, the hook recognises its own lost draft when the automatic re-read brings it, and the next save names that version. A save sent before the re-read has brought it (Save pressed before the re-read answers, or after a re-read that failed, FE-6) names the old version and is refused 409 stale, worded \"saved after the version you are editing\"; in the first case, if the re-read then brings the person's own version, the header says \"Saved\" beside the stale notice. Working hours sent again unchanged are accepted: only hours edited further are refused. Replaces the residual worded at step 41c (BEH-4 of the group E review).",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 29",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/hooks/useDraftSave.ts:290",
+      "source": "apps/portal/src/hooks/useDraftSave.ts:291",
       "guard": {
         "file": "apps/portal/src/hooks/useDraftSave.test.tsx",
         "title": "BEH-2, RES-57: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from"
@@ -2284,7 +2284,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/writeFailure.ts:193",
+      "source": "apps/portal/src/lib/writeFailure.ts:194",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2359,7 +2359,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/patchOf.ts:17",
+      "source": "apps/portal/src/lib/patchOf.ts:19",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2592,7 +2592,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:75",
+      "source": "packages/contracts/src/errors.ts:76",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2628,7 +2628,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:448",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -2642,7 +2642,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:448",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -3267,7 +3267,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:731",
+      "source": "apps/api/src/auth/permissions.ts:732",
       "controls": [
         "B26.1",
         "B26.2",

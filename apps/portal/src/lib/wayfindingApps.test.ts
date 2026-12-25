@@ -143,7 +143,7 @@ describe('what the member typed becomes the body of the routes', () => {
     });
     expect(appPatchOf({ ...draft, facingText: '180', categories: ['food'] }, stored)).toEqual({
       ok: true,
-      value: { facingDegrees: 180, categories: ['food'] },
+      value: { facingDegrees: 180, categoryChanges: { add: ['food'], remove: [] } },
     });
     // A description cleared is a change to nothing; a link taken off is a change to null.
     const linked = wayfindingApp(4, { linkId: 'cc'.repeat(16), description: 'x' });
@@ -153,6 +153,25 @@ describe('what the member typed becomes the body of the routes', () => {
         value: { description: null, linkId: null },
       },
     );
+  });
+});
+
+describe('the categories an edit sends (D24)', () => {
+  it('are the ones switched on and off since the app was opened, so a colleague’s stay', () => {
+    const stored = wayfindingApp(3, { categories: ['food', 'leisure'] });
+    const edited = (categories: WayfindingAppDraft['categories']) =>
+      appPatchOf({ ...appDraftFromDto(stored), categories }, stored);
+    expect(edited(['health', 'food'])).toEqual({
+      ok: true,
+      value: { categoryChanges: { add: ['health'], remove: ['leisure'] } },
+    });
+    // The last ones switched off: the directory then lists every category.
+    expect(edited([])).toEqual({
+      ok: true,
+      value: { categoryChanges: { add: [], remove: ['food', 'leisure'] } },
+    });
+    // The same ones in another order are no change.
+    expect(edited(['leisure', 'food'])).toEqual({ ok: true, value: null });
   });
 });
 

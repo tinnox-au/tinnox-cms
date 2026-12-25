@@ -488,6 +488,9 @@ function serveScreenPage(held: HeldReads<unknown>) {
   vi.mocked(api.patchDisplay).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );
+  vi.mocked(api.patchWorkingHours).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
 }
 const screenPage = (tab: string | null) => ({
   path: '/screens/:id',
@@ -1284,13 +1287,14 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...screenPage('tags'),
       form: 'tags',
       name: 'the screen page: Tags tab',
-      patch: { sends: ['tagIds'], movedUnder: displayMoved('name', MOVED_TEXT) },
+      patch: { sends: ['tagChanges'], movedUnder: displayMoved('name', MOVED_TEXT) },
       field: (screen) => screen.getByRole('option', { name: 'First floor' }),
       formRoot: (screen) => screen.getByTestId('screen-detail-tags'),
       change: (screen) => screen.getByRole('option', { name: 'First floor' }).click(),
       changeAgain: (screen) => screen.getByRole('option', { name: 'Ground floor' }).click(),
       read: (screen) => valueOf(screen.getByTestId('screen-detail-tag-picker-chosen')),
       saveButton: (screen) => screen.getByTestId('screen-detail-tags-save'),
+      answer: () => ({ ...DISPLAY, tagIds: [...DISPLAY.tagIds, FOYER_TAG.id] }),
       failureTitle: 'The tags were not saved',
       rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,

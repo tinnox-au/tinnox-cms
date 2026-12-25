@@ -246,6 +246,35 @@ describe('the Wayfinding app', () => {
     });
   });
 
+  it('keeps the categories two people added and took off, each from the version both opened (D24)', async () => {
+    const created = await create(alice, { categories: ['food', 'leisure'] });
+    const edit = (json: unknown) => alice.fetch(appPath(created.id), { method: 'PATCH', json });
+    const changed = (add: string[], remove: string[]) => ({ categoryChanges: { add, remove } });
+    expect((await edit(changed(['health'], ['leisure']))).status).toBe(200);
+    const second = await edit(changed(['services'], ['leisure']));
+    expect(second.status).toBe(200);
+    const { categories } = WayfindingAppDtoSchema.parse(await second.json());
+    expect([...categories].sort()).toEqual(['food', 'health', 'services']);
+
+    // The row says the categories changed, by the field's one name.
+    const [update] = (await auditEvents(alice, '&category=app')).filter(
+      (e) => e.objectId === created.id,
+    );
+    expect(update).toMatchObject({ action: 'app.update', detail: { fields: ['categories'] } });
+
+    for (const bad of [
+      changed([], []),
+      changed(['food'], ['food']),
+      changed(['weapons'], []),
+      { ...changed(['food'], []), categories: ['food'] },
+    ]) {
+      await expectError(await edit(bad), 'validation_failed');
+    }
+    // A tab opened before the release sends the whole list, which is still taken.
+    const whole = await edit({ categories: ['food'] });
+    expect(WayfindingAppDtoSchema.parse(await whole.json()).categories).toEqual(['food']);
+  });
+
   it('finds, at an edit of the name alone, a map withdrawn or deleted since the app was saved', async () => {
     for (const end of ['withdraw', 'delete'] as const) {
       const map = await publishedWayfindingMap(alice, `To ${end}`);

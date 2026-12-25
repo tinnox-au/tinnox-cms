@@ -52,7 +52,10 @@ describe('headerStatusLabel', () => {
 describe('staleListsAfterSave', () => {
   it('names the lists whose counts changed', () => {
     expect(staleListsAfterSave({ name: 'A' })).toEqual({ tags: false, folders: false });
-    expect(staleListsAfterSave({ tagIds: [] })).toEqual({ tags: true, folders: false });
+    expect(staleListsAfterSave({ tagChanges: { add: [], remove: ['t'] } })).toEqual({
+      tags: true,
+      folders: false,
+    });
     expect(staleListsAfterSave({ folderId: null })).toEqual({ tags: false, folders: true });
   });
 });
@@ -60,7 +63,8 @@ describe('staleListsAfterSave', () => {
 describe('saveRefusalNeedsReload', () => {
   it('reloads after a 404 on a save that named a folder or tags', () => {
     expect(saveRefusalNeedsReload(refusal(404, 'not_found'), { folderId: null })).toBe(true);
-    expect(saveRefusalNeedsReload(refusal(404, 'not_found'), { tagIds: [] })).toBe(true);
+    const tagChanges = { add: ['t'], remove: [] };
+    expect(saveRefusalNeedsReload(refusal(404, 'not_found'), { tagChanges })).toBe(true);
     expect(saveRefusalNeedsReload(refusal(404, 'not_found'), { name: 'A' })).toBe(false);
   });
 

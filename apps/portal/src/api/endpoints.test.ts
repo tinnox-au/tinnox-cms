@@ -24,6 +24,7 @@ import {
   type ScheduleInput,
   type ScheduleSummaryDto,
   type TagDto,
+  type WorkingHours,
 } from '@tinnox/contracts';
 import { checkWayfindingMapV2, permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
@@ -86,6 +87,11 @@ const media: MediaDto = {
   createdAt: AT,
   updatedAt: AT,
 };
+
+const MONDAY_ONLY: WorkingHours = [
+  { start: '09:00', end: '17:00' },
+  ...Array.from({ length: 6 }, () => null),
+];
 
 const display: DisplayDto = {
   id: DISPLAY,
@@ -640,14 +646,18 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.display(DISPLAY),
-        { description: 'By the door', tagIds: [TAG], assignedPlaylistId: PLAYLIST },
+        {
+          description: 'By the door',
+          tagChanges: { add: [TAG], remove: [] },
+          assignedPlaylistId: PLAYLIST,
+        },
         display,
         (api) =>
           api.patchDisplay(
             DISPLAY,
             changed({
               description: 'By the door',
-              tagIds: [TAG],
+              tagChanges: { add: [TAG], remove: [] },
               assignedPlaylistId: PLAYLIST,
             }),
           ),
@@ -660,6 +670,19 @@ describe('endpoints: changes', () => {
         { ...display, assignedPlaylist: null },
         (api) => api.patchDisplay(DISPLAY, changed({ assignedPlaylistId: null })),
         { ...display, assignedPlaylist: null },
+      ],
+      [
+        'PATCH',
+        ROUTES.display(DISPLAY),
+        // Replaced whole, so sent with the hours they were edited from (D24).
+        { workingHours: null, expectedWorkingHours: MONDAY_ONLY },
+        display,
+        (api) =>
+          api.patchWorkingHours(
+            { id: DISPLAY, workingHours: MONDAY_ONLY },
+            changed({ workingHours: null }),
+          ),
+        display,
       ],
       [
         'PATCH',
@@ -696,7 +719,12 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.mediaItem(MEDIA),
-        { name: 'Spring poster', defaultDurationMs: 8000, folderId: null, tagIds: [] },
+        {
+          name: 'Spring poster',
+          defaultDurationMs: 8000,
+          folderId: null,
+          tagChanges: { add: [], remove: [TAG] },
+        },
         media,
         (api) =>
           api.patchMedia(
@@ -705,7 +733,7 @@ describe('endpoints: changes', () => {
               name: 'Spring poster',
               defaultDurationMs: 8000,
               folderId: null,
-              tagIds: [],
+              tagChanges: { add: [], remove: [TAG] },
             }),
           ),
         media,
@@ -897,6 +925,14 @@ describe('endpoints: changes', () => {
       api.renameFolder(FOLDER, { name: 'Menus' }),
       // @ts-expect-error A patch of a field the route does not take is refused too.
       api.patchTag(TAG, changed({ tagIds: [TAG] })),
+      // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
+      api.patchDisplay(DISPLAY, changed({ tagIds: [TAG] })),
+      // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
+      api.patchMedia(MEDIA, changed({ tagIds: [TAG] })),
+      // @ts-expect-error Hours name the ones they were edited from: use `patchWorkingHours`.
+      api.patchDisplay(DISPLAY, changed({ workingHours: null })),
+      // @ts-expect-error A whole set of categories would write over a colleague's: send `categoryChanges`.
+      api.patchWayfindingApp(DISPLAY, changed({ categories: [] })),
     ];
     expect(handWritten).toBeTypeOf('function');
   });

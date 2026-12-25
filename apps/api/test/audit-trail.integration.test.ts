@@ -200,6 +200,7 @@ describe('the audit trail of the stage A routes', () => {
             assignedPlaylistId: upper(playlist),
             rotation: 90,
             workingHours: null,
+            expectedWorkingHours: null,
           },
         }),
       200,

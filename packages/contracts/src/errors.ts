@@ -35,6 +35,7 @@ export const API_ERROR_CODES = [
   // 409 of a save of a playlist, schedule, layout or app content whose `expectedUpdatedAt` is not the
   // stored version: someone saved the document after the edit started, and nothing was changed
   // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
+  // The same for a screen's working hours whose `expectedWorkingHours` are not the stored ones.
   'stale',
   'publication_rejected',
   // 422 of the playback report (CMS-16 section 7.3), sent before any byte of an answer: the

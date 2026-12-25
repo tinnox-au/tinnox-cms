@@ -36,7 +36,8 @@
  *     is raised. The describe's comment says why the alert check has no race there.
  *  5. Two saves of one playlist, schedule, layout or app from the same version (D24, step 41c): the
  *     second waits for the first one's row lock and answers 409 stale, in both orders; one person's
- *     two in a row go through; versions compare by the millisecond. A layout's save and deletion.
+ *     two in a row go through; versions compare by the millisecond. The same for a screen's working
+ *     hours; for a Wayfinding app's categories both changes stay. A layout's save and deletion.
  *  6. A push of a Wayfinding app, and an edit of one, against each change to what they read: a
  *     publish of its map (one that keeps the screen's place and one that hides it), a withdrawal
  *     and a deletion of the map, and a revocation of its link, in both orders
@@ -2116,6 +2117,45 @@ describe('two saves of one playlist, schedule, layout or app (D24, step 41c)', (
       expect(await answered(await save(other, 0, '2026-11-30T01:02:03.123987Z')())).toEqual({
         status: 200,
       });
+    });
+  });
+});
+
+/**
+ * Two saves of one set that is a field of its row (D24): each person changes another part of what
+ * both opened, and the second waits for the first one's row lock.
+ */
+describe('two saves of one set, each from what both people opened (D24)', () => {
+  it('a screen’s working hours: the second answers 409 stale and writes nothing, its audit row included', async () => {
+    const { id } = await createDisplay(owner, org, 'Hours saved at once');
+    const path = `/api/displays/${id}`;
+    const day = { start: '09:00', end: '17:00' };
+    const weekdays = [day, day, day, day, day, null, null];
+    const weekend = [null, null, null, null, null, day, day];
+    const save = (workingHours: unknown) => () =>
+      send(owner, 'PATCH', path, { workingHours, expectedWorkingHours: null });
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(save(weekdays), save(weekend));
+    expect(won.status).toBe(200);
+    expect(await answered(lost)).toEqual({
+      error: 'stale',
+      message:
+        'These working hours were saved after the version this change was made on. Load the current version and make again any change they do not show.',
+    });
+    expect(await auditRowsAfter(mark)).toEqual(['display.update:success']);
+    expect(await (await owner.fetch(path)).json()).toMatchObject({ workingHours: weekdays });
+  });
+
+  it('the categories of a Wayfinding app: both people’s stay', async () => {
+    const map = await publishedWayfindingMap(owner, 'Categories saved at once');
+    const { id } = await createWayfindingApp(owner, map, { categories: ['food'] });
+    const path = `/api/wayfinding/apps/${id}`;
+    const add = (category: string) => () =>
+      send(owner, 'PATCH', path, { categoryChanges: { add: [category], remove: [] } });
+    const { won, lost } = await race(add('health'), add('services'));
+    expect([won.status, lost.status]).toEqual([200, 200]);
+    expect(await (await owner.fetch(path)).json()).toMatchObject({
+      categories: ['food', 'health', 'services'],
     });
   });
 });
