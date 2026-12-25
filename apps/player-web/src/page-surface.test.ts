@@ -148,7 +148,11 @@ describe('what the page is made of (docs/wayfinding-kiosk-design.md 8.4)', () =>
     expect(read.sort()).toEqual([
       'apps/player-web/src/core/kiosk.ts',
       'packages/app-render/src/wayfinding-directory.ts',
+      'packages/app-render/src/wayfinding-kiosk-controls.ts',
+      'packages/app-render/src/wayfinding-kiosk-find.ts',
       'packages/app-render/src/wayfinding-kiosk-layout.ts',
+      'packages/app-render/src/wayfinding-kiosk-map.ts',
+      'packages/app-render/src/wayfinding-kiosk-route.ts',
       'packages/app-render/src/wayfinding-kiosk-touch.ts',
       'packages/app-render/src/wayfinding-kiosk.ts',
       'packages/app-render/src/wayfinding-labels.ts',

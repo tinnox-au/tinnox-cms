@@ -1,7 +1,9 @@
 import {
+  isWayfindingEmergencyKind,
   wayfindingRefKey,
   type WayfindingCategoryV2,
   type WayfindingPlaceKindV2,
+  type WayfindingScreenView,
 } from '@tinnox/contracts';
 import { svg } from './dom.ts';
 import { qrPath } from './qr.ts';
@@ -211,3 +213,9 @@ export function codePicture(content: string): { picture: SVGSVGElement; modules:
   );
   return { picture, modules: size };
 }
+
+/** The place `ref` of the map when it is an emergency one. */
+export const emergencyPlace = (map: WayfindingScreenView, ref: string) =>
+  map.levels
+    .flatMap((level) => level.places)
+    .find((place) => isWayfindingEmergencyKind(place.kind) && same(place.ref, ref));

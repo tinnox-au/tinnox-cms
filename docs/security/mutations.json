@@ -6783,8 +6783,8 @@
           "title": "[B28.5][B29.3] writes a name that is %s as text, in an element of its own"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "92971a3d00c8a2c00f2d053f86d844648eeb46c6f8271eeef61c58b49ade39c9"
+      "failedOn": "2026-12-25",
+      "digest": "1b5880725cb670ee7f9e1bc7b45c67e9be5924526f3103dc97b1634d7b7c44df"
     },
     {
       "id": "map-name-not-isolated",
@@ -6802,8 +6802,8 @@
           "title": "[B28.5] keeps a direction override inside its own name: the time beside it stays as it is"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "62c9718a106253bd10996ed7d1b1e32f8ce47afb9d094905b6fb84cb3f708668"
+      "failedOn": "2026-12-25",
+      "digest": "4804a3f043d44cdd7b764f2b9e49bea89893e6d8ab47e24374f10747dd3b8df4"
     },
     {
       "id": "map-screens-deleted-named",
@@ -7020,7 +7020,7 @@
       "edits": [
         {
           "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "      if (view.screen === 'rest') {\n        mapDrawn = null;\n        clear();\n      }\n      return;\n",
+          "find": "      if (view.screen === 'rest') {\n        sessionMap.forget();\n        clear();\n      }\n      return;\n",
           "replace": "      return;\n"
         }
       ],
@@ -7057,9 +7057,9 @@
       "change": "The kiosk's drawing puts a link beside the route's code",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "      layer.append(words);",
-          "replace": "      layer.append(words, document.createElement('a'));"
+          "file": "packages/app-render/src/wayfinding-kiosk-map.ts",
+          "find": "  layer.append(words);",
+          "replace": "  layer.append(words, document.createElement('a'));"
         }
       ],
       "tests": [
@@ -7306,9 +7306,9 @@
       "change": "The drawing writes the code's address into the page beside its picture",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "        layer.append(picture);",
-          "replace": "        picture.setAttribute('data-address', content);\n        layer.append(picture);"
+          "file": "packages/app-render/src/wayfinding-kiosk-map.ts",
+          "find": "  layer.append(picture);",
+          "replace": "  picture.setAttribute('data-address', code.content);\n  layer.append(picture);"
         }
       ],
       "tests": [
@@ -7500,9 +7500,9 @@
       "change": "The kiosk's drawing asks for a picture whose address holds the letters a visitor typed, by an element that never joins the page",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "    box.dataset['kiosk'] = 'typed';",
-          "replace": "    box.dataset['kiosk'] = 'typed';\n    document.createElement('img').src = `/x?${find.typed}`;"
+          "file": "packages/app-render/src/wayfinding-kiosk-find.ts",
+          "find": "  box.dataset['kiosk'] = 'typed';",
+          "replace": "  box.dataset['kiosk'] = 'typed';\n  document.createElement('img').src = `/x?${find.typed}`;"
         }
       ],
       "tests": [
@@ -7523,9 +7523,9 @@
       "change": "The kiosk's drawing gives the box of typed letters a style whose picture's address holds them, by a form the source scan does not name",
       "edits": [
         {
-          "file": "packages/app-render/src/wayfinding-kiosk.ts",
-          "find": "    box.dataset['kiosk'] = 'typed';",
-          "replace": "    box.dataset['kiosk'] = 'typed';\n    box.style.setProperty('background-image', `image-set(\"/x?${find.typed}\" 1x)`);"
+          "file": "packages/app-render/src/wayfinding-kiosk-find.ts",
+          "find": "  box.dataset['kiosk'] = 'typed';",
+          "replace": "  box.dataset['kiosk'] = 'typed';\n  box.style.setProperty('background-image', `image-set(\"/x?${find.typed}\" 1x)`);"
         }
       ],
       "tests": [
