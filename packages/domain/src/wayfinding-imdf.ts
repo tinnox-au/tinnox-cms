@@ -165,8 +165,10 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 // |     |      relationship's MultiPoint when it has one point per level (in the order the
 // |     |      levels are first named); else the named unit's display point or centroid.
 // |     |      "directed" -> forward when the origin's level comes first, else backward (a
-// |     |      directed elevator stays one-way); "undirected" -> both, except an escalator or a
-// |     |      moving walkway, which is dropped (no direction known). For walking only;
+// |     |      directed elevator stays one-way), and dropped when it names no origin or no
+// |     |      destination, or both lie on one level (no direction known); "undirected" ->
+// |     |      both, except an escalator or a moving walkway, which is dropped (no direction
+// |     |      known). For walking only;
 // |     |      step-free only when it is a lift. Its name is that
 // |     |      of the first named unit that has one. Hidden when a unit or opening it names is,
 // |     |      when the venue is restricted, or when fewer than two of its levels are public.
@@ -638,6 +640,8 @@ export const IMDF_DROPPED = Object.freeze({
   relationshipHours: 'a relationship with hours (R11)',
   escalatorUndirected: 'an escalator relationship with no direction (R11)',
   walkwayUndirected: 'a moving walkway relationship with no direction (R11)',
+  directedNoEnds:
+    'a directed relationship with no origin or no destination, or with both on one level (R11)',
   traversalNoDoor: 'a traversal with no opening as its intermediary (R12)',
   traversalDoors: 'a traversal with more than one opening as its intermediary (R12)',
   relationshipNoPoint: 'a relationship with no point on a level it names (R11)',
@@ -1959,7 +1963,10 @@ function assemble(read: Read): ImdfImported | null {
     let hidden = venueHidden;
     let name: string | null = null;
     let door: Opening | undefined;
-    for (const ref of named) {
+    // The levels of the origin and of the destination themselves: a direction is theirs alone.
+    let originLevel: string | undefined;
+    let destinationLevel: string | undefined;
+    for (const [n, ref] of named.entries()) {
       if (ref === null) continue;
       let level: string | undefined;
       let point: WayfindingCoordinate | null = null;
@@ -1988,6 +1995,8 @@ function assemble(read: Read): ImdfImported | null {
         missing = true;
         break;
       }
+      if (n === 0) originLevel = level;
+      if (n === named.length - 1) destinationLevel = level;
       const stop = stops.find((entry) => entry.level === level);
       if (stop === undefined) {
         stops.push({ level, point, atOpening });
@@ -2005,6 +2014,17 @@ function assemble(read: Read): ImdfImported | null {
     }
     if (stops.length < 2) {
       drop(IMDF_DROPPED.relationshipOneLevel);
+      continue;
+    }
+    // One way, but from where to where is not said: the order of what lies between is no
+    // direction, and a guess could send people the wrong way (threat T29).
+    if (
+      relationship.directed &&
+      (originLevel === undefined ||
+        destinationLevel === undefined ||
+        originLevel === destinationLevel)
+    ) {
+      drop(IMDF_DROPPED.directedNoEnds);
       continue;
     }
     if (kind === 'entrance') {
@@ -2035,8 +2055,6 @@ function assemble(read: Read): ImdfImported | null {
       // IMDF states this join, so it is kept; a person checks it.
       if (one !== other) acrossOrdinals += 1;
     }
-    const originLevel = stops[0]?.level;
-    const destinationLevel = stops[stops.length - 1]?.level;
     const sorted = stops
       .map((stop, n) => ({ ...stop, n, ordinal: levelOf.get(stop.level)?.ordinal ?? 0 }))
       .sort((a, b) => a.ordinal - b.ordinal || a.n - b.n);

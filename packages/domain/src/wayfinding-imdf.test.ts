@@ -1455,6 +1455,56 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
     expect(find(draft.places.features, IMDF_ID.office).properties.audience).toBe('hidden');
   });
 
+  it('a directed relationship takes its direction from its origin and destination, or is dropped (T29)', () => {
+    const unit = (id: string) => ({ id, feature_type: 'unit' });
+    const escalatorOf = (ends: Record<string, unknown>) => {
+      const files = imdfFilesFixture();
+      const escalator = files.relationship?.[1];
+      if (escalator === undefined) throw new Error('no relationship');
+      Object.assign(escalator.properties as Record<string, unknown>, ends);
+      const { draft, report } = imported(imdfArchive(files));
+      return {
+        made: draft.connectors.features.find((c) => c.properties.ref === IMDF_ID.escalator),
+        dropped: dropped(report, IMDF_DROPPED.directedNoEnds),
+      };
+    };
+    // No origin, no destination: the order of the intermediaries is not a direction.
+    for (const intermediary of [
+      [unit(IMDF_ID.walkway), unit(IMDF_ID.walkway1)],
+      [unit(IMDF_ID.walkway1), unit(IMDF_ID.walkway)],
+    ]) {
+      expect(escalatorOf({ origin: null, destination: null, intermediary })).toEqual({
+        made: undefined,
+        dropped: 1,
+      });
+    }
+    // One end only.
+    expect(escalatorOf({ destination: null, intermediary: [unit(IMDF_ID.walkway1)] })).toEqual({
+      made: undefined,
+      dropped: 1,
+    });
+    expect(escalatorOf({ origin: null, intermediary: [unit(IMDF_ID.walkway)] })).toEqual({
+      made: undefined,
+      dropped: 1,
+    });
+    // Both ends on level 1, by way of the ground floor: up or down, the archive does not say.
+    expect(
+      escalatorOf({
+        origin: unit(IMDF_ID.walkway1),
+        intermediary: [unit(IMDF_ID.walkway)],
+        destination: unit(IMDF_ID.office),
+      }),
+    ).toEqual({ made: undefined, dropped: 1 });
+    // Both ends, on two levels: the direction is theirs, whatever lies between.
+    const down = escalatorOf({
+      origin: unit(IMDF_ID.walkway1),
+      intermediary: [unit(IMDF_ID.office)],
+      destination: unit(IMDF_ID.walkway),
+    });
+    expect(down.made?.properties.direction).toBe('backward');
+    expect(down.dropped).toBe(0);
+  });
+
   it('a public building with no footprint is boxed from the levels that stay public (T24)', () => {
     const wide = imdfBox(-10, -5, 50, 30);
     const files = imdfFilesFixture();
