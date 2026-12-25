@@ -54,6 +54,14 @@ const tag = (name, colour) => `<span class="tag tag--${colour}">${esc(name)}</sp
 const tags = (list) => (list.length ? `${tag(...list[0])}${list.length > 1 ? `<span class="more" title="${list.slice(1).map((t) => t[0]).join(', ')}">+${list.length - 1}</span>` : ''}` : '');
 const person = (name, role) => `${esc(name)}<span class="sub">${role}</span>`;
 const t = (text) => `<span class="nowrap">${text}</span>`;
+/** A date or time in a column: a single-digit day or hour is led by a figure space, so the
+ * figures of one row stand under those of the next. */
+const when = (text) => t(text.replace(/(^|, )(\d)(?=[ :])/g, '$1\u2007$2'));
+/** A screen's name breaks after its place ("Central Library,") and nowhere else. */
+const placed = (name) => {
+  const at = name.indexOf(', ');
+  return at < 0 ? name : `${name.slice(0, at + 1)} <span class="nowrap">${name.slice(at + 2)}</span>`;
+};
 
 /** A picture from art/, drawn as a small still. `shape` is land, portrait or led. */
 function thumb(art, shape = 'land', fallback = 'globe') {
@@ -187,7 +195,7 @@ const SCREENS = [
   ['Central Library, returns', 2, 'in_sync', 'Last report 1 minute ago', 'Playlist', 'Library notices, all branches', 'up', P, ['pub', 'lib']],
   ['Central Library, study level 1', 2, 'in_sync', 'Last report 2 minutes ago', 'Layout', 'Library notices with clock band', 'up', L, ['pub', 'lib']],
   ['Civic Centre, forecourt LED', 0, 'in_sync', 'Last report 1 minute ago', 'Playlist', 'Forecourt LED notices', 'up', '1536 × 384', ['led', 'pub']],
-  ['Civic Centre, foyer', 0, 'in_sync', 'Last report 1 minute ago', 'Schedule', 'Civic Centre foyer, business hours', 'up', L, ['pub']],
+  ['Civic Centre, foyer', 0, 'in_sync', 'Last report 1 minute ago', 'Schedule', 'Civic Centre foyer hours', 'up', L, ['pub']],
   ['Civic Centre, lift lobby level 1', 0, 'in_sync', 'Last report 2 minutes ago', 'Playlist', 'Civic Centre directory', 'up', P, ['pub']],
   ['Civic Centre, lift lobby level 2', 0, 'in_sync', 'Last report 2 minutes ago', 'Playlist', 'Civic Centre directory', 'up', P, ['pub']],
   ['Civic Centre, service queue', 0, 'in_sync', 'Last report 1 minute ago', 'Layout', 'Notices with service ticker', 'waiting', L, ['pub']],
@@ -259,7 +267,7 @@ ${masthead('sign-in')}
 
 function dashboard() {
   const fig = (label, shape, tone, n, hint) => `<div class="fig"><dt><span class="st st--${tone}">${ic(shape, 20)}<span>${label}</span></span></dt><dd><span class="fig__n">${n}</span><span class="fig__hint">${hint}</span></dd></div>`;
-  const change = (screen, what, who, role, when) => ({ cells: [`<a href="screens.html">${screen}</a><span class="sub">${what}</span>`, person(who, role), t(when)] });
+  const change = (screen, what, who, role, at) => ({ cells: [`<a href="screens.html">${screen}</a><span class="sub">${what}</span>`, person(who, role), when(at)] });
   const changes = table({
     caption: 'Screens with changes waiting to be pushed',
     recs: true,
@@ -279,7 +287,7 @@ function dashboard() {
       { cells: ['<a href="screens.html">Works Depot, lunchroom</a>', st('not_reporting'), `5 days ago<span class="sub">8 Jan 2027, 3:42 pm AEDT</span>`, 'Works Depot'] },
     ],
   });
-  const ev = (when, action, result, who, role, object) => ({ cells: [t(when), action, mark(RESULT, result), person(who, role), object] });
+  const ev = (at, action, result, who, role, object) => ({ cells: [when(at), action, mark(RESULT, result), person(who, role), object] });
   const activity = table({
     caption: 'Recent activity, from the audit log',
     recs: true,
@@ -311,7 +319,7 @@ function dashboard() {
   });
   const body = `
 <section class="sec" aria-labelledby="s-status" style="--sec-gap:28px">
-<div class="sec__head"><h2 id="s-status">Screen status <span class="sec__count">at 10:15 am AEDT, Wed 13 Jan 2027</span></h2><a href="screens.html">All ${TOTAL} screens</a></div>
+<div class="sec__head"><h2 id="s-status">Screen status <span class="sec__count">as at 10:15 am AEDT, Wed 13 Jan 2027</span></h2><a href="screens.html">All ${TOTAL} screens</a></div>
 <dl class="figs">
 ${fig('In sync', 'circle-check', 'ok', COUNTS.in_sync, 'In sync or standing by')}
 ${fig('Updating or waiting', 'refresh-cw', 'info', COUNTS.pending, 'Updating, waiting for player or nothing pushed')}
@@ -327,7 +335,7 @@ ${changes}
 <p class="note" style="margin-top:12px">Nothing changes on a screen until someone presses Push to screens. Editing or assigning only prepares the change.</p>
 </section>
 <section class="sec" aria-labelledby="s-emergency">
-<div class="sec__head"><h2 id="s-emergency">Emergency messages <span class="sec__count">none showing</span></h2><a href="#">All messages</a></div>
+<div class="sec__head"><h2 id="s-emergency">Emergency messages</h2><a class="nowrap" href="#">All messages</a></div>
 <h3 class="sublabel">The last message, as sent</h3>
 <div class="emsg"><p class="emsg__sev">${ic('triangle-alert', 16)}Warning</p><p class="emsg__h">Extreme heat today</p><p class="emsg__t">Libraries and the Aquatic and Leisure Centre are open as cool spaces until 8 pm.</p></div>
 <dl class="rec" style="--label:84px;font-size:15px;line-height:22px">
@@ -338,7 +346,7 @@ ${changes}
 </section>
 </div>
 
-<section class="sec" aria-labelledby="s-attention">
+<section class="sec" aria-labelledby="s-attention" style="--sec-gap:44px">
 <div class="sec__head"><h2 id="s-attention">Needs attention <span class="sec__count">${COUNTS.attention} screens</span></h2><a href="screens.html">Review screens</a></div>
 ${attention}
 <p class="note" style="margin-top:12px">An e-mail alert goes to 4 addresses when a screen stops reporting. A status is what the player software last reported, not proof of what a panel shows.</p>
@@ -385,7 +393,7 @@ function media() {
       t(details),
       t(size),
       tags(tagKeys.map((k) => MT[k])),
-      t(modified),
+      when(modified),
       mark(MEDIA, state),
     ],
   });
@@ -436,7 +444,7 @@ function apps() {
 </svg>
 <figcaption>Civic Centre, ground floor. A drawing of the map a visitor sees.</figcaption>
 </figure>`;
-  const row = (name, type, used, updated) => ({ cells: [`<a href="#">${name}</a>`, type, used, t(updated)] });
+  const row = (name, type, used, updated) => ({ cells: [`<a href="#">${name}</a>`, type, used, when(updated)] });
   const body = `
 <section class="entry" aria-labelledby="wf">
 <div>
@@ -458,17 +466,17 @@ ${select('type', 'Type', 'All types')}
 <div style="margin-top:16px">
 ${table({
   caption: 'Apps',
-  cols: [{ h: 'Name', name: true }, { h: 'Type', w: '176px' }, { h: 'Used in', w: '176px' }, { h: 'Updated', w: '176px' }],
+  cols: [{ h: 'Name', name: true }, { h: 'Type', w: '200px' }, { h: 'Used in', w: '200px' }, { h: 'Updated', w: '160px' }],
   rows: [
-    row('Civic Centre clock', 'Clock', '3 playlists', '4 Jan 2027, 8:40 am'),
-    row('Civic Centre directory', 'Directory', '1 playlist', '11 Jan 2027, 2:15 pm'),
-    row('Counter closed notice', 'Text', 'Not used', '18 Dec 2026, 4:05 pm'),
-    row('Have your say, QR code', 'QR code', '2 playlists', '6 Jan 2027, 10:22 am'),
-    row('Library events, QR code', 'QR code', '1 playlist', '5 Jan 2027, 9:30 am'),
-    row('Rates instalment countdown', 'Countdown', '1 playlist', '6 Jan 2027, 9:18 am'),
-    row('Service notices ticker', 'Ticker', '1 playlist', '13 Jan 2027, 10:02 am'),
-    row('Today’s date, foyer', 'Date', '2 playlists', '4 Jan 2027, 8:42 am'),
-    row('Works Depot roster notice', 'Text', '1 playlist', '11 Jan 2027, 6:55 am'),
+    row('Civic Centre clock', 'Clock', '3 playlists', '4 Jan, 8:40 am'),
+    row('Civic Centre directory', 'Directory', '1 playlist', '11 Jan, 2:15 pm'),
+    row('Counter closed notice', 'Text', 'Not used', '18 Dec, 4:05 pm'),
+    row('Have your say, QR code', 'QR code', '2 playlists', '6 Jan, 10:22 am'),
+    row('Library events, QR code', 'QR code', '1 playlist', '5 Jan, 9:30 am'),
+    row('Rates instalment countdown', 'Countdown', '1 playlist', '6 Jan, 9:18 am'),
+    row('Service notices ticker', 'Ticker', '1 playlist', '13 Jan, 10:02 am'),
+    row('Today’s date, foyer', 'Date', '2 playlists', '4 Jan, 8:42 am'),
+    row('Works Depot roster notice', 'Text', '1 playlist', '11 Jan, 6:55 am'),
   ],
 })}
 </div>`;
@@ -480,7 +488,7 @@ ${table({
 function playlists() {
   const row = (name, desc, items, length, screens, modified, open) => ({
     cls: open ? 'is-open' : '',
-    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a><span class="sub">${desc}</span>`, items, length, screens, t(modified)],
+    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a><span class="sub">${desc}</span>`, items, length, screens, when(modified)],
   });
   const item = (art, name, kind, secs) => `<li>${thumb(art)}<span><span class="seq__name">${name}</span><span class="sub">${kind}</span></span><span class="seq__secs">${secs}</span></li>`;
   const body = `
@@ -512,11 +520,11 @@ ${pager(1, 10, 15, 'playlists')}
 <p class="open__kicker">Open playlist</p>
 <h2 id="open-h">Civic Centre foyer, weekdays</h2>
 <dl class="rec" style="--label:108px">
-<div><dt>Loop</dt><dd>8 items, 2 min 10 s. Fade between items; shuffle is off.</dd></div>
-<div><dt>Used by</dt><dd><a href="schedules.html">Civic Centre foyer, business hours</a><span class="sub">Schedule, 1 screen</span></dd></div>
+<div><dt>Loop</dt><dd>8 items, 2 min 10 s. Fade; shuffle is off.</dd></div>
+<div><dt>Used by</dt><dd><a href="schedules.html">Civic Centre foyer hours</a><span class="sub">Schedule, 1 screen</span></dd></div>
 <div><dt>Last change</dt><dd>Priya Deshmukh, Editor<span class="sub">12 Jan 2027, 2:31 pm AEDT</span></dd></div>
 </dl>
-<h3 class="sublabel">Sequence, with seconds on screen</h3>
+<h3 class="sublabel">Sequence: the first 5 of 8 items, with seconds on screen</h3>
 <ol class="seq">
 ${item('customer-service-hours', 'Customer service hours', 'Image', '15 s')}
 ${item('rates-instalment', 'Third rates instalment due', 'Image', '15 s')}
@@ -524,7 +532,6 @@ ${item('council-meeting', 'Council meeting, 19 Jan', 'Image', '15 s')}
 ${item('have-your-say', 'Have your say', 'Image', '20 s')}
 ${item('waste-collection', 'Bin day changes', 'Image', '20 s')}
 </ol>
-<p class="note" style="margin-top:8px">Then 3 more: Road works (15 s), Community breakfast (15 s), Civic Centre clock (15 s).</p>
 </section>
 </div>`;
   return shell({ id: 'playlists', title: 'Playlists', lead: '15 playlists.', body });
@@ -535,14 +542,14 @@ ${item('waste-collection', 'Bin day changes', 'Image', '20 s')}
 function layouts() {
   const row = (name, main, band, screens, updated, open) => ({
     cls: open ? 'is-open' : '',
-    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a>`, main, band, screens, t(updated)],
+    cells: [`<a href="#"${open ? ' aria-current="true"' : ''}>${name}</a>`, main, band, screens, when(updated)],
   });
   const body = `
 <div class="filters">
 ${search('q', 'Search layouts')}
 <div class="filters__end"><button type="button" class="btn btn--primary">Create layout</button></div>
 </div>
-<div class="split" style="--open-w:440px">
+<div class="split" style="--open-w:432px">
 <div>
 ${table({
   caption: 'Layouts',
@@ -558,17 +565,17 @@ ${table({
 <p class="note" style="margin-top:12px">A layout has two to four zones, each playing a playlist. The main zone speaks for the screen: the screen reports its status from it.</p>
 </div>
 <section class="open" aria-labelledby="open-h">
-<p class="open__kicker">Open layout</p>
+<p class="open__kicker">Open layout, on a 1920 × 1080 px canvas</p>
 <h2 id="open-h">Notices with service ticker</h2>
 <div class="canvas" role="img" aria-label="Two zones on a 1920 by 1080 canvas: the main zone fills the top 88 per cent, the band the bottom 12 per cent.">
 <div class="zone" style="--x:0%;--y:0%;--zw:100%;--zh:88%"><img src="art/customer-service-hours.svg" alt="" width="480" height="270"><span class="zone__label">Main zone</span></div>
 <div class="zone zone--band" style="--x:0%;--y:88%;--zw:100%;--zh:12%"><span class="zone__label">Band</span><span class="zone__ticker" style="--pad:64px">Council meeting Tue 19 Jan, 6 pm · Bin days change in Australia Day week</span></div>
 </div>
-<p class="note" style="margin-top:8px">The assigned content, drawn on a 1920 × 1080 px canvas. It is not a picture of a screen.</p>
+<p class="note" style="margin-top:8px">The assigned content, drawn. Not a picture of a screen.</p>
 <dl class="rec" style="--label:108px">
 <div><dt>Main zone</dt><dd><a href="playlists.html">Service notices</a><span class="sub">Playlist, 6 items, 1:20. The top 88% of the canvas.</span></dd></div>
 <div><dt>Band</dt><dd><a href="playlists.html">Service ticker</a><span class="sub">Playlist, 1 item, a ticker app. The bottom 12%.</span></dd></div>
-<div><dt>Screens</dt><dd>3: Civic Centre, service queue; Customer Service, counters and waiting area</dd></div>
+<div><dt>Screens</dt><dd>3<span class="sub">Civic Centre, service queue; Customer Service, counters and waiting area</span></dd></div>
 </dl>
 </section>
 </div>`;
@@ -596,14 +603,14 @@ function schedules() {
 ${search('q', 'Search schedules')}
 <div class="filters__end"><button type="button" class="btn btn--primary">Create schedule</button></div>
 </div>
-<div class="split split--left" style="--open-w:392px">
+<div class="split split--left" style="--open-w:400px">
 <div>
 ${table({
   caption: 'Schedules',
   cols: [{ h: 'Name, default playlist, updated', name: true }, { h: 'Events', num: true, w: '60px' }, { h: 'Screens', num: true, w: '72px' }],
   rows: [
     row('Aquatic Centre, daily program', 'Aquatic Centre, timetable', '5 Jan 2027, 6:12 am', 3, 2),
-    row('Civic Centre foyer, business hours', 'Civic Centre foyer, weekdays', '12 Jan 2027, 2:33 pm', 4, 1, true),
+    row('Civic Centre foyer hours', 'Civic Centre foyer, weekdays', '12 Jan 2027, 2:33 pm', 4, 1, true),
     row('Council Chamber, meeting nights', 'Civic Centre directory', '13 Jan 2027, 9:41 am', 1, 2),
     row('Libraries, opening and closing', 'Library notices, all branches', '8 Jan 2027, 4:52 pm', 3, 2),
   ],
@@ -618,7 +625,7 @@ ${table({
 </div>
 <section class="open" aria-labelledby="open-h">
 <p class="open__kicker">Open schedule: the week, in the time zone of the screen’s site (Australia/Sydney)</p>
-<h2 id="open-h">Civic Centre foyer, business hours</h2>
+<h2 id="open-h">Civic Centre foyer hours</h2>
 <div class="week" role="img" aria-label="The week of this schedule, 7 am to 10 pm. The weekly events are listed beside it.">
 <div class="week__day"></div>${days.map((d) => `<div class="week__day">${d}</div>`).join('')}
 <div class="week__hours">${hours}</div>${days.map((_, i) => `<div class="week__col">${col(i)}</div>`).join('')}
@@ -640,7 +647,7 @@ function screens() {
     return `${s.content}<span class="sub">${s.kind} · ${state}</span>`;
   };
   const rows = SCREENS.filter((s) => shown.includes(s.name)).map((s) => ({
-    cells: [checkbox(s.name), `<a href="#">${s.name}</a>`, st(s.status, s.report), content(s), s.site, t(s.canvas), tags(s.tags)],
+    cells: [checkbox(s.name), `<a href="#">${placed(s.name)}</a>`, st(s.status, s.report), content(s), s.site, t(s.canvas), tags(s.tags)],
   }));
   const tabs = [['All', TOTAL, true], ['In sync', COUNTS.in_sync], ['Updating or waiting', COUNTS.pending], ['Needs attention', COUNTS.attention], ['Not paired', COUNTS.not_paired]];
   const body = `
@@ -652,7 +659,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP}</p></div>
 ${table({
   caption: 'Screens, as each player last reported',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '196px' }, { h: 'Content', w: '256px' }, { h: 'Site', w: '196px' }, { h: 'Canvas', w: '104px' }, { h: 'Tags', w: '112px' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '228px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '164px' }, { h: 'Canvas', w: '100px' }, { h: 'Tags', w: '126px' }],
   rows,
 })}
 ${pager(1, 10, TOTAL, 'screens')}`;
@@ -668,8 +675,8 @@ ${pager(1, 10, TOTAL, 'screens')}`;
 
 function reports() {
   const block = (id, name, site, total, plays, rows, other) => `
-<section aria-labelledby="${id}" style="margin-top:28px">
-<div class="rhead"><h2 id="${id}">${name} <span class="sec__count">${site}</span></h2><p class="rhead__total"><b>${plays} plays</b>, ${total} shown</p></div>
+<section aria-labelledby="${id}" style="margin-top:24px">
+<div class="rhead"><h2 id="${id}">${name} <span class="sec__count">site: ${site}</span></h2><p class="rhead__total"><b>${plays} plays</b>, ${total} shown</p></div>
 ${table({
   caption: `Playback on ${name}`,
   cols: [{ h: 'Item', name: true }, { h: 'Kind', w: '132px' }, { h: 'Plays', num: true, w: '88px' }, { h: 'Time shown', w: '328px' }],
@@ -686,7 +693,7 @@ ${select('period', 'Period', 'Last 7 days: 6 to 12 Jan 2027')}
 <div class="field"><span class="field__label">Screens</span><span style="display:flex;align-items:center;gap:14px;min-height:44px">All 38 screens<button type="button" class="linkbtn">Filter screens</button></span></div>
 <div class="filters__end"><button type="button" class="btn">${ic('download')}Download summary (CSV)</button><button type="button" class="btn">${ic('download')}Download detail (CSV)</button></div>
 </div>
-<p class="note" style="margin-top:10px;max-width:none">Each day runs from midnight to midnight in the time zone of the screen’s site. The summary file has one row per screen, item and day; the detail file has one row per logged play.</p>
+<p class="note" style="margin-top:10px;max-width:none">Each day runs from midnight to midnight in the time zone of the screen’s site. Summary: one row per screen, item and day. Detail: one row per logged play.</p>
 <div class="notice notice--warn">${ic('triangle-alert', 20)}<div><h2>About these screens</h2><ul>
 <li><strong>Works Depot, lunchroom.</strong> This player has reported no playback since 8 Jan 2027, 3:42 pm AEDT.</li>
 <li><strong>Central Library, local history.</strong> No player is paired with this screen, so there is nothing to report.</li>
