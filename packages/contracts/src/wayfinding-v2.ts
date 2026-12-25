@@ -832,13 +832,18 @@ function shownKey(key: string): string {
  * What a problem the schema found says in the list. The schema's own sentence, except where
  * that sentence repeats the document: a member the feature should not have is named by the
  * schema in full, so a name of megabytes would come back in the message. Here at most three
- * are named, each cut short, and any sentence is cut at 300 characters.
+ * are named, each cut short, and any sentence is cut at 300 characters. A text over its length
+ * has no sentence of the schema's (the label rules of text.ts give that limit none), so it is
+ * said here and not in the schema library's words.
  */
-function shownIssue(issue: z.core.$ZodIssue): string {
+export function wayfindingIssueText(issue: z.core.$ZodIssue): string {
   if (issue.code === 'unrecognized_keys') {
     const named = issue.keys.slice(0, 3).map(shownKey).join(', ');
     const more = issue.keys.length > 3 ? ` and ${issue.keys.length - 3} more` : '';
     return `a feature has no member ${named}${more}`;
+  }
+  if (issue.code === 'too_big' && issue.origin === 'string') {
+    return `text here can be at most ${String(issue.maximum)} characters`;
   }
   return issue.message.length > 300 ? `${issue.message.slice(0, 300)}...` : issue.message;
 }
@@ -1006,7 +1011,7 @@ export function parseWayfindingMapV2(
       }
       for (const issue of parsed.error.issues) {
         const rest = issue.path.map((part) => (typeof part === 'number' ? part : String(part)));
-        if (!problem([...at, ...rest], shownIssue(issue))) return false;
+        if (!problem([...at, ...rest], wayfindingIssueText(issue))) return false;
       }
     }
     return true;
