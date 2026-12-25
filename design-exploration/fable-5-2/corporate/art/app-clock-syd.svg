@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><rect width="480" height="270" fill="#0f3d3e"/>
+<g fill="none" stroke="#1f5658" stroke-width="1.25"><circle cx="444" cy="314" r="151"/><circle cx="444" cy="314" r="216"/><circle cx="444" cy="314" r="281"/></g>
+
+<rect x="28" y="24" width="10" height="10" fill="#ff6a3d"/>
+<text x="46" y="33" font-size="10" font-weight="700" letter-spacing="2.4" fill="#f4f1ea">HALVERN</text>
+<text x="452" y="33" text-anchor="end" font-size="9" font-weight="600" letter-spacing="1.6" fill="#f4f1ea" opacity="0.72">LOCAL TIME</text>
+
+<text x="28" y="230" font-size="13" fill="#f4f1ea" opacity="0.86">Sydney · Tuesday 9 February</text>
+<rect x="28" y="246" width="36" height="3" fill="#ff6a3d"/>
+<text x="26" y="186" font-size="104" font-weight="700" letter-spacing="-5" fill="#f4f1ea">9:41</text><text x="244" y="186" font-size="26" font-weight="700" letter-spacing="1" fill="#ff6a3d">AM</text></svg>

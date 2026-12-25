@@ -95,7 +95,7 @@ function artwork() {
     cat: 'SYDNEY · LEVEL 12',
     lines: ['Welcome', 'to Halvern'],
     sub: 'Please check in at reception. Your host will meet you here.',
-    under: `<circle cx="452" cy="20" r="92" fill="${C.verm}"/>`,
+    under: `<circle cx="446" cy="150" r="62" fill="${C.verm}"/>`,
   });
 
   A['town-hall'] = slide({
@@ -160,8 +160,8 @@ function artwork() {
     cat: 'PEOPLE',
     lines: ['Welcome', 'aboard'],
     sub: 'Six new colleagues joined us this month.',
-    extra: `<g font-size="11.5" fill="${C.petrol}">${['Anika Rao · Water, Sydney', 'Josh Whitford · Rail, Brisbane', 'Lena Castellano · Digital, Melbourne', 'Tariq Haddad · Transport, Perth', 'Freya Lindqvist · Energy, Adelaide', 'Owen Baptiste · Advisory, Canberra']
-      .map((t, i) => `<text x="282" y="${82 + i * 21}">${t}</text><path d="M282 ${88 + i * 21}h170" stroke="${C.paperLine}"/>`)
+    extra: `<g font-size="11" fill="${C.petrol}">${[['Anika Rao', 'Water, Sydney'], ['Josh Whitford', 'Rail, Brisbane'], ['Lena Castellano', 'Digital, Melbourne'], ['Tariq Haddad', 'Transport, Perth'], ['Freya Lindqvist', 'Energy, Adelaide'], ['Owen Baptiste', 'Advisory, Canberra']]
+      .map(([n, t], i) => `<text x="268" y="${82 + i * 21}" font-weight="700">${n}</text><text x="356" y="${82 + i * 21}">${t}</text><path d="M268 ${88 + i * 21}h184" stroke="${C.paperLine}"/>`)
       .join('')}</g>`,
   });
 
@@ -285,6 +285,62 @@ function artwork() {
 <text x="420" y="24" font-size="12" fill="${C.paper}">Flu vaccinations, Level 3</text>`,
   );
 
+  // Previews of built-in apps, as the player would draw them in the customer's colours.
+  const clock = (time, ampm, city, day) =>
+    slide({
+      ground: 'petrol',
+      cat: 'LOCAL TIME',
+      sub: `${city} · ${day}`,
+      extra: `<text x="26" y="186" font-size="104" font-weight="700" letter-spacing="-5" fill="${C.paper}">${time}</text><text x="${time.length > 4 ? 300 : 244}" y="186" font-size="26" font-weight="700" letter-spacing="1" fill="${C.verm}">${ampm}</text>`,
+    });
+  A['app-clock-syd'] = clock('9:41', 'AM', 'Sydney', 'Tuesday 9 February');
+  A['app-clock-per'] = clock('6:41', 'AM', 'Perth', 'Tuesday 9 February');
+  A['app-date'] = slide({ ground: 'paper', cat: 'TODAY', lines: ['Tuesday', '9 February'], size: 46, sub: '2027 · Week 6' });
+  const countdown = (cat, title, parts, sub) =>
+    slide({
+      ground: 'petrol',
+      cat,
+      sub,
+      extra: `<text x="28" y="92" font-size="20" font-weight="700" letter-spacing="-0.3" fill="${C.paper}">${title}</text>${parts
+        .map(
+          ([n, unit], i) =>
+            `<rect x="${28 + i * 112}" y="110" width="100" height="84" fill="none" stroke="${C.verm}" stroke-width="2"/><text x="${78 + i * 112}" y="162" text-anchor="middle" font-size="46" font-weight="700" letter-spacing="-1.5" fill="${C.paper}">${n}</text><text x="${78 + i * 112}" y="184" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="1.8" fill="${C.verm}">${unit}</text>`,
+        )
+        .join('')}`,
+    });
+  A['app-countdown-townhall'] = countdown('TOWN HALL', 'The town hall starts in', [['2', 'DAYS'], ['0', 'HOURS'], ['19', 'MINUTES']], 'Thursday 11 February · 10:00 am AEDT');
+  A['app-countdown-quarter'] = countdown('QUARTER END', 'The quarter closes in', [['50', 'DAYS'], ['14', 'HOURS'], ['19', 'MINUTES']], 'Wednesday 31 March 2027');
+  const ticker = (label, text, second) =>
+    svg(
+      480,
+      270,
+      `<rect width="480" height="270" fill="${C.paper}"/>
+<g fill="${C.paperLine}"><rect x="28" y="40" width="200" height="10"/><rect x="28" y="62" width="320" height="6"/><rect x="28" y="78" width="280" height="6"/><rect x="28" y="94" width="300" height="6"/></g>
+<rect y="176" width="480" height="54" fill="${C.petrol}"/><rect y="176" width="112" height="54" fill="${C.verm}"/>
+<text x="56" y="208" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="1.8" fill="${C.deep}">${label}</text>
+<text x="130" y="209" font-size="15" fill="${C.paper}">${text}</text><circle cx="${138 + text.length * 7.3}" cy="203.5" r="2.5" fill="${C.verm}"/><text x="${150 + text.length * 7.3}" y="209" font-size="15" fill="${C.paper}">${second}</text>`,
+    );
+  A['app-ticker-safety'] = ticker('SAFETY', 'Take five before you start', 'Report a hazard on the intranet');
+  A['app-ticker-news'] = ticker('STAFF NEWS', 'Town hall this Thursday, 10:00 am AEDT', 'Flu vaccinations, Level 3');
+  A['app-qr-wifi'] = slide({ ground: 'paper', cat: 'QR CODE', lines: ['Guest Wi-Fi'], sub: 'Scan to join Halvern-Guest', extra: qr(338, 66, 105, C.petrol, '#ffffff') });
+  A['app-qr-survey'] = slide({ ground: 'sand', cat: 'QR CODE', lines: ['How was', 'your visit?'], sub: 'Scan to tell us. It takes a minute.', extra: qr(338, 66, 105, C.petrol, '#ffffff') });
+  A['app-text'] = slide({ ground: 'sand', cat: 'NOTICE', lines: ['Quiet, please.'], sub: 'Meetings are in progress on this floor.' });
+  const directory = (cat, rows) =>
+    svg(
+      480,
+      270,
+      `<rect width="480" height="270" fill="${C.paper}"/>
+<rect x="28" y="24" width="10" height="10" fill="${C.verm}"/><text x="46" y="33" font-size="10" font-weight="700" letter-spacing="2.4" fill="${C.petrol}">HALVERN</text>
+<text x="452" y="33" text-anchor="end" font-size="9" font-weight="600" letter-spacing="1.6" fill="${C.petrol}" opacity="0.72">${cat}</text>
+<text x="28" y="80" font-size="30" font-weight="700" letter-spacing="-0.8" fill="${C.petrol}">Directory</text>
+<g font-size="13" fill="${C.petrol}">${rows
+        .map(([a, b], i) => `<path d="M28 ${100 + i * 30}h424" stroke="${C.paperLine}"/><text x="28" y="${120 + i * 30}" font-weight="700">${a}</text><text x="96" y="${120 + i * 30}">${b}</text><path d="M436 ${115 + i * 30}h14m-5-5 5 5-5 5" fill="none" stroke="${C.verm}" stroke-width="1.75"/>`)
+        .join('')}</g>
+<rect x="28" y="246" width="36" height="3" fill="${C.verm}"/>`,
+    );
+  A['app-directory-12'] = directory('LEVEL 12', [['12.01', 'Harbour room'], ['12.02', 'Foreshore room'], ['12.04', 'Client suite'], ['12.07', 'Boardroom']]);
+  A['app-directory-ground'] = directory('GROUND FLOOR', [['12', 'Reception and client suites'], ['11', 'Transport and rail'], ['10', 'Water and energy'], ['9', 'Advisory and digital']]);
+
   return A;
 }
 
@@ -387,17 +443,17 @@ const CHANGES = [
 
 // What the estate is set to show: each assigned item, the screens that hold it, its push state.
 const ASSIGNED = [
-  { name: 'Staff hub, news and clock rail', kind: 'Layout', art: 'people-moves', screens: 14, sites: 5, push: 'up_to_date' },
+  { name: 'Staff hub with clock rail', kind: 'Layout', art: 'people-moves', screens: 14, sites: 5, push: 'up_to_date' },
   { name: 'Kitchens, weekday', kind: 'Schedule', art: 'kitchen-notice', screens: 10, sites: 4, push: 'changes', pushNote: '1 screen' },
   { name: 'Lobby brand loop, national', kind: 'Playlist', art: 'values', screens: 9, sites: 5, push: 'up_to_date' },
   { name: 'Town hall day', kind: 'Layout', art: 'town-hall', screens: 4, sites: 2, push: 'changes', pushNote: '4 screens' },
 ];
 
 const ACTIVITY = [
+  { time: '9:38 am', what: 'Media uploaded', object: 'Half-year results summary.mp4', who: 'Isabel Fontaine' },
   { time: '9:12 am', what: 'Pushed to screen', object: 'Boardroom corridor L12', who: 'Priya Nair' },
   { time: '9:05 am', what: 'Playlist updated', object: 'Town hall, 11 Feb', who: 'Tom Aldridge' },
   { time: '8:47 am', what: 'Schedule assigned to screen', object: 'Kitchen L11', who: 'Mei-Ling Zhou' },
-  { time: '8:31 am', what: 'Media uploaded', object: 'Half-year results summary.mp4', who: 'Isabel Fontaine' },
   { time: '8:02 am', what: 'Person signed in', object: '', who: 'Priya Nair' },
 ];
 
@@ -413,7 +469,7 @@ const FOLDERS = [
 
 // The first page of Media (newest first), of 214.
 const MEDIA = [
-  { name: 'Half-year results summary.mp4', kind: 'Video', icon: 'film', details: '1920 × 1080 px · 0:38', size: '24.6 MB', tags: ['FY27'], mod: '9 Feb, 8:31 am', state: 'processing', art: 'results-film' },
+  { name: 'Half-year results summary.mp4', kind: 'Video', icon: 'film', details: '1920 × 1080 px · 0:38', size: '24.6 MB', tags: ['FY27'], mod: '9 Feb, 9:38 am', state: 'processing', art: 'results-film' },
   { name: 'Town hall, 11 Feb.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '388 KB', tags: ['Town hall'], mod: '8 Feb, 4:15 pm', state: 'ready', art: 'town-hall' },
   { name: 'People moves, February.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '402 KB', tags: ['People'], mod: '8 Feb, 3:52 pm', state: 'ready', art: 'people-moves' },
   { name: 'Level 11 kitchen closes Friday.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '296 KB', tags: ['People'], mod: '8 Feb, 10:58 am', state: 'ready', art: 'kitchen-notice' },
@@ -429,18 +485,18 @@ const MEDIA = [
 
 const APP_ICON = { Clock: 'clock', Date: 'calendar', Countdown: 'timer', Ticker: 'move-horizontal', 'QR code': 'qr-code', Text: 'type', Directory: 'list' };
 const APPS = [
-  { name: 'Clock, Perth office', type: 'Clock', used: '1 playlist', mod: '1 Feb, 9:20 am' },
-  { name: 'Date line, lobby', type: 'Date', used: '2 playlists', mod: '28 Jan, 2:04 pm' },
-  { name: 'Feedback survey QR', type: 'QR code', used: '', mod: '20 Jan, 10:41 am' },
-  { name: 'Ground floor directory', type: 'Directory', used: '1 playlist', mod: '14 Jan, 4:12 pm' },
-  { name: 'Level 12 directory', type: 'Directory', used: '1 playlist', mod: '14 Jan, 3:58 pm' },
-  { name: 'Meeting floor notice', type: 'Text', used: '1 playlist', mod: '2 Feb, 10:09 am' },
-  { name: 'Quarter-end countdown', type: 'Countdown', used: '', mod: '11 Dec 2026, 9:15 am' },
-  { name: 'Safety ticker', type: 'Ticker', used: '1 playlist', mod: '2 Feb, 2:40 pm' },
-  { name: 'Staff news ticker', type: 'Ticker', used: '2 playlists', mod: '8 Feb, 4:38 pm' },
-  { name: 'Town hall countdown', type: 'Countdown', used: '1 playlist', mod: '9 Feb, 9:02 am' },
-  { name: 'Visitor Wi-Fi QR', type: 'QR code', used: '2 playlists', mod: '15 Jan, 11:26 am' },
-  { name: 'World clock, Sydney', type: 'Clock', used: '3 playlists', mod: '12 Jan, 8:50 am' },
+  { name: 'Clock, Perth office', type: 'Clock', used: '1 playlist', mod: '1 Feb, 9:20 am', art: 'app-clock-per' },
+  { name: 'Date line, lobby', type: 'Date', used: '2 playlists', mod: '28 Jan, 2:04 pm', art: 'app-date' },
+  { name: 'Feedback survey QR', type: 'QR code', used: '', mod: '20 Jan, 10:41 am', art: 'app-qr-survey' },
+  { name: 'Ground floor directory', type: 'Directory', used: '1 playlist', mod: '14 Jan, 4:12 pm', art: 'app-directory-ground' },
+  { name: 'Level 12 directory', type: 'Directory', used: '1 playlist', mod: '14 Jan, 3:58 pm', art: 'app-directory-12' },
+  { name: 'Meeting floor notice', type: 'Text', used: '1 playlist', mod: '2 Feb, 10:09 am', art: 'app-text' },
+  { name: 'Quarter-end countdown', type: 'Countdown', used: '', mod: '11 Dec 2026, 9:15 am', art: 'app-countdown-quarter' },
+  { name: 'Safety ticker', type: 'Ticker', used: '1 playlist', mod: '2 Feb, 2:40 pm', art: 'app-ticker-safety' },
+  { name: 'Staff news ticker', type: 'Ticker', used: '2 playlists', mod: '8 Feb, 4:38 pm', art: 'app-ticker-news' },
+  { name: 'Town hall countdown', type: 'Countdown', used: '1 playlist', mod: '9 Feb, 9:02 am', art: 'app-countdown-townhall' },
+  { name: 'Visitor Wi-Fi QR', type: 'QR code', used: '2 playlists', mod: '15 Jan, 11:26 am', art: 'app-qr-wifi' },
+  { name: 'World clock, Sydney', type: 'Clock', used: '3 playlists', mod: '12 Jan, 8:50 am', art: 'app-clock-syd' },
 ];
 
 // The first page of Playlists (newest first), of 31. "screens" counts direct assignment.
@@ -459,14 +515,14 @@ const PLAYLISTS = [
   { name: 'Results week', desc: 'The half-year results, for staff hubs', items: 5, len: '1:35', screens: 0, mod: '27 Jan, 9:05 am', art: 'results' },
 ];
 const SEQUENCE = [
-  { name: 'Careful work, plainly said.png', kind: 'Image', secs: '0:15', art: 'values' },
-  { name: 'Project win, Eastern Freight Line.png', kind: 'Image', secs: '0:15', art: 'project-win' },
-  { name: 'Welcome to Halvern.png', kind: 'Image', secs: '0:10', art: 'welcome' },
-  { name: 'Halvern in 45 seconds.mp4', kind: 'Video', secs: '0:45', art: 'brand-film' },
-  { name: 'Net zero by 2035.png', kind: 'Image', secs: '0:15', art: 'net-zero' },
-  { name: 'Half-year results.png', kind: 'Image', secs: '0:15', art: 'results' },
-  { name: 'Guest Wi-Fi.png', kind: 'Image', secs: '0:10', art: 'wifi' },
-  { name: 'Date line, lobby', kind: 'App · Date', secs: '0:05', app: 'Date' },
+  { name: 'Careful work, plainly said.png', kind: 'Image', secs: '0:15', s: 15, art: 'values' },
+  { name: 'Project win, Eastern Freight Line.png', kind: 'Image', secs: '0:15', s: 15, art: 'project-win' },
+  { name: 'Welcome to Halvern.png', kind: 'Image', secs: '0:10', s: 10, art: 'welcome' },
+  { name: 'Halvern in 45 seconds.mp4', kind: 'Video', secs: '0:45', s: 45, art: 'brand-film' },
+  { name: 'Net zero by 2035.png', kind: 'Image', secs: '0:15', s: 15, art: 'net-zero' },
+  { name: 'Half-year results.png', kind: 'Image', secs: '0:15', s: 15, art: 'results' },
+  { name: 'Guest Wi-Fi.png', kind: 'Image', secs: '0:10', s: 10, art: 'wifi' },
+  { name: 'Date line, lobby', kind: 'App · Date', secs: '0:05', s: 5, art: 'app-date' },
 ];
 
 const LAYOUTS = [
@@ -477,7 +533,7 @@ const LAYOUTS = [
   { name: 'Meeting floor, three zones', main: 'Meeting floors, quiet loop', band: '12%', screens: 0, mod: '2 Feb, 10:20 am', zones: 'msb' },
   { name: 'Project wall', main: 'Project wins FY27', band: '15%', screens: 0, mod: '3 Feb, 5:14 pm', zones: 'mb' },
   { name: 'Results day', main: 'Staff news, week 6', band: '10%', screens: 0, mod: '27 Jan, 9:08 am', zones: 'mb' },
-  { name: 'Staff hub, news and clock rail', main: 'Staff news, week 6', band: '14%', screens: 14, mod: '8 Feb, 4:42 pm', zones: 'msb', selected: true },
+  { name: 'Staff hub with clock rail', main: 'Staff news, week 6', band: '14%', screens: 14, mod: '8 Feb, 4:42 pm', zones: 'msb', selected: true },
   { name: 'Town hall day', main: 'Town hall, 11 Feb', band: '10%', screens: 4, mod: '3 Feb, 4:30 pm', zones: 'mb' },
 ];
 
@@ -530,7 +586,7 @@ const REPORT = {
     { name: 'Half-year results.png', kind: 'Image', plays: '1,661', time: '6 h 55 min', share: 33.3, art: 'results' },
     { name: 'Welcome to Halvern.png', kind: 'Image', plays: '1,661', time: '4 h 37 min', share: 22.2, art: 'welcome' },
     { name: 'Guest Wi-Fi.png', kind: 'Image', plays: '1,660', time: '4 h 37 min', share: 22.2, art: 'wifi' },
-    { name: 'Date line, lobby', kind: 'App · Date', plays: '1,660', time: '2 h 18 min', share: 11.1, app: 'Date' },
+    { name: 'Date line, lobby', kind: 'App · Date', plays: '1,660', time: '2 h 18 min', share: 11.1, art: 'app-date' },
   ],
   total: { plays: '13,288', time: '59 h 59 min' },
   days: [
@@ -564,7 +620,7 @@ const glyph = (name) =>
 /** A status: shape and words, the colour only as a third signal. */
 const pill = (def, cls = '') => `<span class="status status--${def.tone}${cls ? ` ${cls}` : ''}">${glyph(def.glyph)}<span>${def.label}</span></span>`;
 
-const IMG = { land: [56, 32], port: [18, 32], ribbon: [56, 8] };
+const IMG = { land: [64, 36], port: [20, 36], ribbon: [64, 9] };
 /** A 16:9 (or portrait, or ribbon) thumbnail of signage artwork, or an icon tile. */
 function thumb({ art = '', shape = 'land', app = '', glyphIcon = '' } = {}, big = false) {
   if (app || glyphIcon || !art) {
@@ -626,6 +682,10 @@ function shell({ page, title, heading = title, sub, emergency = false, stamp = f
 <a class="wm" href="dashboard.html">TINNOX<span class="vh"> CMS</span></a>
 <button type="button" class="org"><span class="org__mark" aria-hidden="true">${ORG.mark}</span><span class="org__text"><span class="vh">Organisation: </span><strong>${ORG.name}</strong><span class="org__sub">${SITES.length} sites · ${TOTAL.screens} screens</span></span>${icon('chevrons-up-down', { size: 14 })}</button>
 <nav aria-label="Sections" class="rail__nav">${navList(page)}</nav>
+<div class="rail__sites">
+<p class="rail__label">Local time at each site</p>
+<ul>${SITES.map((s) => `<li><span>${s.name}</span><span class="mono">${s.time}</span><span class="tz">${s.zone}</span></li>`).join('')}</ul>
+</div>
 <div class="rail__foot">
 <ul class="nav"><li><a href="${SETTINGS.href}">${icon(SETTINGS.icon, { size: 16 })}<span>${SETTINGS.label}</span></a></li></ul>
 <button type="button" class="me"><span class="me__av" aria-hidden="true">${ME.initials}</span><span class="me__text"><strong>${ME.name}</strong><span>${ME.role}</span></span>${icon('ellipsis', { size: 16 })}</button>
@@ -948,8 +1008,8 @@ ${toolbar({ search: 'Search apps', filters, end: refreshButton(), create: 'Creat
 <tbody>
 ${APPS.map(
   (a) => `<tr>
-<th scope="row"><span class="namecell"><span class="tile" aria-hidden="true">${icon(APP_ICON[a.type], { size: 16 })}</span><a class="rowlink" href="#">${esc(a.name)}</a></span></th>
-<td>${a.type}</td>
+<th scope="row"><span class="namecell">${thumb(a)}<a class="rowlink" href="#">${esc(a.name)}</a></span></th>
+<td><span class="kindcell">${icon(APP_ICON[a.type], { size: 14 })}${a.type}</span></td>
 <td>${a.used || '<span class="muted">Not used</span>'}</td>
 <td class="muted nowrap">${a.mod}</td>
 <td class="menucol">${rowMenu(a.name)}</td>
@@ -1003,6 +1063,7 @@ ${pager({ from: 1, to: PLAYLISTS.length, of: LIBRARY.playlists })}
 </div>
 <div class="inspector__sec">
 <div class="inspector__title"><h3>Sequence</h3><span>${sel.items} items · loop <span class="mono">${sel.len}</span></span></div>
+<div class="loopbar" role="img" aria-label="The loop drawn to scale: the video takes 45 of its 130 seconds.">${SEQUENCE.map((it) => `<i${it.kind === 'Video' ? ' class="is-video"' : ''} style="--n:${it.s}"></i>`).join('')}</div>
 <ol class="seq">
 ${SEQUENCE.map(
   (it, i) => `<li><span class="seq__n mono">${i + 1}</span>${thumb(it)}<span class="seq__text"><span class="seq__name">${esc(it.name)}</span><span class="seq__kind">${it.kind}</span></span><span class="mono seq__secs">${it.secs}</span></li>`,
@@ -1013,7 +1074,7 @@ ${SEQUENCE.map(
 <dl class="facts">
 <div><dt>Transition</dt><dd>Fade</dd></div>
 <div><dt>Shuffle</dt><dd>Off</dd></div>
-<div><dt>Screens</dt><dd>${sel.screens}, assigned directly</dd></div>
+<div><dt>Screens</dt><dd>${sel.screens} in 5 sites, assigned directly</dd></div>
 <div><dt>Push state</dt><dd>${pill(PUSH.up_to_date)}</dd></div>
 </dl>
 </div>
