@@ -1,0 +1,148 @@
+/*
+ * TINNOX CMS, education direction "Campus": design tokens.
+ * Token names follow apps/portal/src/styles/tokens.css; plain colour values, one light theme.
+ * New tokens (not in the portal) are marked NEW and listed in DESIGN.md.
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces: warm paper, white cards */
+  --bg: #f6f3ec;
+  --surface: #ffffff;
+  --surface-2: #fbf9f4;
+  --surface-3: #ede8de;
+  --row-selected-hover: #f4f0e8;
+  --glass: rgb(246 243 236 / 0.92);
+  --scrim: rgb(31 26 36 / 0.45);
+
+  /* Translucent fills */
+  --fill: rgb(31 26 36 / 0.06);
+  --fill-hover: rgb(31 26 36 / 0.1);
+  --fill-disabled: rgb(31 26 36 / 0.04);
+
+  /* Lines */
+  --line: rgb(31 26 36 / 0.1);
+  --line-strong: rgb(31 26 36 / 0.2);
+  --line-control: #857f86;
+
+  /* Text */
+  --ink: #1f1a24;
+  --ink-2: #5c5563;
+  --ink-3: #8f8994;
+
+  /* Accent: deep jacaranda */
+  --accent: #4f3191;
+  --accent-hover: #3f2577;
+  --on-accent: #ffffff;
+  --link: #4f3191;
+  --link-hover: #2e1a5c;
+  --nav-icon: #6a4fb0;
+  --focus: #6a3fd6;
+  --focus-halo: rgb(106 63 214 / 0.22);
+
+  /* Status */
+  --ok: #1d6b3c;
+  --ok-bg: #e6f0e8;
+  --ok-hover: #175a32;
+  --warn: #8f4b00;
+  --warn-bg: #f8ecdc;
+  --danger: #b4232a;
+  --danger-bg: #f9e8e7;
+  --danger-text-hover: #8f1a20;
+  --danger-solid-hover: #961c22;
+  --on-danger: #ffffff;
+  --neutral-bg: #ece7dd;
+  --chip-pressed-hover: #3a3341;
+
+  /* Tag colours */
+  --tag-teal: #0f7a86;
+  --tag-sky: #2f62c8;
+  --tag-slate: #6b6670;
+  --tag-green: #2f7a47;
+  --tag-amber: #a35600;
+  --tag-red: #c0392b;
+  --tag-violet: #6a4fb0;
+  --tag-pink: #c03172;
+
+  /* NEW: the paper sidebar */
+  --nav-bg: #f0ebe1;
+  --nav-current: #ffffff;
+  --accent-soft: #ece4fa;
+
+  /* NEW: the jacaranda page band */
+  --band-bg: #3b2370;
+  --band-ink: #ffffff;
+  --band-ink-2: #ddd3f2;
+  --band-line: rgb(255 255 255 / 0.28);
+  --band-fill: rgb(255 255 255 / 0.12);
+  --band-fill-hover: rgb(255 255 255 / 0.2);
+  --band-btn: #4b3184;
+  --band-btn-hover: #573c95;
+  --band-focus: #f3c969;
+  --band-art: rgb(255 255 255 / 0.16);
+
+  /* NEW: tints for week events, people and building tiles (ink text on each keeps 4.5:1) */
+  --ev-a: #ebe4fa;
+  --ev-b: #e2efe8;
+  --ev-c: #f6ead6;
+  --tint-a: #ebe4fa;
+  --tint-b: #e2efe8;
+  --tint-c: #f8e6dc;
+
+  /* NEW: drawn screens */
+  --canvas: #17131c;
+  --overlay: rgb(23 19 28 / 0.72);
+  --on-overlay: #ffffff;
+
+  /* Type */
+  --font-body: 'Figtree', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 6px;
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 980px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 32px;
+  --h-md: 40px;
+  --h-lg: 48px;
+
+  /* Depth: cards have a soft edge, no shadow */
+  --shadow-1: 0 1px 2px rgb(31 26 36 / 0.08);
+  --shadow-2: 0 10px 30px rgb(31 26 36 / 0.12), 0 1px 3px rgb(31 26 36 / 0.06);
+  --shadow-3: 0 24px 64px rgb(31 26 36 / 0.22);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  /* Layout */
+  --sidebar-w: 256px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 112px;
+  --content-max: 1440px;
+  --gutter: 32px;
+
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
