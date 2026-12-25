@@ -131,7 +131,7 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
         index: null,
         code: 'wayfinding_in_two_zones',
         path: `zones[${n}].playlist`,
-        message: `Zone ${n + 1} of the layout shows a Wayfinding app, and so does zone ${(first ?? 0) + 1}. Wayfinding apps can play in one zone of a layout only: choose a playlist without maps for every other zone, or assign other content.`,
+        message: `Zone ${n + 1} of the layout shows a Wayfinding app, and so does zone ${(first ?? 0) + 1}. Wayfinding apps can play in one zone of a layout only: choose a playlist without Wayfinding apps for every other zone, or assign other content.`,
       })),
     };
   }

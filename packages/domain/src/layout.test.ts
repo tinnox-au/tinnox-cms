@@ -326,7 +326,7 @@ describe('planLayoutPublication', () => {
       appId: MAP_APP,
       code: 'wayfinding_in_two_zones',
       message: (n: number) =>
-        `Zone ${n} of the layout shows a Wayfinding app, and so does zone 2. Wayfinding apps can play in one zone of a layout only: choose a playlist without maps for every other zone, or assign other content.`,
+        `Zone ${n} of the layout shows a Wayfinding app, and so does zone 2. Wayfinding apps can play in one zone of a layout only: choose a playlist without Wayfinding apps for every other zone, or assign other content.`,
     },
   ])(
     'takes a $kind in one zone, whichever it is, and names every zone after the first that has one',
