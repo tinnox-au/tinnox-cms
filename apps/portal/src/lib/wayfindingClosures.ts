@@ -21,6 +21,7 @@ import {
   type WayfindingClosureEffect,
   type WayfindingGraphV2,
 } from '@tinnox/domain';
+import { countLabel } from './listView.ts';
 import { PROFILE_LABELS } from './wayfinding.ts';
 
 // ------------------------------------------------------------------------------------ words
@@ -52,10 +53,7 @@ export const CLOSURES_WHILE_READ_ONLY =
 
 /** Under the picker, for paths the map file gave no reference: only a new import can name them. */
 export const pathsNotOffered = (count: number): string =>
-  `${plural(count, 'path')} of this map ${count === 1 ? 'has' : 'have'} no reference in the map file, so ${count === 1 ? 'it' : 'they'} cannot be closed here. Give the paths a “ref” in the file and import it again.`;
-
-const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
+  `${countLabel(count, 'path')} of this map ${count === 1 ? 'has' : 'have'} no reference in the map file, so ${count === 1 ? 'it' : 'they'} cannot be closed here. Give the paths a “ref” in the file and import it again.`;
 
 /** "Ground, Level 1 and Level 2" */
 const listed = (words: readonly string[]): string =>
@@ -214,9 +212,15 @@ export function closureLines(closure: ClosedRefs, map: ClosureMap | null): strin
   if (map === null) {
     return [
       ...(closure.connectorRefs.length > 0
-        ? [plural(closure.connectorRefs.length, 'lift, stairs or door', 'lifts, stairs or doors')]
+        ? [
+            countLabel(
+              closure.connectorRefs.length,
+              'lift, stairs or door',
+              'lifts, stairs or doors',
+            ),
+          ]
         : []),
-      ...(closure.pathRefs.length > 0 ? [plural(closure.pathRefs.length, 'path')] : []),
+      ...(closure.pathRefs.length > 0 ? [countLabel(closure.pathRefs.length, 'path')] : []),
     ];
   }
   const names = new Map(map.items.map((item) => [item.key, item.name]));
@@ -568,7 +572,7 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
       if (outBy.length > 0) {
         return {
           harm: true,
-          text: `${who}: every place can still be reached and has a way out, but not by every entrance. Up to ${plural(outBy[0]?.lost ?? 0, 'place')} have no way back to ${some(outBy.map(({ exit }) => exit))}.`,
+          text: `${who}: every place can still be reached and has a way out, but not by every entrance. Up to ${countLabel(outBy[0]?.lost ?? 0, 'place')} have no way back to ${some(outBy.map(({ exit }) => exit))}.`,
         };
       }
       return { harm: false, text: `${safe}: ${reaches(served)} can still be reached and left.` };
@@ -578,17 +582,17 @@ export function effectLines(map: ClosureMap, effect: WayfindingClosureEffect): E
         ? ''
         : noWayOut.join('\n') === cutOff.join('\n')
           ? ' Nobody there can get back out.'
-          : ` Nobody can get back out from ${plural(noWayOut.length, 'place')}: ${some(noWayOut)}.`;
+          : ` Nobody can get back out from ${countLabel(noWayOut.length, 'place')}: ${some(noWayOut)}.`;
     if (cutOff.length === 0) {
       const most = from[0]?.lost ?? 0;
       return {
         harm: true,
-        text: `${who}: every place can still be reached from somewhere, but not from everywhere. Up to ${plural(most, 'place')} can no longer be reached from ${some(from.map(({ start }) => start))}.${out}`,
+        text: `${who}: every place can still be reached from somewhere, but not from everywhere. Up to ${countLabel(most, 'place')} can no longer be reached from ${some(from.map(({ start }) => start))}.${out}`,
       };
     }
     return {
       harm: true,
-      text: `${who}: ${String(cutOff.length)} of ${plural(served, 'place')} can no longer be reached: ${some(cutOff)}.${out}`,
+      text: `${who}: ${String(cutOff.length)} of ${countLabel(served, 'place')} can no longer be reached: ${some(cutOff)}.${out}`,
     };
   });
 }
@@ -598,7 +602,7 @@ const reaches = (served: number): string =>
 
 /** Where the effect was asked from. */
 export const effectBasis = (effect: WayfindingClosureEffect): string =>
-  `Worked out from ${plural(effect.starts.length, 'starting place')}: the entrances and gates, and where your screens stand and your links start. The way out is an entrance or a gate. Anything else closed at that time is counted too.`;
+  `Worked out from ${countLabel(effect.starts.length, 'starting place')}: the entrances and gates, and where your screens stand and your links start. The way out is an entrance or a gate. Anything else closed at that time is counted too.`;
 
 // ------------------------------------------------------------------------------- the picture
 

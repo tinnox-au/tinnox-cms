@@ -46,6 +46,7 @@ import {
   type WayfindingFindingV2,
   type WayfindingReachabilityV2,
 } from '@tinnox/domain';
+import { countLabel } from './listView.ts';
 import { fromGeojson, isMapGeojson, LAYER_MEMBER_BYTES } from './wayfindingGeojson.ts';
 import type { z } from 'zod';
 
@@ -96,13 +97,10 @@ export const WAYFINDING_OFF =
 export const WAYFINDING_INTRO =
   'Indoor and outdoor maps that visitors open on their phone from a printed code: search a place, then follow the route.';
 
-const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
-
-export const mapCount = (n: number): string => plural(n, 'map');
-export const versionCount = (n: number): string => plural(n, 'version');
-export const linkCount = (n: number): string => plural(n, 'active link');
-export const opensLabel = (n: number): string => plural(n, 'open');
+export const mapCount = (n: number): string => countLabel(n, 'map');
+export const versionCount = (n: number): string => countLabel(n, 'version');
+export const linkCount = (n: number): string => countLabel(n, 'active link');
+export const opensLabel = (n: number): string => countLabel(n, 'open');
 
 /**
  * The host a printed sheet writes under its code (threat T27): what a visitor can check before
@@ -613,7 +611,7 @@ export function publicPreview(
 
 /** "12 places on 3 levels, 40 paths": the public part in one line. */
 export function previewLine(preview: PublicPreview): string {
-  return `${plural(preview.shown.places, 'place')} on ${plural(preview.shown.levels, 'level')}, ${plural(preview.shown.paths, 'path')}`;
+  return `${countLabel(preview.shown.places, 'place')} on ${countLabel(preview.shown.levels, 'level')}, ${countLabel(preview.shown.paths, 'path')}`;
 }
 
 /** What is left out as hidden, layer by layer, or an empty list when nothing is. */
@@ -626,8 +624,8 @@ export function hiddenLines(preview: PublicPreview): string[] {
 /** "40 of 42 places reach each other": a profile's line of the reachability report. */
 export function reachLine(reach: PublicReach): string {
   return reach.connected === reach.places
-    ? `${PROFILE_LABELS[reach.profile]}: all ${plural(reach.places, 'place')} reach each other`
-    : `${PROFILE_LABELS[reach.profile]}: ${String(reach.connected)} of ${plural(reach.places, 'place')} reach each other`;
+    ? `${PROFILE_LABELS[reach.profile]}: all ${countLabel(reach.places, 'place')} reach each other`
+    : `${PROFILE_LABELS[reach.profile]}: ${String(reach.connected)} of ${countLabel(reach.places, 'place')} reach each other`;
 }
 
 /** "Room 1.01 (Level 1)": a place with its level, since names repeat across levels. */
