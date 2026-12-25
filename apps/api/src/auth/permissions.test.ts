@@ -376,7 +376,7 @@ describe('display PATCH fields', () => {
     expect(Object.keys(DISPLAY_PATCH_KEYS).sort()).toEqual(
       Object.keys(DisplayPatchSchema.shape).sort(),
     );
-    expect(Object.keys(DISPLAY_PATCH_KEYS)).toHaveLength(14);
+    expect(Object.keys(DISPLAY_PATCH_KEYS)).toHaveLength(15);
     for (const field of Object.keys(DisplayPatchSchema.shape)) {
       expect(displayPatchKeys([field])).toHaveLength(1);
     }

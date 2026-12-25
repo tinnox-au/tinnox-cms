@@ -197,9 +197,23 @@ export interface Endpoints {
   /**
    * Also sets the description, the tags (what to add and remove) and the assigned playlist,
    * schedule or layout: a display has at most one, so assigning one clears the others.
-   * Assigning changes nothing on the display until a push.
+   * Assigning changes nothing on the display until a push. Not the working hours:
+   * `patchWorkingHours`.
    */
-  patchDisplay(id: string, patch: ChangedFields<WithoutTagSet<DisplayPatch>>): Promise<DisplayDto>;
+  patchDisplay(
+    id: string,
+    patch: ChangedFields<
+      Omit<WithoutTagSet<DisplayPatch>, 'workingHours' | 'expectedWorkingHours'>
+    >,
+  ): Promise<DisplayDto>;
+  /**
+   * The working hours, edited from those of `from`. They are replaced whole, so they are sent with
+   * the hours they were edited from: 409 `stale` while other hours are stored (D24).
+   */
+  patchWorkingHours(
+    from: Pick<DisplayDto, 'id' | 'workingHours'>,
+    patch: ChangedFields<Pick<DisplayPatch, 'workingHours'>>,
+  ): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -496,6 +510,13 @@ export function createEndpoints(client: ApiClient): Endpoints {
     patchDisplay(id, patch) {
       return client.request(
         { method: 'PATCH', path: ROUTES.display(id), body: patch },
+        DisplayDtoSchema,
+      );
+    },
+    patchWorkingHours(from, patch) {
+      const body = { ...patch, expectedWorkingHours: from.workingHours };
+      return client.request(
+        { method: 'PATCH', path: ROUTES.display(from.id), body },
         DisplayDtoSchema,
       );
     },

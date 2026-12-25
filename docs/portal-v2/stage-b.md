@@ -137,7 +137,7 @@ Media, playlist and playlist_item already have table-wide grants.
 
 **routes/playlists.ts**: `loadPlaylistDto` maps the two columns; PUT UPDATE adds `transition = COALESCE($n::text, transition), shuffle = COALESCE($m::boolean, shuffle)`; duplicate copies both; `toPublishResponse` uses `ManifestSchema`; options in the `playlist.update` audit detail.
 
-**routes/displays.ts**: `DisplayRow`, `DISPLAY_SELECT`, `toDisplayDto` add `rotation` and `workingHours`. PATCH keeps current values when a field is absent; `workingHours: null` clears. The audit `fields` list carries the new keys like the existing ones.
+**routes/displays.ts**: `DisplayRow`, `DISPLAY_SELECT`, `toDisplayDto` add `rotation` and `workingHours`. PATCH keeps current values when a field is absent; `workingHours: null` clears. Since 2026-12-25 (D24 of the poteto adoption plan) `workingHours` is sent with a required `expectedWorkingHours`, the hours it was edited from: while other hours are stored the PATCH answers 409 `stale` and changes nothing, unless the stored hours are already the ones it asks for. The audit `fields` list carries the new keys like the existing ones.
 
 **routes/player.ts**: the manifest route parses with `ManifestSchema`. No CORS or heartbeat change.
 

@@ -245,7 +245,7 @@ export function useScreenDrafts({
     }: Submitted<DisplayDto, WorkingHoursDraft, WorkingHours | null>) =>
       sendChanges(
         patchOf({ workingHours: editedFrom.workingHours }, { workingHours: value }),
-        (patch) => api.patchDisplay(base.id, patch),
+        (patch) => api.patchWorkingHours(editedFrom, patch),
         base,
       ),
     onSavedAnywhere: push.refresh,

@@ -19,7 +19,8 @@ import { isApiRequestError, isOutcomeUnknown } from '../api/client.ts';
  *   longer holds, 409 `stale` (D24, adoption plan step 41c): the document was saved after the
  *   edit started, by someone else, from another tab, or by an earlier save of this person's whose
  *   answer was lost, and nothing was changed. The draft stays; every save of it is refused again
- *   until the current version is loaded, which discards it.
+ *   until the current version is loaded, which discards it. A save of a screen's working hours
+ *   names the hours it was edited from, and is refused the same way.
  */
 export interface SaveFailure {
   readonly kind: 'refused' | 'unconfirmed' | 'stale';
@@ -96,7 +97,7 @@ export interface WriteErrorWords {
   readonly reread: ReactNode | ((error: unknown) => ReactNode);
   /**
    * What a 409 `stale` says (D24): only the whole-document saves of a playlist, a schedule or a
-   * layout can get one. Without it, STALE_WORDS.
+   * layout, and of a screen's working hours, can get one. Without it, STALE_WORDS.
    */
   readonly stale?: StaleWords;
 }

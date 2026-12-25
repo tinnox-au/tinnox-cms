@@ -40,6 +40,7 @@ import {
   type OrgTx,
 } from '@tinnox/db';
 import type { FastifyInstance } from 'fastify';
+import { isDeepStrictEqual } from 'node:util';
 import { changeAsOperator, licenceRequired, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
@@ -312,13 +313,19 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    * the display: what it plays stays its current publication until a push (decision
    * P2-05). A display has at most one of the three: assigning one takes the others
    * off the display.
-   * No version precondition: same-field edits are last-writer-wins (D24; residual RES-55 in
+   * The working hours are replaced whole, so a patch of them names the hours it was edited from,
+   * and answers 409 `stale` while others are stored (D24). The other fields have no
+   * precondition: same-field edits are last-writer-wins (residual RES-55 in
    * docs/security/controls.json).
    */
   app.patch(ROUTES.displayPattern, async (request): Promise<DisplayDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
-    const patch = parseInput(DisplayPatchSchema, request.body, 'display');
+    const { expectedWorkingHours, ...patch } = parseInput(
+      DisplayPatchSchema,
+      request.body,
+      'display',
+    );
     return changeAsOperator(
       ctx,
       request,
@@ -351,6 +358,17 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
           [id],
         );
         const current = found(locked.rows[0], 'The screen');
+        // Hours already stored as asked for are no conflict: a save sent again after a lost answer.
+        if (
+          patch.workingHours !== undefined &&
+          !isDeepStrictEqual(current.working_hours, expectedWorkingHours) &&
+          !isDeepStrictEqual(current.working_hours, patch.workingHours)
+        ) {
+          throw new HttpError(
+            'stale',
+            'These working hours were saved after the version this change was made on. Load the current version and make again any change they do not show.',
+          );
+        }
         // The combined result is re-checked: a canvas change can push an existing rectangle out of bounds.
         const spec = parseInput(
           CanvasSpecSchema,

@@ -488,6 +488,9 @@ function serveScreenPage(held: HeldReads<unknown>) {
   vi.mocked(api.patchDisplay).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );
+  vi.mocked(api.patchWorkingHours).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
 }
 const screenPage = (tab: string | null) => ({
   path: '/screens/:id',

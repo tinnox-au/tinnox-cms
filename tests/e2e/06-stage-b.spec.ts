@@ -196,8 +196,14 @@ async function playlistOf(
   return id;
 }
 
-async function setHours(hours: readonly ({ start: string; end: string } | null)[] | null) {
-  const response = await operator.api.patch(`/api/displays/${displayId}`, { workingHours: hours });
+type Hours = readonly ({ start: string; end: string } | null)[] | null;
+
+/** Sets the hours, naming the ones stored now (`from`), as a save of hours must (D24). */
+async function setHours(hours: Hours, from: Hours) {
+  const response = await operator.api.patch(`/api/displays/${displayId}`, {
+    workingHours: hours,
+    expectedWorkingHours: from,
+  });
   expect(response.status(), await response.text()).toBe(200);
 }
 
@@ -355,12 +361,12 @@ test('working hours: closed today shows a black stage and "Standing by"; open pl
   const hours = Array.from({ length: 7 }, (_, day) => (day === (today + 2) % 7 ? ALL_DAY : null));
   const playlistId = await playlistOf('hours', images.slice(0, 2));
 
-  await setHours(hours);
+  await setHours(hours, null);
   expect((await pushAndAdopt(playlistId)).schemaVersion).toBe(2);
   await expectBlackStage();
   await expectPortalStatus('standing_by', 'Standing by');
 
-  await setHours(null);
+  await setHours(null, hours);
   await pushAndAdopt(playlistId);
   await expectPhase(player, 'playing');
   await expect(activeLayer(player)).toBeVisible();

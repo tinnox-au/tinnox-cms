@@ -24,6 +24,7 @@ import {
   type ScheduleInput,
   type ScheduleSummaryDto,
   type TagDto,
+  type WorkingHours,
 } from '@tinnox/contracts';
 import { checkWayfindingMapV2, permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
@@ -86,6 +87,11 @@ const media: MediaDto = {
   createdAt: AT,
   updatedAt: AT,
 };
+
+const MONDAY_ONLY: WorkingHours = [
+  { start: '09:00', end: '17:00' },
+  ...Array.from({ length: 6 }, () => null),
+];
 
 const display: DisplayDto = {
   id: DISPLAY,
@@ -668,6 +674,19 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.display(DISPLAY),
+        // Replaced whole, so sent with the hours they were edited from (D24).
+        { workingHours: null, expectedWorkingHours: MONDAY_ONLY },
+        display,
+        (api) =>
+          api.patchWorkingHours(
+            { id: DISPLAY, workingHours: MONDAY_ONLY },
+            changed({ workingHours: null }),
+          ),
+        display,
+      ],
+      [
+        'PATCH',
+        ROUTES.display(DISPLAY),
         { assignedScheduleId: SCHEDULE },
         {
           ...display,
@@ -901,6 +920,8 @@ describe('endpoints: changes', () => {
       api.patchDisplay(DISPLAY, changed({ tagIds: [TAG] })),
       // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
       api.patchMedia(MEDIA, changed({ tagIds: [TAG] })),
+      // @ts-expect-error Hours name the ones they were edited from: use `patchWorkingHours`.
+      api.patchDisplay(DISPLAY, changed({ workingHours: null })),
     ];
     expect(handWritten).toBeTypeOf('function');
   });
