@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 async function openDialog() {
-  listPlaylists.mockResolvedValue([summary(1), summary(2), summary(3)]);
+  listPlaylists.mockResolvedValue([summary(1), summary(2), summary(3, { itemCount: 0 })]);
   createLayout.mockResolvedValue(LAYOUT);
   const screen = await render(
     <WithSession role="editor">
@@ -48,6 +48,8 @@ describe('CreateLayoutDialog: the starting shape', () => {
     const screen = await openDialog();
     await expect.element(screen.getByRole('radio', { name: BAND })).toBeChecked();
     await expect.element(screen.getByTestId('layouts-create-second')).not.toBeVisible();
+    // The editor says of an empty playlist that the layout cannot be pushed.
+    await screen.getByTestId('layouts-create-main').selectOptions('Playlist 3 (no items)');
     await screen.getByTestId('layouts-create-name').fill('Foyer');
     await screen.getByTestId('layouts-create-main').selectOptions(ID(1));
     await screen.getByTestId('layouts-create-band').selectOptions(ID(2));

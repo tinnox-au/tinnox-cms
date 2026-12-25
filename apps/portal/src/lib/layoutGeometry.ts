@@ -121,7 +121,7 @@ const bottom = (box: LayoutBox) => box.y + box.height;
 /** Right and bottom edges face forward: their zone lies before the line. */
 const forward = (side: Side) => side === 'right' || side === 'bottom';
 
-function edgeOf(box: LayoutBox, side: Side): number {
+export function edgeOf(box: LayoutBox, side: Side): number {
   switch (side) {
     case 'left':
       return box.x;
@@ -367,7 +367,7 @@ export function handlesOf(
  * The hit box of a handle, in CSS px from the content box's top left, moved inside the content box
  * so the frame clips none of it (4.5): 24 × 24 px for a corner; for an edge 24 px across and its
  * whole length, clear of the corners in `shown` and never under 24 px. An edge of a zone under
- * 24 px across it keeps to its middle, so that a press beside it still moves the zone. A side of the
+ * 24 px across it keeps to its middle when the zone is `movable`, so that a press beside it moves it. A side of the
  * content box shorter than 24 px cuts it down.
  */
 export function handleHitBox(
@@ -375,6 +375,7 @@ export function handleHitBox(
   handle: Exclude<Handle, 'move'>,
   content: ContentSize,
   shown: readonly Handle[],
+  movable: boolean,
 ): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
   const place = (from: number, to: number, contentPx: number) => {
     const size = Math.min(Math.max(to - from, HANDLE_HIT_PX), contentPx);
@@ -390,7 +391,8 @@ export function handleHitBox(
     const to = ((start + side) * contentPx) / LAYOUT_UNITS;
     if (handle.includes(low)) return place(from, from, contentPx);
     if (handle.includes(high)) return place(to, to, contentPx);
-    if (across < HANDLE_HIT_PX) return place((from + to) / 2, (from + to) / 2, contentPx);
+    if (movable && across < HANDLE_HIT_PX)
+      return place((from + to) / 2, (from + to) / 2, contentPx);
     const corner = (end: string) =>
       shown.some((other) => other.length === 2 && other.includes(handle) && other.includes(end));
     const first = place(from, from, contentPx);

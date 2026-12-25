@@ -209,7 +209,7 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
           <option value="">Choose a playlist</option>
           {playlists.map((playlist) => (
             <option key={playlist.id} value={playlist.id}>
-              {playlist.name}
+              {playlist.itemCount === 0 ? `${playlist.name} (no items)` : playlist.name}
             </option>
           ))}
         </Select>
@@ -223,7 +223,7 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
       onClose={onClose}
       size="md"
       title="Create layout"
-      description="Name the layout, choose the shape it starts with and a playlist for each zone. You size the zones in the editor, which opens next."
+      description="You size the zones next, in the editor."
       drafts={[form]}
       testId="layout-create-dialog"
       footer={

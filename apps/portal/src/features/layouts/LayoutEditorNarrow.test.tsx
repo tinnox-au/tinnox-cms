@@ -253,6 +253,8 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
         .element(screen.getByTestId('layout-preview'))
         .toHaveAttribute('aria-label', expect.stringMatching(/has no zone and stays black\.$/));
       expect(below(screen)).toEqual(at);
+      // A status that is always there says it.
+      expect(note.element().closest('[role="status"]')).not.toBeNull();
 
       // The readout's lines change too: long numbers, a long name, the smallest size, no box.
       await bottom.fill('33.33');
@@ -318,6 +320,16 @@ async function renderInShell(width: number, height: number) {
 }
 
 const sideways = () => document.documentElement.scrollWidth > document.documentElement.clientWidth;
+
+it('tints both of two zones that overlap', async () => {
+  listDisplays.mockResolvedValue([]);
+  const screen = await renderLayoutEditor();
+  const zone = (index: number) => screen.getByTestId(`layout-preview-zone-${String(index)}`);
+  await expect.element(zone(0)).not.toHaveAttribute('data-overlaps');
+  await screen.getByTestId('layout-zone-1-top').fill('70');
+  await expect.element(zone(0)).toHaveAttribute('data-overlaps');
+  await expect.element(zone(1)).toHaveAttribute('data-overlaps');
+});
 
 describe('LayoutEditor: the preview beside the fields', () => {
   it.each([

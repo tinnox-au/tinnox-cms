@@ -103,7 +103,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 
 **Wording that is no longer true.**
 - The empty state says a layout splits a screen "into a main zone and a band along the bottom" (`apps/portal/src/lib/guidance.ts:68-72`). Slice 1 changes it to "A layout splits a screen into two to four zones, each with its own playlist."
-- The create dialog's description names no band since CMS-173: "Name the layout, choose the shape it starts with and a playlist for each zone. You size the zones in the editor, which opens next."
+- The create dialog's description names no band since CMS-173: "You size the zones next, in the editor." A playlist with no items is marked "(no items)".
 - The list's Band column stays. It shows the band height for the preset and "Custom" for anything else (`lib/layouts.ts:364-368`), and that stays true. A picker shows "3 zones" (`:370-376`).
 
 ## 4. UX
@@ -128,8 +128,8 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - **Slice 1 lifts the shape choice and the displays read** out of `LayoutPreview` (`:37-41`) into `LayoutEditor`. `LayoutPreview` then gets them as props. Both the size lines and the least size (5.5) need the shape. No new read is added.
 - **From slice 4, the default shape** is the first screen whose `assignedLayout.id` is this layout, otherwise Landscape. The choice is never saved. A Viewer may still change it (`tests/e2e/11-accessibility.spec.ts:453-457`).
 - The frame keeps its 360 px maximum height (`screenDetail.css:297-299`), and takes less in a low window while the card stays in view.
-- Zones have a faint fill. A part of the screen that no zone covers is said in the frame's description and under the frame: "Part of the screen has no zone and stays black." A zone under 80 px wide shows "Main", "2", "3" or "4".
-- Under the frame a line gives the selected zone's edges and pixel size, live during a drag, and says "Smallest size on {label}" at the least size ("Smallest size, 1 %" where no screen sets it), or names another zone that is at its least. It is not a live region: the announcer speaks on release.
+- Zones have a faint fill. A part of the screen that no zone covers is said in the frame's description and, as a warning with an icon in a polite status, under the frame: "Part of the screen has no zone and stays black." While an edge is typed the status waits as "Too small" does. Two zones that overlap are both tinted. A zone under 80 px wide shows "Main", "2", "3" or "4".
+- Under the frame a line gives the selected zone's edges, in the unit of the fields, and its pixel size, live during a drag, and says "Smallest size on {label}" at the least size ("Smallest size, 1 %" where no screen sets it), or names another zone that is at its least. It is not a live region: the announcer speaks on release.
 - Each zone is drawn from the pixel rectangle a push gives it (`zoneSizes`, `lib/layouts.ts:331-346`), so it rounds as the player does.
 - **From slice 1, the preview draws each zone whose edges read and leaves the others out.** Every zone keeps its index, so test ids and labels stay in step (`LayoutPreview.tsx:44-45`, `:85-86`). When no zone reads, the frame shows "No zone has edges that read yet." That replaces the band-height text at `:81`. In the preset, an unreadable band height does not blank the canvas, because the zones keep their last valid sizes (6.2, `withBand`).
 - The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`.
@@ -159,7 +159,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 ### 4.5 Resize
 
 - **Handles sit only on edges that are strictly inside the content area**, never at 0 or 10000 bp. A corner handle appears where both of its edges are inside. In the preset, the main zone has one handle (bottom), and so does the band (top).
-- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown; in a zone under 24 px across the edge, only at its middle, so that the rest still moves the zone. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
+- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown; in a zone under 24 px across the edge, only at its middle when the zone has room to move, so that the rest still moves it. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
 - Handles sit in an overlay over the selected zone, not inside it, because a zone clips its content (`layouts.css:188`).
 - **Small zones and strips:**
   - A zone under 48 px on screen across an axis shows at most one handle on that axis, on its top (or left) inner edge, and no corner handle.
@@ -328,7 +328,7 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 
 ### 4.18 The screens that use the layout
 
-The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, a role that can assign content gets a link to Screens. The delete dialog says first which screens have the layout. All of it comes from reads the page or the shell already makes.
+The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, a role that can assign content gets a link to Screens that says what to do there. The delete dialog says first which screens have the layout, and then not that it is removed for good. All of it comes from reads the page or the shell already makes.
 
 ## 5. Geometry rules
 

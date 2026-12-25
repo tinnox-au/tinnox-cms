@@ -14,6 +14,7 @@ import {
   layoutDraftFromDto,
   layoutErrorEntries,
   layoutErrorsFromApi,
+  leavesGap,
   layoutIsDirty,
   NO_LAYOUT_ERRORS,
   validateLayoutDraft,
@@ -225,6 +226,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     sizes.flatMap((size, index) => (size?.tooSmall === true ? [String(index)] : [])),
     edits.typing,
   );
+  const gap =
+    useAfterTyping(
+      option !== undefined && leavesGap(option.shape, boxes) ? ['gap'] : [],
+      edits.typing,
+    ).length > 0;
 
   const save = () => {
     if (readOnly || saving || !dirty || drag.active()) return;
@@ -450,6 +456,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             option={option}
             onShape={choose}
             least={least}
+            pixels={pixels}
+            gap={gap}
             editable={!readOnly}
             selected={edits.selected}
             pointer={locked ? undefined : drag}

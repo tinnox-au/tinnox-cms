@@ -755,14 +755,30 @@ export function zoneSizes(
 /** Said when `leavesGap`. A fact, for every role. */
 export const ZONE_GAP_NOTE = 'Part of the screen has no zone and stays black.';
 
-/** True when every zone reads, none overlaps another, and a pixel of the content area is in none. */
+/** True when every zone reads and a pixel of the content area is in none. */
 export function leavesGap(
   shape: CanvasPreviewShape,
   zones: readonly (LayoutBox | null)[],
 ): boolean {
-  if (!zones.every((zone) => zone !== null) || overlapsOf(zones).size > 0) return false;
+  if (!zones.every((zone) => zone !== null)) return false;
   const area = contentArea(shape);
-  const covered = zoneSizes(shape, zones).reduce((sum, z) => sum + z.rect.width * z.rect.height, 0);
+  const rects = zoneSizes(shape, zones).map(({ rect }) => rect);
+  // The zones' edges cut the area into cells, each wholly in a zone or in none, so that zones that
+  // overlap are not counted twice.
+  const cuts = (ends: readonly number[]) => [...new Set(ends)].sort((a, b) => a - b);
+  const xs = cuts(rects.flatMap(({ x, width }) => [x, x + width]));
+  const ys = cuts(rects.flatMap(({ y, height }) => [y, y + height]));
+  let covered = 0;
+  xs.slice(1).forEach((right, i) => {
+    ys.slice(1).forEach((bottom, j) => {
+      const x = xs[i] ?? right;
+      const y = ys[j] ?? bottom;
+      const inZone = rects.some(
+        (r) => r.x <= x && right <= r.x + r.width && r.y <= y && bottom <= r.y + r.height,
+      );
+      if (inZone) covered += (right - x) * (bottom - y);
+    });
+  });
   return covered < area.width * area.height;
 }
 

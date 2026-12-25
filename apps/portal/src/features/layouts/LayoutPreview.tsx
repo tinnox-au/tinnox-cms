@@ -6,21 +6,26 @@ import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_CANVAS_PAUSED } from '../../li
 import {
   atLeastSize,
   canMove,
+  edgeOf,
   handleHitBox,
   handlesOf,
   overlapsOf,
   percentText,
+  pixelsOf,
   type leastSize,
+  type Side,
 } from '../../lib/layoutGeometry.ts';
 import {
-  leavesGap,
+  sidePixels,
   ZONE_GAP_NOTE,
   zoneSizes,
   zoneSizeSentence,
   zoneTitle,
+  type EdgePixels,
   type ZoneSize,
 } from '../../lib/layouts.ts';
-import { Card, CardHeader, cssVars, cx, Field, Select, Truncate } from '../../ui/index.ts';
+import { Card, CardHeader, cssVars, cx, Field, Icon, Select, Truncate } from '../../ui/index.ts';
+import { TriangleExclamationPoint } from '../../ui/icons.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import type { ZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
@@ -46,6 +51,10 @@ export interface LayoutPreviewProps {
   readonly onShape: (value: string) => void;
   /** The least size a drag leaves a zone, and the screens that set it. */
   readonly least: ReturnType<typeof leastSize>;
+  /** The unit of the edge fields, which the selected zone's numbers follow. */
+  readonly pixels: EdgePixels;
+  /** A part of the screen is in no zone (`leavesGap`). */
+  readonly gap: boolean;
   /** In the card's header: Undo and Redo for an editor. */
   readonly actions?: ReactNode;
   /** The reader may change the layout: the canvas marks and hint show. */
@@ -90,12 +99,14 @@ function ZoneReadout({
   boxes,
   titles,
   size,
+  pixels,
   least,
 }: {
   readonly selected: number;
   readonly boxes: readonly (LayoutBox | null)[];
   readonly titles: readonly string[];
   readonly size: ZoneSize | null;
+  readonly pixels: EdgePixels;
   readonly least: ReturnType<typeof leastSize>;
 }) {
   const box = boxes[selected] ?? null;
@@ -113,15 +124,20 @@ function ZoneReadout({
     reason === null
       ? ''
       : `${held === selected ? 'Smallest' : `${titles[held] ?? ''}: smallest`} size${reason === '' ? ', 1 %' : ` on ${reason}`}`;
-  const edge = (at: (box: LayoutBox) => number) =>
-    box === null ? '–' : `${percentText(at(box))} %`;
+  /** In the unit of the edge fields. */
+  const edge = (side: Side) => {
+    if (box === null) return '–';
+    const sidePx = sidePixels(pixels, side);
+    const units = edgeOf(box, side);
+    return sidePx === null ? `${percentText(units)} %` : `${String(pixelsOf(units, sidePx))} px`;
+  };
   return (
     <div className="tx-layout-preview__readout" data-testid="layout-preview-readout">
       <Truncate className="tx-layout-preview__readout-title">{titles[selected] ?? ''}</Truncate>
-      <span>{`Left ${edge((b) => b.x)}`}</span>
-      <span>{`Right ${edge((b) => b.x + b.width)}`}</span>
-      <span>{`Top ${edge((b) => b.y)}`}</span>
-      <span>{`Bottom ${edge((b) => b.y + b.height)}`}</span>
+      <span>{`Left ${edge('left')}`}</span>
+      <span>{`Right ${edge('right')}`}</span>
+      <span>{`Top ${edge('top')}`}</span>
+      <span>{`Bottom ${edge('bottom')}`}</span>
       <span className="tx-layout-preview__readout-size">
         {size === null ? '– px' : `${String(size.rect.width)} × ${String(size.rect.height)} px`}
       </span>
@@ -153,6 +169,8 @@ export function LayoutPreview({
   option,
   onShape,
   least,
+  pixels,
+  gap,
   actions,
   editable,
   selected,
@@ -169,7 +187,7 @@ export function LayoutPreview({
   const sizes = boxes.map((box) =>
     shown === null || box === null ? null : (zoneSizes(shown, [box])[0] ?? null),
   );
-  const overlaps = overlapsOf(boxes);
+  const overlapping = new Set([...overlapsOf(boxes)].flat());
   // Drags wait until every edge reads.
   const every = boxes.every((box) => box !== null) ? boxes : null;
   const measured = content.size;
@@ -180,7 +198,12 @@ export function LayoutPreview({
           const box = every[selected];
           return box === undefined
             ? []
-            : [{ handle, hit: handleHitBox(box, handle, measured, shown) }];
+            : [
+                {
+                  handle,
+                  hit: handleHitBox(box, handle, measured, shown, canMove(every, selected)),
+                },
+              ];
         });
   const hints = [
     { text: guidanceText(LAYOUT_CANVAS_HINT, editable), now: every !== null },
@@ -237,7 +260,7 @@ export function LayoutPreview({
                   data-selected={index === selected || undefined}
                   // Visual extras: the size line of each fieldset says both in words.
                   data-small={(editable && size.tooSmall) || undefined}
-                  data-overlaps={(editable && overlaps.has(index)) || undefined}
+                  data-overlaps={(editable && overlapping.has(index)) || undefined}
                   data-movable={
                     (pointer !== undefined && every !== null && canMove(every, index)) || undefined
                   }
@@ -285,17 +308,21 @@ export function LayoutPreview({
               boxes={boxes}
               titles={labels.map((label, index) => zoneTitle(label, names[index] ?? ''))}
               size={sizes[selected] ?? null}
+              pixels={pixels}
               least={least}
             />
           )}
-          {/* Always here, hidden while it is not true, so nothing below it moves. */}
-          <p
-            className="tx-layout-editor__help"
-            data-off={shown === null || !leavesGap(shown, boxes) || undefined}
-            data-testid="layout-preview-gap"
-          >
-            {ZONE_GAP_NOTE}
-          </p>
+          {/* Always here, hidden while it is not true, so nothing below it moves; the status says it. */}
+          <div role="status">
+            <p
+              className="tx-layout-editor__help tx-layout-zone__warning"
+              data-off={!gap || undefined}
+              data-testid="layout-preview-gap"
+            >
+              <Icon icon={TriangleExclamationPoint} size={16} />
+              <span>{ZONE_GAP_NOTE}</span>
+            </p>
+          </div>
           {/* One over the other, so the room is the longer one's whichever is true. */}
           <div className="tx-layout-preview__hints">
             {hints.map(

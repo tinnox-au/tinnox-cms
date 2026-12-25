@@ -76,6 +76,8 @@ describe('DeleteLayoutDialog', () => {
     const { dialog } = await openDialog(1, [LOBBY], LOCKED_LICENCE);
     await expect.element(dialog.getByText('Assigned to 1 screen')).toBeVisible();
     await expect.element(dialog).not.toMatchTextContent(/Assign other content/);
+    // Not what the delete would do, beside that it cannot be done.
+    await expect.element(dialog).not.toMatchTextContent(/removed for good/);
   });
 
   it('says nothing of screens when none has it', async () => {

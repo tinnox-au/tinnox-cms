@@ -863,7 +863,7 @@ describe('zone sizes', () => {
     );
   });
 
-  it('says that a part no zone covers stays black, once every zone reads and none overlaps', () => {
+  it('says that a part no zone covers stays black, once every zone reads', () => {
     const [main, band] = preset;
     if (main === undefined || band === undefined) throw new Error('two zones expected');
     const wide = shape(1920, 1080);
@@ -873,8 +873,10 @@ describe('zone sizes', () => {
     expect(zoneSizeSentence(wide, [short, band], ['Main zone', 'Zone 2'])).toBe(
       'On 1920 × 1080: main zone 1920 × 756 px, zone 2 1920 × 162 px. Part of the screen has no zone and stays black.',
     );
-    // An overlap hides how much is covered, and a zone that does not read may yet cover it.
-    expect(leavesGap(wide, [short, { ...band, y: 6000 }])).toBe(false);
+    // What two zones cover both counts once.
+    expect(leavesGap(wide, [short, { ...band, y: 6000 }])).toBe(true);
+    expect(leavesGap(wide, [short, { ...band, y: 6000, height: 4000 }])).toBe(false);
+    // A zone that does not read may yet cover it.
     expect(leavesGap(wide, [short, null])).toBe(false);
     // A gap of 0.01 % is no pixel on this shape, and one on a wider screen.
     const hairline = [

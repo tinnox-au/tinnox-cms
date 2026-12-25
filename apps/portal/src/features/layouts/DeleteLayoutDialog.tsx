@@ -137,10 +137,12 @@ export function DeleteLayoutDialog({
             <p>{guidanceText(LAYOUT_IN_USE, canAssign)}</p>
           </Banner>
         )}
-        <p>
-          The layout is removed for good. Screens that already show it keep it until their next
-          push.
-        </p>
+        {assigned === 0 && (
+          <p>
+            The layout is removed for good. Screens that already show it keep it until their next
+            push.
+          </p>
+        )}
         <WriteErrorNotice
           failure={failure}
           {...deletedWords(

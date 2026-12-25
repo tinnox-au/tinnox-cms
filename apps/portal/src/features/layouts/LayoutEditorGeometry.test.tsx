@@ -818,6 +818,11 @@ describe('LayoutEditor: zone edges in pixels (layout canvas editor plan, questio
       .toHaveTextContent('100 × 13.89 % · 1920 × 150 px on Screen 2 · 1920 × 1080.');
     await userEvent.type(top, '{ArrowUp}');
     await expect.element(top).toHaveValue('931');
+    // The numbers under the frame are in the unit of the fields.
+    await screen.getByTestId('layout-preview-zone-1').click();
+    await expect
+      .element(screen.getByTestId('layout-preview-readout'))
+      .toMatchTextContent('Left 0 pxRight 1920 pxTop 931 pxBottom 1080 px');
 
     // The same edge on the 192 × 96 LED screen, then in per cent.
     await screen.getByTestId('layout-preview-shape').selectOptions('Screen 3 · 192 × 96');

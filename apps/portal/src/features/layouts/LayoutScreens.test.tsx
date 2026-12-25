@@ -124,7 +124,9 @@ describe('LayoutEditor: the screens that use the layout', () => {
     const fact = editor.getByTestId('layout-fact-screens');
     await expect.element(fact).toMatchTextContent(/^Not assigned/);
     await expect
-      .element(fact.getByRole('link', { name: 'Open Screens to assign it' }))
+      .element(
+        fact.getByRole('link', { name: 'Open a screen in Screens, then choose Assign layout' }),
+      )
       .toHaveAttribute('href', '/screens');
     await editor.unmount();
 

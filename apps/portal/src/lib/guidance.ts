@@ -331,7 +331,7 @@ export const LAYOUT_EMPTY_PLAYLIST: Guided = {
 /** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
 export const LAYOUT_NOT_ASSIGNED: Guided = {
   fact: '',
-  action: 'Open Screens to assign it',
+  action: 'Open a screen in Screens, then choose Assign layout',
 };
 
 /** The delete dialog of a layout that a screen has assigned, before the server is asked. */

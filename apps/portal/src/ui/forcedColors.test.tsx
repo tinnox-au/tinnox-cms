@@ -111,6 +111,13 @@ describe('forced colours', () => {
     const button = (name: string) => inks(screen.getByRole('button', { name }).element());
     expect(all(button('Decrease left'), system('GrayText'))).toBe(true);
     expect(button('Increase left')).not.toContain(system('GrayText'));
+    // The focus ring is a shadow, which these colours drop: an outline takes its place.
+    const number = screen.getByRole('spinbutton', { name: 'Left' });
+    const box = number.element().closest('.tx-stepper');
+    if (box === null) throw new Error('the stepper has no box');
+    expect(getComputedStyle(box).outlineStyle).toBe('none');
+    await number.click();
+    expect(getComputedStyle(box).outlineStyle).toBe('solid');
 
     await screen.rerender(
       <Stepper
