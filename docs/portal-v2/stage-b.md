@@ -555,6 +555,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
 - **PATCH /api/apps/:id** takes `AppPatchSchema`:
   - `SELECT … FOR UPDATE`;
   - if `content.type !== row.type`: 400 `validation_failed` "An app's type cannot be changed." (path `content.type`);
+  - since 2026-12-24 (D24 of the poteto adoption plan) `content` is sent with a required `expectedUpdatedAt`, the `updatedAt` it was edited from: another version answers 409 `stale` and changes nothing (`lockAtVersion`, apps/api/src/document-version.ts); a name or description alone names none;
   - updates only the fields sent;
   - audit `app.update`, detail `{fields: [...]}`; never settings text.
 - **DELETE /api/apps/:id**:

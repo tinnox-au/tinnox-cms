@@ -396,10 +396,23 @@ type WholeDocumentMethod = {
     : K;
 }[keyof Endpoints];
 
-/** The whole-document PUTs of apps/portal/src/api (D24, step 41c), held to the type above. */
-const WHOLE_DOCUMENT_METHODS = ['replacePlaylist', 'replaceSchedule', 'replaceLayout'] as const;
+/**
+ * The whole-document PUTs of apps/portal/src/api (D24, step 41c), and the PATCH that sends an app's
+ * content whole, held to the type above.
+ */
+const WHOLE_DOCUMENT_METHODS = [
+  'replacePlaylist',
+  'replaceSchedule',
+  'replaceLayout',
+  'patchApp',
+] as const;
 const sentWhole = () =>
-  WHOLE_DOCUMENT_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+  WHOLE_DOCUMENT_METHODS.some((method) =>
+    vi
+      .mocked(api[method])
+      // An app's name or description alone is a field, not the whole content.
+      .mock.calls.some((args) => method !== 'patchApp' || 'content' in bodyOf(args, 1)),
+  );
 
 /** The 409 `stale` of a whole-document PUT whose version the server no longer holds. */
 const STALE = new ApiRequestError({
@@ -420,7 +433,8 @@ const LATER = '2026-11-30T05:06:07.890Z';
 /** The name a version saved elsewhere carries (`savedElsewhere`), which `read` then shows. */
 const THEIRS = 'Saved elsewhere';
 /** The title of the notice of a 409 stale, and nothing else on the page. */
-const STALE_TITLE = /^This (playlist|schedule|layout) was saved after the version you are editing$/;
+const STALE_TITLE =
+  /^This (playlist|schedule|layout|app) was saved after the version you are editing$/;
 
 /**
  * From now on the row's re-read answers the object as someone else saved it at LATER, after the
@@ -651,7 +665,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     }
     expect(
       row.wholeDocument,
-      `${row.name} replaces a whole playlist, schedule or layout: give its row \`wholeDocument\` (apps/portal/src/draftSaves.test-support.tsx)`,
+      `${row.name} replaces a whole playlist, schedule, layout or app content: give its row \`wholeDocument\` (apps/portal/src/draftSaves.test-support.tsx)`,
     ).toBeDefined();
     // The rows' objects all carry the version T of the test support: the one opened or read.
     expect(versionSent(save.args)).toEqual(expect.stringMatching(/^2026-11-14T03:00:00/));

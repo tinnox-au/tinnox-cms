@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 174
+next_id: 177
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -52,6 +52,9 @@ None.
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
+| CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | proposed | - | 25 Dec |
+| CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | proposed | - | 25 Dec |
+| CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | proposed | - | 25 Dec |
 
 ## To do
 
@@ -865,3 +868,21 @@ merged to main 24 Dec; zone edges on whole pixels, two browser tests that failed
 
 **Evidence**
 merged to main 24 Dec; optional zone names (migration 0033) and zone edges in pixels; plan question 7 answered
+
+### CMS-174
+from: CMS-117
+
+**Notes**
+- 25 Dec: Michael on the 27 inch bench monitor, player 0.11.0: the size does not look right and names overflow. Seen in the Pi's own picture: names are wider than their shops and run over walls, neighbours and the dark areas
+- 25 Dec: Likely causes: text is a fixed share of the short side, whatever the shop's size on the map; and the Pi falls back to DejaVu Sans, wider than the width the label code assumes. To consider: ship a font in the image, fit names to shops, wrap or shorten them
+- 25 Dec: Also: much empty space around the map (most in portrait); the accessible toilet sign covers WC; some names are left out in portrait (East Entrance, Stairs B, Koto Sushi); many directory pages with few rows; check on larger screens
+- 25 Dec: Run sheet 1.6 and section 2: portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation; and the portrait playlist needs more than 240 s to show every page
+
+### CMS-175
+from: CMS-117
+
+**Notes**
+- 25 Dec: Confirmed on the test site: a cancel event from the file input closes the window. Cause: ModalSurface's onCancel treats it as Escape. Fix: act only when event.target is the dialog itself, with a test; the directory and place list windows use the same component
+
+### CMS-176
+from: CMS-117
