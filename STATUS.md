@@ -81,7 +81,6 @@ None.
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
-| CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
 
@@ -101,6 +100,7 @@ None.
 |---|---|---|---|
 | CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
 | CMS-173 | 25 Dec | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | #341 |
+| CMS-156 | 25 Dec | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | #350 |
 | CMS-155 | 25 Dec | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
 | CMS-172 | 24 Dec | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
 | CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
@@ -792,6 +792,9 @@ from: CMS-112
 - 24 Dec: Later: route engine test with a farther place whose reference comes first, and the same float noise in nearerJunction; a test with over 100 emergency signs on one level.
 - 25 Dec: On a small screen the step-free alternative can stand on the emergency list's second page.
 - 25 Dec: 25 Dec: Michael on his own trial map in the old three-file format: "I don't need it". The removal of map format 1 has started: phone page and portal first, then the shared code.
+
+**Evidence**
+Map format 1 is gone from the portal, the phone page, the import and the shared code: 345 to 348 and 350, each reviewed independently with green checks. Record: plan section 14.55.
 
 ### CMS-157
 
