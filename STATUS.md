@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 177
+next_id: 178
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -55,6 +55,7 @@ None.
 | CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | proposed | - | 25 Dec |
 | CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | proposed | - | 25 Dec |
 | CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | proposed | - | 25 Dec |
+| CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 
 ## To do
 
@@ -889,4 +890,7 @@ from: CMS-117
 - 25 Dec: Confirmed on the test site: a cancel event from the file input closes the window. Cause: ModalSurface's onCancel treats it as Escape. Fix: act only when event.target is the dialog itself, with a test; the directory and place list windows use the same component
 
 ### CMS-176
+from: CMS-117
+
+### CMS-177
 from: CMS-117
