@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   WAYFINDING_V2_LIMITS,
   parseWayfindingMapV2,
@@ -40,6 +40,10 @@ import {
 } from './wayfinding-imdf.test-support.ts';
 import { pathV2, wayfindingV2Fixture } from './wayfinding-v2.test-support.ts';
 import { METRES_PER_LAT, METRES_PER_LON } from './wayfinding.test-support.ts';
+import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
+
+// Some tests of this file hold work to a budget.
+vi.setConfig({ testTimeout: WORKED_TEST_TIMEOUT_MS });
 
 // Tests keyed to the rows of the mapping table in wayfinding-imdf.ts. `row` names a test by its
 // row; the last test fails when a row of the table has no test, or a test names no row.
@@ -992,9 +996,9 @@ describe('importImdf: hostile input', () => {
     const level = files.level?.[0];
     if (level === undefined) throw new Error('no level');
     level.geometry = { type: 'Polygon', coordinates: [ring] };
-    const started = performance.now();
+    const started = workedMs();
     const result = refused(imdfArchive(files));
-    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(workedMs() - started).toBeLessThan(2_000);
     expect(result.truncated).toBe(true);
     expect(result.issues.at(-1)?.message).toContain('coordinates together');
   });
@@ -1116,9 +1120,9 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
   // now be refused or finish well under a second. The bound asserted is 1 s: real headroom on
   // a loaded machine, where they take tens of milliseconds.
   const quick = (run: () => unknown) => {
-    const started = performance.now();
+    const started = workedMs();
     const result = run();
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(workedMs() - started).toBeLessThan(1_000);
     return result;
   };
   const bare = () => {
@@ -1456,10 +1460,6 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
     expect(find(draft.places.features, IMDF_ID.office).properties.audience).toBe('hidden');
   });
 
-  it('says which geometry a feature needs, and what a position is', () => {
-    const messageOf = (type: string, index: number, geometry: unknown) => {
-      const files = imdfFilesFixture();
-      const feature = files[type]?.[index];
   it('says in its own words that a name is too long', () => {
     const files = imdfFilesFixture();
     const building = files.building?.[0];
@@ -1475,6 +1475,10 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
     ]);
   });
 
+  it('says which geometry a feature needs, and what a position is', () => {
+    const messageOf = (type: string, index: number, geometry: unknown) => {
+      const files = imdfFilesFixture();
+      const feature = files[type]?.[index];
       if (feature === undefined) throw new Error(`no ${type}`);
       feature.geometry = geometry;
       return refused(imdfArchive(files)).issues.map((issue) => issue.message);
@@ -1799,10 +1803,10 @@ describe("exportImdf: the cost at the format's limits (review M7)", () => {
     }));
     expect(parseWayfindingMapV2(map).ok).toBe(true);
     const before = process.memoryUsage().heapUsed;
-    const started = performance.now();
+    const started = workedMs();
     const out = exported(map, OPTIONS);
     // About 0.1 s alone; 6 s leaves room for a loaded machine. Before: 13.6 s and 736 MB.
-    expect(performance.now() - started).toBeLessThan(6_000);
+    expect(workedMs() - started).toBeLessThan(6_000);
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(200 * 1024 * 1024);
     const amenities = features(out, 'amenity');
     expect(amenities).toHaveLength(10_000);
@@ -1871,9 +1875,9 @@ describe('review round 2: the export under hostile geometry (N1)', () => {
   // Each of these took seconds before the budget (10 s, 2.1 s per 1,000 places, 9.2 s); alone
   // they take tens of milliseconds. The bound, 3 s, leaves room for a loaded machine.
   const timed = (run: () => ImdfExport) => {
-    const started = performance.now();
+    const started = workedMs();
     const out = run();
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(workedMs() - started).toBeLessThan(3_000);
     return out;
   };
 
@@ -1937,7 +1941,7 @@ describe('review round 2: the export under hostile geometry (N1)', () => {
         },
       ),
     );
-    const started = performance.now();
+    const started = workedMs();
     const { draft } = imported(imdfArchive(files));
     const document = completeImdfImport(draft, [
       pathV2(IMDF_ID.ground, [
@@ -1947,7 +1951,7 @@ describe('review round 2: the export under hostile geometry (N1)', () => {
     ]);
     if (!document.ok) throw new Error('not a document');
     exported(document.map, OPTIONS);
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(workedMs() - started).toBeLessThan(3_000);
   });
 });
 

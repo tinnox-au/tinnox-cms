@@ -52,6 +52,7 @@ import {
   type Metres,
 } from './wayfinding-v2.test-support.ts';
 import { at, metresBetween } from './wayfinding.test-support.ts';
+import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
 
 // The maps here are INVENTED, in metres around the fixture origin (longitude 135, latitude -30).
 
@@ -269,9 +270,9 @@ describe('what the checker reads', () => {
   it('stops at a few problems, however many the document has', () => {
     const map = wayfindingV2Fixture();
     const bad: unknown[] = Array.from({ length: 19_000 }, () => ({ type: 'Feature', geometry: 7 }));
-    const started = Date.now();
+    const started = workedMs();
     const faults = faultsOf({ ...map, areas: { type: 'FeatureCollection', features: bad } });
-    expect(Date.now() - started).toBeLessThan(1_000);
+    expect(workedMs() - started).toBeLessThan(1_000);
     expect(faults).toHaveLength(51);
     expect(faults[50]).toMatchObject({ code: 'more_faults_not_listed', layer: null });
     expect(faults[50]?.message).toMatch(/read no further than these 50 problems/);
@@ -2786,12 +2787,12 @@ describe('the review of step 1.2', () => {
   });
 });
 
-describe('the checker at the limits of the format', () => {
+describe('the checker at the limits of the format', { timeout: WORKED_TEST_TIMEOUT_MS }, () => {
   /** Checks `map` and says how long it took, in milliseconds. */
   function timed(map: WayfindingMapV2): { result: WayfindingCheckV2Result; elapsed: number } {
-    const started = performance.now();
+    const started = workedMs();
     const result = checkWayfindingMapV2(map);
-    return { result, elapsed: performance.now() - started };
+    return { result, elapsed: workedMs() - started };
   }
 
   it('checks a valid site of 20,000 features and 100,000 coordinates in well under 3 seconds', () => {
