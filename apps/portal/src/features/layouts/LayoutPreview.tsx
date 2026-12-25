@@ -2,7 +2,7 @@ import type { LayoutBox } from '@tinnox/contracts';
 import { effectiveContentRect } from '@tinnox/domain';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
-import { guidanceText, LAYOUT_CANVAS_HINT } from '../../lib/guidance.ts';
+import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_CANVAS_PAUSED } from '../../lib/guidance.ts';
 import {
   atLeastSize,
   canMove,
@@ -168,7 +168,10 @@ export function LayoutPreview({
             ? []
             : [{ handle, hit: handleHitBox(box, handle, measured, shown) }];
         });
-  const hint = guidanceText(LAYOUT_CANVAS_HINT, editable);
+  const hints = [
+    { text: guidanceText(LAYOUT_CANVAS_HINT, editable), now: every !== null },
+    { text: guidanceText(LAYOUT_CANVAS_PAUSED, editable), now: every === null },
+  ];
 
   return (
     <Card as="section" className="tx-layout-preview-card" aria-labelledby={titleId}>
@@ -274,11 +277,22 @@ export function LayoutPreview({
           >
             {ZONE_GAP_NOTE}
           </p>
-          {hint !== null && (
-            <p className="tx-layout-editor__help" data-testid="layout-preview-hint">
-              {hint}
-            </p>
-          )}
+          {/* One over the other, so the room is the longer one's whichever is true. */}
+          <div className="tx-layout-preview__hints">
+            {hints.map(
+              ({ text, now }, at) =>
+                text !== null && (
+                  <p
+                    key={at}
+                    className="tx-layout-editor__help"
+                    data-off={!now || undefined}
+                    data-testid={now ? 'layout-preview-hint' : undefined}
+                  >
+                    {text}
+                  </p>
+                ),
+            )}
+          </div>
         </div>
       </div>
     </Card>

@@ -123,6 +123,9 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
       expect(below(screen)).toEqual(at);
       await bottom.clear();
       await expect.element(note).not.toBeVisible();
+      await expect
+        .element(screen.getByTestId('layout-preview-hint'))
+        .toMatchTextContent('Dragging is paused');
       expect(below(screen)).toEqual(at);
     },
   );

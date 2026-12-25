@@ -145,6 +145,24 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
       );
   });
 
+  it('says that dragging is paused while an edge does not read, or Right is not after Left', async () => {
+    const screen = await renderEditor();
+    const hint = screen.getByTestId('layout-preview-hint');
+    await expect.element(hint).toMatchTextContent('Drag an edge');
+    const left = screen.getByTestId('layout-zone-1-left');
+    for (const text of ['', '100']) {
+      await left.fill(text);
+      await expect
+        .element(hint)
+        .toHaveTextContent(
+          'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
+        );
+      expect(handleIds(screen)).toEqual([]);
+    }
+    await left.fill('0');
+    await expect.element(hint).toMatchTextContent('Drag an edge');
+  });
+
   it('drags the shared edge from anywhere along it, with the resize cursor all the way', async () => {
     const screen = await renderEditor();
     const handle = screen.getByTestId('layout-preview-handle-0-s');

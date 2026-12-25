@@ -229,6 +229,13 @@ export const LAYOUT_CANVAS_HINT: Guided = {
     'Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields.',
 };
 
+/** In place of `LAYOUT_CANVAS_HINT` while a zone has no box to drag. */
+export const LAYOUT_CANVAS_PAUSED: Guided = {
+  fact: '',
+  action:
+    'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',
