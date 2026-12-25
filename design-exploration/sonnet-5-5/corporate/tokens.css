@@ -5,9 +5,10 @@
  * this direction's. One theme (light). Plain colour values only, all on :root, all before
  * the first @media block (the check tool reads this file up to there).
  *
- * New tokens (not in the portal): --row-selected, --info, --info-bg, --ink-3 use notes,
+ * New tokens (not in the portal): --row-selected (a chosen table row), --info and --info-bg
+ * (Updating, Waiting, Changes waiting), --accent-soft (the count chip on the primary button),
  * --chrome, --chrome-2, --chrome-3, --chrome-line, --on-chrome, --on-chrome-2, --chrome-icon,
- * --chrome-mark (the dark navigation rail), --rail-w, --inspector-w, --topbar-h.
+ * --chrome-mark (the dark navigation rail) and --inspector-w (the width of the inspector beside lists).
  *
  * Reading guide for the blue:
  * - --accent / --accent-hover / --on-accent: filled controls (the primary button, checked
@@ -48,6 +49,7 @@
   --accent: #13243d;
   --accent-hover: #213a5e;
   --on-accent: #ffffff;
+  --accent-soft: #37588a;
   --link: #1d45cf;
   --link-hover: #14339e;
   --nav-icon: #3a5bd0;

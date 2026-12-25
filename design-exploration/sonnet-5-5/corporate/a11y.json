@@ -3,7 +3,7 @@
     "lane": "sonnet-5-5",
     "sector": "corporate",
     "axeViolations": 0,
-    "axeUndecided": 17,
+    "axeUndecided": 5,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -17,19 +17,7 @@
     {
       "page": "apps",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 5,
-          "targets": [
-            ".insp-sub",
-            "dt:nth-child(1)",
-            "dd:nth-child(2)",
-            "dt:nth-child(3)",
-            "dd:nth-child(4)"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 48,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -79,16 +67,7 @@
     {
       "page": "media",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 2,
-          "targets": [
-            ".insp-sub > .st-ok.status",
-            ".insp-sub > .muted"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 48,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -98,16 +77,7 @@
     {
       "page": "playlists",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 2,
-          "targets": [
-            "figure:nth-child(7) > figcaption",
-            "figure:nth-child(7) > figcaption > .n"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 49,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -140,11 +110,9 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 3,
+          "count": 1,
           "targets": [
-            ".pv-t",
-            ".insp-sec:nth-child(1) > .insp-sub",
-            ".status-big > .status-cell > .st-info.status"
+            ".pv-t"
           ]
         }
       ],
@@ -160,10 +128,9 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 2,
+          "count": 1,
           "targets": [
-            ".signin-art > span",
-            ".fine"
+            ".signin-art > span"
           ]
         }
       ],
