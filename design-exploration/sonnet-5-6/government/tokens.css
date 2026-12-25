@@ -1,0 +1,131 @@
+/*
+ * TINNOX CMS, government sector theme ("Register"): black ink on white, one deep navy-teal
+ * masthead, ruled tables, square corners, large targets. Token names follow
+ * apps/portal/src/styles/tokens.css. New tokens are marked NEW. One theme.
+ * Colours in styles.css come only from here (artwork in the SVGs excepted).
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f4f6;
+  --surface-3: #e8ebef;
+  --row-selected-hover: #dfe4e9;
+  --glass: rgb(255 255 255 / 0.93);
+  --scrim: rgb(9 20 30 / 0.55);
+
+  /* The masthead: who is signed in, and where */
+  --masthead: #0f2b3d; /* NEW */
+  --on-masthead: #ffffff; /* NEW */
+  --on-masthead-2: #c6d6e0; /* NEW */
+  --masthead-line: rgb(255 255 255 / 0.45); /* NEW */
+  --masthead-hover: rgb(255 255 255 / 0.12); /* NEW */
+
+  /* Fills */
+  --fill: rgb(20 23 26 / 0.05);
+  --fill-hover: rgb(20 23 26 / 0.09);
+  --fill-disabled: rgb(20 23 26 / 0.03);
+
+  /* Lines */
+  --line: #d6dade;
+  --line-strong: #969da5;
+  --line-control: #5d646c;
+  --rule: #14171a; /* NEW: the heavy rule above each section */
+
+  /* Text */
+  --ink: #14171a;
+  --ink-2: #3f464d;
+  --ink-3: #585f66;
+
+  /* Actions */
+  --accent: #0f4c68;
+  --accent-hover: #0a3a50;
+  --on-accent: #ffffff;
+  --nav-icon: #5d646c; /* kept for the portal's token set: the government menu has no icons */
+  --link: #0a4d77;
+  --link-hover: #073552;
+  --focus: #7a2fb5;
+  --focus-halo: rgb(122 47 181 / 0.22);
+
+  /* Status: each also has its own shape and its word */
+  --ok: #1b6838;
+  --ok-bg: #e6f2ea;
+  --ok-hover: #13502a;
+  --info: #17599a; /* NEW */
+  --info-bg: #e5eff9; /* NEW */
+  --warn: #8a4a00;
+  --warn-bg: #fbeed8;
+  --danger: #a1161a;
+  --danger-bg: #fbe8e8;
+  --danger-text-hover: #7f1013;
+  --danger-solid-hover: #84121a;
+  --on-danger: #ffffff;
+  --neutral-bg: #eceef1;
+  --chip-pressed-hover: #2b3137;
+
+  /* Tag squares */
+  --tag-teal: #0d6e68;
+  --tag-sky: #1d6fb0;
+  --tag-slate: #5d646c;
+  --tag-green: #2f7d3b;
+  --tag-amber: #a86400;
+  --tag-red: #b3261e;
+  --tag-violet: #5b3fb0;
+  --tag-pink: #a83272;
+
+  /* Type: designed for low-vision reading */
+  --font-body: 'Atkinson Hyperlegible Next', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: 'Atkinson Hyperlegible Next', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, Menlo, monospace;
+
+  /* Shape: square */
+  --r-xs: 2px;
+  --r-sm: 2px;
+  --r-md: 2px;
+  --r-lg: 2px;
+  --r-pill: 2px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  --h-sm: 32px;
+  --h-md: 40px;
+  --h-lg: 48px;
+
+  --shadow-1: none;
+  --shadow-2: 0 6px 20px rgb(9 20 30 / 0.16);
+  --shadow-3: 0 18px 44px rgb(9 20 30 / 0.22);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 5px var(--focus);
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 0ms;
+  --t: 0ms;
+  --t-slow: 0ms;
+
+  --sidebar-w: 208px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 62px;
+  --content-max: 1440px;
+  --gutter: 28px;
+
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --gutter: 16px;
+  }
+}

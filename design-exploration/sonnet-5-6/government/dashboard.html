@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Wrenfield City Council · TINNOX CMS</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="page-dashboard">
+<a class="skip" href="#main">Skip to main content</a>
+<header class="masthead">
+  <div class="mh-left"><a class="wordmark" href="dashboard.html">TINNOX</a><span class="mh-org">Wrenfield City Council</span></div>
+  <div class="mh-right">
+    <p class="who"><span class="who-name">Helen Varga<span class="who-role">, Admin</span></span><span class="who-last">Previous sign-in Mon 15 Feb 2027, 4:12 pm</span></p>
+    <button type="button" class="btn btn-masthead">Sign out</button>
+  </div>
+</header>
+<div class="frame-app">
+  <nav class="side" aria-label="Sections">
+    <ul><li><a href="dashboard.html" aria-current="page">Dashboard</a></li><li><a href="media.html">Media</a></li><li><a href="apps.html">Apps</a></li><li><a href="playlists.html">Playlists</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="schedules.html">Schedules</a></li><li><a href="screens.html">Screens</a></li><li><a href="reports.html">Reports</a></li></ul>
+    <p class="side-foot"><a href="#settings">Settings</a></p>
+  </nav>
+  <details class="menu-m"><summary>Menu</summary><nav aria-label="Sections menu"><ul><li><a href="dashboard.html" aria-current="page">Dashboard</a></li><li><a href="media.html">Media</a></li><li><a href="apps.html">Apps</a></li><li><a href="playlists.html">Playlists</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="schedules.html">Schedules</a></li><li><a href="screens.html">Screens</a></li><li><a href="reports.html">Reports</a></li></ul></nav></details>
+  <main id="main" class="main">
+    <div class="page-head">
+      <div class="titles"><h1>Dashboard</h1><p class="sub">26 screens at 5 sites, as each player last reported. Read at 10:42 am, Tue 16 Feb 2027.</p></div>
+      <div class="actions"><button type="button" class="btn btn-secondary">Refresh</button><button type="button" class="btn btn-primary">Push to screens <span class="count">2</span><span class="vh"> screens with changes waiting</span></button><button type="button" class="btn btn-emergency">Send emergency message</button></div>
+    </div>
+
+<section class="alarm" aria-labelledby="h-em">
+  <div class="alarm-now">
+    <h2 id="h-em">Emergency messages</h2>
+    <p class="alarm-state">No emergency message is up.</p>
+    <p class="fine">Owners and Admins can send one.</p>
+  </div>
+  <div class="alarm-last">
+    <p class="alarm-head"><span class="kicker">Last message</span> <span class="sev">Warning</span> Heat health alert</p>
+    <p class="fine">Sent 12 Jan 2027, 2:05 pm by Rohan Mehta to all screens. Cleared 12 Jan 2027, 7:02 pm by Helen Varga. Players reported showing it on 22 screens.</p>
+  </div>
+  <a class="alarm-link" href="#main">All emergency messages</a>
+</section>
+
+<section class="sec " aria-labelledby="h-status">
+  <div class="sec-head"><h2 id="h-status">Screens</h2><a class="sec-link" href="screens.html">All 26 screens</a></div>
+  <table class="reg status-table">
+  <caption class="vh">Screens by status</caption>
+  <thead><tr><th scope="col">Status</th><th scope="col" class="num">Screens</th><th scope="col">Includes</th><th scope="col" class="meaning">What it means</th></tr></thead>
+  <tbody><tr class="t-ok"><th scope="row"><a href="screens.html"><svg class="mark m-ok" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="5.5"/></svg><span>In sync</span></a></th><td class="num big">20</td><td>18 in sync, 2 standing by</td><td class="meaning">The player has the latest push.</td></tr><tr class="t-info"><th scope="row"><a href="screens.html"><svg class="mark m-info" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 1.5a4.5 4.5 0 0 1 0 9z"/></svg><span>Updating or waiting</span></a></th><td class="num big">1</td><td>1 updating</td><td class="meaning">Downloading the latest push; the last complete one still shows.</td></tr><tr class="t-warn"><th scope="row"><a href="screens.html"><svg class="mark m-warn" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6 0.6 11.6 11H0.4z"/></svg><span>Needs attention</span></a></th><td class="num big">2</td><td>1 not reporting, 1 error</td><td class="meaning">No recent report, or the player reported an error.</td></tr><tr class="t-none"><th scope="row"><a href="screens.html"><svg class="mark m-none" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 1.5"/></svg><span>Not paired</span></a></th><td class="num big">3</td><td>No player paired</td><td class="meaning">No player holds a credential, so nothing is sent to it.</td></tr></tbody>
+</table>
+</section>
+
+<div class="cols two">
+  <section class="sec " aria-labelledby="h-att">
+  <div class="sec-head"><h2 id="h-att">Needs attention</h2></div>
+  <table class="reg">
+    <thead><tr><th scope="col">Screen</th><th scope="col">Status</th><th scope="col">Last report</th></tr></thead>
+    <tbody><tr><th scope="row"><a href="screens.html"><span class="code">LIB-04</span> <span>Lift lobby</span></a><small>Central Library</small></th><td><span class="status"><svg class="mark m-warn" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><path d="M6 0.6 11.6 11H0.4z"/></svg><span class="status-word w-warn">Not reporting</span></span></td><td class="nowrap">52 minutes ago</td></tr><tr><th scope="row"><a href="screens.html"><span class="code">DEP-03</span> <span>Workshop</span></a><small>Works Depot</small></th><td><span class="status"><svg class="mark m-danger" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true" focusable="false"><rect x="0.5" y="0.5" width="11" height="11"/><path d="M3.4 3.4l5.2 5.2M8.6 3.4L3.4 8.6" stroke="var(--surface)" stroke-width="1.8" fill="none"/></svg><span class="status-word w-danger">Error</span></span><small>The player reports: image could not be displayed</small></td><td class="nowrap">1 minute ago</td></tr></tbody>
+  </table>
+</section>
+  <section class="sec " aria-labelledby="h-chg">
+  <div class="sec-head"><h2 id="h-chg">Changes waiting</h2><p class="sec-note">Screens keep showing what they have until you push.</p><a class="sec-link" href="screens.html">Review</a></div>
+  <table class="reg">
+    <thead><tr><th scope="col">Screen</th><th scope="col">What changed</th></tr></thead>
+    <tbody><tr><th scope="row"><a href="screens.html"><span class="code">CIV-01</span> <span>Main foyer</span></a><small>Civic Centre</small></th><td>Civic foyer edited<small>Helen Varga, 10:18 am</small></td></tr><tr><th scope="row"><a href="screens.html"><span class="code">EAS-03</span> <span>Waiting area</span></a><small>Eastfield Customer Service</small></th><td>Civic foyer edited<small>Helen Varga, 10:18 am</small></td></tr></tbody>
+  </table>
+</section>
+</div>
+
+<div class="cols wide-left">
+  <section class="sec " aria-labelledby="h-rec">
+  <div class="sec-head"><h2 id="h-rec">Record of activity</h2><a class="sec-link" href="#main">Full audit log</a></div>
+  <table class="reg record-log">
+    <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Object</th><th scope="col">Person</th><th scope="col">Result</th></tr></thead>
+    <tbody><tr><td class="nowrap">10:40 am</td><td class="nowrap">Media uploaded</td><td class="obj">Toolbox talk heat safety.mp4</td><td>Grace Liu<span class="role">Editor</span></td><td><span class="result">Succeeded</span></td></tr><tr><td class="nowrap">10:31 am</td><td class="nowrap">Pushed to screen</td><td class="obj">CIV-03 Council chamber foyer</td><td>Helen Varga<span class="role">Admin</span></td><td><span class="result">Succeeded</span></td></tr><tr><td class="nowrap">10:18 am</td><td class="nowrap">Playlist updated</td><td class="obj">Civic foyer</td><td>Helen Varga<span class="role">Admin</span></td><td><span class="result">Succeeded</span></td></tr><tr><td class="nowrap">10:12 am</td><td class="nowrap">Media check</td><td class="obj">Planning notice (scan).pdf</td><td>System</td><td><span class="result r-fail">Failed</span></td></tr><tr><td class="nowrap">9:46 am</td><td class="nowrap">Media uploaded</td><td class="obj">Station Street roadworks.png</td><td>Grace Liu<span class="role">Editor</span></td><td><span class="result">Succeeded</span></td></tr></tbody>
+  </table>
+</section>
+  <section class="sec " aria-labelledby="h-access">
+  <div class="sec-head"><h2 id="h-access">Your access</h2><a class="sec-link" href="#main">People</a></div>
+  <p class="role-line">You are signed in as <strong>Helen Varga</strong>, <strong>Admin</strong>.</p>
+    <p class="fine">Everything an Editor does, plus inviting, changing and removing Editors and Viewers and reading the full audit log. Admins can send emergency messages.</p>
+    <div class="kv-pair">
+      <dl class="kv" aria-label="People with access"><div><dt>Owner</dt><dd>1</dd></div><div><dt>Admins</dt><dd>2</dd></div><div><dt>Editors</dt><dd>2</dd></div><div><dt>Viewers</dt><dd>1</dd></div></dl>
+      <dl class="kv" aria-label="Library"><div><dt>Media files</dt><dd>58</dd></div><div><dt>Playlists</dt><dd>9</dd></div><div><dt>Storage used</dt><dd>2.1 of 20 GB</dd></div><div><dt>Alert addresses</dt><dd>2</dd></div></dl>
+    </div>
+</section>
+</div>
+    <footer class="page-foot"><p>Screen status is what each player last reported. It is not proof of what a screen shows.</p><p>Times are in Australian Eastern Daylight Time. Actions are recorded in the audit log.</p></footer>
+  </main>
+</div>
+</body>
+</html>

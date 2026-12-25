@@ -1,0 +1,132 @@
+/*
+ * TINNOX CMS, corporate sector theme ("Estate"): graphite, ivory and one champagne accent.
+ * Token names follow apps/portal/src/styles/tokens.css. New tokens are marked NEW.
+ * One theme. Colours in styles.css come only from here (artwork in the SVGs excepted).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg: #111316;
+  --rail: #0c0e10; /* NEW: the sidebar */
+  --surface: #181b1f;
+  --surface-2: #1e2227;
+  --surface-3: #2a2f36;
+  --row-selected-hover: #232830;
+  --glass: rgb(12 14 16 / 0.86);
+  --scrim: rgb(0 0 0 / 0.6);
+
+  /* Translucent fills */
+  --fill: rgb(255 255 255 / 0.06);
+  --fill-hover: rgb(255 255 255 / 0.11);
+  --fill-disabled: rgb(255 255 255 / 0.04);
+
+  /* Lines */
+  --line: rgb(255 255 255 / 0.09);
+  --line-strong: rgb(255 255 255 / 0.16);
+  --line-control: #79818c;
+
+  /* Text */
+  --ink: #f1eee7;
+  --ink-2: #b4b0a6;
+  --ink-3: #8b887f;
+
+  /* Primary actions are ivory; champagne marks the brand, links and the current page */
+  --accent: #e8dfca;
+  --accent-hover: #dbcfb1;
+  --on-accent: #16140f;
+  --link: #d8bd8a;
+  --link-hover: #efd9ac;
+  --brand: #d8bd8a; /* NEW */
+  --nav-icon: #9a958a;
+  --focus: #e4c586;
+  --focus-halo: rgb(228 197 134 / 0.28);
+
+  /* Status */
+  --ok: #92cfa3;
+  --ok-bg: #1a2b21;
+  --ok-hover: #a8dbb6;
+  --info: #94c3ee; /* NEW: updating, waiting for player */
+  --info-bg: #172835; /* NEW */
+  --warn: #f6a062;
+  --warn-bg: #35241a;
+  --danger: #ff8d80;
+  --danger-bg: #3a201f;
+  --danger-text-hover: #ffaaa0;
+  --danger-solid-hover: #ffa398;
+  --on-danger: #1c0e0c;
+  --neutral-bg: #25292f;
+  --chip-pressed-hover: #d8d4cc;
+
+  /* Tag dots */
+  --tag-teal: #5cc6c0;
+  --tag-sky: #79b8f2;
+  --tag-slate: #a6adb5;
+  --tag-green: #8fcf8f;
+  --tag-amber: #e8ae55;
+  --tag-red: #ff8d80;
+  --tag-violet: #b0a6f5;
+  --tag-pink: #ee92b6;
+
+  /* Type */
+  --font-body: 'Geist', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape: tighter than the portal, a premium tool rather than a consumer app */
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 980px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  --h-sm: 30px;
+  --h-md: 36px;
+  --h-lg: 44px;
+
+  --shadow-1: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-2: 0 8px 28px rgb(0 0 0 / 0.55);
+  --shadow-3: 0 30px 70px rgb(0 0 0 / 0.55);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t: 200ms;
+  --t-slow: 320ms;
+
+  --sidebar-w: 224px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 72px;
+  --content-max: 1440px;
+  --gutter: 32px;
+
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --gutter: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t: 0ms;
+    --t-slow: 0ms;
+  }
+}
