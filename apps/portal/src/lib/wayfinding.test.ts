@@ -1,4 +1,4 @@
-import { WAYFINDING_V2_LIMITS } from '@tinnox/contracts';
+import { WAYFINDING_V2_LIMITS, type WayfindingMapV2 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
   inventedFormat1,
@@ -17,7 +17,7 @@ import {
   linkLabelError,
   mapErrorsFromApi,
   mapFieldErrors,
-  ONE_LAYER_ALONE,
+  NOT_A_WHOLE_MAP,
   placesByLevel,
   previewLine,
   publicChange,
@@ -27,6 +27,7 @@ import {
   shortHost,
   type MapFileCheck,
 } from './wayfinding.ts';
+import { toGeojson } from './wayfindingGeojson.ts';
 
 const file = (name: string, value: unknown) => ({ name, text: JSON.stringify(value) });
 
@@ -55,7 +56,7 @@ describe('the import check in the browser (plan 6.2)', () => {
     expect(check.preview.reach.map(reachLine)).toContain('On foot: all 2 places reach each other');
   });
 
-  it('refuses a map of the older kind, in three files or one layer of it alone, and checks none of it', () => {
+  it('refuses several files, and one file that is no whole map, with what to do, and checks none of it', () => {
     const { roads, places, areas } = inventedFormat1();
     const refusedWith = (check: MapFileCheck) => (check.ok ? null : check);
     // The three files, as they used to be imported, and two of them.
@@ -75,17 +76,40 @@ describe('the import check in the browser (plan 6.2)', () => {
         warnings: [],
       });
     }
-    // One layer alone, named by its file.
-    expect(refusedWith(checkPickedFiles([file('roads.geojson', roads)]))).toEqual({
-      ok: false,
-      faults: [expect.objectContaining({ where: 'roads.geojson', message: ONE_LAYER_ALONE })],
-      warnings: [],
-    });
+    // One file that is a bare collection of features, named by its file: a layer of the older
+    // kind, a map downloaded here that another tool saved without its "format" line, or any plain
+    // GeoJSON. It is told first what is missing.
+    const { format: _format, ...resaved } = toGeojson(
+      inventedMap() as unknown as WayfindingMapV2,
+    ) as Record<string, unknown>;
+    const plain = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [135, -30] },
+          properties: { name: 'Corner café', amenity: 'cafe' },
+        },
+      ],
+    };
+    for (const [name, value] of [
+      ['roads.geojson', roads],
+      ['yard resaved.geojson', resaved],
+      ['export.geojson', plain],
+    ] as const) {
+      expect(refusedWith(checkPickedFiles([file(name, value)]))).toEqual({
+        ok: false,
+        faults: [expect.objectContaining({ where: name, message: NOT_A_WHOLE_MAP })],
+        warnings: [],
+      });
+    }
+    // With the line it lost, the map another tool saved is judged as a map again.
+    expect(checkPickedFiles([file('yard.geojson', { ...resaved, format: 2 })]).ok).toBe(true);
     expect(SEVERAL_FILES).toBe(
       'Choose one file: a map is a single file. A map in separate files for roads, places and areas is of an older kind that can no longer be imported: ask TINNOX to convert it into one file.',
     );
-    expect(ONE_LAYER_ALONE).toBe(
-      'This file is one layer of a map, not a whole map. A map in separate files for roads, places and areas is of an older kind that can no longer be imported: ask TINNOX to convert it into one file.',
+    expect(NOT_A_WHOLE_MAP).toBe(
+      'This file is not a whole map: a map’s file says "format": 2 beside its features. If another tool saved it, that line may have been lost. A map in separate files for roads, places and areas is of an older kind that can no longer be imported: ask TINNOX to convert it into one file.',
     );
   });
 

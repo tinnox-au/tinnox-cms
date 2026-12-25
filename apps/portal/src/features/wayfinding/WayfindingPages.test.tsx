@@ -21,7 +21,7 @@ import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts'
 import { ApiRequestError } from '../../api/client.ts';
 import {
   checkForEditing,
-  ONE_LAYER_ALONE,
+  NOT_A_WHOLE_MAP,
   PUBLISH_CONFIRMATION_SENTENCE,
   READ_FAILED_MESSAGE,
   SEVERAL_FILES,
@@ -458,7 +458,7 @@ describe('import and publish', () => {
     [
       'one layer of such a map alone',
       () => [mapFile(inventedFormat1().roads, 'roads.geojson')],
-      ONE_LAYER_ALONE,
+      NOT_A_WHOLE_MAP,
     ],
     [
       'a file that is no map at all',

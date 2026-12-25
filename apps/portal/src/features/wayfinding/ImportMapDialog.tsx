@@ -67,8 +67,8 @@ const IMPORT_WORDS: WriteErrorWords = {
  * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file,
  * one format 2 file. The browser runs the checker first and lists its faults with where they are
  * and what to do; only with none is the checked document sent. The server checks it again, and
- * its refusal is listed the same way. Several files, or one layer of the older kind of map, are
- * told that such a map is imported no more (`lib/wayfinding.ts`).
+ * its refusal is listed the same way. Several files, or one file that is no whole map, are told
+ * what a map's file is, and that the older kind in three files is imported no more.
  * Nothing is published here: visitors see a version only once an Admin or Owner publishes it.
  */
 export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMapDialogProps) {

@@ -109,7 +109,7 @@ export function shortHost(address: string): string | null {
 export interface MapFinding {
   /** Stable within one list, for React. */
   readonly key: string;
-  /** Where to look: "Places, feature 3", "Roads file, feature 2", "The whole map". */
+  /** Where to look: "Places, feature 3", the file's name ("yard.geojson"), "The whole map". */
   readonly where: string;
   /** The feature's name or reference, when the check knew it. */
   readonly feature: string | null;
@@ -767,8 +767,12 @@ const OLDER_KIND =
 /** More than one file was chosen: a map is one, and the older kind was three. */
 export const SEVERAL_FILES = `Choose one file: a map is a single file. ${OLDER_KIND}`;
 
-/** One file that is a bare collection of features: a layer of the older kind. */
-export const ONE_LAYER_ALONE = `This file is one layer of a map, not a whole map. ${OLDER_KIND}`;
+/**
+ * One file that is a bare collection of features. It may be a layer of the older kind, but as
+ * well a map downloaded here that another tool saved again without its "format" member, or any
+ * GeoJSON: so it is told first what is missing.
+ */
+export const NOT_A_WHOLE_MAP = `This file is not a whole map: a map’s file says "format": 2 beside its features. If another tool saved it, that line may have been lost. ${OLDER_KIND}`;
 
 /**
  * Checks what a person picked: one format 2 file, or a map downloaded here as GeoJSON
@@ -795,7 +799,7 @@ export function checkPickedFiles(files: readonly PickedFile[]): MapFileCheck {
       );
     }
     if (isRecord(read.value) && read.value['type'] === 'FeatureCollection') {
-      return refused(fault(ONE_LAYER_ALONE, file.name));
+      return refused(fault(NOT_A_WHOLE_MAP, file.name));
     }
     return checkV2(read.value);
   }
