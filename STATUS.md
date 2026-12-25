@@ -925,5 +925,8 @@ from: CMS-156
 ### CMS-180
 from: CMS-156
 
+**Notes**
+- 25 Dec: Also, from the review of 350: a broken file in which a room and a door share one id can leave the door without its entrance (wayfinding-imdf.ts:1965).
+
 ### CMS-181
 from: CMS-156
