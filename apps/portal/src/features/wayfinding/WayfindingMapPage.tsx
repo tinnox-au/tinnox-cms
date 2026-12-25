@@ -662,6 +662,9 @@ export function WayfindingMapPage() {
         }}
         onSaved={(saved) => {
           setData({ ...view, map: saved });
+          // `setData` drops a read that was on its way (a Refresh, the read after an import): read
+          // again, or what it was fetching would never show.
+          reload();
         }}
         onReread={reload}
       />
