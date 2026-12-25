@@ -41,7 +41,7 @@ describe('LayoutEditor: Undo and Redo by keyboard', () => {
     await expect.element(topOf(screen)).toHaveValue('85');
     await expect
       .element(screen.getByTestId('layout-editor-announcer'))
-      .toHaveTextContent('Undone: Band top edge changed.');
+      .toHaveTextContent('Undone: Band top edge changed. Zone 2 is now the band.');
     await userEvent.type(heading, '{Control>}{Shift>}z{/Shift}{/Control}');
     await expect.element(topOf(screen)).toHaveValue('86');
   });

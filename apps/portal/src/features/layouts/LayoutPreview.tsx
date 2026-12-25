@@ -26,6 +26,7 @@ import {
 } from '../../lib/layouts.ts';
 import { Card, CardHeader, cssVars, cx, Field, Icon, Select, Truncate } from '../../ui/index.ts';
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
+import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import type { ZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
@@ -191,6 +192,8 @@ export function LayoutPreview({
   // Drags wait until every edge reads.
   const every = boxes.every((box) => box !== null) ? boxes : null;
   const measured = content.size;
+  // A finger drags handles only, so nothing needs to be kept free on the zone for it.
+  const coarse = useMediaQuery('(pointer: coarse)');
   const handles =
     pointer === undefined || every === null || selected === null || measured === null
       ? []
@@ -201,7 +204,13 @@ export function LayoutPreview({
             : [
                 {
                   handle,
-                  hit: handleHitBox(box, handle, measured, shown, canMove(every, selected)),
+                  hit: handleHitBox(
+                    box,
+                    handle,
+                    measured,
+                    shown,
+                    !coarse && canMove(every, selected),
+                  ),
                 },
               ];
         });
@@ -282,12 +291,7 @@ export function LayoutPreview({
             })}
           {area !== null && pointer !== undefined && selected !== null && (
             // Over the selected zone, not inside it: a zone clips what it holds.
-            <div
-              className="tx-layout-preview__handles"
-              ref={content.measure}
-              aria-hidden="true"
-              data-dragging={pointer.active() || undefined}
-            >
+            <div className="tx-layout-preview__handles" ref={content.measure} aria-hidden="true">
               {handles.map(({ handle, hit }) => (
                 <div
                   key={handle}

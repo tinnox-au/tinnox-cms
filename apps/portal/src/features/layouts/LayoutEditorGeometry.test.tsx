@@ -378,11 +378,15 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await screen.getByTestId('layout-undo').click();
     await expect.element(screen.getByTestId('layout-zone-2-playlist')).toHaveValue(ID(3));
     await expect.element(screen.getByTestId('layout-zone-2-left')).toHaveValue('50');
-    await expect.element(announcer).toHaveTextContent('Undone: Zone 3 removed.');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Undone: Zone 3 removed. The band is now zone 2.');
 
     await screen.getByTestId('layout-redo').click();
     await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
-    await expect.element(announcer).toHaveTextContent('Redone: Zone 3 removed.');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Redone: Zone 3 removed. Zone 2 is now the band.');
   });
 
   it('keeps a name typed after a zone edit when the zone edit is undone', async () => {
@@ -490,7 +494,9 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
     await screen.getByTestId('layout-undo').click();
     await expect.element(left).toHaveValue('20');
     await expect.element(right).toHaveValue('60');
-    await expect.element(announcer).toHaveTextContent('Undone: Zone 2 width filled.');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Undone: Zone 2 width filled. The band is now zone 2.');
   });
 
   it('fills the height down to the band and says so', async () => {
@@ -800,7 +806,7 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
   });
 });
 
-it('says aloud that the band became zone 2 and is the band again, and that a name is full', async () => {
+it('says aloud that the band became zone 2 and is the band again, by Undo too, and that a name is full', async () => {
   const screen = await renderEditor();
   const announcer = screen.getByTestId('layout-editor-announcer');
   const bottom = screen.getByTestId('layout-zone-0-bottom');
@@ -811,8 +817,13 @@ it('says aloud that the band became zone 2 and is the band again, and that a nam
   const name = screen.getByTestId('layout-zone-0-name');
   await name.click();
   await expect.element(announcer).toHaveTextContent('Zone 2 is now the band.');
+  await userEvent.type(bottom, '{ArrowDown}');
+  await screen.getByTestId('layout-undo').click();
+  await expect
+    .element(announcer)
+    .toHaveTextContent('Undone: Main zone bottom edge changed. Zone 2 is now the band.');
   await name.fill('x'.repeat(39));
-  await expect.element(announcer).toHaveTextContent('Zone 2 is now the band.');
+  await expect.element(announcer).toMatchTextContent('Undone');
   await userEvent.type(name, 'xy');
   await expect.element(announcer).toHaveTextContent('A zone name has at most 40 characters.');
 });

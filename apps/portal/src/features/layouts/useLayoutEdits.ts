@@ -48,6 +48,13 @@ const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
 const recheckedEdges = (errors: LayoutErrors, next: LayoutDraft): LayoutErrors =>
   recheckedGeometry(withoutLayoutError(errors, 'bandPercent'), next);
 
+/** What is said, after `said`, when the zones stop being, or are again, the band preset: a label changes with it. */
+function withBandNews(said: string, before: LayoutDraft, next: LayoutDraft): string {
+  if ((before.bandPercent === null) === (next.bandPercent === null)) return said;
+  const news = next.bandPercent === null ? 'The band is now zone 2.' : 'Zone 2 is now the band.';
+  return said === '' ? news : `${said} ${news}`;
+}
+
 /**
  * The draft with the boxes a drag gives, from the draft at its press: a zone the drag left alone
  * keeps its text, and the same draft comes back when nothing moved.
@@ -182,12 +189,6 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     return true;
   };
 
-  /** Says that the zones stopped being, or are again, the band preset: a label changes with it. */
-  const announceBand = (next: LayoutDraft) => {
-    if ((draft.bandPercent === null) === (next.bandPercent === null)) return;
-    announce(next.bandPercent === null ? 'The band is now zone 2.' : 'Zone 2 is now the band.');
-  };
-
   const typed = (settled: boolean) => {
     if (!settled) setTyping((count) => count + 1);
   };
@@ -224,7 +225,8 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       setErrors(recheckedEdges(errors, next));
       const box = moved[index];
       if (box !== undefined) {
-        announce(zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box));
+        const said = zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box);
+        announce(withBandNews(said, start, next));
       }
     },
     onRestore: (start) => {
@@ -236,10 +238,12 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
   const travel = (to: typeof undone, done: 'Undone' | 'Redone') => {
     if (drag.active()) return;
     const result = to(steps, zoneEditOf(draft));
-    if (result === null || !form.edit(withPresetDerived(withZoneEdit(draft, result.value)))) return;
+    if (result === null) return;
+    const next = withPresetDerived(withZoneEdit(draft, result.value));
+    if (!form.edit(next)) return;
     keepHistory(result.history);
     setErrors(withoutLayoutError(withoutZoneErrors(errors), 'bandPercent'));
-    announce(`${done}: ${result.label}.`);
+    announce(withBandNews(`${done}: ${result.label}.`, draft, next));
   };
 
   return {
@@ -286,7 +290,8 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
         },
         recheckedEdges,
       );
-      if (done) announceBand(next);
+      const news = withBandNews('', draft, next);
+      if (done && news !== '') announce(news);
       typed(settled);
     },
     changeBand: (text, settled) => {
@@ -304,7 +309,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       const derived = withPresetDerived(draft);
       if (derived !== draft && form.edit(derived)) {
         setErrors(withoutLayoutError(errors, 'bandPercent'));
-        announceBand(derived);
+        announce(withBandNews('', draft, derived));
       }
     },
     actions: {

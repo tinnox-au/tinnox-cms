@@ -545,10 +545,10 @@
 }
 
 /*
- * A drag may show or hide the band's height field. The browser would scroll to keep what is below
- * it in place, and so move the canvas under the finger.
+ * Zones move with every edit. The browser would scroll to keep a zone's label in place, and so
+ * move the canvas under the finger.
  */
-body:has(.tx-layout-preview__handles[data-dragging]) {
+.tx-layout-preview__zone {
   overflow-anchor: none;
 }
 
@@ -575,19 +575,19 @@ body:has(.tx-layout-preview__handles[data-dragging]) {
 }
 
 /* Its box lies beside a thin zone (`handleHitBox`): the mark stays on the edge. */
-.tx-layout-preview__handle[data-outside][data-handle='n'] {
+.tx-layout-preview__handle[data-outside][data-handle^='n'] {
   align-items: end;
 }
 
-.tx-layout-preview__handle[data-outside][data-handle='s'] {
+.tx-layout-preview__handle[data-outside][data-handle^='s'] {
   align-items: start;
 }
 
-.tx-layout-preview__handle[data-outside][data-handle='w'] {
+.tx-layout-preview__handle[data-outside][data-handle$='w'] {
   justify-items: end;
 }
 
-.tx-layout-preview__handle[data-outside][data-handle='e'] {
+.tx-layout-preview__handle[data-outside][data-handle$='e'] {
   justify-items: start;
 }
 

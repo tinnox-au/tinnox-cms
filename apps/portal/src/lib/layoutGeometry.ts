@@ -337,7 +337,8 @@ export function canMove(boxes: readonly LayoutBox[], index: number): boolean {
  * zone under 48 px across an axis keeps one, the top or left when it is inside (on one under 24 px,
  * which is grabbed from outside, when a hit box has room there); a content area
  * under 48 px across an axis has none on it. A corner shows where both its edges do, on a zone of
- * 48 px or more both ways: on a thinner one it would cover them.
+ * 48 px or more both ways: on a thinner one it would cover them. A zone under 24 px both ways has
+ * the corner of its two edges only, since their hit boxes would lie on each other.
  */
 export function handlesOf(
   boxes: readonly LayoutBox[],
@@ -346,8 +347,8 @@ export function handlesOf(
 ): readonly Exclude<Handle, 'move'>[] {
   const box = boxes[index];
   if (box === undefined) return [];
-  const thin = (side: number, contentPx: number) =>
-    (side * contentPx) / LAYOUT_UNITS < HANDLE_ROOM_PX;
+  const thin = (side: number, contentPx: number, under = HANDLE_ROOM_PX) =>
+    (side * contentPx) / LAYOUT_UNITS < under;
   const onAxis = (start: number, side: number, contentPx: number): readonly [boolean, boolean] => {
     if (contentPx < HANDLE_ROOM_PX) return [false, false];
     const first = start > 0;
@@ -361,18 +362,23 @@ export function handlesOf(
   const [n, s] = onAxis(box.y, box.height, content.height);
   const shown = { n, s, e, w };
   const corners = !thin(box.width, content.width) && !thin(box.height, content.height);
-  return HANDLES.filter(
-    (handle) =>
-      (corners || handle.length === 1) && [...handle].every((c) => shown[c as keyof typeof shown]),
+  const handles = HANDLES.filter((handle) =>
+    [...handle].every((c) => shown[c as keyof typeof shown]),
   );
+  const corner = handles.filter((handle) => handle.length === 2);
+  const tiny =
+    thin(box.width, content.width, HANDLE_HIT_PX) &&
+    thin(box.height, content.height, HANDLE_HIT_PX);
+  if (tiny && corner.length > 0) return corner;
+  return corners ? handles : handles.filter((handle) => handle.length === 1);
 }
 
 /**
  * The hit box of a handle, in CSS px from the content box's top left, moved inside the content box
  * so the frame clips none of it (4.5): 24 × 24 px for a corner; for an edge 24 px across and its
- * whole length, clear of the corners in `shown` and never under 24 px. An edge of a `movable`
- * zone under 24 px across it has its box `outside` the zone, so that a press on the zone moves it.
- * A side of the content box shorter than 24 px cuts it down.
+ * whole length, clear of the corners in `shown` and never under 24 px. A handle of a `movable`
+ * zone under 24 px across it has its box `outside` the zone, so that a press on the zone moves it;
+ * the room beyond the edge cuts that box down, as a side of the content box under 24 px does any.
  */
 export function handleHitBox(
   box: LayoutBox,
@@ -391,18 +397,27 @@ export function handleHitBox(
     const size = Math.min(Math.max(to - from, HANDLE_HIT_PX), contentPx);
     return { at: Math.min(Math.max((from + to - size) / 2, 0), contentPx - size), size };
   };
-  const across =
-    handle === 'n' || handle === 's'
-      ? (box.height * content.height) / LAYOUT_UNITS
-      : (box.width * content.width) / LAYOUT_UNITS;
-  const outside = movable && handle.length === 1 && across < HANDLE_HIT_PX;
-  const beside = outside ? HANDLE_HIT_PX : 0;
+  const outside =
+    movable &&
+    [...handle].every(
+      (c) =>
+        (c === 'n' || c === 's' ? box.height * content.height : box.width * content.width) /
+          LAYOUT_UNITS <
+        HANDLE_HIT_PX,
+    );
   /** Along one axis, whose ends the letters `low` and `high` name. */
   const along = (low: string, high: string, start: number, side: number, contentPx: number) => {
     const from = (start * contentPx) / LAYOUT_UNITS;
     const to = ((start + side) * contentPx) / LAYOUT_UNITS;
-    if (handle.includes(low)) return place(from - beside, from, contentPx);
-    if (handle.includes(high)) return place(to, to + beside, contentPx);
+    if (outside && handle.includes(low)) {
+      const size = Math.min(HANDLE_HIT_PX, from);
+      return { at: from - size, size };
+    }
+    if (outside && handle.includes(high)) {
+      return { at: to, size: Math.min(HANDLE_HIT_PX, contentPx - to) };
+    }
+    if (handle.includes(low)) return place(from, from, contentPx);
+    if (handle.includes(high)) return place(to, to, contentPx);
     const corner = (end: string) =>
       shown.some((other) => other.length === 2 && other.includes(handle) && other.includes(end));
     const first = place(from, from, contentPx);

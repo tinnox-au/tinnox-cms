@@ -521,15 +521,31 @@ describe('handlesOf', () => {
     // Under the top border there is no room above it: the edge below it is the one shown.
     const high = { ...strip, y: 200 };
     expect(handlesOf([high], 0, LANDSCAPE_BOX)).toEqual(['s', 'w', 'e']);
-    // Small both ways: neither box covers the zone or the other.
+    // Small both ways: one corner, whose box covers nothing of the zone, near a border too.
     const small = { x: 5000, y: 5000, width: 200, height: 300 };
-    const around = handlesOf([small], 0, LANDSCAPE_BOX).map((handle) =>
-      handleHitBox(small, handle, LANDSCAPE_BOX, [], true),
-    );
-    expect(around.map(({ x, y }) => [x, y])).toEqual([
-      [314.4, 156],
-      [296, 173.4],
-    ]);
+    expect(handlesOf([small], 0, LANDSCAPE_BOX)).toEqual(['nw']);
+    const corner = { x: 296, y: 156, width: 24, height: 24 };
+    expect(handleHitBox(small, 'nw', LANDSCAPE_BOX, [], true)).toEqual({
+      ...corner,
+      outside: true,
+    });
+    // A finger never moves a zone by its body: the box is around the corner itself.
+    expect(handleHitBox(small, 'nw', LANDSCAPE_BOX, [], false)).toEqual({
+      ...corner,
+      x: 308,
+      y: 168,
+    });
+    expect(handlesOf([{ ...small, x: 0, y: 0 }], 0, LANDSCAPE_BOX)).toEqual(['se']);
+    // The room beyond the edge cuts the box down; it is never moved back over the zone.
+    expect(
+      handleHitBox(
+        { x: 0, y: 3500, width: 10_000, height: 3000 },
+        's',
+        { width: 340, height: 60 },
+        ['s'],
+        true,
+      ),
+    ).toEqual({ x: 0, y: 39, width: 340, height: 21, outside: true });
     // A band with no room to move: its whole edge.
     const band = { x: 0, y: 9500, width: 10_000, height: 500 };
     expect(handleHitBox(band, 'n', LANDSCAPE_BOX, ['n'], false)).toEqual({
