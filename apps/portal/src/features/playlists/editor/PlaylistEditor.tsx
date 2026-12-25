@@ -38,7 +38,7 @@ import {
   type LibraryEntry,
   type ProblemTarget,
 } from '../../../lib/playlistEditor.ts';
-import { useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCanOnceGiven, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
 import { touchWithWebNote } from '../../../lib/wayfindingApps.ts';
@@ -80,7 +80,7 @@ export interface PlaylistEditorProps {
 /**
  * The editor of one playlist. The draft lives here until "Save draft" replaces the stored
  * playlist with it (`PUT /api/playlists/:id`, the whole item list); nothing reaches a screen
- * until it is pushed. Without `content.write` (decided when the page opens) it is read-only:
+ * until it is pushed. Without `content.write` (`useCanOnceGiven`) it is read-only:
  * no header actions, no library, nothing to drag, move, remove or change.
  */
 export function PlaylistEditor({ initial }: PlaylistEditorProps) {
@@ -93,7 +93,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const directoryOn = features.directory;
   const toast = useToast();
   const push = usePush();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
 
   const [saved, setSaved] = useState(initial);
   const reread = useReread(

@@ -1159,15 +1159,11 @@ export function contentPathOf(assessment: {
  * screen with nothing assigned stays `nothing_assigned`. Any other display is returned as it is.
  */
 export function parkAssessment(assessment: DisplayAssessment, parking: Parking): DisplayAssessment {
-  if (assessment.state === 'nothing_assigned' || !parking.parked.has(assessment.display.id)) {
-    return assessment;
-  }
-  return {
-    ...assessment,
-    state: 'blocked',
-    draft: null,
-    issues: parkedIssues(parking, assessment.display.id, contentPathOf(assessment)),
-  };
+  if (assessment.state === 'nothing_assigned') return assessment;
+  const issues = parkedIssues(parking, assessment.display.id, contentPathOf(assessment));
+  return issues.length === 0
+    ? assessment
+    : { ...assessment, state: 'blocked', draft: null, issues };
 }
 
 /** How many displays a push would act on: the rows in `never_pushed` or `changes`. */
@@ -1418,8 +1414,7 @@ export function auditRejectedPublication(input: {
     actorType: 'operator',
     actorId: input.membershipId,
     action: 'publication.create',
-    objectType:
-      input.layoutId !== null ? 'layout' : input.scheduleId !== null ? 'schedule' : 'playlist',
+    objectType: contentPathOf({ schedule: input.scheduleId, layout: input.layoutId }),
     objectId: input.layoutId ?? input.scheduleId ?? input.playlistId,
     result: 'failure',
     detail: {

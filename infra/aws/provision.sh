@@ -72,8 +72,11 @@ issuer=$(output_of "$STACK-identity" Issuer)
 
 say "Environment $environment, commit $(git -C "$repository" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 say 'Building the provisioning image from this checkout ...'
-docker build --quiet --file "$repository/apps/api/Dockerfile" --target provision \
-  --tag "$IMAGE" "$repository" >/dev/null
+# Run by the id this build prints, never by the tag: another checkout on this machine may
+# move the tag meanwhile. If Docker then drops this image, the run stops (--pull never).
+image=$(docker build --quiet --file "$repository/apps/api/Dockerfile" --target provision \
+  --tag "$IMAGE" "$repository")
+readonly image
 
 # The port forward: this machine's port to the database, through the server. The
 # connection string names the database's own host name, which the container is told is
@@ -112,13 +115,13 @@ done
 # Provisioning gets the issuer and your AWS credentials; the player-update and org-feature
 # tools only the migrator's connection string.
 tool=(--env PROVISION_IDP_ISSUER --env AWS_ACCESS_KEY_ID --env AWS_SECRET_ACCESS_KEY
-  --env AWS_SESSION_TOKEN "$IMAGE")
+  --env AWS_SESSION_TOKEN "$image")
 if [ "$1" = player-update ]; then
   shift
-  tool=(--entrypoint node "$IMAGE" --disable-warning=ExperimentalWarning scripts/player-update.ts)
+  tool=(--entrypoint node "$image" --disable-warning=ExperimentalWarning scripts/player-update.ts)
 elif [ "$1" = org-feature ]; then
   shift
-  tool=(--entrypoint node "$IMAGE" --disable-warning=ExperimentalWarning scripts/org-feature.ts)
+  tool=(--entrypoint node "$image" --disable-warning=ExperimentalWarning scripts/org-feature.ts)
 fi
 status=0
 (
@@ -128,7 +131,7 @@ status=0
   export DATABASE_MIGRATOR_URL PROVISION_IDP_ISSUER="$issuer"
   terminal=()
   if [ -t 0 ] && [ -t 1 ]; then terminal=(--tty); fi
-  docker run --rm --interactive "${terminal[@]}" --network host \
+  docker run --rm --interactive --pull never "${terminal[@]}" --network host \
     --add-host "$database_host:127.0.0.1" \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \

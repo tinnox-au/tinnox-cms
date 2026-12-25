@@ -5,7 +5,8 @@
 // ahead of the server's, behind it, or set back.
 //
 // The map is the invented shopping centre with two defibrillators 80 m apart on the open ground,
-// A to the west and B to the east, on a line whose two halves can each be closed.
+// A to the west and B to the east, on a line whose two halves can each be closed; and its main
+// door, which can be closed with the path beside it.
 import fc from 'fast-check';
 import { nearestWayfindingEmergency, type WayfindingProfileV2 } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
@@ -28,6 +29,11 @@ const east = (metres: number) => MID + metres / (111_320 * Math.cos((30 * Math.P
 const EAST_HALF = 'outside-520_m85-610_m85';
 const WEST_HALF = 'outside-490_m85-520_m85';
 const START_PLACE = 'info-g';
+// By the main door. With the door and this path closed, no defibrillator can be reached from
+// BY_DOOR, and one can from ON, 8.6 m from it (the review of pull request 334).
+const DOOR_PATH = 'outside-520_m40-560_m40';
+const BY_DOOR = [135.0056454, -30.0003467] as const;
+const ON = [135.0055567, -30.000356] as const;
 
 interface Document {
   places: { features: { geometry: { coordinates: number[] }; properties: object }[] };
@@ -52,7 +58,7 @@ const loaded = (() => {
 
 type Step =
   | { readonly do: 'fix'; readonly x: number; readonly accuracyM: number; readonly afterMs: number }
-  | { readonly do: 'fix_elsewhere'; readonly where: 'indoors' | 'off_map' }
+  | { readonly do: 'fix_elsewhere'; readonly where: 'indoors' | 'off_map' | 'by_door' }
   | { readonly do: 'fail'; readonly reason: 'denied' | 'unsupported' | 'timeout' | 'unavailable' }
   | { readonly do: 'my_position' | 'track' | 'nearest' | 'start_place' }
   | { readonly do: 'mode'; readonly mode: 'walk' | 'step_free' | 'vehicle' }
@@ -73,7 +79,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
   },
   fc.record({
     do: fc.constant('fix_elsewhere' as const),
-    where: fc.constantFrom('indoors' as const, 'off_map' as const),
+    where: fc.constantFrom('indoors' as const, 'off_map' as const, 'by_door' as const),
   }),
   fc.record({
     do: fc.constant('fail' as const),
@@ -108,7 +114,7 @@ const step: fc.Arbitrary<Step> = fc.oneof(
     weight: 2,
     arbitrary: fc.record({
       do: fc.constant('close' as const),
-      path: fc.constantFrom(EAST_HALF, WEST_HALF, null),
+      path: fc.constantFrom(EAST_HALF, WEST_HALF, DOOR_PATH, null),
       forMs: fc.constantFrom(30_000, 300_000),
     }),
   },
@@ -237,6 +243,7 @@ function check(steps: readonly Step[], serverAheadMs: number): void {
         phone += 1000;
         server += 1000;
         if (next.where === 'indoors') fixAt(135.0039617, -29.9999, 5, false);
+        else if (next.where === 'by_door') fixAt(...BY_DOOR, 5, true);
         else fixAt(135.02, -30.02, 5, false);
         break;
       case 'fail':
@@ -276,7 +283,8 @@ function check(steps: readonly Step[], serverAheadMs: number): void {
               : [
                   {
                     pathRefs: [next.path],
-                    connectorRefs: [],
+                    // The path by the main door is closed with the door.
+                    connectorRefs: next.path === DOOR_PATH ? ['door-main'] : [],
                     reason: 'works',
                     endsAtMs: server + next.forMs,
                   },
@@ -295,6 +303,21 @@ function check(steps: readonly Step[], serverAheadMs: number): void {
         phone += next.jumpMs;
         break;
     }
+  }
+  // 4. "None can be reached" is not where the page stays while good fixes go on from a spot the
+  // route finder gives a place from: it asks again within `noneAgainMs`, however near that spot
+  // is to the one none could be reached from. Seven fixes a second apart at ON.
+  if (state.nearest === null || state.start?.kind !== 'gps') return;
+  phone = Math.max(phone, newest);
+  for (let second = 0; second < 7; second += 1) {
+    phone += 1000;
+    server += 1000;
+    fixAt(...ON, 5, true);
+  }
+  if (state.destinationRef === null && state.nearest.answered !== null) {
+    const there = usable.at(-1);
+    const gives = there === undefined ? undefined : finderGives(state, there);
+    expect(gives ?? null, `stays at none where the route finder gives ${String(gives)}`).toBeNull();
   }
 }
 
@@ -341,6 +364,15 @@ describe('the nearest of a kind, over any sequence of events', () => {
         { do: 'fail', reason: 'denied' },
         { do: 'mode', mode: 'vehicle' },
         { do: 'mode', mode: 'walk' },
+      ],
+      0,
+    );
+    // The door and the path by it closed: none from beside the door, one from 8.6 m on.
+    check(
+      [
+        { do: 'close', path: DOOR_PATH, forMs: 300_000 },
+        { do: 'nearest' },
+        { do: 'fix_elsewhere', where: 'by_door' },
       ],
       0,
     );

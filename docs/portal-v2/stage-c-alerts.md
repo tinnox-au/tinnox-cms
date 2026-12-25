@@ -68,7 +68,7 @@ A display has `alert_offline_minutes` (NULL means off; else 30 to 2880 in steps 
 ## 6. Portal (`apps/portal/src`)
 
 - **Screen page, Alerts tab** (opens; remove its "Planned" marker): "E-mail when this screen stops reporting" select: Off, 30 minutes, 1 hour, 2 hours, 6 hours, 12 hours, 24 hours, 48 hours; a checkbox "Also e-mail when it reports again"; one line: "The delay counts only inside the screen's working hours." and "Alerts go to the confirmed addresses in Settings → Alerts." Read-only without `screen.alerts`, like the Working hours tab.
-- **Settings → Alerts** (opens; remove its "Planned" entry; visible with `alerts.manage`): the address list with status (Waiting for confirmation, Confirmed, Expired: remove and add again), **Add address** dialog, remove with a confirm dialog. Without `alerts.manage` the entry is hidden.
+- **Settings → Alerts** (opens; remove its "Planned" entry; visible with `alerts.manage`): the address list with status (Waiting for confirmation, Confirmed, Expired: remove and add again; only "Expired" in try-out or locked, where no address can be added), **Add address** dialog, remove with a confirm dialog. Without `alerts.manage` the entry is hidden.
 - **Confirm page** `/alerts/confirm` (outside the signed-in shell): reads the token from the fragment, posts it, shows "Alerts confirmed for <nothing personal>: this address will now receive screen alerts." or "This link is not valid any more."; clears the fragment.
 - Activity and audit wording for the new actions.
 

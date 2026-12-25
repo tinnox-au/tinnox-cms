@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { api } from '../../api/index.ts';
+import { pairAgainLimit } from '../../lib/licence.ts';
 import { DELETE_UNCONFIRMED, deleteScreen, screenDeleteReread } from '../../lib/screensDelete.ts';
 import { writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 
@@ -106,6 +108,7 @@ export function DeleteScreenDialog({
   };
   // What `onUnsure` reads again: the list, or the screen's page where no list shows it.
   const readAgain = rowFocus === 'opener' ? 'page' : 'list';
+  const again = pairAgainLimit(useSession().licence, 1);
 
   return (
     <ConfirmDialog
@@ -128,6 +131,7 @@ export function DeleteScreenDialog({
           The player paired with it loses access immediately. When it next reports it shows “This
           player was unregistered”, and it must be reset there before it can be paired again. A
           player that is not reporting keeps showing what it has cached until then.
+          {again !== null && ` ${again}`}
         </p>
       ) : (
         <p>Any pairing code accepted for it that no player has collected yet stops working.</p>

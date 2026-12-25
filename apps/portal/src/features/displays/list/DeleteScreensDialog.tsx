@@ -6,6 +6,7 @@ import {
   runInSequence,
   type BulkOutcome,
 } from '../../../lib/bulkOutcome.ts';
+import { pairAgainLimit } from '../../../lib/licence.ts';
 import {
   deleteScreen,
   deleteScreensFailureTitle,
@@ -20,6 +21,7 @@ import {
   type ScreenDeleteResult,
 } from '../../../lib/screensDelete.ts';
 import { failureText } from '../../../lib/playlistsListActions.ts';
+import { useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Banner, Button, Dialog, useToast } from '../../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
 import type { ScreenToDelete } from '../DeleteScreenDialog.tsx';
@@ -86,6 +88,7 @@ export function DeleteScreensDialog({
   const total = items.length;
   const single = total === 1 ? items[0] : undefined;
   const paired = items.filter((screen) => screen.paired).length;
+  const again = pairAgainLimit(useSession().licence, paired);
   const failed = outcome?.failed ?? [];
   const pending = outcome === null ? items : failed.map((failure) => failure.item);
   // Any failure that may have deleted its screen: the words never say "not deleted" then.
@@ -201,7 +204,7 @@ export function DeleteScreensDialog({
             {pairedPlayersLose(paired, total)} access immediately. When{' '}
             {paired === 1 ? 'it' : 'each'} next reports it shows “This player was unregistered”, and
             it must be reset there before it can be paired again. A player that is not reporting
-            keeps showing what it has cached until then.
+            keeps showing what it has cached until then.{again !== null && ` ${again}`}
           </p>
         )}
         {!attempted && paired < total && (

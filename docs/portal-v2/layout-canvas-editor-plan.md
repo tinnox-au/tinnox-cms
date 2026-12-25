@@ -294,7 +294,7 @@ The canvas redraws from the draft on every edit. Zones stay outlines and labels 
 
 ### 4.16 Viewer and read-only
 
-- Read-only means no `content.write`, **or** a licence that is not active. It is decided when the page opens (`apps/portal/src/session/AuthenticatedSession.tsx:39-48`, `:60-66`; `LayoutEditor.tsx:97`).
+- Read-only means no `content.write`, **or** a licence that is not active. As built, it was decided when the page opened; since 2026-12-24 a page that opened read-only becomes editable once it may be (`stage-c.md` section 7.3).
 - When read-only:
   - every Stepper and select is disabled, so the Viewer walk skips them (`tests/e2e/support/viewer-walk.ts:116`);
   - there are no actions menus, no Undo or Redo, no selection, no handles and no pointer editing (none of them are rendered);

@@ -1,5 +1,5 @@
 import type { DisplayDto } from '@tinnox/contracts';
-import { isApiRequestError } from '../../../api/client.ts';
+import { isApiRequestError, isRefusedForAll } from '../../../api/client.ts';
 import { bulkFailureTitle, type BulkFailure } from '../../../lib/bulkOutcome.ts';
 import { assignedDoneText } from '../../../lib/screensList.ts';
 import { bulkWords, isWriteUnconfirmed, rereadOf } from '../../../lib/writeFailure.ts';
@@ -93,15 +93,18 @@ export function AssignFailureNotice({
         title={unsure ? words.unconfirmed : words.refused}
         onDismiss={retrying ? undefined : onDismiss}
         actions={
-          <Button
-            size="sm"
-            icon={RefreshCw}
-            busy={retrying}
-            onClick={onRetry}
-            data-testid="screens-assign-retry"
-          >
-            Try again
-          </Button>
+          // Every screen and every retry would be refused the same way: no "Try again".
+          failed.some(({ error }) => isRefusedForAll(error)) ? undefined : (
+            <Button
+              size="sm"
+              icon={RefreshCw}
+              busy={retrying}
+              onClick={onRetry}
+              data-testid="screens-assign-retry"
+            >
+              Try again
+            </Button>
+          )
         }
       >
         <p>{done}</p>

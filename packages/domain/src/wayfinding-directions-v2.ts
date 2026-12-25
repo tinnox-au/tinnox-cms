@@ -1231,7 +1231,7 @@ function pathsSeenAt(ctx: Context, node: number): number {
   return seen;
 }
 
-/** Places within this of each other's distance are as near: float noise never picks one. */
+/** Distances within this of each other are the same: float noise never picks a place or a junction. */
 const SAME_DISTANCE_M = 1e-6;
 
 /** A place being weighed as a landmark. */
@@ -1298,7 +1298,7 @@ function landmarkNear(
     junctions.near(place.xy, 1, (other) => {
       if (
         !nodes.includes(other) &&
-        distanceM(item(ctx.graph.nodes, other).xy, place.xy) < distance
+        distanceM(item(ctx.graph.nodes, other).xy, place.xy) < distance - SAME_DISTANCE_M
       ) {
         nearerJunction = true;
       }

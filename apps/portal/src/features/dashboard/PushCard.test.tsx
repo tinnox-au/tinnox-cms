@@ -1,7 +1,7 @@
 /**
  * The dashboard's "Changes waiting" card with a parked screen (docs/licence-parked-screens-design.md
  * section 3.9): a sentence of its own, not counted among the blocked screens, and no "Review
- * screens" for screens that a push cannot reach and whose content is fine.
+ * screens" for screens that a push cannot reach, whatever their content.
  */
 import type { PushPlanResponse, PushPlanRow } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
@@ -60,7 +60,7 @@ describe('PushCard: parked screens', () => {
     const plan = { items: [row(1, [PARKED]), row(2, [PARKED]), row(3, [EMPTY])], pendingCount: 0 };
     const screen = await render(
       <Frame plan={plan}>
-        <PushCard />
+        <PushCard statuses={null} />
       </Frame>,
     );
     await expect
@@ -77,7 +77,7 @@ describe('PushCard: parked screens', () => {
     const plan = { items: [row(1, [PARKED])], pendingCount: 0 };
     const screen = await render(
       <Frame plan={plan}>
-        <PushCard />
+        <PushCard statuses={null} />
       </Frame>,
     );
     await expect

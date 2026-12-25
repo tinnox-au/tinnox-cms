@@ -308,7 +308,9 @@ Expected:
 
 Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboard** in the sidebar.
 
-- [ ] A dialog **Leave without saving?** appears with **Leave and discard changes** and **Stay on this page**. Choose Stay. Press **Discard changes** in the header; the dialog "Discard your changes?" appears; confirm. The name returns to `Main loop`.
+- [ ] A dialog **Leave without saving?** appears with **Leave and discard changes** and **Stay on this page**. Choose Stay.
+- [ ] Open the initials button and choose **Sign out**. The same dialog appears. Choose Stay: you are still signed in and the name is still `Main loop X`.
+- [ ] Press **Discard changes** in the header; the dialog "Discard your changes?" appears; confirm. The name returns to `Main loop`.
 
 ### T6.4 Create "Lunch specials" and "Ticker band"
 

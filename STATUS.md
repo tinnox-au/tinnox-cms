@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 173
+next_id: 174
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -82,6 +82,7 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
+| CMS-173 | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | Michael 25 Dec | - | 25 Dec |
 
 ## In review
 
@@ -778,6 +779,7 @@ from: CMS-112
 - 24 Dec: First round merged, each part checked by a second model: 307 to 316, 319, 320, 321, 324, 325 and 330.
 - 24 Dec: For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
 - 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
+- 25 Dec: PR 332 (routes) and PR 334 (phone map: Call 000, much longer step-free routes) merged after an independent review each. PR 333 (portal) is approved and waits for the licence pull request 331
 
 ### CMS-157
 
@@ -815,9 +817,8 @@ from: CMS-156
 **Notes**
 - 24 Dec: Michael, 24 Dec: release file becomes .img.xz; bootloader tools (rpi-eeprom, raspi-utils, raspi-config, sudo) leave the field build and stay on the test build, rewording the 2 Dec 'the packages stay'; no compressed root in this batch.
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
-- 24 Dec: 24 Dec: safety net S01-S06, the QEMU boot test and the kiosk test are committed on the branch and reviewed; both tests pass on field, test and touch bench. S07-S11 and S14 are building. Nothing pushed.
-- 24 Dec: 24 Dec, Michael on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
-- 24 Dec: 24 Dec: phase A (S01-S14) is built and reviewed on the branch: size record, package and privileged-file policy, nothing-dangling, path and content audit, Pi 5 boot files, boot and kiosk tests in ci.sh. Nothing removed yet. Building now: missing planted faults, sysctl and resolv.conf fixes.
+- 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
+- 25 Dec: built and reviewed on the branch, local only: the safety net (S01-S14: boot and kiosk tests, size, package, path and Pi 5 guards), the missing planted faults (F01-F03, N1, N2), two sysctl fixes and the resolv.conf fix. Nothing removed yet; removals S17-S29 are building.
 
 ### CMS-165
 from: CMS-161

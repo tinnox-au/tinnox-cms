@@ -204,7 +204,9 @@ export function ModalSurface({
   };
 
   const onClick = (event: MouseEvent<HTMLDialogElement>) => {
-    if (pressedBackdrop.current && isOnBackdrop(event)) requestClose();
+    // `detail` counts the presses made in a row: the second press of a double click on the control
+    // that opened the modal lands on the backdrop, and must not close it again at once.
+    if (pressedBackdrop.current && event.detail < 2 && isOnBackdrop(event)) requestClose();
     pressedBackdrop.current = false;
   };
 

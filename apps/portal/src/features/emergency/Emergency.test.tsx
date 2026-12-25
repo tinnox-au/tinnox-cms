@@ -570,4 +570,30 @@ describe("the licence's limits in the send panel (shared decision 5, parked scre
     await screen.getByRole('checkbox', { name: /Reception/ }).click();
     expect(screen.getByTestId('emergency-send-limit').query()).toBeNull();
   });
+
+  it('reads the screens again when the API knows of a parked one the panel does not', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    api.triggerEmergency.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'licence_restricted',
+        message: 'A parked screen shows only Emergency messages of up to 60 minutes.',
+        fromApi: true,
+      }),
+    );
+    const views = SCREENS.map((screen) => status(screen.id, false));
+    const screen = await renderShell('admin', '/dashboard', ACTIVE_LICENCE, views);
+    await openPanel(screen);
+    await screen.getByTestId('emergency-send-heading').fill('Fire drill');
+    await screen.getByRole('radio', { name: 'Warning' }).click();
+    await screen.getByTestId('emergency-send-review').click();
+    // A licence ended meanwhile: Foyer, the screen added last, is parked now.
+    api.listDisplayStatuses.mockResolvedValue(
+      SCREENS.map((entry, index) => status(entry.id, index === SCREENS.length - 1)),
+    );
+    await screen.getByTestId('emergency-send-confirm').click();
+    await expect.element(screen.getByText('The message was not sent')).toBeVisible();
+    await screen.getByTestId('emergency-send-back').click();
+    await expect.element(screen.getByTestId('emergency-send-limit')).toBeVisible();
+  });
 });

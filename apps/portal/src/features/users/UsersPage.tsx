@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { isApiRequestError, isOutcomeUnknown } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { guidanceText, USERS_RANK_NOTE, USERS_REMOVED_NOTE } from '../../lib/guidance.ts';
 import { applyListView, DEFAULT_PAGE_SIZE, type SortState } from '../../lib/listView.ts';
 import {
   formatDate,
@@ -18,7 +19,11 @@ import {
   sessionsEndedLabel,
   type MemberAction,
 } from '../../lib/users.ts';
-import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
+import {
+  useCan,
+  useReadOnlyOrganisation,
+  useSession,
+} from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import {
   Ellipsis,
@@ -91,6 +96,7 @@ export function UsersPage() {
   // (removals, which it may; licence spec 6.1; MIXED_KEY_REMOVALS['member.manage']).
   const canChange = useCan('member.manage');
   const canRemove = useCan('member.manage', 'remove');
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   const actor = { id: session.user.membershipId, role: session.user.role };
   const toast = useToast();
 
@@ -367,8 +373,7 @@ export function UsersPage() {
         </p>
         {show === 'removed' && (
           <p className="tx-users__note">
-            Removed people keep their name in the activity history. To bring someone back, invite
-            them again.
+            {guidanceText(USERS_REMOVED_NOTE, true, readOnlyOrganisation)}
           </p>
         )}
         <div data-testid="users-table">
@@ -425,7 +430,9 @@ export function UsersPage() {
           />
         </div>
         {rankNote && (
-          <p className="tx-users__note">Only an Owner can change or remove Admins and Owners.</p>
+          <p className="tx-users__note">
+            {guidanceText(USERS_RANK_NOTE, true, readOnlyOrganisation)}
+          </p>
         )}
       </>
     );

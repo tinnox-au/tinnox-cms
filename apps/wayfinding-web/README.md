@@ -214,7 +214,19 @@ keyboard, or a screen reader.
 - **Recentre** fits the map to the route on the level shown, or to the level, and the dot with
   either. There is no compass, no rotation, no tilt.
 - When the page becomes visible again it asks for the wake lock again and restarts the watch.
-- Without WebGL the page says the map cannot be drawn; the lists, the steps and the status work.
+- Without WebGL, when making the map fails, or when MapLibre's worker (a file of its own) does
+  not arrive, the page says the map cannot be drawn; the lists, the steps and the status work.
+- Through a link the page asks for no logo: nothing serves them there, and the shops show their
+  initials. Only the files mode, which has them beside the map, asks for them.
+- While the page's script has not come or cannot run (a poor signal, an older browser), a line
+  in the markup, shown by the stylesheet after 20 seconds, says what to do. "The map could not
+  be reached" has a "Try again" button, which loads the page again.
+- "Call 000", shown with the sentence about 000, is a link to `tel:000`: the page's only link.
+  A press opens the phone's dialler; the page never opens or presses it, and asks for nothing.
+  **Never press it in a test, a probe or a picture run**: a Mac can hand a `tel:` address to
+  FaceTime or a paired iPhone. `src/app.test-support.ts` stops a press on any link to a phone
+  number in the page's browser tests; a test of a press changes the address first to one that is
+  no number. A walk that presses everything it finds must leave this link out.
 
 ## Privacy
 

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { guidanceText, LAYOUTS_EMPTY } from '../../lib/guidance.ts';
+import { LAYOUTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   bandLabel,
@@ -15,15 +15,7 @@ import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import {
-  Ellipsis,
-  LayoutTemplate,
-  Plus,
-  RefreshCw,
-  SearchX,
-  SquarePen,
-  Trash,
-} from '../../ui/icons.ts';
+import { Ellipsis, LayoutTemplate, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -40,7 +32,7 @@ import {
   Truncate,
   useToast,
 } from '../../ui/index.ts';
-import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import './layouts.css';
@@ -164,9 +156,7 @@ export function LayoutsPage() {
         />
       )}
     >
-      <MenuItem icon={SquarePen} to={`/layouts/${layout.id}`}>
-        Edit
-      </MenuItem>
+      <EditMenuItem to={`/layouts/${layout.id}`} />
       <MenuSeparator />
       <MenuItem
         icon={Trash}
@@ -247,7 +237,7 @@ export function LayoutsPage() {
             title="No layouts yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {guidanceText(LAYOUTS_EMPTY, canCreate)}
+            <Guidance text={LAYOUTS_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}

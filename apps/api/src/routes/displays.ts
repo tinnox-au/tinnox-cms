@@ -517,20 +517,12 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    *    screen's pairing lock, so a delete that commits in between still answers 404.
    * 2. Not active, by the API's clock, as the session and the read-only gate judge it: 409
    *    licence_required and a `pairing.claim` denied row.
-   * 3. Active: the 'screen_licence' lock, then the screens in use with this one left out
-   *    (sec.screens_in_use: live players, and claims no player has collected yet), then the
-   *    claim when one more screen still fits under the limit, or when this screen already uses
-   *    a licence (its own player, or its own claim no player collected yet), so the claim adds
-   *    none (screenLimitOfClaim, through withCountedLimit); else 409 licence_limit_reached and a
-   *    denied row. So a new player for a screen that already uses a licence is never refused
-   *    for the limit, over it too (a licence ended while more screens were connected; spec 6.2,
-   *    Michael's "Yes, allow it"), while an organisation at or over its limit cannot connect a
-   *    screen that uses none yet. The state is read before the lock, with none (RES-136): no
-   *    licence write takes it (staff's tool writes licence_grant as the migrator), so a read
-   *    after it would not order a claim against a licence change either; the lock orders claims
-   *    against claims, and against what ends a screen's player (a revocation, a delete, a
-   *    player's reset), which takes it too (lockScreenLicences), so a screen judged to use a
-   *    licence still uses it when its player is replaced.
+   * 3. Active: under the 'screen_licence' lock, the claim, when it fits under the screen limit or
+   *    adds no screen (screenLimitOfClaim says what is counted, and why a new player for a screen
+   *    that uses a licence is never refused); else 409 licence_limit_reached and a denied row.
+   *    The state is read before the lock, with none (RES-136): no licence write takes it (staff's
+   *    tool writes licence_grant as the migrator), so a read after it would not order a claim
+   *    against a licence change either.
    * Both refusals come before pairingClaim, which is where wrong codes are counted, so neither
    * uses a wrong-code attempt and the code stays claimable.
    */
@@ -700,7 +692,7 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
     });
   });
 
-  // The same view for every display, in the order of the display list, in one query.
+  // The same view for every display, in the order of the display list.
   app.get(ROUTES.displaysStatus, async (request): Promise<DeliveryStatusListResponse> => {
     const session = operatorOf(request);
     return readOrg(db, session.orgId, async (tx) => ({

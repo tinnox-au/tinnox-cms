@@ -19,7 +19,7 @@ import {
 } from '../../lib/settingsView.ts';
 import { tagColourLabel } from '../../lib/tagColours.ts';
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useReadOnlyOrganisation } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import {
   Ellipsis,
@@ -86,6 +86,7 @@ export function TagsPage() {
   const canSetUpScreens = useCan('screen.setup');
   const canRemoveWithSetup = useCan('screen.setup', 'remove');
   const canCreate = scope === 'media' ? canWriteContent : canSetUpScreens;
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   const canEdit = canWriteContent && canSetUpScreens;
   const canDelete = canDeleteContent && canRemoveWithSetup;
 
@@ -294,7 +295,7 @@ export function TagsPage() {
           action={canCreate ? newButton('lg') : undefined}
           level={3}
         >
-          {guidanceText(TAGS_EMPTY[scope], canCreate)}
+          {guidanceText(TAGS_EMPTY[scope], canCreate, readOnlyOrganisation)}
         </EmptyState>
       </Card>
     );

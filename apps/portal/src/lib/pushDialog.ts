@@ -99,7 +99,7 @@ export function pushGroupOf(state: PushState): PushGroupId {
 
 /**
  * A row's group: its state's, except that a row blocked only because its screen is parked
- * (`isParkedPlanRow`) has a group of its own, so it is not told to fix content that is fine.
+ * (`isParkedPlanRow`) has a group of its own: fixing its content would not let it be pushed.
  */
 export function pushGroupOfRow(row: Pick<PushPlanRow, 'state' | 'issues'>): PushGroupId {
   return isParkedPlanRow(row) ? 'parked' : pushGroupOf(row.state);

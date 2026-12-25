@@ -768,8 +768,9 @@ test('[B2.2][B11][S24] the audit trail records the journey without secrets', asy
     .poll(async () => (await operator.api.session()).authenticated, { timeout: 30_000 })
     .toBe(false);
   // Keycloak's end-session step sends the browser back with state=signed_out (T2.3). Only
-  // that redirect lands on the post-logout URI `/`: without it the address stays on /audit.
+  // that redirect lands on the post-logout URI `/`: without it the address stays on /audit. The
+  // address is waited for first: the portal shows the same notice on /audit before it leaves.
+  await expect(page).toHaveURL(`${PORTAL_URL}/`, { timeout: 30_000 });
   await expect(page.getByText('You have signed out.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Sign in to TINNOX CMS' })).toBeVisible();
-  expect(page.url()).toBe(`${PORTAL_URL}/`);
 });

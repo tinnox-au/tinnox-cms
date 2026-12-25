@@ -439,7 +439,14 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
 
   it('NewBuildNotice: with the unsaved-draft sentence on a phone the strip stays within 40% of the screen, and the header under it (FE-3)', async () => {
     const screen = await render(
-      <UnsavedWorkContext value={{ count: 1, hold: () => () => undefined }}>
+      <UnsavedWorkContext
+        value={{
+          count: 1,
+          hold: () => () => undefined,
+          guard: () => () => undefined,
+          askBeforeLeaving: () => false,
+        }}
+      >
         {noticeOverLongPage}
       </UnsavedWorkContext>,
     );

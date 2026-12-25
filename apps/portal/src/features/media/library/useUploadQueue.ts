@@ -1,6 +1,6 @@
 import type { Limits, MediaDto } from '@tinnox/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isRoleRefusal } from '../../../api/client.ts';
+import { isRefusedForAll } from '../../../api/client.ts';
 import { apiClient } from '../../../api/index.ts';
 import { uploadMedia, type UploadHandle } from '../../../api/upload.ts';
 import {
@@ -96,9 +96,9 @@ export function useUploadQueue(
           case 'refused': {
             const { error } = outcome;
             setState((previous) => {
-              // A refusal by role refuses every file after it too: fail the waiting ones with
-              // the same message instead of sending them one by one.
-              if (isRoleRefusal(error)) {
+              // Every file after it would be refused too: fail the waiting ones with the same
+              // message instead of sending them one by one.
+              if (isRefusedForAll(error)) {
                 return {
                   ...previous,
                   entries: previous.entries.map((entry) =>
