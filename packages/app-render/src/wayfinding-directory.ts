@@ -197,7 +197,10 @@ export const moreElsewhere = (view: WayfindingScreenView, n: number, what: strin
 /** A page of the directory: the rows it shows, and whether each opens with its heading. */
 type Page = { row: number; heading: boolean }[];
 
-/** Cuts the rows into pages of `room`: each has a heading where its group begins, and on top. */
+/**
+ * Cuts the rows into pages of `room`: each has a heading where its group begins, and on top. A page
+ * shows at least one row, under its heading, also where the list is too low for that.
+ */
 function pagesOf(
   rows: readonly WayfindingDirectoryRow[],
   rowHeights: readonly number[],
