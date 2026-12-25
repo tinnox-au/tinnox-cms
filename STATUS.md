@@ -52,7 +52,6 @@ None.
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
-| CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | proposed | - | 25 Dec |
 | CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | proposed | - | 25 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 | CMS-179 | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | proposed | - | 25 Dec |
@@ -86,6 +85,7 @@ None.
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
+| CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | Michael 25 Dec | - | 25 Dec |
 
 ## In review
 
