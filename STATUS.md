@@ -786,11 +786,10 @@ from: CMS-112
 **Notes**
 - 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later.
 - 24 Dec: First round merged, each part checked by a second model: 307 to 316, 319, 320, 321, 324, 325 and 330.
-- 24 Dec: For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
-- 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
-- 25 Dec: PR 332 (routes) and PR 334 (phone map: Call 000, much longer step-free routes) merged after an independent review each. PR 333 (portal) is approved and waits for the licence pull request 331
-- 25 Dec: PR 333 merged: long wayfinding forms in the portal ask before what was entered is thrown away. Left in this round: larger portal simplifications, the API split, kiosk refactoring
-- 25 Dec: PR 339 merged: a screen's emergency list starts with the nearest place; the drawing code is in parts. Later, not urgent: a test with more than 100 emergency signs on one level. On a small screen the step-free alternative can stand on the list's second page.
+- 25 Dec: Second round merged, each with an independent review: 332 routes, 334 phone map, 333 and 338 portal, 336 rooms follow their places, 339 screens (emergency list starts with the nearest place).
+- 25 Dec: Still open in this round: 340 server (reviewed, waits for its checks), 343 portal simplifications (last), then the removal of format 1.
+- 24 Dec: Later: route engine test with a farther place whose reference comes first, and the same float noise in nearerJunction; a test with over 100 emergency signs on one level.
+- 25 Dec: On a small screen the step-free alternative can stand on the emergency list's second page.
 
 ### CMS-157
 
