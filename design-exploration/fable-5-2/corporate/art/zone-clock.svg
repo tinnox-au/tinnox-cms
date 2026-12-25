@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 115 232" width="115" height="232" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><rect width="115" height="232" fill="#f4f1ea"/>
+<rect x="14" y="16" width="8" height="8" fill="#ff6a3d"/>
+<text x="14" y="92" font-size="34" font-weight="700" letter-spacing="-1.2" fill="#0f3d3e">9:41</text>
+<text x="15" y="110" font-size="10" font-weight="700" letter-spacing="1.4" fill="#0f3d3e">AM · SYDNEY</text>
+<path d="M14 128h87" stroke="#dfd9cc"/>
+<text x="14" y="152" font-size="13" font-weight="700" fill="#0f3d3e">Tuesday</text>
+<text x="14" y="169" font-size="13" fill="#0f3d3e">9 February</text>
+<rect x="14" y="208" width="24" height="3" fill="#ff6a3d"/></svg>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><rect width="480" height="270" fill="#0f3d3e"/>
+<g fill="none" stroke="#1f5658" stroke-width="1.25"><circle cx="444" cy="314" r="151"/><circle cx="444" cy="314" r="216"/><circle cx="444" cy="314" r="281"/></g>
+<g fill="none" stroke-width="12"><circle cx="388" cy="124" r="56" stroke="#1f5658"/><path d="M388 68a56 56 0 1 1-53.3 73.3" stroke="#ff6a3d" stroke-linecap="round"/></g><text x="388" y="134" text-anchor="middle" font-size="28" font-weight="700" letter-spacing="-0.8" fill="#f4f1ea">62%</text>
+<rect x="28" y="24" width="10" height="10" fill="#ff6a3d"/>
+<text x="46" y="33" font-size="10" font-weight="700" letter-spacing="2.4" fill="#f4f1ea">HALVERN</text>
+<text x="452" y="33" text-anchor="end" font-size="9" font-weight="600" letter-spacing="1.6" fill="#f4f1ea" opacity="0.72">SUSTAINABILITY</text>
+<text x="28" y="162" font-size="38" font-weight="700" letter-spacing="-0.9" fill="#f4f1ea">Net zero</text><text x="28" y="204" font-size="38" font-weight="700" letter-spacing="-0.9" fill="#f4f1ea">by 2035</text>
+<text x="28" y="230" font-size="13" fill="#f4f1ea" opacity="0.86">Office energy is down 31 per cent since 2022.</text>
+<rect x="28" y="246" width="36" height="3" fill="#ff6a3d"/>
+</svg>
