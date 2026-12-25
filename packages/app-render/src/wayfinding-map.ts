@@ -8,6 +8,7 @@ import {
 import { svg } from './dom.ts';
 import { FONT } from './render.ts';
 import {
+  CELL,
   freeSpot,
   HERE_LABEL,
   mapLabels,
@@ -31,12 +32,12 @@ import {
   symbolOf,
 } from './wayfinding-look.ts';
 import {
+  overlaps,
   shopAt,
   shopsOf,
   squareAt,
   type At,
   type Place,
-  type Rect,
   type Shop,
   type Spot,
 } from './wayfinding-shapes.ts';
@@ -168,13 +169,7 @@ const symbolHalf = (place: Place, u: number): number =>
   symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u;
 
 /** Draws a place's symbol, `r` being half its side, and returns its shape. */
-function drawSymbol(
-  map: SVGSVGElement,
-  kind: string,
-  [x, y]: Spot,
-  r: number,
-  u: number,
-): SVGElement {
+function drawSymbol(map: ParentNode, kind: string, [x, y]: Spot, r: number, u: number): SVGElement {
   const symbol = symbolOf(kind);
   const mark =
     symbol.shape === 'circle'
@@ -354,7 +349,7 @@ export function drawMap(
     .filter((leg) => same(leg.level, level.ref));
   const at = fitted(view, level, legs, box);
   const way = legs.map((leg) => leg.points.map(at));
-  const shops = shopsOf(level, at);
+  const shops = shopsOf(level, at, CELL * u);
   const labels = mapLabels(
     map,
     box,
@@ -376,9 +371,22 @@ export function drawMap(
     ...lines,
   );
   const here = same(view.here.level, level.ref) ? at(view.here.at) : null;
-  // The symbols with a sign on them, kept off one another as the emergency ones are.
+  const ground = map.lastElementChild;
+  const marks = drawMarks(map, view, level, legs, target, at, labels, u);
+  const wedge = here && drawHere(map, here, labels, u);
+  // The emergency symbols: their places are settled before any name, and they are drawn after all.
+  const signs = signsOf(level, at, labels.firm, box);
+  for (const { spot } of signs) labels.keepClear(squareAt(spot, SIGN * u));
+
+  // The other symbols, under all those. One with a sign on it that would cover another such moves
+  // off it, to under none of the above; the route's end stays, for the pin points at it.
   const spots = new Map<Place, Spot>();
-  const apart: Rect[] = [];
+  const symbols = document.createDocumentFragment();
+  const apart =
+    target === undefined || isWayfindingEmergencyKind(target.kind)
+      ? []
+      : [squareAt(at(target.at), symbolHalf(target, u))];
+  const over = labels.firm.slice(0, SIGNS_APART);
   for (const place of level.places) {
     if (isWayfindingEmergencyKind(place.kind)) continue;
     const [from, half] = [at(place.at), symbolHalf(place, u)];
@@ -386,20 +394,20 @@ export function drawMap(
     if (
       symbolOf(place.kind).glyph !== '' &&
       apart.length < SIGNS_APART &&
+      place !== target &&
       !(here !== null && same(place.ref, view.here.ref))
     ) {
-      spot = freeSpot(from, half, 8, apart, box);
+      if (apart.some((other) => overlaps(squareAt(from, half), other))) {
+        spot = freeSpot(from, half, 8, [...apart, ...over], box);
+      }
       apart.push(squareAt(spot, half));
     }
     spots.set(place, spot);
-    drawSymbol(map, place.kind, spot, half, u);
+    drawSymbol(symbols, place.kind, spot, half, u);
     labels.keepOff(squareAt(spot, half));
   }
-  const marks = drawMarks(map, view, level, legs, target, at, labels, u);
-  const wedge = here && drawHere(map, here, labels, u);
-  // The emergency symbols: their places are settled before any name, and they are drawn after all.
-  const signs = signsOf(level, at, labels.firm, box);
-  for (const { spot } of signs) labels.keepClear(squareAt(spot, SIGN * u));
+  if (ground === null) map.prepend(symbols);
+  else ground.after(symbols);
 
   // The names, the ones a visitor needs most first: each keeps off those before it.
   const large = { size: 3.4 * u, bold: true, always: true };

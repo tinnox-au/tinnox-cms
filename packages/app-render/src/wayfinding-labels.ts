@@ -3,11 +3,14 @@ import { svg } from './dom.ts';
 import { COLOURS, num } from './wayfinding-look.ts';
 import {
   crosses,
+  gridOf,
   isOver,
   isWithin,
   overlaps,
+  sizeOf,
   squareAt,
   type At,
+  type Grid,
   type Place,
   type Rect,
   type Shop,
@@ -24,10 +27,12 @@ export type WidthOf = (text: string, size: number, bold: boolean) => number;
 /** Measures in the drawing's own font, for names that are on no page yet; null with no canvas. */
 export function widthsIn(fontFamily: string): WidthOf | null {
   const pen = document.createElement('canvas').getContext('2d');
+  let last = '';
   return (
     pen &&
     ((text, size, bold) => {
-      pen.font = `${bold ? '800' : '600'} ${String(size)}px ${fontFamily}`;
+      const font = `${bold ? '800' : '600'} ${String(size)}px ${fontFamily}`;
+      if (font !== last) pen.font = last = font;
       return pen.measureText(text).width;
     })
   );
@@ -42,6 +47,9 @@ export const HERE_LABEL = 'You are here';
 export const NAME = 2.6;
 const NAME_SIZES = [NAME, 2.4, 2.2, 2];
 const NAME_LINES = 3;
+
+/** The cells that shops, symbols and names are found by, in hundredths: a few to a name. */
+export const CELL = 8;
 
 /** A way to write a name: its lines, and the width of the longest. */
 interface Written {
@@ -115,14 +123,14 @@ export function mapLabels(
   { width, height, u }: { width: number; height: number; u: number },
   way: readonly (readonly [Spot, Spot])[],
   widthOf: WidthOf | null,
-  shops: readonly Shop[],
+  shops: Grid<Shop>,
   measure: WidthOf,
 ): MapLabels {
   /** Every symbol and every name so far. */
-  const placed: Rect[] = [];
+  const placed = gridOf<Rect>(CELL * u, (rect) => rect);
   const firm: Rect[] = [];
-  const covered = (rect: Rect, others: readonly Rect[]): number =>
-    others.filter((other) => overlaps(rect, other)).length;
+  const coveredFirm = (rect: Rect): number => firm.filter((other) => overlaps(rect, other)).length;
+  const coveredAny = (rect: Rect): number => placed.over(rect).length;
   const onTheLine = (rect: Rect): boolean =>
     way.some(([a, b]) => crosses(rect, a, b, ROUTE_WIDTH * u));
 
@@ -151,21 +159,21 @@ export function mapLabels(
     const inside = sides.filter(
       ({ rect }) => rect.x >= 0 && rect.x + w <= width && rect.y >= 0 && rect.y + h <= height,
     );
-    const clearOf = (others: readonly Rect[]) => {
-      const clear = inside.filter(({ rect }) => covered(rect, others) === 0);
+    const clearOf = (covered: (rect: Rect) => number) => {
+      const clear = inside.filter(({ rect }) => covered(rect) === 0);
       // Over no shop where there is such a side; these names are never left out for one.
-      return clear.find(({ rect }) => !shops.some((shop) => isOver(rect, shop))) ?? clear[0];
+      return clear.find(({ rect }) => !shops.some(rect, (shop) => isOver(rect, shop))) ?? clear[0];
     };
     /** Of the sides that cover nothing of `firm`, the one over the fewest symbols and names. */
     const leastOver = (ways: typeof inside) =>
       ways
-        .filter(({ rect }) => covered(rect, firm) === 0)
-        .sort((one, two) => covered(one.rect, placed) - covered(two.rect, placed))[0];
+        .filter(({ rect }) => coveredFirm(rect) === 0)
+        .sort((one, two) => coveredAny(one.rect) - coveredAny(two.rect))[0];
     return (
       (measured ? leastOver(inside.filter(({ rect }) => !onTheLine(rect))) : undefined) ??
-      clearOf(placed) ??
+      clearOf(coveredAny) ??
       (style.sign === true ? leastOver(inside) : undefined) ??
-      (measured ? clearOf(firm) : undefined) ??
+      (measured ? clearOf(coveredFirm) : undefined) ??
       (style.always && (widthOf === null || text === HERE_LABEL) ? sides[2] : undefined)
     );
   };
@@ -200,19 +208,23 @@ export function mapLabels(
     const waysAt = (size: number) => waysOf(name, (text) => measure(text, size, bold));
     const first = waysAt(NAME * u);
     const halo = 0.45 * u;
-    // All that any way of writing it could touch, found once: a map may have thousands of names.
-    const far = gap + (first[0]?.w ?? 0) + NAME_LINES * 1.2 * NAME * u + halo;
-    const reach = squareAt([x, y], far);
-    const names = placed.filter((rect) => overlaps(rect, reach));
-    const near = shops.filter(({ box }) => overlaps(box, reach));
     /** From `start`, or as little beside it as keeps `length`, and its edge, between two walls. */
     const slid = (start: number, length: number, wall: number, room: number): number => {
       const edge = Math.max(0, Math.min(halo, (room - length) / 2));
       return Math.max(wall + edge, Math.min(start, wall + room - edge - length));
     };
 
+    /** Whether a name there is in its own shop and in none that stands inside that; or in none. */
+    const isClear = (rect: Rect): boolean =>
+      (shop === null || isWithin(rect, shop)) &&
+      !shops.some(
+        rect,
+        (other) => (shop === null || sizeOf(other) < sizeOf(shop)) && isOver(rect, other),
+      );
+
     const put = (size: number, { lines, w }: Written): boolean => {
       const h = lines.length * 1.2 * size;
+      if (shop !== null && (w > shop.box.w || h > shop.box.h)) return false;
       let [left, top] = [x - w / 2, y - h / 2];
       if (shop !== null) {
         left = slid(left, w, shop.box.x, shop.box.w);
@@ -229,11 +241,11 @@ export function mapLabels(
           rect.x + w <= width - halo &&
           rect.y >= 0 &&
           rect.y + h <= height &&
-          covered(rect, names) === 0 &&
-          (shop === null ? !near.some((other) => isOver(rect, other)) : isWithin(rect, shop)),
+          !placed.some(rect) &&
+          isClear(rect),
       );
       if (side === undefined) return false;
-      placed.push(side.rect);
+      placed.add(side.rect);
       if (bold) firm.push(side.rect);
       const line1 = side.rect.y + 0.6 * size;
       const el = nameAt({ ...side, ty: line1 }, size, bold);
@@ -264,10 +276,10 @@ export function mapLabels(
 
   return {
     firm,
-    keepOff: (rect) => void placed.push(rect),
+    keepOff: (rect) => void placed.add(rect),
     keepClear: (rect) => {
       firm.push(rect);
-      placed.push(rect);
+      placed.add(rect);
     },
     write(text, spot, style) {
       if (style.sign === true && writeClear(text, spot, style.gap, null, true)) return;
@@ -275,7 +287,7 @@ export function mapLabels(
       const w = measure(text + name, size, bold) + 0.45 * u;
       const side = sideFor(text, w, size * 1.2, spot, style);
       if (side === undefined) return;
-      placed.push(side.rect);
+      placed.add(side.rect);
       if (style.always || style.sign === true) firm.push(side.rect);
       const el = nameAt(side, size, bold);
       el.textContent = text;

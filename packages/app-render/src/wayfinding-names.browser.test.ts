@@ -1,7 +1,9 @@
 // Where the names and symbols of the map go (CMS-174): a shop's name is inside its shop or on none,
-// and no symbol covers another. Measured in Chromium, from maps written by hand here.
+// and the symbols are kept off one another. Measured in Chromium, from maps written by hand here.
 import type { WayfindingScreenPoint, WayfindingScreenView } from '@tinnox/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
+import { svg } from './dom.ts';
+import { drawMap } from './wayfinding-map.ts';
 import { renderWayfinding } from './wayfinding.ts';
 
 type Level = WayfindingScreenView['levels'][number];
@@ -25,7 +27,7 @@ const place = (
   kind: Level['places'][number]['kind'] = 'shop',
 ): Level['places'][number] => ({ ref: name, name, kind, category: null, at: [x, y] });
 
-const mounted: { dispose(): void; host: HTMLElement }[] = [];
+const mounted: { dispose(): void; host: Element }[] = [];
 afterEach(() => {
   for (const { dispose, host } of mounted.splice(0)) {
     dispose();
@@ -106,6 +108,56 @@ const isInside = (path: SVGPathElement, rect: DOMRect): boolean =>
 const isOff = (path: SVGPathElement, rect: DOMRect): boolean =>
   edgeOf(rect).every((point) => !path.isPointInFill(point));
 
+const marksOn = (map: SVGSVGElement): DOMRect[] =>
+  [...map.querySelectorAll<SVGGraphicsElement>('[data-wayfinding="place"]')].map((el) =>
+    el.getBBox(),
+  );
+const isApart = (a: DOMRect, b: DOMRect): boolean =>
+  a.x + a.width <= b.x + 0.01 ||
+  b.x + b.width <= a.x + 0.01 ||
+  a.y + a.height <= b.y + 0.01 ||
+  b.y + b.height <= a.y + 0.01;
+
+/** One level alone, 1300 by 1080, with "You are here" on another; and a route to a place on it. */
+function drawLevel(
+  outline: WayfindingScreenPoint[],
+  areas: Level['areas'],
+  places: Level['places'],
+  here: WayfindingScreenPoint | null = null,
+  destination: Level['places'][number] | null = null,
+) {
+  const level: Level = {
+    ref: 'g',
+    name: 'Ground',
+    shortName: 'G',
+    ordinal: 0,
+    outline: [outline],
+    areas,
+    paths: [],
+    places,
+  };
+  const map = svg('svg', { width: '1300', height: '1080' });
+  document.body.append(map);
+  mounted.push({ dispose: () => undefined, host: map });
+  const start = performance.now();
+  drawMap(
+    map,
+    {
+      facingDegrees: 0,
+      here: { ref: 'here', name: 'Here', level: here ? 'g' : 'other', at: here ?? [0, 0] },
+      levels: [level],
+      directory: [],
+      directoryNotListed: 0,
+      code: null,
+    },
+    level,
+    destination && { legs: [{ level: 'g', points: [[-20, 0], destination.at] }] },
+    { width: 1300, height: 1080, top: 0, u: 10.8 },
+    destination?.ref ?? null,
+  );
+  return { map, ms: performance.now() - start };
+}
+
 describe('the name of a shop', () => {
   it('stays on one line at its own size where the shop is wide enough', async () => {
     const map = await draw([shop(box(0, 0, 30, 10))], [place('Orbit Toys', 1, 5)]);
@@ -145,6 +197,43 @@ describe('the name of a shop', () => {
     );
     const name = nameOn(map, 'Loom');
     expect(name && isInside(areaAt(map, 0), name.box)).toBe(true);
+  });
+
+  it('is not looked for in a shop farther off than a door', async () => {
+    const map = await draw([shop(box(0, 0, 25, 10))], [place('Loom', 12, -8)]);
+    const name = nameOn(map, 'Loom');
+    expect(name && isOff(areaAt(map, 0), name.box)).toBe(true);
+  });
+
+  it('is in the smallest shop its place stands in', async () => {
+    const map = await draw(
+      [shop(box(-40, -20, 80, 50), 'room'), shop(box(2, 0, 16, 10))],
+      [place('Loom', 16.5, 5)],
+    );
+    const inner = nameOn(map, 'Loom');
+    expect(inner && isInside(areaAt(map, 1), inner.box)).toBe(true);
+  });
+
+  it('is over no shop that stands inside its own', async () => {
+    const map = await draw(
+      [shop(box(-40, -20, 80, 50), 'room'), shop(box(2, 0, 16, 10))],
+      [place('Food Court Seating', 0, 5, 'room')],
+    );
+    const outer = nameOn(map, 'Food Court Seating');
+    expect(outer && isInside(areaAt(map, 0), outer.box)).toBe(true);
+    expect(outer && isOff(areaAt(map, 1), outer.box)).toBe(true);
+  });
+
+  it('covers no symbol where the walls push it far from its own', async () => {
+    // A small level: 3 metres to the door are more than the name is long.
+    const { map } = drawLevel(
+      box(-8, -7, 21, 14),
+      [shop(box(2.9, -6, 10, 8))],
+      [place('Kay', 0, 0), place('Lift', 3.4, -0.6, 'lift')],
+    );
+    const name = nameOn(map, 'Kay');
+    expect(name).toBeDefined();
+    for (const mark of marksOn(map)) expect(name && isApart(name.box, mark)).toBe(true);
   });
 
   it('goes beside a shop too small for it, over no other shop', async () => {
@@ -208,14 +297,33 @@ describe('the other names', () => {
   });
 
   it('are written before the names of shops too small for theirs', async () => {
+    // One strip between the shops, with room for one of the two names.
     const map = await draw(
-      [shop(box(-6, 0, 5, 40)), shop(box(1, 0, 5, 40)), shop(box(-6, -30, 12, 25))],
-      [place('Bright Pharmacy', 3, 0.5), place('Information', 0, -2.5, 'information')],
+      [
+        shop(box(-3, 0, 3, 4)),
+        shop(box(-45, 4, 90, 30)),
+        shop(box(-45, -30, 90, 30)),
+        shop(box(-45, 0, 42, 4)),
+        shop(box(27, 0, 18, 4)),
+      ],
+      [place('Bright Pharmacy', -1.5, 2), place('Information', 25, 2, 'information')],
     );
-    expect(namesOn(map).map(({ name }) => name)).toContain('Information');
+    const names = namesOn(map).map(({ name }) => name);
+    expect(names).toContain('Information');
+    expect(names).not.toContain('Bright Pharmacy');
   });
 
-  it('of emergency places are never left out for a shop', async () => {
+  it('stand in the hole of a shop, not over its edge', async () => {
+    const ring = {
+      ...shop(box(-45, -30, 90, 65)),
+      rings: [box(-45, -30, 90, 65), box(0, 0, 30, 12)],
+    };
+    const map = await draw([ring], [place('Lift', 27, 6, 'lift')]);
+    const name = nameOn(map, 'Lift');
+    expect(name && isOff(areaAt(map, 0), name.box)).toBe(true);
+  });
+
+  it('of emergency places are written over a shop rather than left out', async () => {
     const map = await draw(
       [shop(box(-45, -30, 90, 65))],
       [place('Defibrillator (AED)', 0, 5, 'aed')],
@@ -237,6 +345,28 @@ describe('the other names', () => {
     expect(name?.lines).toBe(2);
     for (const n of [0, 1, 2, 3]) expect(name && isOff(areaAt(map, n), name.box)).toBe(true);
   });
+
+  it('of emergency places cover a symbol rather than one another', async () => {
+    // The second is over a shop on every side, and has symbols on all but the first's.
+    const dots = [
+      [3, 5],
+      [6, 5],
+      [-2, 9],
+      [2, 9],
+      [-2, 1],
+      [2, 1],
+      [-4, 9],
+      [4, 9],
+      [-4, 1],
+      [4, 1],
+    ].map(([x = 0, y = 0], n) => place(`Kiosk ${String(n)}`, x, y));
+    const map = await draw(
+      [shop(box(-4, -20, 40, 50))],
+      [place('Defibrillator', -30, 5, 'aed'), place('Extinguishers', 0, 5, 'first_aid'), ...dots],
+    );
+    const [one, two] = [nameOn(map, 'Defibrillator'), nameOn(map, 'Extinguishers')];
+    expect(one && two && isApart(one.box, two.box)).toBe(true);
+  });
 });
 
 describe('the symbols', () => {
@@ -249,21 +379,59 @@ describe('the symbols', () => {
         place('Lift', 10, 5.5, 'lift'),
       ],
     );
-    const marks = [...map.querySelectorAll<SVGGraphicsElement>('[data-wayfinding="place"]')]
-      .slice(1)
-      .map((el) => el.getBBox());
+    const marks = marksOn(map).slice(1);
     expect(marks).toHaveLength(3);
     marks.forEach((a, n) => {
       expect(Math.hypot(a.x - (marks[0]?.x ?? 0), a.y - (marks[0]?.y ?? 0))).toBeLessThan(75);
-      for (const b of marks.slice(n + 1)) {
-        const apart =
-          a.x + a.width <= b.x + 0.01 ||
-          b.x + b.width <= a.x + 0.01 ||
-          a.y + a.height <= b.y + 0.01 ||
-          b.y + b.height <= a.y + 0.01;
-        expect(apart).toBe(true);
-      }
+      for (const b of marks.slice(n + 1)) expect(isApart(a, b)).toBe(true);
     });
+  });
+
+  it('move to under neither "You are here" nor an emergency symbol, with their names beside them', () => {
+    const floor = box(-50, -40, 100, 80);
+    const toilets = (x: number) => [
+      place('Toilets', x, 0, 'toilet'),
+      place('Accessible Toilet', x, 0.01, 'accessible_toilet'),
+    ];
+    const near = drawLevel(floor, [], toilets(3.6), [7, 0]).map;
+    const hereMark = near.querySelector<SVGGraphicsElement>('[data-wayfinding="here"]')?.getBBox();
+    const moved = marksOn(near)[1];
+    expect(hereMark && moved && isApart(moved, hereMark)).toBe(true);
+
+    const { map } = drawLevel(floor, [], [...toilets(0), place('AED', 3.4, 0, 'aed')]);
+    const [toilet, accessible, aed] = marksOn(map);
+    expect(toilet && accessible && isApart(toilet, accessible)).toBe(true);
+    expect(accessible && aed && isApart(accessible, aed)).toBe(true);
+
+    const alone = drawLevel(floor, [], toilets(0)).map;
+    const [mark, name] = [marksOn(alone)[1], nameOn(alone, 'Accessible Toilet')?.box];
+    if (mark === undefined || name === undefined) throw new Error('not drawn');
+    const across = Math.max(name.x - mark.x - mark.width, mark.x - name.x - name.width);
+    const down = Math.max(name.y - mark.y - mark.height, mark.y - name.y - name.height);
+    expect(Math.max(across, down)).toBeGreaterThan(0);
+    expect(Math.max(across, down)).toBeLessThan(12);
+    const off =
+      across > 0
+        ? name.y + name.height / 2 - mark.y - mark.height / 2
+        : name.x + name.width / 2 - mark.x - mark.width / 2;
+    expect(Math.abs(off)).toBeLessThan(5);
+  });
+
+  it('move off the one a route ends at, which stays under the pin', () => {
+    const end = place('Accessible Toilet', 10, 0.01, 'accessible_toilet');
+    const { map } = drawLevel(
+      box(-50, -40, 100, 80),
+      [],
+      [place('Toilets', 10, 0, 'toilet'), end],
+      null,
+      end,
+    );
+    const [toilet, target] = marksOn(map);
+    const pin = map.querySelector<SVGGraphicsElement>('[data-wayfinding="end"]')?.getBBox();
+    if (toilet === undefined || target === undefined || pin === undefined) throw new Error('none');
+    expect(pin.x + pin.width / 2).toBeCloseTo(target.x + target.width / 2, 0);
+    expect(pin.y + pin.height).toBeCloseTo(target.y + target.height / 2, 0);
+    expect(isApart(toilet, target)).toBe(true);
   });
 
   it('that cover no other stay where they are', async () => {
