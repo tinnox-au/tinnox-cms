@@ -1,0 +1,113 @@
+/* TINNOX CMS, government prototype: colour, type, spacing and motion tokens.
+   Names come from apps/portal/src/styles/tokens.css. New names are in the last block. */
+:root {
+  /* Surfaces: white paper and one ledger green for alternate rows */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ecf4ee;
+  --surface-3: #dbe9df;
+  --row-selected-hover: #cfe1d5;
+  --glass: rgba(255, 255, 255, 0.96);
+  --scrim: rgba(16, 25, 21, 0.6);
+  --fill: #e4ece6;
+  --fill-hover: #d5e1d8;
+  --fill-disabled: #f0f3f1;
+
+  /* Lines: a hairline and a rule */
+  --line: #b9c7be;
+  --line-strong: #101915;
+  --line-control: #56655d;
+
+  /* Ink */
+  --ink: #101915;
+  --ink-2: #414e47;
+  --ink-3: #74817a;
+
+  /* One accent, bottle green, for what can be pressed and where you are */
+  --accent: #15462f;
+  --accent-hover: #0c3020;
+  --on-accent: #ffffff;
+  --link: #15462f;
+  --link-hover: #0a2518;
+  --nav-icon: #414e47;
+  --focus: #1746c7;
+  --focus-halo: rgba(23, 70, 199, 0.22);
+
+  /* Status */
+  --ok: #1d5e3d;
+  --ok-bg: #dbe9df;
+  --ok-hover: #12432b;
+  --warn: #774800;
+  --warn-bg: #fdf0cc;
+  --danger: #a01b12;
+  --danger-bg: #fbe4e0;
+  --danger-text-hover: #7c130c;
+  --danger-solid-hover: #7c130c;
+  --on-danger: #ffffff;
+  --neutral-bg: #e9eeea;
+  --chip-pressed-hover: #0c3020;
+
+  /* Tag marks */
+  --tag-teal: #1f7a72;
+  --tag-sky: #2d74a6;
+  --tag-slate: #56655d;
+  --tag-green: #3c7a3a;
+  --tag-amber: #9a6410;
+  --tag-red: #a63a2e;
+  --tag-violet: #69539f;
+  --tag-pink: #a04871;
+
+  /* Type */
+  --font-body: "Atkinson Hyperlegible Next", Verdana, Arial, sans-serif;
+  --font-head: "Atkinson Hyperlegible Next", Verdana, Arial, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", Menlo, Consolas, monospace;
+
+  /* Shape: square */
+  --r-xs: 0;
+  --r-sm: 0;
+  --r-md: 0;
+  --r-lg: 0;
+  --r-pill: 0;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+  --h-sm: 32px;
+  --h-md: 40px;
+  --h-lg: 48px;
+
+  /* Depth: none. Order comes from rules and position */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: 0 0 0 2px var(--line-strong);
+  --focus-ring: 0 0 0 3px var(--focus);
+
+  /* Motion: none beyond an instant state change */
+  --ease: linear;
+  --t-fast: 0ms;
+  --t: 0ms;
+  --t-slow: 0ms;
+
+  /* Frame sizes */
+  --sidebar-w: 232px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 62px;
+  --content-max: 1280px;
+  --gutter: 36px;
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+
+  /* New tokens */
+  --rule: 2px;
+  --row-h: 33px;
+  --art-edge: #101915;
+}
