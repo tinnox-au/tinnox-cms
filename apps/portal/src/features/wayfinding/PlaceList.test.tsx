@@ -312,6 +312,44 @@ describe('a list of places', () => {
       .not.toBeInTheDocument();
   });
 
+  it.each([
+    ['that follow', 'Visitor kiosk', 'wayfinding-place-list-rooms-follow'],
+    ['that do not follow', 'Store', 'wayfinding-place-list-rooms'],
+  ])(
+    'has a screen reader say the rooms %s, once, when a list is added or a row put back',
+    async (_which, room, id) => {
+      api.getWayfindingVersionDocument.mockResolvedValue(withRoom(inventedMap(), room));
+      const { dialog, choose } = await openList();
+      // The region is there before the list: what comes into it later is what is said.
+      const result = dialog.getByTestId('wayfinding-place-list-result').element();
+      expect(result).toHaveAttribute('aria-live', 'polite');
+      await choose('Reference,Name\nkiosk,Welcome desk\n');
+      const lines = dialog.getByTestId(id);
+      await expect.element(lines).toBeVisible();
+      // Nothing between the lines and the region announces on its own, which would say them twice.
+      const announcer = '[aria-live], [role="status"], [role="alert"]';
+      expect(lines.element().closest(announcer)).toBe(result);
+      const row = dialog.getByRole('checkbox', { name: 'Select row 2, Visitor kiosk' });
+      await row.click();
+      await expect.element(lines).not.toBeInTheDocument();
+      await row.click();
+      expect(lines.element().closest(announcer)).toBe(result);
+    },
+  );
+
+  it('does not read the refused rows out with them: the notice above says to look below', async () => {
+    api.importWayfindingVersion.mockRejectedValue(
+      refusal(400, 'validation_failed', 'places.features.1'),
+    );
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Desk\n');
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    const faults = dialog.getByTestId('wayfinding-place-list-faults');
+    await expect.element(faults).toBeVisible();
+    expect(faults.element().closest('[aria-live]')?.getAttribute('aria-live') ?? 'off').toBe('off');
+    await expect.element(dialog.getByText('These changes cannot be saved')).toBeVisible();
+  });
+
   it('opens on the rows left out when no row changes a place', async () => {
     const { dialog, choose } = await openList();
     await choose('Reference,Name\nkiosk,Visitor kiosk\nnowhere,Lost\n');

@@ -49,6 +49,14 @@ describe('the places', () => {
     expect(findPlaces(coded, 'gate kiosk')).toEqual([]);
     expect(findPlaces(coded, '  ')).toBe(coded);
   });
+
+  it('sorts the places of a version once, however often they are asked for (13,000 at each key otherwise)', () => {
+    expect(placeRows(map)).toBe(rows);
+    // Another reading of the same file is another document, with rows of its own.
+    const again = openVersion(wayfindingVersion(1), 3, inventedMap()).check.checked.map;
+    expect(placeRows(again)).not.toBe(rows);
+    expect(placeRows(again)).toEqual(rows);
+  });
 });
 
 describe('the version an edit starts from', () => {

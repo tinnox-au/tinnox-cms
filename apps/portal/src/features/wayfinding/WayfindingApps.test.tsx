@@ -269,6 +269,28 @@ describe('adding a Wayfinding app', () => {
     await expect.element(box).toHaveAttribute('data-orientation', 'portrait');
   });
 
+  it('draws the screen once for a direction typed key by key, when the typing pauses', async () => {
+    const { dialog } = await openAdd();
+    await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+    const degrees = dialog.getByTestId('wayfinding-app-degrees');
+    await degrees.fill('1');
+    const preview = dialog.getByTestId('wayfinding-screen-preview');
+    await expect.poll(() => preview.query()?.textContent ?? '').toContain('You are here');
+    let drawn = 0;
+    const watch = new MutationObserver((records) => {
+      drawn += records.filter((record) => record.addedNodes.length > 0).length;
+    });
+    watch.observe(preview.element(), { childList: true });
+    // Two keys, 18 and then 180 degrees: at a map's limits each drawing holds the tab for most of
+    // a second, so one drawn at every key makes typing stall.
+    await userEvent.type(degrees, '80');
+    await expect.element(degrees).toHaveValue('180');
+    await shows(dialog.getByTestId('wayfinding-app-preview-words'), 'facing South');
+    await expect.poll(() => drawn).toBeGreaterThan(0);
+    expect(drawn).toBe(1);
+    watch.disconnect();
+  });
+
   it('draws a link’s code from its address, and nowhere else shows the token', async () => {
     const { dialog } = await openAdd();
     await dialog.getByTestId('wayfinding-app-place').selectOptions('kiosk');

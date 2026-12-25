@@ -459,14 +459,20 @@ export function PlaceListDialog({ map, base, onClose, onSaved, onReread }: Place
                 <p>Take out the rows named below, or correct the list and add it again.</p>
               </Banner>
             )}
+            {/* The notice above is read out and says to look below: the rows themselves are not. */}
+            {faults.length > 0 && (
+              <div aria-live="off">
+                <MapFindings
+                  findings={faults}
+                  label="What was refused"
+                  tone="fault"
+                  testId="wayfinding-place-list-faults"
+                />
+              </div>
+            )}
+            {/* Inside the region, so a screen reader says what a ticked row or a new list does to rooms. */}
+            {!reading && <RoomsNotice rooms={rooms} testId="wayfinding-place-list-rooms" />}
           </div>
-          <MapFindings
-            findings={faults}
-            label="What was refused"
-            tone="fault"
-            testId="wayfinding-place-list-faults"
-          />
-          {!reading && <RoomsNotice rooms={rooms} testId="wayfinding-place-list-rooms" />}
           {!reading && read?.ok === true && (
             <>
               <Segmented

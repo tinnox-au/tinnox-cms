@@ -162,8 +162,20 @@ const VERSION_CHOICES: { readonly [S in WayfindingVersionDto['status']]: string 
 export const versionLabel = (version: WayfindingVersionDto): string =>
   `${VERSION_CHOICES[version.status]}, imported ${formatTimestamp(version.importedAt)}`;
 
-/** Every place of the map, by its level's order and then by name. */
-export function placeRows(map: CheckedWayfindingMap['map']): PlaceRow[] {
+/** The rows of each document asked for: the editor asks at every key, and a map may hold thousands. */
+const ROWS = new WeakMap<CheckedWayfindingMap['map'], readonly PlaceRow[]>();
+
+/** Every place of the map, by its level's order and then by name. Sorted once for a document. */
+export function placeRows(map: CheckedWayfindingMap['map']): readonly PlaceRow[] {
+  let rows = ROWS.get(map);
+  if (rows === undefined) {
+    rows = sortedRows(map);
+    ROWS.set(map, rows);
+  }
+  return rows;
+}
+
+function sortedRows(map: CheckedWayfindingMap['map']): PlaceRow[] {
   const levels = new Map(
     map.levels.features.map(({ properties }) => [properties.ref, properties] as const),
   );
