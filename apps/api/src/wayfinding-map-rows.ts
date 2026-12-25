@@ -1,6 +1,7 @@
 /**
  * The rows of a wayfinding map and what the routes that write to one share
- * (routes/wayfinding.ts and routes/wayfinding-closures.ts): how a map, a version and a link are read and answered, the lock
+ * (routes/wayfinding.ts, its publish in ./wayfinding-publish.ts and
+ * routes/wayfinding-closures.ts): how a map, a version and a link are read and answered, the lock
  * of a map that is not deleted, its closures and whether a version opens them, and the read
  * before a check in a worker. Outside routes/, since no route file imports another (decision D6).
  */

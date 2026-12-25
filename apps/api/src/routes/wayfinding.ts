@@ -2,7 +2,8 @@
  * Wayfinding maps, operator side (CMS-116; docs/wayfinding-plan.md sections 6.1, 6.2 and 7.3;
  * step 2.2 of its section 9): maps, their versions, the import, the publish, the withdrawal and
  * links. Migration 0027 holds the tables; its header names what the application must hold, which
- * this file does:
+ * this file does, with ../wayfinding-map-rows.ts (the rows, and the lock every write of a map
+ * takes) and ../wayfinding-publish.ts (what a publish decides):
  *
  * - Every write names a map `WHERE deleted_at IS NULL` and answers 404 otherwise, so nothing is
  *   added to a deleted map. Another organisation's map, version or link is invisible under
@@ -55,8 +56,6 @@ import {
   WayfindingPublishRequestSchema,
   WayfindingVersionParamsSchema,
   WayfindingWithdrawRequestSchema,
-  wayfindingRefKey,
-  type ApiErrorDetail,
   type WayfindingLinkDto,
   type WayfindingLinkListResponse,
   type WayfindingMapDto,
@@ -67,26 +66,27 @@ import {
   type WayfindingVersionListResponse,
 } from '@tinnox/contracts';
 import { readOrg, withCountedLimit, type Change, type OrgTx } from '@tinnox/db';
-import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { changeAsOperator, licenceRequired } from '../auth/permissions.ts';
-import { readLicenceState } from '../licence.ts';
-import { operatorOf } from '../auth/session.ts';
+import { changeAsOperator } from '../auth/permissions.ts';
+import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, refuse, type Decision } from '../db-helpers.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { createInFlightLimit } from '../in-flight.ts';
 import { randomToken } from '../security.ts';
-import { checkImportInWorker, derivePublicInWorker } from '../wayfinding-check.ts';
 import {
-  IS_OPEN_CLOSURE,
+  checkImportInWorker,
+  derivePublicInWorker,
+  refusedDocumentDetails,
+} from '../wayfinding-check.ts';
+import type { WayfindingImportResult, WayfindingPublishResult } from '../wayfinding-documents.ts';
+import {
   LINK_COLUMNS,
   lastPublishes,
   loadLink,
   loadMap,
   lockLiveMap,
   MAP_COLUMNS,
-  openClosures,
   preCheck,
   toLinkDto,
   toMapDto,
@@ -97,16 +97,8 @@ import {
   type VersionRow,
 } from '../wayfinding-map-rows.ts';
 import { publicPlaces } from '../wayfinding-places.ts';
-import type {
-  WayfindingDocumentRefusal,
-  WayfindingImportResult,
-  WayfindingPublishResult,
-} from '../wayfinding-documents.ts';
-import {
-  requireSwitchedOn,
-  WAYFINDING_OFF_MESSAGE,
-  wayfindingSwitchedOn,
-} from '../wayfinding-switch.ts';
+import { decidePublish, readForPublish, type PublishRefusal } from '../wayfinding-publish.ts';
+import { requireSwitchedOn } from '../wayfinding-switch.ts';
 
 const MAP = 'The map';
 const VERSION = 'The map version';
@@ -132,23 +124,11 @@ const full = (message: string): HttpError => new HttpError('conflict', message);
 type ImportRefusal =
   'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'stale' | 'not_checked';
 
-/** Why a publish was refused, as its denied audit row says (packages/contracts/src/audit.ts). */
-type PublishRefusal =
-  | 'stale'
-  | 'already_published'
-  | 'check_failed'
-  | 'link_start_hidden'
-  | 'closure_unseen'
-  | 'closure_reopened'
-  | 'licence_required'
-  | 'switched_off'
-  | 'not_checked';
-
 /**
  * A link's starting place must be a place of the published public part: the open sends it to
  * visitors as stored (step 2.3), so a hidden place's reference must never be one. A map with
  * nothing published yet takes any reference; its first publish then refuses a public part that
- * lacks one (the publish route).
+ * lacks one (../wayfinding-publish.ts).
  */
 async function requireShownStart(
   tx: OrgTx,
@@ -171,24 +151,6 @@ function changedFields(patch: object): WayfindingMapField[] {
   return WAYFINDING_MAP_FIELDS.filter((field) => Object.hasOwn(patch, field));
 }
 
-/** What a refused document answers: 400, with the checker's findings as details. */
-function documentRefused(refusal: WayfindingDocumentRefusal): HttpError {
-  const details: ApiErrorDetail[] =
-    refusal.reason === 'faults'
-      ? refusal.faults.map((fault) => ({ path: fault.path, message: fault.message }))
-      : [
-          {
-            path: 'document',
-            message: {
-              not_json: 'The file is not JSON. Export the map again from the tool that made it.',
-              too_deep: 'The file nests deeper than any map does. Export the map again.',
-              too_large: `The map is larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB once checked.`,
-            }[refusal.reason],
-          },
-        ];
-  return new HttpError('validation_failed', 'The map is not valid.', { details });
-}
-
 /** The body of an import: its JSON text as it came (the route's own parser keeps it as text). */
 function importText(request: FastifyRequest): string {
   if (typeof request.body === 'string') return request.body;
@@ -197,10 +159,142 @@ function importText(request: FastifyRequest): string {
   });
 }
 
+/** A refused import as the value of a change: nothing is stored, and its denied row commits (D3). */
+const importDenied = (
+  session: OperatorSession,
+  mapId: string,
+  reason: ImportRefusal,
+  error: HttpError,
+  faults?: number,
+): Change<Decision<never>> => ({
+  value: refuse(error),
+  audit: {
+    actorType: 'operator',
+    actorId: session.membershipId,
+    action: 'wayfinding.version_import',
+    objectType: 'wayfinding_map',
+    objectId: mapId,
+    result: 'denied',
+    detail: faults === undefined ? { mapId, reason } : { mapId, reason, faults },
+  },
+});
+
+/** Commits a refused attempt's denied row in a change of its own, then answers the refusal. */
+async function refuseWithRow(
+  ctx: AppContext,
+  request: FastifyRequest,
+  denied: Change<Decision<never>>,
+): Promise<never> {
+  const decision = await changeAsOperator(ctx, request, () => Promise.resolve(denied));
+  throw decision.ok ? new Error('a refused attempt was accepted') : decision.error;
+}
+
+/** Stores a checked import as a version of the map, under the map's share lock and the count lock. */
+async function storeVersion(
+  tx: OrgTx,
+  session: OperatorSession,
+  id: string,
+  checked: Extract<WayfindingImportResult, { ok: true }>,
+  versionsSeen: number | undefined,
+): Promise<Change<Decision<WayfindingVersionDto>>> {
+  await requireSwitchedOn(tx);
+  await lockLiveMap(tx, id, 'share');
+  // The map's own ceiling is read under the same lock as the organisation's; a full map counts
+  // as a full organisation, so both refuse through whenFull.
+  let inMap = 0;
+  let mapFull = false;
+  return withCountedLimit<Change<Decision<WayfindingVersionDto>>>(
+    tx,
+    {
+      lock: 'wayfinding_count',
+      count: async (counting) => {
+        const { rows } = await counting.query<{ in_map: number; in_org: number }>(
+          `SELECT count(*) FILTER (WHERE map_id = $1)::int AS in_map,
+                  count(*)::int AS in_org
+           FROM wayfinding_map_version WHERE org_id = app_org_id()`,
+          [id],
+        );
+        inMap = rows[0]?.in_map ?? 0;
+        mapFull = inMap >= WAYFINDING_VERSIONS_PER_MAP_MAX;
+        return mapFull ? WAYFINDING_VERSIONS_PER_ORG_MAX : (rows[0]?.in_org ?? 0);
+      },
+      max: WAYFINDING_VERSIONS_PER_ORG_MAX,
+      whenFull: () =>
+        importDenied(
+          session,
+          id,
+          'full',
+          full(
+            mapFull
+              ? `This map has ${String(WAYFINDING_VERSIONS_PER_MAP_MAX)} versions. Ask TINNOX to remove old ones.`
+              : `This organisation's maps have ${String(WAYFINDING_VERSIONS_PER_ORG_MAX)} versions. Ask TINNOX to remove old ones.`,
+          ),
+        ),
+    },
+    async () => {
+      // Under the lock every import takes, so of two editors the second always sees the first
+      // one's version here.
+      if (versionsSeen !== undefined && versionsSeen !== inMap) {
+        return importDenied(
+          session,
+          id,
+          'stale',
+          new HttpError(
+            'stale',
+            'Another version of this map was added after you opened it. Nothing was saved.',
+          ),
+        );
+      }
+      const inserted = await tx.query<VersionRow>(
+        `WITH v AS (
+           INSERT INTO wayfinding_map_version
+             (org_id, map_id, document, checker_version, warning_codes, imported_by)
+           VALUES (app_org_id(), $1, $2, $3, $4::text[], $5)
+           RETURNING *)
+         SELECT ${VERSION_COLUMNS}
+         FROM v JOIN wayfinding_map m ON m.id = v.map_id AND m.org_id = v.org_id`,
+        [
+          id,
+          Buffer.from(checked.document, 'utf8'),
+          checked.checkerVersion,
+          checked.warningCodes,
+          session.membershipId,
+        ],
+      );
+      const row = inserted.rows[0];
+      if (row === undefined) throw new Error('version insert returned no row');
+      return {
+        value: accept(toVersionDto(row)),
+        audit: {
+          actorType: 'operator',
+          actorId: session.membershipId,
+          action: 'wayfinding.version_import',
+          objectType: 'wayfinding_map_version',
+          objectId: row.id,
+          result: 'success',
+          detail: {
+            mapId: id,
+            bytes: row.document_bytes,
+            checkerVersion: row.checker_version,
+            warningCodes: row.warning_codes.length,
+          },
+        },
+      };
+    },
+  );
+}
+
 export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext): void {
+  registerMaps(app, ctx);
+  registerVersions(app, ctx);
+  registerImport(app, ctx);
+  registerPublishing(app, ctx);
+  registerLinks(app, ctx);
+}
+
+/** The maps themselves, and the screens that show one. */
+function registerMaps(app: FastifyInstance, ctx: AppContext): void {
   const { db } = ctx;
-  /** One import in flight per map, per API process (plan 7.3, item 6). */
-  const importing = createInFlightLimit(1);
 
   app.get(ROUTES.wayfindingMaps, async (request): Promise<WayfindingMapListResponse> => {
     const session = operatorOf(request);
@@ -353,6 +447,52 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
     return reply.code(204).send();
   });
 
+  // The screens that show a version of the map (step 3.4): the ones whose current publication
+  // (`display_delivery.desired_publication_id`) holds a row of `publication_map_asset` for one of
+  // the map's versions. Read under row-level security like every read here, so another
+  // organisation's map is 404 as an id never issued and only the caller's own screens are named.
+  app.get(
+    ROUTES.wayfindingMapScreensPattern,
+    async (request): Promise<WayfindingMapScreensResponse> => {
+      const session = operatorOf(request);
+      const { id } = parseInput(IdParamSchema, request.params, 'address');
+      return readOrg(db, session.orgId, async (tx) => {
+        found(await loadMap(tx, id), MAP);
+        // A deleted screen keeps its last publication (the delete is soft) but is in no list and
+        // no push, so nothing could clear a notice about it: it is left out. A screen once,
+        // whatever it holds of the map; current only when every version of the map
+        // it holds is the published one. A map with nothing published has no current screen.
+        const { rows } = await tx.query<{ id: string; name: string; current: boolean }>(
+          `SELECT d.id, d.name, COALESCE(bool_and(v.id = m.published_version_id), false) AS current
+           FROM wayfinding_map m
+           JOIN wayfinding_map_version v ON v.map_id = m.id AND v.org_id = m.org_id
+           JOIN publication_map_asset a ON a.map_version_id = v.id AND a.org_id = v.org_id
+           JOIN display_delivery dd
+             ON dd.desired_publication_id = a.publication_id AND dd.org_id = a.org_id
+           JOIN display d
+             ON d.id = dd.display_id AND d.org_id = dd.org_id AND d.deleted_at IS NULL
+           WHERE m.id = $1 AND m.org_id = app_org_id()
+           GROUP BY d.id, d.name
+           ORDER BY lower(d.name), d.id`,
+          [id],
+        );
+        const older = rows.filter((row) => !row.current);
+        return {
+          current: rows.length - older.length,
+          older: older.length,
+          olderScreens: older
+            .slice(0, WAYFINDING_OLDER_SCREENS_LISTED)
+            .map(({ id: displayId, name }) => ({ id: displayId, name })),
+        };
+      });
+    },
+  );
+}
+
+/** A map's versions, read. */
+function registerVersions(app: FastifyInstance, ctx: AppContext): void {
+  const { db } = ctx;
+
   app.get(
     ROUTES.wayfindingMapVersionsPattern,
     async (request): Promise<WayfindingVersionListResponse> => {
@@ -401,10 +541,17 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
     });
     return reply.type('application/json; charset=utf-8').send(document);
   });
+}
 
-  // The import: the body is the document itself. Its own parser keeps the JSON as text, so the
-  // nesting is measured before anything parses it, and its own body limit refuses an upload
-  // over the document limit (413) before it is read whole.
+/**
+ * The import: the body is the document itself. Its own parser keeps the JSON as text, so the
+ * nesting is measured before anything parses it, and its own body limit refuses an upload
+ * over the document limit (413) before it is read whole.
+ */
+function registerImport(app: FastifyInstance, ctx: AppContext): void {
+  /** One import in flight per map, per API process (plan 7.3, item 6). */
+  const importing = createInFlightLimit(1);
+
   void app.register(async (imports) => {
     imports.removeContentTypeParser('application/json');
     imports.addContentTypeParser(
@@ -427,36 +574,12 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
         const text = importText(request);
         // Decided before the attempt, and written by no row: an unknown map (404), the switch
         // and the read-only rule (409s), as for a publish's 404.
-        await readOrg(db, session.orgId, (tx) => preCheck(ctx, tx, id));
+        await readOrg(ctx.db, session.orgId, (tx) => preCheck(ctx, tx, id));
 
         // Every refused attempt from here on commits its denied row (D3: every attempt at an
         // upload), as the value of a change of its own, as a refused publish does.
-        const importDenied = (
-          reason: ImportRefusal,
-          error: HttpError,
-          faults?: number,
-        ): Change<Decision<never>> => ({
-          value: refuse(error),
-          audit: {
-            actorType: 'operator',
-            actorId: session.membershipId,
-            action: 'wayfinding.version_import',
-            objectType: 'wayfinding_map',
-            objectId: id,
-            result: 'denied',
-            detail: faults === undefined ? { mapId: id, reason } : { mapId: id, reason, faults },
-          },
-        });
-        const refused = async (
-          reason: ImportRefusal,
-          error: HttpError,
-          faults?: number,
-        ): Promise<never> => {
-          const decision = await changeAsOperator<Decision<never>>(ctx, request, () =>
-            Promise.resolve(importDenied(reason, error, faults)),
-          );
-          throw decision.ok ? new Error('a refused import was accepted') : decision.error;
-        };
+        const refused = (reason: ImportRefusal, error: HttpError, faults?: number) =>
+          refuseWithRow(ctx, request, importDenied(session, id, reason, error, faults));
 
         const release = importing.acquire(`${session.orgId}:${id}`);
         if (release === null) {
@@ -479,97 +602,14 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
           if (!checked.ok) {
             return await refused(
               checked.reason,
-              documentRefused(checked),
+              new HttpError('validation_failed', 'The map is not valid.', {
+                details: refusedDocumentDetails(checked),
+              }),
               checked.reason === 'faults' ? checked.faults.length : undefined,
             );
           }
-          const document = Buffer.from(checked.document, 'utf8');
-          const decision = await changeAsOperator<Decision<WayfindingVersionDto>>(
-            ctx,
-            request,
-            async (tx) => {
-              await requireSwitchedOn(tx);
-              await lockLiveMap(tx, id, 'share');
-              // The map's own ceiling is read under the same lock as the organisation's; a full
-              // map counts as a full organisation, so both refuse through whenFull.
-              let inMap = 0;
-              let mapFull = false;
-              return withCountedLimit<Change<Decision<WayfindingVersionDto>>>(
-                tx,
-                {
-                  lock: 'wayfinding_count',
-                  count: async (counting) => {
-                    const { rows } = await counting.query<{ in_map: number; in_org: number }>(
-                      `SELECT count(*) FILTER (WHERE map_id = $1)::int AS in_map,
-                              count(*)::int AS in_org
-                       FROM wayfinding_map_version WHERE org_id = app_org_id()`,
-                      [id],
-                    );
-                    inMap = rows[0]?.in_map ?? 0;
-                    mapFull = inMap >= WAYFINDING_VERSIONS_PER_MAP_MAX;
-                    return mapFull ? WAYFINDING_VERSIONS_PER_ORG_MAX : (rows[0]?.in_org ?? 0);
-                  },
-                  max: WAYFINDING_VERSIONS_PER_ORG_MAX,
-                  whenFull: () =>
-                    importDenied(
-                      'full',
-                      full(
-                        mapFull
-                          ? `This map has ${String(WAYFINDING_VERSIONS_PER_MAP_MAX)} versions. Ask TINNOX to remove old ones.`
-                          : `This organisation's maps have ${String(WAYFINDING_VERSIONS_PER_ORG_MAX)} versions. Ask TINNOX to remove old ones.`,
-                      ),
-                    ),
-                },
-                async () => {
-                  // Under the lock every import takes, so of two editors the second always sees
-                  // the first one's version here.
-                  if (versionsSeen !== undefined && versionsSeen !== inMap) {
-                    return importDenied(
-                      'stale',
-                      new HttpError(
-                        'stale',
-                        'Another version of this map was added after you opened it. Nothing was saved.',
-                      ),
-                    );
-                  }
-                  const inserted = await tx.query<VersionRow>(
-                    `WITH v AS (
-                       INSERT INTO wayfinding_map_version
-                         (org_id, map_id, document, checker_version, warning_codes, imported_by)
-                       VALUES (app_org_id(), $1, $2, $3, $4::text[], $5)
-                       RETURNING *)
-                     SELECT ${VERSION_COLUMNS}
-                     FROM v JOIN wayfinding_map m ON m.id = v.map_id AND m.org_id = v.org_id`,
-                    [
-                      id,
-                      document,
-                      checked.checkerVersion,
-                      checked.warningCodes,
-                      session.membershipId,
-                    ],
-                  );
-                  const row = inserted.rows[0];
-                  if (row === undefined) throw new Error('version insert returned no row');
-                  return {
-                    value: accept(toVersionDto(row)),
-                    audit: {
-                      actorType: 'operator',
-                      actorId: session.membershipId,
-                      action: 'wayfinding.version_import',
-                      objectType: 'wayfinding_map_version',
-                      objectId: row.id,
-                      result: 'success',
-                      detail: {
-                        mapId: id,
-                        bytes: row.document_bytes,
-                        checkerVersion: row.checker_version,
-                        warningCodes: row.warning_codes.length,
-                      },
-                    },
-                  };
-                },
-              );
-            },
+          const decision = await changeAsOperator(ctx, request, (tx) =>
+            storeVersion(tx, session, id, checked, versionsSeen),
           );
           // A refused attempt committed with its audit row, and stored nothing.
           if (!decision.ok) throw decision.error;
@@ -581,7 +621,10 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       },
     );
   });
+}
 
+/** What visitors see: the publish and the withdrawal. */
+function registerPublishing(app: FastifyInstance, ctx: AppContext): void {
   /**
    * Publishes a version of the map (map.publish, W4). The stored document is read and checked
    * again, and its public part derived, in a worker before the write; the write then decides
@@ -592,10 +635,10 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
    * `already_published`, `stale`, `not_checked`, `check_failed`, `link_start_hidden`,
    * `closure_unseen` and `closure_reopened` (step 5.2: a closure in force or to come was not shown
    * to the member, or closes something this version lacks or draws differently and the member did
-   * not accept that; T29). A
-   * version published before goes through the same checks when the request says `again`, and is
-   * `already_published` when it does not or when it is the one published now; `stale` when it was
-   * published since the member saw it, also if that publish has been withdrawn.
+   * not accept that; T29). A version published before goes through the same checks when the
+   * request says `again`, and is `already_published` when it does not or when it is the one
+   * published now; `stale` when it was published since the member saw it, also if that publish
+   * has been withdrawn.
    */
   app.post(ROUTES.wayfindingMapPublishPattern, async (request): Promise<WayfindingMapDto> => {
     const session = operatorOf(request);
@@ -615,52 +658,15 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       },
     });
 
-    // The document of a version that can be published, or null when the write refuses it
-    // whatever the check would say: already published, the organisation read-only, or wayfinding
-    // switched off. An unknown map or version is 404 here, as in the write.
-    const stored = await readOrg(db, session.orgId, async (tx) => {
-      const map = await tx.query<{ published_version_id: string | null }>(
-        `SELECT published_version_id FROM wayfinding_map
-         WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL`,
-        [id],
-      );
-      const current = found(map.rows[0], MAP).published_version_id;
-      const { rows } = await tx.query<{ document: Buffer | null }>(
-        `SELECT CASE WHEN published_at IS NULL OR $3 THEN document END AS document
-         FROM wayfinding_map_version
-         WHERE id = $1 AND map_id = $2 AND org_id = app_org_id()`,
-        [body.versionId, id, body.again !== undefined && current !== body.versionId],
-      );
-      const document = found(rows[0], VERSION).document;
-      if (document === null) return null;
-      const { state } = await readLicenceState(tx, ctx.now());
-      if (state !== 'active' || !(await wayfindingSwitchedOn(tx))) return null;
-      // What visitors have now is compared only when a closure depends on it, and only when it is
-      // what the request replaces: the write refuses any other, or finds no closure unchanged.
-      const published = await tx.query<{ document: Buffer }>(
-        `SELECT v.public_document AS document FROM wayfinding_map_version v
-         WHERE v.id = $1 AND v.id = $2 AND v.map_id = $3 AND v.org_id = app_org_id()
-           AND EXISTS (SELECT FROM wayfinding_closure c
-                       WHERE c.map_id = $3 AND c.org_id = app_org_id() AND ${IS_OPEN_CLOSURE})`,
-        [current, body.replacesVersionId, id],
-      );
-      return { document, published: published.rows[0]?.document.toString('utf8') ?? null };
-    });
+    const texts = await readOrg(ctx.db, session.orgId, (tx) => readForPublish(ctx, tx, id, body));
     let derived: WayfindingPublishResult | null = null;
-    if (stored !== null) {
+    if (texts !== null) {
       try {
-        derived = await derivePublicInWorker(
-          session.orgId,
-          stored.document.toString('utf8'),
-          stored.published,
-        );
+        derived = await derivePublicInWorker(session.orgId, texts.document, texts.published);
       } catch (error) {
         // Every slot taken, or the time budget spent: a failed attempt, with its row.
         if (!(error instanceof HttpError) || error.code !== 'service_unavailable') throw error;
-        const failed = await changeAsOperator<Decision<never>>(ctx, request, () =>
-          Promise.resolve(denied('not_checked', error)),
-        );
-        throw failed.ok ? new Error('a refused publish was accepted') : failed.error;
+        return await refuseWithRow(ctx, request, denied('not_checked', error));
       }
     }
 
@@ -668,163 +674,9 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       ctx,
       request,
       async (tx) => {
-        const map = await lockLiveMap(tx, id, 'update');
-        const version = await tx.query<{
-          public_sha256: string | null;
-          public_bytes: number | null;
-          published_at: Date | null;
-        }>(
-          `SELECT encode(public_sha256, 'hex') AS public_sha256, public_bytes, published_at
-           FROM wayfinding_map_version
-           WHERE id = $1 AND map_id = $2 AND org_id = app_org_id() FOR UPDATE`,
-          [body.versionId, id],
-        );
-        // Both null until its first publish, which sets them (0027).
-        const before = found(version.rows[0], VERSION);
-        // By the API's clock, as the read-only gate reads it (assertLicenceAllows).
-        const { state, trial } = await readLicenceState(tx, ctx.now());
-        if (state !== 'active') return denied('licence_required', licenceRequired(state, trial));
-        if (!(await wayfindingSwitchedOn(tx))) {
-          return denied('switched_off', new HttpError('conflict', WAYFINDING_OFF_MESSAGE));
-        }
-        if (
-          before.public_sha256 !== null &&
-          (body.again === undefined || map.published_version_id === body.versionId)
-        ) {
-          return denied(
-            'already_published',
-            new HttpError(
-              'conflict',
-              'This version has been published already. Load the map again to see what is published now.',
-            ),
-          );
-        }
-        // A request sent twice names the same `replacesVersionId`, and finds it again when a
-        // colleague has withdrawn the map in between. So a publish again also names the last
-        // publish the member saw: read under the map's lock, which every publish holds.
-        const lastPublish =
-          body.again === undefined
-            ? null
-            : ((await lastPublishes(tx, id)).get(body.versionId)?.occurred_at ??
-              before.published_at);
-        if (
-          map.published_version_id !== body.replacesVersionId ||
-          (body.again !== undefined &&
-            lastPublish?.getTime() !== Date.parse(body.again.publishedAt))
-        ) {
-          return denied(
-            'stale',
-            new HttpError(
-              'stale',
-              'Another version was published or withdrawn after this page was loaded. Load the map again and check what visitors see now.',
-            ),
-          );
-        }
-        // Not checked before the write because the organisation was read-only or switched off
-        // then, or this version was the one published, and is not now: nothing is refused, so
-        // nothing is recorded; the member sends it again.
-        if (derived === null) {
-          throw new HttpError(
-            'service_unavailable',
-            'The map changed while it was being published. Try again.',
-            { headers: { 'retry-after': '2' } },
-          );
-        }
-        if (!derived.ok) {
-          const refusal = documentRefused(derived);
-          return denied(
-            'check_failed',
-            new HttpError(
-              'conflict',
-              'This version no longer passes the map checker. Import the map again.',
-              refusal.details === undefined ? {} : { details: refusal.details },
-            ),
-          );
-        }
-        // Published before: visitors get the public part stored then, which never changes. Where
-        // today's rules would leave something else out, it is not shown again.
-        if (
-          before.public_sha256 !== null &&
-          before.public_sha256 !==
-            createHash('sha256').update(derived.publicDocument, 'utf8').digest('hex')
-        ) {
-          return denied(
-            'check_failed',
-            new HttpError(
-              'conflict',
-              'The rules for what visitors may see have changed since this version was published. Download it, import it again and publish the new version.',
-            ),
-          );
-        }
-        // The open sends a link's starting place to visitors as it is stored (step 2.3), and
-        // tinnox_app cannot change it (it holds UPDATE on revoked_at and revoked_by alone), so a
-        // version whose public part lacks the starting place of an active link is refused: the
-        // reference would name a place visitors must not see, or one they cannot find. Links are
-        // made under the map's share lock, which this publish's update lock excludes.
-        const starts = await tx.query<{ id: string; start_ref: string }>(
-          `SELECT id, start_ref FROM wayfinding_link
-           WHERE map_id = $1 AND org_id = app_org_id() AND revoked_at IS NULL
-             AND start_ref IS NOT NULL
-           ORDER BY created_at, id`,
-          [id],
-        );
-        const shown = new Set(derived.publicPlaceKeys);
-        const stranded = starts.rows.filter((link) => !shown.has(wayfindingRefKey(link.start_ref)));
-        if (stranded.length > 0) {
-          return denied(
-            'link_start_hidden',
-            new HttpError(
-              'conflict',
-              'Some links start at a place visitors would not see on this version. Revoke or replace those links first.',
-              {
-                details: stranded.slice(0, 50).map((link) => ({
-                  path: 'links',
-                  message: `The link ${link.id} starts at a place this version does not show.`,
-                })),
-              },
-            ),
-          );
-        }
-        // Every closure in force or to come was on the member's screen, so none added since is
-        // passed over. One whose path was renamed, split, hidden or drawn anew no longer closes
-        // all it did, so visitors may be sent that way again: the member accepted that (T29).
-        const accepted = new Set(body.reopensClosures);
-        const seen = new Set([...(body.closuresSeen ?? []), ...accepted]);
-        const closures = await openClosures(tx, id, derived.sameWays);
-        const unseen = closures.filter((closure) => !seen.has(closure.id));
-        if (unseen.length > 0) {
-          return denied(
-            'closure_unseen',
-            new HttpError(
-              'conflict',
-              'This map has closures you were not shown: they were added after you opened the publish. Look at them, then publish again.',
-              {
-                details: unseen.map((closure) => ({
-                  path: 'closuresSeen',
-                  message: `The closure ${closure.id} is not among those you were shown.`,
-                })),
-              },
-            ),
-          );
-        }
-        const reopened = closures.filter((closure) => closure.reopened);
-        const unconfirmed = reopened.filter((closure) => !accepted.has(closure.id));
-        if (unconfirmed.length > 0) {
-          return denied(
-            'closure_reopened',
-            new HttpError(
-              'conflict',
-              'Some closures close something this version lacks or draws differently, so visitors may be sent that way again. Check them and confirm each one, or go back.',
-              {
-                details: unconfirmed.map((closure) => ({
-                  path: 'reopensClosures',
-                  message: `The closure ${closure.id} closes something this version lacks or draws differently.`,
-                })),
-              },
-            ),
-          );
-        }
-        let publicBytes = before.public_bytes;
+        const verdict = await decidePublish(ctx, tx, id, body, derived);
+        if (!verdict.ok) return denied(verdict.reason, verdict.error);
+        let { publicBytes } = verdict;
         if (publicBytes === null) {
           const set = await tx.query<{ public_bytes: number }>(
             `UPDATE wayfinding_map_version
@@ -835,7 +687,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
             [
               body.versionId,
               id,
-              Buffer.from(derived.publicDocument, 'utf8'),
+              Buffer.from(verdict.publicDocument, 'utf8'),
               session.membershipId,
               body.confirmation,
             ],
@@ -862,10 +714,10 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
             result: 'success',
             detail: {
               versionId: body.versionId,
-              replacedVersionId: map.published_version_id,
+              replacedVersionId: verdict.replacedVersionId,
               confirmation: body.confirmation,
               publicBytes,
-              closuresReopened: reopened.length,
+              closuresReopened: verdict.closuresReopened,
             },
           },
         };
@@ -911,13 +763,16 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
       };
     });
   });
+}
 
+/** A map's links: listed, made and revoked. */
+function registerLinks(app: FastifyInstance, ctx: AppContext): void {
   app.get(
     ROUTES.wayfindingMapLinksPattern,
     async (request): Promise<WayfindingLinkListResponse> => {
       const session = operatorOf(request);
       const { id } = parseInput(IdParamSchema, request.params, 'address');
-      return readOrg(db, session.orgId, async (tx) => {
+      return readOrg(ctx.db, session.orgId, async (tx) => {
         found(await loadMap(tx, id), MAP);
         const { rows } = await tx.query<LinkRow>(
           `SELECT ${LINK_COLUMNS} FROM wayfinding_link l
@@ -927,47 +782,6 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
           [id, WAYFINDING_LINKS_PER_ORG_MAX],
         );
         return { items: rows.map((row) => toLinkDto(ctx, row)) };
-      });
-    },
-  );
-
-  // The screens that show a version of the map (step 3.4): the ones whose current publication
-  // (`display_delivery.desired_publication_id`) holds a row of `publication_map_asset` for one of
-  // the map's versions. Read under row-level security like every read here, so another
-  // organisation's map is 404 as an id never issued and only the caller's own screens are named.
-  app.get(
-    ROUTES.wayfindingMapScreensPattern,
-    async (request): Promise<WayfindingMapScreensResponse> => {
-      const session = operatorOf(request);
-      const { id } = parseInput(IdParamSchema, request.params, 'address');
-      return readOrg(db, session.orgId, async (tx) => {
-        found(await loadMap(tx, id), MAP);
-        // A deleted screen keeps its last publication (the delete is soft) but is in no list and
-        // no push, so nothing could clear a notice about it: it is left out. A screen once,
-        // whatever it holds of the map; current only when every version of the map
-        // it holds is the published one. A map with nothing published has no current screen.
-        const { rows } = await tx.query<{ id: string; name: string; current: boolean }>(
-          `SELECT d.id, d.name, COALESCE(bool_and(v.id = m.published_version_id), false) AS current
-           FROM wayfinding_map m
-           JOIN wayfinding_map_version v ON v.map_id = m.id AND v.org_id = m.org_id
-           JOIN publication_map_asset a ON a.map_version_id = v.id AND a.org_id = v.org_id
-           JOIN display_delivery dd
-             ON dd.desired_publication_id = a.publication_id AND dd.org_id = a.org_id
-           JOIN display d
-             ON d.id = dd.display_id AND d.org_id = dd.org_id AND d.deleted_at IS NULL
-           WHERE m.id = $1 AND m.org_id = app_org_id()
-           GROUP BY d.id, d.name
-           ORDER BY lower(d.name), d.id`,
-          [id],
-        );
-        const older = rows.filter((row) => !row.current);
-        return {
-          current: rows.length - older.length,
-          older: older.length,
-          olderScreens: older
-            .slice(0, WAYFINDING_OLDER_SCREENS_LISTED)
-            .map(({ id: displayId, name }) => ({ id: displayId, name })),
-        };
       });
     },
   );

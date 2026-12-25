@@ -5996,9 +5996,9 @@
       "change": "A publish of an earlier version again no longer compares the publish the member saw with the version's last one, so a request sent twice brings back a map a colleague withdrew in between",
       "edits": [
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
-          "find": "            lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
-          "replace": "            lastPublish === undefined)"
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
+          "replace": "lastPublish === undefined)"
         }
       ],
       "tests": [
@@ -7660,9 +7660,9 @@
       "change": "A publish no longer refuses a version that lacks or draws differently what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
       "edits": [
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
-          "find": "        if (unconfirmed.length > 0) {\n",
-          "replace": "        if (unconfirmed.length > 9_999) {\n"
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  if (unconfirmed.length > 0) {\n",
+          "replace": "  if (unconfirmed.length > 9_999) {\n"
         }
       ],
       "tests": [
@@ -7683,9 +7683,9 @@
       "change": "A publish no longer refuses while a closure is open that the member was not shown, so one added while the dialog was open is passed over",
       "edits": [
         {
-          "file": "apps/api/src/routes/wayfinding.ts",
-          "find": "        if (unseen.length > 0) {\n",
-          "replace": "        if (unseen.length > 9_999) {\n"
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  if (unseen.length > 0) {\n",
+          "replace": "  if (unseen.length > 9_999) {\n"
         }
       ],
       "tests": [
