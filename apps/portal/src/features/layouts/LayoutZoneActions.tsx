@@ -61,7 +61,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
   const rowsHint = splitHint('rows');
   const fillHint = (axis: 'x' | 'y'): string | undefined => {
     if (!readable) return 'Edges do not read';
-    return fillZone(draft, index, axis) === null ? 'No gap on either side' : undefined;
+    if (fillZone(draft, index, axis) !== null) return undefined;
+    return axis === 'x' ? 'No gap on either side' : 'No gap above or below';
   };
   const widthHint = fillHint('x');
   const heightHint = fillHint('y');

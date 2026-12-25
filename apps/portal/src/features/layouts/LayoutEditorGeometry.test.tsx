@@ -541,7 +541,7 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
     await actions.click();
     for (const name of [
       'Fill width, No gap on either side',
-      'Fill height, No gap on either side',
+      'Fill height, No gap above or below',
     ]) {
       await expect
         .element(screen.getByRole('menuitem', { name }))

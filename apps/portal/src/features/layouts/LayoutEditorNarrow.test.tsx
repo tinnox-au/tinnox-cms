@@ -146,6 +146,29 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
     expect(minus.getBoundingClientRect().top).toBe(at);
   });
 
+  it('focuses a field’s number on a press on its unit or the room around it, and keeps the visit', async () => {
+    await page.viewport(1100, 900);
+    listDisplays.mockResolvedValue([]);
+    const screen = await renderLayoutEditor();
+    const left = screen.getByTestId('layout-zone-0-left');
+    const pill = left.element().closest('.tx-stepper');
+    const unit = pill?.querySelector('.tx-stepper__unit');
+    if (!pill || !unit) throw new Error('the field has a Stepper with a unit');
+    await page.elementLocator(unit).click();
+    await expect.element(left).toHaveFocus();
+    // Above the number, inside the border.
+    let blurs = 0;
+    left.element().addEventListener('blur', () => (blurs += 1));
+    await page.elementLocator(pill).click({ position: { x: pill.clientWidth / 2, y: 2 } });
+    await expect.element(left).toHaveFocus();
+    expect(blurs).toBe(0);
+    // A button still keeps its own focus.
+    const plus = screen.getByRole('button', { name: 'Increase main zone left edge' });
+    await plus.click();
+    await expect.element(plus).toHaveFocus();
+    await expect.element(left).toHaveValue('1');
+  });
+
   it('keeps the number of a field at least 24 px wide on a touch screen, and a long one inside its field', async () => {
     await page.viewport(320, 900);
     listDisplays.mockResolvedValue([]);

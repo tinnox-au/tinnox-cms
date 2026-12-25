@@ -213,6 +213,7 @@
   border: 1px solid var(--line-control);
   border-radius: var(--r-md);
   background: var(--surface);
+  cursor: text;
   transition:
     border-color var(--t-fast) var(--ease),
     box-shadow var(--t-fast) var(--ease);
@@ -243,6 +244,7 @@
 .tx-stepper:has(.tx-stepper__input:disabled) {
   border-color: var(--line);
   background: var(--fill-disabled);
+  cursor: default;
 }
 
 .tx-stepper__button {
