@@ -9,9 +9,9 @@
  *   --hero, --hero-2, --on-hero, --on-hero-2, --focus-on-dark   the campus band on the dashboard and sign-in
  *   --info, --info-bg              "Updating" and "Waiting for player" (the portal uses its blue accent there)
  *   --tag-*-bg                     a tint of each of the eight tag colours (building tiles, tag chips)
- *   --sand, --sand-2               decorative sandstone tones used by drawn panels and rules, never for text
  *   --font-display                 editorial serif for page titles, panel titles and big numerals
  *   --r-xl, --shadow-card, --shadow-lift   larger radius and warm shadows for the soft cards
+ *   --art-shadow                   shadow colour under posters and zone drawings
  */
 
 :root {
@@ -92,10 +92,6 @@
   --tag-pink: #b4457a;
   --tag-pink-bg: #f5dfe9;
 
-  /* Decorative sandstone, never for text */
-  --sand: #e3cfa5;
-  --sand-2: #cbb07a;
-
   /* Type: editorial serif for titles and numerals, friendly humanist sans for the interface */
   --font-body: 'Figtree Variable', 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-head: 'Newsreader Variable', 'Newsreader', 'Iowan Old Style', Georgia, 'Times New Roman', serif;
@@ -127,6 +123,7 @@
   --h-lg: 52px;
 
   /* Depth: soft warm shadows on cards */
+  --art-shadow: rgb(80 58 20 / 0.26);
   --shadow-1: 0 1px 2px rgb(80 58 20 / 0.1);
   --shadow-card: 0 1px 2px rgb(80 58 20 / 0.06), 0 6px 18px rgb(80 58 20 / 0.06);
   --shadow-lift: 0 2px 4px rgb(80 58 20 / 0.08), 0 14px 32px rgb(80 58 20 / 0.12);
