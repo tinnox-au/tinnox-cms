@@ -3,7 +3,7 @@
     "lane": "sonnet-5-5",
     "sector": "education",
     "axeViolations": 0,
-    "axeUndecided": 68,
+    "axeUndecided": 25,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -20,16 +20,16 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 11,
+          "count": 8,
           "targets": [
-            "text[y=\"68\"]",
-            "text[y=\"81\"]",
-            "text[y=\"60\"]",
-            "text[y=\"73\"]",
-            "text[y=\"65\"]",
-            "text[y=\"211\"]",
-            "text[y=\"249\"][x=\"279\"][font-size=\"11\"]",
-            "text[x=\"399\"]"
+            "text[y=\"73.5\"]",
+            "text[x=\"279\"][y=\"65.5\"][font-size=\"12.5\"]",
+            "text[x=\"541\"][y=\"65.5\"][font-size=\"12.5\"]",
+            "text[y=\"211.5\"]",
+            "text[x=\"279\"][y=\"249.5\"][font-size=\"12.5\"]",
+            "text[x=\"404\"]",
+            "text[y=\"213.5\"]",
+            "text[font-size=\"6\"]"
           ]
         }
       ],
@@ -52,15 +52,7 @@
     {
       "page": "dashboard-390",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 1,
-          "targets": [
-            ".counter-label.st-info > span"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 40,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -73,16 +65,16 @@
       "incomplete": [
         {
           "id": "color-contrast",
-          "count": 26,
+          "count": 17,
           "targets": [
-            ".zones-band > text[y=\"9\"][font-size=\"6.4\"][font-weight=\"750\"]",
-            ".zones-band > text[y=\"17\"][font-size=\"4.4\"][font-weight=\"500\"]",
+            ".zones-band > text[y=\"9\"][font-size=\"6.4\"][x=\"4\"]",
             "text[y=\"85.1\"]",
-            ".zones-side > text[y=\"9\"][font-size=\"6.4\"][font-weight=\"750\"]:nth-child(2)",
-            ".zones-side > text[y=\"17\"][font-size=\"4.4\"][font-weight=\"500\"]:nth-child(3)",
-            "text[x=\"113\"][y=\"9\"][font-size=\"6.4\"]",
-            "text[x=\"113\"][y=\"17\"][font-size=\"4.4\"]",
-            "text[y=\"86.1\"]"
+            ".zones-side > text[y=\"9\"][font-size=\"6.4\"][x=\"4\"]",
+            "text[x=\"113\"]",
+            "text[y=\"86.1\"]",
+            ".zones-portrait > text[y=\"9\"][font-size=\"6.4\"][x=\"4\"]",
+            "text[y=\"106\"]",
+            "text[y=\"154.1\"]"
           ]
         }
       ],
@@ -125,23 +117,8 @@
     {
       "page": "schedules",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 30,
-          "targets": [
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(1) > .ev-name",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(1) > .ev-time",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(2) > .ev-name",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(2) > .ev-time",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(3) > .ev-name",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(3) > .ev-time",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(4) > .ev-name",
-            ".tag-amber.ev[rowspan=\"4\"]:nth-child(4) > .ev-time"
-          ]
-        }
-      ],
-      "passes": 46,
+      "incomplete": [],
+      "passes": 41,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
