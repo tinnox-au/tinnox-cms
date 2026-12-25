@@ -2384,3 +2384,15 @@ No migration, grant, route, residual, allow-list entry, shortcut, dependency or 
 **Not verified:** the bench Pi (the pictures `docs/evidence/wayfinding-names-in-shops-portrait.png` and `-landscape.png` are Chromium's on a Mac, with DejaVu Sans), a real panel, a map of thousands of shops on a Pi. It reaches a screen with the next player release.
 
 No migration, grant, route, residual, allow-list entry, shortcut, dependency, manifest field or field of the view.
+
+### 14.57 A map file, or a list of places, dragged onto its window (CMS-176, 26 December 2026)
+
+**Built** (Opus 5.6; Michael: "Yes, build it"), in the portal only. "Import map file" and "Update from a list" take a file dragged from the computer, let go anywhere on the page while the window is open, by the Media library's `useFileDrop` (now in `apps/portal/src/hooks/`). The file goes the way of a chosen one: the same limits, the same check, the same findings. The file button stays, inside an area with the edge and fill of Add media's drop zone, which says what will happen while a file is over the page.
+
+- Nothing is taken while a save is on its way, while the place list asks "Discard what you entered?", or while the window is closed. The file is ignored then; without that the browser would leave the portal to open it.
+- Several lists at once are refused, with why. Several files for a map were refused already.
+- The picker is now emptied when it is used, not when its file has been read: a file dropped meanwhile would have left it holding the first one, which could then not be chosen again.
+
+**Not verified:** a drag by hand in Safari, Firefox or on Windows. Chromium was given real files through its own drag input: over the window, beside it, on the file button, and with no window open.
+
+No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.

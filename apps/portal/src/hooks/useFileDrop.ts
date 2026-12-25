@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { dragHasFiles } from '../../../lib/mediaLibraryUploads.ts';
+import { dragHasFiles } from '../lib/mediaLibraryUploads.ts';
 
 /**
  * Files dragged from the computer onto the window, wherever they are let go: over the list,
