@@ -127,9 +127,14 @@ From `node design-exploration/tools/check.mjs opus-5-5 corporate` (last full run
   headers in the offices table, `aria-current` in the rail, `role="meter"` for storage, 24 px or larger targets, a
   2 px focus outline with offset on every control.
 
+Checked outside the tool: keyboard focus, by tabbing in a script and capturing the result (the rail's outline is
+`--nav-focus` on graphite, the content's `--focus` with a 2 px offset; both clearly visible), and every page at 1280,
+1100 and 1024 px wide: no sideways scroll (side panels stack under 1200 px; the screens table drops Tags under 1280 px
+and Canvas under 1200 px). Below 1000 px the screens table needs the collapsed rail, which is not designed here.
+
 Not verified: a screen reader listening pass, a keyboard walk through real interactions (these pages are a visual
 design; buttons do not act), 200 % zoom and 320 px reflow on pages other than the dashboard, Windows forced colours, and
-hover and focus states in the screenshots (they are defined in `app.css` but not captured).
+hover states.
 
 ## Tokens only
 
