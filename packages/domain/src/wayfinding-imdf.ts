@@ -1945,7 +1945,8 @@ function assemble(read: Read): ImdfImported | null {
   /**
    * Doors a one-way or timed traversal names. Such a traversal says the door is not free both
    * ways at all times; when it is dropped, R10 must not make the door a plain two-way entrance,
-   * which is more than the archive gives it (threat T29).
+   * which is more than the archive gives it (threat T29). Held by id alone, wherever the
+   * traversal names it and whatever type the reference gives it.
    */
   const guardedDoors = new Set<string>();
   let notStepFree = 0;
@@ -1961,7 +1962,7 @@ function assemble(read: Read): ImdfImported | null {
         ...relationship.intermediary,
         relationship.destination,
       ]) {
-        if (ref?.type === 'opening') guardedDoors.add(ref.id);
+        if (ref !== null) guardedDoors.add(ref.id);
       }
     }
     if (kind === undefined) {

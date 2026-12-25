@@ -198,7 +198,7 @@ A second study, 15 December 2026, of the signage products that sell wayfinding t
 - A path network that says how to move, with the flags routing needs.
 - **Stable references** (`ref`): every place, area, level and path that someone may link to keeps its reference across versions, such as a room code from the customer's space system, so deep links, kiosk starting points and closures survive a new version.
 - **Audience on every feature**: `public` (published) or `hidden` (kept in the organisation's map, never published). Restricted areas (IMDF `restriction`) are hidden by default. Later, `staff` with single sign-on.
-- Format 1 files (stage 1A) convert to format 2 without loss: roads become vehicle paths on one outdoor level. The portal imports them no more (25 December 2026: no customer was given one); it says so and asks for one file.
+- Format 1 (stage 1A: a map as three files of roads, places and areas) is gone since December 2026 (section 14.55): no customer was given one. The portal and the phone page refuse the three files with a sentence and ask for one file, and the checker and the converter of format 1 are removed. Until then it converted to format 2 without loss: roads became vehicle paths on one outdoor level.
 - **An indoor map needs no survey.** With no GPS indoors, a building only has to sit roughly where it is: its outline comes from the site plan or the address, and each floor is fitted to it. Metres inside the building must be right; its place on the globe need not be.
 - **A floor plan picture is a tracing source, not a published layer.** The public map is drawn from features, rooms as shapes, as 22Miles draws its room layer over the floor picture. Showing the customer's own drawing under the features is a later option (W7); the editor of phase 6 works over an uploaded floor plan picture, as the editors of section 3.8 do. So a kiosk shows a floor map as a traditional kiosk does (rooms, corridors, lifts and stairs with their names, and the route over them), drawn from the features in one TINNOX style, not the customer's own artwork.
 
@@ -2218,7 +2218,7 @@ One pull request on `main` at `efe47812`, by Fable 5.2, each point a failing tes
 - Loading the map library apart from the places and the steps (14.50's Medium): it changes how the page loads and what the build check holds, and wants a pull request and a timing of its own.
 - The first asking for the nearest when very many of a kind are out of reach, and placing the emergency symbols: both are fast for any map a customer is likely to draw (100 symbols on one level take 9 to 16 ms a call with the processor slowed six times; 300 take 29 to 131 ms). One search to many places instead of 120 searches is the route engine's to make (`packages/domain/src/wayfinding-emergency.ts`, `nearestWayfindingEmergencies`).
 - On a short screen with a title (360 by 640) "Zoom out" is under the foot's buttons until the page is scrolled 40 px: the map there runs past the foot of the screen.
-- Format 1 in the page waits for Michael's word about his own test map.
+- Format 1 in the page waits for Michael's word about his own test map. (Later note: he gave it on 25 December 2026, "I don't need it"; format 1 is removed, section 14.55.)
 
 **Not verified.** Chromium only: no phone, no Safari, no screen reader. The real press of "Call 000" was not tried and must not be by a test: it is on Michael's list for the phone tests, to look at the dialler and not to call. Pictures, before and after: `docs/evidence/wayfinding-phone-visitor-*.png`.
 
@@ -2322,8 +2322,42 @@ Looked for and not found: a lost save of the place editor that went through and 
 - The portal: the copies in the closure form and in "What changed" follow a value that changes while the window is open, so they stay as they are.
 - The screen: a test with more than 100 emergency signs on one level is still wanted. Names over their shops and the unused space on a screen are card CMS-174, with their causes in the text of pull request 339.
 - The server: the operator's audit row is still written out at each change, and the race of the counted limits holds at the insert.
-- Format 1 out of the portal waits for Michael's word.
+- Format 1 out of the portal waits for Michael's word. (Later note: he gave it on 25 December 2026, "I don't need it"; format 1 is removed, section 14.55.)
 
 **Not verified.** No screen reader, Chromium only, no real panel. On the shared computer the whole unit project did not pass in one run for any of the sessions until the last run on the merged tree (13,429 of 13,429): before it, a few tests with a time limit failed under load, each passed alone, and CI ran them whole.
 
 No migration, grant, route, contract, residual, allow-list entry, shortcut or dependency.
+
+### 14.55 Format 1 removed, and the fixes that waited (CMS-156, 2026-12-25)
+
+Format 1 was the map of stage 1A: three GeoJSON files of roads, places and areas, with a checker and a converter of their own. The review of the map format (14.48) found that nothing stored is format 1 and that only the portal's import window and the phone page's development mode still read it. Asked "Has any customer ever been given a map in the old three-file format? If not, I recommend removing that format completely", Michael said "No" (24 December 2026), and of his own trial map in it: "I don't need it" (25 December). This section is the one record of the pull requests that followed.
+
+**What went, and where.**
+
+- **Pull request 346, the portal.** The import window takes a map of three files no more: several files, or one layer alone, are refused with a sentence that says a map is one file and to ask TINNOX to convert an older one. A format 2 file and an IMDF archive are answered as before, shown by recording 14 picks before and after.
+- **Pull request 348, the phone page.** The files mode asks for `map/site.json` alone; the three-file fallback, the format 1 arm of the page's check, its findings as text and the dev servers' three file names are gone. The invented yard is one format 2 file (`apps/wayfinding-web/test-site/yard.json`), and the public build is the same but for two unread constants and one branch.
+- **The shared code** (the pull request that carries this record). `packages/domain/src/wayfinding-import.ts` (1,791 lines) and `wayfinding-convert.ts` (277), their tests (2,249 lines), the test that held the fixture equal to the old developer map, and `apps/wayfinding-web/dev-map/`. Two files are cut, not deleted: `packages/contracts/src/wayfinding.ts` (302 lines to 120) keeps its name, because migration 0027 names it for the label rules, and keeps what format 2 always took from it: the limits, the coordinate, the label rules, the place name key and the place name schema, none of them changed. `packages/domain/src/wayfinding.test-support.ts` (247 to 35) keeps the origin and the metre helpers that the format 2 tests use. In all 5,355 lines out and 146 in, outside the documents. The format 1 route engine had gone before, with pull request 312.
+- **Tests.** 179 unit tests went with what they tested: 140 of the format 1 checker, 23 of the converter, 5 of the old developer map, 10 of the format 1 schemas (roads, rings, kinds, files, counts, a name used twice) and one that format 2 keeps every kind of format 1. Kept, with their cases: the 33 tests of the label rules, the name key and the coordinate, now asked of the rules themselves and no longer through a format 1 schema (with a rule taken out, its tests were seen to fail, for two of the rules); and the three tests of the format 2 fixture that stood in the converter's test file, in a file of their own. The floor of the unit project is the count the merged tree gives.
+
+**What cannot have changed.** The API stores only the document `checkWayfindingMapV2` returns, the database reads nothing inside a document, and no code of the API, the database or the worker knew format 1; so no stored or published map is touched. The format 2 checker, the parser, the public part and both IMDF exports gave the same answer, digest for digest, before and after the removal over 20,000 mutated maps (five seeds of 4,000, mutated from the repository's invented maps).
+
+**The fixes that waited for 297 and 301** (pull request 347, with one test's time in 345).
+
+- The IMDF import boxed a public building with no footprint from all its levels, the hidden ones too (T24). It takes the levels that stay public; with none, the building is hidden. No stored map could hold such a box: the import has no caller.
+- The import gave a one-way relationship a direction from the order of what lay between its ends (T29). With no origin or no destination, or both on one level, it is dropped and counted. And the door of a one-way or timed traversal that is dropped gets no two-way entrance from R10: it stays a place, is counted, and is joined by hand. The door is held by its id, wherever the traversal names it.
+- Which label was read no longer depends on the order of the language tags; each geometry refusal names the geometry it needs.
+- A text over its length is told as "text here can be at most 120 characters" by the parser and the import, not in the schema library's words.
+- The time budgets of the format 2 checker and of the IMDF tests measure the process's own work, not the wall clock; 345 gives the closure limit's test in the portal the time its 200 redraws take.
+
+**To settle before the IMDF import is offered to anyone** (it has no caller today, so none of these reaches a customer):
+
+1. A feature may name the venue's id as its level when the import adds the venue as the ground outside (`assemble` in `packages/domain/src/wayfinding-imdf.ts`). Refusing it refuses an archive that is accepted today.
+2. Problems of the finished draft carry `draft.` paths whose index is the draft's, not the archive file's (`finish`): a member cannot find the feature from them.
+3. One bad optional name (a direction mark, a line break, 121 characters) refuses a whole archive. Taking it as "no name" and counting it would be kinder; Michael's to decide.
+4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance.
+
+**A sentence that was never true of format 2, corrected.** The kiosk's design said the checker refuses place names that look the same (`docs/wayfinding-kiosk-design.md`, the table of hostile maps). Only the format 1 schema compared the names of places; format 2 accepts two places of one name, before this removal as after, and a site with several toilets needs it to. The row now says what the code does and what tells two such rows apart: the level, the minutes and the arrow in the screen's directory; the level alone in the kiosk's Find list; the level, the category and the code on the phone. Not told apart: two places of one name on one level in the kiosk's list, and on the phone when they also share their category and have no code; a visitor then sees which is which only on the map, after choosing one. No behaviour changed.
+
+**Not verified.** No real IMDF archive of a customer was read; the import is held by its tests and its fuzz. The comparison over mutated maps covers the checker, the parser, the public part and the exports, not the import. Nothing of this was looked at in a browser, because nothing a browser shows changed in the shared code.
+
+No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.

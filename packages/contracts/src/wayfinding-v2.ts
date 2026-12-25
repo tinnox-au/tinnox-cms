@@ -19,8 +19,8 @@ import {
 //   connectors  MultiPoint   what joins levels: a lift, stairs, an entrance
 //
 // The words for what a thing IS are IMDF's (level, ordinal, building, unit kinds). The path
-// network says how to MOVE, which IMDF leaves out. Format 1 (wayfinding.ts) is one outdoor level
-// of roads; `convertWayfindingFormat1` of @tinnox/domain turns it into this.
+// network says how to MOVE, which IMDF leaves out. Format 1 (stage 1A: one outdoor level of
+// roads, in three files) was removed in December 2026; no document of it was ever stored.
 //
 // This file holds the NORMALISED document and what makes it one document: every feature carries
 // exactly the properties below, references are unique in their layer, and every reference to a
@@ -43,9 +43,9 @@ import {
 // deriving the public document drops those points, and drops the connector when fewer than two
 // public levels remain.
 //
-// Imports only limits and wayfinding.ts (the coordinate and the name rules both formats share).
+// Imports only limits and wayfinding.ts (the coordinate and the name rules).
 
-/** The `format` member of a format 2 document. A format 1 map has no such member. */
+/** The `format` member of a format 2 document. */
 export const WAYFINDING_FORMAT_V2 = 2;
 
 /** Hard ceilings of one format 2 map: a site, not a campus. */
