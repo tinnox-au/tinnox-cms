@@ -54,6 +54,10 @@ export const CLOSURES_WHILE_READ_ONLY =
 export const pathsNotOffered = (count: number): string =>
   `${countLabel(count, 'path')} of this map ${count === 1 ? 'has' : 'have'} no reference in the map file, so ${count === 1 ? 'it' : 'they'} cannot be closed here. Give the paths a “ref” in the file and import it again.`;
 
+/** "A; B; C and 2 more": the first `named` of what a closure closes, and how many more. */
+export const closureLinesNamed = (lines: readonly string[], named: number): string =>
+  `${lines.slice(0, named).join('; ')}${lines.length > named ? ` and ${String(lines.length - named)} more` : ''}`;
+
 /** "Ground, Level 1 and Level 2" */
 const listed = (words: readonly string[]): string =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}`;

@@ -10,7 +10,7 @@ import {
   runInSequence,
   type BulkOutcome,
 } from '../../lib/bulkOutcome.ts';
-import { closureLines, type ClosureMap } from '../../lib/wayfindingClosures.ts';
+import { closureLines, closureLinesNamed, type ClosureMap } from '../../lib/wayfindingClosures.ts';
 import { Button, Dialog, useToast } from '../../ui/index.ts';
 import { BulkFailures } from '../shared/BulkFailures.tsx';
 import './wayfinding.css';
@@ -88,11 +88,8 @@ export function EndAllClosuresDialog({
     reread: onEnded,
   });
   const { items, outcome } = form.draft;
-  const nameOf = (closure: WayfindingClosureDto) => {
-    const lines = closureLines(closure, map);
-    const more = lines.length - NAMED;
-    return `${lines.slice(0, NAMED).join('; ')}${more > 0 ? ` and ${String(more)} more` : ''}`;
-  };
+  const nameOf = (closure: WayfindingClosureDto) =>
+    closureLinesNamed(closureLines(closure, map), NAMED);
   const endAll = () => {
     if (form.locked) return;
     form.submit({

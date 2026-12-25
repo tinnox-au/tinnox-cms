@@ -2,6 +2,7 @@ import type { WayfindingClosureDto } from '@tinnox/contracts';
 import {
   changesAtPublish,
   CLOSURE_REASON_LABELS,
+  closureLinesNamed,
   effectLines,
   opensAtPublish,
   zoneTime,
@@ -15,8 +16,7 @@ import './wayfinding.css';
 
 /** How much of what one closure closes is named; the rest is counted. */
 const NAMED = 5;
-const named = (lines: readonly string[]): string =>
-  `${lines.slice(0, NAMED).join('; ')}${lines.length > NAMED ? ` and ${String(lines.length - NAMED)} more` : ''}`;
+const named = (lines: readonly string[]): string => closureLinesNamed(lines, NAMED);
 
 const whenAndWhy = (closure: WayfindingClosureDto, zone: string): string =>
   `${
