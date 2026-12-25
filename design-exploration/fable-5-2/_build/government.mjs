@@ -56,7 +56,7 @@ const person = (name, role) => `${esc(name)}<span class="sub">${role}</span>`;
 const t = (text) => `<span class="nowrap">${text}</span>`;
 /** A date or time in a column: a single-digit day or hour is led by a figure space, so the
  * figures of one row stand under those of the next. */
-const when = (text) => t(text.replace(/(^|, )(\d)(?=[ :])/g, '$1\u2007$2'));
+const when = (text) => t(text.replace(/(^|, )(\d)(?=[ :])/g, '$1<span class="fs">\u2007</span>$2'));
 /** A screen's name breaks after its place ("Central Library,") and nowhere else. */
 const placed = (name) => {
   const at = name.indexOf(', ');
@@ -73,16 +73,17 @@ function thumb(art, shape = 'land', fallback = 'globe') {
 /**
  * A register table. With `recs`, narrow screens get the same rows as stacked records instead
  * (a title line, then label and value), so nothing is squeezed. A row is { cells, cls } or
- * { datehead }. `title` is the column that heads a record.
+ * { datehead }. `title` is the column that heads a record. A column with `drop` leaves on a
+ * narrower window ('lg' under 1360 px, 'md' under 1200 px) before anything is squeezed.
  */
 function table({ caption, cols, rows, recs = false, title = cols.findIndex((c) => c.name) }) {
   const th = (c) => {
-    const klass = [c.num ? 'num' : '', c.w ? 'w' : ''].filter(Boolean).join(' ');
+    const klass = [c.num ? 'num' : '', c.w ? 'w' : '', c.drop ? `drop-${c.drop}` : ''].filter(Boolean).join(' ');
     return `<th scope="col"${klass ? ` class="${klass}"` : ''}${c.w ? ` style="--w:${c.w}"` : ''}>${c.check ? '<span class="vh">Select</span>' : c.h}</th>`;
   };
   const cell = (c, html) => {
     if (c.name) return `<th scope="row" class="name">${html}</th>`;
-    const klass = [c.num ? 'num' : '', c.check ? 'check-cell' : ''].filter(Boolean).join(' ');
+    const klass = [c.num ? 'num' : '', c.check ? 'check-cell' : '', c.drop ? `drop-${c.drop}` : ''].filter(Boolean).join(' ');
     return `<td${klass ? ` class="${klass}"` : ''}>${html}</td>`;
   };
   // A dated group is a tbody of its own under a line that gives the date. Each row of such a
@@ -98,7 +99,8 @@ function table({ caption, cols, rows, recs = false, title = cols.findIndex((c) =
   }
   const body = groups.map((g) => `<tbody>\n${g.join('\n')}\n</tbody>`).join('\n');
   const out = `<table class="reg${recs ? ' has-recs' : ''}"><caption class="vh">${caption}</caption><thead><tr>${cols.map(th).join('')}</tr></thead>\n${body}</table>`;
-  if (!recs) return out;
+  // Without records, a narrow screen scrolls the table inside its own box, never the page.
+  if (!recs) return `<div class="scroll">${out}</div>`;
   const head = title < 0 ? 0 : title;
   const list = rows
     .map((r) =>
@@ -121,12 +123,17 @@ function pager(from, to, of, what) {
 
 // ---------- Shell ----------
 
+/** How many of each thing the organisation holds: the navigation reads as the register's index. */
+const HOLDS = { media: 64, apps: 9, playlists: 15, layouts: 5, schedules: 4, screens: 38, 'media-all': 64, 'media-images': 41, 'media-videos': 9, 'media-documents': 8, 'media-web': 6 };
 function navList(current, { menu = false } = {}) {
-  const item = (n) => {
-    const open = n.id === 'media' && current === 'media' && !menu;
-    const kids = open ? `\n<ul>${n.children.map((c) => `<li><a href="${c.href}"${c.id === 'media-all' ? ' aria-current="page"' : ''}>${c.label}${c.planned ? ' <span class="planned">Planned</span>' : ''}</a></li>`).join('')}</ul>` : '';
-    const state = open ? ' class="is-open"' : n.id === current ? ' aria-current="page"' : '';
-    return `<li><a href="${n.href}"${state}>${n.label}</a>${kids}</li>`;
+  const n = (id, what) => (id in HOLDS ? ` <span class="side__n">${HOLDS[id]}<span class="vh"> ${what}</span></span>` : '');
+  const item = (it) => {
+    const open = it.id === 'media' && current === 'media' && !menu;
+    const kids = open
+      ? `\n<ul>${it.children.map((c) => `<li><a href="${c.href}"${c.id === 'media-all' ? ' aria-current="page"' : ''}>${c.label}${c.planned ? ' <span class="planned">Planned</span>' : n(c.id, 'files')}</a></li>`).join('')}</ul>`
+      : '';
+    const state = open ? ' class="is-open"' : it.id === current ? ' aria-current="page"' : '';
+    return `<li><a href="${it.href}"${state}>${it.label}${open ? '' : n(it.id, it.id === 'media' ? 'files' : '')}</a>${kids}</li>`;
   };
   return `<ul>${NAV.map(item).join('\n')}</ul>`;
 }
@@ -260,11 +267,11 @@ ${masthead('sign-in')}
 <dl class="rec" style="--label:140px">
 <div><dt>Password</dt><dd>The one you use with your organisation’s identity provider. This page never asks for it.</dd></div>
 <div><dt>One-time code</dt><dd>From the authenticator app on your phone.</dd></div>
-<div><dt>A role</dt><dd>Owner, Admin, Editor or Viewer. An Owner or an Admin of your organisation gives it to you.</dd></div>
+<div><dt>A role</dt><dd>Owner, Admin, Editor or Viewer, set by an Owner or an Admin of your organisation.</dd></div>
 </dl>
 </aside>
 </main>
-<footer class="signin-foot"><div class="signin-foot__in"><p>TINNOX CMS</p><p>Every attempt to sign in, whatever its result, is recorded in your organisation’s audit log.</p></div></footer>`,
+<footer class="signin-foot"><div class="signin-foot__in"><p>TINNOX CMS</p><p>Every attempt to sign in, whatever its result, is recorded in the audit log.</p></div></footer>`,
   });
 }
 
@@ -360,7 +367,7 @@ ${attention}
 
 <section class="sec" aria-labelledby="s-activity">
 <div class="sec__head"><h2 id="s-activity">Recent activity</h2><a href="#">Open the audit log</a></div>
-<p class="note">The last 8 events in this organisation, newest first. Records cannot be edited or deleted through the portal.</p>
+<p class="note">The last 8 events in this organisation, newest first. Records cannot be edited or deleted through the application.</p>
 ${activity}
 </section>
 
@@ -426,7 +433,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Folders"><ul class="tabs">${folders.map(([n, c, on]) => `<li><a href="media.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav></div>
 ${table({
   caption: 'Media files, newest first',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '86px' }, { h: 'Details', w: '166px' }, { h: 'Size', num: true, w: '74px' }, { h: 'Tags', w: '152px' }, { h: 'Modified', w: '128px' }, { h: 'Status', w: '104px' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '86px' }, { h: 'Details', w: '166px', drop: 'lg' }, { h: 'Size', num: true, w: '74px', drop: 'lg' }, { h: 'Tags', w: '152px', drop: 'md' }, { h: 'Modified', w: '128px' }, { h: 'Status', w: '104px' }],
   rows,
 })}
 ${pager(1, 10, 64, 'files')}`;
@@ -666,7 +673,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP} <button type="button" class="linkbtn">Refresh</button></p></div>
 ${table({
   caption: 'Screens, as each player last reported',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '228px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '164px' }, { h: 'Canvas', w: '100px' }, { h: 'Tags', w: '126px' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '228px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '164px', drop: 'md' }, { h: 'Canvas', w: '100px', drop: 'lg' }, { h: 'Tags', w: '126px', drop: 'lg' }],
   rows,
 })}
 ${pager(1, 10, TOTAL, 'screens')}`;
