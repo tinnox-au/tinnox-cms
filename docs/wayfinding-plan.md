@@ -2291,3 +2291,39 @@ The hint under "Who sees it" in the editor says that the room is hidden with the
 **Tests.** The rule: 21 examples, at least one for each of the nine doubtful cases put to Michael, and 500 random saves (only the rooms named change, and only as said; no room is hidden around a public place; no shared area changes its audience; a room shown or renamed never has the name of a place that stays hidden, unless it is the name of the public place it follows). Faults planted one at a time, 19 in the rule and 7 in the applier, the sentences and the notice: each failed a test, three of them only after a test was added. The applier, the sentences, the editor's checks and the list's notice in unit tests; the editor, the list dialog and the publish dialog in the browser tests; the journey of `tests/e2e/27` expects the room of the renamed shop to be renamed.
 
 **Left.** A room left public by an earlier version stays so until its place is shown and hidden again, or the map file is changed. A room hidden by its name alone does not come back with its place: it is shown again in the map file. An area's own editor is not built. Not verified: no screen reader, Chromium only; the end-to-end and integration suites run in CI.
+
+### 14.54 The second round of the clean-up: portal, screen and server (CMS-156, 2026-12-25)
+
+Asked "Start this clean-up round now?", Michael said "Yes, start it" (25 December 2026). Three sessions worked side by side, each on its own part; this section is the record of all four pull requests. A change a person can notice came first in each, a refactoring that changes nothing after it, in commits of its own.
+
+**Pull request 338, the portal: what a member can notice.** Seven fixes, each after a test that failed without it.
+
+- The place list window: "Rooms that follow their places" and "Rooms that do not follow their places" stand inside the window's polite region, so a screen reader says them once when a row is ticked or a list added. The refused rows are not read out, as before.
+- The place editor sorts a version's places once, not at every key (about 50 ms a key at 13,000 places).
+- The empty list of maps tells an Editor to publish nothing: "Create a map and import its file. Once an Admin or Owner has published it, make a link whose code visitors scan."
+- A map's page reads again after its details are saved, so a refresh that was on its way is not lost.
+- A refresh that finds the map deleted shows "This map could not be loaded" and the way to all maps, not the map as last read with every button.
+- A direction typed into "Exact direction" is drawn once it has stood for 0.3 s, not at each key (0.4 to 0.9 s a key at the format's limits).
+- The publish window says to a screen reader, in one line the eye does not see, that everything it shows has been read, or that not everything could be.
+
+Looked for and not found: a lost save of the place editor that went through and is said to be unsaved. Every edit the fields and the picture can make reads back as saved; nothing is changed for it.
+
+**Pull request 339, the screen.** On a screen without touch the emergency list starts with the nearest place, by the route finder's time from the screen's "You are here". They are at most the same six places as before, and only their order changed; a place with no known way comes after those with one. No word changed. On a small screen the step-free alternative can now stand on the list's second page. The drawing of the resting screen and of the touch kiosk was split from three files into twelve, each with one job; 749 recorded files of markup and pictures were the same before and after.
+
+**Pull request 340, the server.** The thing a member puts in a playlist is called a Wayfinding app in every refusal of a push, a save, a copy and a layout's zones (Michael accepted the name on 24 December 2026); "map" stays for the map it shows. Codes, paths and statuses are unchanged. `routes/wayfinding.ts` went from 1,238 lines with a function of 872 to 885 lines with one of 195: the rows and answers, what a publish decides, and "commit this refusal with its row" are each written once. The two race tests were run without their locks on 25 December 2026 and both failed, as they must.
+
+**Pull request 343, the portal: simpler.** Six refactorings, no test edited: one `countLabel` for three private copies; the check of a stored document that throws, written once; "A; B and 2 more" of a closure's lines, written once; the End closure window's copy held by `useAtOpening`; the check of a version read through `useReadAtOpening`; the place editor's three large cards in `PlaceEditorCards.tsx` (the editor from 695 to 521 lines, its function from 583 to 413). The markup and a picture of 26 states, at 375 and 1280 px, were the same to the byte before and after.
+
+**Pull request 344, beside the round (CMS-175).** Cancel in the file picker no longer closes the window behind it: the portal's window acts only on its own `cancel` and `close` events, so a window placed inside another no longer closes the outer one either.
+
+**Left, and why.**
+
+- The portal, as it is on purpose: when a refresh finds the map deleted, text being typed in the details or the list window goes with the page and nothing says so. It could not have been saved.
+- The portal: the copies in the closure form and in "What changed" follow a value that changes while the window is open, so they stay as they are.
+- The screen: a test with more than 100 emergency signs on one level is still wanted. Names over their shops and the unused space on a screen are card CMS-174, with their causes in the text of pull request 339.
+- The server: the operator's audit row is still written out at each change, and the race of the counted limits holds at the insert.
+- Format 1 out of the portal waits for Michael's word.
+
+**Not verified.** No screen reader, Chromium only, no real panel. On the shared computer the whole unit project did not pass in one run for any of the sessions until the last run on the merged tree (13,429 of 13,429): before it, a few tests with a time limit failed under load, each passed alone, and CI ran them whole.
+
+No migration, grant, route, contract, residual, allow-list entry, shortcut or dependency.

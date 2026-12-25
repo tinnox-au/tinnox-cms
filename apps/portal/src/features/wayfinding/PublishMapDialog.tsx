@@ -10,6 +10,7 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { formatTimestamp } from '../../lib/format.ts';
+import { countLabel } from '../../lib/listView.ts';
 import {
   findingsFromApi,
   hiddenLines,
@@ -236,12 +237,10 @@ export function PublishMapDialog({
   // With nothing to compare with, the places are the list below, not said twice.
   const added = known === null ? [] : change.places;
   const { renamed, renamedAreas, areas, reused, moved, emptyLevels } = change;
-  const count = (n: number, one: string, many: string) =>
-    n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
   const waysOf = (paths: number, connectors: number) =>
     [
-      ...(paths === 0 ? [] : [count(paths, 'path', 'paths')]),
-      ...(connectors === 0 ? [] : [count(connectors, 'connector', 'connectors')]),
+      ...(paths === 0 ? [] : [countLabel(paths, 'path', 'paths')]),
+      ...(connectors === 0 ? [] : [countLabel(connectors, 'connector', 'connectors')]),
     ].join(' and ');
   const ways = waysOf(change.paths, change.connectors);
   const stepped = waysOf(change.steppedPaths, change.steppedConnectors);
@@ -519,8 +518,8 @@ export function PublishMapDialog({
                 <>
                   <p>
                     {unread
-                      ? `Visitors will see ${count(areas.length, 'room or other area', 'rooms or other areas')}:`
-                      : `${count(areas.length, 'room or other area becomes', 'rooms or other areas become')} public that visitors do not see now:`}
+                      ? `Visitors will see ${countLabel(areas.length, 'room or other area', 'rooms or other areas')}:`
+                      : `${countLabel(areas.length, 'room or other area becomes', 'rooms or other areas become')} public that visitors do not see now:`}
                   </p>
                   <ul data-testid="wayfinding-publish-added-areas">
                     {areas.map(({ ref, label }) => (
@@ -533,8 +532,8 @@ export function PublishMapDialog({
                 <>
                   <p>
                     {unread
-                      ? `Visitors will see ${count(emptyLevels.length, 'level with no place or room on it', 'levels with no place or room on them')}:`
-                      : `${count(emptyLevels.length, 'level becomes public with no place or room on it', 'levels become public with no place or room on them')}:`}
+                      ? `Visitors will see ${countLabel(emptyLevels.length, 'level with no place or room on it', 'levels with no place or room on them')}:`
+                      : `${countLabel(emptyLevels.length, 'level becomes public with no place or room on it', 'levels become public with no place or room on them')}:`}
                   </p>
                   <ul data-testid="wayfinding-publish-empty-levels">
                     {emptyLevels.map(({ ref, label }) => (
@@ -569,7 +568,7 @@ export function PublishMapDialog({
               {reused.length > 0 && (
                 <>
                   <p>
-                    {count(
+                    {countLabel(
                       reused.length,
                       'place that visitors see now gets',
                       'places that visitors see now get',
@@ -588,7 +587,7 @@ export function PublishMapDialog({
               {moved.length > 0 && (
                 <>
                   <p>
-                    {count(
+                    {countLabel(
                       moved.length,
                       'place that visitors see now moves',
                       'places that visitors see now move',
@@ -612,7 +611,7 @@ export function PublishMapDialog({
               {renamedAreas.length > 0 && (
                 <>
                   <p>
-                    {count(
+                    {countLabel(
                       renamedAreas.length,
                       'room or other area that visitors see now gets',
                       'rooms or other areas that visitors see now get',

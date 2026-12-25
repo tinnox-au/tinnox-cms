@@ -25,11 +25,9 @@ import {
   findPlaces,
   openVersion,
   pendingEdits,
-  PLACE_KIND_LABELS,
   placeRows,
   replacedElsewhere,
   startingVersions,
-  versionLabel,
   withEdit,
   type DraftCheck,
   type OpenedVersion,
@@ -38,7 +36,7 @@ import {
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
-import { RefreshCw, Undo2 } from '../../ui/icons.ts';
+import { RefreshCw } from '../../ui/icons.ts';
 import {
   Banner,
   Button,
@@ -46,12 +44,12 @@ import {
   CardHeader,
   ErrorNotice,
   Field,
-  SearchField,
   Select,
   useToast,
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
+import { ChangesCard, ChecksCard, PlacesCard } from './PlaceEditorCards.tsx';
 import { PlaceFields } from './PlaceFields.tsx';
 import { PlacePicture } from './PlacePicture.tsx';
 import { isFull, VersionLimitNotice } from './VersionLimitNotice.tsx';
@@ -66,8 +64,6 @@ const noEdits = (): Edits => NO_EDITS;
 const changesMap = (edits: Edits, opened: OpenedVersion): boolean =>
   pendingEdits(placeRows(opened.check.checked.map), edits).length > 0;
 
-/** Places the list shows at once: a map may have thousands, and a search finds the rest. */
-const LISTED = 100;
 /** The pause that ends typing: the whole map is checked then, not at each key. */
 const CHECK_AFTER_MS = 300;
 
@@ -416,87 +412,22 @@ export function PlaceEditor({
 
         <div className="tx-editor">
           <div className="tx-places__column">
-            <Card as="section" aria-labelledby={`${baseId}-find`}>
-              <CardHeader id={`${baseId}-find`} title="Places" size="title" />
-              <div className="tx-places-list">
-                <Field
-                  label="Start from"
-                  hint={
-                    choices.length > 1
-                      ? 'A draft waits that visitors do not see yet. Choose which of the two you change.'
-                      : 'Your changes become a new draft. This version stays as it is.'
-                  }
-                >
-                  {(control) => (
-                    <Select
-                      {...control}
-                      ref={startRef}
-                      value={opened.version.id}
-                      disabled={form.pending || opening}
-                      data-testid="places-start-from"
-                      onChange={(event) => {
-                        void open(event.target.value);
-                      }}
-                    >
-                      {[
-                        ...(choices.some(({ id }) => id === opened.version.id)
-                          ? []
-                          : [opened.version]),
-                        ...choices,
-                      ].map((version) => (
-                        <option key={version.id} value={version.id}>
-                          {versionLabel(version)}
-                        </option>
-                      ))}
-                    </Select>
-                  )}
-                </Field>
-                <SearchField
-                  label="Find a place"
-                  placeholder="Name, code, level or kind…"
-                  value={query}
-                  onChange={setQuery}
-                  data-testid="places-search"
-                />
-                <p className="tx-small tx-muted" role="status" data-testid="places-found">
-                  {found.length > LISTED
-                    ? `${String(found.length)} places. The first ${String(LISTED)} are listed: search to find the others.`
-                    : found.length === 1
-                      ? '1 place'
-                      : `${String(found.length)} places`}
-                </p>
-                {found.length > 0 && (
-                  <ul className="tx-places-list__rows" data-testid="places-list">
-                    {found.slice(0, LISTED).map((row) => (
-                      <li key={row.ref}>
-                        <button
-                          type="button"
-                          className="tx-places-list__row"
-                          aria-pressed={row.ref === selectedRef}
-                          data-ref={row.ref}
-                          onClick={() => {
-                            select(row.ref);
-                          }}
-                        >
-                          <span>{row.name.trim() === '' ? 'No name' : row.name}</span>
-                          <span className="tx-places-list__meta">
-                            {[
-                              row.code,
-                              PLACE_KIND_LABELS[row.kind],
-                              row.level,
-                              row.audience === 'hidden' ? 'Hidden' : null,
-                              changed.has(wayfindingRefKey(row.ref)) ? 'Changed' : null,
-                            ]
-                              .filter(Boolean)
-                              .join(', ')}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </Card>
+            <PlacesCard
+              baseId={baseId}
+              version={opened.version}
+              choices={choices}
+              busy={form.pending || opening}
+              startRef={startRef}
+              onOpen={(versionId) => {
+                void open(versionId);
+              }}
+              query={query}
+              onQuery={setQuery}
+              found={found}
+              selectedRef={selectedRef}
+              changed={changed}
+              onSelect={select}
+            />
           </div>
 
           <div className="tx-places__column">
@@ -569,124 +500,19 @@ export function PlaceEditor({
               )}
             </Card>
 
-            <Card as="section" aria-labelledby={`${baseId}-changes`}>
-              <CardHeader
-                id={`${baseId}-changes`}
-                title="Changes"
-                size="title"
-                actions={
-                  lines.length > 1 ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-disabled={locked || undefined}
-                      onClick={() => {
-                        undo(new Set(edits.map(editKey)));
-                      }}
-                    >
-                      Undo all
-                    </Button>
-                  ) : undefined
-                }
-              />
-              <div
-                ref={draftRef}
-                role="group"
-                aria-labelledby={`${baseId}-changes`}
-                tabIndex={-1}
-                data-testid="places-draft"
-              >
-                {lines.length === 0 ? (
-                  <p className="tx-muted" data-testid="places-no-changes">
-                    Nothing is changed yet.
-                  </p>
-                ) : (
-                  <ul className="tx-places-changes" data-testid="places-changes">
-                    {lines.map((line) => (
-                      <li key={line.key} className="tx-places-changes__row">
-                        <span className="tx-places-changes__text">
-                          <strong>{line.place}</strong>
-                          {line.level !== null && ` (${line.level})`}. {line.what}:{' '}
-                          {line.from !== null && `${line.from} → `}
-                          {line.to}
-                          {replaced?.has(line.key) === true && (
-                            <>
-                              <br />
-                              <span data-testid="places-replaces">
-                                This version has another value here than the one you made the change
-                                on. Saving replaces it: undo your change to keep it.
-                              </span>
-                            </>
-                          )}
-                        </span>
-                        <Button
-                          size="sm"
-                          icon={Undo2}
-                          aria-label={`Undo ${line.what.toLowerCase()} of ${line.place}`}
-                          aria-disabled={locked || undefined}
-                          onClick={() => {
-                            undo(new Set([line.key]));
-                          }}
-                        >
-                          Undo
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </Card>
+            <ChangesCard
+              baseId={baseId}
+              lines={lines}
+              replaced={replaced}
+              locked={locked}
+              draftRef={draftRef}
+              onUndo={undo}
+              onUndoAll={() => {
+                undo(new Set(edits.map(editKey)));
+              }}
+            />
 
-            {check !== null && (
-              <Card as="section" aria-labelledby={`${baseId}-checks`}>
-                <CardHeader id={`${baseId}-checks`} title="Before you save" size="title" />
-                <div className="tx-places__fields" role="status" data-testid="places-checks">
-                  {!check.ok && (
-                    <Banner tone="danger" title="These changes cannot be saved yet">
-                      <ul className="tx-places-notes" data-testid="places-refusals">
-                        {check.refusals.map((refusal, at) => (
-                          <li key={`${String(at)}:${refusal.code}`}>{refusal.message}</li>
-                        ))}
-                      </ul>
-                    </Banner>
-                  )}
-                  {check.ok &&
-                    (['public', 'warning'] as const).map((tone) => {
-                      const effects = check.effects.filter((effect) => effect.tone === tone);
-                      return (
-                        effects.length > 0 && (
-                          <Banner
-                            key={tone}
-                            tone="warn"
-                            title={
-                              tone === 'public'
-                                ? 'Visitors will see more than before'
-                                : 'This changes something else'
-                            }
-                          >
-                            <ul className="tx-places-notes" data-testid={`places-${tone}`}>
-                              {effects.map((effect) => (
-                                <li key={effect.key}>{effect.message}</li>
-                              ))}
-                            </ul>
-                          </Banner>
-                        )
-                      );
-                    })}
-                  {check.ok && (
-                    <MapFindings
-                      findings={check.warnings}
-                      label="New warnings of the map checker"
-                      tone="warning"
-                      testId="places-warnings"
-                    />
-                  )}
-                  {check.ok && check.effects.length === 0 && check.warnings.length === 0 && (
-                    <p>The map checker found nothing against these changes.</p>
-                  )}
-                </div>
-              </Card>
-            )}
+            {check !== null && <ChecksCard baseId={baseId} check={check} />}
           </div>
         </div>
       </div>

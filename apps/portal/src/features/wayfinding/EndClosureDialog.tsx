@@ -1,9 +1,8 @@
 import type { WayfindingClosureDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { useNow } from '../shared/useNow.ts';
 import {
   closedKeys,
@@ -59,8 +58,8 @@ export function EndClosureDialog({
   const toast = useToast();
   const open = closure !== null;
   const subject = useOpening(open);
-  const [shown, setShown] = useState(closure);
-  if (closure !== null && closure !== shown) setShown(closure);
+  // The closure as the window opened on it: the page hands it over once, and null as it closes.
+  const shown = useAtOpening(subject, closure);
   // By this computer's clock once its start has passed, whatever the list read a minute ago said:
   // only ever towards the careful words. The server says which it was. useNow only draws this
   // again each second: its own clock, performance.now(), can stand still while the computer
