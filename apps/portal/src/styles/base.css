@@ -181,6 +181,18 @@ body {
   }
 }
 
+/*
+ * Forced colours (Windows contrast themes) replace the disabled text colour and drop the faint
+ * fill, so a button that is off, a menu item or a stepper's among them, would look like one that
+ * is on. The system's own colour for it reaches its icon and its hint too, whatever they set.
+ */
+@media (forced-colors: active) {
+  :is(button, a):is(:disabled, [aria-disabled='true']):not([data-busy]),
+  :is(button, a):is(:disabled, [aria-disabled='true']):not([data-busy]) * {
+    color: GrayText !important;
+  }
+}
+
 /* ---------- Type styles (design-system.md, section 3) ---------- */
 
 /* Sign-in and empty states: the page title size. */

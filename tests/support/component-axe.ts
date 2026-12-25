@@ -215,9 +215,19 @@ const emulateColorScheme: BrowserCommand<[scheme: 'light' | 'dark' | null]> = as
   await context.page.emulateMedia({ colorScheme: scheme });
 };
 
+/** Shows the frame in forced colours (Windows contrast themes), or not; put back as above. */
+const emulateForcedColors: BrowserCommand<[forced: 'active' | null]> = async (context, forced) => {
+  await context.page.emulateMedia({ forcedColors: forced });
+};
+
 interface FrameAnimation {
   playState: string;
   effect: { getComputedTiming(): { endTime?: number | string } } | null;
 }
 
-export const componentAxeCommands = { axeScan, axeUnscannedEntries, emulateColorScheme };
+export const componentAxeCommands = {
+  axeScan,
+  axeUnscannedEntries,
+  emulateColorScheme,
+  emulateForcedColors,
+};
