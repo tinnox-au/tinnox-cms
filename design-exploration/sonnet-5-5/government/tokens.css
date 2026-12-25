@@ -24,8 +24,8 @@
  *                              colour value, and only inline artwork uses them.
  *
  * Values that differ from the portal because of the paper look and the contrast tests:
- *   --ink-3 is #666a70 and is never used for text that must be read (it reaches 4.5:1 on paper
- *   only just; it marks sort arrows and disabled controls).
+ *   --ink-3 is #666a70 (4.8:1 on paper) and is kept for disabled controls; text that must be
+ *   read uses --ink or --ink-2.
  *   --line-control is #6a6556 (5.2:1 on paper): a control's border must show against the page.
  *   --focus is #0a58ca: 5.7:1 on paper, 6.4:1 on white, 4.5:1 on the darkest tint.
  */
