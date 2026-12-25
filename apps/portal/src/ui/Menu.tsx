@@ -61,9 +61,10 @@ type FocusTarget = 'first' | 'last' | 'menu';
  * A menu button following the ARIA menu-button pattern.
  *
  * Keyboard: Enter, Space or Arrow Down on the trigger opens the menu on its first item,
- * Arrow Up on its last. Inside: arrows move (wrapping, skipping disabled items), Home and
- * End jump, letters jump to the next matching item, Enter or Space activates, Escape closes
- * and returns focus to the trigger, Tab closes and moves on.
+ * Arrow Up on its last. Inside: arrows move (wrapping), Home and End jump, letters jump to the
+ * next matching item, Enter or Space activates, Escape closes and returns focus to the trigger,
+ * Tab closes and moves on. A disabled item takes focus like any other, so a screen reader says
+ * that it is there and why it is off (its hint); pressing it does nothing and the menu stays.
  */
 export function Menu({
   trigger,
@@ -129,13 +130,9 @@ export function Menu({
   useEffect(() => {
     if (!open) return;
     const all = items();
-    const disabled = (index: number) => all[index]?.getAttribute('aria-disabled') === 'true';
     const target = focusOnOpen.current;
-    const index =
-      target === 'menu'
-        ? -1
-        : moveIndex(-1, all.length, target === 'first' ? 'next' : 'previous', disabled);
-    (all[index] ?? menuRef.current)?.focus({ preventScroll: true });
+    const item = target === 'menu' ? undefined : all.at(target === 'first' ? 0 : -1);
+    (item ?? menuRef.current)?.focus({ preventScroll: true });
   }, [open, items]);
 
   // A press anywhere else closes the menu and leaves focus where the press put it.
@@ -197,11 +194,10 @@ export function Menu({
     }
     const all = items();
     const current = all.indexOf(document.activeElement as HTMLElement);
-    const disabled = (index: number) => all[index]?.getAttribute('aria-disabled') === 'true';
     const action = navActionForKey(event.key, 'vertical');
     if (action !== null) {
       event.preventDefault();
-      all[moveIndex(current, all.length, action, disabled)]?.focus();
+      all[moveIndex(current, all.length, action)]?.focus();
       return;
     }
     if (isTypeaheadKey(event)) {
@@ -210,7 +206,7 @@ export function Menu({
       const text = now - typed.current.at > TYPEAHEAD_RESET_MS ? '' : typed.current.text;
       typed.current = { text: text + event.key, at: now };
       const labels = all.map((item) => item.dataset.label ?? item.textContent ?? '');
-      all[typeaheadMatch(labels, typed.current.text, current, disabled)]?.focus();
+      all[typeaheadMatch(labels, typed.current.text, current)]?.focus();
     }
   };
 
@@ -251,6 +247,7 @@ export interface MenuItemProps {
   readonly icon?: IconComponent;
   /** Destructive items are red and belong after a MenuSeparator, at the end. */
   readonly tone?: 'default' | 'danger';
+  /** Give a `hint` that says why: the item still takes focus, and the hint is read with it. */
   readonly disabled?: boolean;
   /** Runs after the menu has closed and focus is back on the trigger. */
   readonly onSelect?: () => void;
