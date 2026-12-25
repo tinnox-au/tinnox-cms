@@ -640,13 +640,25 @@ export interface PublicPart {
 }
 
 /**
+ * What the checker says of a stored document that it passes. The server stored only what its
+ * checker passed, so a fault means the checker grew stricter since, and this throws: the publish
+ * would refuse the version too (`check_failed`).
+ */
+export function passedCheck(
+  value: unknown,
+): Extract<ReturnType<typeof checkWayfindingMapV2>, { readonly ok: true }> {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  return result;
+}
+
+/**
  * The public part of a stored version's document, as the publish derives it. A hidden place is in
  * neither the document nor the places, so nothing the member sees or chooses can name one.
  */
 export function publicPartOf(value: unknown): PublicPart {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const result = passedCheck(value);
   return {
     document: deriveWayfindingPublicMap(result.checked),
     places: publicPreview(result.checked, result.reachability).places,
@@ -659,14 +671,9 @@ export interface CheckedHere {
   readonly warnings: readonly MapFinding[];
 }
 
-/**
- * The check of a stored document. The server stored only what its checker passed, so a fault
- * means the checker grew stricter since: the publish would refuse it too (`check_failed`).
- */
+/** The check of a stored document; a fault as `passedCheck` says it. */
 export function checkStoredDocument(value: unknown): CheckedHere {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const result = passedCheck(value);
   return {
     preview: publicPreview(result.checked, result.reachability),
     warnings: result.warnings.map(fromV2),
@@ -683,11 +690,9 @@ export interface EditingCheck {
 export const mapWarnings = (warnings: readonly WayfindingFindingV2<string>[]): MapFinding[] =>
   warnings.map(fromV2);
 
-/** The check of a stored document that is to be edited; a fault as `checkStoredDocument` says it. */
+/** The check of a stored document that is to be edited; a fault as `passedCheck` says it. */
 export function checkForEditing(value: unknown): EditingCheck {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const result = passedCheck(value);
   const { checked, warnings, reachability } = result;
   return { checked, warnings: mapWarnings(warnings), reachability };
 }

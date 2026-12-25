@@ -13,7 +13,6 @@ import {
 } from '@tinnox/contracts';
 import {
   buildWayfindingGraphV2,
-  checkWayfindingMapV2,
   deriveWayfindingPublicMap,
   wayfindingClosureEffect,
   wayfindingSameWays,
@@ -22,7 +21,7 @@ import {
   type WayfindingGraphV2,
 } from '@tinnox/domain';
 import { countLabel } from './listView.ts';
-import { PROFILE_LABELS } from './wayfinding.ts';
+import { passedCheck, PROFILE_LABELS } from './wayfinding.ts';
 
 // ------------------------------------------------------------------------------------ words
 
@@ -114,13 +113,7 @@ function apart(items: readonly ClosureItem[]): ClosureItem[] {
  * neither named nor counted. Throws for a document the checker no longer passes.
  */
 export function closureMapOf(value: unknown): ClosureMap {
-  const stored = checkWayfindingMapV2(value);
-  const shown = stored.ok
-    ? checkWayfindingMapV2(deriveWayfindingPublicMap(stored.checked))
-    : stored;
-  if (!shown.ok) {
-    throw new Error('This version no longer passes the map checker. Import the map again.');
-  }
+  const shown = passedCheck(deriveWayfindingPublicMap(passedCheck(value).checked));
   const { map } = shown.checked;
   const levels = map.levels.features
     .map(({ properties }) => properties)
