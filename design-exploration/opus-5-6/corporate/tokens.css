@@ -98,7 +98,7 @@
   /* Frame sizes */
   --sidebar-w: 224px;
   --sidebar-w-collapsed: 64px;
-  --header-h: 72px;
+  --header-h: 78px;
   --content-max: 1360px;
   --gutter: 32px;
   --z-sticky: 10;
@@ -106,7 +106,7 @@
   --z-float: 40;
   --z-toast: 50;
 
-  /* New tokens: the graphite stage and sidebar */
+  /* New tokens: the graphite stage and sidebar, the route on a map, the hairline round artwork */
   --stage: #14191b;
   --stage-2: #1e2629;
   --stage-3: #2b3538;
@@ -118,10 +118,8 @@
   --stage-accent-hover: #ffffff;
   --stage-on-accent: #14191b;
   --stage-focus: #ffffff;
-  --stage-ok: #8fd0b4;
   --stage-warn: #f7bd57;
   --stage-danger: #ff978a;
   --route: #2b40e0;
   --art-edge: rgba(21, 28, 30, 0.14);
-  --stage-art-edge: rgba(255, 255, 255, 0.12);
 }
