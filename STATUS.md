@@ -930,3 +930,6 @@ from: CMS-156
 
 ### CMS-181
 from: CMS-156
+
+**Notes**
+- 25 Dec: Kiosk: rows show name and level only. Phone: also category and code. The screen directory already shows the walking time, which would be the simplest difference.
