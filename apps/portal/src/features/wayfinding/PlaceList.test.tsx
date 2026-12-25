@@ -268,18 +268,48 @@ describe('a list of places', () => {
       .toBeVisible();
   });
 
-  it('T24: says before the save that a room keeps the name its place loses, while the row is kept', async () => {
+  it('T24: says before the save that a room is renamed with its place, while the row is kept', async () => {
     api.getWayfindingVersionDocument.mockResolvedValue(withRoom(inventedMap(), 'Visitor kiosk'));
     const { dialog, choose } = await openList();
     await choose('Reference,Name\nkiosk,Welcome desk\nfront-gate,North gate\n');
-    const rooms = dialog.getByTestId('wayfinding-place-list-rooms');
+    const follow = dialog.getByTestId('wayfinding-place-list-rooms-follow');
     await expect
-      .element(rooms)
+      .element(follow)
       .toHaveTextContent(
-        'The room “Visitor kiosk” keeps its name on the visitors’ map (Ground), although its place is now “Welcome desk”.',
+        'The room “Visitor kiosk” (Ground) is renamed “Welcome desk” with its place.',
       );
+    await expect.element(dialog.getByText('Rooms that follow their places')).toBeVisible();
+    // Nothing is left behind, so nothing is said of rooms that do not follow.
+    await expect.element(dialog.getByTestId('wayfinding-place-list-rooms')).not.toBeInTheDocument();
     await dialog.getByRole('checkbox', { name: 'Select row 2, Visitor kiosk' }).click();
-    await expect.element(rooms).not.toBeInTheDocument();
+    await expect.element(follow).not.toBeInTheDocument();
+  });
+
+  it('T24: saves the room under the new name with its place', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(withRoom(inventedMap(), 'Visitor kiosk'));
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Welcome desk\n');
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    await expect.poll(() => api.importWayfindingVersion.mock.calls.length).toBe(1);
+    const checked = api.importWayfindingVersion.mock.calls[0]?.[1] as CheckedWayfindingMap;
+    expect(
+      (checked.map as WayfindingMapV2).areas.features.map(({ properties }) => properties),
+    ).toMatchObject([{ ref: 'room', name: 'Welcome desk', audience: 'public' }]);
+  });
+
+  it('T24: says a room of another name that does not follow, apart from those that do', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(withRoom(inventedMap(), 'Store'));
+    const { dialog, choose } = await openList();
+    await choose('Reference,Name\nkiosk,Welcome desk\n');
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-rooms'))
+      .toHaveTextContent(
+        'The room “Store” keeps its name on the visitors’ map (Ground), although its place is now “Welcome desk”.',
+      );
+    await expect.element(dialog.getByText('Rooms that do not follow their places')).toBeVisible();
+    await expect
+      .element(dialog.getByTestId('wayfinding-place-list-rooms-follow'))
+      .not.toBeInTheDocument();
   });
 
   it('opens on the rows left out when no row changes a place', async () => {
