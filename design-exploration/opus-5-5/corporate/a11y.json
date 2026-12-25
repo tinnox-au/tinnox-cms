@@ -1,0 +1,679 @@
+{
+  "summary": {
+    "lane": "opus-5-5",
+    "sector": "corporate",
+    "axeViolations": 13,
+    "axeUndecided": 657,
+    "missingPages": [],
+    "contrastPairs": 53,
+    "contrastFailing": [],
+    "contrastUnmeasured": [],
+    "scrollsSideways": [],
+    "remoteRequests": [],
+    "failedRequests": [],
+    "brokenLinks": []
+  },
+  "pages": [
+    {
+      "page": "apps",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 11,
+          "targets": [
+            "text[x=\"64\"]",
+            "text[x=\"440\"]",
+            "text[y=\"88\"]",
+            "text[y=\"186\"][fill=\"#9fb8a8\"][x=\"56\"]",
+            "text[y=\"186\"][x=\"190\"][fill=\"#ece2cf\"]",
+            "text[y=\"278\"][fill=\"#9fb8a8\"][x=\"56\"]",
+            "text[y=\"278\"][x=\"190\"][fill=\"#ece2cf\"]",
+            "text[y=\"370\"][fill=\"#9fb8a8\"][x=\"56\"]"
+          ]
+        }
+      ],
+      "passes": 47,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "dashboard",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [],
+      "passes": 41,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "dashboard-390",
+      "violations": [],
+      "incomplete": [],
+      "passes": 40,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "layouts",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 10,
+          "targets": [
+            "text[x=\"420\"]",
+            "text[y=\"690\"]",
+            "text[y=\"33\"]",
+            ".zone:nth-child(1) > .zone__label",
+            ".zone:nth-child(1) > .zone__label > span",
+            "text[font-size=\"72\"]",
+            "text[x=\"250\"]",
+            "text[x=\"480\"]"
+          ]
+        }
+      ],
+      "passes": 46,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "media",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "count": 3,
+          "targets": [
+            "div[aria-label=\"Status\"]",
+            "div[aria-label=\"Tags\"]",
+            ".seg"
+          ]
+        },
+        {
+          "id": "color-contrast",
+          "count": 90,
+          "targets": [
+            "text[x=\"420\"]",
+            "text[font-size=\"92\"]",
+            "g[transform=\"translate(3700 900) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]",
+            "text[font-size=\"64\"]",
+            "text[x=\"104\"]",
+            "text[y=\"620\"]",
+            "text[x=\"760\"][y=\"380\"][font-size=\"104\"]",
+            "text[y=\"500\"]"
+          ]
+        }
+      ],
+      "passes": 40,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "playlists",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "count": 1,
+          "targets": [
+            ".seg"
+          ]
+        },
+        {
+          "id": "color-contrast",
+          "count": 161,
+          "targets": [
+            "th:nth-child(6)",
+            "th:nth-child(7)",
+            ".thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[x=\"420\"][font-size=\"230\"][y=\"520\"]",
+            ".thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"92\"][font-weight=\"450\"][y=\"690\"]",
+            ".thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > g[transform=\"translate(3700 900) scale(1.6)\"] > text[y=\"33\"][font-size=\"26\"][font-weight=\"650\"]",
+            ".selected-row > .n:nth-child(6)",
+            ".selected-row > .muted:nth-child(7)",
+            "text[y=\"720\"][x=\"90\"][font-size=\"44\"]"
+          ]
+        }
+      ],
+      "passes": 47,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "reports",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 3,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            },
+            {
+              "target": "button[aria-labelledby=\"l-period\"]",
+              "why": "Text inside the element is not included in the accessible name"
+            },
+            {
+              "target": "button[aria-labelledby=\"l-scr\"]",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [],
+      "passes": 41,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "schedules",
+      "violations": [
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [],
+      "passes": 46,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "screens",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": "button:nth-child(2) > .num",
+              "why": "Element has insufficient color contrast of 3.31 (foreground color: #7d7e81, background color: #eae8e2, font size: 9.8pt (13px), font weight: normal). Expected contrast ratio of 4.5:1"
+            }
+          ]
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "count": 1,
+          "nodes": [
+            {
+              "target": ".org",
+              "why": "Text inside the element is not included in the accessible name"
+            }
+          ]
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "aria-prohibited-attr",
+          "count": 3,
+          "targets": [
+            "div[aria-label=\"Status\"]",
+            ".chips",
+            "div[aria-label=\"View\"]"
+          ]
+        },
+        {
+          "id": "color-contrast",
+          "count": 375,
+          "targets": [
+            "button:nth-child(3) > .num",
+            "button:nth-child(4) > .num",
+            "button:nth-child(5) > .num",
+            "tr:nth-child(2) > td:nth-child(2) > .namecell > .thumb--wide.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[x=\"420\"][font-size=\"230\"][y=\"520\"]",
+            "tr:nth-child(2) > td:nth-child(2) > .namecell > .thumb--wide.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"92\"][font-weight=\"450\"][y=\"690\"]",
+            "tr:nth-child(2) > td:nth-child(2) > .namecell > .thumb--wide.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 5760 1080\"][preserveAspectRatio=\"xMidYMid slice\"] > g[transform=\"translate(3700 900) scale(1.6)\"] > text[x=\"60\"][y=\"33\"][font-size=\"26\"]",
+            "tr:nth-child(3) > td:nth-child(2) > .namecell > .thumb--portrait.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 1080 1920\"][preserveAspectRatio=\"xMidYMid slice\"] > text[font-size=\"84\"][letter-spacing=\"-2\"][x=\"90\"]:nth-child(3)",
+            "tr:nth-child(3) > td:nth-child(2) > .namecell > .thumb--portrait.thumb[aria-hidden=\"true\"] > .art[viewBox=\"0 0 1080 1920\"][preserveAspectRatio=\"xMidYMid slice\"] > text[y=\"400\"][font-size=\"84\"][letter-spacing=\"-2\"]"
+          ]
+        }
+      ],
+      "passes": 45,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    },
+    {
+      "page": "sign-in",
+      "violations": [
+        {
+          "id": "region",
+          "impact": "moderate",
+          "count": 2,
+          "nodes": [
+            {
+              "target": ".wordmark",
+              "why": "Some page content is not contained by landmarks"
+            },
+            {
+              "target": ".signin__caption",
+              "why": "Some page content is not contained by landmarks"
+            }
+          ]
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 3,
+          "targets": [
+            "text[x=\"420\"]",
+            "text[y=\"690\"]",
+            "text[x=\"60\"]"
+          ]
+        }
+      ],
+      "passes": 24,
+      "scrollsSideways": false,
+      "remoteRequests": [],
+      "failedRequests": [],
+      "brokenLinks": []
+    }
+  ],
+  "contrast": [
+    {
+      "pair": "--ink on --bg",
+      "need": 4.5,
+      "ratio": 15.72,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --surface",
+      "need": 4.5,
+      "ratio": 17.61,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --surface-2",
+      "need": 4.5,
+      "ratio": 16.43,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --surface-3",
+      "need": 4.5,
+      "ratio": 14.37,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --ok-bg",
+      "need": 4.5,
+      "ratio": 14.95,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --warn-bg",
+      "need": 4.5,
+      "ratio": 15.08,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --danger-bg",
+      "need": 4.5,
+      "ratio": 14.71,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --neutral-bg",
+      "need": 4.5,
+      "ratio": 14.51,
+      "pass": true
+    },
+    {
+      "pair": "--ink on --fill",
+      "need": 4.5,
+      "ratio": 13.96,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --bg",
+      "need": 4.5,
+      "ratio": 6.07,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --surface",
+      "need": 4.5,
+      "ratio": 6.8,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --surface-2",
+      "need": 4.5,
+      "ratio": 6.35,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --surface-3",
+      "need": 4.5,
+      "ratio": 5.55,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --ok-bg",
+      "need": 4.5,
+      "ratio": 5.78,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --warn-bg",
+      "need": 4.5,
+      "ratio": 5.83,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --danger-bg",
+      "need": 4.5,
+      "ratio": 5.68,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --neutral-bg",
+      "need": 4.5,
+      "ratio": 5.61,
+      "pass": true
+    },
+    {
+      "pair": "--ink-2 on --fill",
+      "need": 4.5,
+      "ratio": 5.4,
+      "pass": true
+    },
+    {
+      "pair": "--link on --bg",
+      "need": 4.5,
+      "ratio": 9.16,
+      "pass": true
+    },
+    {
+      "pair": "--link-hover on --bg",
+      "need": 4.5,
+      "ratio": 13.1,
+      "pass": true
+    },
+    {
+      "pair": "--link on --surface",
+      "need": 4.5,
+      "ratio": 10.26,
+      "pass": true
+    },
+    {
+      "pair": "--link-hover on --surface",
+      "need": 4.5,
+      "ratio": 14.68,
+      "pass": true
+    },
+    {
+      "pair": "--link on --surface-2",
+      "need": 4.5,
+      "ratio": 9.57,
+      "pass": true
+    },
+    {
+      "pair": "--link-hover on --surface-2",
+      "need": 4.5,
+      "ratio": 13.69,
+      "pass": true
+    },
+    {
+      "pair": "--on-accent on --accent",
+      "need": 4.5,
+      "ratio": 10.26,
+      "pass": true
+    },
+    {
+      "pair": "--on-accent on --accent-hover",
+      "need": 4.5,
+      "ratio": 12.39,
+      "pass": true
+    },
+    {
+      "pair": "--on-danger on --danger",
+      "need": 4.5,
+      "ratio": 6.62,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --bg",
+      "need": 4.5,
+      "ratio": 5.9,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --surface",
+      "need": 4.5,
+      "ratio": 6.61,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --surface-2",
+      "need": 4.5,
+      "ratio": 6.17,
+      "pass": true
+    },
+    {
+      "pair": "--ok on --ok-bg",
+      "need": 4.5,
+      "ratio": 5.61,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --bg",
+      "need": 4.5,
+      "ratio": 5.62,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --surface",
+      "need": 4.5,
+      "ratio": 6.3,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --surface-2",
+      "need": 4.5,
+      "ratio": 5.88,
+      "pass": true
+    },
+    {
+      "pair": "--warn on --warn-bg",
+      "need": 4.5,
+      "ratio": 5.39,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --bg",
+      "need": 4.5,
+      "ratio": 5.91,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --surface",
+      "need": 4.5,
+      "ratio": 6.62,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --surface-2",
+      "need": 4.5,
+      "ratio": 6.18,
+      "pass": true
+    },
+    {
+      "pair": "--danger on --danger-bg",
+      "need": 4.5,
+      "ratio": 5.53,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --bg",
+      "need": 3,
+      "ratio": 6.05,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --surface",
+      "need": 3,
+      "ratio": 6.78,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --surface-2",
+      "need": 3,
+      "ratio": 6.32,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --surface-3",
+      "need": 3,
+      "ratio": 5.53,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --ok-bg",
+      "need": 3,
+      "ratio": 5.75,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --warn-bg",
+      "need": 3,
+      "ratio": 5.8,
+      "pass": true
+    },
+    {
+      "pair": "--focus on --danger-bg",
+      "need": 3,
+      "ratio": 5.66,
+      "pass": true
+    },
+    {
+      "pair": "--line-control on --surface",
+      "need": 3,
+      "ratio": 3.79,
+      "pass": true
+    },
+    {
+      "pair": "--line-control on --bg",
+      "need": 3,
+      "ratio": 3.39,
+      "pass": true
+    },
+    {
+      "pair": "--line-control on --surface-2",
+      "need": 3,
+      "ratio": 3.54,
+      "pass": true
+    },
+    {
+      "pair": "--accent on --bg",
+      "need": 3,
+      "ratio": 9.16,
+      "pass": true
+    },
+    {
+      "pair": "--accent on --surface",
+      "need": 3,
+      "ratio": 10.26,
+      "pass": true
+    },
+    {
+      "pair": "--accent on --neutral-bg",
+      "need": 3,
+      "ratio": 8.46,
+      "pass": true
+    },
+    {
+      "pair": "--nav-icon on --bg",
+      "need": 3,
+      "ratio": 3.5,
+      "pass": true
+    }
+  ]
+}
