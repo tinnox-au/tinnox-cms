@@ -5,10 +5,11 @@ import { Banner } from '../../ui/index.ts';
 const ROOMS_SAID = 10;
 
 /**
- * The rooms visitors still see as they were, though their place is hidden or renamed (T24). A
- * publish names `every` one: it is the last look before visitors see them, and no other line of
- * its dialog names a room this one leaves out. A list of changes names ten and counts the rest,
- * since the publish follows.
+ * A room follows its place (T24). First the rooms a save changes with their places, where a list
+ * of changes gives any: under `${testId}-follow`. Then the rooms visitors still see as they were,
+ * though their place is hidden or renamed. A publish names `every` one: it is the last look before
+ * visitors see them, and no other line of its dialog names a room this one leaves out. A list of
+ * changes names ten and counts the rest, since the publish follows.
  */
 export function RoomsNotice({
   rooms,
@@ -19,17 +20,32 @@ export function RoomsNotice({
   readonly every?: boolean;
   readonly testId: string;
 }) {
-  if (rooms.length === 0) return null;
-  const said = every ? rooms : rooms.slice(0, ROOMS_SAID);
-  return (
-    <Banner tone="warn" title="Rooms that do not follow their places">
-      <ul data-testid={testId}>
+  const follows = ({ does }: RoomLine) => does !== undefined && does !== 'left';
+  const lines = (of: readonly RoomLine[], id: string) => {
+    const said = every ? of : of.slice(0, ROOMS_SAID);
+    return (
+      <ul data-testid={id}>
         {said.map(({ key, message }) => (
           <li key={key}>{message}</li>
         ))}
-        {rooms.length > said.length && <li>And {String(rooms.length - said.length)} more.</li>}
+        {of.length > said.length && <li>And {String(of.length - said.length)} more.</li>}
       </ul>
-      <p>To change a room, change it in the map file and import the map again.</p>
-    </Banner>
+    );
+  };
+  const [following, left] = [rooms.filter(follows), rooms.filter((room) => !follows(room))];
+  return (
+    <>
+      {following.length > 0 && (
+        <Banner title="Rooms that follow their places">
+          {lines(following, `${testId}-follow`)}
+        </Banner>
+      )}
+      {left.length > 0 && (
+        <Banner tone="warn" title="Rooms that do not follow their places">
+          {lines(left, testId)}
+          <p>To change a room, change it in the map file and import the map again.</p>
+        </Banner>
+      )}
+    </>
   );
 }

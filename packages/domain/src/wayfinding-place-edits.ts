@@ -25,6 +25,7 @@ import {
   roundCoordinate,
   toMetres,
 } from './wayfinding-metres.ts';
+import { wayfindingRoomsFollowing, type WayfindingRoomFollows } from './wayfinding-rooms.ts';
 
 // Edits to a map's places (docs/wayfinding-plan.md section 9, step 5.1). A checked map and a
 // list of edits go in; out comes the checker's answer about the edited map, which is a checked
@@ -35,6 +36,10 @@ import {
 // in words for the member, and the one rule the checker has no need of: a place that moves stays
 // inside the outline of its level. References, levels, categories and logos never change
 // (WayfindingPlaceEditSchema has no such edit), so links, kiosks and closures keep working.
+//
+// A room follows its place (`wayfindingRoomsFollowing`): the area that stands for a place the
+// edits hide, show again or rename is hidden, shown or renamed with it, in the same map, and the
+// answer says which rooms and why not the others. No other area changes.
 
 export const WAYFINDING_PLACE_EDIT_REFUSALS = [
   'value_refused',
@@ -61,7 +66,10 @@ export interface WayfindingPlaceEditRefusal {
 }
 
 export type WayfindingPlaceEditsResult =
-  | Extract<WayfindingCheckV2Result, { ok: true }>
+  | (Extract<WayfindingCheckV2Result, { ok: true }> & {
+      /** What the edits do to the rooms of the places they hide, show again or rename. */
+      readonly rooms: readonly WayfindingRoomFollows[];
+    })
   | {
       readonly ok: false;
       /** At least one, in the order of the edits; those of no one edit come last. */
@@ -226,12 +234,13 @@ export function applyWayfindingPlaceEdits(
     places[n] = withValue(item(places, n), edit);
   });
 
-  const result = checkWayfindingMapV2({
+  const followed = wayfindingRoomsFollowing(map, {
     ...map,
     places: { type: 'FeatureCollection', features: places },
   });
+  const result = checkWayfindingMapV2(followed.map);
   if (result.ok) {
-    if (refusals.length === 0) return result;
+    if (refusals.length === 0) return { ...result, rooms: followed.rooms };
   } else {
     let unlisted = false;
     for (const fault of result.faults) {

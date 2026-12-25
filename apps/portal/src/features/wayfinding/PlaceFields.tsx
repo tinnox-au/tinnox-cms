@@ -151,7 +151,7 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
       </Field>
       <FieldGroup
         legend="Who sees it"
-        hint="Visitors do not get a hidden place: not in the list, the search or a route. A room drawn for it stays on their map, with its own name."
+        hint="Visitors do not get a hidden place: not in the list, the search or a route. Its room on the map is hidden with it, unless another public place is in the room. “Before you save” names the room."
         error={errors.get('audience')}
       >
         <Segmented

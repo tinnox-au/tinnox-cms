@@ -43,8 +43,11 @@ describe('the parts of phase 5 together', () => {
     expect(JSON.stringify(byList())).toBe(JSON.stringify(byEditor));
   });
 
-  it('the history counts them alike, and nothing but the place', () => {
-    const lines = [{ layer: 'Places', changes: ['1 renamed', '1 changed in another way'] }];
+  it('the history counts them alike: the place, and the room that follows its name', () => {
+    const lines = [
+      { layer: 'Areas', changes: ['1 renamed'] },
+      { layer: 'Places', changes: ['1 renamed', '1 changed in another way'] },
+    ];
     expect(versionDifference(before, byEditor)).toEqual(lines);
     expect(versionDifference(before, byList())).toEqual(lines);
   });

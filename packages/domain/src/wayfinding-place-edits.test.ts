@@ -121,6 +121,48 @@ describe('edits that can be done', () => {
     expect(JSON.stringify(shown)).not.toContain('hours');
     expect(place(checked, PLACE_V2.room)?.properties.hours).toBe('Weekdays only');
   });
+
+  // "Room 1.01" stands at the door of the room drawn under its name, on the first floor.
+  it('lets a room follow the place that an edit hides or renames, and says what it did', () => {
+    const room = ({ map }: CheckedWayfindingMap) =>
+      map.areas.features.find(({ properties }) => properties.ref === 'r-1-01')?.properties;
+    const said = ({ rooms }: ReturnType<typeof accepted>) =>
+      rooms.map((one) => [one.does, one.room.properties.ref, one.place.properties.ref]);
+
+    const hid = accepted([{ edit: 'audience', ref: PLACE_V2.room, to: 'hidden' }]);
+    expect(said(hid)).toEqual([['hidden', 'r-1-01', PLACE_V2.room]]);
+    expect(room(hid.checked)).toMatchObject({ name: 'Room 1.01', audience: 'hidden' });
+    expect(
+      deriveWayfindingPublicMap(hid.checked).areas.features.map(({ properties }) => properties.ref),
+    ).not.toContain('r-1-01');
+
+    const renamed = accepted([{ edit: 'name', ref: PLACE_V2.room, to: ' Studio ' }]);
+    expect(said(renamed)).toEqual([['renamed', 'r-1-01', PLACE_V2.room]]);
+    expect(room(renamed.checked)).toMatchObject({ name: 'Studio', audience: 'public' });
+
+    // Shown again from the version that hid it, the room comes back only where the place stands
+    // in it: here it is the place's by its name alone.
+    const shown = accepted([{ edit: 'audience', ref: PLACE_V2.room, to: 'public' }], hid.checked);
+    expect(shown.rooms).toEqual([]);
+    expect(room(shown.checked)).toMatchObject({ audience: 'hidden' });
+
+    // The map given is unchanged, and an edit of anything else leaves every area as it was.
+    expect(room(base)).toMatchObject({ name: 'Room 1.01', audience: 'public' });
+    const other = accepted([{ edit: 'code', ref: PLACE_V2.room, to: '9' }]);
+    expect(other.rooms).toEqual([]);
+    expect(other.checked.map.areas).toEqual(base.map.areas);
+  });
+
+  it('leaves a room as it is where the rule says so, with the reason', () => {
+    // A parking area holds other places: renamed with its place, never hidden.
+    const { rooms, checked } = accepted([
+      { edit: 'audience', ref: PLACE_V2.basementParking, to: 'hidden' },
+    ]);
+    expect(
+      rooms.map((one) => [one.does, 'why' in one && one.why, one.room.properties.ref]),
+    ).toEqual([['left', 'shared', 'bays']]);
+    expect(checked.map.areas).toEqual(base.map.areas);
+  });
 });
 
 describe('edits that cannot be done', () => {
