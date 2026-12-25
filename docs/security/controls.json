@@ -481,7 +481,7 @@
     },
     {
       "id": "B27.4",
-      "title": "Wayfinding, the open's organisation: the organisation comes only from the token's lookup, every read of the open runs under row-level security in it, and a public document kept in memory is served only to an open of the version the read named, so one organisation's open never returns another's document",
+      "title": "Wayfinding, the open's organisation: the organisation comes only from the token's lookup, every read of the open runs under row-level security in it, and a public document kept in memory is served only to an open, or to a screen's file route, of the version its own read named, so one organisation's open never returns another's document",
       "threats": [
         "T26"
       ],
@@ -551,7 +551,7 @@
     },
     {
       "id": "B28.3",
-      "title": "Maps on screens, the player's file routes: a device is given an address for, and the bytes of, only the public document of a map version its own publication names, sent as JSON with nosniff, a sandbox policy and as an attachment, so no browser runs it",
+      "title": "Maps on screens, the player's file routes: a device is given an address for, and the bytes of, only the public document of a map version its own publication names, the one kept in memory included, sent as JSON with nosniff, a sandbox policy and as an attachment, so no browser runs it",
       "threats": [
         "T2",
         "T24",
