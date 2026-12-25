@@ -30,7 +30,11 @@ function iconNode(name) {
   if (!iconCache.has(name)) {
     const file = join(ICONS, `${name}.mjs`);
     if (!existsSync(file)) throw new Error(`no Lucide icon named ${name}`);
-    const m = /const __iconData = (\{[\s\S]*?\n\});/.exec(readFileSync(file, 'utf8'));
+    const source = readFileSync(file, 'utf8');
+    // Some names are aliases: the file only re-exports another icon's file.
+    const alias = /export \{ default \} from '\.\/([\w-]+)\.mjs';/.exec(source);
+    if (alias) return iconNode(alias[1]);
+    const m = /const __iconData = (\{[\s\S]*?\n\});/.exec(source);
     if (!m) throw new Error(`cannot read Lucide icon ${name}`);
     const { node } = new Function(`return ${m[1]}`)();
     iconCache.set(
