@@ -206,6 +206,50 @@ function Two() {
   );
 }
 
+/** A confirm window among another window's children, opened from it. */
+function Nested() {
+  const [outer, setOuter] = useState(true);
+  const [inner, setInner] = useState(false);
+  return (
+    <ModalSurface
+      open={outer}
+      aria-label="Form"
+      onClose={() => {
+        onClose();
+        setOuter(false);
+      }}
+      data-testid="surface"
+    >
+      <button
+        type="button"
+        onClick={() => {
+          setInner(true);
+        }}
+      >
+        Ask
+      </button>
+      <ModalSurface
+        open={inner}
+        aria-label="Question"
+        onClose={() => {
+          onCloseInner();
+          setInner(false);
+        }}
+        data-testid="question"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setInner(false);
+          }}
+        >
+          Keep editing
+        </button>
+      </ModalSurface>
+    </ModalSurface>
+  );
+}
+
 describe('ModalSurface and a cancel event that is not its own (CMS-175)', () => {
   /**
    * What the browser sends to a file field when its picker is closed with Cancel: an event named
@@ -266,4 +310,36 @@ describe('ModalSurface and a cancel event that is not its own (CMS-175)', () => 
     expect(onClose).not.toHaveBeenCalled();
     expect(surface().open).toBe(true);
   });
+
+  // `close` does not bubble in the browser, but React hands it up the component tree: the outer
+  // window heard the inner one's, and took it for a close the browser had made of itself.
+  it.each([
+    ['Escape in it', 'key'],
+    ['its own button', 'button'],
+  ])(
+    'a window among another window’s children, closed by %s, leaves the outer one open',
+    async (_how, how) => {
+      const screen = await render(<Nested />);
+      await screen.getByRole('button', { name: 'Ask' }).click();
+      const question = document.querySelector<HTMLDialogElement>('[data-testid="question"]');
+      if (question === null) throw new Error('no question');
+      await vi.waitFor(() => {
+        expect(question.open).toBe(true);
+      });
+      if (how === 'key') {
+        question.focus();
+        await userEvent.type(question, '{Escape}', { skipClick: true });
+      } else {
+        await screen.getByRole('button', { name: 'Keep editing' }).click();
+      }
+      await vi.waitFor(() => {
+        expect(question.open).toBe(false);
+      });
+      // The close event of the inner window comes after it has closed: give it its turn.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(onCloseInner).toHaveBeenCalledTimes(how === 'key' ? 1 : 0);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(surface().open).toBe(true);
+    },
+  );
 });
