@@ -79,7 +79,10 @@ export interface WayfindingScreenView {
     readonly at: WayfindingScreenPoint;
   };
   readonly levels: readonly WayfindingScreenLevel[];
-  /** In the order shown: by category, then by kind, each by name. */
+  /**
+   * In the order shown: the emergency places, the nearest first and those with no route last;
+   * then the others by category, then by kind, each by name.
+   */
   readonly directory: readonly WayfindingDirectoryRow[];
   /** Emergency places past the most a screen lists; absent when all of them are listed. */
   readonly emergencyNotListed?: number;
