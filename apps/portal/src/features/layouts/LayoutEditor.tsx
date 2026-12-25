@@ -481,6 +481,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             names={draft.zones.map((zone) => zone.name)}
             playlistIds={draft.zones.map((zone) => zone.playlistId)}
             playlistNames={playlistNames}
+            playlists={playlists}
             shapes={shapes}
             option={option}
             onShape={choose}
