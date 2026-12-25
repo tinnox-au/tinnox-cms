@@ -70,7 +70,7 @@ export const LICENCE_FILES: Readonly<Record<string, readonly [string, string]>>;
  *   assertNoInlineScript, when the output holds a map file, fails assertBuildText (developer
  *   text checked unless `developerText`) or lacks a licence.
  */
-export function wayfindingPlugin(options?: {
+export function wayfindingPlugin(options: {
   siteDir?: string | null;
   developerText?: boolean;
 }): Plugin;

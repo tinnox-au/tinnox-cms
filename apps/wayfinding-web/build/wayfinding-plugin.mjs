@@ -389,7 +389,7 @@ function listFiles(dir, root = dir) {
  * `developerText`: true for `vite dev` and the files build, false for the public build
  * (vite.config.ts), which closeBundle then checks for developer text.
  */
-export function wayfindingPlugin({ siteDir = null, developerText = false } = {}) {
+export function wayfindingPlugin({ siteDir = null, developerText = false }) {
   let outDir = join(APP_DIR, 'dist');
   let isBuild = false;
   return {
