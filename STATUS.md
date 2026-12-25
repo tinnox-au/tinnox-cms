@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 182
+next_id: 183
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -57,6 +57,7 @@ None.
 | CMS-179 | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | proposed | - | 25 Dec |
 | CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
+| CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 
 ## To do
 
@@ -927,3 +928,6 @@ from: CMS-156
 
 **Notes**
 - 25 Dec: Kiosk: rows show name and level only. Phone: also category and code. The screen directory already shows the walking time, which would be the simplest difference.
+
+### CMS-182
+from: CMS-174
