@@ -50,8 +50,8 @@ const NO_LAYOUTS: readonly LayoutDto[] = [];
 
 /**
  * The layouts list (docs/portal-v2/stage-b.md, slice 4, section 7): search, sorting in the
- * browser, per layout Edit and Delete, and "Create layout", which asks for a name and the two
- * playlists of the preset and opens the editor.
+ * browser, per layout Edit and Delete, and "Create layout", which asks for a name, a
+ * starting shape and a playlist for each zone, and opens the editor.
  */
 // shortcut: no grid, bulk selection or pagination; add when an organisation has over 100 layouts.
 export function LayoutsPage() {

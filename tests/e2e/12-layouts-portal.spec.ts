@@ -151,6 +151,11 @@ test('a layout is created through the dialog by keyboard', async () => {
   await expect(name).toBeFocused();
 
   await page.keyboard.type(layoutName);
+  // The starting shape is one stop, on the band.
+  await page.keyboard.press('Tab');
+  await expect(
+    dialog.getByRole('radio', { name: 'Main zone and a band along the bottom' }),
+  ).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(main).toBeFocused();
   // A native select is the platform's own control and its keys differ by platform, so the
@@ -160,8 +165,7 @@ test('a layout is created through the dialog by keyboard', async () => {
   await expect(band).toBeFocused();
   await band.selectOption({ label: bandName });
   await expect(band).toHaveValue(bandId);
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  for (let back = 0; back < 3; back += 1) await page.keyboard.press('Shift+Tab');
   await expect(name).toBeFocused();
   await page.keyboard.press('Enter');
 

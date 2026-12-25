@@ -51,6 +51,32 @@
   }
 }
 
+/* ---------- Create dialog ---------- */
+
+.tx-layout-create__shapes .tx-field-group__controls {
+  gap: 2px;
+}
+
+/* A shape is told by its words alone, so they wrap where a picker's row would cut them. */
+.tx-layout-create__shapes .tx-truncate {
+  white-space: normal;
+}
+
+/* The playlist fields of every starting shape in one place, as tall as the tallest. */
+.tx-layout-create__zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tx-layout-create__zones > * {
+  grid-area: 1 / 1;
+  align-content: start;
+}
+
+.tx-layout-create__zones > :not([data-current]) {
+  visibility: hidden;
+}
+
 /* ---------- Editor ---------- */
 
 .tx-layout-editor-status {

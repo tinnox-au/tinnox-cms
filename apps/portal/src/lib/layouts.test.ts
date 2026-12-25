@@ -9,6 +9,7 @@ import {
   bandPercentOf,
   bandPercentValue,
   bandZones,
+  besideZones,
   DEFAULT_LAYOUT_SORT,
   defaultShapeValue,
   draftInputZones,
@@ -121,6 +122,13 @@ describe('the preset', () => {
       expect(bandPercentOf(zones), String(percent)).toBe(percent);
       expect(LayoutInputSchema.safeParse({ name: 'Band', zones }).success).toBe(true);
     }
+  });
+
+  it('builds two zones beside a main zone, which fill the area and are not the preset', () => {
+    const zones = besideZones(MAIN, BAND, MAIN);
+    expect(LayoutInputSchema.safeParse({ name: 'Beside', zones }).success).toBe(true);
+    expect(zones.reduce((sum, zone) => sum + zone.width * zone.height, 0)).toBe(10_000 ** 2);
+    expect(bandPercentOf(zones)).toBeNull();
   });
 
   it('reads no band height from zones that are not the preset', () => {
