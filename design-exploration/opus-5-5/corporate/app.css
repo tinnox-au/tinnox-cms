@@ -33,7 +33,7 @@ table { border-collapse: collapse; width: 100%; }
 .icon { flex: none; }
 
 /* ---------- Shell ---------- */
-.shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100vh; }
+.shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100vh; background: linear-gradient(to right, var(--nav-bg) var(--sidebar-w), transparent var(--sidebar-w)); }
 .rail {
   position: sticky; top: 0; height: 100vh; overflow: auto;
   background: var(--nav-bg); color: var(--nav-ink);
@@ -399,7 +399,7 @@ main { padding: 14px var(--gutter) 56px; max-width: var(--content-max); width: 1
 
 /* ---------- Narrow screens (dashboard at 390 px) ---------- */
 @media (max-width: 899px) {
-  .shell { display: block; }
+  .shell { display: block; background: none; }
   .rail { display: none; }
   .topbar { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: var(--z-sticky); background: var(--nav-bg); color: var(--nav-ink); padding: 8px 12px; min-height: 56px; }
   .topbar .wordmark { font-size: 14px; padding: 0 4px; }
