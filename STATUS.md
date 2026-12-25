@@ -94,12 +94,12 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | Michael 25 Dec | #351 | 25 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-174 | 26 Dec | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | #351 |
 | CMS-178 | 25 Dec | Portal: a notice 10 minutes before the 8-hour session limit, so unsaved changes can be saved in time | #349 |
 | CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
 | CMS-173 | 25 Dec | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | #341 |
@@ -158,9 +158,6 @@ None.
 | CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
 | CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
 | CMS-82 | 12 Dec | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | #168 |
-| CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
-| CMS-87 | 11 Dec | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | #162 |
-| CMS-86 | 11 Dec | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | #161 |
 
 ## Parked
 
@@ -365,24 +362,6 @@ Merged 12 Dec (PRs 167 and 170, DEC-48) after Opus and Fable 5.2 reviews; bench 
 
 ### CMS-85
 from: CMS-84
-
-### CMS-86
-from: CMS-84
-
-**Evidence**
-Merged 11 Dec after a pre-merge review (Fable, Opus verify; test gaps closed), CI green incl. e2e; takes effect with the next player release, not yet seen on LED modules
-
-### CMS-87
-from: CMS-84
-
-**Evidence**
-Merged 11 Dec after a pre-merge review (4 Low fixed), CI green incl. e2e; takes effect with the next player release; Michael tests on an LED module later
-
-### CMS-88
-from: CMS-84
-
-**Evidence**
-Merged 11 Dec after a pre-merge review (6 items fixed), CI green incl. e2e; runbook verified on the MCTRL300 bench's stage A only, not on LED modules
 
 ### CMS-89
 from: CMS-84
@@ -905,6 +884,9 @@ from: CMS-117
 - 25 Dec: bench Pi, 27 inch, player 0.11.0: what Michael saw is in docs/evidence/wayfinding-screen-overflow-landscape.png and -portrait.png; causes in the text of PR 339
 - 25 Dec: Portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation (run sheet 1.6). Check on larger screens too
 - It reaches a screen with the next player release; then look at the bench Pi both ways up
+
+**Evidence**
+Names stay in their shops and signs are kept off one another; reviewed twice; reaches screens with the next player release, then look at the bench Pi
 
 ### CMS-175
 from: CMS-117
