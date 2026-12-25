@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Dashboard · TINNOX CMS</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to main content</a>
+<header class="mast"><div class="mast__in">
+<a class="mast__wm" href="dashboard.html" aria-label="TINNOX CMS">TINNOX</a>
+<p class="mast__org">Tarrowmere Regional Council</p>
+<div class="mast__acct"><span class="mast__who"><span class="vh">Signed in: </span><b>Helen Marsh</b> <span class="mast__role">· Admin</span></span><a href="#">Users</a><a href="#">Audit log</a><a href="sign-in.html">Sign out</a></div>
+<details class="mast__menu"><summary>Menu</summary><nav class="mast__menunav" aria-label="Sections, menu"><ul><li><a href="dashboard.html" aria-current="page">Dashboard</a></li>
+<li><a href="media.html">Media</a></li>
+<li><a href="apps.html">Apps</a></li>
+<li><a href="playlists.html">Playlists</a></li>
+<li><a href="layouts.html">Layouts</a></li>
+<li><a href="schedules.html">Schedules</a></li>
+<li><a href="screens.html">Screens</a></li>
+<li><a href="reports.html">Reports</a></li></ul><p class="mast__menuwho">Helen Marsh · Admin · <a href="sign-in.html">Sign out</a></p></nav></details>
+<p class="mast__orgline">Tarrowmere Regional Council</p>
+</div></header>
+<aside class="eband" aria-label="Emergency messages"><div class="eband__in">
+<p class="eband__state"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/></svg>No emergency message is showing.</p>
+<p class="eband__detail">The last one ended on Sat 9 Jan 2027 at 8:00 pm AEDT.</p>
+<button type="button" class="btn btn--danger btn--sm eband__act">Send emergency message</button>
+</div></aside>
+<div class="frame">
+<nav class="side" aria-label="Sections">
+<ul><li><a href="dashboard.html" aria-current="page">Dashboard</a></li>
+<li><a href="media.html">Media</a></li>
+<li><a href="apps.html">Apps</a></li>
+<li><a href="playlists.html">Playlists</a></li>
+<li><a href="layouts.html">Layouts</a></li>
+<li><a href="schedules.html">Schedules</a></li>
+<li><a href="screens.html">Screens</a></li>
+<li><a href="reports.html">Reports</a></li></ul>
+<ul class="side__foot"><li><a href="#">Settings</a></li></ul>
+</nav>
+<main id="main">
+<div class="ph">
+<div>
+<h1>Dashboard</h1>
+<p class="lead">38 screens, as each player last reported.</p>
+</div>
+<div class="ph__acts"><button type="button" class="btn btn--primary">Push to screens <span class="btn__count" aria-hidden="true">3</span><span class="vh">, 3 screens have changes waiting</span></button></div>
+</div>
+
+<section class="sec" aria-labelledby="s-status" style="--sec-gap:28px">
+<div class="sec__head"><h2 id="s-status">Screen status <span class="sec__count">at 10:15 am AEDT, Wed 13 Jan 2027</span></h2><a href="screens.html">All 38 screens</a></div>
+<dl class="figs">
+<div class="fig"><dt><span class="st st--ok"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></svg><span>In sync</span></span></dt><dd><span class="fig__n">33</span><span class="fig__hint">In sync or standing by</span></dd></div>
+<div class="fig"><dt><span class="st st--info"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg><span>Updating or waiting</span></span></dt><dd><span class="fig__n">2</span><span class="fig__hint">Updating, waiting for player or nothing pushed</span></dd></div>
+<div class="fig"><dt><span class="st st--danger"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Needs attention</span></span></dt><dd><span class="fig__n">2</span><span class="fig__hint">Error or not reporting</span></dd></div>
+<div class="fig"><dt><span class="st st--neutral"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/></svg><span>Not paired</span></span></dt><dd><span class="fig__n">1</span><span class="fig__hint">No player paired yet</span></dd></div>
+</dl>
+</section>
+
+<div class="cols">
+<section class="sec" aria-labelledby="s-changes">
+<div class="sec__head"><h2 id="s-changes">Changes waiting to be pushed <span class="sec__count">3 screens</span></h2></div>
+<table class="reg has-recs"><caption class="vh">Screens with changes waiting to be pushed</caption><thead><tr><th scope="col">Screen and what changed</th><th scope="col" class="w" style="--w:148px">Changed by</th><th scope="col" class="w" style="--w:84px">When</th></tr></thead><tbody>
+<tr><th scope="row" class="name"><a href="screens.html">Civic Centre, service queue</a><span class="sub">Playlist “Service notices” updated</span></th><td>Daniel Okoye<span class="sub">Admin</span></td><td><span class="nowrap">10:02 am</span></td></tr>
+<tr><th scope="row" class="name"><a href="screens.html">Customer Service, counters</a><span class="sub">Playlist “Service notices” updated</span></th><td>Daniel Okoye<span class="sub">Admin</span></td><td><span class="nowrap">10:02 am</span></td></tr>
+<tr><th scope="row" class="name"><a href="screens.html">Council Chamber, foyer</a><span class="sub">Schedule “Council Chamber, meeting nights” updated</span></th><td>Anh Pham<span class="sub">Admin</span></td><td><span class="nowrap">9:41 am</span></td></tr>
+</tbody></table>
+<ul class="recs">
+<li><p class="recs__title"><a href="screens.html">Civic Centre, service queue</a><span class="sub">Playlist “Service notices” updated</span></p><dl><div><dt>Changed by</dt><dd>Daniel Okoye<span class="sub">Admin</span></dd></div><div><dt>When</dt><dd><span class="nowrap">10:02 am</span></dd></div></dl></li>
+<li><p class="recs__title"><a href="screens.html">Customer Service, counters</a><span class="sub">Playlist “Service notices” updated</span></p><dl><div><dt>Changed by</dt><dd>Daniel Okoye<span class="sub">Admin</span></dd></div><div><dt>When</dt><dd><span class="nowrap">10:02 am</span></dd></div></dl></li>
+<li><p class="recs__title"><a href="screens.html">Council Chamber, foyer</a><span class="sub">Schedule “Council Chamber, meeting nights” updated</span></p><dl><div><dt>Changed by</dt><dd>Anh Pham<span class="sub">Admin</span></dd></div><div><dt>When</dt><dd><span class="nowrap">9:41 am</span></dd></div></dl></li>
+</ul>
+<p class="note" style="margin-top:12px">Nothing changes on a screen until someone presses Push to screens. Editing or assigning only prepares the change.</p>
+</section>
+<section class="sec" aria-labelledby="s-emergency">
+<div class="sec__head"><h2 id="s-emergency">Emergency messages <span class="sec__count">none showing</span></h2><a href="#">All messages</a></div>
+<h3 class="sublabel">The last message, as sent</h3>
+<div class="emsg"><p class="emsg__sev"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>Warning</p><p class="emsg__h">Extreme heat today</p><p class="emsg__t">Libraries and the Aquatic and Leisure Centre are open as cool spaces until 8 pm.</p></div>
+<dl class="rec" style="--label:84px;font-size:15px;line-height:22px">
+<div><dt>Sent</dt><dd>Sat 9 Jan 2027, 11:20 am AEDT, by Helen Marsh, Admin</dd></div>
+<div><dt>Ended</dt><dd>Sat 9 Jan 2027, 8:00 pm AEDT</dd></div>
+<div><dt>Shown on</dt><dd>All screens. 36 of 38 players reported showing it.<span class="sub">No report from Works Depot, lunchroom (not reporting) or Central Library, local history (not paired).</span></dd></div>
+</dl>
+</section>
+</div>
+
+<section class="sec" aria-labelledby="s-attention">
+<div class="sec__head"><h2 id="s-attention">Needs attention <span class="sec__count">2 screens</span></h2><a href="screens.html">Review screens</a></div>
+<table class="reg has-recs"><caption class="vh">Screens that need attention</caption><thead><tr><th scope="col">Screen</th><th scope="col" class="w" style="--w:200px">Status</th><th scope="col" class="w" style="--w:300px">Last report</th><th scope="col" class="w" style="--w:252px">Site</th></tr></thead><tbody>
+<tr><th scope="row" class="name"><a href="screens.html">Aquatic Centre, program pool</a></th><td><span class="st st--danger"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></svg><span>Error</span></span></td><td>12 minutes ago<span class="sub">13 Jan 2027, 10:03 am AEDT</span></td><td>Aquatic and Leisure Centre</td></tr>
+<tr><th scope="row" class="name"><a href="screens.html">Works Depot, lunchroom</a></th><td><span class="st st--warn"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Not reporting</span></span></td><td>5 days ago<span class="sub">8 Jan 2027, 3:42 pm AEDT</span></td><td>Works Depot</td></tr>
+</tbody></table>
+<ul class="recs">
+<li><p class="recs__title"><a href="screens.html">Aquatic Centre, program pool</a></p><dl><div><dt>Status</dt><dd><span class="st st--danger"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></svg><span>Error</span></span></dd></div><div><dt>Last report</dt><dd>12 minutes ago<span class="sub">13 Jan 2027, 10:03 am AEDT</span></dd></div><div><dt>Site</dt><dd>Aquatic and Leisure Centre</dd></div></dl></li>
+<li><p class="recs__title"><a href="screens.html">Works Depot, lunchroom</a></p><dl><div><dt>Status</dt><dd><span class="st st--warn"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><span>Not reporting</span></span></dd></div><div><dt>Last report</dt><dd>5 days ago<span class="sub">8 Jan 2027, 3:42 pm AEDT</span></dd></div><div><dt>Site</dt><dd>Works Depot</dd></div></dl></li>
+</ul>
+<p class="note" style="margin-top:12px">An e-mail alert goes to 4 addresses when a screen stops reporting. A status is what the player software last reported, not proof of what a panel shows.</p>
+</section>
+
+<section class="sec" aria-labelledby="s-activity">
+<div class="sec__head"><h2 id="s-activity">Recent activity</h2><a href="#">Open the audit log</a></div>
+<p class="note">The last 8 events in this organisation, newest first. Records cannot be edited or deleted through the portal.</p>
+<table class="reg has-recs"><caption class="vh">Recent activity, from the audit log</caption><thead><tr><th scope="col" class="w" style="--w:124px">Time</th><th scope="col" class="w" style="--w:268px">Action</th><th scope="col" class="w" style="--w:136px">Result</th><th scope="col" class="w" style="--w:176px">Person</th><th scope="col">Object</th></tr></thead><tbody>
+<tr class="datehead"><th scope="colgroup" colspan="5">Today, Wed 13 Jan 2027</th></tr>
+<tr><td><span class="nowrap">10:02:41 am</span></td><td>Playlist updated</td><td><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></td><td>Daniel Okoye<span class="sub">Admin</span></td><td><a href="playlists.html">Service notices</a></td></tr>
+<tr><td><span class="nowrap">9:58:12 am</span></td><td>Media added</td><td><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></td><td>Priya Deshmukh<span class="sub">Editor</span></td><td><a href="media.html">Waste collection changes, Australia Day week.png</a></td></tr>
+<tr><td><span class="nowrap">9:41:30 am</span></td><td>Schedule updated</td><td><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></td><td>Anh Pham<span class="sub">Admin</span></td><td><a href="schedules.html">Council Chamber, meeting nights</a></td></tr>
+<tr><td><span class="nowrap">9:31:55 am</span></td><td>Person signed in</td><td><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></td><td>Helen Marsh<span class="sub">Admin</span></td><td>Helen Marsh</td></tr>
+<tr><td><span class="nowrap">9:20:16 am</span></td><td>Media upload</td><td><span class="st st--danger"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Failed</span></span></td><td>Bronwyn Avery<span class="sub">Editor</span></td><td><a href="media.html">Pool safety briefing.mov</a></td></tr>
+<tr><td><span class="nowrap">9:05:02 am</span></td><td>Pairing code entered</td><td><span class="st st--danger"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></svg><span>Refused</span></span></td><td>Owen Phelps<span class="sub">Editor</span></td><td><a href="screens.html">Northside Library, noticeboard</a></td></tr>
+<tr class="datehead"><th scope="colgroup" colspan="5">Tue 12 Jan 2027</th></tr>
+<tr><td><span class="nowrap">4:47:19 pm</span></td><td>Pushed to screens</td><td><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></td><td>Daniel Okoye<span class="sub">Admin</span></td><td>12 screens</td></tr>
+<tr><td><span class="nowrap">4:30:44 pm</span></td><td>Role changed, Viewer to Editor</td><td><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></td><td>Susan Trevally<span class="sub">Owner</span></td><td>Nicola Brand</td></tr>
+</tbody></table>
+<ul class="recs">
+<li class="recs__date">Today, Wed 13 Jan 2027</li>
+<li><p class="recs__title">Playlist updated</p><dl><div><dt>Time</dt><dd><span class="nowrap">10:02:41 am</span></dd></div><div><dt>Result</dt><dd><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></dd></div><div><dt>Person</dt><dd>Daniel Okoye<span class="sub">Admin</span></dd></div><div><dt>Object</dt><dd><a href="playlists.html">Service notices</a></dd></div></dl></li>
+<li><p class="recs__title">Media added</p><dl><div><dt>Time</dt><dd><span class="nowrap">9:58:12 am</span></dd></div><div><dt>Result</dt><dd><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></dd></div><div><dt>Person</dt><dd>Priya Deshmukh<span class="sub">Editor</span></dd></div><div><dt>Object</dt><dd><a href="media.html">Waste collection changes, Australia Day week.png</a></dd></div></dl></li>
+<li><p class="recs__title">Schedule updated</p><dl><div><dt>Time</dt><dd><span class="nowrap">9:41:30 am</span></dd></div><div><dt>Result</dt><dd><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></dd></div><div><dt>Person</dt><dd>Anh Pham<span class="sub">Admin</span></dd></div><div><dt>Object</dt><dd><a href="schedules.html">Council Chamber, meeting nights</a></dd></div></dl></li>
+<li><p class="recs__title">Person signed in</p><dl><div><dt>Time</dt><dd><span class="nowrap">9:31:55 am</span></dd></div><div><dt>Result</dt><dd><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></dd></div><div><dt>Person</dt><dd>Helen Marsh<span class="sub">Admin</span></dd></div><div><dt>Object</dt><dd>Helen Marsh</dd></div></dl></li>
+<li><p class="recs__title">Media upload</p><dl><div><dt>Time</dt><dd><span class="nowrap">9:20:16 am</span></dd></div><div><dt>Result</dt><dd><span class="st st--danger"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span>Failed</span></span></dd></div><div><dt>Person</dt><dd>Bronwyn Avery<span class="sub">Editor</span></dd></div><div><dt>Object</dt><dd><a href="media.html">Pool safety briefing.mov</a></dd></div></dl></li>
+<li><p class="recs__title">Pairing code entered</p><dl><div><dt>Time</dt><dd><span class="nowrap">9:05:02 am</span></dd></div><div><dt>Result</dt><dd><span class="st st--danger"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></svg><span>Refused</span></span></dd></div><div><dt>Person</dt><dd>Owen Phelps<span class="sub">Editor</span></dd></div><div><dt>Object</dt><dd><a href="screens.html">Northside Library, noticeboard</a></dd></div></dl></li>
+<li class="recs__date">Tue 12 Jan 2027</li>
+<li><p class="recs__title">Pushed to screens</p><dl><div><dt>Time</dt><dd><span class="nowrap">4:47:19 pm</span></dd></div><div><dt>Result</dt><dd><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></dd></div><div><dt>Person</dt><dd>Daniel Okoye<span class="sub">Admin</span></dd></div><div><dt>Object</dt><dd>12 screens</dd></div></dl></li>
+<li><p class="recs__title">Role changed, Viewer to Editor</p><dl><div><dt>Time</dt><dd><span class="nowrap">4:30:44 pm</span></dd></div><div><dt>Result</dt><dd><span class="st st--ok"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Succeeded</span></span></dd></div><div><dt>Person</dt><dd>Susan Trevally<span class="sub">Owner</span></dd></div><div><dt>Object</dt><dd>Nicola Brand</dd></div></dl></li>
+</ul>
+</section>
+
+<div class="cols">
+<section class="sec" aria-labelledby="s-people">
+<div class="sec__head"><h2 id="s-people">People and roles <span class="sec__count">20 people</span></h2><a href="#">Manage users</a></div>
+<table class="reg has-recs"><caption class="vh">People by role</caption><thead><tr><th scope="col" class="w" style="--w:104px">Role</th><th scope="col" class="num w" style="--w:64px">People</th><th scope="col">What the role may do</th></tr></thead><tbody>
+<tr><th scope="row" class="name">Owner</th><td class="num">2</td><td>Holds the account. The only role that can make someone an Admin or an Owner.</td></tr>
+<tr><th scope="row" class="name">Admin</th><td class="num">3</td><td>Adds and removes Editors and Viewers and reads the full audit log, as well as everything an Editor does.</td></tr>
+<tr><th scope="row" class="name">Editor</th><td class="num">9</td><td>Runs content and screens: adds media, builds playlists, schedules and layouts, pushes them, and sets up screens.</td></tr>
+<tr><th scope="row" class="name">Viewer</th><td class="num">6</td><td>Sees every screen, all content and each reported status. Changes nothing.</td></tr>
+</tbody></table>
+<ul class="recs">
+<li><p class="recs__title">Owner</p><dl><div><dt>People</dt><dd>2</dd></div><div><dt>What the role may do</dt><dd>Holds the account. The only role that can make someone an Admin or an Owner.</dd></div></dl></li>
+<li><p class="recs__title">Admin</p><dl><div><dt>People</dt><dd>3</dd></div><div><dt>What the role may do</dt><dd>Adds and removes Editors and Viewers and reads the full audit log, as well as everything an Editor does.</dd></div></dl></li>
+<li><p class="recs__title">Editor</p><dl><div><dt>People</dt><dd>9</dd></div><div><dt>What the role may do</dt><dd>Runs content and screens: adds media, builds playlists, schedules and layouts, pushes them, and sets up screens.</dd></div></dl></li>
+<li><p class="recs__title">Viewer</p><dl><div><dt>People</dt><dd>6</dd></div><div><dt>What the role may do</dt><dd>Sees every screen, all content and each reported status. Changes nothing.</dd></div></dl></li>
+</ul>
+</section>
+<section class="sec" aria-labelledby="s-library">
+<div class="sec__head"><h2 id="s-library">Library</h2><a href="media.html">All media</a></div>
+<dl class="rec" style="--label:132px;font-size:15px;line-height:22px;margin-top:-10px">
+<div><dt>Media files</dt><dd>64<span class="sub">1 processing, 1 failed</span></dd></div>
+<div><dt>Playlists</dt><dd>15</dd></div>
+<div><dt>Storage</dt><dd>1.9 GB of 20 GB used</dd></div>
+<div><dt>Screen licences</dt><dd>38 of 50 in use</dd></div>
+</dl>
+</section>
+</div>
+<footer class="foot"><p>TINNOX CMS · Tarrowmere Regional Council</p><p>Signed in as Helen Marsh, Admin. Changes made in this portal are recorded in the audit log.</p></footer>
+</main>
+</div>
+</body>
+</html>

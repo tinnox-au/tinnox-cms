@@ -1,0 +1,137 @@
+/*
+ * TINNOX CMS, sector exploration: government ("The public register"). Lane fable-5-2.
+ *
+ * One light theme. The portal's token names (apps/portal/src/styles/tokens.css) are kept
+ * wherever one fits, with plain colour values, so a theme could carry them. The new tokens are
+ * at the end of the block and are listed in DESIGN.md.
+ *
+ * The page is black on white. Navy is the identity colour and fills the controls; blue is for
+ * links; green, amber and red are for status and never appear without a shape and words.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: a white page, with pale bands for the emergency line, a chosen row and insets */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f2f4f6;
+  --surface-3: #e4e8ec;
+  --row-selected-hover: #e9edf1;
+  --glass: rgb(255 255 255 / 0.92);
+  --scrim: rgb(11 22 32 / 0.5);
+
+  /* Translucent fills */
+  --fill: rgb(11 22 32 / 0.06);
+  --fill-hover: rgb(11 22 32 / 0.1);
+  --fill-disabled: rgb(11 22 32 / 0.04);
+
+  /* Lines: a quiet rule between rows, an ink rule for the head of a table and of a section */
+  --line: #c6cdd4;
+  --line-strong: #0b1620;
+  --line-control: #55616d;
+
+  /* Text */
+  --ink: #0b1620;
+  --ink-2: #3d4954;
+  --ink-3: #6b7783;
+
+  /* Identity, links and focus */
+  --accent: #12305a;
+  --accent-hover: #0b2242;
+  --on-accent: #ffffff;
+  --link: #0b4aa2;
+  --link-hover: #072f6b;
+  --nav-icon: #12305a;
+  --focus: #0b1620;
+  --focus-halo: rgb(11 22 32 / 0.22);
+
+  /* Status */
+  --ok: #0c5a2c;
+  --ok-bg: #e3f1e8;
+  --ok-hover: #094822;
+  --warn: #7a4200;
+  --warn-bg: #f9eedc;
+  --danger: #a1170f;
+  --danger-bg: #fbe9e7;
+  --danger-text-hover: #7d0f09;
+  --danger-solid-hover: #8a130c;
+  --on-danger: #ffffff;
+  --neutral-bg: #e9edf0;
+  --chip-pressed-hover: #26323d;
+
+  /* Tag colours (the square beside a tag's name) */
+  --tag-teal: #00727f;
+  --tag-sky: #0b4aa2;
+  --tag-slate: #55616d;
+  --tag-green: #1c7a3a;
+  --tag-amber: #9a5700;
+  --tag-red: #a1170f;
+  --tag-violet: #5b3fb5;
+  --tag-pink: #b02563;
+
+  /* Type: one family. Atkinson Hyperlegible Next is self-hosted (fonts/, SIL OFL 1.1). */
+  --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: var(--font-body);
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+
+  /* Shape: square. 2 px only takes the needle point off a control. */
+  --r-xs: 2px;
+  --r-sm: 2px;
+  --r-md: 2px;
+  --r-lg: 0px;
+  --r-pill: 2px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 36px;
+  --h-md: 44px;
+  --h-lg: 48px;
+
+  /* Depth: none. Nothing floats on these pages. */
+  --shadow-1: none;
+  --shadow-2: none;
+  --shadow-3: none;
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 5px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 0ms;
+  --t: 0ms;
+  --t-slow: 0ms;
+
+  /* Layout */
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 0px;
+  --header-h: 56px;
+  --content-max: 1440px;
+  --gutter: 40px;
+
+  /* Stacking */
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+
+  /* New in this sector (DESIGN.md, "Palette") */
+  --mast: #10243e;
+  --mast-ink: #ffffff;
+  --mast-ink-2: #c8d3df;
+  --mast-line: #45597a;
+  --mast-focus: #ffffff;
+  --info: #0b4aa2;
+  --info-bg: #e5eefa;
+  --rule: 2px;
+  --measure: 68ch;
+  --emergency-band-h: 52px;
+}
