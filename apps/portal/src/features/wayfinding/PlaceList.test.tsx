@@ -10,7 +10,7 @@ import { userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { PLACE_LIST_NOT_UTF8, PLACE_LIST_SEVERAL } from '../../lib/placeList.ts';
-import { ToastProvider } from '../../ui/index.ts';
+import { Dialog, ToastProvider } from '../../ui/index.ts';
 import { PlaceListCard } from './PlaceListCard.tsx';
 import {
   dragFiles,
@@ -579,9 +579,57 @@ describe('a list dragged onto the window (CMS-176)', () => {
     await expect.element(dialog.getByText('Last chosen: 2 files')).toBeVisible();
   });
 
+  it('changes nothing while the draft is being saved', async () => {
+    api.importWayfindingVersion.mockReturnValue(new Promise(() => undefined));
+    const { dialog, choose } = await openList();
+    await choose(LIST);
+    await dialog.getByTestId('wayfinding-place-list-submit').click();
+    await expect.element(dialog.getByTestId('wayfinding-place-list-file')).toBeDisabled();
+    const other = csv(LIST, 'other.csv');
+    dragFiles(document.body, [other], false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dialog.getByText('Drop the file to read it').query()).toBeNull();
+    const read = vi.spyOn(File.prototype, 'arrayBuffer');
+    expect(dragFiles(document.body, [other]).defaultPrevented).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+    await expect.element(dialog.getByText('Last chosen: rooms.csv')).toBeVisible();
+  });
+
+  it('never goes to two windows: the list does not open over one opened while its map was read', async () => {
+    let answer: (value: unknown) => void = () => undefined;
+    api.getWayfindingVersionDocument.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const page = (other: boolean) => (
+      <>
+        {card([DRAFT], true)}
+        <Dialog open={other} onClose={() => undefined} title="Another window">
+          <p>Opened meanwhile</p>
+        </Dialog>
+      </>
+    );
+    const screen = await render(page(false));
+    const button = screen.getByTestId('wayfinding-place-list-open');
+    await button.click();
+    await screen.rerender(page(true));
+    await expect.element(screen.getByText('Opened meanwhile')).toBeVisible();
+    answer(inventedMap());
+    await expect.element(button).not.toHaveAttribute('aria-busy', 'true');
+    const dialog = screen.getByTestId('wayfinding-place-list-dialog');
+    expect(dialog.query()?.hasAttribute('open') ?? false).toBe(false);
+    await screen.rerender(page(false));
+    await button.click();
+    await expect.element(dialog.getByTestId('wayfinding-place-list-file')).toBeVisible();
+  });
+
   it('let go over the paste field is read, not pasted', async () => {
     const { dialog } = await openList();
     const paste = dialog.getByTestId('wayfinding-place-list-paste');
+    dragFiles(paste.element(), [csv(LIST, 'rooms.csv')], false);
+    await expect.element(dialog.getByText('Drop the file to read it')).toBeVisible();
     const event = dragFiles(paste.element(), [csv(LIST, 'rooms.csv')]);
     expect(event.defaultPrevented).toBe(true);
     await expect.element(dialog.getByText('Last chosen: rooms.csv')).toBeVisible();
@@ -595,6 +643,9 @@ describe('a list dragged onto the window (CMS-176)', () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     const question = screen.getByTestId('wayfinding-place-list-discard');
     await expect.element(question).toBeVisible();
+    dragFiles(document.body, [csv(LIST, 'other.csv')], false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dialog.getByText('Drop the file to read it').query()).toBeNull();
     dragFiles(document.body, [csv(LIST, 'other.csv')]);
     await question.getByRole('button', { name: 'Keep editing' }).click();
     await expect.element(dialog.getByText('Last chosen: rooms.csv')).toBeVisible();

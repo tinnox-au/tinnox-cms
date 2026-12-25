@@ -318,7 +318,10 @@ export function inventedPreview(): CheckedHere {
   return { preview: check.preview, warnings: check.warnings };
 }
 
-/** Drags files from the computer onto an element of the page and, by default, lets them go. */
+/**
+ * Drags files from the computer onto an element of the page and, by default, lets them go. As in a
+ * browser, only a page that takes the drag over it (`dragover` prevented) is given the drop.
+ */
 export function dragFiles(onto: Element, files: readonly File[], letGo = true): DragEvent {
   const dataTransfer = new DataTransfer();
   for (const file of files) dataTransfer.items.add(file);
@@ -329,5 +332,5 @@ export function dragFiles(onto: Element, files: readonly File[], letGo = true): 
   };
   send('dragenter');
   const over = send('dragover');
-  return letGo ? send('drop') : over;
+  return letGo && over.defaultPrevented ? send('drop') : over;
 }

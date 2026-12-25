@@ -222,7 +222,11 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
         <div aria-live="polite" className="tx-stack" data-testid="wayfinding-import-result">
           {reading && <p className="tx-muted">Checking the map…</p>}
           {!reading && picked !== null && (
-            <p className="tx-muted" id={`${formId}-files`} data-testid="wayfinding-import-files">
+            <p
+              className="tx-muted tx-wf-list__file"
+              id={`${formId}-files`}
+              data-testid="wayfinding-import-files"
+            >
               Last chosen: {picked.names.join(', ')}
             </p>
           )}

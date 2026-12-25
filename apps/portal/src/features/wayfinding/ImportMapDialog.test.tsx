@@ -160,13 +160,16 @@ describe('a map file dragged onto the window (CMS-176)', () => {
     dragFiles(document.body, [mapFile(inventedMap(), 'yard.json')]);
     await dialog.getByTestId('wayfinding-import-submit').click();
     await expect.element(dialog.getByTestId('wayfinding-import-file')).toBeDisabled();
-    const event = dragFiles(document.body, [mapFile(inventedMap(), 'other.json')]);
-    expect(event.defaultPrevented).toBe(true);
+    const read = vi.spyOn(File.prototype, 'text');
+    const other = [mapFile(inventedMap(), 'other.json')];
+    dragFiles(document.body, other, false);
     await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(dialog.getByText('Drop the file to check it').query()).toBeNull();
+    expect(dragFiles(document.body, other).defaultPrevented).toBe(true);
+    expect(read).not.toHaveBeenCalled();
     await expect
       .element(dialog.getByTestId('wayfinding-import-files'))
       .toHaveTextContent('Last chosen: yard.json');
-    expect(dialog.getByText('Drop the file to check it').query()).toBeNull();
   });
 
   it('is left alone, and never opened by the browser, while the window is closed', async () => {

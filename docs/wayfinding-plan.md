@@ -2393,6 +2393,10 @@ No migration, grant, route, residual, allow-list entry, shortcut, dependency, ma
 - Several lists at once are refused, with why. Several files for a map were refused already.
 - The picker is now emptied when it is used, not when its file has been read: a file dropped meanwhile would have left it holding the first one, which could then not be chosen again.
 
+- "Update from a list" no longer opens over a window the member opened while the map was being read: a dropped file went to both.
+
+**Reviewed** by three Opus 5.6 agents, each finding tried by another: nothing above Low. That second window, three rules no test held and a long file name that ran past the import window's edge on a phone (as before this) are put right.
+
 **Not verified:** a drag by hand in Safari, Firefox or on Windows. Chromium was given real files through its own drag input: over the window, beside it, on the file button, and with no window open.
 
 No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.
