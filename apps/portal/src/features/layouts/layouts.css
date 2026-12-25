@@ -51,7 +51,48 @@
   }
 }
 
+/* ---------- Create dialog ---------- */
+
+.tx-layout-create__shapes .tx-field-group__controls {
+  gap: 2px;
+}
+
+/* A shape is told by its words alone, so they wrap where a picker's row would cut them. */
+.tx-layout-create__shapes .tx-truncate {
+  white-space: normal;
+}
+
+/* Two fields share a line where there is room, so their messages fit a short window too. */
+.tx-layout-create__zones > * {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  align-items: start;
+  gap: var(--s-4);
+}
+
+/* The playlist fields of every starting shape in one place, as tall as the tallest. */
+.tx-layout-create__zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tx-layout-create__zones > * {
+  grid-area: 1 / 1;
+  align-content: start;
+}
+
+.tx-layout-create__zones > :not([data-current]) {
+  visibility: hidden;
+}
+
 /* ---------- Editor ---------- */
+
+/* While a save is on its way nothing typed is taken: the fields say so. */
+.tx-layout-editor[aria-busy='true'] :is(.tx-input, .tx-textarea):read-only {
+  background: var(--fill-disabled);
+  color: var(--ink-2);
+  cursor: progress;
+}
 
 .tx-layout-editor-status {
   display: inline-flex;
@@ -93,7 +134,7 @@
   min-inline-size: 0;
 }
 
-/* The zones side by side under the preview that draws them; they wrap when the card is narrow. */
+/* The zones side by side where the card has room; they wrap when it is narrow. */
 .tx-layout-editor__zones {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -116,6 +157,52 @@
   padding-inline-end: var(--s-4);
 }
 
+/*
+ * The screens that use a layout, one line each: the name is cut before its push state wraps, so
+ * a state that comes or goes moves nothing. On a touch screen a line is a 40 px target.
+ */
+.tx-layout-screens,
+.tx-layout-screens__room {
+  --tx-line: 24px;
+
+  padding: 0;
+  list-style: none;
+}
+
+.tx-layout-screens__room {
+  min-block-size: calc(var(--tx-lines) * var(--tx-line));
+}
+
+.tx-layout-screens > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: var(--tx-line);
+}
+
+.tx-layout-screens > li > :first-child {
+  min-inline-size: 0;
+}
+
+/* A link on a line of its own: 24 px high. */
+.tx-layout-screens__link {
+  display: block;
+  inline-size: fit-content;
+  padding-block: 2px;
+}
+
+@media (pointer: coarse) {
+  .tx-layout-screens,
+  .tx-layout-screens__room {
+    --tx-line: 40px;
+  }
+
+  .tx-layout-screens a,
+  .tx-layout-screens__link {
+    padding-block: 10px;
+  }
+}
+
 .tx-layout-editor__help {
   max-inline-size: 62ch;
   margin: 0;
@@ -125,14 +212,11 @@
 }
 
 /*
- * One zone: an inset fill inside the card, its fieldset beside its actions button. Its controls
- * wrap, so a phone never scrolls sideways.
+ * One zone: an inset fill inside the card, its actions button in the top right corner beside the
+ * zone's name. Its controls wrap, so a phone never scrolls sideways.
  */
 .tx-layout-zone {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--s-2);
+  position: relative;
   min-inline-size: 0;
   padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
@@ -145,15 +229,16 @@
 
 /*
  * The four edges: Left with Right, then Top with Bottom. A column is never under half the row,
- * so there are at most two; when two Steppers do not fit, they stack one per row.
+ * so there are at most two; when two Steppers do not fit, they stack one per row. 10.25rem holds
+ * "33.33" or a pixel value of four digits on a touch screen, so a zone 340 px wide inside has pairs.
  */
 .tx-layout-zone__edges {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, max(10.5rem, calc((100% - var(--s-4)) / 2))), 1fr)
+    minmax(min(100%, max(10.25rem, calc((100% - var(--s-2)) / 2))), 1fr)
   );
-  gap: var(--s-4);
+  gap: var(--s-4) var(--s-2);
   min-inline-size: 0;
 }
 
@@ -174,6 +259,34 @@
   }
 }
 
+/* A warning about one zone: the icon says it beside the colour. */
+.tx-layout-zone__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.tx-layout-zone__warning > .tx-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+/* Two lines, the most the words take, kept for an editor so that a choice or an edge moves no field. */
+.tx-layout-zone__under {
+  display: block;
+}
+
+.tx-layout-zone__under.is-kept {
+  min-block-size: 36px;
+}
+
+/* Two lines, one per check, kept for a warning that comes and goes with the edges. */
+.tx-layout-zone__checks {
+  min-block-size: 36px;
+}
+
 .tx-layout-zone__size {
   margin: 0;
   color: var(--ink-2);
@@ -186,7 +299,16 @@
   margin-block-start: var(--s-4);
 }
 
+.tx-layout-zone__fields > .tx-layout-zone__actions {
+  position: absolute;
+  inset-block-start: var(--s-4);
+  inset-inline-end: var(--s-5);
+  margin: 0;
+}
+
+/* The actions button's room, so a long name wraps beside it: 40 px on a touch screen, and a gap. */
 .tx-layout-zone__legend {
+  padding-inline-end: 48px;
   color: var(--ink);
   font: 600 15px/20px var(--font-body);
   letter-spacing: -0.01em;
@@ -205,6 +327,10 @@
 @media (max-width: 560px) {
   .tx-layout-zone {
     padding: var(--s-4);
+  }
+
+  .tx-layout-zone__fields > .tx-layout-zone__actions {
+    inset-inline-end: var(--s-4);
   }
 }
 
@@ -225,9 +351,94 @@
   min-inline-size: 0;
 }
 
+/* What the frame does not say by itself. A line that is not true now keeps its room. */
+.tx-layout-preview__notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.tx-layout-preview__notes [data-off] {
+  visibility: hidden;
+}
+
+.tx-layout-preview__hints {
+  display: grid;
+}
+
+.tx-layout-preview__hints > * {
+  grid-area: 1 / 1;
+}
+
+/*
+ * The selected zone's name, edges and size. Columns of one width and lines that never wrap, so
+ * its height follows from the card's width alone, not from what it says.
+ */
+.tx-layout-preview__readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0 var(--s-2);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tx-layout-preview__readout-title,
+.tx-layout-preview__readout-smallest {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  min-block-size: 18px;
+}
+
+.tx-layout-preview__readout-title {
+  font-weight: 600;
+}
+
+.tx-layout-preview__readout-size {
+  grid-column: span 2;
+}
+
+.tx-layout-preview__readout-smallest {
+  color: var(--ink-2);
+}
+
+/*
+ * From 1100 px, in a window tall enough for the whole card, the preview stays in view beside the
+ * details and the zones while their fields are used; in a lower window it keeps its place between
+ * them (.tx-editor). The frame takes the height that is left by the header (101 px with the gap
+ * under it), the card's other parts at their tallest (384 px), the page's end (56 px) and the strip
+ * above the header, so no part of the card is cut off, whatever the shape.
+ */
+@media (min-width: 1100px) and (min-height: 720px) {
+  .tx-editor.tx-layout-editor__columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .tx-layout-editor__columns > .tx-editor__full {
+    grid-column: 1;
+  }
+
+  .tx-layout-editor__columns > .tx-layout-preview-card {
+    position: sticky;
+    /* Below what sticks above it, as tall as it is drawn (shell.css). */
+    inset-block-start: calc(var(--tx-covered-h) + var(--s-1));
+    grid-area: 1 / 2 / span 2;
+    align-self: start;
+  }
+
+  .tx-layout-preview .tx-screen-detail-stage--xl {
+    --tx-screen-detail-frame-max: min(360px, calc(100vh - 544px - var(--tx-notice-h, 0px)));
+  }
+}
+
 /*
  * A zone in the preview: an outline placed in the content area of the frame from its pixel
- * rectangle. The label is light on the dark panel in both themes (as canvasDiagram.css).
+ * rectangle, with the faint tint of canvasDiagram.css, so the bare panel is a part no zone covers.
+ * The label is light on the dark panel in both themes (as canvasDiagram.css).
  */
 .tx-layout-preview__zone,
 .tx-layout-preview__handles {
@@ -245,13 +456,30 @@
   overflow: hidden;
   outline: 1px dashed var(--tx-canvas-mark);
   outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--tx-canvas-mark) 26%, transparent);
   color: var(--tx-zone-ink);
   container-type: size;
 }
 
+/* A cut "Zone 2: Opening hours" would lose the number that tells the zone from the next. */
+.tx-layout-preview__short {
+  display: none;
+}
+
+@container (max-width: 79px) {
+  .tx-layout-preview__label {
+    display: none;
+  }
+
+  .tx-layout-preview__short {
+    display: block;
+  }
+}
+
 /* A zone too thin for one line of text shows its outline only; the frame's description has its size. */
 @container (max-height: 15px) {
-  .tx-layout-preview__label {
+  .tx-layout-preview__label,
+  .tx-layout-preview__short {
     display: none;
   }
 }
@@ -260,6 +488,16 @@
   .tx-layout-preview__zone,
   .tx-layout-preview__handles {
     --tx-zone-ink: var(--ink);
+  }
+}
+
+/* A contrast theme would paint a zone and a gap alike, so a zone tints itself from its colours. */
+@media (forced-colors: active) {
+  .tx-layout-preview__zone {
+    --tx-zone-ink: CanvasText;
+    --tx-canvas-mark: GrayText;
+
+    forced-color-adjust: none;
   }
 }
 
@@ -295,14 +533,23 @@
 
 /*
  * The handles of the selected zone, in a layer over the whole content box: a zone clips what it
- * holds. Each hit box is 24 × 24 px, kept inside the content box, with a 10 px mark in it. Only
- * a handle takes touch, so a touch on a zone still scrolls the page.
+ * holds. An edge is grabbed along its whole length, 24 px across, a corner in a 24 px square; each
+ * is kept inside the content box and has a 10 px mark in its middle. Only a handle takes touch, so
+ * a touch on the rest of a zone still scrolls the page.
  */
 .tx-layout-preview__handles {
   position: absolute;
   inset: 0;
   pointer-events: none;
   user-select: none;
+}
+
+/*
+ * Zones move with every edit. The browser would scroll to keep a zone's label in place, and so
+ * move the canvas under the finger.
+ */
+.tx-layout-preview__zone {
+  overflow-anchor: none;
 }
 
 .tx-layout-preview__handle {
@@ -327,6 +574,23 @@
   background: var(--tx-zone-ink);
 }
 
+/* Its box lies beside a thin zone (`handleHitBox`): the mark stays on the edge. */
+.tx-layout-preview__handle[data-outside][data-handle^='n'] {
+  align-items: end;
+}
+
+.tx-layout-preview__handle[data-outside][data-handle^='s'] {
+  align-items: start;
+}
+
+.tx-layout-preview__handle[data-outside][data-handle$='w'] {
+  justify-items: end;
+}
+
+.tx-layout-preview__handle[data-outside][data-handle$='e'] {
+  justify-items: start;
+}
+
 .tx-layout-preview__handle:is([data-handle='n'], [data-handle='s']) {
   cursor: ns-resize;
 }
@@ -343,9 +607,13 @@
   cursor: nesw-resize;
 }
 
+.tx-layout-preview__label,
+.tx-layout-preview__short {
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .tx-layout-preview__label {
   max-inline-size: 100%;
   padding-inline: var(--s-2);
-  font-size: 12px;
-  line-height: 16px;
 }

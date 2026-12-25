@@ -1,4 +1,4 @@
-import type { LayoutDto, Role } from '@tinnox/contracts';
+import type { DisplayDto, LayoutDto, PushPlanRow, Role } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { expect } from 'vitest';
@@ -67,6 +67,39 @@ export function banded(top: number, updatedAt: string): LayoutDto {
   };
 }
 
+/** A screen of `width` × `height`, using the layout `layoutId` (none when null). */
+export function display(
+  n: number,
+  width: number,
+  height: number,
+  layoutId: string | null,
+): DisplayDto {
+  return {
+    id: ID(n),
+    siteId: ID(8),
+    name: `Screen ${String(n)}`,
+    description: null,
+    canvas: { width, height },
+    contentRect: null,
+    defaultFit: 'contain',
+    rotation: 0,
+    workingHours: null,
+    alertOfflineMinutes: 30,
+    alertBackOnline: true,
+    route: 'browser',
+    player: null,
+    tagIds: [],
+    assignedPlaylist: null,
+    assignedSchedule: null,
+    assignedLayout:
+      layoutId === null
+        ? null
+        : { id: layoutId, name: 'Foyer band', mainPlaylist: { id: ID(1), name: 'Playlist 1' } },
+    createdAt: T,
+    updatedAt: T,
+  };
+}
+
 const PUSH: PushContextValue = {
   plan: null,
   planError: null,
@@ -81,11 +114,14 @@ export async function renderLayoutEditor({
   initial = LAYOUT,
   playlists = [summary(1), summary(2), summary(3)],
   role = 'editor',
+  pushRows,
   wrap = (page) => page,
 }: {
   readonly initial?: LayoutDto;
   readonly playlists?: readonly PortalPlaylistSummary[];
   readonly role?: Role;
+  /** The push plan's rows; no plan has been read when left out. */
+  readonly pushRows?: PushPlanRow[];
   readonly wrap?: (page: ReactNode) => ReactNode;
 } = {}) {
   const router = createMemoryRouter(
@@ -95,7 +131,13 @@ export async function renderLayoutEditor({
   const screen = await render(
     <WithSession role={role}>
       <ToastProvider>
-        <PushContext value={PUSH}>{wrap(<RouterProvider router={router} />)}</PushContext>
+        <PushContext
+          value={
+            pushRows === undefined ? PUSH : { ...PUSH, plan: { items: pushRows, pendingCount: 0 } }
+          }
+        >
+          {wrap(<RouterProvider router={router} />)}
+        </PushContext>
       </ToastProvider>
     </WithSession>,
   );

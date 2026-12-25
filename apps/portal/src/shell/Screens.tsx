@@ -18,8 +18,11 @@ import { PROTOTYPE_NOTE, Wordmark } from './Wordmark.tsx';
  */
 
 export interface SignInScreenProps {
-  /** Why the person is not signed in: they signed out, the session ended, or neither. */
-  readonly reason: 'signed_out' | 'ended' | 'none';
+  /**
+   * Why the person is not signed in: they signed out, the session ended (`ended_unsaved`: while a
+   * page held unsaved work), or neither.
+   */
+  readonly reason: 'signed_out' | 'ended' | 'ended_unsaved' | 'none';
   /** Why the last sign-in failed, from `?authError=`; null when it did not. */
   readonly authError?: AuthErrorCode | null;
   /** The API address that starts sign-in. A full-page navigation, not an in-app route. */
@@ -36,6 +39,15 @@ export function SignInScreen({ reason, authError = null, loginHref }: SignInScre
         {reason === 'ended' && (
           <Banner tone="warn" live="polite">
             <p>Your session has ended. Sign in again to continue.</p>
+          </Banner>
+        )}
+        {reason === 'ended_unsaved' && (
+          <Banner tone="warn" live="polite">
+            {/* A save on its way may have reached the server: never "your save was lost". */}
+            <p>
+              Your session has ended. Changes that were not saved have been lost. Sign in again to
+              continue, then check what was saved.
+            </p>
           </Banner>
         )}
         {reason === 'signed_out' && (

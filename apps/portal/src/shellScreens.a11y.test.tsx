@@ -150,6 +150,14 @@ const SCANS = {
       ready: (screen) => screen.getByText('Your session has ended. Sign in again to continue.'),
     },
     {
+      name: 'sign-in after the session ended with unsaved work open',
+      element: () => <SignInScreen reason="ended_unsaved" loginHref="/api/auth/login" />,
+      ready: (screen) =>
+        screen.getByText(
+          'Your session has ended. Changes that were not saved have been lost. Sign in again to continue, then check what was saved.',
+        ),
+    },
+    {
       name: 'sign-in after signing out',
       element: () => <SignInScreen reason="signed_out" loginHref="/api/auth/login" />,
       ready: (screen) => screen.getByText('You have signed out.'),
@@ -417,7 +425,7 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
     const header = document.querySelector('.tx-page-header');
     if (strip === null || header === null) throw new Error('the notice or the page header is gone');
     await expect.poll(() => strip.getBoundingClientRect().top).toBe(0);
-    // The strip's height reaches the header through the column's --tx-notice-h.
+    // The strip's height reaches the header through the page's --tx-notice-h.
     await expect
       .poll(() => header.getBoundingClientRect().top)
       .toBeCloseTo(strip.getBoundingClientRect().height, 0);
@@ -444,6 +452,7 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
           count: 1,
           hold: () => () => undefined,
           guard: () => () => undefined,
+          heldNow: () => true,
           askBeforeLeaving: () => false,
         }}
       >

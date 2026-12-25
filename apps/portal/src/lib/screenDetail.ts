@@ -662,8 +662,9 @@ export function previewStateOf(
 /**
  * One sentence under the preview frame that says what is, or is not, drawn in it. With a
  * schedule assigned the playlist is the schedule's default playlist, and with a layout the
- * main zone's playlist; a second sentence says so: the preview never shows what an event or
- * another zone would play.
+ * main zone's playlist; the sentences after it say so: the preview never shows what an event or
+ * another zone would play, and a layout's main zone is drawn over the whole frame, because a
+ * screen's `assignedLayout` carries no boxes.
  */
 export function previewCaption(
   state: PreviewState,
@@ -677,7 +678,9 @@ export function previewCaption(
   if (scheduleName !== null) {
     return `${caption} This is the default playlist of the schedule “${scheduleName}”. Events may show other playlists.`;
   }
-  if (layoutName !== null) return `${caption} This is the main zone of the layout “${layoutName}”.`;
+  if (layoutName !== null) {
+    return `${caption} This is the main zone of the layout “${layoutName}”, not the whole screen. The other zones are not drawn here; the layout’s page shows them all.`;
+  }
   return caption;
 }
 

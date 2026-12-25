@@ -15,6 +15,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from '../../ui/index.ts';
+import { useFreshPlaylists } from '../shared/useFreshPlaylists.ts';
 import { LayoutEditor, LAYOUTS_BACK } from './LayoutEditor.tsx';
 
 /**
@@ -36,13 +37,14 @@ export function LayoutEditorPage() {
     [id],
   );
   const { state, reload } = useLoad(load);
+  const freshPlaylists = useFreshPlaylists();
 
   if (state.status === 'ready') {
     return (
       <LayoutEditor
         key={state.data.layout.id}
         initial={state.data.layout}
-        playlists={state.data.playlists}
+        playlists={freshPlaylists ?? state.data.playlists}
       />
     );
   }
@@ -80,7 +82,10 @@ export function LayoutEditorPage() {
 
   return (
     <EditorPage title="Layout" back={LAYOUTS_BACK} drafts={NOTHING_TO_SAVE}>
-      <SkeletonGroup label="Loading layout" className="tx-editor tx-editor--even">
+      <SkeletonGroup
+        label="Loading layout"
+        className="tx-editor tx-editor--even tx-layout-editor__columns"
+      >
         <Skeleton variant="block" height="480px" />
         <Skeleton variant="block" height="480px" />
         <div className="tx-editor__full">

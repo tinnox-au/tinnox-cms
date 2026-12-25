@@ -22,28 +22,16 @@ export function navActionForKey(key: string, orientation: NavOrientation): NavAc
 }
 
 /**
- * The index focus should move to. Movement wraps around the ends and steps over items
- * that `isDisabled` rejects. `current` may be -1 (nothing focused yet). Returns -1 when
- * there is no item to land on.
+ * The index focus should move to. Movement wraps around the ends. `current` may be -1 (nothing
+ * focused yet). Returns -1 when there is no item to land on.
  */
-export function moveIndex(
-  current: number,
-  count: number,
-  action: NavAction,
-  isDisabled: (index: number) => boolean = () => false,
-): number {
+export function moveIndex(current: number, count: number, action: NavAction): number {
   if (count <= 0) return -1;
-  const step = action === 'next' || action === 'first' ? 1 : -1;
-  let index: number;
-  if (action === 'first') index = 0;
-  else if (action === 'last') index = count - 1;
-  else if (current < 0 || current >= count) index = step === 1 ? 0 : count - 1;
-  else index = (current + step + count) % count;
-  for (let tried = 0; tried < count; tried += 1) {
-    if (!isDisabled(index)) return index;
-    index = (index + step + count) % count;
-  }
-  return -1;
+  if (action === 'first') return 0;
+  if (action === 'last') return count - 1;
+  const step = action === 'next' ? 1 : -1;
+  if (current < 0 || current >= count) return step === 1 ? 0 : count - 1;
+  return (current + step + count) % count;
 }
 
 function fold(text: string): string {
@@ -61,12 +49,7 @@ function fold(text: string): string {
  * - Several different letters match the start of a label, beginning at the current item.
  * Returns the index of the match, or -1.
  */
-export function typeaheadMatch(
-  labels: readonly string[],
-  query: string,
-  current: number,
-  isDisabled: (index: number) => boolean = () => false,
-): number {
+export function typeaheadMatch(labels: readonly string[], query: string, current: number): number {
   const typed = fold(query);
   if (typed === '' || labels.length === 0) return -1;
   const letters = Array.from(typed);
@@ -76,7 +59,7 @@ export function typeaheadMatch(
   for (let offset = 0; offset < labels.length; offset += 1) {
     const index = (((start + offset) % labels.length) + labels.length) % labels.length;
     const label = labels[index];
-    if (label !== undefined && !isDisabled(index) && fold(label).startsWith(needle)) return index;
+    if (label !== undefined && fold(label).startsWith(needle)) return index;
   }
   return -1;
 }

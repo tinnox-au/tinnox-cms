@@ -19,6 +19,7 @@ import {
 } from '../api/index.ts';
 import { takeAuthError } from '../lib/authError.ts';
 import { consumeUrlMarker, leaveTo } from '../lib/urlMarker.ts';
+import { UnsavedWorkContext, useUnsavedWorkValue } from '../shell/UnsavedWork.ts';
 import { RefreshSessionContext, type AuthenticatedSession } from './AuthenticatedSession.tsx';
 
 // The signed-in part lives in AuthenticatedSession.tsx, which imports nothing from api/.
@@ -36,7 +37,8 @@ export type SessionState =
   | { readonly status: 'error'; readonly error: unknown }
   | {
       readonly status: 'anonymous';
-      readonly reason: 'signed_out' | 'ended' | 'none';
+      /** `ended_unsaved`: the session ended while a page held unsaved work (shell/UnsavedWork.ts). */
+      readonly reason: 'signed_out' | 'ended' | 'ended_unsaved' | 'none';
       /** Why the last sign-in failed (`?authError=` on the portal root), read once at load. */
       readonly authError: AuthErrorCode | null;
     }
@@ -75,7 +77,11 @@ function sameMember(a: AuthenticatedSession, b: AuthenticatedSession): boolean {
   return a.user.membershipId === b.user.membershipId && a.organization.id === b.organization.id;
 }
 
-const ENDED: SessionState = { status: 'anonymous', reason: 'ended', authError: null };
+/** `previous` after the session has ended. Only whether work was unsaved is kept, never the work. */
+function endedFrom(previous: SessionState, unsaved: boolean): SessionState {
+  if (previous.status !== 'authenticated') return previous;
+  return { status: 'anonymous', reason: unsaved ? 'ended_unsaved' : 'ended', authError: null };
+}
 
 export function SessionProvider({ children }: { readonly children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
@@ -85,6 +91,17 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  // How many pages hold unsaved work, provided here and not in the shell: the end of the session
+  // takes the shell and its pages away, and the sign-in screen then says what went with them.
+  const unsavedWork = useUnsavedWorkValue();
+  const { heldNow } = unsavedWork;
+  /** A sign-out on its way has asked about unsaved work (DraftLeaveGuard): none is lost unsaid. */
+  const signingOut = useRef(false);
+  /** Ends the session. Read now: the pages, and what they report, are gone once React has drawn it. */
+  const endSession = useCallback(() => {
+    const unsaved = heldNow() && !signingOut.current;
+    setState((previous) => endedFrom(previous, unsaved));
+  }, [heldNow]);
   /** When a session load last started (`Date.now()`), for the focus throttle. */
   const lastLoadAt = useRef(Number.NEGATIVE_INFINITY);
   const refreshSeq = useRef(0);
@@ -120,13 +137,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     };
   }, [attempt]);
 
-  useEffect(
-    () =>
-      onUnauthenticated(() => {
-        setState((previous) => (previous.status === 'authenticated' ? ENDED : previous));
-      }),
-    [],
-  );
+  useEffect(() => onUnauthenticated(endSession), [endSession]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
@@ -153,7 +164,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     const current = stateRef.current;
     if (refreshSeq.current !== mine || current.status !== 'authenticated') return;
     if (!next.authenticated) {
-      setState((previous) => (previous.status === 'authenticated' ? ENDED : previous));
+      endSession();
     } else if (sameMember(current.session, next)) {
       setState((previous) =>
         previous.status === 'authenticated' ? { status: 'authenticated', session: next } : previous,
@@ -165,7 +176,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       apiClient.clearSession();
       retry();
     }
-  }, [retry]);
+  }, [retry, endSession]);
 
   /**
    * Reloads the session silently while signed in: the same member's new session (role and
@@ -236,7 +247,10 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   );
 
   const signOut = useCallback(async () => {
-    const { redirectTo } = await api.logout();
+    signingOut.current = true;
+    const { redirectTo } = await api.logout().finally(() => {
+      signingOut.current = false;
+    });
     apiClient.clearSession();
     // Ends the identity-provider session too; the provider sends the browser back here with
     // state=signed_out, which the session load above turns into the signed-out notice. leaveTo
@@ -257,7 +271,9 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const value = useMemo(() => ({ state, retry, signOut }), [state, retry, signOut]);
   return (
     <SessionContext.Provider value={value}>
-      <RefreshSessionContext.Provider value={refresh}>{children}</RefreshSessionContext.Provider>
+      <RefreshSessionContext.Provider value={refresh}>
+        <UnsavedWorkContext value={unsavedWork}>{children}</UnsavedWorkContext>
+      </RefreshSessionContext.Provider>
     </SessionContext.Provider>
   );
 }

@@ -153,7 +153,7 @@ async function open() {
     window,
     account: screen.getByTestId('account-menu'),
     stay: window.getByRole('button', { name: 'Stay on this page' }),
-    leave: window.getByRole('button', { name: 'Leave and discard changes' }),
+    leave: window.getByRole('button', { name: 'Sign out and discard changes' }),
     /** The browser's Back while the window is open: returns once the page has drawn it as held. */
     back: () => act(() => router.navigate('/elsewhere')),
     signOut: async () => {
@@ -201,8 +201,8 @@ describe('signing out from a page with unsaved changes', () => {
     const { name, window, account, stay, signOut } = await open();
     await name.fill('Foyer');
     await signOut();
-    await expect.element(window.getByText('Leave without saving?')).toBeVisible();
-    await expect.element(window.getByText(/are not saved/)).toBeVisible();
+    await expect.element(window.getByText('Sign out without saving?')).toBeVisible();
+    await expect.element(window.getByText(/will be lost if you sign out/)).toBeVisible();
 
     if (how === 'button') await stay.click();
     else await userEvent.type(stay, '{Escape}', { skipClick: true });
@@ -215,7 +215,7 @@ describe('signing out from a page with unsaved changes', () => {
     expect(browserAsks()).toBe(true);
   });
 
-  it('“Leave and discard changes” signs out, and the browser does not ask again', async () => {
+  it('“Sign out and discard changes” signs out, and the browser does not ask again', async () => {
     const { screen, name, leave, signOut } = await open();
     await name.fill('Foyer');
     await signOut();
@@ -264,7 +264,7 @@ describe('signing out from a page with unsaved changes', () => {
     await expect.element(name).toHaveValue('Foyer');
     expect(browserAsks()).toBe(true);
     await signOut();
-    await expect.element(window.getByText(/are not saved/)).toBeVisible();
+    await expect.element(window.getByText(/will be lost if you sign out/)).toBeVisible();
     expect(logout).toHaveBeenCalledTimes(1);
   });
 
@@ -312,7 +312,7 @@ describe('signing out from a page with unsaved changes', () => {
     const { screen, name, window } = await open();
     await name.fill('Foyer');
     for (const listener of unauthenticated) listener();
-    await expect.element(screen.getByText('Signed out: ended')).toBeVisible();
+    await expect.element(screen.getByText('Signed out: ended_unsaved')).toBeVisible();
     await expect.element(window).not.toBeInTheDocument();
     expect(logout).not.toHaveBeenCalled();
   });

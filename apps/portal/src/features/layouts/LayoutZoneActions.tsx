@@ -36,7 +36,6 @@ export function LayoutZoneActions(props: LayoutZoneActionsProps) {
           // Soft-disabled while locked: focus stays, and neither a click nor a key opens it.
           onKeyDown={locked ? undefined : trigger.onKeyDown}
           aria-disabled={locked || undefined}
-          className="tx-layout-zone__actions"
           icon={Ellipsis}
           label={`Actions for ${label}`}
           data-testid={`layout-zone-${String(index)}-actions`}
@@ -62,7 +61,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
   const rowsHint = splitHint('rows');
   const fillHint = (axis: 'x' | 'y'): string | undefined => {
     if (!readable) return 'Edges do not read';
-    return fillZone(draft, index, axis) === null ? 'No gap on either side' : undefined;
+    if (fillZone(draft, index, axis) !== null) return undefined;
+    return axis === 'x' ? 'No gap on either side' : 'No gap above or below';
   };
   const widthHint = fillHint('x');
   const heightHint = fillHint('y');

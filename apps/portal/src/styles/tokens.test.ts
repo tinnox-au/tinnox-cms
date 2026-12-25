@@ -28,6 +28,8 @@ const TEXT_PAIRS: readonly Pair[] = [
     ...TINTS.map((back): Pair => [text, back]),
     [text, '--neutral-bg'],
     [text, '--glass'],
+    // The header over what is darkest in light and lightest in dark: a screen's panel, a picture.
+    [text, '--glass', '--ink'],
     [text, '--fill'],
     [text, '--fill', '--surface'],
   ]),
@@ -40,6 +42,8 @@ const TEXT_PAIRS: readonly Pair[] = [
     '--link',
     back,
   ]),
+  ['--link', '--glass', '--ink'],
+  ['--warn', '--glass', '--ink'],
   ['--link-hover', '--bg'],
   ['--link-hover', '--surface'],
   ['--link-hover', '--surface-2'],

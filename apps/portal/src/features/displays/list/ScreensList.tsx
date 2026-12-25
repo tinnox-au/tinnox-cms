@@ -1093,7 +1093,8 @@ export function ScreensList() {
 
         <p className="tx-small tx-muted tx-screens-note">
           Status is what the player of each screen last reported, with the time of that report. It
-          is not proof of what the screen shows.
+          is not proof of what the screen shows. A screen that is in sync plays what was last pushed
+          to it; changes waiting are not on it yet.
         </p>
 
         {canSelect && (

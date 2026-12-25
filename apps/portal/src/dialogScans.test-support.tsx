@@ -1149,6 +1149,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               open
               objectName="Lobby loop"
               saving={false}
+              signingOut={false}
               onConfirm={noop}
               onCancel={noop}
             />
@@ -1215,7 +1216,23 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <DeleteLayoutDialog
               onReread={noop}
-              layout={{ id: ID(1), name: 'Layout 1' }}
+              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 0 }}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'DeleteLayoutDialog',
+        name: 'delete layout dialog, on a screen',
+        element: () => (
+          <Host>
+            <DeleteLayoutDialog
+              onReread={noop}
+              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 2 }}
+              screens={[{ id: ID(2), name: 'Lobby' }]}
               onClose={noop}
               onDeleted={noop}
               rowFocus="opener"

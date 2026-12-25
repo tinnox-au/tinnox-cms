@@ -44,8 +44,8 @@
 /*
  * The reload notice (NewBuildNotice): a strip at the top of the column that stays in view while
  * the page scrolls, above the sticky page header. Its height is published as --tx-notice-h on
- * the column (0 when there is no notice), and the header, the wizard's side column and its
- * scroll margin start below it. The strip is opaque, since the banner's own fill is translucent
+ * the root element (0 when there is no notice), and the header, the wizard's side column and
+ * the page's scroll padding start below it. The strip is opaque, since the banner's own fill is translucent
  * and the page scrolls beneath it.
  */
 .tx-new-build {
@@ -469,6 +469,36 @@ html:has(.tx-drawer[open]) {
 /* ---------- Page header ---------- */
 
 /*
+ * What scrolls into view, a control that takes the keyboard focus above all, stops below the parts
+ * that stick to the top: the notice strip and the page header, as tall as they are drawn
+ * (shell/publishHeight.ts; the header has two lines on a phone), and the room of a focus ring.
+ */
+html {
+  --tx-covered-h: calc(var(--tx-notice-h, 0px) + var(--tx-page-header-h, 0px) + var(--s-2));
+
+  scroll-padding-block-start: var(--tx-covered-h);
+}
+
+/* And above a toast (toast.css): 48 px at least, over its 24 px. */
+html:has(.tx-toast) {
+  scroll-padding-block-end: 96px;
+}
+
+/*
+ * The parts that stick are in the covered room themselves, and focus on one of their controls
+ * must not scroll the page. The header's take the room back (not the items of its menus, which
+ * scroll in a box of their own), so a notice that a press on Save brings into view still stops
+ * below it. The sidebar and the strip scroll by themselves, so there the page gives it up.
+ */
+.tx-page-header :is(a, button):not([role^='menuitem']) {
+  scroll-margin-block-start: calc(-1 * var(--tx-covered-h));
+}
+
+html:has(:is(.tx-sidebar, .tx-new-build) :focus) {
+  scroll-padding-block-start: 0;
+}
+
+/*
  * Sticky and frosted (`.tx-glass`). Unscrolled it reads as part of the page; a hairline
  * fades in once content scrolls beneath it. Without scroll-driven animations the hairline
  * is always there.
@@ -649,6 +679,22 @@ html:has(.tx-drawer[open]) {
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__heading {
     min-block-size: 62px;
     align-content: start;
+  }
+}
+
+/*
+ * A small and short window (a phone on its side, 200 % zoom on a laptop): the header has two lines
+ * and would cover a third of it, so it scrolls away with the page. `relative` keeps its place in
+ * the stack.
+ */
+@media (max-width: 759px) and (max-height: 480px) {
+  html {
+    --tx-covered-h: calc(var(--tx-notice-h, 0px) + var(--s-2));
+  }
+
+  .tx-page-header {
+    position: relative;
+    inset-block-start: 0;
   }
 }
 

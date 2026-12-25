@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { pageBuildSource, useNewerBuild, type BuildSource } from '../hooks/useNewerBuild.ts';
 import { Banner, Button } from '../ui/index.ts';
 import { RefreshCw } from '../ui/icons.ts';
+import { publishHeight } from './publishHeight.ts';
 import { useHasUnsavedWork } from './UnsavedWork.ts';
 
 /**
@@ -25,28 +26,8 @@ export interface NewBuildNoticeProps {
   readonly onReload?: () => void;
 }
 
-/** The custom property that carries the strip's height to the column (shell.css, `.tx-new-build`). */
-const NOTICE_HEIGHT = '--tx-notice-h';
-
-/**
- * Publishes the strip's height on the column it sits in, so the sticky page header below it can
- * start under it, and removes it when the strip goes. A ref callback: React runs the returned
- * function when the strip unmounts.
- */
-function publishHeight(strip: HTMLDivElement): () => void {
-  const column = strip.parentElement;
-  if (column === null) return () => undefined;
-  const write = (): void => {
-    column.style.setProperty(NOTICE_HEIGHT, `${String(strip.getBoundingClientRect().height)}px`);
-  };
-  write();
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(write) : null;
-  observer?.observe(strip);
-  return () => {
-    observer?.disconnect();
-    column.style.removeProperty(NOTICE_HEIGHT);
-  };
-}
+/** The sticky page header below the strip starts under it (shell.css, `.tx-new-build`). */
+const publishNoticeHeight = publishHeight('--tx-notice-h');
 
 /**
  * The notice that the server serves a newer portal than this tab runs (EAX-10, step 44a): the
@@ -64,7 +45,7 @@ export function NewBuildNotice({ source, onReload }: NewBuildNoticeProps) {
   const unsaved = useHasUnsavedWork();
   if (!newer) return null;
   return (
-    <div className="tx-new-build" ref={publishHeight}>
+    <div className="tx-new-build" ref={publishNoticeHeight}>
       <Banner
         tone="info"
         live="polite"

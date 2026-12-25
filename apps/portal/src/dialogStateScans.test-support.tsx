@@ -69,7 +69,7 @@ const LOST = new ApiRequestError({
 
 /** The 409 of an object that something still uses, naming up to five users in `details`. */
 const inUse = (
-  code: 'schedule_in_use' | 'playlist_in_use' | 'app_in_use',
+  code: 'schedule_in_use' | 'layout_in_use' | 'playlist_in_use' | 'app_in_use',
   message: string,
   path: 'display' | 'schedule' | 'playlist',
   names: readonly string[],
@@ -270,6 +270,15 @@ const WRITES: readonly Write[] = [
     ]),
   },
   { scan: 'delete layout dialog', endpoint: 'deleteLayout', send: click('Delete layout') },
+  {
+    scan: 'delete layout dialog, on a screen',
+    endpoint: 'deleteLayout',
+    send: click('Delete layout'),
+    inUse: inUse('layout_in_use', 'This layout is assigned to a screen.', 'display', [
+      'Lobby',
+      'Reception',
+    ]),
+  },
   { scan: 'delete app dialog', endpoint: 'deleteApp', send: click('Delete app') },
   {
     scan: 'delete web page dialog',

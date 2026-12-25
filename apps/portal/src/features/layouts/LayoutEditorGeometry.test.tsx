@@ -5,10 +5,10 @@ import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import {
   banded,
+  display,
   LAYOUT,
   renderLayoutEditor,
   summary,
-  T,
   type EditorScreen as Screen,
 } from './layoutEditor.test-support.tsx';
 
@@ -25,34 +25,6 @@ vi.mock('../../shell/EditorPage.tsx', async () => {
 
 const FRAME = { width: window.innerWidth, height: window.innerHeight };
 const PLAYLISTS = [summary(1), summary(2), summary(3)];
-
-/** A screen of `width` × `height`, using the layout `layoutId` (none when null). */
-function display(n: number, width: number, height: number, layoutId: string | null): DisplayDto {
-  return {
-    id: ID(n),
-    siteId: ID(8),
-    name: `Screen ${String(n)}`,
-    description: null,
-    canvas: { width, height },
-    contentRect: null,
-    defaultFit: 'contain',
-    rotation: 0,
-    workingHours: null,
-    alertOfflineMinutes: 30,
-    alertBackOnline: true,
-    route: 'browser',
-    player: null,
-    tagIds: [],
-    assignedPlaylist: null,
-    assignedSchedule: null,
-    assignedLayout:
-      layoutId === null
-        ? null
-        : { id: layoutId, name: 'Foyer band', mainPlaylist: { id: ID(1), name: 'Playlist 1' } },
-    createdAt: T,
-    updatedAt: T,
-  };
-}
 
 /** Screen 1 does not use the layout; screens 2 (full HD) and 3 (a 192 × 96 LED) do. */
 const DISPLAYS = [
@@ -84,6 +56,29 @@ async function act(screen: Screen, zone: number, item: string) {
 }
 
 describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor plan, slice 1)', () => {
+  it.each([
+    {
+      role: 'editor' as const,
+      intro:
+        'A zone is a part of the screen with its own playlist. To add one, open a zone’s actions menu (…) and split it.',
+    },
+    { role: 'viewer' as const, intro: 'A zone is a part of the screen with its own playlist.' },
+  ])(
+    'opens the Zones card with what a zone is, and keeps the other facts under the fields, for $role',
+    async ({ role, intro }) => {
+      const screen = await renderEditor(role);
+      const top = screen.getByTestId('layout-zones-intro');
+      await expect.element(top).toHaveTextContent(intro);
+      expect(top.element().textContent).toBe(intro);
+      const under = (later: Element, earlier: Element) =>
+        (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      expect(under(screen.getByTestId('layout-zone-0').element(), top.element())).toBe(true);
+      const band = screen.getByTestId('layout-band-percent').element();
+      expect(under(screen.getByTestId('layout-main-fact').element(), band)).toBe(true);
+      expect(under(screen.getByTestId('layout-player-fact').element(), band)).toBe(true);
+    },
+  );
+
   it('moves the band as its Top edge is typed, leaves the preset at once and finds it again on leaving the field', async () => {
     const screen = await renderEditor();
     const top = screen.getByTestId('layout-zone-1-top');
@@ -361,6 +356,17 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
   });
 
+  it('puts a zone’s actions button first in the zone’s group, and the group’s Tab order', async () => {
+    const screen = await renderEditor();
+    const group = screen.getByRole('group', { name: 'Main zone' }).element();
+    const actions = screen.getByTestId('layout-zone-0-actions').element();
+    expect(group.querySelector('button, input, select, a')).toBe(actions);
+    await act(screen, 0, 'Split into columns');
+    await screen.getByTestId('layout-zone-0-actions').click();
+    // Reaching a zone's menu selects the zone, as reaching its fields does.
+    await expect.element(screen.getByTestId('layout-zone-0-selected')).toBeVisible();
+  });
+
   it('brings a removed zone and its playlist back with Undo, and removes it again with Redo', async () => {
     const screen = await renderEditor();
     const announcer = screen.getByTestId('layout-editor-announcer');
@@ -372,11 +378,15 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await screen.getByTestId('layout-undo').click();
     await expect.element(screen.getByTestId('layout-zone-2-playlist')).toHaveValue(ID(3));
     await expect.element(screen.getByTestId('layout-zone-2-left')).toHaveValue('50');
-    await expect.element(announcer).toHaveTextContent('Undone: Zone 3 removed.');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Undone: Zone 3 removed. The band is now zone 2.');
 
     await screen.getByTestId('layout-redo').click();
     await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
-    await expect.element(announcer).toHaveTextContent('Redone: Zone 3 removed.');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Redone: Zone 3 removed. Zone 2 is now the band.');
   });
 
   it('keeps a name typed after a zone edit when the zone edit is undone', async () => {
@@ -408,20 +418,46 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     expect(replaceLayout).toHaveBeenCalledOnce();
   });
 
-  it('shows an overlap at the field on Save, links to it, and drops it when the other zone is moved clear', async () => {
+  it('shows an overlap on Save at the edge that is in the way, links to it, and drops it when the other zone is moved clear', async () => {
     const screen = await renderEditor();
-    const left = screen.getByTestId('layout-zone-1-left');
-    await screen.getByTestId('layout-zone-1-top').fill('80');
+    const top = screen.getByTestId('layout-zone-1-top');
+    await screen.getByTestId('layout-zone-0-bottom').fill('90');
     await screen.getByTestId('layout-save').click();
-    await expect.element(left).toHaveAttribute('aria-invalid', 'true');
-    await expect.element(left).toHaveAccessibleDescription(/Overlaps the main zone\./);
+    await expect.element(top).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(top).toHaveAccessibleDescription(/Overlaps the main zone\./);
+    // Said once in the zone's card: not on its size line too.
+    await expect
+      .element(screen.getByTestId('layout-zone-1-size'))
+      .not.toMatchTextContent(/Overlaps the main zone/);
+    await expect
+      .element(screen.getByTestId('layout-zone-1-left'))
+      .not.toHaveAttribute('aria-invalid');
 
-    await screen.getByRole('link', { name: 'Zone 2, left edge: Overlaps the main zone.' }).click();
-    await expect.element(left).toHaveFocus();
+    await screen.getByRole('link', { name: 'Zone 2, top edge: Overlaps the main zone.' }).click();
+    await expect.element(top).toHaveFocus();
 
-    await screen.getByTestId('layout-zone-0-bottom').fill('80');
-    await expect.element(left).not.toHaveAttribute('aria-invalid');
+    await screen.getByTestId('layout-zone-0-bottom').fill('85');
+    await expect.element(top).not.toHaveAttribute('aria-invalid');
     await expect.element(screen.getByTestId('layout-error-summary')).not.toBeInTheDocument();
+  });
+
+  it('warns on both zones as soon as they overlap, with an icon and the other’s name', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-name').fill('Opening hours');
+    await screen.getByTestId('layout-zone-0-bottom').fill('90');
+    for (const [zone, text] of [
+      [0, 'Overlaps zone 2 · Opening hours.'],
+      [1, 'Overlaps the main zone.'],
+    ] as const) {
+      const warning = screen.getByTestId(`layout-zone-${String(zone)}-size`).getByText(text);
+      await expect.element(warning).toBeVisible();
+      expect(warning.element().closest('p')?.querySelector('svg')).not.toBeNull();
+    }
+    await screen.getByTestId('layout-zone-0-bottom').fill('85');
+    await expect.element(screen.getByText('Overlaps the main zone.')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText('Overlaps zone 2 · Opening hours.'))
+      .not.toBeInTheDocument();
   });
 
   it('gives a Viewer locked edge fields and no zone actions, Undo or Redo', async () => {
@@ -458,7 +494,9 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
     await screen.getByTestId('layout-undo').click();
     await expect.element(left).toHaveValue('20');
     await expect.element(right).toHaveValue('60');
-    await expect.element(announcer).toHaveTextContent('Undone: Zone 2 width filled.');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Undone: Zone 2 width filled. The band is now zone 2.');
   });
 
   it('fills the height down to the band and says so', async () => {
@@ -508,7 +546,7 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
     await actions.click();
     for (const name of [
       'Fill width, No gap on either side',
-      'Fill height, No gap on either side',
+      'Fill height, No gap above or below',
     ]) {
       await expect
         .element(screen.getByRole('menuitem', { name }))
@@ -583,6 +621,61 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
     },
   );
 
+  it('says a zone is too small only once typing stops or the field is left, and takes it back at once', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+    await screen.getByRole('radio', { name: 'Pixels' }).click();
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    /** The size line, the chosen shape's warning and the one for the other screens, by zone. */
+    const said = () => {
+      const text = (testId: string) => screen.getByTestId(testId).query()?.textContent ?? '';
+      return [
+        text('layout-zone-0-size').includes('Too small on this shape.'),
+        text('layout-preview-warning').includes('the main zone is'),
+        text(OTHER_SCREEN).includes('the main zone is'),
+      ];
+    };
+    const typed = async (px: string) => {
+      await bottom.fill(px);
+      expect(screen.getByTestId('layout-zone-0-size').element().textContent).toContain(
+        `1920 × ${px} px`,
+      );
+    };
+    const NOTHING = [false, false, false];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // On the way to 1000: each keystroke starts the wait again.
+      // (A slow `fill` moves the fake clock on by itself, so neither wait is near the 700 ms.)
+      await typed('1');
+      vi.advanceTimersByTime(400);
+      await typed('10');
+      vi.advanceTimersByTime(400);
+      expect(said()).toEqual(NOTHING);
+      // What was too small before the typing stays said: the band on screen 3.
+      expect(screen.getByTestId(OTHER_SCREEN).element().textContent).toContain('192 × 14 px');
+      await typed('1000');
+      vi.advanceTimersByTime(5000);
+      expect(said()).toEqual(NOTHING);
+
+      await typed('10');
+      vi.advanceTimersByTime(700);
+      await expect.poll(said).toEqual([true, true, true]);
+      // Still too small: the words stay, with the new size. Then they go with no wait.
+      await typed('9');
+      expect(said()).toEqual([true, true, true]);
+      await typed('900');
+      expect(said()).toEqual(NOTHING);
+
+      await typed('9');
+      expect(said()).toEqual(NOTHING);
+      const field = bottom.element();
+      if (!(field instanceof HTMLElement)) throw new Error('the field takes focus');
+      field.blur();
+      await expect.poll(said).toEqual([true, true, true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens on the first screen that uses the layout, keeps a choice in Preview on, and names a chosen screen once', async () => {
     const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
     const shape = screen.getByTestId('layout-preview-shape');
@@ -621,6 +714,36 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
   });
 });
 
+describe('LayoutEditor: a zone whose playlist has no items', () => {
+  const EMPTY = 'This playlist has no items, so this layout cannot be pushed.';
+
+  it('says so in a status under the select once it is chosen, and takes it back with the choice', async () => {
+    const screen = await renderEditor('editor', [
+      summary(1),
+      summary(2),
+      summary(3, { itemCount: 0 }),
+    ]);
+    const select = screen.getByTestId('layout-zone-1-playlist');
+    // In the page before the choice, so the words that arrive in it are announced.
+    const status = screen.getByTestId('layout-zone-1-empty').element();
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('');
+    await select.selectOptions('Playlist 3');
+    expect(screen.getByTestId('layout-zone-1-empty').element()).toBe(status);
+    await expect.element(screen.getByTestId('layout-zone-1-empty')).toHaveTextContent(EMPTY);
+    await expect.element(select).toHaveAccessibleDescription(new RegExp(EMPTY));
+    expect(screen.getByTestId('layout-zone-0-empty').element().textContent).toBe('');
+    await select.selectOptions('Playlist 2');
+    await expect.poll(() => status.textContent).toBe('');
+  });
+
+  it('gives a Viewer the fact, and nothing for a playlist with items', async () => {
+    const screen = await renderEditor('viewer', [summary(1), summary(2, { itemCount: 0 })]);
+    await expect.element(screen.getByTestId('layout-zone-1-empty')).toHaveTextContent(EMPTY);
+    await expect.element(screen.getByTestId('layout-zone-0-empty')).not.toBeInTheDocument();
+  });
+});
+
 describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () => {
   it('shows a name after the zone’s number in the group and on the preview, and saves it', async () => {
     replaceLayout.mockResolvedValueOnce(LAYOUT);
@@ -631,7 +754,7 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
       .toHaveAttribute('data-testid', 'layout-zone-1');
     await expect
       .element(screen.getByTestId('layout-preview-zone-1'))
-      .toHaveTextContent('Band · Ticker: Playlist 2');
+      .toMatchTextContent('Band · Ticker: Playlist 2');
     // Naming is no geometry edit: the preset and its field stay.
     await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
 
@@ -658,10 +781,71 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
     await expect.element(screen.getByTestId('layout-undo')).toHaveAttribute('aria-disabled');
   });
 
-  it('gives a Viewer the names, read-only', async () => {
-    const screen = await renderEditor('viewer');
-    await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveAttribute('readonly');
+  it('counts the name’s characters under the field, up to the most it takes', async () => {
+    const screen = await renderEditor();
+    const name = screen.getByTestId('layout-zone-0-name');
+    await expect.element(name).toHaveAccessibleDescription('0 of 40 characters.');
+    await userEvent.type(name, 'x'.repeat(41));
+    await expect.element(name).toHaveValue('x'.repeat(40));
+    await expect.element(name).toHaveAccessibleDescription('40 of 40 characters.');
   });
+
+  it('gives a Viewer a name that was given, read-only, and no field for one that was not', async () => {
+    const [main, band] = LAYOUT.zones;
+    if (main === undefined || band === undefined) throw new Error('the fixture has two zones');
+    listDisplays.mockResolvedValue([]);
+    const screen = await renderLayoutEditor({
+      role: 'viewer',
+      initial: { ...LAYOUT, zones: [main, { ...band, name: 'Ticker' }] },
+    });
+    const name = screen.getByTestId('layout-zone-1-name');
+    await expect.element(name).toHaveValue('Ticker');
+    await expect.element(name).toHaveAttribute('readonly');
+    await expect.element(name).not.toHaveAccessibleDescription();
+    await expect.element(screen.getByTestId('layout-zone-0-name')).not.toBeInTheDocument();
+  });
+});
+
+it('says aloud that the band became zone 2 and is the band again, by Undo too, and that a name is full', async () => {
+  const screen = await renderEditor();
+  const announcer = screen.getByTestId('layout-editor-announcer');
+  const bottom = screen.getByTestId('layout-zone-0-bottom');
+  await userEvent.type(bottom, '{ArrowDown}');
+  await expect.element(announcer).toHaveTextContent('The band is now zone 2.');
+  await userEvent.type(bottom, '{ArrowUp}');
+  // The zones are the band preset again once the field is left.
+  const name = screen.getByTestId('layout-zone-0-name');
+  await name.click();
+  await expect.element(announcer).toHaveTextContent('Zone 2 is now the band.');
+  await userEvent.type(bottom, '{ArrowDown}');
+  await screen.getByTestId('layout-undo').click();
+  await expect
+    .element(announcer)
+    .toHaveTextContent('Undone: Main zone bottom edge changed. Zone 2 is now the band.');
+  await name.fill('x'.repeat(39));
+  await expect.element(announcer).toMatchTextContent('Undone');
+  await userEvent.type(name, 'xy');
+  await expect.element(announcer).toHaveTextContent('A zone name has at most 40 characters.');
+});
+
+it('leads on when the layout was deleted elsewhere, and keeps what was typed', async () => {
+  replaceLayout.mockRejectedValue(
+    new ApiRequestError({
+      status: 404,
+      code: 'not_found',
+      message: 'The layout was not found.',
+      fromApi: true,
+    }),
+  );
+  const screen = await renderEditor();
+  await screen.getByTestId('layout-zone-0-name').fill('Menu');
+  await screen.getByTestId('layout-save').click();
+  const notice = screen.getByRole('alert');
+  await expect.element(notice).toMatchTextContent(/^This layout no longer exists/);
+  await expect
+    .element(notice.getByRole('link', { name: 'Go to all layouts' }))
+    .toHaveAttribute('href', '/layouts');
+  await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveValue('Menu');
 });
 
 describe('LayoutEditor: zone edges in pixels (layout canvas editor plan, question 7)', () => {
@@ -687,6 +871,11 @@ describe('LayoutEditor: zone edges in pixels (layout canvas editor plan, questio
       .toHaveTextContent('100 × 13.89 % · 1920 × 150 px on Screen 2 · 1920 × 1080.');
     await userEvent.type(top, '{ArrowUp}');
     await expect.element(top).toHaveValue('931');
+    // The numbers under the frame are in the unit of the fields.
+    await screen.getByTestId('layout-preview-zone-1').click();
+    await expect
+      .element(screen.getByTestId('layout-preview-readout'))
+      .toMatchTextContent('Left 0 pxRight 1920 pxTop 931 pxBottom 1080 px');
 
     // The same edge on the 192 × 96 LED screen, then in per cent.
     await screen.getByTestId('layout-preview-shape').selectOptions('Screen 3 · 192 × 96');

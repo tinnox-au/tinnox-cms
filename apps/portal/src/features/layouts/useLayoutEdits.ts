@@ -1,5 +1,5 @@
-import type { LayoutBox, LayoutDto, LayoutInput } from '@tinnox/contracts';
-import { useState } from 'react';
+import { ABSOLUTE, type LayoutBox, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
+import { useEffect, useState } from 'react';
 import type { DraftSave } from '../../hooks/useDraftSave.ts';
 import { mergeTargets, type PerAxis, type Side } from '../../lib/layoutGeometry.ts';
 import {
@@ -34,6 +34,9 @@ import {
 } from '../../lib/layouts.ts';
 import { sameBox, useZoneDrag, type ZoneDrag } from './useZoneDrag.ts';
 
+/** How long a pause in the typing is taken for its end. */
+const TYPING_PAUSE_MS = 700;
+
 /** Every zone message goes after a change that moves zones between positions (a zone's index is its only identity). */
 const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
   errors.zones.size === 0 ? errors : { ...errors, zones: new Map() };
@@ -44,6 +47,13 @@ const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
  */
 const recheckedEdges = (errors: LayoutErrors, next: LayoutDraft): LayoutErrors =>
   recheckedGeometry(withoutLayoutError(errors, 'bandPercent'), next);
+
+/** What is said, after `said`, when the zones stop being, or are again, the band preset: a label changes with it. */
+function withBandNews(said: string, before: LayoutDraft, next: LayoutDraft): string {
+  if ((before.bandPercent === null) === (next.bandPercent === null)) return said;
+  const news = next.bandPercent === null ? 'The band is now zone 2.' : 'Zone 2 is now the band.';
+  return said === '' ? news : `${said} ${news}`;
+}
 
 /**
  * The draft with the boxes a drag gives, from the draft at its press: a zone the drag left alone
@@ -91,6 +101,8 @@ export interface LayoutEdits {
   readonly select: (index: number) => void;
   /** For the live region; `seq` tells the same words said twice apart. */
   readonly announcement: { readonly text: string; readonly seq: number };
+  /** An edge or the band height was typed a moment ago, and its field has not been left. */
+  readonly typing: boolean;
   /** The pointer handlers of the canvas; `active()` while a drag is on. */
   readonly drag: ZoneDrag;
   readonly changeDetail: (slot: 'name' | 'description', text: string) => void;
@@ -135,6 +147,17 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     h: EMPTY_HISTORY,
   });
   const [announcement, setAnnouncement] = useState({ text: '', seq: 0 });
+  /** Counts the changes of the typing that is on, so each starts the wait again; 0 for none. */
+  const [typing, setTyping] = useState(0);
+  useEffect(() => {
+    if (typing === 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setTyping(0);
+    }, TYPING_PAUSE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [typing]);
   const [selectedAt, setSelected] = useState<number | null>(form.readOnly ? null : 0);
 
   const steps = history.at === version ? history.h : EMPTY_HISTORY;
@@ -164,6 +187,10 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     if (step !== null) keepHistory(recorded(steps, zoneEditOf(draft), step.label, step.group));
     setErrors(clear(errors, next));
     return true;
+  };
+
+  const typed = (settled: boolean) => {
+    if (!settled) setTyping((count) => count + 1);
   };
 
   /** One zone action: a step of its own, every zone message cleared. */
@@ -198,7 +225,8 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       setErrors(recheckedEdges(errors, next));
       const box = moved[index];
       if (box !== undefined) {
-        announce(zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box));
+        const said = zoneAnnouncement(zoneLabel(index, next.bandPercent !== null), box);
+        announce(withBandNews(said, start, next));
       }
     },
     onRestore: (start) => {
@@ -210,10 +238,12 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
   const travel = (to: typeof undone, done: 'Undone' | 'Redone') => {
     if (drag.active()) return;
     const result = to(steps, zoneEditOf(draft));
-    if (result === null || !form.edit(withPresetDerived(withZoneEdit(draft, result.value)))) return;
+    if (result === null) return;
+    const next = withPresetDerived(withZoneEdit(draft, result.value));
+    if (!form.edit(next)) return;
     keepHistory(result.history);
     setErrors(withoutLayoutError(withoutZoneErrors(errors), 'bandPercent'));
-    announce(`${done}: ${result.label}.`);
+    announce(withBandNews(`${done}: ${result.label}.`, draft, next));
   };
 
   return {
@@ -223,6 +253,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     selected: selectedAt === null ? null : Math.min(selectedAt, draft.zones.length - 1),
     select: setSelected,
     announcement,
+    typing: typing > 0,
     drag,
     changeDetail: (slot, text) => {
       edit({ ...draft, [slot]: text }, null, (held) => withoutLayoutError(held, slot));
@@ -238,22 +269,30 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       );
     },
     changeZoneName: (index, name) => {
-      edit(
+      const done = edit(
         withZoneName(draft, index, name),
         { label: `${labels[index] ?? ''} name changed`, group: `name:${String(index)}` },
         (held) => withoutLayoutError(held, { zone: index, field: 'name' }),
       );
+      // The field takes no more, and says it nowhere else.
+      if (done && name.length === ABSOLUTE.maxZoneNameLength) {
+        announce(`A zone name has at most ${String(ABSOLUTE.maxZoneNameLength)} characters.`);
+      }
     },
     changeEdge: (index, side, text, settled) => {
-      const next = withEdge(draft, index, side, text);
-      edit(
-        settled ? withPresetDerived(next) : next,
+      const edged = withEdge(draft, index, side, text);
+      const next = settled ? withPresetDerived(edged) : edged;
+      const done = edit(
+        next,
         {
           label: `${labels[index] ?? ''} ${side} edge changed`,
           group: settled ? null : `edge:${String(index)}:${side}`,
         },
         recheckedEdges,
       );
+      const news = withBandNews('', draft, next);
+      if (done && news !== '') announce(news);
+      typed(settled);
     },
     changeBand: (text, settled) => {
       edit(
@@ -261,13 +300,16 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
         { label: 'band height changed', group: settled ? null : 'band' },
         recheckedEdges,
       );
+      typed(settled);
     },
     leaveField: () => {
+      setTyping(0);
       if (steps.open !== null) keepHistory(closed(steps));
       // The zones may be exactly the preset again.
       const derived = withPresetDerived(draft);
       if (derived !== draft && form.edit(derived)) {
         setErrors(withoutLayoutError(errors, 'bandPercent'));
+        announce(withBandNews('', draft, derived));
       }
     },
     actions: {

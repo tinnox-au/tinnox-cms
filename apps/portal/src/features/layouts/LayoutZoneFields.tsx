@@ -1,11 +1,12 @@
 import { ABSOLUTE, type PlaylistSummaryDto } from '@tinnox/contracts';
 import { useState, type ReactNode } from 'react';
-import { guidanceText, LAYOUT_BAND_HINT } from '../../lib/guidance.ts';
+import { guidanceText, LAYOUT_BAND_HINT, LAYOUT_EMPTY_PLAYLIST } from '../../lib/guidance.ts';
 import type { Side } from '../../lib/layoutGeometry.ts';
 import {
   edgeFromPixels,
   edgeInPixels,
   edgeMessage,
+  OVERLAPS,
   sidePixels,
   ZONE_SIDES,
   zoneTitle,
@@ -13,7 +14,8 @@ import {
   type LayoutZoneDraft,
   type LayoutZoneErrors,
 } from '../../lib/layouts.ts';
-import { Field, TextInput } from '../../ui/index.ts';
+import { TriangleExclamationPoint } from '../../ui/icons.ts';
+import { cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import './layouts.css';
@@ -38,6 +40,10 @@ export interface LayoutZoneFieldsProps {
   readonly pixels: EdgePixels;
   /** The zone's size on the chosen shape, in words (`zoneSizeLine`). */
   readonly sizeLine: string;
+  /** The zone it overlaps, in words (`zoneOverlapLine`); null for none. */
+  readonly overlap: string | null;
+  /** Under 16 px on the chosen shape, and not only on the way to a typed value (`useAfterTyping`). */
+  readonly tooSmall: boolean;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
   /** A save is running, or the role cannot change the layout: nothing can be changed. */
@@ -116,9 +122,19 @@ function EdgeField({ label, error, edge, sidePx, onChange, onLeave, ...stepper }
   );
 }
 
+/** One line about the zone, cut when a long zone name does not fit, so its room is known. */
+function ZoneWarning({ children }: { readonly children: string }) {
+  return (
+    <p className="tx-layout-zone__warning">
+      <Icon icon={TriangleExclamationPoint} size={16} />
+      <Truncate>{children}</Truncate>
+    </p>
+  );
+}
+
 /**
- * One zone of the layout editor: a fieldset named after the zone (`zoneTitle`), so its name field,
- * its Playlist select, its four edge Steppers and the link beside them have a name of their own
+ * One zone of the layout editor: a fieldset named after the zone (`zoneTitle`), so its actions
+ * button, its name field, its Playlist select, its four edge Steppers and the link beside them have a name of their own
  * however many zones the layout has. The edges are the keyboard form of the whole editor; the size
  * line says in words what the preview draws. Focus coming into the fieldset selects the zone on
  * the preview.
@@ -131,6 +147,8 @@ export function LayoutZoneFields({
   errors,
   pixels,
   sizeLine,
+  overlap,
+  tooSmall,
   playlists,
   knownNames,
   disabled,
@@ -144,10 +162,15 @@ export function LayoutZoneFields({
   onSelect,
 }: LayoutZoneFieldsProps) {
   const testId = `layout-zone-${String(index)}`;
+  // A refused save says the overlap on the edge to move.
+  const saidOnEdge = ZONE_SIDES.some((side) => errors?.[side]?.startsWith(OVERLAPS));
+  const empty = playlists.some(({ id, itemCount }) => id === zone.playlistId && itemCount === 0);
   return (
     <div className="tx-layout-zone">
       <fieldset className="tx-layout-zone__fields" data-testid={testId} onFocus={onSelect}>
         <legend className="tx-layout-zone__legend">{zoneTitle(label, zone.name)}</legend>
+        {/* First, as it is drawn: Tab meets it before the fields, inside the zone's group. */}
+        {!readOnly && <div className="tx-layout-zone__actions">{actions}</div>}
         {/* Outside the legend, so the group's name stays the zone's. Always there for an
             editor, so selecting on focus moves no control from under a press. */}
         {!readOnly && (
@@ -155,27 +178,62 @@ export function LayoutZoneFields({
             {selected && <span data-testid={`${testId}-selected`}>Selected</span>}
           </p>
         )}
-        <Field label="Zone name" optional error={errors?.name}>
-          {(control) => (
-            <TextInput
-              {...control}
-              width="full"
-              value={zone.name}
-              maxLength={ABSOLUTE.maxZoneNameLength}
-              autoComplete="off"
-              readOnly={disabled}
-              data-testid={`${testId}-name`}
-              onChange={(event) => {
-                onName(event.target.value);
-              }}
-              onBlur={onLeave}
-            />
-          )}
-        </Field>
+        {/* A Viewer gets no empty box: only a name that was given. */}
+        {(!readOnly || zone.name !== '') && (
+          <Field
+            label="Zone name"
+            optional
+            error={errors?.name}
+            hint={
+              readOnly
+                ? undefined
+                : `${String(zone.name.length)} of ${String(ABSOLUTE.maxZoneNameLength)} characters.`
+            }
+          >
+            {(control) => (
+              <TextInput
+                {...control}
+                width="full"
+                value={zone.name}
+                maxLength={ABSOLUTE.maxZoneNameLength}
+                autoComplete="off"
+                readOnly={disabled}
+                data-testid={`${testId}-name`}
+                onChange={(event) => {
+                  onName(event.target.value);
+                }}
+                onBlur={onLeave}
+              />
+            )}
+          </Field>
+        )}
         <Field
           label="Playlist"
           error={errors?.playlistId}
-          hint={band ? guidanceText(LAYOUT_BAND_HINT, !readOnly) : undefined}
+          hint={
+            band || empty || !readOnly ? (
+              // One room for both, the more pressing first: the band's hint goes with the first
+              // edge typed, and moves no field.
+              <span className={cx('tx-layout-zone__under', !readOnly && 'is-kept')}>
+                {band && !empty && guidanceText(LAYOUT_BAND_HINT, !readOnly)}
+                {/* Always there for an editor: the words are announced when a choice brings them. */}
+                {(empty || !readOnly) && (
+                  <span
+                    role="status"
+                    className="tx-layout-zone__warning"
+                    data-testid={`${testId}-empty`}
+                  >
+                    {empty && (
+                      <>
+                        <Icon icon={TriangleExclamationPoint} size={16} />
+                        <span>{guidanceText(LAYOUT_EMPTY_PLAYLIST, !readOnly)}</span>
+                      </>
+                    )}
+                  </span>
+                )}
+              </span>
+            ) : undefined
+          }
           required
         >
           {(control) => (
@@ -209,11 +267,18 @@ export function LayoutZoneFields({
             />
           ))}
         </div>
-        <p className="tx-layout-zone__size" data-testid={`${testId}-size`}>
-          {sizeLine}
-        </p>
+        <div className="tx-layout-zone__size" data-testid={`${testId}-size`}>
+          <p>{sizeLine}</p>
+          {/* Always there for an editor: on a phone the next zone's fields are under it, and a
+              press on one of them may make this zone overlap. */}
+          {(!readOnly || overlap !== null || tooSmall) && (
+            <div className="tx-layout-zone__checks">
+              {overlap !== null && !saidOnEdge && <ZoneWarning>{overlap}</ZoneWarning>}
+              {tooSmall && <ZoneWarning>Too small on this shape.</ZoneWarning>}
+            </div>
+          )}
+        </div>
       </fieldset>
-      {actions}
     </div>
   );
 }

@@ -1,12 +1,20 @@
 import { ABSOLUTE, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
-import { useCallback, useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
-import { overlapsOf } from '../../lib/layoutGeometry.ts';
+import { guidanceText, LAYOUT_ZONES_INTRO } from '../../lib/guidance.ts';
 import {
   BAND_PERCENT,
   contentArea,
@@ -14,16 +22,17 @@ import {
   layoutDraftFromDto,
   layoutErrorEntries,
   layoutErrorsFromApi,
+  leavesGap,
   layoutIsDirty,
   NO_LAYOUT_ERRORS,
   validateLayoutDraft,
+  zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
   type EdgePixels,
   type LayoutDraft,
 } from '../../lib/layouts.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
-import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
@@ -32,6 +41,7 @@ import { CircleCheck, CircleDashed, Ellipsis, Redo2, Trash, Undo2 } from '../../
 import {
   Banner,
   Button,
+  ButtonLink,
   Card,
   CardHeader,
   WriteErrorNotice,
@@ -53,13 +63,16 @@ import { elementByTestId } from '../shared/index.ts';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
+import { LayoutScreens } from './LayoutScreens.tsx';
 import { LayoutSizeWarnings } from './LayoutSizeWarnings.tsx';
 import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
 import { LayoutZoneNotices } from './LayoutZoneNotices.tsx';
 import { StepperField } from './StepperField.tsx';
+import { useAfterTyping } from './useAfterTyping.ts';
 import { useLayoutEdits } from './useLayoutEdits.ts';
 import { useLayoutShape } from './useLayoutShape.ts';
+import { useUndoKeys } from './useUndoKeys.ts';
 import './layouts.css';
 
 const EDGE_UNITS = [
@@ -90,6 +103,25 @@ type SentLayout = Submitted<LayoutDto, LayoutDraft, LayoutInput>;
 const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
   layoutIsDirty(layout, draft);
 
+/** The layout was deleted meanwhile, elsewhere: no save can go through, so the notice leads on. */
+function deletedRefusal(error: unknown): ReactNode {
+  if (!isApiRequestError(error) || error.code !== 'not_found') return null;
+  return (
+    <Banner
+      tone="danger"
+      live="assertive"
+      title="This layout no longer exists"
+      actions={
+        <ButtonLink size="sm" to="/layouts">
+          Go to all layouts
+        </ButtonLink>
+      }
+    >
+      <p>It was deleted after you opened it, so your changes cannot be saved.</p>
+    </Banner>
+  );
+}
+
 /**
  * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7; the edges, the zone
  * actions and Undo of docs/portal-v2/layout-canvas-editor-plan.md, slice 1): the name and the
@@ -98,7 +130,8 @@ const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
  * zones on a screen shape (at first the first screen that uses the layout, plan slice 4); Cancel
  * and Save in the header, Delete in its menu. A zone's actions split it, fill its width or height
  * (plan slice 3), make it the main zone or remove it; Undo and Redo
- * take back the zones (never the layout's name or description). While the zones are the preset its
+ * take back the zones (never the layout's name or description), by their buttons or by the usual
+ * keys outside a field (`useUndoKeys`). While the zones are the preset its
  * band height has a field of its own. On the preview (plan slice 2) an editor selects a zone and
  * drags its inner edges, or the zone where it has room; one drag is one Undo step, recorded on
  * release. Every change of the draft is in `useLayoutEdits`, the pointer in `useZoneDrag`, the
@@ -124,13 +157,25 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     }, []),
   );
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
-  const { displays, shapes, option, choose, least } = useLayoutShape(saved.id);
+  const {
+    displays,
+    screens: screensRead,
+    shapes,
+    option,
+    choose,
+    least,
+  } = useLayoutShape(saved.id);
+  // Read once: a save that counts fewer screens says that the ones read are out of date.
+  const screens =
+    screensRead !== null && screensRead.length <= saved.assignedDisplayCount ? screensRead : null;
   // Never saved, as the shape is not: the layout keeps per cent.
   const [edgeUnit, setEdgeUnit] = useState<'percent' | 'pixels'>('percent');
   const pixels: EdgePixels =
     edgeUnit === 'pixels' && option !== undefined ? contentArea(option.shape) : null;
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  // "Layout saved" of an earlier save goes when a later one fails, or the two are up together.
+  const savedToast = useRef('');
 
   const focusSummary = () => {
     // After the summary has rendered.
@@ -153,11 +198,12 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     onSaved: (layout, sent) => {
       setSaved(layout);
       edits.savedAs(layout.updatedAt, sent.editedFrom.updatedAt);
-      toast.success('Layout saved', {
+      savedToast.current = toast.success('Layout saved', {
         detail: 'Nothing changes on a screen until you push.',
       });
     },
     onFailed: (error, sent) => {
+      toast.dismiss(savedToast.current);
       if (
         isApiRequestError(error) &&
         error.code === 'validation_failed' &&
@@ -191,9 +237,28 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const edits = useLayoutEdits({ form, saved, min: least.min, focusLater });
   const { errors, labels, drag } = edits;
+  useUndoKeys({
+    undo: locked ? null : edits.undo,
+    redo: locked ? null : edits.redo,
+    onFocusLost: () => {
+      focusControl('layout-undo');
+    },
+  });
   const entries = layoutErrorEntries(errors, draft, pixels);
   const boxes = draftBoxes(draft);
-  const overlaps = overlapsOf(boxes);
+  const sizes = boxes.map((box) =>
+    box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0],
+  );
+
+  const smallZones = useAfterTyping(
+    sizes.flatMap((size, index) => (size?.tooSmall === true ? [String(index)] : [])),
+    edits.typing,
+  );
+  const gap =
+    useAfterTyping(
+      option !== undefined && leavesGap(option.shape, boxes) ? ['gap'] : [],
+      edits.typing,
+    ).length > 0;
 
   const save = () => {
     if (readOnly || saving || !dirty || drag.active()) return;
@@ -217,18 +282,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const sizeLineOf = (index: number): string => {
     const box = boxes[index] ?? null;
-    const size =
-      box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0];
-    if (box === null || size === undefined || option === undefined) {
-      return 'The edges do not give a zone yet.';
-    }
-    const earlier = overlaps.get(index);
-    return zoneSizeLine(
-      box,
-      size,
-      option.label,
-      earlier === undefined ? null : (labels[earlier] ?? ''),
-    );
+    const size = sizes[index];
+    return box === null || size === undefined || option === undefined
+      ? 'The edges do not give a zone yet.'
+      : zoneSizeLine(box, size, option.label);
   };
 
   return (
@@ -313,6 +370,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         <WriteErrorNotice
           failure={form.failure}
           {...documentWords('The changes were not saved', 'layout')}
+          renderRefusal={deletedRefusal}
           onReload={() => {
             // The steps lead back to the draft: they go when it does, also when the version read is
             // one the page already holds. A read that fails, or is called off, keeps both.
@@ -363,7 +421,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           </div>
         )}
 
-        <div className="tx-editor tx-editor--even">
+        <div className="tx-editor tx-editor--even tx-layout-editor__columns">
           <Card as="section" aria-labelledby={`${baseId}-details`}>
             <CardHeader id={`${baseId}-details`} title="Details" size="title" />
             <div className="tx-layout-editor__fields">
@@ -405,7 +463,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
               </Field>
               <Facts className="tx-layout-editor-facts">
                 <Fact label="Screens" testId="layout-fact-screens">
-                  {assignedScreensLabel(saved.assignedDisplayCount)}
+                  <LayoutScreens
+                    layoutId={saved.id}
+                    count={saved.assignedDisplayCount}
+                    screens={screens}
+                  />
                 </Fact>
                 <Fact label="Created" time={saved.createdAt} />
                 <Fact label="Updated" time={saved.updatedAt} />
@@ -422,6 +484,9 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             shapes={shapes}
             option={option}
             onShape={choose}
+            least={least}
+            pixels={pixels}
+            gap={gap}
             editable={!readOnly}
             selected={edits.selected}
             pointer={locked ? undefined : drag}
@@ -454,14 +519,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           <Card as="section" className="tx-editor__full" aria-labelledby={`${baseId}-zones`}>
             <CardHeader id={`${baseId}-zones`} title="Zones" size="title" />
             <div className="tx-layout-editor__fields">
-              <p className="tx-layout-editor__help">
-                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
-                screen after this update; until then an older player keeps its last content and the
-                screen&rsquo;s page says so.
-              </p>
-              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
-                The main zone speaks for the screen: the screen reports its status from it, and
-                shows Waiting or a fault over the whole screen when it has nothing to play.
+              <p className="tx-layout-editor__help" data-testid="layout-zones-intro">
+                {guidanceText(LAYOUT_ZONES_INTRO, !readOnly)}
               </p>
               <LayoutZoneNotices zones={draft.zones} playlists={playlists} />
               <FieldGroup
@@ -491,6 +550,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     errors={errors.zones.get(index)}
                     pixels={pixels}
                     sizeLine={sizeLineOf(index)}
+                    overlap={zoneOverlapLine(draft, index)}
+                    tooSmall={smallZones.includes(String(index))}
                     playlists={options}
                     knownNames={knownNames}
                     disabled={locked}
@@ -544,21 +605,34 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                   onLeave={edits.leaveField}
                 />
               )}
-              {/* Last, under the band height: the warnings come and go with the edges, and move no control above them. */}
+              {/* Under every control: the warnings come and go with the edges, and move no control above them. */}
               <LayoutSizeWarnings
                 layoutId={saved.id}
                 option={option}
                 displays={displays}
                 boxes={boxes}
+                sizes={sizes}
+                small={smallZones}
                 labels={labels}
                 editable={!readOnly}
+                typing={edits.typing}
               />
+              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
+                The main zone speaks for the screen: the screen reports its status from it, and
+                shows Waiting or a fault over the whole screen when it has nothing to play.
+              </p>
+              <p className="tx-layout-editor__help" data-testid="layout-player-fact">
+                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
+                screen after this update; until then an older player keeps its last content and the
+                screen&rsquo;s page says so.
+              </p>
             </div>
           </Card>
         </div>
       </form>
       <DeleteLayoutDialog
         layout={deleting}
+        screens={screens}
         onClose={() => {
           setDeleting(null);
         }}

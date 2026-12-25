@@ -1,7 +1,10 @@
 import type { SessionResponse } from '@tinnox/contracts';
+import { useState } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError, type LicenceRefusal } from '../api/client.ts';
+import { useDraftSave } from '../hooks/useDraftSave.ts';
 import {
   addressNow,
   arriveAt,
@@ -11,6 +14,7 @@ import {
   walkBackAndForward,
 } from '../lib/urlMarker.test-support.ts';
 import { leaveTo } from '../lib/urlMarker.ts';
+import { DraftLeaveGuard } from '../shell/DraftLeaveGuard.tsx';
 import { useRefreshSession } from './AuthenticatedSession.tsx';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
 import { LOCKED_LICENCE, sessionFor, TRYOUT_LICENCE } from './session.test-support.tsx';
@@ -22,6 +26,7 @@ const {
   forbiddenListeners,
   licenceRefusedListeners,
   sessionChangedListeners,
+  unauthenticatedListeners,
 } = vi.hoisted(() => ({
   loadSession: vi.fn<(signal: AbortSignal) => Promise<SessionResponse>>(),
   clearSession: vi.fn(),
@@ -29,11 +34,17 @@ const {
   forbiddenListeners: new Set<() => void>(),
   licenceRefusedListeners: new Set<(code: LicenceRefusal) => void>(),
   sessionChangedListeners: new Set<() => void>(),
+  unauthenticatedListeners: new Set<() => void>(),
 }));
 vi.mock('../api/index.ts', () => ({
   api: { logout },
   apiClient: { loadSession, clearSession },
-  onUnauthenticated: () => () => undefined,
+  onUnauthenticated: (listener: () => void) => {
+    unauthenticatedListeners.add(listener);
+    return () => {
+      unauthenticatedListeners.delete(listener);
+    };
+  },
   onForbidden: (listener: () => void) => {
     forbiddenListeners.add(listener);
     return () => {
@@ -74,6 +85,11 @@ function notifyLicenceRefused(code: LicenceRefusal = 'licence_required') {
 /** What the API client does when a request met another member's session. */
 function notifySessionChanged() {
   for (const listener of sessionChangedListeners) listener();
+}
+
+/** What the API client does after a 401 of any request but the session's own. */
+function notifyUnauthenticated() {
+  for (const listener of unauthenticatedListeners) listener();
 }
 
 function Probe() {
@@ -571,6 +587,134 @@ describe('SessionProvider: the silent refresh', () => {
     notifyForbidden();
     await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended');
   });
+});
+
+/** An editor page's form: `useDraftSave` with the leave guard, whose save answers when told to. */
+function DraftPage({ answer }: { readonly answer: Promise<string> }) {
+  const { signOut } = useSessionState();
+  const [saved, setSaved] = useState('Lobby');
+  const form = useDraftSave<string, string, string>({
+    name: saved,
+    saved,
+    draftOf: (name) => name,
+    isDirty: (draft, name) => draft !== name,
+    save: () => answer,
+    onSaved: setSaved,
+    reread: () => undefined,
+  });
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          form.edit('Foyer');
+        }}
+      >
+        Edit
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          form.submit();
+        }}
+      >
+        Save
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          signOut().catch(() => undefined);
+        }}
+      >
+        Sign out
+      </button>
+      <p data-testid="form">{form.pending ? 'saving' : form.dirty ? 'unsaved' : 'saved'}</p>
+      <DraftLeaveGuard drafts={[form]} />
+    </>
+  );
+}
+
+/** As App.tsx's Gate and router, so the page and its draft go when the session ends. */
+function GateWithDraft({ answer }: { readonly answer: Promise<string> }) {
+  const { state } = useSessionState();
+  const [router] = useState(() =>
+    createMemoryRouter([{ path: '/', element: <DraftPage answer={answer} /> }]),
+  );
+  if (state.status === 'authenticated') return <RouterProvider router={router} />;
+  return (
+    <p data-testid="probe">
+      {state.status === 'anonymous' ? `anonymous:${state.reason}` : state.status}
+    </p>
+  );
+}
+
+describe('SessionProvider: the session ends while a page holds a draft', () => {
+  beforeEach(() => {
+    loadSession.mockReset();
+    clearSession.mockReset();
+  });
+
+  const ends = {
+    'a request answered 401': notifyUnauthenticated,
+    'the refresh': () => {
+      loadSession.mockResolvedValue({ authenticated: false });
+      notifyForbidden();
+    },
+  };
+
+  async function withDraft() {
+    loadSession.mockResolvedValue(EDITOR);
+    const save = deferred<string>();
+    const screen = await render(
+      <SessionProvider>
+        <GateWithDraft answer={save.promise} />
+      </SessionProvider>,
+    );
+    await expect.element(screen.getByTestId('form')).toHaveTextContent('saved');
+    return { screen, save };
+  }
+
+  it.each(Object.entries(ends))('says unsaved work was open: %s', async (_how, end) => {
+    const { screen } = await withDraft();
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    await expect.element(screen.getByTestId('form')).toHaveTextContent('unsaved');
+    end();
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended_unsaved');
+  });
+
+  it('keeps the plain words when a sign-out, which asked about the draft, finds it ended', async () => {
+    const { screen } = await withDraft();
+    logout.mockImplementationOnce(() => {
+      notifyUnauthenticated();
+      return Promise.reject(new Error('401'));
+    });
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    await expect.element(screen.getByTestId('form')).toHaveTextContent('unsaved');
+    await screen.getByRole('button', { name: 'Sign out' }).click();
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended');
+  });
+
+  it.each(Object.entries(ends))('says so for a save not answered yet: %s', async (_how, end) => {
+    const { screen } = await withDraft();
+    await screen.getByRole('button', { name: 'Edit' }).click();
+    await screen.getByRole('button', { name: 'Save' }).click();
+    await expect.element(screen.getByTestId('form')).toHaveTextContent('saving');
+    end();
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended_unsaved');
+  });
+
+  it.each(Object.entries(ends))(
+    'keeps the plain words once it was saved: %s',
+    async (_how, end) => {
+      const { screen, save } = await withDraft();
+      await screen.getByRole('button', { name: 'Edit' }).click();
+      await screen.getByRole('button', { name: 'Save' }).click();
+      save.resolve('Foyer');
+      await expect.element(screen.getByTestId('form')).toHaveTextContent('saved');
+      end();
+      await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended');
+    },
+  );
 });
 
 function SignOutProbe() {

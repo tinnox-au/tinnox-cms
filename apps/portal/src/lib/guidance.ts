@@ -307,7 +307,37 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
 export const LAYOUT_CANVAS_HINT: Guided = {
   fact: '',
   action:
-    'Drag an edge between zones to resize; edges that touch move together. Where no handle shows, use the fields.',
+    'Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields.',
+};
+
+/** In place of `LAYOUT_CANVAS_HINT` while a zone has no box to drag. */
+export const LAYOUT_CANVAS_PAUSED: Guided = {
+  fact: '',
+  action:
+    'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
+};
+
+/** The first words of a layout's Zones card. */
+export const LAYOUT_ZONES_INTRO: Guided = {
+  fact: 'A zone is a part of the screen with its own playlist.',
+  action: 'To add one, open a zone’s actions menu (…) and split it.',
+};
+
+/** Under a zone's Playlist select while the chosen playlist is empty: every push checks it (`playlist_empty`). */
+export const LAYOUT_EMPTY_PLAYLIST: Guided = {
+  fact: 'This playlist has no items, so this layout cannot be pushed.',
+};
+
+/** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
+export const LAYOUT_NOT_ASSIGNED: Guided = {
+  fact: '',
+  action: 'Open a screen in Screens, then choose Assign layout',
+};
+
+/** The delete dialog of a layout that a screen has assigned, before the server is asked. */
+export const LAYOUT_IN_USE: Guided = {
+  fact: 'A layout cannot be deleted while a screen has it assigned.',
+  action: 'Assign other content there first, or this delete will be refused.',
 };
 
 /** The playlist field of a layout's band zone. */

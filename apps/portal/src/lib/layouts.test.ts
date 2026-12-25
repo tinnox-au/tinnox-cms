@@ -9,6 +9,7 @@ import {
   bandPercentOf,
   bandPercentValue,
   bandZones,
+  besideZones,
   DEFAULT_LAYOUT_SORT,
   defaultShapeValue,
   draftInputZones,
@@ -23,6 +24,7 @@ import {
   layoutErrorsFromApi,
   layoutIsDirty,
   layoutSummaryLabel,
+  leavesGap,
   mainFirst,
   NO_LAYOUT_ERRORS,
   recheckedGeometry,
@@ -41,6 +43,7 @@ import {
   zoneEditOf,
   zoneFieldOfPath,
   zoneLabel,
+  zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
   zoneSizeSentence,
@@ -121,6 +124,13 @@ describe('the preset', () => {
       expect(bandPercentOf(zones), String(percent)).toBe(percent);
       expect(LayoutInputSchema.safeParse({ name: 'Band', zones }).success).toBe(true);
     }
+  });
+
+  it('builds two zones beside a main zone, which fill the area and are not the preset', () => {
+    const zones = besideZones(MAIN, BAND, MAIN);
+    expect(LayoutInputSchema.safeParse({ name: 'Beside', zones }).success).toBe(true);
+    expect(zones.reduce((sum, zone) => sum + zone.width * zone.height, 0)).toBe(10_000 ** 2);
+    expect(bandPercentOf(zones)).toBeNull();
   });
 
   it('reads no band height from zones that are not the preset', () => {
@@ -500,10 +510,37 @@ describe('validateLayoutDraft', () => {
     expect(result.errors.form).toBeUndefined();
   });
 
-  it('puts an overlap at the later zone’s Left, naming the zone it overlaps', () => {
-    const result = validateLayoutDraft(withEdge(custom, 2, 'top', '70'));
+  it('puts an overlap at the later zone’s edge that has least to move, naming the zone it overlaps', () => {
+    // The main zone typed down over the band: the band's Top is in the way, not its Left.
+    const over = validateLayoutDraft(withEdge(draft, 0, 'bottom', '90'));
+    expect(!over.ok && [...over.errors.zones]).toEqual([[1, { top: 'Overlaps the main zone.' }]]);
+
+    const main = { x: 3000, y: 3000, width: 4000, height: 4000 };
+    for (const [side, box] of [
+      ['left', { x: 6500, y: 3000, width: 3000, height: 4000 }],
+      ['right', { x: 500, y: 3000, width: 3000, height: 4000 }],
+      ['top', { x: 3000, y: 6500, width: 4000, height: 3000 }],
+      ['bottom', { x: 3000, y: 500, width: 4000, height: 3000 }],
+    ] as const) {
+      const zones = [main, box].map((each) =>
+        zoneDraftOf(each, { playlistId: MAIN, name: 'Named' }),
+      );
+      const result = validateLayoutDraft({ ...draft, bandPercent: null, zones });
+      expect(!result.ok && [...result.errors.zones]).toEqual([
+        [1, { [side]: 'Overlaps the main zone.' }],
+      ]);
+    }
+  });
+
+  it('puts an overlap at an edge that can clear it, not at one that would leave no zone', () => {
+    // An L: the main zone is as tall as the screen, so the band under both can only start beside it.
+    const zones = [
+      { x: 0, y: 0, width: 6700, height: 10_000 },
+      { x: 0, y: 8500, width: 10_000, height: 1500 },
+    ].map((each) => zoneDraftOf(each, { playlistId: MAIN, name: '' }));
+    const result = validateLayoutDraft({ ...draft, bandPercent: null, zones });
     expect(!result.ok && [...result.errors.zones]).toEqual([
-      [2, { left: 'Overlaps the main zone.' }],
+      [1, { left: 'Overlaps the main zone.' }],
     ]);
   });
 
@@ -602,6 +639,24 @@ describe('errors', () => {
     }
   });
 
+  it('keeps an overlap’s message at its field while the zones overlap, and drops it when they do not', () => {
+    const over = withEdge(draft, 0, 'bottom', '90');
+    const result = validateLayoutDraft(over);
+    if (result.ok) throw new Error('refusal expected');
+    // Now beside most of a narrower main zone: Left has least to move, but the message stays at Top.
+    const narrow = withEdge(withEdge(over, 0, 'right', '4'), 1, 'right', '50');
+    expect(recheckedGeometry(result.errors, narrow)).toBe(result.errors);
+    const again = validateLayoutDraft(narrow);
+    expect(!again.ok && [...again.errors.zones]).toEqual([
+      [1, { left: 'Overlaps the main zone.' }],
+    ]);
+    // An edge that reads again is no longer owed a message, though the zones now overlap elsewhere.
+    const unread = validateLayoutDraft(withEdge(over, 1, 'left', ''));
+    if (unread.ok) throw new Error('refusal expected');
+    expect(recheckedGeometry(unread.errors, over).zones.size).toBe(0);
+    expect(recheckedGeometry(result.errors, withEdge(narrow, 1, 'top', '90')).zones.size).toBe(0);
+  });
+
   it('puts a zone name the contract refuses at its field, kept through a geometry edit', () => {
     const tab = withZoneName(draft, 1, 'a\tb');
     const result = validateLayoutDraft(tab);
@@ -656,7 +711,7 @@ describe('errors', () => {
     };
     const result = validateLayoutDraft(overlapping);
     if (result.ok) throw new Error('refusal expected');
-    expect(result.errors.zones.get(2)?.left).toBeDefined();
+    expect(result.errors.zones.get(2)?.top).toBeDefined();
     expect(recheckedGeometry(result.errors, overlapping)).toBe(result.errors);
     const touching = withEdge(overlapping, 1, 'bottom', '50');
     expect([...recheckedGeometry(result.errors, touching).zones]).toEqual([
@@ -694,10 +749,10 @@ describe('errors', () => {
     };
     const result = validateLayoutDraft(overlapping);
     if (result.ok) throw new Error('refusal expected');
-    expect(result.errors.zones.get(2)?.left).toBe('Overlaps zone 2.');
-    // Left is now unreadable: still wrong, but no longer an overlap.
-    const unreadable = withEdge(overlapping, 2, 'left', '');
-    expect(recheckedGeometry(result.errors, unreadable).zones.get(2)?.left).toBe(EDGE_PROBLEM);
+    expect(result.errors.zones.get(2)?.top).toBe('Overlaps zone 2.');
+    // Top is now unreadable: still wrong, but no longer an overlap.
+    const unreadable = withEdge(overlapping, 2, 'top', '');
+    expect(recheckedGeometry(result.errors, unreadable).zones.get(2)?.top).toBe(EDGE_PROBLEM);
   });
 
   it('lists the summary in the order of the form, each with its control', () => {
@@ -808,22 +863,60 @@ describe('zone sizes', () => {
     );
   });
 
+  it('says that a part no zone covers stays black, once every zone reads', () => {
+    const [main, band] = preset;
+    if (main === undefined || band === undefined) throw new Error('two zones expected');
+    const wide = shape(1920, 1080);
+    expect(leavesGap(wide, preset)).toBe(false);
+    const short = { ...main, height: 7000 };
+    expect(leavesGap(wide, [short, band])).toBe(true);
+    expect(zoneSizeSentence(wide, [short, band], ['Main zone', 'Zone 2'])).toBe(
+      'On 1920 × 1080: main zone 1920 × 756 px, zone 2 1920 × 162 px. Part of the screen has no zone and stays black.',
+    );
+    // What two zones cover both counts once.
+    expect(leavesGap(wide, [short, { ...band, y: 6000 }])).toBe(true);
+    expect(leavesGap(wide, [short, { ...band, y: 6000, height: 4000 }])).toBe(false);
+    // A zone that does not read may yet cover it.
+    expect(leavesGap(wide, [short, null])).toBe(false);
+    // A gap of 0.01 % is no pixel on this shape, and one on a wider screen.
+    const hairline = [
+      { ...main, width: 3333, height: 10_000 },
+      { ...main, x: 3334, width: 6666, height: 10_000 },
+    ];
+    expect(leavesGap(wide, hairline)).toBe(false);
+    expect(leavesGap(shape(7680, 1080), hairline)).toBe(true);
+  });
+
   it('says one zone’s size in per cent and pixels', () => {
     const band = { x: 0, y: 8500, width: 10_000, height: 1500 };
     const [size] = zoneSizes(shape(1920, 1080), [band]);
     if (size === undefined) throw new Error('size expected');
-    expect(zoneSizeLine(band, size, 'Landscape 1920 × 1080', null)).toBe(
+    expect(zoneSizeLine(band, size, 'Landscape 1920 × 1080')).toBe(
       '100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080.',
-    );
-    const thin = { x: 0, y: 9000, width: 10_000, height: 1000 };
-    const [small] = zoneSizes(shape(192, 96), [thin]);
-    if (small === undefined) throw new Error('size expected');
-    expect(zoneSizeLine(thin, small, 'LED 192 × 96', 'Main zone')).toBe(
-      '100 × 10 % · 192 × 10 px on LED 192 × 96. Too small on this shape. Overlaps the main zone.',
     );
     expect(zoneAnnouncement('Zone 2', { x: 5000, y: 0, width: 5000, height: 8500 })).toBe(
       'Zone 2: left 50 %, right 100 %, top 0 %, bottom 85 %.',
     );
+  });
+
+  it('says on both zones that they overlap, with the other’s name', () => {
+    const draft: LayoutDraft = {
+      ...layoutDraftFromDto(layout(5)),
+      bandPercent: null,
+      zones: [
+        zoneDraftOf({ x: 0, y: 0, width: 10_000, height: 9000 }, { playlistId: MAIN, name: '' }),
+        zoneDraftOf(
+          { x: 0, y: 8500, width: 5000, height: 1500 },
+          { playlistId: BAND, name: 'Opening hours ' },
+        ),
+        zoneDraftOf({ x: 5000, y: 9000, width: 5000, height: 1000 }, { playlistId: '', name: '' }),
+      ],
+    };
+    expect(zoneOverlapLine(draft, 0)).toBe('Overlaps zone 2 · Opening hours.');
+    expect(zoneOverlapLine(draft, 1)).toBe('Overlaps the main zone.');
+    expect(zoneOverlapLine(draft, 2)).toBeNull();
+    expect(zoneOverlapLine(withEdge(draft, 1, 'left', ''), 0)).toBeNull();
+    expect(zoneOverlapLine(withEdge(draft, 1, 'left', ''), 1)).toBeNull();
   });
 
   it('takes the content area of each screen that uses the layout', () => {

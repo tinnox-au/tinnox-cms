@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigation } from 'react-router-dom';
 import { EmergencyBanner } from '../features/emergency/EmergencyBanner.tsx';
 import { EmergencyProvider } from '../features/emergency/EmergencyContext.tsx';
@@ -10,7 +10,7 @@ import { normalisePath } from './nav.ts';
 import { ShellContext, type ShellContextValue } from './ShellContext.ts';
 import { NewBuildNotice } from './NewBuildNotice.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { UnsavedWorkContext, useUnsavedWorkValue } from './UnsavedWork.ts';
+import { UnsavedWorkContext } from './UnsavedWork.ts';
 import { useMediaQuery } from './useMediaQuery.ts';
 import { useNewPageAtTop } from './useNewPageAtTop.ts';
 
@@ -48,13 +48,10 @@ export function AppShell() {
   }
   if (!drawerMode && navOpen) setNavOpen(false);
 
-  // --- Unsaved work: how many editor pages hold a draft, for the notice of a newer build, and
-  // the page's own question before a sign-out. ---
-  const unsaved = useUnsavedWorkValue();
-  const { askBeforeLeaving } = unsaved;
-
   // --- Sign-out: the behaviour of the M0 top bar, now started from the account menu. ---
   const { signOut } = useSessionState();
+  // The question of the page showing, when it holds unsaved work.
+  const askBeforeLeaving = useContext(UnsavedWorkContext)?.askBeforeLeaving;
   const permissions = useSession().user.permissions;
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState<unknown>(null);
@@ -72,7 +69,7 @@ export function AppShell() {
     }
   }, [signOut]);
   const startSignOut = useCallback(() => {
-    if (!askBeforeLeaving(endSession)) void endSession();
+    if (askBeforeLeaving?.(endSession) !== true) void endSession();
   }, [askBeforeLeaving, endSession]);
   const dismissSignOutError = useCallback(() => {
     setSignOutError(null);
@@ -144,41 +141,39 @@ export function AppShell() {
       <PushProvider>
         <EmergencyProvider>
           <ShellContext value={shell}>
-            <UnsavedWorkContext value={unsaved}>
-              <a className="tx-skip-link" href="#main">
-                Skip to content
-              </a>
-              {navigation.state === 'loading' && (
-                <div className="tx-shell__progress" aria-hidden="true" />
+            <a className="tx-skip-link" href="#main">
+              Skip to content
+            </a>
+            {navigation.state === 'loading' && (
+              <div className="tx-shell__progress" aria-hidden="true" />
+            )}
+            <div
+              className={cx(
+                'tx-shell',
+                drawerMode && 'tx-shell--drawer',
+                !drawerMode && collapsed && 'tx-shell--collapsed',
               )}
-              <div
-                className={cx(
-                  'tx-shell',
-                  drawerMode && 'tx-shell--drawer',
-                  !drawerMode && collapsed && 'tx-shell--collapsed',
-                )}
-              >
-                <Sidebar
-                  drawer={drawerMode}
-                  open={navOpen}
-                  onClose={closeNav}
-                  collapsed={collapsed}
-                  onToggleCollapsed={() => {
-                    setCollapseChoice(!collapsed);
-                  }}
-                  onNavigate={handleNavigate}
-                  permissions={permissions}
-                />
-                <div className="tx-shell__column">
-                  <NewBuildNotice />
-                  <EmergencyBanner />
-                  <Outlet />
-                </div>
+            >
+              <Sidebar
+                drawer={drawerMode}
+                open={navOpen}
+                onClose={closeNav}
+                collapsed={collapsed}
+                onToggleCollapsed={() => {
+                  setCollapseChoice(!collapsed);
+                }}
+                onNavigate={handleNavigate}
+                permissions={permissions}
+              />
+              <div className="tx-shell__column">
+                <NewBuildNotice />
+                <EmergencyBanner />
+                <Outlet />
               </div>
-              <p className="tx-visually-hidden" role="status" aria-live="polite">
-                {announcement}
-              </p>
-            </UnsavedWorkContext>
+            </div>
+            <p className="tx-visually-hidden" role="status" aria-live="polite">
+              {announcement}
+            </p>
           </ShellContext>
         </EmergencyProvider>
       </PushProvider>
