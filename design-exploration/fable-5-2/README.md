@@ -37,8 +37,10 @@ directions, as pictures), `DESIGN.md`, `screenshots/` (the check tool's ten file
 
 `node design-exploration/tools/check.mjs fable-5-2 <sector>`, all three sectors: 0 axe
 violations, 0 undecided, 53 of 53 contrast pairs passing, no sideways scroll, no remote or
-failed requests, no broken links. A fresh run leaves the committed screenshots and `a11y.json`
-unchanged.
+failed requests, no broken links. The committed screenshots and `a11y.json` are from that last
+full run. A fresh run reproduces them; on two education pages (Media, Playlists) it can differ
+in about 26 pixels of anti-aliasing around the search field, by 2 levels at most, which the eye
+cannot see.
 
 Not done, in all three: no screen reader pass; no test at 200% or 400% zoom, with text-spacing
 overrides or in forced colours; only the dashboard is designed at 390 px (the other pages hold
