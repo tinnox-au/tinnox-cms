@@ -6,18 +6,19 @@ import {
   type WayfindingScreenView,
 } from '@tinnox/contracts';
 import { svg } from './dom.ts';
+import { FONT } from './render.ts';
 import {
+  CELL,
+  freeSpot,
   HERE_LABEL,
   mapLabels,
+  NAME,
   ROUTE_WIDTH,
   SIGN,
   SIGNS_APART,
   signsOf,
-  squareAt,
-  type At,
+  widthsIn,
   type MapLabels,
-  type Place,
-  type Spot,
   type WidthOf,
 } from './wayfinding-labels.ts';
 import {
@@ -30,6 +31,16 @@ import {
   same,
   symbolOf,
 } from './wayfinding-look.ts';
+import {
+  overlaps,
+  shopAt,
+  shopsOf,
+  squareAt,
+  type At,
+  type Place,
+  type Shop,
+  type Spot,
+} from './wayfinding-shapes.ts';
 
 // One level of a map, for the resting screen and for the touch kiosk: its floor, its rooms, its
 // paths, the part of a route that is on it, and a symbol for every place. Its names are written by
@@ -158,13 +169,7 @@ const symbolHalf = (place: Place, u: number): number =>
   symbolOf(place.kind).glyph === '' ? 1 * u : 1.7 * u;
 
 /** Draws a place's symbol, `r` being half its side, and returns its shape. */
-function drawSymbol(
-  map: SVGSVGElement,
-  kind: string,
-  [x, y]: Spot,
-  r: number,
-  u: number,
-): SVGElement {
+function drawSymbol(map: ParentNode, kind: string, [x, y]: Spot, r: number, u: number): SVGElement {
   const symbol = symbolOf(kind);
   const mark =
     symbol.shape === 'circle'
@@ -344,11 +349,15 @@ export function drawMap(
     .filter((leg) => same(leg.level, level.ref));
   const at = fitted(view, level, legs, box);
   const way = legs.map((leg) => leg.points.map(at));
+  const shops = shopsOf(level, at, CELL * u);
   const labels = mapLabels(
     map,
     box,
     way.flatMap((spots) => spots.slice(1).map((to, n) => [spots[n] ?? to, to] as const)),
     widthOf,
+    shops,
+    // With no canvas, by the letter.
+    widthOf ?? widthsIn(FONT) ?? ((text, size) => Array.from(text).length * size * 0.62),
   );
   const target =
     destination === null ? undefined : level.places.find((p) => same(p.ref, destination));
@@ -361,18 +370,44 @@ export function drawMap(
     ...way.map((spots) => stroke(spots, COLOURS.halo, 2.6 * u)),
     ...lines,
   );
-  for (const place of level.places) {
-    if (isWayfindingEmergencyKind(place.kind)) continue;
-    const [spot, half] = [at(place.at), symbolHalf(place, u)];
-    drawSymbol(map, place.kind, spot, half, u);
-    labels.keepOff(squareAt(spot, half));
-  }
-  const marks = drawMarks(map, view, level, legs, target, at, labels, u);
   const here = same(view.here.level, level.ref) ? at(view.here.at) : null;
+  const ground = map.lastElementChild;
+  const marks = drawMarks(map, view, level, legs, target, at, labels, u);
   const wedge = here && drawHere(map, here, labels, u);
   // The emergency symbols: their places are settled before any name, and they are drawn after all.
   const signs = signsOf(level, at, labels.firm, box);
   for (const { spot } of signs) labels.keepClear(squareAt(spot, SIGN * u));
+
+  // The other symbols, under all those. One with a sign on it that would cover another such moves
+  // off it, to under none of the above; the route's end stays, for the pin points at it.
+  const spots = new Map<Place, Spot>();
+  const symbols = document.createDocumentFragment();
+  const apart =
+    target === undefined || isWayfindingEmergencyKind(target.kind)
+      ? []
+      : [squareAt(at(target.at), symbolHalf(target, u))];
+  const over = labels.firm.slice(0, SIGNS_APART);
+  for (const place of level.places) {
+    if (isWayfindingEmergencyKind(place.kind)) continue;
+    const [from, half] = [at(place.at), symbolHalf(place, u)];
+    let spot: Spot = from;
+    if (
+      symbolOf(place.kind).glyph !== '' &&
+      apart.length < SIGNS_APART &&
+      place !== target &&
+      !(here !== null && same(place.ref, view.here.ref))
+    ) {
+      if (apart.some((other) => overlaps(squareAt(from, half), other))) {
+        spot = freeSpot(from, half, 8, [...apart, ...over], box);
+      }
+      apart.push(squareAt(spot, half));
+    }
+    spots.set(place, spot);
+    drawSymbol(symbols, place.kind, spot, half, u);
+    labels.keepOff(squareAt(spot, half));
+  }
+  if (ground === null) map.prepend(symbols);
+  else ground.after(symbols);
 
   // The names, the ones a visitor needs most first: each keeps off those before it.
   const large = { size: 3.4 * u, bold: true, always: true };
@@ -401,24 +436,31 @@ export function drawMap(
   for (const { place, spot } of signs.slice(0, SIGNS_APART)) {
     if (!unnamed(place)) continue;
     labels.write(cut(place.name, LABEL_MAX), spot, {
-      size: 2.6 * u,
+      size: NAME * u,
       bold: true,
       gap: (SIGN + 0.6) * u,
       always: false,
       sign: true,
     });
   }
+  const [zero, east] = [at([0, 0]), at([1, 0])];
+  const metre = Math.hypot(east[0] - zero[0], east[1] - zero[1]);
   const ranked = level.places
     .filter((place) => unnamed(place) && !isWayfindingEmergencyKind(place.kind))
     .sort((a, b) => labelRank(a) - labelRank(b));
-  for (const place of ranked) {
-    labels.write(cut(place.name, LABEL_MAX), at(place.at), {
-      size: 2.6 * u,
-      bold: false,
-      gap: symbolHalf(place, u) + 0.6 * u,
-      always: false,
-    });
-  }
+  const ownShop = (place: Place) => shopAt(shops, place, at(place.at), metre);
+  const nameOf = (place: Place, shop: Shop | null): boolean =>
+    labels.writeClear(
+      cut(place.name, LABEL_MAX),
+      spots.get(place) ?? at(place.at),
+      symbolHalf(place, u) + 0.6 * u,
+      shop,
+    );
+  // In their shops first; then the names of what stands in none; then those too long for theirs.
+  const inShops = ranked.map((place) => ({ place, shop: ownShop(place) }));
+  const left = inShops.filter(({ place, shop }) => shop === null || !nameOf(place, shop));
+  for (const { place } of left.filter(({ shop }) => shop === null)) nameOf(place, null);
+  for (const { place } of left.filter(({ shop }) => shop !== null)) nameOf(place, null);
 
   // A line from each that is moved far to where it is: under "You are here", which a line across
   // it would turn into another sign, and none so short that the symbol is as good as at its place.
