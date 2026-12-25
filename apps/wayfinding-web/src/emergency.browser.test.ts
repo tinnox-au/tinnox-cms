@@ -1,10 +1,8 @@
 // Emergency places on the phone page (plan step 5.5, record 14.45), with a real DOM: the pickers of
 // a map without one are what they were, and what a visitor finds and presses on a map with some.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import areas from '../dev-map/areas.geojson?raw';
-import places from '../dev-map/places.geojson?raw';
-import roads from '../dev-map/roads.geojson?raw';
 import centreText from '../test-site/shopping-centre.json?raw';
+import yardText from '../test-site/yard.json?raw';
 import { start } from './app.test-support.ts';
 import { checkSite, type SiteFiles } from './core/site.ts';
 import type { LinkLoad } from './platform/page-source.ts';
@@ -23,12 +21,7 @@ const centre = (emergency: boolean): SiteFiles => {
   );
   return { kind: 'v2', document };
 };
-const yard = (): SiteFiles => ({
-  kind: 'v1',
-  roads: parsed(roads),
-  places: parsed(places),
-  areas: parsed(areas),
-});
+const yard = (): SiteFiles => ({ kind: 'v2', document: parsed(yardText) });
 
 /** The page opened through a link with this map, once its pickers are there. */
 async function open(files: SiteFiles): Promise<void> {
