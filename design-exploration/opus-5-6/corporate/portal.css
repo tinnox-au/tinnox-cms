@@ -22,7 +22,7 @@ small { font-size: inherit; }
 .org small { display: block; font-size: 11.5px; line-height: 15px; font-weight: 400; color: var(--stage-ink-2); }
 .org .ic { color: var(--stage-ink-2); }
 .menu { display: none; }
-.side-n { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.side-n { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--stage-3) transparent; margin: -4px -6px 0; padding: 4px 6px 0; }
 .side li a, .group-t, .nav-off { display: flex; align-items: center; gap: 11px; min-height: 32px; padding: 0 var(--s-3); border-radius: var(--r-sm); color: var(--stage-ink-2); }
 .side .ic { color: inherit; }
 .side li a:hover { color: var(--stage-ink); background: var(--stage-2); }
@@ -254,7 +254,8 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
 .grid > ol > li > b { font-weight: 480; color: var(--stage-ink-2); font-variant-numeric: tabular-nums; }
 .grid > ol > .today > b { color: var(--stage-ink); font-weight: 600; }
 .grid ol ol { position: relative; height: 26px; background: repeating-linear-gradient(90deg, var(--stage-line) 0 1px, transparent 1px 12.5%); }
-.grid ol ol li { position: absolute; top: 0; height: 26px; display: flex; align-items: center; gap: 9px; background: var(--stage-3); border-radius: var(--r-xs); padding: 2px; overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.grid ol ol li { position: absolute; container-type: inline-size; top: 0; height: 26px; display: flex; align-items: center; gap: 9px; background: var(--stage-3); border-radius: var(--r-xs); padding: 2px; overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 500; }
+@container (max-width: 123px) { .grid ol ol img { display: none; } .grid ol ol span:first-of-type { padding-left: 7px; } }
 .nowl { position: absolute; top: 18px; bottom: 0; width: 2px; left: calc(112px + (100% - 112px) * var(--x)); background: var(--stage-accent); }
 .nowl b { position: absolute; left: 9px; bottom: 9px; font-size: 12.5px; line-height: 16px; font-weight: 600; font-style: normal; white-space: nowrap; background: var(--stage); padding-right: 6px; }
 
@@ -266,7 +267,7 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
 .siteb b { display: block; font-weight: 560; }
 .siteb span { display: block; font-size: 12.5px; color: var(--stage-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .siteb .c { display: flex; justify-content: space-between; color: var(--stage-ink); margin-top: 3px; font-variant-numeric: tabular-nums; }
-.ticks { display: block; margin-top: 7px; height: 9px; }
+.ticks { display: block; margin-top: 7px; height: 9px; max-width: 100%; }
 .ticks rect { fill: var(--stage-ink); }
 .ticks .d { fill: var(--stage-line-control); }
 .ticks .a { fill: var(--stage-warn); }
@@ -368,8 +369,8 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
 .door-f dd { color: var(--ink-2); }
 .door-f .door-n { border-top: 1px solid var(--line-strong); padding-top: var(--s-4); font-size: 13px; line-height: 19px; }
 
-/* Smaller windows: the sidebar folds to a bar, tables scroll inside their own box */
-@media (max-width: 1100px) {
+/* Smaller windows: the sidebar folds to a bar */
+@media (max-width: 1250px) {
   .app { display: block; }
   .side { height: 56px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 0 var(--gutter); border: 0; border-bottom: 1px solid var(--stage-line); }
   .wordmark { height: 56px; padding: 0; font-size: 15px; }
@@ -381,6 +382,12 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
   .menu nav { position: absolute; left: 0; right: 0; top: 56px; background: var(--stage); border-bottom: 1px solid var(--stage-line); padding: var(--s-2) calc(var(--gutter) - var(--s-3)) var(--s-4); box-shadow: var(--shadow-3); }
   .menu li a, .menu .group-t, .menu .nav-off { min-height: 44px; }
   .who { border-top: 1px solid var(--stage-line); margin: var(--s-2) var(--s-3) 0; padding-top: var(--s-3); color: var(--stage-ink-2); }
+  .l-wall { width: 460px; } .l-cafe { width: 230px; } .l-lobby { width: 196px; }
+  .l-lobby .canvas { width: 72.8px; }
+}
+
+/* Smaller still: tables scroll inside their own box, sections go under each other */
+@media (max-width: 1100px) {
   .tw { position: relative; overflow-x: auto; }
   .tabs { overflow-x: auto; overflow-y: hidden; }
   .bar-f { flex-wrap: wrap; }

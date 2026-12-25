@@ -91,7 +91,7 @@ From the last full run of `check.mjs opus-5-6 corporate` on the final files (`a1
 
 Measured separately, because the tool only knows the portal's token names: text on the stage 16.1:1, second line on the stage 8.4:1 and on its raised parts 6.0:1, amber 10.4:1, red 8.5:1, button edges 5.1:1, button text on warm white 15.2:1.
 
-Also checked with a script at 320, 390, 768, 1024, 1280, 1440 and 1920 px: no page scrolls sideways (wide tables scroll inside their own box below 1100 px) and every link, button and field is at least 24 px high and wide.
+Also checked with a script from 320 to 1920 px in steps of 20 px: no page scrolls sideways (wide tables scroll inside their own box below 1100 px). At seven of these widths every link, button and field was measured: all are at least 24 px high and wide. In a window only 600 px high every link of the sidebar can still be reached.
 
 Status is never colour alone: each state has its own icon and word, and on the wall a not-reporting tile also loses its light and gains a frame. Each site's row of tiles is one image with a sentence, for example "Melbourne, Collins Street: 17 screens, 16 in sync, 1 not reporting".
 
@@ -150,3 +150,8 @@ Together about 36 to 41 days, after the design is settled. The frame, the wall a
 - With forced colours, buttons lost their edge and the current page its mark: a last block in the style sheet gives them back.
 - Two texts on the artwork were too close to safety slogans that real organisations use: rewritten.
 - Side by side with the other two sectors at thumbnail size, wordmark hidden: recognised at once by the dark stage and the band of lit tiles.
+
+**Round 4, the finished pages once more, widths between the usual ones, a low window.**
+- Between 1100 and 1250 px three pages were up to 62 px too wide: the sidebar now folds from 1250 px, and the wall, the week and the tables use the room it leaves.
+- In a window 600 px high the person's name covered "Reports": the sidebar now scrolls by itself.
+- Near 1120 px the three drawn layouts touched each other, a name in the week was cut and Sydney's row of ticks left its box. All corrected.
