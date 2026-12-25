@@ -2327,3 +2327,35 @@ Looked for and not found: a lost save of the place editor that went through and 
 **Not verified.** No screen reader, Chromium only, no real panel. On the shared computer the whole unit project did not pass in one run for any of the sessions until the last run on the merged tree (13,429 of 13,429): before it, a few tests with a time limit failed under load, each passed alone, and CI ran them whole.
 
 No migration, grant, route, contract, residual, allow-list entry, shortcut or dependency.
+
+### 14.55 Format 1 removed, and the fixes that waited (CMS-156, 2026-12-25)
+
+Format 1 was the map of stage 1A: three GeoJSON files of roads, places and areas, with a checker and a converter of their own. The review of the map format (14.48) found that nothing stored is format 1 and that only the portal's import window and the phone page's development mode still read it. Asked "Has any customer ever been given a map in the old three-file format? If not, I recommend removing that format completely", Michael said "No" (24 December 2026), and of his own trial map in it: "I don't need it" (25 December). This section is the one record of the pull requests that followed.
+
+**What went, and where.**
+
+- **Pull request 346, the portal.** The import window takes a map of three files no more: several files, or one layer alone, are refused with a sentence that says a map is one file and to ask TINNOX to convert an older one. A format 2 file and an IMDF archive are answered as before, shown by recording 14 picks before and after.
+- **Pull request 348, the phone page.** The files mode asks for `map/site.json` alone; the three-file fallback, the format 1 arm of the page's check, its findings as text and the dev servers' three file names are gone. The invented yard is one format 2 file (`apps/wayfinding-web/test-site/yard.json`), and the public build is the same but for two unread constants and one branch.
+- **The shared code** (the pull request that carries this record). `packages/domain/src/wayfinding-import.ts` (1,791 lines) and `wayfinding-convert.ts` (277), their tests (2,249 lines), the test that held the fixture equal to the old developer map, and `apps/wayfinding-web/dev-map/`. Two files are cut, not deleted: `packages/contracts/src/wayfinding.ts` (302 lines to 120) keeps its name, because migration 0027 names it for the label rules, and keeps what format 2 always took from it: the limits, the coordinate, the label rules, the place name key and the place name schema, none of them changed. `packages/domain/src/wayfinding.test-support.ts` (247 to 35) keeps the origin and the metre helpers that the format 2 tests use. In all 5,355 lines out and 146 in, outside the documents. The format 1 route engine had gone before, with pull request 312.
+- **Tests.** 179 unit tests went with what they tested: 140 of the format 1 checker, 23 of the converter, 5 of the old developer map, 10 of the format 1 schemas (roads, rings, kinds, files, counts, a name used twice) and one that format 2 keeps every kind of format 1. Kept, with their cases: the 33 tests of the label rules, the name key and the coordinate, now asked of the rules themselves and no longer through a format 1 schema (with a rule taken out, its tests were seen to fail, for two of the rules); and the three tests of the format 2 fixture that stood in the converter's test file, in a file of their own. The floor of the unit project is the count the merged tree gives.
+
+**What cannot have changed.** The API stores only the document `checkWayfindingMapV2` returns, the database reads nothing inside a document, and no code of the API, the database or the worker knew format 1; so no stored or published map is touched. The format 2 checker, the parser, the public part and both IMDF exports gave the same answer, digest for digest, before and after the removal over 20,000 mutated maps (five seeds of 4,000, mutated from the repository's invented maps).
+
+**The fixes that waited for 297 and 301** (pull request 347, with one test's time in 345).
+
+- The IMDF import boxed a public building with no footprint from all its levels, the hidden ones too (T24). It takes the levels that stay public; with none, the building is hidden. No stored map could hold such a box: the import has no caller.
+- The import gave a one-way relationship a direction from the order of what lay between its ends (T29). With no origin or no destination, or both on one level, it is dropped and counted. And the door of a one-way or timed traversal that is dropped gets no two-way entrance from R10: it stays a place, is counted, and is joined by hand. The door is held by its id, wherever the traversal names it.
+- Which label was read no longer depends on the order of the language tags; each geometry refusal names the geometry it needs.
+- A text over its length is told as "text here can be at most 120 characters" by the parser and the import, not in the schema library's words.
+- The time budgets of the format 2 checker and of the IMDF tests measure the process's own work, not the wall clock; 345 gives the closure limit's test in the portal the time its 200 redraws take.
+
+**To settle before the IMDF import is offered to anyone** (it has no caller today, so none of these reaches a customer):
+
+1. A feature may name the venue's id as its level when the import adds the venue as the ground outside (`assemble` in `packages/domain/src/wayfinding-imdf.ts`). Refusing it refuses an archive that is accepted today.
+2. Problems of the finished draft carry `draft.` paths whose index is the draft's, not the archive file's (`finish`): a member cannot find the feature from them.
+3. One bad optional name (a direction mark, a line break, 121 characters) refuses a whole archive. Taking it as "no name" and counting it would be kinder; Michael's to decide.
+4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance.
+
+**Not verified.** No real IMDF archive of a customer was read; the import is held by its tests and its fuzz. The comparison over mutated maps covers the checker, the parser, the public part and the exports, not the import. Nothing of this was looked at in a browser, because nothing a browser shows changed in the shared code.
+
+No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.
