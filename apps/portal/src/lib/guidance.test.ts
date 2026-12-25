@@ -243,7 +243,7 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
 describe('the empty list of maps (decision W4: an Editor creates, an Admin or Owner publishes)', () => {
   it('tells whoever may create a map to publish nothing, and says who does', () => {
     const { action } = tables.WAYFINDING_MAPS_EMPTY;
-    expect(instructionsIn([action]).map(({ sentence }) => sentence)).toEqual([
+    expect(instructionsIn([action ?? '']).map(({ sentence }) => sentence)).toEqual([
       'Create a map and import its file.',
     ]);
     expect(action).toBe(
