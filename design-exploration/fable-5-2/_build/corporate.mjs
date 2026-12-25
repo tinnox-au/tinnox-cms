@@ -537,13 +537,15 @@ const LAYOUTS = [
   { name: 'Town hall day', main: 'Town hall, 11 Feb', band: '10%', screens: 4, mod: '3 Feb, 4:30 pm', zones: 'mb' },
 ];
 
+// `week` is each schedule's weekly events as [days, start hour, end hour], for its small drawing.
+const WD = [0, 1, 2, 3, 4];
 const SCHEDULES = [
-  { name: 'Kitchens, weekday', def: 'Staff news, week 6', events: 4, screens: 10, mod: '8 Feb, 11:05 am', selected: true },
-  { name: 'Lobby, client mornings', def: 'Lobby brand loop, national', events: 2, screens: 0, mod: '29 Jan, 4:22 pm' },
-  { name: 'Meeting floors, after hours', def: 'Meeting floors, quiet loop', events: 1, screens: 0, mod: '25 Jan, 1:10 pm' },
-  { name: 'Perth office hours', def: 'Staff news, week 6', events: 3, screens: 8, mod: '1 Feb, 9:24 am' },
-  { name: 'Results week', def: 'Lobby brand loop, national', events: 2, screens: 0, mod: '27 Jan, 9:12 am' },
-  { name: 'Town hall week', def: 'Staff news, week 6', events: 2, screens: 0, mod: '3 Feb, 4:36 pm' },
+  { name: 'Kitchens, weekday', def: 'Staff news, week 6', events: 4, screens: 10, mod: '8 Feb, 11:05 am', selected: true, week: [[WD, 7, 9], [WD, 11.5, 14], [[3], 9.5, 11.5], [[4], 15, 18]] },
+  { name: 'Lobby, client mornings', def: 'Lobby brand loop, national', events: 2, screens: 0, mod: '29 Jan, 4:22 pm', week: [[WD, 8, 10], [[1, 3], 15, 17]] },
+  { name: 'Meeting floors, after hours', def: 'Meeting floors, quiet loop', events: 1, screens: 0, mod: '25 Jan, 1:10 pm', week: [[WD, 18, 20]] },
+  { name: 'Perth office hours', def: 'Staff news, week 6', events: 3, screens: 8, mod: '1 Feb, 9:24 am', week: [[WD, 7, 9], [WD, 12, 13.5], [[4], 15, 17]] },
+  { name: 'Results week', def: 'Lobby brand loop, national', events: 2, screens: 0, mod: '27 Jan, 9:12 am', week: [[[2], 10, 12], [WD, 12, 14]] },
+  { name: 'Town hall week', def: 'Staff news, week 6', events: 2, screens: 0, mod: '3 Feb, 4:36 pm', week: [[[3], 9.5, 11.5], [[0, 1, 2], 16, 17.5]] },
 ];
 // Weekly events of "Kitchens, weekday": days 0 (Mon) to 6 (Sun), hours as decimals.
 const EVENTS = [
@@ -723,7 +725,7 @@ const viewToggle = (pressed = 'list') =>
   `<div class="seg seg--icons" role="group" aria-label="View"><button type="button" aria-pressed="${pressed === 'list'}" aria-label="List view">${icon('list', { size: 15 })}</button><button type="button" aria-pressed="${pressed === 'grid'}" aria-label="Grid view">${icon('layout-grid', { size: 15 })}</button></div>`;
 const refreshButton = () => `<button type="button" class="iconbtn" aria-label="Refresh">${icon('refresh-cw', { size: 15 })}</button>`;
 const rowMenu = (name) => `<button type="button" class="iconbtn iconbtn--row" aria-label="Actions for ${esc(name)}">${icon('ellipsis', { size: 16 })}</button>`;
-const check = (name) => `<input type="checkbox" class="box" aria-label="Select ${esc(name)}">`;
+const check = (name) => `<label class="boxhit"><input type="checkbox" class="box" aria-label="Select ${esc(name)}"></label>`;
 const sortable = (label, dir = '') =>
   `<button type="button" class="sort"${dir ? ` aria-label="${label}, sorted ${dir === 'up' ? 'ascending' : 'descending'}"` : ''}>${label}${icon(dir === 'up' ? 'arrow-up' : dir === 'down' ? 'arrow-down' : 'chevrons-up-down', { size: 12 })}</button>`;
 
@@ -900,7 +902,7 @@ ${toolbar({ search: 'Search screens', filters, create: 'Add screen' })}
 <section class="panel" aria-label="Screens">
 <table class="ledger ledger--screens">
 <thead><tr>
-<th scope="col" class="boxcol"><input type="checkbox" class="box" aria-label="Select all screens on this page"></th>
+<th scope="col" class="boxcol"><label class="boxhit"><input type="checkbox" class="box" aria-label="Select all screens on this page"></label></th>
 <th scope="col">${sortable('Name', 'up')}</th>
 <th scope="col">${sortable('Status')}</th>
 <th scope="col">${sortable('Content')}</th>
@@ -955,7 +957,7 @@ ${toolbar({ search: 'Search media', filters, create: 'Add media' })}
 <section class="panel" aria-label="Media files">
 <table class="ledger ledger--media">
 <thead><tr>
-<th scope="col" class="boxcol"><input type="checkbox" class="box" aria-label="Select all files on this page"></th>
+<th scope="col" class="boxcol"><label class="boxhit"><input type="checkbox" class="box" aria-label="Select all files on this page"></label></th>
 <th scope="col">${sortable('Name')}</th>
 <th scope="col">Kind</th>
 <th scope="col">Details</th>
@@ -1029,7 +1031,7 @@ ${toolbar({ search: 'Search playlists', end: `${viewToggle('list')}${refreshButt
 <section class="panel" aria-label="Playlists">
 <table class="ledger ledger--playlists">
 <thead><tr>
-<th scope="col" class="boxcol"><input type="checkbox" class="box" aria-label="Select all playlists on this page"></th>
+<th scope="col" class="boxcol"><label class="boxhit"><input type="checkbox" class="box" aria-label="Select all playlists on this page"></label></th>
 <th scope="col">${sortable('Name')}<span class="thnote">and description</span></th>
 <th scope="col" class="num">${sortable('Items')}</th>
 <th scope="col" class="num">${sortable('Length')}</th>
@@ -1166,6 +1168,17 @@ ${LAYOUT_SITES.map((s) => `<tr><th scope="row"><a class="rowlink" href="screens.
   return shell({ page: 'layouts', title: 'Layouts', sub: `${LIBRARY.layouts} layouts`, body });
 }
 
+/** A schedule's week, drawn small: seven days across, 06:00 to 20:00 down, a block per event. */
+function weekGlyph(week) {
+  const H = 22;
+  const y = (h) => ((h - 6) / 14) * H;
+  const days = Array.from({ length: 7 }, (_, d) => `<rect class="wg-day" x="${d * 6}" y="0" width="5" height="${H}"/>`).join('');
+  const blocks = week
+    .flatMap(([ds, a, b]) => ds.map((d) => `<rect class="wg-ev" x="${d * 6}" y="${y(a).toFixed(2)}" width="5" height="${(y(b) - y(a)).toFixed(2)}"/>`))
+    .join('');
+  return `<svg class="weekglyph" width="41" height="${H}" viewBox="0 0 41 ${H}" aria-hidden="true" focusable="false">${days}${blocks}</svg>`;
+}
+
 function schedules() {
   const sel = SCHEDULES.find((s) => s.selected);
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1191,7 +1204,7 @@ ${toolbar({ search: 'Search schedules', end: refreshButton(), create: 'Create sc
 <tbody>
 ${SCHEDULES.map(
   (s) => `<tr${s.selected ? ' class="is-selected" aria-selected="true"' : ''}>
-<th scope="row"><span class="namecell"><span class="tile" aria-hidden="true">${icon('calendar-days', { size: 16 })}</span><a class="rowlink" href="#">${esc(s.name)}</a></span></th>
+<th scope="row"><span class="namecell">${weekGlyph(s.week)}<a class="rowlink" href="#">${esc(s.name)}</a></span></th>
 <td><a class="plainlink" href="playlists.html">${esc(s.def)}</a></td>
 <td class="num">${s.events}</td>
 <td class="num${s.screens ? '' : ' is-zero'}">${s.screens}</td>

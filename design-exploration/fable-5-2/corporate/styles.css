@@ -491,11 +491,33 @@ strong {
   height: 28px;
 }
 .box {
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
   margin: 0;
-  accent-color: var(--accent);
+  border: 1.25px solid var(--line-control);
+  border-radius: 3px;
+  background: var(--surface);
   vertical-align: middle;
+  cursor: pointer;
+}
+.box:hover {
+  border-color: var(--ink);
+}
+.box:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.box:checked::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  margin-top: -2px;
+  border: solid var(--on-accent);
+  border-width: 0 0 1.75px 1.75px;
+  transform: rotate(-45deg);
 }
 .select {
   position: relative;
@@ -778,7 +800,7 @@ strong {
 }
 .rowlink {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 580;
   text-decoration: none;
 }
 .rowlink:hover {
@@ -1195,7 +1217,7 @@ strong {
   flex: 1;
 }
 .row__title {
-  font-weight: 600;
+  font-weight: 580;
 }
 .row__sub {
   display: block;
@@ -1312,7 +1334,20 @@ strong {
   white-space: nowrap;
 }
 .boxcol {
-  width: 40px;
+  width: 44px;
+}
+.ledger tr > .boxcol:first-child {
+  padding-left: 12px;
+  padding-right: 4px;
+}
+/* The checkbox is drawn at 16 px; its label makes the target 24 px. */
+.boxhit {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  vertical-align: middle;
+  cursor: pointer;
 }
 .menucol {
   width: 46px;
@@ -1332,7 +1367,7 @@ strong {
   text-decoration: underline;
 }
 .rowname {
-  font-weight: 600;
+  font-weight: 580;
 }
 .kindcell {
   display: inline-flex;
@@ -1969,7 +2004,12 @@ strong {
   color: var(--ink);
 }
 .barcell {
-  width: 132px;
+  width: 116px;
+}
+.ledger--items .thumb--land,
+.ledger--items .thumb--icon {
+  width: 56px;
+  height: 31.5px;
 }
 .bar {
   display: block;
@@ -2476,6 +2516,9 @@ strong {
   .rows .row {
     align-items: flex-start;
   }
+  .rows--tight .row__main > .row__sub {
+    white-space: normal;
+  }
   .foot {
     flex-direction: column;
     gap: 4px;
@@ -2515,4 +2558,38 @@ strong {
 }
 .loopbar .is-video {
   background: var(--ink-2);
+}
+
+/* A schedule's week, drawn small in its row */
+.weekglyph {
+  flex: none;
+}
+.wg-day {
+  fill: var(--line-strong);
+}
+.wg-ev {
+  fill: var(--tick);
+}
+
+/* Targets: a link inside a row keeps its line, and answers over 24 px of height. */
+/* Where the link is a block (a grid or flex child), the margin takes the padding back. */
+.rowlink,
+.plainlink,
+.wm {
+  padding-block: 4px;
+  margin-block: -4px;
+}
+.ledger thead th.boxcol {
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+.panel__link {
+  min-height: 24px;
+}
+.signin__help a {
+  display: inline-block;
+  padding-block: 3px;
+}
+.counter:focus-visible {
+  outline-offset: -3px;
 }
