@@ -881,5 +881,8 @@ from: CMS-117
 ### CMS-175
 from: CMS-117
 
+**Notes**
+- 25 Dec: Confirmed on the test site: a cancel event from the file input closes the window. Cause: ModalSurface's onCancel treats it as Escape. Fix: act only when event.target is the dialog itself, with a test; the directory and place list windows use the same component
+
 ### CMS-176
 from: CMS-117
