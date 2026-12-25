@@ -1,0 +1,149 @@
+/*
+ * TINNOX CMS, education sector theme ("Quad"): warm paper, a deep eucalyptus side rail, rounded
+ * panels and one colour per campus building. Token names follow
+ * apps/portal/src/styles/tokens.css. New tokens are marked NEW. One theme.
+ * Colours in styles.css come only from here (artwork in the SVGs excepted).
+ */
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg: #f6f3ec;
+  --surface: #ffffff;
+  --surface-2: #faf8f3;
+  --surface-3: #ece7dc;
+  --row-selected-hover: #e6e0d2;
+  --glass: rgb(246 243 236 / 0.93);
+  --scrim: rgb(14 34 28 / 0.55);
+
+  /* The side rail: where you are */
+  --rail: #143f35; /* NEW */
+  --rail-hover: #1c4f43; /* NEW */
+  --rail-line: rgb(244 241 232 / 0.2); /* NEW */
+  --on-rail: #f4f1e8; /* NEW */
+  --on-rail-2: #b8d3c7; /* NEW */
+  --rail-current: #f4f1e8; /* NEW: the pill behind the current page */
+  --on-rail-current: #143f35; /* NEW */
+
+  /* Fills */
+  --fill: rgb(23 32 28 / 0.05);
+  --fill-hover: rgb(23 32 28 / 0.09);
+  --fill-disabled: rgb(23 32 28 / 0.03);
+
+  /* Lines */
+  --line: #e2ddd0;
+  --line-strong: #c9c2b0;
+  --line-control: #6f7a73;
+
+  /* Text */
+  --ink: #17201c;
+  --ink-2: #424c47;
+  --ink-3: #5a645e;
+
+  /* Actions */
+  --accent: #1c5b4a;
+  --accent-hover: #154737;
+  --on-accent: #ffffff;
+  --nav-icon: #4f6a5f;
+  --link: #1d5c8f;
+  --link-hover: #154668;
+  --highlight: #f2b33d; /* NEW: today and now */
+  --on-highlight: #17201c; /* NEW */
+  --focus: #b45309;
+  --focus-halo: rgb(180 83 9 / 0.22);
+
+  /* Status: each also has its own icon and its word */
+  --ok: #1e6b3c;
+  --ok-bg: #e4f2e7;
+  --ok-hover: #15522d;
+  --info: #1c5d91; /* NEW */
+  --info-bg: #e3eef8; /* NEW */
+  --warn: #8a4f00;
+  --warn-bg: #fcefd9;
+  --danger: #b3261e;
+  --danger-bg: #fbe7e5;
+  --danger-text-hover: #8c1d17;
+  --danger-solid-hover: #8f1f19;
+  --on-danger: #ffffff;
+  --neutral-bg: #eceae3;
+  --chip-pressed-hover: #154737;
+
+  /* Buildings: the campus's own wayfinding colours. NEW */
+  --b-a: #a2411c; /* A Welcome Centre */
+  --b-a-bg: #fbe9e2;
+  --b-b: #1f5ca8; /* B Library */
+  --b-b-bg: #e5eefb;
+  --b-c: #7b3a86; /* C Student Hub */
+  --b-c-bg: #f3e7f5;
+  --b-d: #0b6b6b; /* D Science Building */
+  --b-d-bg: #e0f0ef;
+  --b-e: #855800; /* E Lecture Theatres */
+  --b-e-bg: #f8eed6;
+  --b-f: #4c4aa0; /* F Sports Centre */
+  --b-f-bg: #eae9f8;
+  --on-building: #ffffff;
+
+  /* Tags */
+  --tag-teal: #0d6e68;
+  --tag-sky: #1d6fb0;
+  --tag-slate: #66706a;
+  --tag-green: #2f7d3b;
+  --tag-amber: #a86400;
+  --tag-red: #b3261e;
+  --tag-violet: #6a45b0;
+  --tag-pink: #a83272;
+
+  /* Type */
+  --font-head: 'Bricolage Grotesque', 'Avenir Next', 'Segoe UI', sans-serif;
+  --font-body: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  /* Shape: soft, not bubbly */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  --h-sm: 30px;
+  --h-md: 38px;
+  --h-lg: 48px;
+
+  --shadow-1: 0 1px 2px rgb(40 50 40 / 0.06);
+  --shadow-2: 0 8px 24px rgb(24 40 32 / 0.14);
+  --shadow-3: 0 20px 48px rgb(24 40 32 / 0.2);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 5px var(--focus);
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t: 180ms;
+  --t-slow: 280ms;
+
+  --sidebar-w: 228px;
+  --sidebar-w-collapsed: 76px;
+  --header-h: 56px;
+  --content-max: 1440px;
+  --gutter: 28px;
+
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+}
+
+@media (max-width: 760px) {
+  :root {
+    --gutter: 16px;
+  }
+}
