@@ -1,8 +1,7 @@
 import { useCallback, useState } from 'react';
-import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { useLoad } from '../../hooks/useLoad.ts';
 import { checkStoredDocument, type CheckedHere } from '../../lib/wayfinding.ts';
+import { useReadAtOpening } from './useReadAtOpening.ts';
 
 export type CheckedVersion =
   | { readonly status: 'loading' }
@@ -14,10 +13,10 @@ export type CheckedVersion =
  * `known` when this tab checked it already, else read from the server (`map.write`). Ready with
  * null while no version is asked for.
  *
- * Always about `versionId`: `useLoad` keeps the last answer while the next one is read, and when
- * that read fails, but another version's places must never stand at a publish (T24). A dialog
- * gives its `opening` (`useOpening`), so that each opening reads again and none keeps the failure
- * of the one before.
+ * Always about `versionId`: another version's places must never stand at a publish (T24), so the
+ * answer is asked for under a name that holds the version (`useReadAtOpening` drops one given
+ * under another name). A dialog gives its `opening` (`useOpening`), so that each opening reads
+ * again and none keeps the failure of the one before; "Try again" is another name too.
  */
 export function useCheckedVersion(
   mapId: string,
@@ -26,27 +25,17 @@ export function useCheckedVersion(
   opening = '',
 ): CheckedVersion {
   const [attempt, setAttempt] = useState(0);
-  const asked = `${opening} ${String(attempt)} ${versionId ?? ''}`;
-  const load = useCallback(
-    async (signal: AbortSignal): Promise<{ of: string; found: CheckedVersion }> => {
-      if (versionId === null || known !== null) {
-        return { of: asked, found: { status: 'ready', data: known } };
-      }
-      try {
-        const document = await api.getWayfindingVersionDocument(mapId, versionId, signal);
-        return { of: asked, found: { status: 'ready', data: checkStoredDocument(document) } };
-      } catch (error) {
-        if (isAbort(error)) throw error;
-        const retry = () => {
-          setAttempt((count) => count + 1);
-        };
-        return { of: asked, found: { status: 'error', error, retry } };
-      }
-    },
-    [mapId, versionId, known, asked],
+  const retry = useCallback(() => {
+    setAttempt((count) => count + 1);
+  }, []);
+  const read = useCallback(
+    async (signal: AbortSignal): Promise<CheckedHere | null> =>
+      versionId === null || known !== null
+        ? known
+        : checkStoredDocument(await api.getWayfindingVersionDocument(mapId, versionId, signal)),
+    [mapId, versionId, known],
   );
-  const { state } = useLoad(load);
-  return state.status === 'ready' && state.data.of === asked
-    ? state.data.found
-    : { status: 'loading' };
+  const found = useReadAtOpening(true, `${opening} ${String(attempt)} ${versionId ?? ''}`, read);
+  if (found.status === 'error') return { ...found, retry };
+  return found.status === 'ready' ? { status: 'ready', data: found.data } : found;
 }

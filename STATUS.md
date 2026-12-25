@@ -84,7 +84,6 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | Michael 25 Dec | - | 25 Dec |
 
 ## In review
 
@@ -100,6 +99,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
 | CMS-155 | 25 Dec | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
 | CMS-172 | 24 Dec | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
 | CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
@@ -786,8 +786,8 @@ from: CMS-112
 **Notes**
 - 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later.
 - 24 Dec: First round merged, each part checked by a second model: 307 to 316, 319, 320, 321, 324, 325 and 330.
-- 25 Dec: Second round merged, each with an independent review: 332 and 340 server, 334 phone map, 333 and 338 portal, 336 rooms follow their places, 339 screens (emergency list starts with the nearest place).
-- 25 Dec: Still open in this round: 343 portal simplifications (last), then the removal of format 1.
+- 25 Dec: Second round merged, each with an independent review: 332 and 340 server, 334 phone map, 333, 338 and 343 portal, 336 rooms follow their places, 339 screens (emergency list starts with the nearest place). Record: plan 14.54.
+- 25 Dec: Left: the removal of format 1. It waits for Michael: his private trial map converted, or his word that he does not need it.
 - 24 Dec: Later: route engine test with a farther place whose reference comes first, and the same float noise in nearerJunction; a test with over 100 emergency signs on one level.
 - 25 Dec: On a small screen the step-free alternative can stand on the emergency list's second page.
 
@@ -889,6 +889,9 @@ from: CMS-117
 
 **Notes**
 - 25 Dec: Confirmed on the test site: a cancel event from the file input closes the window. Cause: ModalSurface's onCancel treats it as Escape. Fix: act only when event.target is the dialog itself, with a test; the directory and place list windows use the same component
+
+**Evidence**
+Merged after an independent review, all checks green; tests send the event the browser sends. A real press of Cancel on the test site waits for the next deploy.
 
 ### CMS-176
 from: CMS-117

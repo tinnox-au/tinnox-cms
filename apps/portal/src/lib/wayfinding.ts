@@ -46,6 +46,7 @@ import {
   type WayfindingFindingV2,
   type WayfindingReachabilityV2,
 } from '@tinnox/domain';
+import { countLabel } from './listView.ts';
 import { fromGeojson, isMapGeojson, LAYER_MEMBER_BYTES } from './wayfindingGeojson.ts';
 import type { z } from 'zod';
 
@@ -96,13 +97,10 @@ export const WAYFINDING_OFF =
 export const WAYFINDING_INTRO =
   'Indoor and outdoor maps that visitors open on their phone from a printed code: search a place, then follow the route.';
 
-const plural = (n: number, one: string, many = `${one}s`): string =>
-  `${String(n)} ${n === 1 ? one : many}`;
-
-export const mapCount = (n: number): string => plural(n, 'map');
-export const versionCount = (n: number): string => plural(n, 'version');
-export const linkCount = (n: number): string => plural(n, 'active link');
-export const opensLabel = (n: number): string => plural(n, 'open');
+export const mapCount = (n: number): string => countLabel(n, 'map');
+export const versionCount = (n: number): string => countLabel(n, 'version');
+export const linkCount = (n: number): string => countLabel(n, 'active link');
+export const opensLabel = (n: number): string => countLabel(n, 'open');
 
 /**
  * The host a printed sheet writes under its code (threat T27): what a visitor can check before
@@ -613,7 +611,7 @@ export function publicPreview(
 
 /** "12 places on 3 levels, 40 paths": the public part in one line. */
 export function previewLine(preview: PublicPreview): string {
-  return `${plural(preview.shown.places, 'place')} on ${plural(preview.shown.levels, 'level')}, ${plural(preview.shown.paths, 'path')}`;
+  return `${countLabel(preview.shown.places, 'place')} on ${countLabel(preview.shown.levels, 'level')}, ${countLabel(preview.shown.paths, 'path')}`;
 }
 
 /** What is left out as hidden, layer by layer, or an empty list when nothing is. */
@@ -626,8 +624,8 @@ export function hiddenLines(preview: PublicPreview): string[] {
 /** "40 of 42 places reach each other": a profile's line of the reachability report. */
 export function reachLine(reach: PublicReach): string {
   return reach.connected === reach.places
-    ? `${PROFILE_LABELS[reach.profile]}: all ${plural(reach.places, 'place')} reach each other`
-    : `${PROFILE_LABELS[reach.profile]}: ${String(reach.connected)} of ${plural(reach.places, 'place')} reach each other`;
+    ? `${PROFILE_LABELS[reach.profile]}: all ${countLabel(reach.places, 'place')} reach each other`
+    : `${PROFILE_LABELS[reach.profile]}: ${String(reach.connected)} of ${countLabel(reach.places, 'place')} reach each other`;
 }
 
 /** "Room 1.01 (Level 1)": a place with its level, since names repeat across levels. */
@@ -642,13 +640,25 @@ export interface PublicPart {
 }
 
 /**
+ * What the checker says of a stored document that it passes. The server stored only what its
+ * checker passed, so a fault means the checker grew stricter since, and this throws: the publish
+ * would refuse the version too (`check_failed`).
+ */
+export function passedCheck(
+  value: unknown,
+): Extract<ReturnType<typeof checkWayfindingMapV2>, { readonly ok: true }> {
+  const result = checkWayfindingMapV2(value);
+  if (!result.ok)
+    throw new Error('This version no longer passes the map checker. Import the map again.');
+  return result;
+}
+
+/**
  * The public part of a stored version's document, as the publish derives it. A hidden place is in
  * neither the document nor the places, so nothing the member sees or chooses can name one.
  */
 export function publicPartOf(value: unknown): PublicPart {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const result = passedCheck(value);
   return {
     document: deriveWayfindingPublicMap(result.checked),
     places: publicPreview(result.checked, result.reachability).places,
@@ -661,14 +671,9 @@ export interface CheckedHere {
   readonly warnings: readonly MapFinding[];
 }
 
-/**
- * The check of a stored document. The server stored only what its checker passed, so a fault
- * means the checker grew stricter since: the publish would refuse it too (`check_failed`).
- */
+/** The check of a stored document; a fault as `passedCheck` says it. */
 export function checkStoredDocument(value: unknown): CheckedHere {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const result = passedCheck(value);
   return {
     preview: publicPreview(result.checked, result.reachability),
     warnings: result.warnings.map(fromV2),
@@ -685,11 +690,9 @@ export interface EditingCheck {
 export const mapWarnings = (warnings: readonly WayfindingFindingV2<string>[]): MapFinding[] =>
   warnings.map(fromV2);
 
-/** The check of a stored document that is to be edited; a fault as `checkStoredDocument` says it. */
+/** The check of a stored document that is to be edited; a fault as `passedCheck` says it. */
 export function checkForEditing(value: unknown): EditingCheck {
-  const result = checkWayfindingMapV2(value);
-  if (!result.ok)
-    throw new Error('This version no longer passes the map checker. Import the map again.');
+  const result = passedCheck(value);
   const { checked, warnings, reachability } = result;
   return { checked, warnings: mapWarnings(warnings), reachability };
 }
