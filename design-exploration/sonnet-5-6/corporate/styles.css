@@ -412,3 +412,20 @@ tr.is-selected td { background: var(--surface-2); }
   .activity .data td.who { grid-column: 1; grid-row: 3; font-size: 12px; }
   .activity .data td.num { grid-column: 2; grid-row: 1 / span 3; font-size: 12px; align-self: start; }
 }
+
+/* Narrow screens, pages other than the dashboard: stack, and let wide tables scroll in their own box. */
+@media (max-width: 760px) {
+  .signin { grid-template-columns: minmax(0, 1fr); }
+  .signin-art { display: none; }
+  .signin-panel { padding: 40px 20px; }
+  .signin-panel h1 { font-size: 32px; }
+  .media-split, .split-2, .stage-body { grid-template-columns: minmax(0, 1fr); }
+  .cards, .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .panel.flush, .panel.week { overflow-x: auto; position: relative; }
+  .panel-head { flex-wrap: wrap; }
+  .weekgrid { grid-template-columns: 44px repeat(7, 92px); }
+  .seg { flex-wrap: wrap; }
+  .downloads { align-items: flex-start; }
+  .dl-buttons { flex-wrap: wrap; margin-top: 0; }
+  .downloads .hint { text-align: left; }
+}
