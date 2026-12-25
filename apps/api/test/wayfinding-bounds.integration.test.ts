@@ -1,8 +1,9 @@
 /**
  * Bounds of the wayfinding server that planted faults showed no test held (CMS-156;
  * docs/wayfinding-plan.md section 14.49): the two ceilings with no test, a version read through
- * another map, what a screen's map file costs the database, and what the count of opens does
- * when it cannot know whether its write was stored.
+ * another map, what a publish says of a stored version the checker refuses now, what a screen's
+ * map file costs the database, and what the count of opens does when it cannot know whether its
+ * write was stored.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -120,6 +121,51 @@ describe('the ceilings', () => {
       (event) => event.action === 'wayfinding.version_import',
     );
     expect(row).toMatchObject({ result: 'denied', objectId: mapId, detail: { reason: 'full' } });
+  });
+});
+
+describe('a stored version the checker refuses now', () => {
+  it('is refused at its publish with what the checker found, and the denied row of the attempt', async () => {
+    const { org, owner } = await organisation('Wayfinding, a version of older rules');
+    const mapId = await createWayfindingMap(owner);
+    const versionId = randomUUID();
+    // As an older release could have stored it: the import would refuse it today.
+    await asMigratorIn(org.orgId, (client) =>
+      client.query(
+        `INSERT INTO wayfinding_map_version
+           (id, org_id, map_id, document, checker_version, warning_codes, imported_by)
+         VALUES ($1, $2, $3, convert_to('{"format":2}', 'UTF8'), 1, '{}', $4)`,
+        [versionId, org.orgId, mapId, org.membershipId],
+      ),
+    );
+    const refused = await expectError(
+      await owner.fetch(`/api/wayfinding/maps/${mapId}/publish`, {
+        method: 'POST',
+        json: { versionId, replacesVersionId: null, confirmation: 'public_and_safe_1' },
+      }),
+      'conflict',
+    );
+    expect(refused.message).toBe(
+      'This version no longer passes the map checker. Import the map again.',
+    );
+    // What an import of the same document answers as details, whichever findings those are.
+    const imported = await expectError(
+      await owner.fetch(`/api/wayfinding/maps/${mapId}/versions`, {
+        method: 'POST',
+        json: { format: 2 },
+      }),
+      'validation_failed',
+    );
+    expect(refused.details?.length).toBeGreaterThan(0);
+    expect(refused.details).toEqual(imported.details);
+    const [row] = (await auditEvents(owner, '&category=wayfinding')).filter(
+      (event) => event.action === 'wayfinding.publish',
+    );
+    expect(row).toMatchObject({
+      result: 'denied',
+      objectId: mapId,
+      detail: { versionId, reason: 'check_failed' },
+    });
   });
 });
 

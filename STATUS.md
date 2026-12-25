@@ -53,7 +53,6 @@ None.
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | proposed | - | 25 Dec |
-| CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | proposed | - | 25 Dec |
 | CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | proposed | - | 25 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 
@@ -85,7 +84,7 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-173 | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | Michael 25 Dec | - | 25 Dec |
+| CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | Michael 25 Dec | - | 25 Dec |
 
 ## In review
 
@@ -95,6 +94,7 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
+| CMS-173 | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | Michael 25 Dec | #341 | 25 Dec |
 
 ## Done, last 14 days
 
@@ -786,10 +786,10 @@ from: CMS-112
 **Notes**
 - 24 Dec: Michael, 24 Dec: no customer ever had a format 1 map, so format 1 goes; 'Accept all': much longer from 50 m and half as long again; upright 15.8 to 17.4 inch panels at 830 mm; long forms ask before discarding; Wayfinding instead of Maps in the playlist editor; indexes later.
 - 24 Dec: First round merged, each part checked by a second model: 307 to 316, 319, 320, 321, 324, 325 and 330.
-- 24 Dec: For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
-- 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
-- 25 Dec: PR 332 (routes) and PR 334 (phone map: Call 000, much longer step-free routes) merged after an independent review each. PR 333 (portal) is approved and waits for the licence pull request 331
-- 25 Dec: PR 333 merged: long wayfinding forms in the portal ask before what was entered is thrown away. Left in this round: larger portal simplifications, the API split, kiosk refactoring
+- 25 Dec: Second round merged, each with an independent review: 332 and 340 server, 334 phone map, 333 and 338 portal, 336 rooms follow their places, 339 screens (emergency list starts with the nearest place).
+- 25 Dec: Still open in this round: 343 portal simplifications (last), then the removal of format 1.
+- 24 Dec: Later: route engine test with a farther place whose reference comes first, and the same float noise in nearerJunction; a test with over 100 emergency signs on one level.
+- 25 Dec: On a small screen the step-free alternative can stand on the emergency list's second page.
 
 ### CMS-157
 
@@ -828,7 +828,7 @@ from: CMS-156
 - 24 Dec: Michael, 24 Dec: release file becomes .img.xz; bootloader tools (rpi-eeprom, raspi-utils, raspi-config, sudo) leave the field build and stay on the test build, rewording the 2 Dec 'the packages stay'; no compressed root in this batch.
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
 - 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
-- 25 Dec: built and reviewed on the branch, local only: the safety net (S01-S14: boot and kiosk tests, size, package, path and Pi 5 guards), the missing planted faults (F01-F03, N1, N2), two sysctl fixes and the resolv.conf fix. Nothing removed yet; removals S17-S29 are building.
+- 25 Dec: on the branch, local only: the safety net (S01-S14), missing planted faults, three fixes, first removals (S17-S19). Building in six parallel lanes: removals S20-S34 on the main line, the deferred findings (F05-F52) in five side worktrees.
 
 ### CMS-165
 from: CMS-161
@@ -882,6 +882,7 @@ from: CMS-117
 - 25 Dec: Also: much empty space around the map (most in portrait); the accessible toilet sign covers WC; some names are left out in portrait (East Entrance, Stairs B, Koto Sushi); many directory pages with few rows; check on larger screens
 - 25 Dec: Run sheet 1.6 and section 2: portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation; and the portrait playlist needs more than 240 s to show every page
 - 25 Dec: Marked-up pictures from the bench Pi, landscape and portrait: docs/evidence/wayfinding-screen-overflow-landscape.png and docs/evidence/wayfinding-screen-overflow-portrait.png, in PR 337 (on main once it is merged)
+- 25 Dec: Causes with path and line: text of PR 339. A name has a fixed size and is never tested against its shop's walls; the map's share of the page is fixed. Fitting names to shops probably needs a new field (which area belongs to which place).
 
 ### CMS-175
 from: CMS-117
@@ -897,3 +898,4 @@ from: CMS-117
 
 **Notes**
 - 25 Dec: Michael, 25 Dec: 'maybe we do offline test later, can defer this'. It needs the Wi-Fi off at the router, because the Pi turns its own Wi-Fi on again at every start
+- 25 Dec: The ten-minute network-off check (run sheet S12) passed on 25 Dec in portrait, player 0.11.0: the map stayed and turned its pages, the portal said Not reporting, then In sync again. Only the restart with no network is left

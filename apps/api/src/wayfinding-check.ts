@@ -11,12 +11,14 @@
  * worker is started for the job and ended after it, so nothing of one member's map stays in a
  * thread another member's job uses.
  */
+import { WAYFINDING_V2_LIMITS, type ApiErrorDetail } from '@tinnox/contracts';
 import { Worker } from 'node:worker_threads';
 import { HttpError } from './errors.ts';
 import { createInFlightLimit } from './in-flight.ts';
 import type {
   WayfindingClosureCheck,
   WayfindingClosureResult,
+  WayfindingDocumentRefusal,
   WayfindingImportResult,
   WayfindingPublishResult,
 } from './wayfinding-documents.ts';
@@ -128,4 +130,17 @@ export async function checkClosureInWorker(
     text,
     check: closure,
   })) as WayfindingClosureResult;
+}
+
+/** What a check that refused a document answers as details: the checker's findings, or the one reason. */
+export function refusedDocumentDetails(refusal: WayfindingDocumentRefusal): ApiErrorDetail[] {
+  if (refusal.reason === 'faults') {
+    return refusal.faults.map((fault) => ({ path: fault.path, message: fault.message }));
+  }
+  const message = {
+    not_json: 'The file is not JSON. Export the map again from the tool that made it.',
+    too_deep: 'The file nests deeper than any map does. Export the map again.',
+    too_large: `The map is larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB once checked.`,
+  }[refusal.reason];
+  return [{ path: 'document', message }];
 }
