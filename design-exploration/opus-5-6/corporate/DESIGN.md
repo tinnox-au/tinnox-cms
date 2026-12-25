@@ -107,26 +107,26 @@ A theme alone (new values for the existing names, plus the font files) gives a q
 
 "What it needs" comes from reading `packages/contracts` and the portal's dashboard code; the days are a rough guess for one person, with tests.
 
-| Change | Why | What it needs | Rough cost |
-|---|---|---|---|
-| **Frame:** dark sidebar and stage as one shape, light sheet under it | Separates "what our screens show" from "what I work on" on every page | Portal shell and page header | M, 4 to 5 days |
-| **Dashboard:** wall of all screens by site, at true proportions | The overview a multi-site company buys | Portal only: the dashboard already loads every screen, its canvas, site, status and content; the playlist list has the first four media of each playlist. Apps have no picture yet, so they need a drawn tile. Needs a rule for more than about 300 screens | L, 5 to 7 days |
-| **Dashboard:** the four counters are also the key to the wall | One legend less; each swatch is the state's look | Portal only | S, 1 day |
-| **Dashboard:** local time and exceptions beside each site | "Is Perth awake yet?" is a daily question; explains why its tiles are dim | Portal only | S, 1 day |
-| **Dashboard:** changes waiting listed by content, not by screen | "What will change?" comes before "where?" | Portal only: regroup the push plan | S, 1 day |
-| **Name of the person** beside a file and a waiting change | Accountability without opening the audit log | API: files and playlists only store when they changed, not who; the audit log knows | M, 2 to 3 days |
-| **Media:** files of the last week, large, above the list | People come here to find what they just added | Portal only | S, 2 days |
-| **Apps:** one wayfinding map open, with its closure and the visitor's phone view | Wayfinding is a strong feature hidden behind a link today | Portal: draw a published map small | M, 4 days |
-| **Playlists:** one playlist open, each item as wide as its seconds; a column with its first items | Shows balance at a glance: what gets too much time | Portal: one more call for the open playlist | M, 3 days |
-| **Layouts:** three layouts drawn with the first item of each zone, on the shape of a screen that uses them; the band's playlist named in the list | A layout is a picture, so show the picture | Portal only: the list already has every zone and its playlist | S, 2 days |
-| **Schedules:** one schedule's week open, with today and the time now | Answers "what is on at 3 pm on Thursday" without opening an editor | Portal: one more call for the open schedule | M, 3 days |
-| **Schedules:** playlists of the events named in the list | "5 events" says little | API: the list has only the number of events | S, 1 day |
-| **Screens:** filter by site, one tick for each screen; previews at true proportions; "needs attention first" | Sites are how these companies are organised | Portal only | M, 3 days |
-| **Reports:** the six items with the most time on screen, above the tables | One answer before the detail | Portal: the report can already group by item | S, 2 days |
-| **Sign-in:** the lit wall beside the form | First impression | The product does not know the organisation before sign-in, so it needs a fixed set of sector artwork; the demo uses Halden Reeve's | S, 1 to 2 days |
-| **Smaller windows:** the sidebar folds to a bar with the wordmark, the organisation and a menu | The organisation must stay in view when someone pushes from a phone | Portal shell | S, 1 day |
+| Change | Why | Rough cost | What it needs |
+| --- | --- | --- | --- |
+| **Frame:** dark sidebar and stage as one shape, light sheet under it | Separates "what our screens show" from "what I work on" on every page | M, 4 to 5 days | Portal shell and page header |
+| **Dashboard:** wall of all screens by site, at true proportions | The overview a multi-site company buys | L, 5 to 7 days | Portal only: the dashboard already loads every screen, its canvas, site, status and content; the playlist list has the first four media of each playlist. An app has no picture file, so its tile uses the portal's app preview. Needs a rule for more than about 300 screens |
+| **Dashboard:** the four counters are also the key to the wall | One legend less; each swatch is the state's look | S, 1 day | Portal only |
+| **Dashboard:** local time and exceptions beside each site | "Is Perth awake yet?" is a daily question; explains why its tiles are dim | S, 1 day | Portal only |
+| **Dashboard:** changes waiting listed by content, not by screen | "What will change?" comes before "where?" | S, 1 day | Portal only: regroup the push plan |
+| **Name of the person** beside a file and a waiting change | Accountability without opening the audit log | M, 2 to 3 days | API: files and playlists only store when they changed, not who; the audit log knows |
+| **Media:** files of the last week, large, above the list | People come here to find what they just added | S, 2 days | Portal only |
+| **Apps:** one wayfinding map open, with its closure and the visitor's phone view | Wayfinding is a strong feature hidden behind a link today | M, 4 days | Portal: draw a published map small |
+| **Playlists:** one playlist open, each item as wide as its seconds; a column with its first items | Shows balance at a glance: what gets too much time | M, 3 days | Portal: one more call for the open playlist |
+| **Layouts:** three layouts drawn with the first item of each zone, on the shape of a screen that uses them; the band's playlist named in the list | A layout is a picture, so show the picture | S, 2 days | Portal only: the list already has every zone and its playlist |
+| **Schedules:** one schedule's week open, with today and the time now | Answers "what is on at 3 pm on Thursday" without opening an editor | M, 3 days | Portal: one more call for the open schedule |
+| **Schedules:** playlists of the events named in the list | "5 events" says little | S, 1 day | API: the list has only the number of events |
+| **Screens:** filter by site, one tick for each screen; previews at true proportions; "needs attention first" | Sites are how these companies are organised | M, 3 days | Portal only |
+| **Reports:** the six items with the most time on screen, above the tables | One answer before the detail | S, 2 days | Portal: the report can already group by item |
+| **Sign-in:** the lit wall beside the form | First impression | S, 1 to 2 days | The product does not know the organisation before sign-in, so it needs a fixed set of sector artwork; the demo uses Halden Reeve's |
+| **Smaller windows:** the sidebar folds to a bar with the wordmark, the organisation and a menu | The organisation must stay in view when someone pushes from a phone | S, 1 day | Portal shell |
 
-Together about 34 to 40 days, after the design is settled. The frame, the wall and the counters carry most of the effect: about 10 to 13 days.
+Together about 36 to 41 days, after the design is settled. The frame, the wall and the counters carry most of the effect: about 10 to 13 days.
 
 ## Review rounds
 
