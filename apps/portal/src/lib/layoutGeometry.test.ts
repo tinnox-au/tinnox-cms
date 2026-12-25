@@ -1,7 +1,8 @@
-import { LayoutInputSchema, type LayoutBox } from '@tinnox/contracts';
+import { LayoutInputSchema, rectsOverlap, type LayoutBox } from '@tinnox/contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  atLeastSize,
   boxOfEdges,
   canMove,
   dragged,
@@ -110,6 +111,22 @@ describe('leastSize', () => {
       by: { x: 'A', y: 'A' },
     });
     expect(leastSize([square('A', 192), square('B', 192)]).by).toEqual({ x: 'A', y: 'A' });
+  });
+});
+
+describe('atLeastSize', () => {
+  const least = { min: { x: 834, y: 1667 }, by: { x: 'Lobby', y: 'LED wall' } };
+
+  it('names the screen whose least size the zone sits at, on either axis or both', () => {
+    const box = { x: 0, y: 0, width: 5000, height: 5000 };
+    expect(atLeastSize(box, least)).toBeNull();
+    expect(atLeastSize({ ...box, width: 834 }, least)).toBe('Lobby');
+    expect(atLeastSize({ ...box, height: 1667 }, least)).toBe('LED wall');
+    expect(atLeastSize({ ...box, width: 834, height: 1667 }, least)).toBe('Lobby and LED wall');
+    const one = { ...least, by: { x: 'Lobby', y: 'Lobby' } };
+    expect(atLeastSize({ ...box, width: 834, height: 1667 }, one)).toBe('Lobby');
+    // Typed smaller than any drag leaves it.
+    expect(atLeastSize({ ...box, width: 833 }, least)).toBeNull();
   });
 });
 
@@ -376,6 +393,22 @@ describe('handlesOf', () => {
     ]);
   });
 
+  it('a zone under 48 px across either axis shows its edges only, no corner', () => {
+    // The right half of a band 32 px tall, as on a phone: its corner lay over its left edge.
+    const halves = [
+      { x: 0, y: 0, width: 10_000, height: 8500 },
+      { x: 0, y: 8500, width: 5000, height: 1500 },
+      { x: 5000, y: 8500, width: 5000, height: 1500 },
+    ];
+    const phone = { width: 380, height: 213.75 };
+    expect(handlesOf(halves, 1, phone)).toEqual(['n', 'e']);
+    expect(handlesOf(halves, 2, phone)).toEqual(['n', 'w']);
+    // The band is 48 px tall at a frame 320 px tall.
+    expect(handlesOf(halves, 2, { width: 380, height: 320 })).toEqual(['n', 'w', 'nw']);
+    const column = [{ x: 3000, y: 2000, width: 400, height: 6000 }];
+    expect(handlesOf(column, 0, { width: 1000, height: 500 })).toEqual(['n', 's', 'w']);
+  });
+
   it('holds both 48 px limits and "strictly inside" at their exact values', () => {
     const wide = [{ x: 1000, y: 0, width: 8000, height: 10_000 }];
     const at = (width: number) => handlesOf(wide, 0, { width, height: 400 });
@@ -420,7 +453,7 @@ describe('handlesOf', () => {
         boxes.forEach((box) => {
           // Every handle, also those not drawn, so a border handle is held too.
           for (const handle of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const) {
-            const hit = handleHitBox(box, handle, content);
+            const hit = handleHitBox(box, handle, content, []);
             expect(hit.x).toBeGreaterThanOrEqual(0);
             expect(hit.y).toBeGreaterThanOrEqual(0);
             expect(hit.x + hit.width).toBeLessThanOrEqual(content.width);
@@ -434,8 +467,8 @@ describe('handlesOf', () => {
   it('each handle is centred on its own edge or corner', () => {
     const box = { x: 2000, y: 1000, width: 4000, height: 6000 };
     const centre = (handle: Parameters<typeof handleHitBox>[1]) => {
-      const hit = handleHitBox(box, handle, { width: 1000, height: 500 });
-      return [hit.x + 12, hit.y + 12];
+      const hit = handleHitBox(box, handle, { width: 1000, height: 500 }, []);
+      return [hit.x + hit.width / 2, hit.y + hit.height / 2];
     };
     expect((['n', 's', 'w', 'e', 'nw', 'ne', 'sw', 'se'] as const).map(centre)).toEqual([
       [400, 50],
@@ -449,21 +482,50 @@ describe('handlesOf', () => {
     ]);
   });
 
-  it('a hit box is 24 × 24 px, centred on its handle where it fits', () => {
-    expect(handleHitBox(PRESET[0]!, 's', LANDSCAPE_BOX)).toEqual({
-      x: 308,
+  it('an edge is grabbed along its whole length, 24 px across, and a corner in a 24 px square', () => {
+    expect(handleHitBox(PRESET[0]!, 's', LANDSCAPE_BOX, ['s'])).toEqual({
+      x: 0,
       y: 276,
-      width: 24,
+      width: 640,
       height: 24,
     });
     // A corner on the right border would hang out of the box: it moves left, inside it.
-    expect(handleHitBox({ x: 9000, y: 0, width: 1000, height: 5000 }, 'se', LANDSCAPE_BOX)).toEqual(
-      { x: 616, y: 168, width: 24, height: 24 },
-    );
+    expect(
+      handleHitBox({ x: 9000, y: 0, width: 1000, height: 5000 }, 'se', LANDSCAPE_BOX, []),
+    ).toEqual({ x: 616, y: 168, width: 24, height: 24 });
     // And one on the top left border moves right and down.
     expect(
-      handleHitBox({ x: 100, y: 100, width: 5000, height: 5000 }, 'nw', LANDSCAPE_BOX),
+      handleHitBox({ x: 100, y: 100, width: 5000, height: 5000 }, 'nw', LANDSCAPE_BOX, []),
     ).toEqual({ x: 0, y: 0, width: 24, height: 24 });
+    // An edge shorter than 24 px keeps a 24 px length.
+    expect(
+      handleHitBox({ x: 5000, y: 9900, width: 5000, height: 100 }, 'w', LANDSCAPE_BOX, []),
+    ).toEqual({ x: 308, y: 336, width: 24, height: 24 });
+  });
+
+  it('an edge keeps clear of the corners shown at its ends', () => {
+    const inset = { x: 2500, y: 2500, width: 5000, height: 5000 };
+    const shown = handlesOf([inset], 0, LANDSCAPE_BOX);
+    const hits = shown.map((handle) => handleHitBox(inset, handle, LANDSCAPE_BOX, shown));
+    expect(hits.slice(0, 4)).toEqual([
+      { x: 172, y: 78, width: 296, height: 24 },
+      { x: 172, y: 258, width: 296, height: 24 },
+      { x: 148, y: 102, width: 24, height: 156 },
+      { x: 468, y: 102, width: 24, height: 156 },
+    ]);
+    hits.forEach((a, i) => {
+      hits.slice(i + 1).forEach((b) => {
+        expect(rectsOverlap(a, b)).toBe(false);
+      });
+    });
+    // One corner only: the edge runs on to the border at its other end.
+    const quarter = GRID_2X2[0]!;
+    expect(handleHitBox(quarter, 's', LANDSCAPE_BOX, ['s', 'e', 'se'])).toEqual({
+      x: 0,
+      y: 168,
+      width: 308,
+      height: 24,
+    });
   });
 });
 
@@ -897,20 +959,55 @@ describe('dragged', () => {
     expect(dragged(mirrored, 0, 's', 0, 300, DRAG)[0]!.height).toBe(1300);
   });
 
-  it('a corner moves two lines, clamped in both orders', () => {
-    // Toward (60 %, 70 %): x first stops y at 50 %; y first stops x at 50 % and is nearer.
-    expect(dragged(GRID_2X2, 0, 'se', 1000, 2000, DRAG)).toEqual([
-      { x: 0, y: 0, width: 5000, height: 7000 },
+  it.each([
+    { zone: 0, handle: 'se' },
+    { zone: 1, handle: 'sw' },
+    { zone: 2, handle: 'ne' },
+    { zone: 3, handle: 'nw' },
+  ] as const)(
+    'the $handle corner of zone $zone moves both full lines of a 2 × 2 grid, on every diagonal',
+    ({ zone, handle }) => {
+      for (const [dx, dy] of [
+        [-1000, -2000],
+        [1000, -2000],
+        [-1000, 2000],
+        [1000, 2000],
+      ] as const) {
+        const [x, y] = [5000 + dx, 5000 + dy];
+        expect(dragged(GRID_2X2, zone, handle, dx, dy, DRAG), `${dx} ${dy}`).toEqual([
+          { x: 0, y: 0, width: x, height: y },
+          { x, y: 0, width: 10_000 - x, height: y },
+          { x: 0, y, width: x, height: 10_000 - y },
+          { x, y, width: 10_000 - x, height: 10_000 - y },
+        ]);
+      }
+    },
+  );
+
+  it('an edge of a 2 × 2 grid moves alone, so the grid can be staggered', () => {
+    expect(dragged(GRID_2X2, 0, 's', 0, 1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 5000, height: 6000 },
       GRID_2X2[1],
-      { x: 0, y: 7000, width: 5000, height: 3000 },
+      { x: 0, y: 6000, width: 5000, height: 4000 },
       GRID_2X2[3],
     ]);
+  });
+
+  it('a corner moves two lines, clamped in both orders', () => {
+    // Zone 1 lies diagonally off the corner and does not touch it.
+    const apart = [
+      { x: 0, y: 0, width: 5000, height: 5000 },
+      { x: 5500, y: 5500, width: 4500, height: 4500 },
+    ];
+    // Toward (60 %, 70 %): x first stops y at 55 %; y first stops x at 55 % and is nearer.
+    expect(dragged(apart, 0, 'se', 1000, 2000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 5500, height: 7000 },
+      apart[1],
+    ]);
     // Toward (70 %, 60 %): the other order is nearer.
-    expect(dragged(GRID_2X2, 0, 'se', 2000, 1000, DRAG)).toEqual([
-      { x: 0, y: 0, width: 7000, height: 5000 },
-      { x: 7000, y: 0, width: 3000, height: 5000 },
-      GRID_2X2[2],
-      GRID_2X2[3],
+    expect(dragged(apart, 0, 'se', 2000, 1000, DRAG)).toEqual([
+      { x: 0, y: 0, width: 7000, height: 5500 },
+      apart[1],
     ]);
   });
 

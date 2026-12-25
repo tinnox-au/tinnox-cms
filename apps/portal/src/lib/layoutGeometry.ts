@@ -74,6 +74,15 @@ export function leastSize(areas: readonly NamedArea[]): {
   return { min: { x: x.min, y: y.min }, by: { x: x.by, y: y.by } };
 }
 
+/** What sets the least size the box sits at ("Lobby", or both names where the axes differ); null when it sits at none. */
+export function atLeastSize(
+  box: LayoutBox,
+  { min, by }: ReturnType<typeof leastSize>,
+): string | null {
+  const names = [...(box.width === min.x ? [by.x] : []), ...(box.height === min.y ? [by.y] : [])];
+  return names.length === 0 ? null : [...new Set(names)].join(' and ');
+}
+
 /** The box halved into two columns or two rows (the first takes the smaller half); null when a half would be under `min`. */
 export function splitBox(
   box: LayoutBox,
@@ -225,9 +234,12 @@ interface ContentSize {
 
 /** Drags round to whole per cent. */
 export const GRID = 100;
-/** The hit box of a handle, in CSS px. */
+/** The hit box of a corner handle, and of an edge's across the edge, in CSS px. */
 export const HANDLE_HIT_PX = 24;
-/** Under this many CSS px across an axis, a zone shows one handle on it and a content area none. */
+/**
+ * Under this many CSS px across an axis, a zone shows one handle on it and no corner, and a
+ * content area shows none on it.
+ */
 const HANDLE_ROOM_PX = 48;
 const SNAP_PX = 8;
 const SNAP_MAX = 200;
@@ -318,7 +330,8 @@ export function canMove(boxes: readonly LayoutBox[], index: number): boolean {
 /**
  * The handles drawn on zone `index` (4.5): on edges strictly inside the content area only; a
  * zone under 48 px across an axis keeps one, the top or left when it is inside; a content area
- * under 48 px across an axis has none on it. A corner shows where both its edges do.
+ * under 48 px across an axis has none on it. A corner shows where both its edges do, on a zone of
+ * 48 px or more both ways: on a thinner one it would cover them.
  */
 export function handlesOf(
   boxes: readonly LayoutBox[],
@@ -327,60 +340,74 @@ export function handlesOf(
 ): readonly Exclude<Handle, 'move'>[] {
   const box = boxes[index];
   if (box === undefined) return [];
+  const thin = (side: number, contentPx: number) =>
+    (side * contentPx) / LAYOUT_UNITS < HANDLE_ROOM_PX;
   const onAxis = (start: number, side: number, contentPx: number): readonly [boolean, boolean] => {
     if (contentPx < HANDLE_ROOM_PX) return [false, false];
     const first = start > 0;
     const second = start + side < LAYOUT_UNITS;
-    return (side * contentPx) / LAYOUT_UNITS < HANDLE_ROOM_PX
-      ? [first, !first && second]
-      : [first, second];
+    return thin(side, contentPx) ? [first, !first && second] : [first, second];
   };
   const [w, e] = onAxis(box.x, box.width, content.width);
   const [n, s] = onAxis(box.y, box.height, content.height);
   const shown = { n, s, e, w };
-  return HANDLES.filter((handle) => [...handle].every((c) => shown[c as keyof typeof shown]));
+  const corners = !thin(box.width, content.width) && !thin(box.height, content.height);
+  return HANDLES.filter(
+    (handle) =>
+      (corners || handle.length === 1) && [...handle].every((c) => shown[c as keyof typeof shown]),
+  );
 }
 
 /**
- * The 24 × 24 px hit box of a handle, in CSS px from the content box's top left, moved inside
- * the content box so the frame clips none of it (4.5). A side shorter than 24 px cuts it down.
+ * The hit box of a handle, in CSS px from the content box's top left, moved inside the content box
+ * so the frame clips none of it (4.5): 24 × 24 px for a corner; for an edge 24 px across and its
+ * whole length, clear of the corners in `shown` and never under 24 px. A side of the content box
+ * shorter than 24 px cuts it down.
  */
 export function handleHitBox(
   box: LayoutBox,
   handle: Exclude<Handle, 'move'>,
   content: ContentSize,
+  shown: readonly Handle[],
 ): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
-  const place = (centre: number, contentPx: number) => {
-    const size = Math.min(HANDLE_HIT_PX, contentPx);
-    return { at: Math.min(Math.max(centre - size / 2, 0), contentPx - size), size };
+  const place = (from: number, to: number, contentPx: number) => {
+    const size = Math.min(Math.max(to - from, HANDLE_HIT_PX), contentPx);
+    return { at: Math.min(Math.max((from + to - size) / 2, 0), contentPx - size), size };
   };
-  const px = (units: number, contentPx: number) => (units * contentPx) / LAYOUT_UNITS;
-  const cx = handle.includes('w')
-    ? box.x
-    : handle.includes('e')
-      ? right(box)
-      : box.x + box.width / 2;
-  const cy = handle.includes('n')
-    ? box.y
-    : handle.includes('s')
-      ? bottom(box)
-      : box.y + box.height / 2;
-  const x = place(px(cx, content.width), content.width);
-  const y = place(px(cy, content.height), content.height);
+  /** Along one axis, whose ends the letters `low` and `high` name. */
+  const along = (low: string, high: string, start: number, side: number, contentPx: number) => {
+    const from = (start * contentPx) / LAYOUT_UNITS;
+    const to = ((start + side) * contentPx) / LAYOUT_UNITS;
+    if (handle.includes(low)) return place(from, from, contentPx);
+    if (handle.includes(high)) return place(to, to, contentPx);
+    const corner = (end: string) =>
+      shown.some((other) => other.length === 2 && other.includes(handle) && other.includes(end));
+    const first = place(from, from, contentPx);
+    return place(
+      corner(low) ? first.at + first.size : from,
+      corner(high) ? place(to, to, contentPx).at : to,
+      contentPx,
+    );
+  };
+  const x = along('w', 'e', box.x, box.width, content.width);
+  const y = along('n', 's', box.y, box.height, content.height);
   return { x: x.at, y: y.at, width: x.size, height: y.size };
 }
 
 /**
  * The edges that move with edge `side` of zone `index` (4.5): every edge within `tolerance` of
  * its line (on it included) whose span overlaps a joined edge's span by more than 0 bp, gathered
- * until nothing joins. Spans that meet at a point do not join. A zone joins by one edge at
- * most; the dragged edge comes first.
+ * until nothing joins. Spans that meet at a point do not join, but for a drag of a corner: `corner`
+ * is where it lies along the line, and an edge on the line that ends exactly there joins too, so
+ * the full lines through it move and no hole opens where four zones meet. A zone joins by one
+ * edge at most; the dragged edge comes first.
  */
 export function joinedEdges(
   boxes: readonly LayoutBox[],
   index: number,
   side: Side,
   tolerance: PerAxis,
+  corner: number | null = null,
 ): readonly ZoneEdge[] {
   const box = boxes[index];
   if (box === undefined) return [];
@@ -415,7 +442,15 @@ export function joinedEdges(
       (!rectsOverlap(zone, other) || (edgeOf(zone, first) >= from && edgeOf(zone, second) <= to));
     return boxes.some(inTheWay) ? [] : [{ edge, span }];
   });
-  const joined = [{ edge: { index, side }, span: spanOf(box, side) }];
+  const joined = [
+    { edge: { index, side }, span: spanOf(box, side) },
+    ...near.filter(
+      ({ edge, span }) =>
+        corner !== null &&
+        span.includes(corner) &&
+        edgeOf(boxes[edge.index] ?? box, edge.side) === line,
+    ),
+  ];
   for (let grew = true; grew;) {
     grew = false;
     for (const candidate of near) {
@@ -543,7 +578,8 @@ function moved(
  * All boxes after a drag of (dx, dy) bp from `start` (5.3, 5.4). Every result is computed from
  * `start`, never step by step, so rounding does not drift. A resize moves the dragged edge and
  * its joined edges as one line: snapped to a target within the tolerance, else to the grid, then
- * clamped. A corner moves two lines, clamped in both orders like a move. Nothing is pushed.
+ * clamped. A corner moves two lines, each with the edges that end at the corner, clamped in both
+ * orders like a move. Nothing is pushed.
  */
 export function dragged(
   start: readonly LayoutBox[],
@@ -556,14 +592,16 @@ export function dragged(
   const box = start[index];
   if (box === undefined) return start;
   if (handle === 'move') return moved(start, index, box, dx, dy, options.tolerance);
-  const lines = [...handle].map((c) => {
-    const side = COMPASS[c as keyof typeof COMPASS];
+  const sides = [...handle].map((c) => COMPASS[c as keyof typeof COMPASS]);
+  const lines = sides.map((side) => {
     const axis = AXIS[side];
-    let joined = joinedEdges(start, index, side, options.tolerance);
+    const other = sides.find((each) => each !== side);
+    const corner = other === undefined ? null : edgeOf(box, other);
+    let joined = joinedEdges(start, index, side, options.tolerance, corner);
     let [lo, hi] = sizeRange(start, joined, options.min);
     if (lo > hi) {
       // Edges only near the line leave it no lawful position: move those on it alone.
-      joined = joinedEdges(start, index, side, { x: 0, y: 0 });
+      joined = joinedEdges(start, index, side, { x: 0, y: 0 }, corner);
       [lo, hi] = sizeRange(start, joined, options.min);
     }
     // A target past a least size, such as a joined zone's far edge, would only land the line on

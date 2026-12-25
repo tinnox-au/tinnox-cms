@@ -694,10 +694,24 @@ export function zoneSizes(
   });
 }
 
+/** Said when `leavesGap`. A fact, for every role. */
+export const ZONE_GAP_NOTE = 'Part of the screen has no zone and stays black.';
+
+/** True when every zone reads, none overlaps another, and a pixel of the content area is in none. */
+export function leavesGap(
+  shape: CanvasPreviewShape,
+  zones: readonly (LayoutBox | null)[],
+): boolean {
+  if (!zones.every((zone) => zone !== null) || overlapsOf(zones).size > 0) return false;
+  const area = contentArea(shape);
+  const covered = zoneSizes(shape, zones).reduce((sum, z) => sum + z.rect.width * z.rect.height, 0);
+  return covered < area.width * area.height;
+}
+
 /**
  * "On 1080 × 1920: main zone 1080 × 1632 px, band 1080 × 288 px." `labels` by zone
- * (`zoneLabel`). A zone whose edges do not read is left out; overlaps are named at the end
- * ("Zone 3 overlaps the main zone.").
+ * (`zoneLabel`). A zone whose edges do not read is left out; overlaps ("Zone 3 overlaps the main
+ * zone.") or a part no zone covers are named at the end.
  */
 export function zoneSizeSentence(
   shape: CanvasPreviewShape,
@@ -716,7 +730,7 @@ export function zoneSizeSentence(
   const overlaps = [...overlapsOf(zones)].map(
     ([index, earlier]) => ` ${label(index)} overlaps ${zoneInSentence(label(earlier))}.`,
   );
-  return `On ${String(shape.canvas.width)} × ${String(shape.canvas.height)}: ${parts.join(', ')}.${overlaps.join('')}`;
+  return `On ${String(shape.canvas.width)} × ${String(shape.canvas.height)}: ${parts.join(', ')}.${overlaps.join('')}${leavesGap(shape, zones) ? ` ${ZONE_GAP_NOTE}` : ''}`;
 }
 
 /** "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." plus "Too small on this shape." and "Overlaps the main zone." when true. */

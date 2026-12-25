@@ -93,7 +93,7 @@
   min-inline-size: 0;
 }
 
-/* The zones side by side under the preview that draws them; they wrap when the card is narrow. */
+/* The zones side by side where the card has room; they wrap when it is narrow. */
 .tx-layout-editor__zones {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
@@ -225,9 +225,94 @@
   min-inline-size: 0;
 }
 
+/* What the frame does not say by itself. A line that is not true now keeps its room. */
+.tx-layout-preview__notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+  min-inline-size: 0;
+}
+
+.tx-layout-preview__notes [data-off] {
+  visibility: hidden;
+}
+
+.tx-layout-preview__hints {
+  display: grid;
+}
+
+.tx-layout-preview__hints > * {
+  grid-area: 1 / 1;
+}
+
+/*
+ * The selected zone's name, edges and size. Columns of one width and lines that never wrap, so
+ * its height follows from the card's width alone, not from what it says.
+ */
+.tx-layout-preview__readout {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0 var(--s-2);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tx-layout-preview__readout-title,
+.tx-layout-preview__readout-smallest {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  min-block-size: 18px;
+}
+
+.tx-layout-preview__readout-title {
+  font-weight: 600;
+}
+
+.tx-layout-preview__readout-size {
+  grid-column: span 2;
+}
+
+.tx-layout-preview__readout-smallest {
+  color: var(--ink-2);
+}
+
+/*
+ * From 1100 px, in a window tall enough for the whole card, the preview stays in view beside the
+ * details and the zones while their fields are used; in a lower window it keeps its place between
+ * them (.tx-editor). The frame takes the height that is left by the header (101 px with the gap
+ * under it), the card's other parts at their tallest (384 px), the page's end (56 px) and the strip
+ * above the header, so no part of the card is cut off, whatever the shape.
+ */
+@media (min-width: 1100px) and (min-height: 720px) {
+  .tx-editor.tx-layout-editor__columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .tx-layout-editor__columns > .tx-editor__full {
+    grid-column: 1;
+  }
+
+  .tx-layout-editor__columns > .tx-layout-preview-card {
+    position: sticky;
+    /* The editor header is --header-h (88 px) plus its 1 px hairline; then the page's own padding. */
+    inset-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 1px + var(--s-3));
+    grid-area: 1 / 2 / span 2;
+    align-self: start;
+  }
+
+  .tx-layout-preview .tx-screen-detail-stage--xl {
+    --tx-screen-detail-frame-max: min(360px, calc(100vh - 544px - var(--tx-notice-h, 0px)));
+  }
+}
+
 /*
  * A zone in the preview: an outline placed in the content area of the frame from its pixel
- * rectangle. The label is light on the dark panel in both themes (as canvasDiagram.css).
+ * rectangle, with the faint tint of canvasDiagram.css, so the bare panel is a part no zone covers.
+ * The label is light on the dark panel in both themes (as canvasDiagram.css).
  */
 .tx-layout-preview__zone,
 .tx-layout-preview__handles {
@@ -245,13 +330,30 @@
   overflow: hidden;
   outline: 1px dashed var(--tx-canvas-mark);
   outline-offset: -1px;
+  background-color: color-mix(in srgb, var(--tx-canvas-mark) 26%, transparent);
   color: var(--tx-zone-ink);
   container-type: size;
 }
 
+/* A cut "Zone 2: Opening hours" would lose the number that tells the zone from the next. */
+.tx-layout-preview__short {
+  display: none;
+}
+
+@container (max-width: 79px) {
+  .tx-layout-preview__label {
+    display: none;
+  }
+
+  .tx-layout-preview__short {
+    display: block;
+  }
+}
+
 /* A zone too thin for one line of text shows its outline only; the frame's description has its size. */
 @container (max-height: 15px) {
-  .tx-layout-preview__label {
+  .tx-layout-preview__label,
+  .tx-layout-preview__short {
     display: none;
   }
 }
@@ -260,6 +362,16 @@
   .tx-layout-preview__zone,
   .tx-layout-preview__handles {
     --tx-zone-ink: var(--ink);
+  }
+}
+
+/* A contrast theme would paint a zone and a gap alike, so a zone tints itself from its colours. */
+@media (forced-colors: active) {
+  .tx-layout-preview__zone {
+    --tx-zone-ink: CanvasText;
+    --tx-canvas-mark: GrayText;
+
+    forced-color-adjust: none;
   }
 }
 
@@ -295,8 +407,9 @@
 
 /*
  * The handles of the selected zone, in a layer over the whole content box: a zone clips what it
- * holds. Each hit box is 24 × 24 px, kept inside the content box, with a 10 px mark in it. Only
- * a handle takes touch, so a touch on a zone still scrolls the page.
+ * holds. An edge is grabbed along its whole length, 24 px across, a corner in a 24 px square; each
+ * is kept inside the content box and has a 10 px mark in its middle. Only a handle takes touch, so
+ * a touch on the rest of a zone still scrolls the page.
  */
 .tx-layout-preview__handles {
   position: absolute;
@@ -343,9 +456,13 @@
   cursor: nesw-resize;
 }
 
+.tx-layout-preview__label,
+.tx-layout-preview__short {
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .tx-layout-preview__label {
   max-inline-size: 100%;
   padding-inline: var(--s-2);
-  font-size: 12px;
-  line-height: 16px;
 }

@@ -11,6 +11,7 @@ import { zoneRect } from '@tinnox/domain';
 import {
   dragged,
   fillBox,
+  handlesOf,
   merged,
   mergeTargets,
   pixelsOf,
@@ -63,6 +64,14 @@ const tilingArb = fc
     ),
   )
   .filter((boxes) => boxes.length >= 2);
+
+/** Four zones that meet at one point, which random cuts almost never give. */
+const crossArb = fc
+  .record({
+    x: fc.integer({ min: 1, max: LAYOUT_UNITS - 1 }),
+    y: fc.integer({ min: 1, max: LAYOUT_UNITS - 1 }),
+  })
+  .map(({ x, y }) => cut(WHOLE, 'x', x)!.flatMap((column) => cut(column, 'y', y)!));
 
 /** A tiling with each zone shrunk inward by any amount: a valid set with gaps. */
 const insetArb = fc
@@ -296,6 +305,31 @@ describe('dragged: properties', () => {
           for (const pair of touching(start)) expect(stillTouch(after, pair), pair).toBe(true);
         },
       ),
+    );
+  });
+
+  it('a drag of any corner handle leaves a full tiling full, also where four zones meet', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(tilingArb, crossArb),
+        fc.nat(),
+        fc.nat(),
+        fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
+        fc.integer({ min: -LAYOUT_UNITS, max: LAYOUT_UNITS }),
+        optionsArb,
+        (start, zone, pick, dx, dy, options) => {
+          const n = zone % start.length;
+          // A frame so large that no zone is too thin for its corners.
+          const corners = handlesOf(start, n, { width: 1e7, height: 1e7 }).filter(
+            (handle) => handle.length === 2,
+          );
+          fc.pre(corners.length > 0);
+          const after = dragged(start, n, corners[pick % corners.length]!, dx, dy, options);
+          expect(overlapping(after)).toEqual([]);
+          expect(areaOf(after)).toBe(LAYOUT_UNITS * LAYOUT_UNITS);
+        },
+      ),
+      { numRuns: 500 },
     );
   });
 
