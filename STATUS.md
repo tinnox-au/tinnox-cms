@@ -791,6 +791,7 @@ from: CMS-112
 - 25 Dec: Left: the removal of format 1. It waits for Michael: his private trial map converted, or his word that he does not need it.
 - 24 Dec: Later: route engine test with a farther place whose reference comes first, and the same float noise in nearerJunction; a test with over 100 emergency signs on one level.
 - 25 Dec: On a small screen the step-free alternative can stand on the emergency list's second page.
+- 25 Dec: 25 Dec: Michael on his own trial map in the old three-file format: "I don't need it". The removal of map format 1 has started: phone page and portal first, then the shared code.
 
 ### CMS-157
 
