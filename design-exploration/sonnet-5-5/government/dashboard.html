@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Tallowood Shire Council · TINNOX CMS</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="masthead">
+  <a class="wordmark" href="dashboard.html" translate="no">TINNOX</a>
+  <div class="masthead__org"><button class="org-switch" type="button"><span class="vh">Organisation: </span><span class="name">Tallowood Shire Council</span><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg></button></div>
+  <div class="masthead__who"><span class="vh">Signed in as </span><span class="who__name">Marguerite Doyle</span><span class="who__initials" aria-hidden="true">MD</span><span class="role-tag"><span class="vh">Role: </span>Owner</span></div>
+  <input type="checkbox" id="nav-toggle" class="nav-toggle">
+  <label class="menu-btn" for="nav-toggle">Menu</label>
+</header>
+<div class="shell">
+<nav class="sidenav" id="site-nav" aria-label="Main">
+  <div class="sidenav__inner">
+    <ul class="nav">
+      <li><a href="dashboard.html" aria-current="page">Dashboard</a></li>
+      <li class="nav__start"><a href="media.html">Media</a></li>
+      <li><a href="apps.html">Apps</a></li>
+      <li><a href="playlists.html">Playlists</a></li>
+      <li><a href="layouts.html">Layouts</a></li>
+      <li><a href="schedules.html">Schedules</a></li>
+      <li class="nav__start"><a href="screens.html">Screens</a></li>
+      <li><a href="reports.html">Reports</a></li>
+    </ul>
+    <ul class="nav nav--end"><li><a href="#">Settings</a></li></ul>
+  </div>
+</nav>
+<div class="shell__column">
+<main id="main" class="page">
+<div class="page-head"><div><h1>Dashboard</h1><p class="page-sub">24 screens, as each player last reported. As at 2:07 pm AEDT, 3 December 2026.</p></div><div class="page-actions"><button type="button" class="btn btn--emergency"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-megaphone"/></svg>Send emergency message</button><button type="button" class="btn btn--primary ">Push to screens</button></div></div>
+<section class="strip" aria-labelledby="h-emergency">
+  <div class="strip__top">
+    <div>
+      <h2 id="h-emergency">Emergency messages</h2>
+      <p class="strip__state">No emergency message is up.</p>
+    </div>
+    <a href="#">View emergency messages</a>
+  </div>
+  <h3 class="strip__sub">Last message</h3>
+  <dl class="strip__facts">
+    <div><dt>Heading</dt><dd>“Water supply interruption”</dd></div>
+    <div><dt>Severity and reach</dt><dd>Warning, all screens</dd></div>
+    <div><dt>Sent</dt><dd>19 Nov 2026, 9:12 am<span class="sub">by Marguerite Doyle, Owner</span></dd></div>
+    <div><dt>Ended</dt><dd>19 Nov 2026, 4:40 pm</dd></div>
+    <div><dt>Players that reported showing it</dt><dd>22 of 24</dd></div>
+  </dl>
+  <p class="strip__note">What each screen shows is what its player reported: the player software’s word, not proof that a panel is lit or that anyone read it.</p>
+  <p class="strip__note strip__note--who">Owners and Admins can send an emergency message. Today that is 3 people: Marguerite Doyle, Vikram Joshi and Colleen Barrett.</p>
+</section>
+
+<section class="section--plain" aria-labelledby="h-status">
+  <h2 class="vh" id="h-status">Screen status</h2>
+  <ul class="counters">
+    <li class="counter"><span class="status status--ok"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-st-insync"/></svg><span>In sync</span></span><span class="counter__num">19</span><span class="counter__desc">In sync or standing by, as the player last reported</span></li>
+    <li class="counter"><span class="status status--info"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-refresh-cw"/></svg><span>Updating or waiting</span></span><span class="counter__num">2</span><span class="counter__desc">Updating, waiting for player or nothing pushed</span></li>
+    <li class="counter"><span class="status status--danger"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-triangle-alert"/></svg><span>Needs attention</span></span><span class="counter__num">2</span><span class="counter__desc">Error, not reporting or holding screen</span></li>
+    <li class="counter"><span class="status status--quiet"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-square-dashed"/></svg><span>Not paired</span></span><span class="counter__num">1</span><span class="counter__desc">No player paired yet</span></li>
+  </ul>
+</section>
+
+<section class="section" aria-labelledby="h-attention">
+  <div class="section__head"><h2 id="h-attention">Needs attention</h2><a href="screens.html">All screens</a></div>
+  <p class="section__note section__note--wide">2 screens have a status that someone should look at. A status is what the player last reported, not a check of the panel.</p>
+  <table class="table table--stack table--attention" role="table">
+    <caption>Screens that need attention, with the status and the last report from each player</caption>
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Screen</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Last report</th><th role="columnheader" scope="col">Content</th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><td role="cell" class="name no-label">Visitor centre window<span class="sub">Visitor Information Centre</span></td><td role="cell" data-label="Status"><div class="v"><span class="status status--danger"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-octagon-x"/></svg><span>Error</span></span></div></td><td role="cell" data-label="Last report"><div class="v">9 minutes ago</div></td><td role="cell" data-label="Content"><div class="v">Visitor window<span class="sub sub--push">Layout · <span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>Up to date</span></span></span></div></td></tr>
+      <tr role="row"><td role="cell" class="name no-label">Pool reception 2<span class="sub">Aquatic Centre</span></td><td role="cell" data-label="Status"><div class="v"><span class="status status--warn"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-triangle-alert"/></svg><span>Not reporting</span></span></div></td><td role="cell" data-label="Last report"><div class="v">3 hours ago</div></td><td role="cell" data-label="Content"><div class="v">Pool reception<span class="sub sub--push">Layout · <span class="status status--danger status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-ban"/></svg><span>Blocked</span></span></span></div></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<div class="cols">
+  <section class="section" aria-labelledby="h-changes">
+    <div class="section__head"><h2 id="h-changes">Changes waiting</h2><a href="screens.html">Review screens</a></div>
+    <p class="section__note">5 screens have changes that are ready to push. 1 screen is blocked: the assigned content cannot be pushed as it is.</p>
+    <table class="table table--stack table--changes" role="table">
+      <caption>Screens with changes waiting or blocked</caption>
+      <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Screen</th><th role="columnheader" scope="col">Content</th><th role="columnheader" scope="col">Push state</th></tr></thead>
+      <tbody role="rowgroup">
+        <tr role="row"><td role="cell" class="name no-label">Civic Centre front entrance</td><td role="cell" data-label="Content"><div class="v">Civic notices<span class="sub">Playlist</span></div></td><td role="cell" class="c-push" data-label="Push state"><div class="v"><span class="status status--info status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-up-from-line"/></svg><span>Changes waiting</span></span></div></td></tr>
+        <tr role="row"><td role="cell" class="name no-label">Council chamber foyer</td><td role="cell" data-label="Content"><div class="v">Council meeting nights<span class="sub">Schedule</span></div></td><td role="cell" class="c-push" data-label="Push state"><div class="v"><span class="status status--info status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-up-from-line"/></svg><span>Changes waiting</span></span></div></td></tr>
+        <tr role="row"><td role="cell" class="name no-label">Customer service counter 2</td><td role="cell" data-label="Content"><div class="v">Service centre standard<span class="sub">Layout</span></div></td><td role="cell" class="c-push" data-label="Push state"><div class="v"><span class="status status--info status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-up-from-line"/></svg><span>Changes waiting</span></span></div></td></tr>
+        <tr role="row"><td role="cell" class="name no-label">Library study area 1</td><td role="cell" data-label="Content"><div class="v">Library opening hours<span class="sub">Schedule</span></div></td><td role="cell" class="c-push" data-label="Push state"><div class="v"><span class="status status--info status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-up-from-line"/></svg><span>Changes waiting</span></span></div></td></tr>
+        <tr role="row"><td role="cell" class="name no-label">Visitor centre counter</td><td role="cell" data-label="Content"><div class="v">Visitor centre loop<span class="sub">Playlist</span></div></td><td role="cell" class="c-push" data-label="Push state"><div class="v"><span class="status status--info status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-arrow-up-from-line"/></svg><span>Changes waiting</span></span></div></td></tr>
+        <tr role="row"><td role="cell" class="name no-label">Pool reception 2</td><td role="cell" data-label="Content"><div class="v">Pool reception<span class="sub">Layout</span></div></td><td role="cell" class="c-push" data-label="Push state"><div class="v"><span class="status status--danger status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-ban"/></svg><span>Blocked</span></span></div></td></tr>
+      </tbody>
+    </table>
+  </section>
+  <div>
+    <section class="section" aria-labelledby="h-library">
+      <div class="section__head"><h2 id="h-library">Library</h2><a href="media.html">All media</a></div>
+      <p class="big-pair"><span><strong>212</strong> media files</span><span><strong>17</strong> playlists</span></p>
+      <p class="status status--danger status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-octagon-x"/></svg><span>3 media files failed</span></p>
+      <p class="label label--storage">Storage <span class="num">1.9 GB of 20 GB used</span></p>
+      <div class="meter" role="img" aria-label="1.9 GB of 20 GB used" style="--v:9.5%"><span class="meter__fill"></span></div>
+    </section>
+    <section class="section" aria-labelledby="h-people">
+      <div class="section__head"><h2 id="h-people">People with access</h2></div>
+      <dl class="facts facts--num">
+        <dt>Owner</dt><dd class="num">1</dd>
+        <dt>Admins</dt><dd class="num">2</dd>
+        <dt>Editors</dt><dd class="num">5</dd>
+        <dt>Viewers</dt><dd class="num">3</dd>
+      </dl>
+    </section>
+  </div>
+</div>
+
+<section class="section" aria-labelledby="h-activity" id="recent-activity">
+  <div class="section__head"><h2 id="h-activity">Recent activity</h2><a href="#">Audit log</a></div>
+  <p class="section__note">The newest 10 events in this organisation, from the audit log. Records cannot be edited or deleted through the application.</p>
+  <table class="table table--stack table--activity" role="table">
+    <caption>Recent activity from the audit log, newest first</caption>
+    <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Time</th><th role="columnheader" scope="col">What</th><th role="columnheader" scope="col">Object</th><th role="columnheader" scope="col">Person</th><th role="columnheader" scope="col">Result</th></tr></thead>
+    <tbody role="rowgroup">
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">2:06:40 pm</span></td><td role="cell" class="name no-label">Media added<span class="sub mono">media.create</span></td><td role="cell" data-label="Object"><div class="v">Community grants close 18 Dec.png<span class="sub">Media</span></div></td><td role="cell" data-label="Person"><div class="v">Elena Papadakis<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">2:06:12 pm</span></td><td role="cell" class="name no-label">Pushed to screen<span class="sub mono">publication.create</span></td><td role="cell" data-label="Object"><div class="v">Library entrance 1<span class="sub">Screen</span></div></td><td role="cell" data-label="Person"><div class="v">Vikram Joshi<span class="sub">Admin</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">2:05:40 pm</span></td><td role="cell" class="name no-label">Playlist updated<span class="sub mono">playlist.update</span></td><td role="cell" data-label="Object"><div class="v">Library summer hours<span class="sub">Playlist</span></div></td><td role="cell" data-label="Person"><div class="v">Nadia Rahman<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:58:03 pm</span></td><td role="cell" class="name no-label">Layout assigned to screen<span class="sub mono">display.update</span></td><td role="cell" data-label="Object"><div class="v">Library entrance 1<span class="sub">Screen</span></div></td><td role="cell" data-label="Person"><div class="v">Nadia Rahman<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:51:44 pm</span></td><td role="cell" class="name no-label">Media added<span class="sub mono">media.create</span></td><td role="cell" data-label="Object"><div class="v">Library summer hours.png<span class="sub">Media</span></div></td><td role="cell" data-label="Person"><div class="v">Nadia Rahman<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:47:20 pm</span></td><td role="cell" class="name no-label">Screen update refused<span class="sub mono">display.update</span></td><td role="cell" data-label="Object"><div class="v">Pool reception 2<span class="sub">Screen</span></div></td><td role="cell" data-label="Person"><div class="v">Joan Whitlam<span class="sub">Viewer</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--warn status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-ban"/></svg><span>Refused</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:41:09 pm</span></td><td role="cell" class="name no-label">Person signed in<span class="sub mono">auth.login</span></td><td role="cell" data-label="Object"><div class="v">Elena Papadakis<span class="sub">Person</span></div></td><td role="cell" data-label="Person"><div class="v">Elena Papadakis<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:36:50 pm</span></td><td role="cell" class="name no-label">Media added<span class="sub mono">media.create</span></td><td role="cell" data-label="Object"><div class="v">Christmas and New Year hours.png<span class="sub">Media</span></div></td><td role="cell" data-label="Person"><div class="v">Colleen Barrett<span class="sub">Admin</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:22:31 pm</span></td><td role="cell" class="name no-label">Media added<span class="sub mono">media.create</span></td><td role="cell" data-label="Object"><div class="v">Pool opening day clip.mov<span class="sub">Media</span></div></td><td role="cell" data-label="Person"><div class="v">Bruce Callaghan<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--ok status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-circle-check"/></svg><span>Succeeded</span></span></td></tr>
+      <tr role="row"><td role="cell" class="c-time no-label nowrap">3 Dec 2026<span class="sub mono">1:20:14 pm</span></td><td role="cell" class="name no-label">Person signed in<span class="sub mono">auth.login</span></td><td role="cell" data-label="Object"><div class="v">Bruce Callaghan<span class="sub">Person</span></div></td><td role="cell" data-label="Person"><div class="v">Bruce Callaghan<span class="sub">Editor</span></div></td><td role="cell" class="c-result no-label nowrap"><span class="status status--danger status--sm"><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-octagon-x"/></svg><span>Failed</span></span></td></tr>
+    </tbody>
+  </table>
+</section>
+</main>
+<footer class="foot"><p>TINNOX CMS. Demonstration data: every organisation and person shown is invented.</p></footer>
+</div>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-megaphone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"/><path d="M8 6v8"/></symbol><symbol id="i-st-insync" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" fill="currentColor" stroke="none"/><path d="m7.4 12.4 3.2 3.2 6-6.6" fill="none" style="stroke:var(--surface)" stroke-width="2.4"/></symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol><symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol><symbol id="i-square-dashed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/></symbol><symbol id="i-octagon-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 9-6 6"/><path d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"/><path d="m9 9 6 6"/></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></symbol><symbol id="i-arrow-up-from-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 9-6-6-6 6"/><path d="M12 3v14"/><path d="M5 21h14"/></symbol><symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol></defs></svg>
+</body>
+</html>

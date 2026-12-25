@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layouts · Tallowood Shire Council · TINNOX CMS</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="masthead">
+  <a class="wordmark" href="dashboard.html" translate="no">TINNOX</a>
+  <div class="masthead__org"><button class="org-switch" type="button"><span class="vh">Organisation: </span><span class="name">Tallowood Shire Council</span><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg></button></div>
+  <div class="masthead__who"><span class="vh">Signed in as </span><span class="who__name">Marguerite Doyle</span><span class="who__initials" aria-hidden="true">MD</span><span class="role-tag"><span class="vh">Role: </span>Owner</span></div>
+  <input type="checkbox" id="nav-toggle" class="nav-toggle">
+  <label class="menu-btn" for="nav-toggle">Menu</label>
+</header>
+<div class="shell">
+<nav class="sidenav" id="site-nav" aria-label="Main">
+  <div class="sidenav__inner">
+    <ul class="nav">
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li class="nav__start"><a href="media.html">Media</a></li>
+      <li><a href="apps.html">Apps</a></li>
+      <li><a href="playlists.html">Playlists</a></li>
+      <li><a href="layouts.html" aria-current="page">Layouts</a></li>
+      <li><a href="schedules.html">Schedules</a></li>
+      <li class="nav__start"><a href="screens.html">Screens</a></li>
+      <li><a href="reports.html">Reports</a></li>
+    </ul>
+    <ul class="nav nav--end"><li><a href="#">Settings</a></li></ul>
+  </div>
+</nav>
+<div class="shell__column">
+<main id="main" class="page">
+<div class="page-head"><div><h1>Layouts</h1><p class="page-sub">5 layouts</p></div><div class="page-actions"><button type="button" class="btn btn--primary ">Push to screens</button></div></div>
+<div class="toolbar">
+  <div class="field field--search"><label class="vh" for="q">Search layouts</label><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input id="q" type="search" name="q" placeholder="Search layouts" autocomplete="off"></div>
+  <div class="toolbar__end"><button type="button" class="btn btn--primary "><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Create layout</button></div>
+</div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Layouts, scrolls sideways on a small screen">
+<table class="table">
+  <caption>Layouts, by name</caption>
+  <thead><tr><th scope="col" aria-sort="ascending"><button type="button" class="sort">Name <svg class="ico " width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg></button></th><th scope="col">Main zone</th><th scope="col" class="num">Band</th><th scope="col" class="num">Screens</th><th scope="col"><button type="button" class="sort">Updated <svg class="ico " width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-chevrons-up-down"/></svg></button></th><th scope="col" class="col-act"><span class="vh">Actions</span></th></tr></thead>
+  <tbody>
+    <tr aria-current="true"><th scope="row"><div class="cell-name"><svg class="thumb" viewBox="0 0 64 36" aria-hidden="true" focusable="false"><rect x=".5" y=".5" width="63" height="35" class="f-none s-ink" stroke-width="1"/><rect x="0.0" y="0.0" width="46.1" height="30.6" class="f-none s-ink" stroke-width=".8"/><rect x="46.1" y="0.0" width="17.9" height="30.6" class="f-none s-ink" stroke-width=".8"/><rect x="0.0" y="30.6" width="64.0" height="5.4" class="f-none s-ink" stroke-width=".8"/></svg><span class="name">Service centre standard<span class="vh"> (opened below)</span></span></div></th><td>Customer service main loop</td><td class="num">15%</td><td class="num">4 screens</td><td class="nowrap">2 Dec 2026, 3:15 pm<span class="sub">by Elena Papadakis</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Service centre standard"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><div class="cell-name"><svg class="thumb" viewBox="0 0 64 36" aria-hidden="true" focusable="false"><rect x=".5" y=".5" width="63" height="35" class="f-none s-ink" stroke-width="1"/><rect x="0.0" y="0.0" width="64.0" height="30.6" class="f-none s-ink" stroke-width=".8"/><rect x="0.0" y="30.6" width="64.0" height="5.4" class="f-none s-ink" stroke-width=".8"/></svg><span class="name">Library entrance</span></div></th><td>Library what’s on</td><td class="num">15%</td><td class="num">2 screens</td><td class="nowrap">2 Dec 2026, 11:20 am<span class="sub">by Nadia Rahman</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Library entrance"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><div class="cell-name"><svg class="thumb" viewBox="0 0 64 36" aria-hidden="true" focusable="false"><rect x=".5" y=".5" width="63" height="35" class="f-none s-ink" stroke-width="1"/><rect x="0.0" y="0.0" width="64.0" height="31.7" class="f-none s-ink" stroke-width=".8"/><rect x="0.0" y="31.7" width="64.0" height="4.3" class="f-none s-ink" stroke-width=".8"/></svg><span class="name">Pool reception</span></div></th><td>Aquatic centre loop</td><td class="num">12%</td><td class="num">2 screens</td><td class="nowrap">30 Nov 2026, 9:40 am<span class="sub">by Bruce Callaghan</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Pool reception"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><div class="cell-name"><svg class="thumb" viewBox="0 0 64 36" aria-hidden="true" focusable="false"><rect x=".5" y=".5" width="63" height="35" class="f-none s-ink" stroke-width="1"/><rect x="0.0" y="0.0" width="64.0" height="32.4" class="f-none s-ink" stroke-width=".8"/><rect x="0.0" y="32.4" width="64.0" height="3.6" class="f-none s-ink" stroke-width=".8"/></svg><span class="name">Portrait notice board</span></div></th><td>Civic notices</td><td class="num">10%</td><td class="num">3 screens</td><td class="nowrap">26 Nov 2026, 4:12 pm<span class="sub">by Colleen Barrett</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Portrait notice board"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><div class="cell-name"><svg class="thumb" viewBox="0 0 64 36" aria-hidden="true" focusable="false"><rect x=".5" y=".5" width="63" height="35" class="f-none s-ink" stroke-width="1"/><rect x="0.0" y="0.0" width="64.0" height="28.8" class="f-none s-ink" stroke-width=".8"/><rect x="0.0" y="28.8" width="64.0" height="7.2" class="f-none s-ink" stroke-width=".8"/></svg><span class="name">Visitor window</span></div></th><td>Visitor centre loop</td><td class="num">20%</td><td class="num">1 screen</td><td class="nowrap">24 Nov 2026, 11:05 am<span class="sub">by Rosa Delgado</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Visitor window"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+  </tbody>
+</table>
+</div>
+<section class="section" aria-labelledby="h-layout-open">
+  <div class="section__head"><h2 id="h-layout-open">Service centre standard</h2><span class="sub">The first layout in the list, opened</span></div>
+  <div class="layout-detail">
+    <figure>
+  <div class="zones" style="grid-template-columns:72fr 28fr;grid-template-rows:85fr 15fr">
+    <div class="zone"><span class="zone__label">Main zone</span><span>Customer service main loop</span><span class="zone__size">72% wide, 85% high · 1382 × 918 px</span></div>
+    <div class="zone"><span class="zone__label">Side panel</span><span>Customer service side panel</span><span class="zone__size">28% wide · 538 × 918 px</span></div>
+    <div class="zone" style="grid-column:1 / -1"><span class="zone__label">Band</span><span>Roadworks ticker band</span></div>
+  </div>
+</figure>
+    <div>
+      <dl class="facts">
+        <dt>Zones</dt><dd>3: main zone, side panel and band</dd>
+        <dt>Screens</dt><dd>4: Customer service counter 1 and 2, queue board, payments window</dd>
+        <dt>Preview on</dt><dd>Customer service counter 1 · 1920 × 1080 px, drawn to scale</dd>
+        <dt>Updated</dt><dd>2 Dec 2026, 3:15 pm</dd>
+      </dl>
+      <p class="hint">Screens need player 0.5.0 or later to show a layout. Reload the player page on each screen after this update; until then an older player keeps its last content and the screen’s page says so.</p>
+    </div>
+  </div>
+</section>
+</main>
+<footer class="foot"><p>TINNOX CMS. Demonstration data: every organisation and person shown is invented.</p></footer>
+</div>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol><symbol id="i-chevrons-up-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></symbol><symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol></defs></svg>
+</body>
+</html>

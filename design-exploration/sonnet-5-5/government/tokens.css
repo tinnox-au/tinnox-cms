@@ -1,0 +1,156 @@
+/*
+ * TINNOX CMS design tokens, government direction ("Register").
+ *
+ * Paper and ink. A warm paper page, white sheets for what people type into or read closely,
+ * near-black ink for text and for every heavy rule, and no accent colour at all: the primary
+ * button is ink, links are a deep slate-blue and always underlined. The only saturated colour
+ * on a normal page is the emergency red, which belongs to emergency messages and to the
+ * Error status. Status colours are muted and are never the only signal (see style.css: each
+ * status has its own shape and its exact word).
+ *
+ * Token names follow apps/portal/src/styles/tokens.css wherever one fits. One theme only.
+ * Every colour is a plain value (hex, or rgb() with alpha) so that
+ * design-exploration/tools/check.mjs can read and test it; all of them sit on :root before the
+ * first @media block.
+ *
+ * New tokens (not in the portal's file):
+ *   --rule                     the heavy rule: masthead underline, section top rule, table head rule
+ *   --info, --info-bg          the Updating / Waiting colour (the portal reuses its blue accent)
+ *   --focus-width              focus ring thickness (3px; the portal's ring is 2px)
+ *   --focus-offset             gap between a control and its ring (3px)
+ *   --border-control           width of a control's border (2px)
+ *   --art-*                    not tokens of the interface: the colours of the demo content shown
+ *                              on screens (posters, notices); kept here so style.css holds no
+ *                              colour value, and only inline artwork uses them.
+ *
+ * Values that differ from the portal because of the paper look and the contrast tests:
+ *   --ink-3 is #666a70 (4.8:1 on paper) and is kept for disabled controls; text that must be
+ *   read uses --ink or --ink-2.
+ *   --line-control is #6a6556 (5.2:1 on paper): a control's border must show against the page.
+ *   --focus is #0a58ca: 5.7:1 on paper, 6.4:1 on white, 4.5:1 on the darkest tint.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: paper, a white sheet, two steps of darker paper */
+  --bg: #f4f1e8;
+  --surface: #ffffff;
+  --surface-2: #ebe7da;
+  --surface-3: #ddd8c8;
+  --row-selected-hover: #fbf9f3;
+  --scrim: rgb(21 24 28 / 0.4);
+
+  /* Translucent fills: pressed buttons, the capsule behind a role name */
+  --fill: rgb(21 24 28 / 0.06);
+  --fill-hover: rgb(21 24 28 / 0.1);
+  --fill-disabled: rgb(21 24 28 / 0.04);
+
+  /* Lines */
+  --line: #d1ccbb;
+  --line-strong: #8f8978;
+  --line-control: #6a6556;
+  --rule: #15181c;
+
+  /* Text */
+  --ink: #15181c;
+  --ink-2: #4a4e54;
+  --ink-3: #666a70;
+
+  /* Filled controls (the primary button is ink), links, focus */
+  --accent: #1c2a3a;
+  --accent-hover: #101b27;
+  --on-accent: #ffffff;
+  --link: #0a4a80;
+  --link-hover: #062f55;
+  --nav-icon: #4a4e54;
+  --focus: #0a58ca;
+  --focus-halo: rgb(10 88 202 / 0.2);
+
+  /* Status */
+  --ok: #1b6a37;
+  --ok-bg: #e1eee3;
+  --ok-hover: #14532a;
+  --warn: #85480a;
+  --warn-bg: #f6e6cc;
+  --danger: #a8001b;
+  --danger-bg: #f8e0e2;
+  --danger-text-hover: #7f0014;
+  --danger-solid-hover: #8c0016;
+  --on-danger: #ffffff;
+  --info: #0a4a80;
+  --info-bg: #dfe9f3;
+  --neutral-bg: #e4e0d4;
+  --chip-pressed-hover: #2d333a;
+
+  /* Tag colours (the square beside a tag's name; the name always follows) */
+  --tag-teal: #00717f;
+  --tag-sky: #0a58ca;
+  --tag-slate: #5b6068;
+  --tag-green: #1b6a37;
+  --tag-amber: #a35a00;
+  --tag-red: #a8001b;
+  --tag-violet: #5a4bc2;
+  --tag-pink: #b02763;
+
+  /* Demonstration content: the colours the invented council uses on its screens. Inline artwork only. */
+  --art-teal-dark: #0e4a5c;
+  --art-teal: #1a7a8c;
+  --art-sand: #efe6d2;
+  --art-paper: #fbfaf6;
+  --art-ink: #14181c;
+  --art-terracotta: #c4553a;
+  --art-amber: #f2a900;
+  --art-red: #b3261e;
+  --art-water: #2a8fbd;
+  --art-water-light: #cfe6f3;
+  --art-water-deep: #0f3f66;
+  --art-green: #2f7d4f;
+  --art-grey: #c9c6bb;
+
+  /* Type: one family (designed for legibility), a mono for ids and times */
+  --font-body: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  --font-head: var(--font-body);
+  --font-mono: 'Atkinson Hyperlegible Mono Variable', 'Atkinson Hyperlegible Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape: square corners; the two-pixel radius only keeps pixels from looking cut */
+  --r-xs: 0;
+  --r-sm: 2px;
+  --r-md: 2px;
+  --r-lg: 3px;
+  --r-pill: 2px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights: nothing under 44 px except a compact row control (36) */
+  --h-sm: 36px;
+  --h-md: 44px;
+  --h-lg: 48px;
+
+  /* Lines and focus */
+  --border-control: 2px;
+  --focus-width: 3px;
+  --focus-offset: 3px;
+
+  /* Layout */
+  --sidebar-w: 256px;
+  --header-h: 68px;
+  --content-max: 1280px;
+  --gutter: 40px;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --gutter: 16px;
+    --header-h: 56px;
+  }
+}

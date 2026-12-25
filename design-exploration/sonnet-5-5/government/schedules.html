@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedules · Tallowood Shire Council · TINNOX CMS</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="masthead">
+  <a class="wordmark" href="dashboard.html" translate="no">TINNOX</a>
+  <div class="masthead__org"><button class="org-switch" type="button"><span class="vh">Organisation: </span><span class="name">Tallowood Shire Council</span><svg class="ico " width="18" height="18" aria-hidden="true" focusable="false"><use href="#i-chevron-down"/></svg></button></div>
+  <div class="masthead__who"><span class="vh">Signed in as </span><span class="who__name">Marguerite Doyle</span><span class="who__initials" aria-hidden="true">MD</span><span class="role-tag"><span class="vh">Role: </span>Owner</span></div>
+  <input type="checkbox" id="nav-toggle" class="nav-toggle">
+  <label class="menu-btn" for="nav-toggle">Menu</label>
+</header>
+<div class="shell">
+<nav class="sidenav" id="site-nav" aria-label="Main">
+  <div class="sidenav__inner">
+    <ul class="nav">
+      <li><a href="dashboard.html">Dashboard</a></li>
+      <li class="nav__start"><a href="media.html">Media</a></li>
+      <li><a href="apps.html">Apps</a></li>
+      <li><a href="playlists.html">Playlists</a></li>
+      <li><a href="layouts.html">Layouts</a></li>
+      <li><a href="schedules.html" aria-current="page">Schedules</a></li>
+      <li class="nav__start"><a href="screens.html">Screens</a></li>
+      <li><a href="reports.html">Reports</a></li>
+    </ul>
+    <ul class="nav nav--end"><li><a href="#">Settings</a></li></ul>
+  </div>
+</nav>
+<div class="shell__column">
+<main id="main" class="page">
+<div class="page-head"><div><h1>Schedules</h1><p class="page-sub">4 schedules</p></div><div class="page-actions"><button type="button" class="btn btn--primary ">Push to screens</button></div></div>
+<div class="toolbar">
+  <div class="field field--search"><label class="vh" for="q">Search schedules</label><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-search"/></svg><input id="q" type="search" name="q" placeholder="Search schedules" autocomplete="off"></div>
+  <div class="toolbar__end"><button type="button" class="btn btn--primary "><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg>Create schedule</button></div>
+</div>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Schedules, scrolls sideways on a small screen">
+<table class="table">
+  <caption>Schedules, by name</caption>
+  <thead><tr><th scope="col" aria-sort="ascending"><button type="button" class="sort">Name <svg class="ico " width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg></button></th><th scope="col">Default playlist</th><th scope="col" class="num">Events</th><th scope="col" class="num">Screens</th><th scope="col"><button type="button" class="sort">Updated <svg class="ico " width="16" height="16" aria-hidden="true" focusable="false"><use href="#i-chevrons-up-down"/></svg></button></th><th scope="col" class="col-act"><span class="vh">Actions</span></th></tr></thead>
+  <tbody>
+    <tr aria-current="true"><th scope="row"><span class="name">Library opening hours<span class="vh"> (opened below)</span></span></th><td>Library what’s on</td><td class="num">5</td><td class="num">2 screens</td><td class="nowrap">1 Dec 2026, 10:30 am<span class="sub">by Nadia Rahman</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Library opening hours"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><span class="name">Council meeting nights</span></th><td>Civic notices</td><td class="num">2</td><td class="num">1 screen</td><td class="nowrap">26 Nov 2026, 3:30 pm<span class="sub">by Colleen Barrett</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Council meeting nights"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><span class="name">Aquatic centre timetable</span></th><td>Aquatic centre loop</td><td class="num">6</td><td class="num">1 screen</td><td class="nowrap">30 Nov 2026, 9:42 am<span class="sub">by Bruce Callaghan</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Aquatic centre timetable"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+    <tr><th scope="row"><span class="name">Depot noticeboard</span></th><td>Staff noticeboard</td><td class="num">3</td><td class="num">2 screens</td><td class="nowrap">12 Nov 2026, 8:15 am<span class="sub">by Tom Eastwood</span></td><td class="col-act"><button type="button" class="icon-btn" aria-label="Actions for Depot noticeboard"><svg class="ico " width="20" height="20" aria-hidden="true" focusable="false"><use href="#i-ellipsis"/></svg></button></td></tr>
+  </tbody>
+</table>
+</div>
+<section class="section" aria-labelledby="h-events">
+  <div class="section__head"><h2 id="h-events">Library opening hours: weekly events</h2><span class="sub">The first schedule in the list, opened</span></div>
+  <p class="section__note section__note--wide">Events repeat every week in the time zone of the screen’s site: Australia/Melbourne (AEDT). When no event is running, the screen plays the default playlist, Library what’s on.</p>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Weekly events, scrolls sideways on a small screen">
+  <table class="table table--week">
+    <caption>Weekly events of the Library opening hours schedule</caption>
+    <thead><tr><th scope="col" class="day"><span aria-hidden="true">Mon</span><span class="vh">Monday</span></th><th scope="col" class="day"><span aria-hidden="true">Tue</span><span class="vh">Tuesday</span></th><th scope="col" class="day"><span aria-hidden="true">Wed</span><span class="vh">Wednesday</span></th><th scope="col" class="day"><span aria-hidden="true">Thu</span><span class="vh">Thursday</span></th><th scope="col" class="day"><span aria-hidden="true">Fri</span><span class="vh">Friday</span></th><th scope="col" class="day"><span aria-hidden="true">Sat</span><span class="vh">Saturday</span></th><th scope="col" class="day"><span aria-hidden="true">Sun</span><span class="vh">Sunday</span></th><th scope="col" class="w-time">Start</th><th scope="col" class="w-time">End</th><th scope="col">Playlist</th></tr></thead>
+    <tbody>
+      <tr><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Monday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Tuesday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Wednesday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Thursday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Friday: yes</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Saturday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Sunday: no</span></span></td><td class="nowrap">8:00 am</td><td class="nowrap">9:00 am</td><td class="name">Library summer hours</td></tr>
+      <tr><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Monday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Tuesday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Wednesday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Thursday: yes</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Friday: yes</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Saturday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Sunday: no</span></span></td><td class="nowrap">9:00 am</td><td class="nowrap">5:00 pm</td><td class="name">Library what’s on</td></tr>
+      <tr><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Monday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Tuesday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Wednesday: no</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Thursday: yes</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Friday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Saturday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Sunday: no</span></span></td><td class="nowrap">5:00 pm</td><td class="nowrap">8:00 pm</td><td class="name">Library summer hours</td></tr>
+      <tr><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Monday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Tuesday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Wednesday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Thursday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Friday: no</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Saturday: yes</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Sunday: no</span></span></td><td class="nowrap">10:00 am</td><td class="nowrap">2:00 pm</td><td class="name">Library summer hours</td></tr>
+      <tr><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Monday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Tuesday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Wednesday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Thursday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Friday: no</span></span></td><td class="day"><span class="days"><span class="day-off"></span><span class="vh">Saturday: no</span></span></td><td class="day"><span class="days"><span class="day-on"></span><span class="vh">Sunday: yes</span></span></td><td class="nowrap">12:00 pm</td><td class="nowrap">4:00 pm</td><td class="name">Library summer hours</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+</main>
+<footer class="foot"><p>TINNOX CMS. Demonstration data: every organisation and person shown is invented.</p></footer>
+</div>
+</div>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol><symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol><symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol><symbol id="i-chevrons-up-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></symbol><symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol></defs></svg>
+</body>
+</html>
