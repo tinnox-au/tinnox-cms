@@ -84,7 +84,6 @@ None.
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | Michael 25 Dec | - | 25 Dec |
 
 ## In review
 
@@ -100,6 +99,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
 | CMS-155 | 25 Dec | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
 | CMS-172 | 24 Dec | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
 | CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
@@ -889,6 +889,9 @@ from: CMS-117
 
 **Notes**
 - 25 Dec: Confirmed on the test site: a cancel event from the file input closes the window. Cause: ModalSurface's onCancel treats it as Escape. Fix: act only when event.target is the dialog itself, with a test; the directory and place list windows use the same component
+
+**Evidence**
+Merged after an independent review, all checks green; tests send the event the browser sends. A real press of Cancel on the test site waits for the next deploy.
 
 ### CMS-176
 from: CMS-117
