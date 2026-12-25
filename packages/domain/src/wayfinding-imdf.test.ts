@@ -1455,6 +1455,60 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
     expect(find(draft.places.features, IMDF_ID.office).properties.audience).toBe('hidden');
   });
 
+  it('says which geometry a feature needs, and what a position is', () => {
+    const messageOf = (type: string, index: number, geometry: unknown) => {
+      const files = imdfFilesFixture();
+      const feature = files[type]?.[index];
+      if (feature === undefined) throw new Error(`no ${type}`);
+      feature.geometry = geometry;
+      return refused(imdfArchive(files)).issues.map((issue) => issue.message);
+    };
+    const here = imdfPoint([5, 5]);
+    expect(messageOf('unit', 0, { type: 'Point', coordinates: here })).toEqual([
+      'the geometry here is a Polygon or a MultiPolygon',
+    ]);
+    expect(messageOf('unit', 0, null)).toEqual([
+      'the geometry here is a Polygon or a MultiPolygon',
+    ]);
+    const ring = [here, [200, 0], imdfPoint([6, 6]), here];
+    expect(messageOf('unit', 0, { type: 'Polygon', coordinates: [ring] })).toEqual([
+      'the coordinates of a polygon are rings of positions, each two numbers: a longitude then a latitude, in degrees',
+    ]);
+    expect(messageOf('amenity', 0, { type: 'LineString', coordinates: [here, here] })).toEqual([
+      'the geometry here is a Point: two numbers, a longitude then a latitude, in degrees',
+    ]);
+    expect(messageOf('amenity', 0, { type: 'Point', coordinates: [...here, 12] })).toEqual([
+      'the geometry here is a Point: two numbers, a longitude then a latitude, in degrees',
+    ]);
+    expect(messageOf('opening', 0, { type: 'Point', coordinates: here })).toEqual([
+      'the geometry here is a LineString of positions, each two numbers: a longitude then a latitude, in degrees',
+    ]);
+  });
+
+  it('reads the same label whatever the order of its language tags', () => {
+    const nameOf = (label: Record<string, string>, language: string) => {
+      const files = imdfFilesFixture();
+      const building = files.building?.[0];
+      if (building === undefined) throw new Error('no building');
+      (building.properties as Record<string, unknown>).name = label;
+      const archive = imdfArchive(files, { ...imdfManifestFixture(), language });
+      return find(imported(archive).draft.buildings.features, IMDF_ID.building).properties.name;
+    };
+    // Two regions of the manifest's language, and two spellings of one tag.
+    for (const [language, one, other] of [
+      ['en', 'en-GB', 'en-AU'],
+      ['en', 'EN', 'en'],
+      ['fr', 'en-GB', 'en-AU'],
+    ] as const) {
+      const forward = nameOf({ [one]: 'First Written', [other]: 'Second Written' }, language);
+      const backward = nameOf({ [other]: 'Second Written', [one]: 'First Written' }, language);
+      expect(backward, `${language}: ${one}, ${other}`).toBe(forward);
+    }
+    // The manifest's own tag still wins over a region of it, wherever it stands.
+    expect(nameOf({ 'en-AU': 'Regional', en: 'Plain' }, 'en')).toBe('Plain');
+    expect(nameOf({ en: 'Plain', 'en-AU': 'Regional' }, 'en')).toBe('Plain');
+  });
+
   it('a directed relationship takes its direction from its origin and destination, or is dropped (T29)', () => {
     const unit = (id: string) => ({ id, feature_type: 'unit' });
     const escalatorOf = (ends: Record<string, unknown>) => {

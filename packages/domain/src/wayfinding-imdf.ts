@@ -1117,22 +1117,26 @@ function readFeatures(
       throw new Stop();
     }
   };
-  const badGeometry = 'a geometry of this feature is not one IMDF allows here';
+  const eachPosition = 'each two numbers: a longitude then a latitude, in degrees';
+  const needsPolygon = 'the geometry here is a Polygon or a MultiPolygon';
+  const badPositions = `the coordinates of a polygon are rings of positions, ${eachPosition}`;
+  const needsPoint =
+    'the geometry here is a Point: two numbers, a longitude then a latitude, in degrees';
   const badRing =
     'a polygon ring is at least four positions of longitude then latitude, and ends where it starts';
 
   /** A Polygon, or the largest part of a MultiPolygon. Null after a problem. */
   const readPolygonal = (geometry: unknown, at: Path): Rings | null => {
-    if (!isRecord(geometry)) {
-      problem(at, badGeometry);
+    const type = isRecord(geometry) ? own(geometry, 'type') : undefined;
+    const depth = type === 'Polygon' ? 2 : type === 'MultiPolygon' ? 3 : 0;
+    if (!isRecord(geometry) || depth === 0) {
+      problem(at, needsPolygon);
       return null;
     }
-    const type = own(geometry, 'type');
     const raw = own(geometry, 'coordinates');
-    const depth = type === 'Polygon' ? 2 : type === 'MultiPolygon' ? 3 : 0;
-    const count = depth === 0 ? null : countPositions(raw, depth);
+    const count = countPositions(raw, depth);
     if (count === null || !Array.isArray(raw)) {
-      problem([...at, 'coordinates'], badGeometry);
+      problem([...at, 'coordinates'], badPositions);
       return null;
     }
     spend(count);
@@ -1173,7 +1177,7 @@ function readFeatures(
   const readPoint = (geometry: unknown, at: Path): WayfindingCoordinate | null => {
     const raw = isRecord(geometry) ? own(geometry, 'coordinates') : undefined;
     if (!isRecord(geometry) || own(geometry, 'type') !== 'Point' || !isPosition(raw)) {
-      problem(at, badGeometry);
+      problem(at, needsPoint);
       return null;
     }
     spend(1);
@@ -1187,7 +1191,7 @@ function readFeatures(
     const raw = isRecord(geometry) ? own(geometry, 'coordinates') : undefined;
     const count = countPositions(raw, 1);
     if (!isRecord(geometry) || own(geometry, 'type') !== type || count === null || count < 1) {
-      problem(at, badGeometry);
+      problem(at, `the geometry here is a ${type} of positions, ${eachPosition}`);
       return null;
     }
     spend(count);
@@ -1210,7 +1214,9 @@ function readFeatures(
       problem(at, 'a label is an object of language tags and texts');
       return undefined;
     }
-    const tags = Object.keys(value);
+    // Sorted, so that which of two fitting tags is read never depends on the order they were
+    // written in.
+    const tags = Object.keys(value).sort();
     if (tags.length === 0 || !tags.every((tag) => LANGUAGE_TAG.test(tag))) {
       problem(at, 'a label is an object of language tags and texts');
       return undefined;
