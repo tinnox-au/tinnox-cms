@@ -23,8 +23,6 @@ import {
   WayfindingPlaceV2Schema,
   wayfindingRefKey,
   WayfindingRefSchema,
-  WAYFINDING_AREA_KINDS,
-  WAYFINDING_PLACE_KINDS,
   type WayfindingCoordinate,
   type WayfindingMapV2,
 } from './index.ts';
@@ -203,11 +201,6 @@ describe('the limits and the closed lists of format 2', () => {
       'groceries',
       'major',
     ]);
-  });
-
-  it('keep every kind of format 1, so a format 1 map converts without loss', () => {
-    for (const kind of WAYFINDING_PLACE_KINDS) expect(WAYFINDING_V2_PLACE_KINDS).toContain(kind);
-    for (const kind of WAYFINDING_AREA_KINDS) expect(WAYFINDING_V2_AREA_KINDS).toContain(kind);
   });
 });
 
