@@ -125,14 +125,11 @@
 }
 
 /*
- * One zone: an inset fill inside the card, its fieldset beside its actions button. Its controls
- * wrap, so a phone never scrolls sideways.
+ * One zone: an inset fill inside the card, its actions button in the top right corner beside the
+ * zone's name. Its controls wrap, so a phone never scrolls sideways.
  */
 .tx-layout-zone {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--s-2);
+  position: relative;
   min-inline-size: 0;
   padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
@@ -145,15 +142,16 @@
 
 /*
  * The four edges: Left with Right, then Top with Bottom. A column is never under half the row,
- * so there are at most two; when two Steppers do not fit, they stack one per row.
+ * so there are at most two; when two Steppers do not fit, they stack one per row. 10.25rem holds
+ * "33.33" or a pixel value of four digits on a touch screen, so a zone 340 px wide inside has pairs.
  */
 .tx-layout-zone__edges {
   display: grid;
   grid-template-columns: repeat(
     auto-fit,
-    minmax(min(100%, max(10.5rem, calc((100% - var(--s-4)) / 2))), 1fr)
+    minmax(min(100%, max(10.25rem, calc((100% - var(--s-2)) / 2))), 1fr)
   );
-  gap: var(--s-4);
+  gap: var(--s-4) var(--s-2);
   min-inline-size: 0;
 }
 
@@ -174,6 +172,30 @@
   }
 }
 
+/* A warning about one zone: the icon says it beside the colour. */
+.tx-layout-zone__warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.tx-layout-zone__warning > .tx-icon {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+/* Two lines, the most the words take, so a choice moves no field. */
+.tx-layout-zone__empty {
+  min-block-size: 36px;
+}
+
+/* Two lines, one per check, kept for a warning that comes and goes with the edges. */
+.tx-layout-zone__checks {
+  min-block-size: 36px;
+}
+
 .tx-layout-zone__size {
   margin: 0;
   color: var(--ink-2);
@@ -186,7 +208,16 @@
   margin-block-start: var(--s-4);
 }
 
+.tx-layout-zone__fields > .tx-layout-zone__actions {
+  position: absolute;
+  inset-block-start: var(--s-4);
+  inset-inline-end: var(--s-5);
+  margin: 0;
+}
+
+/* The actions button's room, so a long name wraps beside it: 40 px on a touch screen, and a gap. */
 .tx-layout-zone__legend {
+  padding-inline-end: 48px;
   color: var(--ink);
   font: 600 15px/20px var(--font-body);
   letter-spacing: -0.01em;
@@ -205,6 +236,10 @@
 @media (max-width: 560px) {
   .tx-layout-zone {
     padding: var(--s-4);
+  }
+
+  .tx-layout-zone__fields > .tx-layout-zone__actions {
+    inset-inline-end: var(--s-4);
   }
 }
 

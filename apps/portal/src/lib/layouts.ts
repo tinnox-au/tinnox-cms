@@ -11,6 +11,7 @@ import {
   contentRectProblem,
   LAYOUT_UNITS,
   LayoutInputSchema,
+  rectsOverlap,
   type ApiErrorDetail,
   type DisplayDto,
   type LayoutBox,
@@ -418,9 +419,22 @@ export function zoneInSentence(label: string): string {
   return lower === 'main zone' || lower === 'band' ? `the ${lower}` : lower;
 }
 
-/** "Overlaps the main zone.", "Overlaps zone 2." */
-function overlapProblem(label: string): string {
-  return `Overlaps ${zoneInSentence(label)}.`;
+const OVERLAPS = 'Overlaps ';
+
+/** "Overlaps the main zone.", "Overlaps zone 2.", with a name "Overlaps zone 2 · Ticker." */
+function overlapProblem(label: string, name = ''): string {
+  return `${OVERLAPS}${zoneTitle(zoneInSentence(label), name)}.`;
+}
+
+/** The edge of `box` that has least to move to clear `earlier`, which it overlaps. */
+function edgeInTheWay(box: LayoutBox, earlier: LayoutBox): Side {
+  const depth: Readonly<Record<Side, number>> = {
+    left: earlier.x + earlier.width - box.x,
+    right: box.x + box.width - earlier.x,
+    top: earlier.y + earlier.height - box.y,
+    bottom: box.y + box.height - earlier.y,
+  };
+  return ZONE_SIDES.reduce((least, side) => (depth[side] < depth[least] ? side : least));
 }
 
 /** The edge messages the draft gives by itself: an edge that does not read, an inverted pair, an overlap. */
@@ -442,16 +456,29 @@ function geometryErrors(draft: LayoutDraft): Map<number, LayoutZoneErrors> {
     if (Object.keys(errors).length > 0) found.set(index, errors);
   });
   // Only a zone whose edges read overlaps, so it has no message yet.
-  for (const [index, earlier] of overlapsOf(draftBoxes(draft))) {
-    found.set(index, { left: overlapProblem(labels[earlier] ?? '') });
+  const boxes = draftBoxes(draft);
+  for (const [index, at] of overlapsOf(boxes)) {
+    const box = boxes[index];
+    const earlier = boxes[at];
+    if (!box || !earlier) continue;
+    found.set(index, { [edgeInTheWay(box, earlier)]: overlapProblem(labels[at] ?? '') });
   }
   return found;
 }
 
+/** The edge and the words of a zone's overlap, among its messages. */
+function overlapIn(errors: LayoutZoneErrors | undefined): readonly [Side, string] | undefined {
+  for (const side of ZONE_SIDES) {
+    const message = errors?.[side];
+    if (message?.startsWith(OVERLAPS) === true) return [side, message];
+  }
+  return undefined;
+}
+
 /**
  * Where a dotted path of `LayoutInputSchema` belongs: `zones.1.x` at Left, `y` at Top, `width`
- * at Right, `height` at Bottom, `zones.1` (an overlap) at Left, `zones.1.playlistId` at the
- * Playlist select, `zones.1.name` at the zone's name. Null for any other path, or an index with no zone.
+ * at Right, `height` at Bottom, `zones.1` (an overlap) at Left (`errorsByPath` knows the draft
+ * and finds a better edge), `zones.1.playlistId` at the Playlist select, `zones.1.name` at the zone's name. Null for any other path, or an index with no zone.
  */
 export function zoneFieldOfPath(
   path: string,
@@ -524,16 +551,21 @@ export function validateLayoutDraft(draft: LayoutDraft): LayoutDraftResult {
 /**
  * Messages at the controls their dotted paths name: `name`, `description` and the zone paths of
  * `zoneFieldOfPath` have one; anything else (`zones`, an index with no zone, an unknown path)
- * goes to `form`. The first message per slot wins.
+ * goes to `form`. An overlap (`zones.1`) goes to the edge that is in the way when the draft shows
+ * one. The first message per slot wins.
  */
 function errorsByPath(details: readonly ApiErrorDetail[], draft: LayoutDraft): LayoutErrors {
   const top: { name?: string; description?: string; form?: string } = {};
   const zones = new Map<number, LayoutZoneErrors>();
+  const shown = geometryErrors(draft);
   for (const { path, message } of details) {
     const slot = zoneFieldOfPath(path, draft.zones.length);
     if (path === 'name' || path === 'description') top[path] ??= message;
-    else if (slot !== null) setZoneError(zones, slot.zone, slot.field, message);
-    else top.form ??= message;
+    else if (slot !== null) {
+      const inTheWay =
+        path === `zones.${String(slot.zone)}` ? overlapIn(shown.get(slot.zone)) : undefined;
+      setZoneError(zones, slot.zone, inTheWay?.[0] ?? slot.field, message);
+    } else top.form ??= message;
   }
   return { ...top, zones };
 }
@@ -579,8 +611,9 @@ export function withoutLayoutError(
 
 /**
  * The errors after a geometry edit: an edge message stays only while that edge still has one,
- * and then says what is wrong now; a message no longer true goes, the band height's too. Never
- * adds one.
+ * and then says what is wrong now; a message no longer true goes, the band height's too. An
+ * overlap's message stays at its edge while the zone overlaps, whichever edge is now in the way:
+ * a message that jumped between fields would move them under the typing. Never adds one.
  */
 export function recheckedGeometry(before: LayoutErrors, draft: LayoutDraft): LayoutErrors {
   const errors = bandDoesNotRead(draft) ? before : withoutLayoutError(before, 'bandPercent');
@@ -590,7 +623,11 @@ export function recheckedGeometry(before: LayoutErrors, draft: LayoutDraft): Lay
   for (const [index, held] of errors.zones) {
     const kept: Partial<Record<ZoneField, string>> = {};
     for (const [field, message] of Object.entries(held) as [ZoneField, string][]) {
-      const now = field === 'playlistId' || field === 'name' ? message : still.get(index)?.[field];
+      const now =
+        field === 'playlistId' || field === 'name'
+          ? message
+          : (still.get(index)?.[field] ??
+            (message.startsWith(OVERLAPS) ? overlapIn(still.get(index))?.[1] : undefined));
       if (now !== undefined) kept[field] = now;
       if (now !== message) changed = true;
     }
@@ -733,16 +770,21 @@ export function zoneSizeSentence(
   return `On ${String(shape.canvas.width)} × ${String(shape.canvas.height)}: ${parts.join(', ')}.${overlaps.join('')}${leavesGap(shape, zones) ? ` ${ZONE_GAP_NOTE}` : ''}`;
 }
 
-/** "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." plus "Too small on this shape." and "Overlaps the main zone." when true. */
-export function zoneSizeLine(
-  box: LayoutBox,
-  size: ZoneSize,
-  shapeLabel: string,
-  overlaps: string | null,
-): string {
-  const small = size.tooSmall ? ' Too small on this shape.' : '';
-  const overlap = overlaps === null ? '' : ` ${overlapProblem(overlaps)}`;
-  return `${percentText(box.width)} × ${percentText(box.height)} % · ${String(size.rect.width)} × ${String(size.rect.height)} px on ${shapeLabel}.${small}${overlap}`;
+/** "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." */
+export function zoneSizeLine(box: LayoutBox, { rect }: ZoneSize, shapeLabel: string): string {
+  return `${percentText(box.width)} × ${percentText(box.height)} % · ${String(rect.width)} × ${String(rect.height)} px on ${shapeLabel}.`;
+}
+
+/** "Overlaps zone 2 · Ticker.": the first zone that zone `index` overlaps, earlier or later; null for none. */
+export function zoneOverlapLine(draft: LayoutDraft, index: number): string | null {
+  const boxes = draftBoxes(draft);
+  const box = boxes[index];
+  if (!box) return null;
+  const at = boxes.findIndex(
+    (other, n) => n !== index && other !== null && rectsOverlap(other, box),
+  );
+  const other = draft.zones[at];
+  return other === undefined ? null : overlapProblem(zoneLabels(draft)[at] ?? '', other.name);
 }
 
 /** "Zone 2: left 50 %, right 100 %, top 0 %, bottom 85 %." */

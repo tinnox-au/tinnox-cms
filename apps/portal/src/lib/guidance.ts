@@ -317,6 +317,17 @@ export const LAYOUT_CANVAS_PAUSED: Guided = {
     'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
 };
 
+/** The first words of a layout's Zones card. */
+export const LAYOUT_ZONES_INTRO: Guided = {
+  fact: 'A zone is a part of the screen with its own playlist.',
+  action: 'To add one, open a zone’s actions menu (…) and split it.',
+};
+
+/** Under a zone's Playlist select while the chosen playlist is empty: every push checks it (`playlist_empty`). */
+export const LAYOUT_EMPTY_PLAYLIST: Guided = {
+  fact: 'This playlist has no items, so this layout cannot be pushed.',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',

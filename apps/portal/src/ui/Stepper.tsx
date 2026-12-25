@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, KeyboardEvent } from 'react';
+import type { InputHTMLAttributes, KeyboardEvent, MouseEvent } from 'react';
 import { canStep, parseStepperValue, stepValue, type StepperBounds } from '../lib/stepper.ts';
 import { cssVars } from './cssVars.ts';
 import { cx } from './cx.ts';
@@ -25,7 +25,8 @@ export interface StepperProps extends Omit<
 /**
  * Minus, a number, plus, in one pill. Arrow Up and Down step by one, Page Up and Page Down
  * by ten. Typing is free: the value is text, and nothing is rewritten until a step is
- * taken. Put it inside a Field so the input has a label.
+ * taken. A press on the unit or the room around the number focuses the number, as in any
+ * field. Put it inside a Field so the input has a label.
  */
 export function Stepper({
   value,
@@ -56,6 +57,14 @@ export function Stepper({
     if (next !== value) onChange(next);
   };
 
+  const focusNumber = (event: MouseEvent<HTMLSpanElement>) => {
+    const { currentTarget, target } = event;
+    if (!(target instanceof Element) || target.closest('button, input') !== null) return;
+    // Else the press takes the focus away, also from a number that has it.
+    event.preventDefault();
+    currentTarget.querySelector('input')?.focus();
+  };
+
   const chars = Math.max(2, String(max).length, value.length);
   // At a bound the button is soft-disabled, not `disabled`: stepping to the limit with the
   // keyboard must not throw focus away.
@@ -63,7 +72,11 @@ export function Stepper({
   const canIncrease = canStep(value, 1, bounds);
 
   return (
-    <span className={cx('tx-stepper', className)} style={cssVars({ '--tx-stepper-chars': chars })}>
+    <span
+      className={cx('tx-stepper', className)}
+      style={cssVars({ '--tx-stepper-chars': chars })}
+      onMouseDown={focusNumber}
+    >
       <button
         type="button"
         className="tx-stepper__button"

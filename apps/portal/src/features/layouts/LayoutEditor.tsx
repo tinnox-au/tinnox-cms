@@ -6,7 +6,7 @@ import { api } from '../../api/index.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
-import { overlapsOf } from '../../lib/layoutGeometry.ts';
+import { guidanceText, LAYOUT_ZONES_INTRO } from '../../lib/guidance.ts';
 import {
   BAND_PERCENT,
   contentArea,
@@ -17,6 +17,7 @@ import {
   layoutIsDirty,
   NO_LAYOUT_ERRORS,
   validateLayoutDraft,
+  zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
   type EdgePixels,
@@ -58,6 +59,7 @@ import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
 import { LayoutZoneNotices } from './LayoutZoneNotices.tsx';
 import { StepperField } from './StepperField.tsx';
+import { useAfterTyping } from './useAfterTyping.ts';
 import { useLayoutEdits } from './useLayoutEdits.ts';
 import { useLayoutShape } from './useLayoutShape.ts';
 import { useUndoKeys } from './useUndoKeys.ts';
@@ -205,7 +207,14 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   });
   const entries = layoutErrorEntries(errors, draft, pixels);
   const boxes = draftBoxes(draft);
-  const overlaps = overlapsOf(boxes);
+  const sizes = boxes.map((box) =>
+    box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0],
+  );
+
+  const smallZones = useAfterTyping(
+    sizes.flatMap((size, index) => (size?.tooSmall === true ? [String(index)] : [])),
+    edits.typing,
+  );
 
   const save = () => {
     if (readOnly || saving || !dirty || drag.active()) return;
@@ -229,18 +238,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const sizeLineOf = (index: number): string => {
     const box = boxes[index] ?? null;
-    const size =
-      box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0];
-    if (box === null || size === undefined || option === undefined) {
-      return 'The edges do not give a zone yet.';
-    }
-    const earlier = overlaps.get(index);
-    return zoneSizeLine(
-      box,
-      size,
-      option.label,
-      earlier === undefined ? null : (labels[earlier] ?? ''),
-    );
+    const size = sizes[index];
+    return box === null || size === undefined || option === undefined
+      ? 'The edges do not give a zone yet.'
+      : zoneSizeLine(box, size, option.label);
   };
 
   return (
@@ -467,14 +468,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           <Card as="section" className="tx-editor__full" aria-labelledby={`${baseId}-zones`}>
             <CardHeader id={`${baseId}-zones`} title="Zones" size="title" />
             <div className="tx-layout-editor__fields">
-              <p className="tx-layout-editor__help">
-                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
-                screen after this update; until then an older player keeps its last content and the
-                screen&rsquo;s page says so.
-              </p>
-              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
-                The main zone speaks for the screen: the screen reports its status from it, and
-                shows Waiting or a fault over the whole screen when it has nothing to play.
+              <p className="tx-layout-editor__help" data-testid="layout-zones-intro">
+                {guidanceText(LAYOUT_ZONES_INTRO, !readOnly)}
               </p>
               <LayoutZoneNotices zones={draft.zones} playlists={playlists} />
               <FieldGroup
@@ -504,6 +499,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     errors={errors.zones.get(index)}
                     pixels={pixels}
                     sizeLine={sizeLineOf(index)}
+                    overlap={zoneOverlapLine(draft, index)}
+                    tooSmall={smallZones.includes(String(index))}
                     playlists={options}
                     knownNames={knownNames}
                     disabled={locked}
@@ -557,7 +554,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                   onLeave={edits.leaveField}
                 />
               )}
-              {/* Last, under the band height: the warnings come and go with the edges, and move no control above them. */}
+              {/* Under every control: the warnings come and go with the edges, and move no control above them. */}
               <LayoutSizeWarnings
                 layoutId={saved.id}
                 option={option}
@@ -565,7 +562,17 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 boxes={boxes}
                 labels={labels}
                 editable={!readOnly}
+                typing={edits.typing}
               />
+              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
+                The main zone speaks for the screen: the screen reports its status from it, and
+                shows Waiting or a fault over the whole screen when it has nothing to play.
+              </p>
+              <p className="tx-layout-editor__help" data-testid="layout-player-fact">
+                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
+                screen after this update; until then an older player keeps its last content and the
+                screen&rsquo;s page says so.
+              </p>
             </div>
           </Card>
         </div>
