@@ -422,6 +422,23 @@ describe('reading a map again', () => {
 });
 
 describe('import and publish', () => {
+  it('keeps the import window and its file when the file picker is cancelled (CMS-175)', async () => {
+    serve(MAP, [PUBLISHED]);
+    const screen = await openMap('owner');
+    await screen.getByTestId('wayfinding-import').click();
+    const dialog = screen.getByTestId('wayfinding-import-dialog');
+    const field = dialog.getByTestId('wayfinding-import-file');
+    await userEvent.upload(field, mapFile(inventedMap()));
+    await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
+    // The member opens the picker again and presses its Cancel: the browser sends the field a
+    // `cancel` event that bubbles to the window.
+    field.element().dispatchEvent(new Event('cancel', { bubbles: true, cancelable: true }));
+    // The window's handler runs synchronously, and a closed window would render at once.
+    await expect.element(dialog.getByTestId('wayfinding-import-summary')).toBeVisible();
+    expect(dialog.element()).toHaveAttribute('open');
+    await expect.element(dialog.getByTestId('wayfinding-import-submit')).toBeVisible();
+  });
+
   it('checks the file in the browser, lists its faults, and sends nothing until they are fixed', async () => {
     serve(MAP, [PUBLISHED]);
     const screen = await openMap('owner');
