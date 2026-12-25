@@ -60,6 +60,7 @@ import { LayoutZoneNotices } from './LayoutZoneNotices.tsx';
 import { StepperField } from './StepperField.tsx';
 import { useLayoutEdits } from './useLayoutEdits.ts';
 import { useLayoutShape } from './useLayoutShape.ts';
+import { useUndoKeys } from './useUndoKeys.ts';
 import './layouts.css';
 
 const EDGE_UNITS = [
@@ -98,7 +99,8 @@ const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
  * zones on a screen shape (at first the first screen that uses the layout, plan slice 4); Cancel
  * and Save in the header, Delete in its menu. A zone's actions split it, fill its width or height
  * (plan slice 3), make it the main zone or remove it; Undo and Redo
- * take back the zones (never the layout's name or description). While the zones are the preset its
+ * take back the zones (never the layout's name or description), by their buttons or by the usual
+ * keys outside a field (`useUndoKeys`). While the zones are the preset its
  * band height has a field of its own. On the preview (plan slice 2) an editor selects a zone and
  * drags its inner edges, or the zone where it has room; one drag is one Undo step, recorded on
  * release. Every change of the draft is in `useLayoutEdits`, the pointer in `useZoneDrag`, the
@@ -191,6 +193,13 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const edits = useLayoutEdits({ form, saved, min: least.min, focusLater });
   const { errors, labels, drag } = edits;
+  useUndoKeys({
+    undo: locked ? null : edits.undo,
+    redo: locked ? null : edits.redo,
+    onFocusLost: () => {
+      focusControl('layout-undo');
+    },
+  });
   const entries = layoutErrorEntries(errors, draft, pixels);
   const boxes = draftBoxes(draft);
   const overlaps = overlapsOf(boxes);
