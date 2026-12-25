@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#3b1d3a"/>
+<circle cx="352" cy="150" r="70" fill="#f2b441"/>
+<path d="M0 198c70-44 138-52 214-22s150 30 266-22v116H0z" fill="#e2583a"/>
+<path d="M0 226c84-34 170-26 250 0s150 22 230-14v58H0z" fill="#b9cdb6"/>
+<path d="M0 252c90-20 180-16 270 0s140 10 210-6v24H0z" fill="#fbf3e0"/>
+<text x="27" y="76" fill="#fbf3e0" font-size="40" font-weight="800" letter-spacing="-1">This is Wrenfield</text>
+<text x="30" y="102" fill="#f2b441" font-size="13.5" font-weight="700">A short film for new students</text>
+</svg>

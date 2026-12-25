@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#fbf3e0"/>
+<path d="M480 270H300a180 180 0 0 1 180-180z" fill="#b9cdb6"/>
+<circle cx="436" cy="46" r="22" fill="#f2b441"/>
+<g fill="#3b1d3a"><circle cx="330" cy="236" r="5"/><circle cx="354" cy="214" r="5"/><circle cx="384" cy="200" r="5"/><circle cx="414" cy="182" r="5"/><circle cx="446" cy="172" r="5"/></g>
+<text x="27" y="96" fill="#3b1d3a" font-size="38" font-weight="800" letter-spacing="-1">Walking back late?</text>
+<text x="30" y="124" fill="#3b1d3a" font-size="15" font-weight="600">Campus security will walk with you.</text>
+<rect x="30" y="146" width="226" height="46" rx="10" fill="#3b1d3a"/>
+<text x="46" y="176" fill="#fbf3e0" font-size="19" font-weight="800">Call (03) 5550 0142</text>
+<text x="30" y="214" fill="#3b1d3a" font-size="12" font-weight="600">Every night, from dusk until the last shuttle</text>
+<g fill="#3b1d3a"><path d="M30 246a5.5 5.5 0 0 1 11 0v0h-3.4a2.1 2.1 0 0 0-4.2 0z"/><text x="46" y="246" font-size="8.6" font-weight="800" letter-spacing="1.5">WRENFIELD UNIVERSITY</text></g>
+</svg>

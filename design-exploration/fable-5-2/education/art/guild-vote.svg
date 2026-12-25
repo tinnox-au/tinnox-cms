@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#3b1d3a"/>
+<rect x="318" y="52" width="132" height="132" rx="18" fill="#fbf3e0"/>
+<path d="M349 120l26 27 46-58" fill="none" stroke="#e2583a" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="24" y="136" fill="#e2583a" font-size="104" font-weight="800" letter-spacing="-4">Vote</text>
+<text x="30" y="172" fill="#fbf3e0" font-size="20" font-weight="700">Student Guild election</text>
+<text x="30" y="196" fill="#f2b441" font-size="13" font-weight="700">Polls open 1 to 5 March at the Student Hub</text>
+<g fill="#fbf3e0"><path d="M30 246a5.5 5.5 0 0 1 11 0v0h-3.4a2.1 2.1 0 0 0-4.2 0z"/><text x="46" y="246" font-size="8.6" font-weight="800" letter-spacing="1.5">WRENFIELD UNIVERSITY</text></g>
+</svg>

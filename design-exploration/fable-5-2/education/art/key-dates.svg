@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="270" fill="#e6dfd0"/>
+<rect x="150" y="34" width="236" height="250" rx="3" fill="#ffffff" opacity=".7" transform="rotate(4 268 150)"/>
+<rect x="110" y="26" width="236" height="262" rx="3" fill="#ffffff"/>
+<rect x="110" y="26" width="236" height="8" fill="#3b1d3a"/>
+<text x="130" y="68" fill="#3b1d3a" font-size="17" font-weight="800">Semester 1 key dates</text>
+<text x="130" y="84" fill="#3b1d3a" font-size="8.5" font-weight="600" opacity=".7">Wrenfield University, 2027</text>
+<g font-size="11" fill="#3b1d3a"><text x="130" y="112" font-weight="800" fill="#e2583a">1 Mar</text><text x="186" y="112" font-weight="500">Teaching starts</text><path d="M130 121h196" stroke="#3b1d3a" stroke-opacity=".14"/><text x="130" y="138" font-weight="800" fill="#e2583a">12 Mar</text><text x="186" y="138" font-weight="500">Last day to add a subject</text><path d="M130 147h196" stroke="#3b1d3a" stroke-opacity=".14"/><text x="130" y="164" font-weight="800" fill="#e2583a">19 Mar</text><text x="186" y="164" font-weight="500">Census date</text><path d="M130 173h196" stroke="#3b1d3a" stroke-opacity=".14"/><text x="130" y="190" font-weight="800" fill="#e2583a">2 Apr</text><text x="186" y="190" font-weight="500">Mid-semester break</text><path d="M130 199h196" stroke="#3b1d3a" stroke-opacity=".14"/><text x="130" y="216" font-weight="800" fill="#e2583a">28 May</text><text x="186" y="216" font-weight="500">Teaching ends</text><path d="M130 225h196" stroke="#3b1d3a" stroke-opacity=".14"/><text x="130" y="242" font-weight="800" fill="#e2583a">7 Jun</text><text x="186" y="242" font-weight="500">Exams begin</text><path d="M130 251h196" stroke="#3b1d3a" stroke-opacity=".14"/></g>
+</svg>

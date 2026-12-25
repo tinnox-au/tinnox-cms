@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><rect width="480" height="270" fill="#f4f1ea"/>
+<g fill="none" stroke="#dfd9cc" stroke-width="1.25"><circle cx="444" cy="314" r="151"/><circle cx="444" cy="314" r="216"/><circle cx="444" cy="314" r="281"/></g>
+
+<rect x="28" y="24" width="10" height="10" fill="#ff6a3d"/>
+<text x="46" y="33" font-size="10" font-weight="700" letter-spacing="2.4" fill="#0f3d3e">HALVERN</text>
+<text x="452" y="33" text-anchor="end" font-size="9" font-weight="600" letter-spacing="1.6" fill="#0f3d3e" opacity="0.72">PEOPLE</text>
+<text x="28" y="162" font-size="38" font-weight="700" letter-spacing="-0.9" fill="#0f3d3e">Welcome</text><text x="28" y="204" font-size="38" font-weight="700" letter-spacing="-0.9" fill="#0f3d3e">aboard</text>
+<text x="28" y="230" font-size="13" fill="#0f3d3e" opacity="0.86">Six new colleagues joined us this month.</text>
+<rect x="28" y="246" width="36" height="3" fill="#ff6a3d"/>
+<g font-size="11" fill="#0f3d3e"><text x="268" y="82" font-weight="700">Anika Rao</text><text x="356" y="82">Water, Sydney</text><path d="M268 88h184" stroke="#dfd9cc"/><text x="268" y="103" font-weight="700">Josh Whitford</text><text x="356" y="103">Rail, Brisbane</text><path d="M268 109h184" stroke="#dfd9cc"/><text x="268" y="124" font-weight="700">Lena Castellano</text><text x="356" y="124">Digital, Melbourne</text><path d="M268 130h184" stroke="#dfd9cc"/><text x="268" y="145" font-weight="700">Tariq Haddad</text><text x="356" y="145">Transport, Perth</text><path d="M268 151h184" stroke="#dfd9cc"/><text x="268" y="166" font-weight="700">Freya Lindqvist</text><text x="356" y="166">Energy, Adelaide</text><path d="M268 172h184" stroke="#dfd9cc"/><text x="268" y="187" font-weight="700">Owen Baptiste</text><text x="356" y="187">Advisory, Canberra</text><path d="M268 193h184" stroke="#dfd9cc"/></g></svg>

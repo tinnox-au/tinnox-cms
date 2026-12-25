@@ -1,0 +1,140 @@
+/*
+ * TINNOX CMS, corporate sector prototype ("The estate ledger"): design tokens.
+ *
+ * The names are the portal's (apps/portal/src/styles/tokens.css) wherever one fits; only the
+ * values change. One theme, plain colour values, all on :root. styles.css refers to colour only
+ * through these custom properties.
+ *
+ * The interface has almost no colour of its own. Filled controls are ink (--accent is the ink),
+ * links and focus are one deep cobalt, and green, amber, red and blue mean a status and nothing
+ * else.
+ *
+ * New tokens (no portal name fits), listed in DESIGN.md:
+ *   --info, --info-bg          "Updating" and "Waiting for player": in progress, not a fault
+ *   --rail, --rail-raised, --rail-line, --rail-ink, --rail-ink-2, --rail-ink-3, --rail-mark,
+ *   --rail-tick, --rail-focus  the graphite rail and what sits on it
+ *   --tick                     one screen's mark in a site's strip
+ *   --hatch                    the "default playlist" ground of a schedule's week
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces: warm paper, white sheets on it */
+  --bg: #f3f2ee;
+  --surface: #ffffff;
+  --surface-2: #f7f6f3;
+  --surface-3: #eceae5;
+  --row-selected-hover: #f1efea;
+  --scrim: rgb(21 23 26 / 0.4);
+
+  /* Translucent fills: quiet buttons on hover, capsules */
+  --fill: rgb(21 23 26 / 0.06);
+  --fill-hover: rgb(21 23 26 / 0.1);
+  --fill-disabled: rgb(21 23 26 / 0.04);
+
+  /* Lines: hairlines carry the structure, there are no shadows */
+  --line: rgb(21 23 26 / 0.1);
+  --line-strong: rgb(21 23 26 / 0.18);
+  --line-control: #7b7f86;
+
+  /* Text */
+  --ink: #15171a;
+  --ink-2: #585c64;
+  --ink-3: #8a8d94;
+
+  /* Accent (filled controls are ink), links and focus */
+  --accent: #15171a;
+  --accent-hover: #2e3138;
+  --on-accent: #ffffff;
+  --link: #1c3f8f;
+  --link-hover: #142c66;
+  --nav-icon: #585c64;
+  --focus: #1c3f8f;
+  --focus-halo: rgb(28 63 143 / 0.2);
+
+  /* Status */
+  --ok: #17663a;
+  --ok-bg: #e7f1ea;
+  --warn: #8a4a00;
+  --warn-bg: #f6ecdd;
+  --danger: #b42318;
+  --danger-bg: #fbeae7;
+  --danger-text-hover: #8f1a11;
+  --danger-solid-hover: #9d1e14;
+  --on-danger: #ffffff;
+  --neutral-bg: #e9e7e1;
+  --info: #1c4fa0;
+  --info-bg: #e6edf8;
+
+  /* Tag colours (the dot on a tag). The names match the API's tag colour set. */
+  --tag-teal: #0b7285;
+  --tag-sky: #1c64c4;
+  --tag-slate: #6a6e76;
+  --tag-green: #23803f;
+  --tag-amber: #a55a00;
+  --tag-red: #c0281c;
+  --tag-violet: #5b4fc7;
+  --tag-pink: #b83268;
+
+  /* The graphite rail */
+  --rail: #15171a;
+  --rail-raised: #24272c;
+  --rail-line: rgb(255 255 255 / 0.1);
+  --rail-ink: #f3f1ec;
+  --rail-ink-2: #b6b9bf;
+  --rail-ink-3: #9a9da4;
+  --rail-mark: #c9a86a;
+  --rail-tick: #4d5159;
+  --rail-focus: #ffffff;
+
+  /* One screen's mark in a site's strip; the ground of a week where the default playlist runs */
+  --tick: #15171a;
+  --hatch: rgb(21 23 26 / 0.05);
+
+  /* Type: Instrument Sans (SIL OFL) for the interface, Geist Mono (SIL OFL) for codes, sizes
+     and times. Both are in fonts/, with their licence files. */
+  --font-body: 'Instrument Sans', 'Helvetica Neue', Arial, sans-serif;
+  --font-head: var(--font-body);
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Shape: small radii, no pills except a count */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-pill: 980px;
+
+  /* Space: an 8 px grid with a 4 px half step */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+
+  /* Control heights */
+  --h-sm: 28px;
+  --h-md: 32px;
+  --h-lg: 40px;
+
+  /* Depth: none on the page. --shadow-2 is kept for a menu or popover. */
+  --shadow-1: 0 0 0 1px rgb(21 23 26 / 0.1);
+  --shadow-2: 0 10px 30px rgb(21 23 26 / 0.14), 0 0 0 1px rgb(21 23 26 / 0.08);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
+
+  /* Layout */
+  --sidebar-w: 232px;
+  --header-h: 72px;
+  --content-max: 1440px;
+  --gutter: 32px;
+}
+
+@media (max-width: 899px) {
+  :root {
+    --gutter: 16px;
+  }
+}
