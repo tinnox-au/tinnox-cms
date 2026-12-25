@@ -492,7 +492,10 @@ function shell({ current, title, sub, body, emergency = false, h1 = title, bodyC
   <a class="wm" href="dashboard.html" translate="no">TINNOX<span class="vh"> CMS</span></a>
   <button type="button" class="org"><span><span class="org__name">${ORG.name}</span><span class="org__meta">${ORG.meta}</span></span>${icon('chevrons-up-down', { size: 16 })}<span class="vh">, organisation</span></button>
   <nav aria-label="Sections">${navList(current)}</nav>
-  <div class="side__foot"><ul class="nav"><li><a class="nav__item" href="${SETTINGS.href}"><span class="nav__tile">${icon(SETTINGS.icon, { size: 16 })}</span>${SETTINGS.label}</a></li></ul></div>
+  <div class="side__foot">
+    <a class="help" href="dashboard.html#how">${icon('circle-help', { size: 18 })}<span><strong>How publishing works</strong><span>Four steps, on the dashboard</span></span></a>
+    <ul class="nav"><li><a class="nav__item" href="${SETTINGS.href}"><span class="nav__tile">${icon(SETTINGS.icon, { size: 16 })}</span>${SETTINGS.label}</a></li></ul>
+  </div>
 </aside>
 <main class="main" id="main" tabindex="-1">
 <div class="main__in">
@@ -601,7 +604,7 @@ function dashboard() {
   </div>
 </div>
 
-<div class="grid-2 dash-row">
+<div class="grid-2 dash-row dash-row--next">
   <section class="card card--pad" aria-labelledby="r-h">
     <div class="card__head"><h2 id="r-h">Recent activity</h2><a class="link link--go small" href="#">Audit log${icon('chevron-right', { size: 15 })}</a></div>
     <ul class="feed">${ACTIVITY.map((a) => `<li><span class="avatar avatar--lg${a.c ? ` avatar--${a.c}` : ''}" aria-hidden="true">${a.i}</span><span><span class="feed__what"><strong>${esc(a.what)}</strong>${a.obj ? `: ${esc(a.obj)}` : ''}</span><span class="feed__who">${esc(a.who)}</span></span><span class="feed__when">${esc(a.when)}</span></li>`).join('')}</ul>
@@ -631,7 +634,7 @@ function dashboard() {
   </div>
 </div>
 
-<section class="card card--pad dash-row" aria-labelledby="h-h">
+<section class="card card--pad dash-row" id="how" aria-labelledby="h-h">
   <div class="card__head"><h2 id="h-h">How publishing works</h2><p class="small muted">Four steps, the same for every building.</p></div>
   <ol class="steps">
     <li class="step"><span class="step__n" aria-hidden="true">1</span><h3><a href="media.html">Add media</a></h3><p>Upload an image, a video or a PDF, or add a web page.</p></li>
@@ -1031,10 +1034,10 @@ function schedules() {
       <div>
         <p class="eyebrow">Open schedule · the week</p>
         <h2 id="week-h">Orientation week, City campus</h2>
-        <p class="week__meta">Times are in the site’s time zone: City campus, Australia/Melbourne (AEDT). On 17 screens. <span class="week__nowkey"><i aria-hidden="true"></i>Now, Monday 8:50 am</span></p>
       </div>
       <div class="open__end"><a class="btn" href="#">${icon('pencil', { size: 16 })}Edit schedule</a></div>
     </div>
+    <div class="week__meta"><p>Times are in the site’s time zone: City campus, Australia/Melbourne (AEDT). On 17 screens.</p><p class="week__nowkey"><i aria-hidden="true"></i>Now, Monday 8:50 am</p></div>
     <div class="week__grid" style="--hours:${hours};--hh:34px">
       <div></div>${days.map((d, i) => `<div class="week__day${i === 0 ? ' week__day--today' : ''}">${d}${i === 0 ? '<span>Today</span>' : ''}</div>`).join('')}
       <div class="week__times" aria-hidden="true">${times}</div>${cols}
@@ -1064,7 +1067,7 @@ const SCREEN_GROUPS = [
       { name: 'Engineering, south entry', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Orientation week, City campus', kind: 'schedule', canvas: '1920 × 1080', tags: [['Entry', 'amber']], art: 'find-your-way' },
       { name: 'Engineering, level 1 workshop', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Teaching', 'violet']], art: 'careers-expo' },
       { name: 'Engineering, level 1 totem', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Wayfinding totem', kind: 'layout', canvas: '1080 × 1920', tags: [['Entry', 'amber']], art: 'start-here', shape: 'tall' },
-      { name: 'Engineering, maker space LED', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Maker space ribbon', kind: 'playlist', canvas: '1920 × 360', tags: [['Teaching', 'violet']], art: 'led-careers', shape: 'strip' },
+      { name: 'Engineering, maker space', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Maker space ribbon', kind: 'playlist', canvas: '1920 × 360', tags: [['Teaching', 'violet']], art: 'led-careers', shape: 'strip' },
       { name: 'Engineering, level 3 lounge', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Lounge', 'green']], art: 'careers-expo' },
       { name: 'Engineering, level 4 tea room', status: 'in_sync', report: 'Last report 4 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Staff', 'slate']], art: 'careers-expo' },
     ],

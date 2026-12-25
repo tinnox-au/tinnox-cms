@@ -102,9 +102,10 @@ th {
 :focus {
   outline: none;
 }
+/* An outline, so a control's own shadow or a clipped card never hides the focus indicator. */
 :focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .vh {
   position: absolute;
@@ -304,6 +305,34 @@ th {
   margin-top: auto;
   padding-top: 12px;
 }
+.help {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-control);
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 16px;
+}
+.help strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 600;
+}
+.help span span {
+  display: block;
+}
+.help .ic {
+  color: var(--nav-icon);
+}
+.help:hover {
+  background: var(--fill);
+}
 
 /* The top bar and menu that replace the sidebar under 900 px */
 .mbar {
@@ -501,6 +530,7 @@ th {
   opacity: 1;
 }
 .search input:focus-visible {
+  outline: none;
   border-color: var(--focus);
   box-shadow: 0 0 0 4px var(--focus-halo);
 }
@@ -526,6 +556,7 @@ th {
   pointer-events: none;
 }
 .select select:focus-visible {
+  outline: none;
   border-color: var(--focus);
   box-shadow: 0 0 0 4px var(--focus-halo);
 }
@@ -761,7 +792,7 @@ h3,
   color: var(--on-today);
 }
 .today :focus-visible {
-  box-shadow: 0 0 0 2px var(--today), 0 0 0 4px var(--sun);
+  outline-color: var(--sun);
 }
 .today__eyebrow {
   color: var(--sun);
@@ -990,6 +1021,9 @@ h3,
 .dash-row {
   margin-top: 18px;
 }
+.dash-row--next {
+  margin-top: 32px;
+}
 .h2__aside {
   color: var(--ink-2);
   font: 400 14px/20px var(--font-body);
@@ -1024,11 +1058,12 @@ h3,
 .bcard__name {
   font: 600 15.5px/22px var(--font-head);
   letter-spacing: -0.005em;
+}
+.bcard__name a {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.bcard__name a {
   border-radius: 4px;
 }
 .bcard__name a:hover {
@@ -1076,9 +1111,9 @@ h3,
   font-weight: 600;
   font-size: 14px;
   line-height: 19px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.rows__title a {
+  border-radius: 4px;
 }
 .rows__title a:hover {
   text-decoration: underline;
@@ -1457,11 +1492,12 @@ h3,
 }
 .mcard__name {
   font: 600 14.5px/20px var(--font-body);
+}
+.mcard__name a {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.mcard__name a {
   border-radius: 4px;
 }
 .mcard__name a:hover {
@@ -1878,11 +1914,12 @@ h3,
   margin-top: 10px;
   font: 600 16px/22px var(--font-head);
   letter-spacing: -0.005em;
+}
+.pcard h3 a {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.pcard h3 a {
   border-radius: 4px;
 }
 .pcard h3 a:hover {
@@ -2018,11 +2055,12 @@ h3,
   margin-top: 12px;
   font-size: 17px;
   line-height: 24px;
+}
+.lcard h2 a {
+  display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.lcard h2 a {
   border-radius: 4px;
 }
 .lcard h2 a:hover {
@@ -2129,7 +2167,11 @@ h3,
   padding: 16px 20px 16px;
 }
 .week__meta {
-  margin-top: 2px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
   color: var(--ink-2);
   font-size: 13.5px;
   line-height: 19px;
@@ -2244,7 +2286,7 @@ h3,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-left: 6px;
+  flex: none;
   color: var(--ink);
   font-weight: 600;
   white-space: nowrap;
@@ -2663,8 +2705,38 @@ h3,
   line-height: 19px;
 }
 
-/* ---------- Under 900 px: the sidebar becomes a top bar with a menu ---------- */
-@media (max-width: 899px) {
+/* ---------- Between a laptop and a tablet: fewer columns, nothing squeezed ---------- */
+@media (max-width: 1279px) {
+  .head {
+    flex-wrap: wrap;
+  }
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .today {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .counts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mgrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .pgrid,
+  .lgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sched {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* ---------- Under 1100 px: the sidebar becomes a top bar with a menu ---------- */
+@media (max-width: 1099px) {
   .app {
     display: block;
   }
@@ -2752,8 +2824,8 @@ h3,
   .who {
     padding: 0 4px;
   }
-  .grid-2 {
-    grid-template-columns: minmax(0, 1fr);
+  .mgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -2921,11 +2993,38 @@ h3,
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .card:has(> .tbl),
+  .scr,
+  .rep,
   .week {
+    position: relative;
     overflow-x: auto;
   }
   .tbl {
     min-width: 720px;
+  }
+  .tbl--screens {
+    min-width: 980px;
+  }
+  .grp {
+    min-width: 980px;
+  }
+  .bar__start {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .seg {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .filters__dl,
+  .filters__chips {
+    flex-wrap: wrap;
+  }
+  .pcard__facts {
+    flex-wrap: wrap;
+  }
+  .counts {
+    grid-template-columns: 1fr 1fr;
   }
   .week__grid {
     min-width: 640px;
