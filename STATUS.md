@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 176
+next_id: 177
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -54,6 +54,7 @@ None.
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | proposed | - | 25 Dec |
 | CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | proposed | - | 25 Dec |
+| CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | proposed | - | 25 Dec |
 
 ## To do
 
@@ -872,4 +873,7 @@ merged to main 24 Dec; optional zone names (migration 0033) and zone edges in pi
 from: CMS-117
 
 ### CMS-175
+from: CMS-117
+
+### CMS-176
 from: CMS-117
