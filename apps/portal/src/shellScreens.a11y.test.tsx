@@ -27,11 +27,14 @@ import { DIALOG_STATE_SCAN_NAMES } from './dialogStateScans.test-support.tsx';
 import { AlertConfirmPage } from './features/alerts/AlertConfirmPage.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
-import { WithSession } from './session/session.test-support.tsx';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { sessionFor, WithSession } from './session/session.test-support.tsx';
 import type { OUTSIDE_ROUTE_TABLE } from './routes.manifest.ts';
 import { NEW_BUILD_WORDS, NewBuildNotice } from './shell/NewBuildNotice.tsx';
+import { NoticeStrip } from './shell/NoticeStrip.tsx';
 import { PageHeader } from './shell/PageHeader.tsx';
 import { RequirePermission } from './shell/RequirePermission.tsx';
+import { SessionEndNotice } from './shell/SessionEndNotice.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
 import { UnsavedWorkContext } from './shell/UnsavedWork.ts';
 import * as ShellScreens from './shell/Screens.tsx';
@@ -300,6 +303,8 @@ const SCHEMES = ['light', 'dark'] as const;
 const NEW_BUILD_SCAN = 'new build notice';
 /** The same notice above a long page scrolled down, with the sticky header under it (FE-3). */
 const NEW_BUILD_SCROLLED_SCAN = 'new build notice, scrolled page';
+/** The notice before the session's end, above the other one: both share the strip. */
+const SESSION_END_SCAN = 'session end notice with the new build notice';
 
 /** Every scan's name, in both schemes, as the allow-list names it (without the prefix). */
 const SCAN_NAMES = [
@@ -308,6 +313,7 @@ const SCAN_NAMES = [
   ),
   ...SCHEMES.map((scheme) => `${NEW_BUILD_SCAN} (${scheme})`),
   ...SCHEMES.map((scheme) => `${NEW_BUILD_SCROLLED_SCAN} (${scheme})`),
+  ...SCHEMES.map((scheme) => `${SESSION_END_SCAN} (${scheme})`),
 ];
 
 let before = '';
@@ -384,10 +390,12 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
       await emulateColorScheme(scheme);
       const screen = await render(
         <div className="tx-shell__column">
-          <NewBuildNotice
-            source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
-            onReload={() => undefined}
-          />
+          <NoticeStrip>
+            <NewBuildNotice
+              source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
+              onReload={() => undefined}
+            />
+          </NoticeStrip>
           <main id="main">
             <h1>Screens</h1>
           </main>
@@ -402,14 +410,17 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
    * The shell's column with the notice, the real page header and a page far taller than the
    * frame, as the shell lays them out (FE-3 of the group E review).
    */
-  const noticeOverLongPage = (
+  const longPageUnder = (firstNotice: ReactElement | null) => (
     <ShellContext value={SHELL}>
       <div className="tx-shell tx-shell--drawer">
         <div className="tx-shell__column">
-          <NewBuildNotice
-            source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
-            onReload={() => undefined}
-          />
+          <NoticeStrip>
+            {firstNotice}
+            <NewBuildNotice
+              source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
+              onReload={() => undefined}
+            />
+          </NoticeStrip>
           <PageHeader title="Screens" global={null} />
           <main id="main" tabIndex={-1} style={{ blockSize: '4000px' }}>
             <p>A long page.</p>
@@ -418,10 +429,11 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
       </div>
     </ShellContext>
   );
+  const noticeOverLongPage = longPageUnder(null);
 
   /** Fails unless the strip is at the top of the frame and the page header just under it. */
   async function expectNoticeAboveHeader(): Promise<void> {
-    const strip = document.querySelector('.tx-new-build');
+    const strip = document.querySelector('.tx-notice-strip');
     const header = document.querySelector('.tx-page-header');
     if (strip === null || header === null) throw new Error('the notice or the page header is gone');
     await expect.poll(() => strip.getBoundingClientRect().top).toBe(0);
@@ -445,6 +457,37 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
     });
   }
 
+  for (const scheme of SCHEMES) {
+    it(`SessionEndNotice: with the reload notice in one strip, the header under both (${scheme})`, async () => {
+      await emulateColorScheme(scheme);
+      const session = sessionFor('owner', {
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      });
+      const router = createMemoryRouter([
+        {
+          path: '/',
+          element: (
+            <AuthenticatedProvider session={session}>
+              {longPageUnder(<SessionEndNotice />)}
+            </AuthenticatedProvider>
+          ),
+        },
+      ]);
+      const screen = await render(<RouterProvider router={router} />);
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeInTheDocument();
+      window.scrollTo(0, 1500);
+      await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
+      await expect.element(screen.getByText(/^Your session ends at/)).toBeInViewport();
+      await expectNoticeAboveHeader();
+      const [first, second] = document.querySelectorAll('.tx-notice-strip > .tx-banner');
+      if (first === undefined || second === undefined) throw new Error('a notice is missing');
+      expect(second.getBoundingClientRect().top).toBeGreaterThan(
+        first.getBoundingClientRect().bottom,
+      );
+      await expectAccessible(`${SESSION_END_SCAN} (${scheme})`);
+    });
+  }
+
   it('NewBuildNotice: with the unsaved-draft sentence on a phone the strip stays within 40% of the screen, and the header under it (FE-3)', async () => {
     const screen = await render(
       <UnsavedWorkContext
@@ -463,7 +506,7 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
     window.scrollTo(0, 1500);
     await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
     await expectNoticeAboveHeader();
-    const strip = document.querySelector('.tx-new-build');
+    const strip = document.querySelector('.tx-notice-strip');
     expect(strip?.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight * 0.4 + 1);
   });
 
@@ -482,10 +525,12 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
         <ShellContext value={SHELL}>
           <div className="tx-shell tx-shell--drawer">
             <div className="tx-shell__column">
-              <NewBuildNotice
-                source={{ own: '0123456789ab', load: () => Promise.resolve('0123456789ab') }}
-                onReload={() => undefined}
-              />
+              <NoticeStrip>
+                <NewBuildNotice
+                  source={{ own: '0123456789ab', load: () => Promise.resolve('0123456789ab') }}
+                  onReload={() => undefined}
+                />
+              </NoticeStrip>
               <PageHeader title="Screens" global={null} />
               <main id="main" tabIndex={-1} style={{ blockSize: '4000px' }} />
             </div>

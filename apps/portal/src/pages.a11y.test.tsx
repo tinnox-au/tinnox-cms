@@ -339,7 +339,7 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       await expect.element(screen.getByRole('heading', { name: 'Clock 1' })).toBeInTheDocument();
       await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
       const column = document.querySelector<HTMLElement>('.tx-shell__column');
-      const strip = document.querySelector('.tx-new-build');
+      const strip = document.querySelector('.tx-notice-strip');
       const header = document.querySelector('.tx-page-header');
       if (column === null || strip === null || header === null) throw new Error('no shell');
       // The page is short: make the column tall enough for the header to stay stuck.

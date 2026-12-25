@@ -220,7 +220,8 @@ export function sessionFor(
     },
     organization: { id: TEST_ORG_ID, name: 'Test organisation' },
     csrfToken: 'csrf-token-test-aaaaaaaaaaaa',
-    expiresAt: '2026-11-14T10:00:00.000Z',
+    // Far away: the notice before the session's end stays off (SessionEndNotice).
+    expiresAt: '2099-01-01T00:00:00.000Z',
     limits: DEFAULT_LIMITS,
     features: { webPages: false, wayfinding: false, directory: true },
     licence: ACTIVE_LICENCE,
