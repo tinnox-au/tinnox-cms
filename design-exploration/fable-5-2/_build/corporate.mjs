@@ -470,7 +470,7 @@ const FOLDERS = [
 // The first page of Media (newest first), of 214.
 const MEDIA = [
   { name: 'Half-year results summary.mp4', kind: 'Video', icon: 'film', details: '1920 × 1080 px · 0:38', size: '24.6 MB', tags: ['FY27'], mod: '9 Feb, 9:38 am', state: 'processing', art: 'results-film' },
-  { name: 'Town hall, 11 Feb.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '388 KB', tags: ['Town hall'], mod: '8 Feb, 4:15 pm', state: 'ready', art: 'town-hall' },
+  { name: 'Town hall, 11 Feb.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '388 KB', tags: ['Town hall'], mod: '8 Feb, 4:15 pm', state: 'ready', art: 'town-hall', selected: true },
   { name: 'People moves, February.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '402 KB', tags: ['People'], mod: '8 Feb, 3:52 pm', state: 'ready', art: 'people-moves' },
   { name: 'Level 11 kitchen closes Friday.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '296 KB', tags: ['People'], mod: '8 Feb, 10:58 am', state: 'ready', art: 'kitchen-notice' },
   { name: 'Careful work, plainly said.png', kind: 'Image', icon: 'image', details: '1920 × 1080 px', size: '412 KB', tags: ['Brand', 'Client-facing'], mod: '5 Feb, 2:18 pm', state: 'ready', art: 'values' },
@@ -954,13 +954,12 @@ ${toolbar({ search: 'Search media', filters, create: 'Add media' })}
 <div class="chips" role="group" aria-label="Folders">${FOLDERS.map(([name, n], i) => `<button type="button" class="chip chip--folder" aria-pressed="${i === 0}">${icon(i === 0 ? 'folder-open' : 'folder', { size: 13 })}${name} <span class="n">${n}</span></button>`).join('')}<button type="button" class="btn btn--sm btn--link">${icon('folder-plus', { size: 14 })}New folder</button></div>
 <div class="toolbar__end">${viewToggle('list')}${refreshButton()}</div>
 </div>
+<div class="split split--media split--stretch">
 <section class="panel" aria-label="Media files">
 <table class="ledger ledger--media">
 <thead><tr>
 <th scope="col" class="boxcol"><label class="boxhit"><input type="checkbox" class="box" aria-label="Select all files on this page"></label></th>
-<th scope="col">${sortable('Name')}</th>
-<th scope="col">Kind</th>
-<th scope="col">Details</th>
+<th scope="col">${sortable('Name')}<span class="thnote">with kind and details</span></th>
 <th scope="col" class="num">${sortable('Size')}</th>
 <th scope="col">Tags</th>
 <th scope="col">${sortable('Modified', 'down')}</th>
@@ -969,11 +968,9 @@ ${toolbar({ search: 'Search media', filters, create: 'Add media' })}
 </tr></thead>
 <tbody>
 ${MEDIA.map(
-  (m) => `<tr>
+  (m) => `<tr${m.selected ? ' class="is-selected" aria-selected="true"' : ''}>
 <td class="boxcol">${check(m.name)}</td>
-<th scope="row"><span class="namecell">${thumb(m)}<a class="rowlink" href="#">${esc(m.name)}</a></span></th>
-<td><span class="kindcell">${icon(m.icon, { size: 14 })}${m.kind}</span></td>
-<td class="muted">${m.details}</td>
+<th scope="row"><span class="namecell">${thumb(m)}<span class="namecell__text"><a class="rowlink" href="#">${esc(m.name)}</a><span class="rownote kindline">${icon(m.icon, { size: 12 })}${m.kind}<span class="kindline__details">${m.details}</span></span></span></span></th>
 <td class="num">${m.size || '<span class="muted" aria-hidden="true">–</span><span class="vh">No file size</span>'}</td>
 <td>${tagCell(m.tags)}</td>
 <td class="muted nowrap">${m.mod}</td>
@@ -984,7 +981,32 @@ ${MEDIA.map(
 </tbody>
 </table>
 ${pager({ from: 1, to: MEDIA.length, of: LIBRARY.media })}
-</section>`;
+</section>
+
+<aside class="inspector" aria-labelledby="h-inspect">
+<div class="inspector__head">
+<p class="eyebrow">Image</p>
+<h2 id="h-inspect">Town hall, 11 Feb.png</h2>
+<div class="inspector__actions"><a class="btn btn--secondary btn--sm" href="#">${icon('pencil', { size: 13 })}Open details</a><button type="button" class="btn btn--secondary btn--sm">${icon('folder-input', { size: 13 })}Move to folder</button></div>
+</div>
+<div class="inspector__sec">
+<figure class="preview"><img src="art/town-hall.svg" alt="The slide: All-hands town hall, Thursday 11 February, 10:00 am AEDT, every office." width="480" height="270"></figure>
+<p class="fineprint">The library file, as a screen with a <span class="mono">1920 × 1080</span> canvas would show it.</p>
+</div>
+<div class="inspector__sec">
+<dl class="facts">
+<div><dt>Details</dt><dd><span class="mono">1920 × 1080</span> px, PNG</dd></div>
+<div><dt>Size</dt><dd>388 KB</dd></div>
+<div><dt>Folder</dt><dd>Town halls</dd></div>
+<div><dt>Tags</dt><dd>${tag('Town hall')}</dd></div>
+<div><dt>Time on screen</dt><dd>15 seconds by default</dd></div>
+<div><dt>Used in</dt><dd><a class="plainlink" href="playlists.html">Town hall, 11 Feb</a></dd></div>
+<div><dt>Uploaded</dt><dd>8 Feb, 4:15 pm, Tom Aldridge</dd></div>
+<div><dt>Status</dt><dd>${pill(MEDIA_STATE.ready)}</dd></div>
+</dl>
+</div>
+</aside>
+</div>`;
   return shell({ page: 'media', title: 'Media', heading: 'All media', sub: `${LIBRARY.media} files · ${LIBRARY.used} of ${LIBRARY.limit} used`, body });
 }
 
@@ -1300,8 +1322,10 @@ function signIn() {
 <div class="signin">
 <header class="signin__side">
 <span class="wm">TINNOX<span class="vh"> CMS</span></span>
+<div class="signin__estate">
 <div class="estate" aria-hidden="true">${marks}</div>
 <p class="signin__line">Every screen at every site, as each player last reported.</p>
+</div>
 </header>
 <main id="main" class="signin__main">
 <div class="signin__box">
