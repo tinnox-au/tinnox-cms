@@ -496,7 +496,8 @@ export function roomsFollowing(
     const message = ((): string => {
       switch (one.does) {
         case 'hidden':
-          return `${here} is hidden ${withIt}.${byName}`;
+          // Shown again, a room comes back only where its place stands in it.
+          return `${here} is hidden ${withIt}.${byName}${one.inside ? '' : ' Showing the place again will not bring this room back.'}`;
         case 'renamed':
           return `${here} is renamed “${one.name}” with its place.${byName}`;
         case 'shown':

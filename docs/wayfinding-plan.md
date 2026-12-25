@@ -2276,7 +2276,7 @@ Only what the save does is followed. The room of a place that an earlier version
 
 - "The room “Room 1.01” (Level 1) is hidden with its place “Store”." With no name: "The room with no name around “Store” (Level 1) is hidden with it."
 - "The room “Bean Theory” (Ground) is renamed “Night Owl Coffee” with its place."
-- Found by the name alone, added to either: "It was found by its name: the place does not stand in it."
+- Found by the name alone, added to either: "It was found by its name: the place does not stand in it." After a hide, also: "Showing the place again will not bring this room back." (a room is shown again only where its place stands in it, and the portal has no editor for rooms).
 - "The room “Archive” (Level 1) becomes public with its place “Reading room”: visitors will see it and its name." Renamed too: "… becomes public with its place, under the name “Records”."
 - "The room “Store” (Level 1) stays on the visitors’ map: “Cash machine” is in it."
 - "The corridor “Hall” (Level 1) stays on the visitors’ map: it is a shared area."
@@ -2290,4 +2290,4 @@ The hint under "Who sees it" in the editor says that the room is hidden with the
 
 **Tests.** The rule: 21 examples, at least one for each of the nine doubtful cases put to Michael, and 500 random saves (only the rooms named change, and only as said; no room is hidden around a public place; no shared area changes its audience; a room shown or renamed never has the name of a place that stays hidden, unless it is the name of the public place it follows). Faults planted one at a time, 19 in the rule and 7 in the applier, the sentences and the notice: each failed a test, three of them only after a test was added. The applier, the sentences, the editor's checks and the list's notice in unit tests; the editor, the list dialog and the publish dialog in the browser tests; the journey of `tests/e2e/27` expects the room of the renamed shop to be renamed.
 
-**Left.** A room left public by an earlier version stays so until its place is shown and hidden again, or the map file is changed. An area's own editor is not built. Not verified: no screen reader, Chromium only; the end-to-end and integration suites run in CI.
+**Left.** A room left public by an earlier version stays so until its place is shown and hidden again, or the map file is changed. A room hidden by its name alone does not come back with its place: it is shown again in the map file. An area's own editor is not built. Not verified: no screen reader, Chromium only; the end-to-end and integration suites run in CI.

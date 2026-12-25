@@ -457,7 +457,14 @@ describe('a room follows its place, in sentences (plan 14.53)', () => {
     const byName = ' It was found by its name: the place does not stand in it.';
     expect(
       said({ place: place('Store'), room: room('Store'), inside: false, does: 'hidden' }),
-    ).toEqual([['hidden', `The room “Store” (Ground) is hidden with its place “Store”.${byName}`]]);
+    ).toEqual([
+      [
+        'hidden',
+        // The portal has no editor for rooms, and a room is shown again only where its place
+        // stands in it: said, so that hiding is not taken for something a member can undo here.
+        `The room “Store” (Ground) is hidden with its place “Store”.${byName} Showing the place again will not bring this room back.`,
+      ],
+    ]);
     expect(
       said({
         place: place('Parking'),
