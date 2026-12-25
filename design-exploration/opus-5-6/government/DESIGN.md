@@ -95,7 +95,7 @@ From the last full run of `check.mjs opus-5-6 government` on the final files (`a
 
 Also checked with scripts of our own, in Chromium:
 
-- **Widths:** 320, 390, 768, 1024, 1280, 1440 and 1920 px. No page scrolls sideways; below 1000 px a wide register scrolls inside its own box. Every link, button and field is at least 24 px high and wide.
+- **Widths:** 320, 390, 768, 1024, 1280, 1440 and 1920 px. No page scrolls sideways; below 1000 px a wide register scrolls inside its own box. From 320 to 1920 px, in steps of 30 px, no text runs over other text or a control and none is cut off. Every link, button and field is at least 24 px high and wide.
 - **Keyboard:** Tab was walked through all nine pages (3 stops on the sign-in page, 37 to 62 on the others). Skip link first, no stop without a ring, no stop hidden behind something. A field in the form row shows the ring around its whole cell.
 - **Text spacing** (WCAG 1.4.12): with the larger spacing no text is cut and no page scrolls sideways.
 - **Forced colours**, switched on in Chromium: current page, pressed filters, status shapes, tags, the week's events and the time line stay visible (`portal.css`, one block near the end).
@@ -117,7 +117,7 @@ A theme alone (new values for the existing names, plus the two font files) gives
 | Change | Why | Rough cost | What it needs |
 | --- | --- | --- | --- |
 | **Frame:** header of labelled cells (organisation, person, role, time at your sites), navigation in words only | Who is acting, for whom and in which role is the first question of any audit | S, 2 days | Portal shell only. Needs a rule for sites in more than one time zone |
-| **Frame:** the live emergency message as a formal notice in one fixed place | Reads as an official act: what, by whom, until when, on how many screens | S, 1 day | Portal only: the banner already has these facts and both buttons |
+| **Frame:** the live emergency message as a formal notice in one fixed place, and "Send emergency message" on every page | Reads as an official act: what, by whom, until when, on how many screens. In an emergency nobody should have to look for the button | S, 1 day | Portal only: the banner already has these facts and both buttons; today the button to send one is on the dashboard, Screens and the emergency page |
 | **All lists:** search, filters and the main button as one row of labelled cells on top of the table | The question a list answers stays readable, also on paper; a label never disappears | S, 2 days | Portal only, in the shared list parts |
 | **Dashboard:** counts by site | Councils are organised by building; one line for each says where to go | S, 1 day | Portal only: every screen, its site and its status are already loaded |
 | **Dashboard:** changes waiting listed by content, not by screen | "What will change?" comes before "where?" | S, 1 day | Portal only: regroup the push plan |
@@ -164,3 +164,4 @@ Together about 30 to 35 days, after the design is settled. The header, the form 
 - Untrue: the sign-in page said that failed attempts are recorded. The product does store them, but no organisation can read them, so the sentence is gone.
 - Not consistent: on Schedules the buttons of the open entry were still at the lower left. They are now at the lower right on all four pages.
 - The ring around a filter lost its right edge under the next cell, the hatching of closed hours was too faint, and at 1280 px the words in the report's search field were cut. All corrected.
+- A check of every text, every 30 px of width, found more: on a phone the map's name lay over its status, at 320 px the page numbers stood one word to a line, and between 650 and 1040 px the words in some search fields were cut. All corrected.

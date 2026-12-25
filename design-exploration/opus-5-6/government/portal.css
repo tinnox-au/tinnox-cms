@@ -88,7 +88,8 @@ h2 { font: 700 19px/24px var(--font-head); }
 .strip { border-top: 1px solid var(--line-strong); }
 .f { display: flex; flex-direction: column; justify-content: center; min-height: 52px; padding: 0 var(--s-3); background: var(--surface); flex: 1 0 auto; }
 .val, .seg button { white-space: nowrap; }
-.f.grow { flex: 1000 1 160px; min-width: 0; }
+.f.grow { flex: 1000 1 200px; min-width: 0; }
+@media (min-width: 641px) and (max-width: 1000px) { .find svg { display: none; } }
 .f label, .lab { font-size: 14px; line-height: 18px; color: var(--ink-2); white-space: nowrap; }
 .f input, .val, .sel select { height: 24px; line-height: 24px; font-weight: 650; }
 .f input { width: 100%; min-width: 0; }
@@ -403,6 +404,10 @@ col { width: var(--w); }
   .help { gap: var(--s-4); }
 }
 
+@media (max-width: 720px) {
+  .h-note { position: static; margin-top: 2px; }
+}
+
 /* Phone */
 @media (max-width: 640px) {
   .mast { display: block; }
@@ -446,7 +451,6 @@ col { width: var(--w); }
   .tally thead th:nth-child(4) .mk { color: var(--warn); }
   .tally thead th:nth-child(2) .mk { color: var(--ok); }
   .tally tbody td.warn .mk { display: none; }
-  .h-note { position: static; margin-top: 2px; }
   .ph { display: inline; }
   .two + section { margin-top: var(--s-6); }
   .att, .wait, .log, .att tbody, .wait tbody, .log tbody { display: block; }
@@ -476,6 +480,12 @@ col { width: var(--w); }
   .plan { max-width: 100%; height: auto; }
   .way-r { overflow-x: auto; }
   .way-r .cells, .rep .dl li { flex-wrap: wrap; }
+  .way-r .cells .grow { flex: 1 0 100%; }
+  .way-r .cells .grow + div { padding-left: 0; border-left: 0; }
+  .pager { flex-wrap: wrap; }
+  .pager p { flex: 1 0 100%; padding-top: 8px; }
+  .pager .sel { margin-right: auto; }
+  .pager button { min-height: 44px; }
   .rep .dl li { grid-template-columns: minmax(0, 1fr); }
 }
 

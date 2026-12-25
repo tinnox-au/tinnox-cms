@@ -14,7 +14,7 @@ What universities write about their own signs and screens, and what it led to he
 
 | What the source says | What it led to |
 |---|---|
-| Many staff and students supply content, one team coordinates it, local content sits beside core content, and critical information can go to all screens at once. [Bond University, Digital Signage Procedure](https://bond.edu.au/system/files/filedepot/38/Digital%20Signage%20Procedure.pdf) (read in full) | A name and a time beside every file, playlist and waiting change. "Nothing changes on a screen until you push." The emergency message stands next to "Push to screens" on the dashboard. |
+| Many staff and students supply content, one team coordinates it, local content sits beside core content, and critical information can go to all screens at once. [Bond University, Digital Signage Procedure](https://bond.edu.au/system/files/filedepot/38/Digital%20Signage%20Procedure.pdf) (read in full) | A name and a time beside every file, playlist and waiting change. "Nothing changes on a screen until you push." The emergency message stands next to "Push to screens" on the dashboard and on Screens, as in the product. |
 | Buildings are named by a letter and a number, and the campus is divided into precincts. [UNSW, Wayfinding Signage Standards, revision 10, 2026](https://www.unsw.edu.au/content/dam/pdfs/estate-management/general/2026-05-unsw-wayfinding-signage-standards-revision-10/2026-unsw-wayfinding-signage-standards-revision-10-chapter-g-1-sections-01-10.pdf) (read in part) | The code plate. It is the shortest name a building has, so it leads every row and tile. |
 | Signs must work for somebody who is on campus for the first time. [University of Queensland, Signage and Wayfinding](https://coo.uq.edu.au/files/31560/14%20Wayfinding%20and%20Signage_R1.pdf) (read) | The wayfinding map opens the Apps page, with the step-free route drawn as clearly as the short one. |
 | A slide should be understood in about five seconds and hold 30 words or fewer. [University of Victoria, content standards](https://www.uvic.ca/digitalsignage/home/contentstandards.php) (read) | Playlists are drawn to a scale of seconds, and previews are large enough to judge. The artwork keeps to one message for each slide. |
@@ -95,13 +95,13 @@ From the last full run of `check.mjs opus-5-6 education` on the final files (`a1
 - **53 contrast pairs measured, 0 failing.** The lowest text pair is 5.3:1 (`--danger` on `--danger-bg`), the lowest edge 4.0:1 (`--line-control` on `--surface-2`). No sideways scroll, no remote or failed request, no broken link.
 - **284 undecided**, all of one kind, colour contrast: schedules 67, apps 46, dashboard 44 and 35 at 390 px, reports 32, screens 31, playlists 18, sign-in 9, media 2. Axe does not measure text that stands over a drawing, a picture or a layered background.
 
-The undecided ones were looked at by eye and then measured. Each page was photographed twice, once with its text invisible, and each piece of text was compared with the pixels really behind it: 1,372 pieces, with the help text on sign-in and the phone menu open. **None is below 4.5:1.** The lowest is 5.1:1, the "50 m" of the map's scale. Text inside the previews of posters was not measured, because it belongs to the customer's content.
+The undecided ones were looked at by eye and then measured. Each page was photographed twice, once with its text invisible, and each piece of text was compared with the pixels really behind it: 1,381 pieces, with the help text on sign-in and the phone menu open. **None is below 4.5:1.** The lowest is 5.1:1, the "50 m" of the map's scale. Text inside the previews of posters was not measured, because it belongs to the customer's content.
 
 The tool knows only the portal's token names, so the new ones were calculated apart: text on the sign 11.2:1, its second line 7.6:1 and 5.8:1 on hover, white on the nine plates 5.6:1 to 8.3:1, second line on the sky 6.5:1, red on the sky 5.3:1.
 
 Also checked:
 
-- **Width and size.** At 26 widths from 320 to 2560 px no page scrolls sideways, and every link, button and field is at least 24 by 24 px.
+- **Width and size.** At 26 widths from 320 to 2560 px no page scrolls sideways, and every link, button and field is at least 24 by 24 px. From 320 to 1920 px, in steps of 30 px, no text runs over other text or a control and none is cut off.
 - **Status is never colour alone.** Each state has its own word and icon. In the street it is a shape as well (lit, half lit, dark with a pin, dashed), and the same count stands in words under the building. The drawing itself is hidden from screen readers.
 - **Order and names.** The accessibility tree of all nine pages was read from top to bottom. That found a skipped heading level, empty column names and "13 11 waiting"; it now says "13 screens, 11 waiting".
 - **Keyboard.** Tab was walked on sign-in, dashboard and schedules: skip link, sign, page buttons, then content in reading order, with a visible ring at every stop.
@@ -169,3 +169,9 @@ Together about 47 to 58 days, after the design is settled. The frame, the buildi
 - With the help text open, the sign-in scene stretched and the grass covered words: the scene stays still and the grass stays at the end of the page.
 - Edges of the events were too pale (under 2:1 on white, now 4.4:1).
 - With forced colours, buttons lost their edges and the search field its ring: a last block in the style sheet gives them back.
+
+**Round 4, the finished pages once more, every 30 px of width.**
+- Missing: Screens had no "Send emergency message", which the product shows there. Added.
+- Between 980 and 1250 px the timetable on the dashboard cut the names of short events. Below 1380 px the lists now stand above it, so it gets the whole width.
+- Below 840 px names in the week were cut. The days now keep their width and the week scrolls inside its own box.
+- A long file name ran into the sentence under the playlist, two building names touched, and the subtitle of Screens ran into the drawing. All corrected.
