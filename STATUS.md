@@ -894,3 +894,6 @@ from: CMS-117
 
 ### CMS-177
 from: CMS-117
+
+**Notes**
+- 25 Dec: Michael, 25 Dec: 'maybe we do offline test later, can defer this'. It needs the Wi-Fi off at the router, because the Pi turns its own Wi-Fi on again at every start
