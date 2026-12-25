@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 175
+next_id: 176
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -53,6 +53,7 @@ None.
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-174 | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | proposed | - | 25 Dec |
+| CMS-175 | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | proposed | - | 25 Dec |
 
 ## To do
 
@@ -868,4 +869,7 @@ merged to main 24 Dec; zone edges on whole pixels, two browser tests that failed
 merged to main 24 Dec; optional zone names (migration 0033) and zone edges in pixels; plan question 7 answered
 
 ### CMS-174
+from: CMS-117
+
+### CMS-175
 from: CMS-117
