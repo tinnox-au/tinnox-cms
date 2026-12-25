@@ -363,7 +363,9 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
 .door-f details { margin-top: var(--s-5); }
 .door-f summary { display: inline-block; list-style: none; cursor: pointer; font-size: 14px; line-height: 24px; text-decoration: underline; text-underline-offset: 4px; }
 .door-f summary::-webkit-details-marker { display: none; }
-.door-f details p { font-size: 14px; line-height: 21px; margin-top: var(--s-2); }
+.door-f dl { margin-top: var(--s-2); font-size: 14px; line-height: 21px; }
+.door-f dt { font-weight: 560; margin-top: var(--s-3); }
+.door-f dd { color: var(--ink-2); }
 .door-f .door-n { border-top: 1px solid var(--line-strong); padding-top: var(--s-4); font-size: 13px; line-height: 19px; }
 
 /* Smaller windows: the sidebar folds to a bar, tables scroll inside their own box */
@@ -452,4 +454,17 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
   .door-f { padding: var(--s-7) var(--s-4); }
   .door-f h1 { font-size: 26px; line-height: 33px; }
   .door-f .door-n { margin-top: var(--s-7); }
+}
+
+/* Forced colours: give back what is drawn with a background or a shadow */
+@media (forced-colors: active) {
+  .btn, .grid ol ol li { border: 1px solid currentColor; }
+  .side [aria-current], [aria-pressed="true"], .t.mid, .t.bad { outline: 2px solid currentColor; outline-offset: -2px; }
+  .counts i, .bar i, .rpt-c i b, .nowl { forced-color-adjust: none; background: CanvasText !important; }
+  .counts .k-mid i, .counts .k-bad i, .counts .k-un i { background: Canvas !important; border: 2px solid CanvasText; }
+  .counts .k-un i { border-style: dashed; }
+  .nowl b { background: Canvas; color: CanvasText; }
+  .tag i { forced-color-adjust: none; }
+  .ticks rect { fill: CanvasText; }
+  .ticks .d, .ticks .u { fill: none; stroke: CanvasText; }
 }

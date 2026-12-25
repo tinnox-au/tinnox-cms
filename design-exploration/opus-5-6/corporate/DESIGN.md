@@ -95,7 +95,9 @@ Also checked with a script at 320, 390, 768, 1024, 1280, 1440 and 1920 px: no pa
 
 Status is never colour alone: each state has its own icon and word, and on the wall a not-reporting tile also loses its light and gains a frame. Each site's row of tiles is one image with a sentence, for example "Melbourne, Collins Street: 17 screens, 16 in sync, 1 not reporting".
 
-**Could not be verified:** a real screen reader, voice control, Windows high contrast mode, and the keyboard path through menus and dialogs, which are not built here. Eighty-four tiles named one by one would be too much to listen to; whether one sentence for each site is enough needs a test with a screen reader user.
+With forced colours switched on in Chromium, buttons, the current page, the selected filter, the wall's states, the bars and the time line all stay visible (`portal.css`, last block). Tab order was walked on `screens.html` and `sign-in.html`: skip link first, then sidebar, page buttons, filters, list, with a 2 px ring at every stop.
+
+**Could not be verified:** a real screen reader, voice control, high contrast mode on a real Windows computer, and the keyboard path through menus and dialogs, which are not built here. Eighty-four tiles named one by one would be too much to listen to; whether one sentence for each site is enough needs a test with a screen reader user.
 
 ## Tokens only
 
@@ -140,4 +142,6 @@ Together about 35 to 40 days for one person, after the design is settled.
 - Links in lists were 15 to 20 px high: now at least 24 px.
 - Four pages were 2 to 14 px taller than the window at 1440 x 900: trimmed.
 - Below 1100 px most pages scrolled sideways: the sidebar now folds and tables scroll inside their own box.
+- With forced colours, buttons lost their edge and the current page its mark: a last block in the style sheet gives them back.
+- Two texts on the artwork were too close to safety slogans that real organisations use: rewritten.
 - Side by side with the other two sectors at thumbnail size, wordmark hidden: recognised at once by the dark stage and the band of lit tiles.
