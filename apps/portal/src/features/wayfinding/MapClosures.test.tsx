@@ -412,7 +412,8 @@ describe('closing something', () => {
     expect(api.createWayfindingClosure).not.toHaveBeenCalled();
   });
 
-  it('takes at most 200 at a time', async () => {
+  // Each of the 200 choices draws the whole list again: 7 to 13 s on CI, where the default is 15 s.
+  it('takes at most 200 at a time', { timeout: 45_000 }, async () => {
     const hall = inventedHall();
     const { features } = hall['paths'] as {
       features: { properties: Record<string, unknown>; geometry: { coordinates: number[][] } }[];
