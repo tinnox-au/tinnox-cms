@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { isApiRequestError, isRoleRefusal } from '../api/client.ts';
+import { isRoleRefusal } from '../api/client.ts';
 import {
   rereadOf,
   STALE_WORDS,
@@ -10,7 +10,7 @@ import {
 import { Banner } from './Banner.tsx';
 import { Button } from './Button.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-import { ErrorNotice } from './ErrorNotice.tsx';
+import { ErrorNotice, ErrorReference } from './ErrorNotice.tsx';
 import { RefreshCw } from './icons.ts';
 
 export type { WriteErrorWords };
@@ -122,7 +122,6 @@ export function WriteErrorNotice({
       />
     );
   }
-  const api = isApiRequestError(error) ? error : null;
   return (
     <Banner
       ref={ref}
@@ -140,15 +139,9 @@ export function WriteErrorNotice({
       }
     >
       <p>
-        The server did not confirm it, so the change may or may not have been made.{' '}
-        {rereadOf({ refused, unconfirmed, reread }, error)}{' '}
-        {api !== null && <span className="tx-code">{api.code}</span>}
+        It may or may not have gone through. {rereadOf({ refused, unconfirmed, reread }, error)}
       </p>
-      {api !== null && api.requestId !== null && (
-        <p className="tx-small tx-muted">
-          Request reference <span className="tx-mono">{api.requestId}</span>
-        </p>
-      )}
+      <ErrorReference error={error} />
     </Banner>
   );
 }
@@ -170,7 +163,6 @@ interface StaleNoticeProps {
  */
 function StaleNotice({ ref, words, error, onReload, onDismiss, className }: StaleNoticeProps) {
   const [confirming, setConfirming] = useState(false);
-  const api = isApiRequestError(error) ? error : null;
   return (
     <>
       <Banner
@@ -194,14 +186,8 @@ function StaleNotice({ ref, words, error, onReload, onDismiss, className }: Stal
           )
         }
       >
-        <p>
-          {words.detail} {api !== null && <span className="tx-code">{api.code}</span>}
-        </p>
-        {api !== null && api.requestId !== null && (
-          <p className="tx-small tx-muted">
-            Request reference <span className="tx-mono">{api.requestId}</span>
-          </p>
-        )}
+        <p>{words.detail}</p>
+        <ErrorReference error={error} />
       </Banner>
       {/* Beside the banner, not in it: the banner is an alert region. */}
       {onReload !== undefined && (

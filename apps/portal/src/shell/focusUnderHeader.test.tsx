@@ -136,6 +136,31 @@ describe.each(PATHS)('focus on %s', (path) => {
   );
 });
 
+it('the header scrolls away on a small, short window, as at 200 % zoom on a laptop', async () => {
+  await setPageWidth(640, 400);
+  await openPage('/layouts/:id');
+  window.scrollTo(0, 400);
+  expect(box(one('.tx-page-header')).bottom).toBeLessThanOrEqual(0);
+  // And stays where there is room for it.
+  await setPageWidth(640, 700);
+  window.scrollTo(0, 400);
+  expect(box(one('.tx-page-header')).top).toBe(0);
+});
+
+it('focus is never hidden under a toast', async () => {
+  await setPageWidth(1280, 500);
+  const screen = await openPage('/layouts/:id');
+  const stored = await api.getLayout(ID(1));
+  vi.mocked(api.replaceLayout).mockResolvedValue({ ...stored, name: 'Lobby' });
+  await screen.getByTestId('layout-name').fill('Lobby');
+  await screen.getByTestId('layout-save').click();
+  await expect.poll(() => one('.tx-toasts').textContent).toContain('Layout saved');
+  const field = screen.getByTestId('layout-zone-0-bottom').element();
+  if (!(field instanceof HTMLElement)) throw new Error('no field');
+  expect(focusFrom(field, 440)).toBe(true);
+  expect(box(field).bottom).toBeLessThanOrEqual(box(one('.tx-toast')).top);
+});
+
 describe('a failed save of a layout, read far down the page', () => {
   it.each([1280, 320])('shows its notice below the header at %d px', async (width) => {
     await setPageWidth(width, 500);

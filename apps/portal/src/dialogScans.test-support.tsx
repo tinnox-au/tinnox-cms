@@ -1149,6 +1149,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               open
               objectName="Lobby loop"
               saving={false}
+              signingOut={false}
               onConfirm={noop}
               onCancel={noop}
             />

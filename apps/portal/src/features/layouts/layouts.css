@@ -62,6 +62,13 @@
   white-space: normal;
 }
 
+/* Two fields share a line where there is room, so their messages fit a short window too. */
+.tx-layout-create__zones > * {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--s-4);
+}
+
 /* The playlist fields of every starting shape in one place, as tall as the tallest. */
 .tx-layout-create__zones {
   display: grid;
@@ -78,6 +85,13 @@
 }
 
 /* ---------- Editor ---------- */
+
+/* While a save is on its way nothing typed is taken: the fields say so. */
+.tx-layout-editor[aria-busy='true'] :is(.tx-input, .tx-textarea):read-only {
+  background: var(--fill-disabled);
+  color: var(--ink-2);
+  cursor: progress;
+}
 
 .tx-layout-editor-status {
   display: inline-flex;
@@ -529,6 +543,14 @@
   user-select: none;
 }
 
+/*
+ * A drag may show or hide the band's height field. The browser would scroll to keep what is below
+ * it in place, and so move the canvas under the finger.
+ */
+body:has(.tx-layout-preview__handles[data-dragging]) {
+  overflow-anchor: none;
+}
+
 .tx-layout-preview__handle {
   position: absolute;
   inset-block-start: var(--tx-handle-top);
@@ -549,6 +571,23 @@
   border: 1px solid var(--tx-canvas-fill);
   border-radius: 2px;
   background: var(--tx-zone-ink);
+}
+
+/* Its box lies beside a thin zone (`handleHitBox`): the mark stays on the edge. */
+.tx-layout-preview__handle[data-outside][data-handle='n'] {
+  align-items: end;
+}
+
+.tx-layout-preview__handle[data-outside][data-handle='s'] {
+  align-items: start;
+}
+
+.tx-layout-preview__handle[data-outside][data-handle='w'] {
+  justify-items: end;
+}
+
+.tx-layout-preview__handle[data-outside][data-handle='e'] {
+  justify-items: start;
 }
 
 .tx-layout-preview__handle:is([data-handle='n'], [data-handle='s']) {

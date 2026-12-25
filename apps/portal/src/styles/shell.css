@@ -479,6 +479,11 @@ html {
   scroll-padding-block-start: var(--tx-covered-h);
 }
 
+/* And above a toast (toast.css): 48 px at least, over its 24 px. */
+html:has(.tx-toast) {
+  scroll-padding-block-end: 96px;
+}
+
 /*
  * The parts that stick are in the covered room themselves, and focus on one of their controls
  * must not scroll the page. The header's take the room back (not the items of its menus, which
@@ -674,6 +679,22 @@ html:has(:is(.tx-sidebar, .tx-new-build) :focus) {
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__heading {
     min-block-size: 62px;
     align-content: start;
+  }
+}
+
+/*
+ * A small and short window (a phone on its side, 200 % zoom on a laptop): the header has two lines
+ * and would cover a third of it, so it scrolls away with the page. `relative` keeps its place in
+ * the stack.
+ */
+@media (max-width: 759px) and (max-height: 480px) {
+  html {
+    --tx-covered-h: calc(var(--tx-notice-h, 0px) + var(--s-2));
+  }
+
+  .tx-page-header {
+    position: relative;
+    inset-block-start: 0;
   }
 }
 

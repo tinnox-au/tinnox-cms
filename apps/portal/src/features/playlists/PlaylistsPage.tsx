@@ -19,7 +19,7 @@ import {
   playlistSummaryParts,
 } from '../../lib/mediaName.ts';
 import {
-  assignedScreensLabel,
+  playlistScreensLabel,
   DEFAULT_PLAYLIST_SORT,
   modifiedLabel,
   PLAYLIST_SORT_ACCESSORS,
@@ -249,7 +249,7 @@ export function PlaylistsPage() {
           media={mosaic(playlist, 'sm')}
           summary={[
             ...playlistSummaryParts(playlist),
-            assignedScreensLabel(playlist.assignedDisplayCount),
+            playlistScreensLabel(playlist.assignedDisplayCount),
           ]}
         />
       ),
@@ -311,7 +311,7 @@ export function PlaylistsPage() {
           >
             {playlist.assignedDisplayCount}
           </span>
-          <VisuallyHidden>{assignedScreensLabel(playlist.assignedDisplayCount)}</VisuallyHidden>
+          <VisuallyHidden>{playlistScreensLabel(playlist.assignedDisplayCount)}</VisuallyHidden>
         </>
       ),
     },
@@ -590,7 +590,7 @@ export function PlaylistsPage() {
                         {playlistSummaryLabel(playlist)}
                       </span>
                       <StatusPill tone={playlist.assignedDisplayCount > 0 ? 'ok' : 'neutral'}>
-                        {assignedScreensLabel(playlist.assignedDisplayCount)}
+                        {playlistScreensLabel(playlist.assignedDisplayCount)}
                       </StatusPill>
                     </span>
                   }

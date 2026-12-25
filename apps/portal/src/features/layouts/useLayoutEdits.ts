@@ -1,4 +1,4 @@
-import type { LayoutBox, LayoutDto, LayoutInput } from '@tinnox/contracts';
+import { ABSOLUTE, type LayoutBox, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
 import { useEffect, useState } from 'react';
 import type { DraftSave } from '../../hooks/useDraftSave.ts';
 import { mergeTargets, type PerAxis, type Side } from '../../lib/layoutGeometry.ts';
@@ -182,6 +182,12 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     return true;
   };
 
+  /** Says that the zones stopped being, or are again, the band preset: a label changes with it. */
+  const announceBand = (next: LayoutDraft) => {
+    if ((draft.bandPercent === null) === (next.bandPercent === null)) return;
+    announce(next.bandPercent === null ? 'The band is now zone 2.' : 'Zone 2 is now the band.');
+  };
+
   const typed = (settled: boolean) => {
     if (!settled) setTyping((count) => count + 1);
   };
@@ -259,22 +265,28 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       );
     },
     changeZoneName: (index, name) => {
-      edit(
+      const done = edit(
         withZoneName(draft, index, name),
         { label: `${labels[index] ?? ''} name changed`, group: `name:${String(index)}` },
         (held) => withoutLayoutError(held, { zone: index, field: 'name' }),
       );
+      // The field takes no more, and says it nowhere else.
+      if (done && name.length === ABSOLUTE.maxZoneNameLength) {
+        announce(`A zone name has at most ${String(ABSOLUTE.maxZoneNameLength)} characters.`);
+      }
     },
     changeEdge: (index, side, text, settled) => {
-      const next = withEdge(draft, index, side, text);
-      edit(
-        settled ? withPresetDerived(next) : next,
+      const edged = withEdge(draft, index, side, text);
+      const next = settled ? withPresetDerived(edged) : edged;
+      const done = edit(
+        next,
         {
           label: `${labels[index] ?? ''} ${side} edge changed`,
           group: settled ? null : `edge:${String(index)}:${side}`,
         },
         recheckedEdges,
       );
+      if (done) announceBand(next);
       typed(settled);
     },
     changeBand: (text, settled) => {
@@ -292,6 +304,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       const derived = withPresetDerived(draft);
       if (derived !== draft && form.edit(derived)) {
         setErrors(withoutLayoutError(errors, 'bandPercent'));
+        announceBand(derived);
       }
     },
     actions: {

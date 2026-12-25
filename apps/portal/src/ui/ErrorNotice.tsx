@@ -23,9 +23,24 @@ export interface ErrorNoticeProps {
   readonly ref?: Ref<HTMLDivElement>;
 }
 
+/** What support asks for, small and last, after the words for the person: the code and the request. */
+export function ErrorReference({ error }: { readonly error: unknown }) {
+  if (!isApiRequestError(error)) return null;
+  return (
+    <p className="tx-small tx-muted">
+      Code <span className="tx-code">{error.code}</span>
+      {error.requestId !== null && (
+        <>
+          {' · '}Request reference <span className="tx-mono">{error.requestId}</span>
+        </>
+      )}
+    </p>
+  );
+}
+
 /**
- * An error as an alert banner: the title, the message, and for an API error its code as
- * text, the field details and the request reference. Text only; nothing is rendered as HTML.
+ * An error as an alert banner: the title, the message, and for an API error the field details,
+ * then its code and the request reference (`ErrorReference`). Text only; nothing is rendered as HTML.
  * The portal v2 form of the M0 `ErrorNotice`.
  */
 export function ErrorNotice({
@@ -56,9 +71,7 @@ export function ErrorNotice({
         )
       }
     >
-      <p>
-        {message} {api !== null && <span className="tx-code">{api.code}</span>}
-      </p>
+      <p>{message}</p>
       {api !== null && api.details.length > 0 && (
         <ul>
           {api.details.map((detail, index) => (
@@ -71,11 +84,7 @@ export function ErrorNotice({
         </ul>
       )}
       {children}
-      {api !== null && api.requestId !== null && (
-        <p className="tx-small tx-muted">
-          Request reference <span className="tx-mono">{api.requestId}</span>
-        </p>
-      )}
+      <ErrorReference error={error} />
     </Banner>
   );
 }

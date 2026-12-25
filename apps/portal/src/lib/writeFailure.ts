@@ -120,8 +120,8 @@ export const STALE_WORDS: StaleWords = {
 
 /**
  * The words of an editor of a whole document (a playlist, schedule or layout; an app): a refusal
- * and a lost answer as `savedWords` words them, except that saving again after a lost answer is
- * said to be refused if that save went through after all, and what a 409 `stale` says (D24,
+ * and a lost answer as `savedWords` words them, and what a 409 `stale` says, also to a save made
+ * again after a lost one that went through after all (D24,
  * adoption plan step 41c; BEH-2 of the group E review). The draft is kept, and
  * the notice offers to load the current version (`onReload` of WriteErrorNotice), which discards
  * it after a confirmation; until then every save is refused, and the notice says so. There is no
@@ -136,7 +136,7 @@ export function documentWords(
   return {
     refused,
     unconfirmed: 'The save could not be confirmed',
-    reread: `The ${document} is being read again. If your changes then no longer show as unsaved, they were saved. If they still do, save again: should the lost save have gone through after all, that save is refused, and loading the current version shows your change.`,
+    reread: `The ${document} is being read again. If your changes still show as unsaved after that, save again.`,
     stale: {
       title: `This ${document} was saved after the version you are editing`,
       detail: `It was saved by someone else, from another tab or window, or by an earlier save of yours whose answer was lost. Your changes are still here, but they were not saved, and every save is refused until you load the current version. Loading it discards your unsaved changes, so note anything you want to keep first.`,
@@ -155,7 +155,7 @@ export function savedWords(refused: string, object: string): WriteErrorWords {
     unconfirmed: 'The save could not be confirmed',
     // "Is being read": the read is started, and one that fails shows nothing (useReread, FE-6).
     // Saving again is safe for these forms: a PATCH sends only what the person changed (BEH-1).
-    reread: `${object} is being read again. If your changes then no longer show as unsaved, they were saved; if they still do, save them again.`,
+    reread: `${object} is being read again. If your changes still show as unsaved after that, save again.`,
   };
 }
 

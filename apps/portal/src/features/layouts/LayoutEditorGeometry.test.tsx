@@ -799,6 +799,23 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
   });
 });
 
+it('says aloud that the band became zone 2 and is the band again, and that a name is full', async () => {
+  const screen = await renderEditor();
+  const announcer = screen.getByTestId('layout-editor-announcer');
+  const bottom = screen.getByTestId('layout-zone-0-bottom');
+  await userEvent.type(bottom, '{ArrowDown}');
+  await expect.element(announcer).toHaveTextContent('The band is now zone 2.');
+  await userEvent.type(bottom, '{ArrowUp}');
+  // The zones are the band preset again once the field is left.
+  const name = screen.getByTestId('layout-zone-0-name');
+  await name.click();
+  await expect.element(announcer).toHaveTextContent('Zone 2 is now the band.');
+  await name.fill('x'.repeat(39));
+  await expect.element(announcer).toHaveTextContent('Zone 2 is now the band.');
+  await userEvent.type(name, 'xy');
+  await expect.element(announcer).toHaveTextContent('A zone name has at most 40 characters.');
+});
+
 it('leads on when the layout was deleted elsewhere, and keeps what was typed', async () => {
   replaceLayout.mockRejectedValue(
     new ApiRequestError({

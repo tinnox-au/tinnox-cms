@@ -282,12 +282,18 @@ export function LayoutPreview({
             })}
           {area !== null && pointer !== undefined && selected !== null && (
             // Over the selected zone, not inside it: a zone clips what it holds.
-            <div className="tx-layout-preview__handles" ref={content.measure} aria-hidden="true">
+            <div
+              className="tx-layout-preview__handles"
+              ref={content.measure}
+              aria-hidden="true"
+              data-dragging={pointer.active() || undefined}
+            >
               {handles.map(({ handle, hit }) => (
                 <div
                   key={handle}
                   className="tx-layout-preview__handle"
                   data-handle={handle}
+                  data-outside={hit.outside}
                   data-testid={`layout-preview-handle-${String(selected)}-${handle}`}
                   onPointerDown={pointer.handle(selected, handle)}
                   style={cssVars({

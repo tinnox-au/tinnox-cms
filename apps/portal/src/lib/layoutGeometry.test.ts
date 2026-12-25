@@ -507,16 +507,29 @@ describe('handlesOf', () => {
     ).toEqual({ x: 308, y: 336, width: 24, height: 24 });
   });
 
-  it('an edge of a zone under 24 px across it is grabbed at its middle, so the zone can be moved', () => {
+  it('an edge of a zone under 24 px across it is grabbed from outside it, so the zone can be moved', () => {
     const strip = { x: 1000, y: 4500, width: 8000, height: 300 };
     const shown = handlesOf([strip], 0, LANDSCAPE_BOX);
     expect(shown).toEqual(['n', 'w', 'e']);
     expect(handleHitBox(strip, 'n', LANDSCAPE_BOX, shown, true)).toEqual({
-      x: 308,
-      y: 150,
-      width: 24,
+      x: 64,
+      y: 138,
+      width: 512,
       height: 24,
+      outside: true,
     });
+    // Under the top border there is no room above it: the edge below it is the one shown.
+    const high = { ...strip, y: 200 };
+    expect(handlesOf([high], 0, LANDSCAPE_BOX)).toEqual(['s', 'w', 'e']);
+    // Small both ways: neither box covers the zone or the other.
+    const small = { x: 5000, y: 5000, width: 200, height: 300 };
+    const around = handlesOf([small], 0, LANDSCAPE_BOX).map((handle) =>
+      handleHitBox(small, handle, LANDSCAPE_BOX, [], true),
+    );
+    expect(around.map(({ x, y }) => [x, y])).toEqual([
+      [314.4, 156],
+      [296, 173.4],
+    ]);
     // A band with no room to move: its whole edge.
     const band = { x: 0, y: 9500, width: 10_000, height: 500 };
     expect(handleHitBox(band, 'n', LANDSCAPE_BOX, ['n'], false)).toEqual({

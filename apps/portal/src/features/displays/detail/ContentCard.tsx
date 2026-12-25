@@ -25,9 +25,9 @@ import { isParkedPlanRow, presentPushRow, pushIssueText } from '../../../lib/scr
 import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
 import { useCan, useReadOnlyOrganisation } from '../../../session/AuthenticatedSession.tsx';
 import {
+  ArrowRight,
   CalendarDays,
   ChevronDown,
-  ExternalLink,
   LayoutTemplate,
   ListVideo,
   ListX,
@@ -317,7 +317,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
                 <ButtonLink
                   size="sm"
                   variant="ghost"
-                  icon={ExternalLink}
+                  icon={ArrowRight}
                   to={contentHref(content.kind, content.id)}
                   data-testid={`screen-detail-open-${content.kind}`}
                 >

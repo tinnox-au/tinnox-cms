@@ -334,7 +334,8 @@ export function canMove(boxes: readonly LayoutBox[], index: number): boolean {
 
 /**
  * The handles drawn on zone `index` (4.5): on edges strictly inside the content area only; a
- * zone under 48 px across an axis keeps one, the top or left when it is inside; a content area
+ * zone under 48 px across an axis keeps one, the top or left when it is inside (on one under 24 px,
+ * which is grabbed from outside, when a hit box has room there); a content area
  * under 48 px across an axis has none on it. A corner shows where both its edges do, on a zone of
  * 48 px or more both ways: on a thinner one it would cover them.
  */
@@ -351,7 +352,10 @@ export function handlesOf(
     if (contentPx < HANDLE_ROOM_PX) return [false, false];
     const first = start > 0;
     const second = start + side < LAYOUT_UNITS;
-    return thin(side, contentPx) ? [first, !first && second] : [first, second];
+    if (!thin(side, contentPx)) return [first, second];
+    const px = (units: number) => (units * contentPx) / LAYOUT_UNITS;
+    const before = first && (!second || px(side) >= HANDLE_HIT_PX || px(start) >= HANDLE_HIT_PX);
+    return [before, !before && second];
   };
   const [w, e] = onAxis(box.x, box.width, content.width);
   const [n, s] = onAxis(box.y, box.height, content.height);
@@ -366,9 +370,9 @@ export function handlesOf(
 /**
  * The hit box of a handle, in CSS px from the content box's top left, moved inside the content box
  * so the frame clips none of it (4.5): 24 × 24 px for a corner; for an edge 24 px across and its
- * whole length, clear of the corners in `shown` and never under 24 px. An edge of a zone under
- * 24 px across it keeps to its middle when the zone is `movable`, so that a press beside it moves it. A side of the
- * content box shorter than 24 px cuts it down.
+ * whole length, clear of the corners in `shown` and never under 24 px. An edge of a `movable`
+ * zone under 24 px across it has its box `outside` the zone, so that a press on the zone moves it.
+ * A side of the content box shorter than 24 px cuts it down.
  */
 export function handleHitBox(
   box: LayoutBox,
@@ -376,7 +380,13 @@ export function handleHitBox(
   content: ContentSize,
   shown: readonly Handle[],
   movable: boolean,
-): { readonly x: number; readonly y: number; readonly width: number; readonly height: number } {
+): {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly outside?: true;
+} {
   const place = (from: number, to: number, contentPx: number) => {
     const size = Math.min(Math.max(to - from, HANDLE_HIT_PX), contentPx);
     return { at: Math.min(Math.max((from + to - size) / 2, 0), contentPx - size), size };
@@ -385,14 +395,14 @@ export function handleHitBox(
     handle === 'n' || handle === 's'
       ? (box.height * content.height) / LAYOUT_UNITS
       : (box.width * content.width) / LAYOUT_UNITS;
+  const outside = movable && handle.length === 1 && across < HANDLE_HIT_PX;
+  const beside = outside ? HANDLE_HIT_PX : 0;
   /** Along one axis, whose ends the letters `low` and `high` name. */
   const along = (low: string, high: string, start: number, side: number, contentPx: number) => {
     const from = (start * contentPx) / LAYOUT_UNITS;
     const to = ((start + side) * contentPx) / LAYOUT_UNITS;
-    if (handle.includes(low)) return place(from, from, contentPx);
-    if (handle.includes(high)) return place(to, to, contentPx);
-    if (movable && across < HANDLE_HIT_PX)
-      return place((from + to) / 2, (from + to) / 2, contentPx);
+    if (handle.includes(low)) return place(from - beside, from, contentPx);
+    if (handle.includes(high)) return place(to, to + beside, contentPx);
     const corner = (end: string) =>
       shown.some((other) => other.length === 2 && other.includes(handle) && other.includes(end));
     const first = place(from, from, contentPx);
@@ -404,7 +414,7 @@ export function handleHitBox(
   };
   const x = along('w', 'e', box.x, box.width, content.width);
   const y = along('n', 's', box.y, box.height, content.height);
-  return { x: x.at, y: y.at, width: x.size, height: y.size };
+  return { x: x.at, y: y.at, width: x.size, height: y.size, ...(outside && { outside }) };
 }
 
 /**

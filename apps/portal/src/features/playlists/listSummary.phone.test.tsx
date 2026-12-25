@@ -112,7 +112,7 @@ afterEach(async () => {
 
 describe("a list's summary line on a phone", () => {
   for (const { path, row, facts } of [
-    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · Not assigned' },
+    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · Not assigned directly' },
     {
       path: '/schedules',
       row: 'Schedule 1',

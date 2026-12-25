@@ -89,6 +89,7 @@ export function DraftLeaveGuard({ drafts }: { readonly drafts: readonly AnyDraft
       open={blocker.state === 'blocked' || signOut !== null}
       objectName={asked?.name ?? null}
       saving={asked?.pending === true}
+      signingOut={signOut !== null}
       onConfirm={() => {
         if (signOut === null) {
           blocker.proceed?.();

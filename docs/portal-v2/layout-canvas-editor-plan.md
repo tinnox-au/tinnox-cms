@@ -159,10 +159,10 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 ### 4.5 Resize
 
 - **Handles sit only on edges that are strictly inside the content area**, never at 0 or 10000 bp. A corner handle appears where both of its edges are inside. In the preset, the main zone has one handle (bottom), and so does the band (top).
-- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown; in a zone under 24 px across the edge, only at its middle when the zone has room to move, so that the rest still moves it. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
+- A corner has a 24 × 24 px hit box. An edge is grabbed along its whole length, 24 px across, clear of the corners shown; on a zone under 24 px across the edge that has room to move, the box lies outside the zone, so that a press on the zone moves it, and the mark stays on the edge. Each has a 10 px mark in its middle. A press that moves nothing selects the zone under it. A box that would cross the content area's border is moved inside it. So the clipping frame and content box cut no handle (`screenDetail.css:327`, `:338`; `CanvasFrame.tsx:66-81`). `CanvasFrame` does not change.
 - Handles sit in an overlay over the selected zone, not inside it, because a zone clips its content (`layouts.css:188`).
 - **Small zones and strips:**
-  - A zone under 48 px on screen across an axis shows at most one handle on that axis, on its top (or left) inner edge, and no corner handle.
+  - A zone under 48 px on screen across an axis shows at most one handle on that axis, on its top (or left) inner edge, and no corner handle; under 24 px it is the bottom (or right) one when the first has no room for its box.
   - A content area under 48 px across an axis, such as a long LED strip, gets no handle on that axis. The fields do that job, and the hint says so (7.2).
 - Where hit boxes overlap, a corner is on top of an edge, and an edge is on top of the body.
 - **Edges that touch move together.** These edges move with the dragged one:
@@ -271,6 +271,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - An Undo after a save makes the draft dirty. The next save names the version saved last (`apps/portal/src/hooks/useDraftSave.ts:365-378`), so `expectedUpdatedAt` still refuses a stale write.
 - Undo and Redo do nothing while a drag is active, and neither does Save or any other edit: the drag writes the zones from its press.
 - Each is announced, for example "Undone: band resized."
+- A typed edge that ends or restores the band preset is announced ("The band is now zone 2."), and so is a zone name that is full.
 - A Viewer does not get them; they are not rendered.
 
 ### 4.13 Zoom and snapping

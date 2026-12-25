@@ -319,7 +319,7 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
             so choosing a shape moves nothing under the press. */}
             <div className="tx-layout-create__zones">
               {SHAPE_ORDER.map((option) => (
-                <div key={option} className="tx-stack" data-current={shape === option || undefined}>
+                <div key={option} data-current={shape === option || undefined}>
                   {STARTING_SHAPES[option].others.map(zoneSelect)}
                 </div>
               ))}

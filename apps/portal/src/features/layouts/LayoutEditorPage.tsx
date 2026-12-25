@@ -1,8 +1,10 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { useReread } from '../../hooks/useReread.ts';
 import { mediaLoadProblem as detailLoadProblem } from '../../lib/mediaDetailState.ts';
 import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
@@ -16,6 +18,8 @@ import {
   SkeletonGroup,
 } from '../../ui/index.ts';
 import { LayoutEditor, LAYOUTS_BACK } from './LayoutEditor.tsx';
+
+const readPlaylists = (signal: AbortSignal) => api.listPlaylists(signal);
 
 /**
  * The layout editor page: loads the layout and the playlists its selects list, and keeps the
@@ -36,13 +40,22 @@ export function LayoutEditorPage() {
     [id],
   );
   const { state, reload } = useLoad(load);
+  // "Open playlist" opens a new tab: what was changed there shows once the person is back here.
+  const [playlistsNow, setPlaylistsNow] = useState<readonly PortalPlaylistSummary[] | null>(null);
+  const rereadPlaylists = useReread(readPlaylists, setPlaylistsNow);
+  useEffect(() => {
+    window.addEventListener('focus', rereadPlaylists);
+    return () => {
+      window.removeEventListener('focus', rereadPlaylists);
+    };
+  }, [rereadPlaylists]);
 
   if (state.status === 'ready') {
     return (
       <LayoutEditor
         key={state.data.layout.id}
         initial={state.data.layout}
-        playlists={state.data.playlists}
+        playlists={playlistsNow ?? state.data.playlists}
       />
     );
   }

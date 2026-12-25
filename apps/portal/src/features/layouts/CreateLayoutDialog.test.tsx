@@ -111,6 +111,17 @@ describe('CreateLayoutDialog: the starting shape', () => {
     });
   });
 
+  it('shows every message on a 1366 × 768 window when nothing is filled in', async () => {
+    await page.viewport(1366, 768);
+    const screen = await openDialog();
+    await screen.getByText(BESIDE).click();
+    await screen.getByTestId('layouts-create-submit').click();
+    const last = screen.getByText('Choose a playlist for the bottom right zone.');
+    await expect.element(last).toBeInViewport({ ratio: 1 });
+    const footer = screen.getByTestId('layouts-create-submit').element().getBoundingClientRect();
+    expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.top);
+  });
+
   it.each([320, 1100])(
     'keeps every control where it is at %i px when the shape changes, its words uncut',
     async (width) => {
