@@ -872,6 +872,9 @@ merged to main 24 Dec; optional zone names (migration 0033) and zone edges in pi
 ### CMS-174
 from: CMS-117
 
+**Notes**
+- 25 Dec: Michael on the 27 inch bench monitor, player 0.11.0: the size does not look right and names overflow. Seen in the Pi's own picture: names are wider than their shops and run over walls, neighbours and the dark areas
+
 ### CMS-175
 from: CMS-117
 
