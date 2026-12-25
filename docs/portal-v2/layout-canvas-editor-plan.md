@@ -103,7 +103,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 
 **Wording that is no longer true.**
 - The empty state says a layout splits a screen "into a main zone and a band along the bottom" (`apps/portal/src/lib/guidance.ts:68-72`). Slice 1 changes it to "A layout splits a screen into two to four zones, each with its own playlist."
-- The create dialog's description names no band since CMS-173: "You size the zones next, in the editor." A playlist with no items is marked "(no items)".
+- The create dialog's description names no band since CMS-173: "You size the zones next, in the editor." A playlist with no items is marked "(no items)". What is filled in counts as unsaved work when a session ends.
 - The list's Band column stays. It shows the band height for the preset and "Custom" for anything else (`lib/layouts.ts:364-368`), and that stays true. A picker shows "3 zones" (`:370-376`).
 
 ## 4. UX

@@ -8,6 +8,7 @@ import { createdWords } from '../../lib/writeFailure.ts';
 import { BAND_PERCENT, bandZones, besideZones } from '../../lib/layouts.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
+import { useReportUnsavedWork } from '../../shell/UnsavedWork.ts';
 import { ListVideo } from '../../ui/icons.ts';
 import {
   Button,
@@ -151,6 +152,8 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
     reread: onReread,
   });
   const { draft } = form;
+  // The sign-in screen says that it was lost, if the session ends meanwhile.
+  useReportUnsavedWork(open && filledIn(draft));
   const { chosen, shape, zoneErrors } = draft;
   const busy = form.pending;
 

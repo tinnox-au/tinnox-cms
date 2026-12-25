@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-react';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
+import { UnsavedWorkContext, type UnsavedWork } from '../../shell/UnsavedWork.ts';
 import { ToastProvider } from '../../ui/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { LAYOUT, summary } from './layoutEditor.test-support.tsx';
@@ -27,14 +28,16 @@ afterEach(async () => {
   await page.viewport(FRAME.width, FRAME.height);
 });
 
-async function openDialog() {
+async function openDialog(work: UnsavedWork | null = null) {
   listPlaylists.mockResolvedValue([summary(1), summary(2), summary(3, { itemCount: 0 })]);
   createLayout.mockResolvedValue(LAYOUT);
   const screen = await render(
     <WithSession role="editor">
       <ToastProvider>
         <MemoryRouter>
-          <CreateLayoutDialog open onClose={noop} onReread={noop} />
+          <UnsavedWorkContext value={work}>
+            <CreateLayoutDialog open onClose={noop} onReread={noop} />
+          </UnsavedWorkContext>
         </MemoryRouter>
       </ToastProvider>
     </WithSession>,
@@ -61,6 +64,21 @@ describe('CreateLayoutDialog: the starting shape', () => {
         { playlistId: ID(2), x: 0, y: 8500, width: 10_000, height: 1500 },
       ],
     });
+  });
+
+  it('counts as unsaved work once something is filled in, so the sign-in screen can say it went', async () => {
+    const hold = vi.fn(() => noop);
+    const work = {
+      count: 0,
+      heldNow: () => false,
+      hold,
+      guard: () => noop,
+      askBeforeLeaving: () => false,
+    };
+    const screen = await openDialog(work);
+    expect(hold).not.toHaveBeenCalled();
+    await screen.getByTestId('layouts-create-name').fill('Foyer');
+    expect(hold).toHaveBeenCalledOnce();
   });
 
   it('asks for three playlists with two zones beside the main zone, and creates the three', async () => {

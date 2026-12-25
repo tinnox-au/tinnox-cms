@@ -1,5 +1,13 @@
 import { ABSOLUTE, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
-import { useCallback, useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
@@ -33,6 +41,7 @@ import { CircleCheck, CircleDashed, Ellipsis, Redo2, Trash, Undo2 } from '../../
 import {
   Banner,
   Button,
+  ButtonLink,
   Card,
   CardHeader,
   WriteErrorNotice,
@@ -93,6 +102,25 @@ type SentLayout = Submitted<LayoutDto, LayoutDraft, LayoutInput>;
 
 const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
   layoutIsDirty(layout, draft);
+
+/** The layout was deleted meanwhile, elsewhere: no save can go through, so the notice leads on. */
+function deletedRefusal(error: unknown): ReactNode {
+  if (!isApiRequestError(error) || error.code !== 'not_found') return null;
+  return (
+    <Banner
+      tone="danger"
+      live="assertive"
+      title="This layout no longer exists"
+      actions={
+        <ButtonLink size="sm" to="/layouts">
+          Go to all layouts
+        </ButtonLink>
+      }
+    >
+      <p>It was deleted after you opened it, so your changes cannot be saved.</p>
+    </Banner>
+  );
+}
 
 /**
  * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7; the edges, the zone
@@ -342,6 +370,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         <WriteErrorNotice
           failure={form.failure}
           {...documentWords('The changes were not saved', 'layout')}
+          renderRefusal={deletedRefusal}
           onReload={() => {
             // The steps lead back to the draft: they go when it does, also when the version read is
             // one the page already holds. A read that fails, or is called off, keeps both.

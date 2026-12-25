@@ -6,6 +6,7 @@ import {
   edgeFromPixels,
   edgeInPixels,
   edgeMessage,
+  OVERLAPS,
   sidePixels,
   ZONE_SIDES,
   zoneTitle,
@@ -161,6 +162,8 @@ export function LayoutZoneFields({
   onSelect,
 }: LayoutZoneFieldsProps) {
   const testId = `layout-zone-${String(index)}`;
+  // A refused save says the overlap on the edge to move.
+  const saidOnEdge = ZONE_SIDES.some((side) => errors?.[side]?.startsWith(OVERLAPS));
   const empty = playlists.some(({ id, itemCount }) => id === zone.playlistId && itemCount === 0);
   return (
     <div className="tx-layout-zone">
@@ -270,7 +273,7 @@ export function LayoutZoneFields({
               press on one of them may make this zone overlap. */}
           {(!readOnly || overlap !== null || tooSmall) && (
             <div className="tx-layout-zone__checks">
-              {overlap !== null && <ZoneWarning>{overlap}</ZoneWarning>}
+              {overlap !== null && !saidOnEdge && <ZoneWarning>{overlap}</ZoneWarning>}
               {tooSmall && <ZoneWarning>Too small on this shape.</ZoneWarning>}
             </div>
           )}

@@ -421,6 +421,10 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await screen.getByTestId('layout-save').click();
     await expect.element(top).toHaveAttribute('aria-invalid', 'true');
     await expect.element(top).toHaveAccessibleDescription(/Overlaps the main zone\./);
+    // Said once in the zone's card: not on its size line too.
+    await expect
+      .element(screen.getByTestId('layout-zone-1-size'))
+      .not.toMatchTextContent(/Overlaps the main zone/);
     await expect
       .element(screen.getByTestId('layout-zone-1-left'))
       .not.toHaveAttribute('aria-invalid');
@@ -793,6 +797,26 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
     await expect.element(name).not.toHaveAccessibleDescription();
     await expect.element(screen.getByTestId('layout-zone-0-name')).not.toBeInTheDocument();
   });
+});
+
+it('leads on when the layout was deleted elsewhere, and keeps what was typed', async () => {
+  replaceLayout.mockRejectedValue(
+    new ApiRequestError({
+      status: 404,
+      code: 'not_found',
+      message: 'The layout was not found.',
+      fromApi: true,
+    }),
+  );
+  const screen = await renderEditor();
+  await screen.getByTestId('layout-zone-0-name').fill('Menu');
+  await screen.getByTestId('layout-save').click();
+  const notice = screen.getByRole('alert');
+  await expect.element(notice).toMatchTextContent(/^This layout no longer exists/);
+  await expect
+    .element(notice.getByRole('link', { name: 'Go to all layouts' }))
+    .toHaveAttribute('href', '/layouts');
+  await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveValue('Menu');
 });
 
 describe('LayoutEditor: zone edges in pixels (layout canvas editor plan, question 7)', () => {

@@ -436,7 +436,7 @@ export function zoneInSentence(label: string): string {
   return lower === 'main zone' || lower === 'band' ? `the ${lower}` : lower;
 }
 
-const OVERLAPS = 'Overlaps ';
+export const OVERLAPS = 'Overlaps ';
 
 /** "Overlaps the main zone.", "Overlaps zone 2.", with a name "Overlaps zone 2 · Ticker." */
 function overlapProblem(label: string, name = ''): string {
