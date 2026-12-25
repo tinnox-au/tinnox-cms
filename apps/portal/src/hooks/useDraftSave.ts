@@ -285,7 +285,8 @@ interface Held<D> {
  *   draft of their own save whose answer was lost: that save went through, so the version is
  *   theirs. A `stale` answer is its own kind of `SaveFailure`: the draft stays, and
  *   `reloadCurrent` reads the current version once the person chooses it, and drops the draft
- *   when that read has answered.
+ *   when that read has answered. A screen's working hours do the same with the hours themselves
+ *   (`patchWorkingHours`).
  *   A save sent before the re-read brought the person's own lost version names the old one and
  *   is refused 409 `stale`: residual RES-57 in docs/security/controls.json.
  */
