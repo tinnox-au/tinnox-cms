@@ -151,7 +151,7 @@ export function pushRefusedForLicence(
 const CreatedPlaylistSchema = z.union([PlaylistDtoSchema, PlaylistSummaryDtoSchema]);
 
 /**
- * The stored version a whole-document save starts from: the playlist, schedule or layout as the
+ * The stored version a whole-document save starts from: the playlist, schedule, layout or app as the
  * API answered it. Its `updatedAt` travels as `expectedUpdatedAt` (D24, adoption plan step 41c),
  * so a save can only name a version that was read, never one made up.
  */
@@ -229,8 +229,14 @@ export interface Endpoints {
   listApps(signal?: AbortSignal): Promise<AppDto[]>;
   getApp(id: string, signal?: AbortSignal): Promise<AppDto>;
   createApp(input: AppCreate): Promise<AppDto>;
-  /** `content.type` must be the app's own type. */
-  patchApp(id: string, patch: ChangedFields<AppPatch>): Promise<AppDto>;
+  /**
+   * `content.type` must be the app's own type. Content is replaced whole, so it is sent with the
+   * version of `from` (D24); a name or a description alone is not.
+   */
+  patchApp(
+    from: StoredVersion,
+    patch: ChangedFields<Omit<AppPatch, 'expectedUpdatedAt'>>,
+  ): Promise<AppDto>;
   /** 409 `app_in_use` while a live playlist contains the app. */
   deleteApp(id: string): Promise<void>;
 
@@ -581,8 +587,10 @@ export function createEndpoints(client: ApiClient): Endpoints {
     createApp(input) {
       return client.request({ method: 'POST', path: ROUTES.apps, body: input }, AppDtoSchema);
     },
-    patchApp(id, patch) {
-      return client.request({ method: 'PATCH', path: ROUTES.app(id), body: patch }, AppDtoSchema);
+    patchApp(from, patch) {
+      const body =
+        patch.content === undefined ? patch : { ...patch, expectedUpdatedAt: from.updatedAt };
+      return client.request({ method: 'PATCH', path: ROUTES.app(from.id), body }, AppDtoSchema);
     },
     deleteApp(id) {
       return client.requestNoContent({ method: 'DELETE', path: ROUTES.app(id) });

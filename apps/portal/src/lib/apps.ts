@@ -7,7 +7,7 @@
  */
 import {
   APP_TYPES,
-  AppPatchSchema,
+  AppCreateSchema,
   type ApiErrorDetail,
   type AppContent,
   type AppDto,
@@ -312,6 +312,12 @@ function fieldOf(path: readonly PropertyKey[]): string {
   return rowField(field) !== null || headerField(field) !== null ? field : third;
 }
 
+/**
+ * The fields of `AppPatchSchema`, without the version its content is sent with, which the API
+ * client adds (`patchApp`).
+ */
+const AppFieldsSchema = AppCreateSchema.partial();
+
 export type AppDraftResult =
   | { readonly ok: true; readonly value: ChangedFields<AppFields> | null }
   | { readonly ok: false; readonly errors: AppErrors };
@@ -326,7 +332,7 @@ export function validateAppDraft(draft: AppDraft, saved: AppDto): AppDraftResult
   const fields = draftFields(draft, saved);
   const patch = patchOf(stored, fields);
   if (patch === null) return { ok: true, value: null };
-  const parsed = AppPatchSchema.safeParse(patch);
+  const parsed = AppFieldsSchema.safeParse(patch);
   if (parsed.success) return { ok: true, value: patchOf(stored, { ...fields, ...parsed.data }) };
   const errors: Record<string, string> = {};
   for (const issue of parsed.error.issues) {
