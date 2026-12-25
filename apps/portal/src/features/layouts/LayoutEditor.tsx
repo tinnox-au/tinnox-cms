@@ -6,7 +6,6 @@ import { api } from '../../api/index.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
-import { overlapsOf } from '../../lib/layoutGeometry.ts';
 import {
   BAND_PERCENT,
   contentArea,
@@ -17,6 +16,7 @@ import {
   layoutIsDirty,
   NO_LAYOUT_ERRORS,
   validateLayoutDraft,
+  zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
   type EdgePixels,
@@ -193,7 +193,9 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const { errors, labels, drag } = edits;
   const entries = layoutErrorEntries(errors, draft, pixels);
   const boxes = draftBoxes(draft);
-  const overlaps = overlapsOf(boxes);
+  const sizes = boxes.map((box) =>
+    box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0],
+  );
 
   const save = () => {
     if (readOnly || saving || !dirty || drag.active()) return;
@@ -217,18 +219,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   const sizeLineOf = (index: number): string => {
     const box = boxes[index] ?? null;
-    const size =
-      box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0];
-    if (box === null || size === undefined || option === undefined) {
-      return 'The edges do not give a zone yet.';
-    }
-    const earlier = overlaps.get(index);
-    return zoneSizeLine(
-      box,
-      size,
-      option.label,
-      earlier === undefined ? null : (labels[earlier] ?? ''),
-    );
+    const size = sizes[index];
+    return box === null || size === undefined || option === undefined
+      ? 'The edges do not give a zone yet.'
+      : zoneSizeLine(box, size, option.label);
   };
 
   return (
@@ -491,6 +485,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     errors={errors.zones.get(index)}
                     pixels={pixels}
                     sizeLine={sizeLineOf(index)}
+                    overlap={zoneOverlapLine(draft, index)}
+                    tooSmall={sizes[index]?.tooSmall === true}
                     playlists={options}
                     knownNames={knownNames}
                     disabled={locked}

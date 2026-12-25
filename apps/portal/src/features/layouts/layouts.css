@@ -191,6 +191,11 @@
   min-block-size: 36px;
 }
 
+/* Two lines, one per check, kept for a warning that comes and goes with the edges. */
+.tx-layout-zone__checks {
+  min-block-size: 36px;
+}
+
 .tx-layout-zone__size {
   margin: 0;
   color: var(--ink-2);

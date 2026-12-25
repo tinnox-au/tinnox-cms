@@ -41,6 +41,7 @@ import {
   zoneEditOf,
   zoneFieldOfPath,
   zoneLabel,
+  zoneOverlapLine,
   zoneSizeLine,
   zoneSizes,
   zoneSizeSentence,
@@ -851,18 +852,32 @@ describe('zone sizes', () => {
     const band = { x: 0, y: 8500, width: 10_000, height: 1500 };
     const [size] = zoneSizes(shape(1920, 1080), [band]);
     if (size === undefined) throw new Error('size expected');
-    expect(zoneSizeLine(band, size, 'Landscape 1920 × 1080', null)).toBe(
+    expect(zoneSizeLine(band, size, 'Landscape 1920 × 1080')).toBe(
       '100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080.',
-    );
-    const thin = { x: 0, y: 9000, width: 10_000, height: 1000 };
-    const [small] = zoneSizes(shape(192, 96), [thin]);
-    if (small === undefined) throw new Error('size expected');
-    expect(zoneSizeLine(thin, small, 'LED 192 × 96', 'Main zone')).toBe(
-      '100 × 10 % · 192 × 10 px on LED 192 × 96. Too small on this shape. Overlaps the main zone.',
     );
     expect(zoneAnnouncement('Zone 2', { x: 5000, y: 0, width: 5000, height: 8500 })).toBe(
       'Zone 2: left 50 %, right 100 %, top 0 %, bottom 85 %.',
     );
+  });
+
+  it('says on both zones that they overlap, with the other’s name', () => {
+    const draft: LayoutDraft = {
+      ...layoutDraftFromDto(layout(5)),
+      bandPercent: null,
+      zones: [
+        zoneDraftOf({ x: 0, y: 0, width: 10_000, height: 9000 }, { playlistId: MAIN, name: '' }),
+        zoneDraftOf(
+          { x: 0, y: 8500, width: 5000, height: 1500 },
+          { playlistId: BAND, name: 'Opening hours ' },
+        ),
+        zoneDraftOf({ x: 5000, y: 9000, width: 5000, height: 1000 }, { playlistId: '', name: '' }),
+      ],
+    };
+    expect(zoneOverlapLine(draft, 0)).toBe('Overlaps zone 2 · Opening hours.');
+    expect(zoneOverlapLine(draft, 1)).toBe('Overlaps the main zone.');
+    expect(zoneOverlapLine(draft, 2)).toBeNull();
+    expect(zoneOverlapLine(withEdge(draft, 1, 'left', ''), 0)).toBeNull();
+    expect(zoneOverlapLine(withEdge(draft, 1, 'left', ''), 1)).toBeNull();
   });
 
   it('takes the content area of each screen that uses the layout', () => {

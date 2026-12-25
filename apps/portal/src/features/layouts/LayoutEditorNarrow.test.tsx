@@ -129,6 +129,23 @@ describe('LayoutEditor: the edge fields with the portal’s styles', () => {
     },
   );
 
+  it('moves no field of a zone when a press on it makes the zone above overlap', async () => {
+    await page.viewport(320, 4000);
+    listDisplays.mockResolvedValue([]);
+    const screen = await renderLayoutEditor();
+    await screen.getByTestId('layout-zone-1-name').fill('Opening hours of the whole building');
+    // Out of the preset first, whose band hint goes with it.
+    await screen.getByTestId('layout-zone-1-left').fill('1');
+    const minus = screen.getByRole('button', { name: 'Decrease zone 2 top edge' }).element();
+    const at = minus.getBoundingClientRect().top;
+    if (!(minus instanceof HTMLElement)) throw new Error('not a button');
+    minus.click();
+    await expect
+      .element(screen.getByText('Overlaps zone 2 · Opening hours of the whole building.'))
+      .toBeVisible();
+    expect(minus.getBoundingClientRect().top).toBe(at);
+  });
+
   it('keeps the number of a field at least 24 px wide on a touch screen, and a long one inside its field', async () => {
     await page.viewport(320, 900);
     listDisplays.mockResolvedValue([]);

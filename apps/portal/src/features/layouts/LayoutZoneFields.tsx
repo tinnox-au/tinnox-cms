@@ -14,7 +14,7 @@ import {
   type LayoutZoneErrors,
 } from '../../lib/layouts.ts';
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
-import { Field, Icon, TextInput } from '../../ui/index.ts';
+import { Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import './layouts.css';
@@ -39,6 +39,10 @@ export interface LayoutZoneFieldsProps {
   readonly pixels: EdgePixels;
   /** The zone's size on the chosen shape, in words (`zoneSizeLine`). */
   readonly sizeLine: string;
+  /** The zone it overlaps, in words (`zoneOverlapLine`); null for none. */
+  readonly overlap: string | null;
+  /** Under 16 px on the chosen shape. */
+  readonly tooSmall: boolean;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
   /** A save is running, or the role cannot change the layout: nothing can be changed. */
@@ -117,6 +121,16 @@ function EdgeField({ label, error, edge, sidePx, onChange, onLeave, ...stepper }
   );
 }
 
+/** One line about the zone, cut when a long zone name does not fit, so its room is known. */
+function ZoneWarning({ children }: { readonly children: string }) {
+  return (
+    <p className="tx-layout-zone__warning">
+      <Icon icon={TriangleExclamationPoint} size={16} />
+      <Truncate>{children}</Truncate>
+    </p>
+  );
+}
+
 /**
  * One zone of the layout editor: a fieldset named after the zone (`zoneTitle`), so its actions
  * button, its name field, its Playlist select, its four edge Steppers and the link beside them have a name of their own
@@ -132,6 +146,8 @@ export function LayoutZoneFields({
   errors,
   pixels,
   sizeLine,
+  overlap,
+  tooSmall,
   playlists,
   knownNames,
   disabled,
@@ -235,9 +251,17 @@ export function LayoutZoneFields({
             />
           ))}
         </div>
-        <p className="tx-layout-zone__size" data-testid={`${testId}-size`}>
-          {sizeLine}
-        </p>
+        <div className="tx-layout-zone__size" data-testid={`${testId}-size`}>
+          <p>{sizeLine}</p>
+          {/* Always there for an editor: on a phone the next zone's fields are under it, and a
+              press on one of them may make this zone overlap. */}
+          {(!readOnly || overlap !== null || tooSmall) && (
+            <div className="tx-layout-zone__checks">
+              {overlap !== null && <ZoneWarning>{overlap}</ZoneWarning>}
+              {tooSmall && <ZoneWarning>Too small on this shape.</ZoneWarning>}
+            </div>
+          )}
+        </div>
       </fieldset>
     </div>
   );

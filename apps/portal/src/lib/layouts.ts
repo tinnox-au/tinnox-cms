@@ -11,6 +11,7 @@ import {
   contentRectProblem,
   LAYOUT_UNITS,
   LayoutInputSchema,
+  rectsOverlap,
   type ApiErrorDetail,
   type DisplayDto,
   type LayoutBox,
@@ -420,9 +421,9 @@ export function zoneInSentence(label: string): string {
 
 const OVERLAPS = 'Overlaps ';
 
-/** "Overlaps the main zone.", "Overlaps zone 2." */
-function overlapProblem(label: string): string {
-  return `${OVERLAPS}${zoneInSentence(label)}.`;
+/** "Overlaps the main zone.", "Overlaps zone 2.", with a name "Overlaps zone 2 · Ticker." */
+function overlapProblem(label: string, name = ''): string {
+  return `${OVERLAPS}${zoneTitle(zoneInSentence(label), name)}.`;
 }
 
 /** The edge of `box` that has least to move to clear `earlier`, which it overlaps. */
@@ -755,16 +756,21 @@ export function zoneSizeSentence(
   return `On ${String(shape.canvas.width)} × ${String(shape.canvas.height)}: ${parts.join(', ')}.${overlaps.join('')}`;
 }
 
-/** "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." plus "Too small on this shape." and "Overlaps the main zone." when true. */
-export function zoneSizeLine(
-  box: LayoutBox,
-  size: ZoneSize,
-  shapeLabel: string,
-  overlaps: string | null,
-): string {
-  const small = size.tooSmall ? ' Too small on this shape.' : '';
-  const overlap = overlaps === null ? '' : ` ${overlapProblem(overlaps)}`;
-  return `${percentText(box.width)} × ${percentText(box.height)} % · ${String(size.rect.width)} × ${String(size.rect.height)} px on ${shapeLabel}.${small}${overlap}`;
+/** "100 × 15 % · 1920 × 162 px on Landscape 1920 × 1080." */
+export function zoneSizeLine(box: LayoutBox, { rect }: ZoneSize, shapeLabel: string): string {
+  return `${percentText(box.width)} × ${percentText(box.height)} % · ${String(rect.width)} × ${String(rect.height)} px on ${shapeLabel}.`;
+}
+
+/** "Overlaps zone 2 · Ticker.": the first zone that zone `index` overlaps, earlier or later; null for none. */
+export function zoneOverlapLine(draft: LayoutDraft, index: number): string | null {
+  const boxes = draftBoxes(draft);
+  const box = boxes[index];
+  if (!box) return null;
+  const at = boxes.findIndex(
+    (other, n) => n !== index && other !== null && rectsOverlap(other, box),
+  );
+  const other = draft.zones[at];
+  return other === undefined ? null : overlapProblem(zoneLabels(draft)[at] ?? '', other.name);
 }
 
 /** "Zone 2: left 50 %, right 100 %, top 0 %, bottom 85 %." */

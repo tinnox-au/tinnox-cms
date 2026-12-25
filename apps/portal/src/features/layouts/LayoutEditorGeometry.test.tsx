@@ -438,6 +438,25 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
     await expect.element(screen.getByTestId('layout-error-summary')).not.toBeInTheDocument();
   });
 
+  it('warns on both zones as soon as they overlap, with an icon and the other’s name', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-name').fill('Opening hours');
+    await screen.getByTestId('layout-zone-0-bottom').fill('90');
+    for (const [zone, text] of [
+      [0, 'Overlaps zone 2 · Opening hours.'],
+      [1, 'Overlaps the main zone.'],
+    ] as const) {
+      const warning = screen.getByTestId(`layout-zone-${String(zone)}-size`).getByText(text);
+      await expect.element(warning).toBeVisible();
+      expect(warning.element().closest('p')?.querySelector('svg')).not.toBeNull();
+    }
+    await screen.getByTestId('layout-zone-0-bottom').fill('85');
+    await expect.element(screen.getByText('Overlaps the main zone.')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText('Overlaps zone 2 · Opening hours.'))
+      .not.toBeInTheDocument();
+  });
+
   it('gives a Viewer locked edge fields and no zone actions, Undo or Redo', async () => {
     const screen = await renderEditor('viewer');
     const steppers = screen.getByRole('spinbutton').all();
