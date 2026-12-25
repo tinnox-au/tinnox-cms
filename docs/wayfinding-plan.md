@@ -198,7 +198,7 @@ A second study, 15 December 2026, of the signage products that sell wayfinding t
 - A path network that says how to move, with the flags routing needs.
 - **Stable references** (`ref`): every place, area, level and path that someone may link to keeps its reference across versions, such as a room code from the customer's space system, so deep links, kiosk starting points and closures survive a new version.
 - **Audience on every feature**: `public` (published) or `hidden` (kept in the organisation's map, never published). Restricted areas (IMDF `restriction`) are hidden by default. Later, `staff` with single sign-on.
-- Format 1 files (stage 1A) convert to format 2 without loss: roads become vehicle paths on one outdoor level. The portal imports them no more (25 December 2026: no customer was given one); it says so and asks for one file.
+- Format 1 (stage 1A: a map as three files of roads, places and areas) is gone since December 2026 (section 14.55): no customer was given one. The portal and the phone page refuse the three files with a sentence and ask for one file, and the checker and the converter of format 1 are removed. Until then it converted to format 2 without loss: roads became vehicle paths on one outdoor level.
 - **An indoor map needs no survey.** With no GPS indoors, a building only has to sit roughly where it is: its outline comes from the site plan or the address, and each floor is fitted to it. Metres inside the building must be right; its place on the globe need not be.
 - **A floor plan picture is a tracing source, not a published layer.** The public map is drawn from features, rooms as shapes, as 22Miles draws its room layer over the floor picture. Showing the customer's own drawing under the features is a later option (W7); the editor of phase 6 works over an uploaded floor plan picture, as the editors of section 3.8 do. So a kiosk shows a floor map as a traditional kiosk does (rooms, corridors, lifts and stairs with their names, and the route over them), drawn from the features in one TINNOX style, not the customer's own artwork.
 
@@ -2218,7 +2218,7 @@ One pull request on `main` at `efe47812`, by Fable 5.2, each point a failing tes
 - Loading the map library apart from the places and the steps (14.50's Medium): it changes how the page loads and what the build check holds, and wants a pull request and a timing of its own.
 - The first asking for the nearest when very many of a kind are out of reach, and placing the emergency symbols: both are fast for any map a customer is likely to draw (100 symbols on one level take 9 to 16 ms a call with the processor slowed six times; 300 take 29 to 131 ms). One search to many places instead of 120 searches is the route engine's to make (`packages/domain/src/wayfinding-emergency.ts`, `nearestWayfindingEmergencies`).
 - On a short screen with a title (360 by 640) "Zoom out" is under the foot's buttons until the page is scrolled 40 px: the map there runs past the foot of the screen.
-- Format 1 in the page waits for Michael's word about his own test map.
+- Format 1 in the page waits for Michael's word about his own test map. (Later note: he gave it on 25 December 2026, "I don't need it"; format 1 is removed, section 14.55.)
 
 **Not verified.** Chromium only: no phone, no Safari, no screen reader. The real press of "Call 000" was not tried and must not be by a test: it is on Michael's list for the phone tests, to look at the dialler and not to call. Pictures, before and after: `docs/evidence/wayfinding-phone-visitor-*.png`.
 
@@ -2322,7 +2322,7 @@ Looked for and not found: a lost save of the place editor that went through and 
 - The portal: the copies in the closure form and in "What changed" follow a value that changes while the window is open, so they stay as they are.
 - The screen: a test with more than 100 emergency signs on one level is still wanted. Names over their shops and the unused space on a screen are card CMS-174, with their causes in the text of pull request 339.
 - The server: the operator's audit row is still written out at each change, and the race of the counted limits holds at the insert.
-- Format 1 out of the portal waits for Michael's word.
+- Format 1 out of the portal waits for Michael's word. (Later note: he gave it on 25 December 2026, "I don't need it"; format 1 is removed, section 14.55.)
 
 **Not verified.** No screen reader, Chromium only, no real panel. On the shared computer the whole unit project did not pass in one run for any of the sessions until the last run on the merged tree (13,429 of 13,429): before it, a few tests with a time limit failed under load, each passed alone, and CI ran them whole.
 
