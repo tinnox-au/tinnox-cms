@@ -1,25 +1,37 @@
-import { useState } from 'react';
+import type { DisplayRef } from '@tinnox/contracts';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { guidanceText, LAYOUT_IN_USE } from '../../lib/guidance.ts';
+import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { refusalNames, screenWording } from '../../lib/playlistsListActions.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
-import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { Monitor } from '../../ui/icons.ts';
+import { Banner, ButtonLink, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import {
   InUseLicenceNote,
   InUseList,
   useRowFocusReturn,
   type RowFocusSource,
 } from '../shared/index.ts';
+import { LayoutScreenLinks } from './LayoutScreens.tsx';
 
 /** What the dialog needs of a layout: a list row and the editor's layout both fit. */
 export interface LayoutToDelete {
   readonly id: string;
   readonly name: string;
+  readonly assignedDisplayCount: number;
 }
+
+const NO_SCREENS: readonly DisplayRef[] = [];
 
 export interface DeleteLayoutDialogProps {
   /** The layout to delete; null keeps the dialog closed. */
   readonly layout: LayoutToDelete | null;
+  /** The screens that use it, where the page has read them (the editor); null or absent elsewhere. */
+  readonly screens?: readonly DisplayRef[] | null | undefined;
   readonly onClose: () => void;
   /** After the server deleted it; the dialog has closed. */
   readonly onDeleted: (layout: LayoutToDelete) => void;
@@ -36,12 +48,15 @@ export interface DeleteLayoutDialogProps {
 }
 
 /**
- * Confirms deleting one layout. A screen that has it assigned makes the server refuse
- * (`layout_in_use`); the dialog then names those screens, so the operator knows where to
- * assign other content first. Any other refusal is shown with its error code.
+ * Confirms deleting one layout. While the page knows that a screen has it assigned, the dialog says
+ * so first, with the screens as links, and that the delete will be refused (as the playlists' delete
+ * dialog does): the button stays, because the server decides and what the page read may be old.
+ * The server's refusal (`layout_in_use`) takes the place of that warning and names the screens. Any
+ * other refusal is shown with its error code.
  */
 export function DeleteLayoutDialog({
   layout,
+  screens,
   onClose,
   onDeleted,
   rowFocus,
@@ -66,6 +81,10 @@ export function DeleteLayoutDialog({
       setBusy(false);
     }
   }
+
+  const canAssign = useCan('screen.assign');
+  const known = screens ?? NO_SCREENS;
+  const assigned = Math.max(shown?.assignedDisplayCount ?? 0, known.length);
 
   const confirm = () => {
     if (busy || shown === null) return;
@@ -100,31 +119,66 @@ export function DeleteLayoutDialog({
       testId="layouts-delete-dialog"
       returnFocus={returnFocus}
     >
-      <p>
-        The layout is removed for good. Screens that already show it keep it until their next push.
-      </p>
-      <WriteErrorNotice
-        failure={failure}
-        {...deletedWords(
-          'The layout was not deleted',
-          'layout',
-          rowFocus === 'opener' ? 'The layout' : 'The list',
+      <div className="tx-stack">
+        {assigned > 0 && failure === null && (
+          <Banner
+            tone="warn"
+            icon={Monitor}
+            title={`Assigned to ${assignedScreensLabel(assigned)}`}
+            actions={
+              known.length > 0 ? undefined : (
+                <ButtonLink size="sm" to="/screens" icon={Monitor}>
+                  Go to Screens
+                </ButtonLink>
+              )
+            }
+          >
+            {known.length > 0 && <LayoutScreenLinks screens={known} total={assigned} />}
+            <p>{guidanceText(LAYOUT_IN_USE, canAssign)}</p>
+          </Banner>
         )}
-        renderRefusal={inUseRefusal}
-      />
+        <p>
+          The layout is removed for good. Screens that already show it keep it until their next
+          push.
+        </p>
+        <WriteErrorNotice
+          failure={failure}
+          {...deletedWords(
+            'The layout was not deleted',
+            'layout',
+            rowFocus === 'opener' ? 'The layout' : 'The list',
+          )}
+          renderRefusal={(error) => inUseRefusal(error, known)}
+        />
+      </div>
     </ConfirmDialog>
   );
 }
 
-/** The server refused because a screen has the layout assigned: it names the screens. */
-function inUseRefusal(error: unknown) {
+/**
+ * The server refused because a screen has the layout assigned: its own sentence, then the screens
+ * it names. It sends no ids, so a name is a link only where the page knows one screen of that name.
+ */
+function inUseRefusal(error: unknown, known: readonly DisplayRef[]) {
   if (!isApiRequestError(error) || error.code !== 'layout_in_use') return null;
+  const linked = (name: string): ReactNode => {
+    const [screen, ...others] = known.filter((each) => each.name === name);
+    if (screen === undefined || others.length > 0) return name;
+    return (
+      <Link className="tx-layout-screens__link" to={`/screens/${screen.id}`}>
+        {name}
+      </Link>
+    );
+  };
   return (
-    <Banner tone="danger" live="assertive" title="This layout is assigned to a screen">
+    <Banner tone="danger" live="assertive" title="The layout was not deleted">
       <p>
         {screenWording(error.message)} <span className="tx-code">{error.code}</span>
       </p>
-      <InUseList names={refusalNames(error.details, 'display')} testId="layouts-delete-screens" />
+      <InUseList
+        names={refusalNames(error.details, 'display').map(linked)}
+        testId="layouts-delete-screens"
+      />
       <InUseLicenceNote />
     </Banner>
   );

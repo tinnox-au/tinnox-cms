@@ -51,6 +51,32 @@
   }
 }
 
+/* ---------- Create dialog ---------- */
+
+.tx-layout-create__shapes .tx-field-group__controls {
+  gap: 2px;
+}
+
+/* A shape is told by its words alone, so they wrap where a picker's row would cut them. */
+.tx-layout-create__shapes .tx-truncate {
+  white-space: normal;
+}
+
+/* The playlist fields of every starting shape in one place, as tall as the tallest. */
+.tx-layout-create__zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tx-layout-create__zones > * {
+  grid-area: 1 / 1;
+  align-content: start;
+}
+
+.tx-layout-create__zones > :not([data-current]) {
+  visibility: hidden;
+}
+
 /* ---------- Editor ---------- */
 
 .tx-layout-editor-status {
@@ -114,6 +140,52 @@
 
 .tx-layout-editor-facts > dt {
   padding-inline-end: var(--s-4);
+}
+
+/*
+ * The screens that use a layout, one line each: the name is cut before its push state wraps, so
+ * a state that comes or goes moves nothing. On a touch screen a line is a 40 px target.
+ */
+.tx-layout-screens,
+.tx-layout-screens__room {
+  --tx-line: 24px;
+
+  padding: 0;
+  list-style: none;
+}
+
+.tx-layout-screens__room {
+  min-block-size: calc(var(--tx-lines) * var(--tx-line));
+}
+
+.tx-layout-screens > li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-block-size: var(--tx-line);
+}
+
+.tx-layout-screens > li > :first-child {
+  min-inline-size: 0;
+}
+
+/* A link on a line of its own: 24 px high. */
+.tx-layout-screens__link {
+  display: block;
+  inline-size: fit-content;
+  padding-block: 2px;
+}
+
+@media (pointer: coarse) {
+  .tx-layout-screens,
+  .tx-layout-screens__room {
+    --tx-line: 40px;
+  }
+
+  .tx-layout-screens a,
+  .tx-layout-screens__link {
+    padding-block: 10px;
+  }
 }
 
 .tx-layout-editor__help {

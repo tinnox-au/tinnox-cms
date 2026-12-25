@@ -151,6 +151,11 @@ test('a layout is created through the dialog by keyboard', async () => {
   await expect(name).toBeFocused();
 
   await page.keyboard.type(layoutName);
+  // The starting shape is one stop, on the band.
+  await page.keyboard.press('Tab');
+  await expect(
+    dialog.getByRole('radio', { name: 'Main zone and a band along the bottom' }),
+  ).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(main).toBeFocused();
   // A native select is the platform's own control and its keys differ by platform, so the
@@ -160,8 +165,7 @@ test('a layout is created through the dialog by keyboard', async () => {
   await expect(band).toBeFocused();
   await band.selectOption({ label: bandName });
   await expect(band).toHaveValue(bandId);
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  for (let back = 0; back < 3; back += 1) await page.keyboard.press('Shift+Tab');
   await expect(name).toBeFocused();
   await page.keyboard.press('Enter');
 
@@ -309,6 +313,12 @@ test('LYX-05: the layout is assigned on the screen page, and a push brings the s
   await expect(after).toHaveAttribute('data-state', 'up_to_date');
   await expect(after.getByTestId('push-row-state')).toContainText('Up to date');
   await closePushDialog(page);
+
+  // The layout's editor names the screen, with a link to its page.
+  await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
+  await expect(
+    page.getByTestId('layout-fact-screens').getByRole('link', { name: screenName }),
+  ).toHaveAttribute('href', `/screens/${displayId}`);
 });
 
 test('a layout on a screen, and a playlist in a layout, cannot be deleted', async () => {
@@ -319,6 +329,8 @@ test('a layout on a screen, and a playlist in a layout, cannot be deleted', asyn
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete ${layoutName}?` });
   await expect(dialog).toBeVisible();
+  // The list knows how many screens have it: the dialog says so before the server is asked.
+  await expect(dialog.getByText('Assigned to 1 screen')).toBeVisible();
   await page.getByTestId('layouts-delete-dialog-confirm').click();
   await expect(dialog.getByTestId('layouts-delete-screens')).toContainText(screenName);
   await expect(dialog.getByText('layout_in_use')).toBeVisible();
@@ -371,7 +383,9 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
 
   // Free again: the editor says so.
   await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
-  await expect(page.getByTestId('layout-fact-screens')).toHaveText('Not assigned');
+  const screens = page.getByTestId('layout-fact-screens');
+  await expect(screens).toContainText('Not assigned');
+  await expect(screens.getByRole('link')).toHaveAttribute('href', '/screens');
 });
 
 test('the layouts pages fit a phone without sideways scrolling', async () => {

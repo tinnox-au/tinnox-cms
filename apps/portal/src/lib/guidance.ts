@@ -328,6 +328,18 @@ export const LAYOUT_EMPTY_PLAYLIST: Guided = {
   fact: 'This playlist has no items, so this layout cannot be pushed.',
 };
 
+/** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
+export const LAYOUT_NOT_ASSIGNED: Guided = {
+  fact: '',
+  action: 'Open Screens to assign it',
+};
+
+/** The delete dialog of a layout that a screen has assigned, before the server is asked. */
+export const LAYOUT_IN_USE: Guided = {
+  fact: 'A layout cannot be deleted while a screen has it assigned.',
+  action: 'Assign other content there first, or this delete will be refused.',
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',

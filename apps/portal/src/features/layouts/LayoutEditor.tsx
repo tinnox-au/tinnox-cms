@@ -24,7 +24,6 @@ import {
   type LayoutDraft,
 } from '../../lib/layouts.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
-import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
@@ -54,6 +53,7 @@ import { elementByTestId } from '../shared/index.ts';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
+import { LayoutScreens } from './LayoutScreens.tsx';
 import { LayoutSizeWarnings } from './LayoutSizeWarnings.tsx';
 import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
@@ -128,7 +128,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     }, []),
   );
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
-  const { displays, shapes, option, choose, least } = useLayoutShape(saved.id);
+  const { displays, screens, shapes, option, choose, least } = useLayoutShape(saved.id);
   // Never saved, as the shape is not: the layout keeps per cent.
   const [edgeUnit, setEdgeUnit] = useState<'percent' | 'pixels'>('percent');
   const pixels: EdgePixels =
@@ -418,7 +418,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
               </Field>
               <Facts className="tx-layout-editor-facts">
                 <Fact label="Screens" testId="layout-fact-screens">
-                  {assignedScreensLabel(saved.assignedDisplayCount)}
+                  <LayoutScreens
+                    layoutId={saved.id}
+                    count={saved.assignedDisplayCount}
+                    screens={screens}
+                  />
                 </Fact>
                 <Fact label="Created" time={saved.createdAt} />
                 <Fact label="Updated" time={saved.updatedAt} />
@@ -579,6 +583,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
       </form>
       <DeleteLayoutDialog
         layout={deleting}
+        screens={screens}
         onClose={() => {
           setDeleting(null);
         }}
