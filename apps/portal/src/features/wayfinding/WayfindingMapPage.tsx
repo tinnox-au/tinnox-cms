@@ -198,8 +198,14 @@ export function WayfindingMapPage() {
     reload();
   };
 
-  if (state.status === 'error') {
-    const refusal = isApiRequestError(state.error) ? state.error : null;
+  // A refresh that finds the map gone (a colleague deleted it) leaves nothing to act on: the page
+  // of a map that was never there, not the map as last read with every button.
+  const refreshFailure = state.status === 'ready' ? state.refreshError : null;
+  const gone =
+    mediaLoadProblem(isApiRequestError(refreshFailure) ? refreshFailure : null) === 'missing';
+  if (state.status === 'error' || gone) {
+    const failure = state.status === 'error' ? state.error : refreshFailure;
+    const refusal = isApiRequestError(failure) ? failure : null;
     if (mediaLoadProblem(refusal) === 'missing') {
       return (
         <Page title="Map not found" back={BACK}>
@@ -224,7 +230,7 @@ export function WayfindingMapPage() {
     }
     return (
       <Page title="Map" back={BACK}>
-        <ErrorNotice error={state.error} title="The map could not be loaded" onRetry={reload} />
+        <ErrorNotice error={failure} title="The map could not be loaded" onRetry={reload} />
       </Page>
     );
   }

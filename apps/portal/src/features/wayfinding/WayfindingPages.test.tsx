@@ -388,6 +388,37 @@ describe('reading a map again', () => {
       .element(screen.getByRole('heading', { level: 1, name: 'South campus' }))
       .toBeVisible();
   });
+
+  it('says the map is gone when a refresh finds it deleted, and offers nothing to do on it', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    api.getWayfindingMap.mockRejectedValue(
+      new ApiRequestError({
+        status: 404,
+        code: 'not_found',
+        message: 'No such map.',
+        requestId: 'req_9',
+        fromApi: true,
+      }),
+    );
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    await expect.element(screen.getByTestId('wayfinding-map-missing')).toBeVisible();
+    await expect.element(screen.getByRole('link', { name: 'Go to all maps' })).toBeVisible();
+    for (const control of ['wayfinding-edit', 'wayfinding-import', 'wayfinding-version-publish']) {
+      expect(screen.getByTestId(control).query()).toBeNull();
+    }
+  });
+
+  it('keeps the page and says so when a refresh fails for another reason', async () => {
+    serve();
+    const screen = await openMap('owner');
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+    api.getWayfindingMap.mockRejectedValueOnce(new Error('offline'));
+    await screen.getByTestId('wayfinding-map-refresh').click();
+    await expect.element(screen.getByText('The map could not be refreshed')).toBeVisible();
+    await expect.element(screen.getByTestId('wayfinding-version-publish')).toBeVisible();
+  });
 });
 
 describe('import and publish', () => {
