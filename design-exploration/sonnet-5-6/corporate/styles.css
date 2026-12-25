@@ -69,6 +69,9 @@ main { display: flex; flex-direction: column; gap: 14px; padding: 0 var(--gutter
 .icon-btn.boxed { width: var(--h-md); height: var(--h-md); border: 1px solid var(--line-strong); }
 .icon-btn[aria-disabled='true'] { color: var(--ink-3); }
 .cb { width: 16px; height: 16px; margin: 0; accent-color: var(--brand); }
+/* 24px targets: the box stays 16px, its label and text links get a larger hit area. */
+.cbt { display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -4px; vertical-align: middle; }
+:where(main a:not(.btn)) { padding-block: 4px; }
 
 .filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .spacer { flex: 1; }

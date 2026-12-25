@@ -61,7 +61,7 @@ From the last full run of `design-exploration/tools/check.mjs` (`a11y.json`):
 - No sideways scroll at the tested widths, no remote or failed requests, no broken links.
 - 185 items axe could not decide. 179 are text inside the drawn signage artwork (hidden from screen readers; it stands for customers' own content). The other 6, checked by eye: two zone numbers and a playlist step number (too short for axe to judge); a playlist item name and the "Lobby with ticker" preview heading, reported as overlapped though nothing visibly covers them (ink on surface is 14.9:1); and the screens table's site group headers (`th scope="rowgroup"`, which axe cannot match to cells).
 
-Checked beyond the tool: all nine pages reflow at 320px (tables scroll inside their own panel); tabbing through the screens page shows a visible 2px focus outline on every stop.
+Checked beyond the tool: all nine pages reflow at 320px (tables scroll inside their own panel); every link and control is at least 24 by 24px (measured); tabbing through the screens page shows a visible 2px focus outline on every stop.
 
 Not verified: no screen reader run; keyboard walk on one page only; forced-colours mode, 200% browser zoom and Safari/Firefox not checked; no light theme; long real-world names not tested.
 
@@ -92,3 +92,5 @@ Estimates are developer days including tests and accessibility checks.
 **Round 1 (every page at 1440×900 and the dashboard at 390px).** First tool run: 11 violations (avatar accessible name, phone wordmark outside a landmark, a link marked by colour only), all fixed. Seen by eye: recent activity cut off; a site said "7 of 7 in sync" when one was standing by; screen glyphs too small; the LED glyph overlapped screen names; the screens table was cut mid-row; layout zone labels covered the artwork's text; playlist step numbers covered the wordmark in the thumbnails; reports left half the page empty; the sign-in artwork was unbalanced and showed the customer's name before anyone had signed in; phone "Needs attention" rows were cramped. All fixed.
 
 **Round 2 (compared every control and sentence with the portal source, then looked again).** The report page lacked the product's "Group by", search, "Last played" column and its three honesty sentences, and had invented a "first four shown" note: rebuilt. A dashboard counter hint invented "holding screen": now "Error or not reporting". A web page was shown "Processing" (now a new video, with a placeholder instead of a thumbnail). Smaller: the dashboard freshness line, level columns in the sign-in artwork, playlist captions that wrapped badly, schedule hour labels on the header line, table group headers marked as columns, and sideways scrolling at 320px on eight pages.
+
+**Round 3 (measured target sizes).** Table checkboxes were 16px and several text links 17 to 20px tall. Both now have a 24px hit area; the layout did not move.
