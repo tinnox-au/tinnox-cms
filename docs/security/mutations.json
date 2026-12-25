@@ -7030,8 +7030,8 @@
           "title": "[B29.2] leaves nothing of a session in a box that has no size when it ends"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "28d1fadbc3cc57d2beb7171dea6cc4049190d167d41c2c8f736ef82cee304c6f"
+      "failedOn": "2026-12-25",
+      "digest": "1722fcb7b2cb77d51f5c4d19edccef444bdd3bb4eb817c1f0057f29d86459eaa"
     },
     {
       "id": "kiosk-touch-beside-a-playlist-of-one",
@@ -7072,8 +7072,8 @@
           "title": "[B29.3] %s: nothing to use but buttons"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6b805115aa263044c890de6d7a474cc175e55b33e515c91947eaffb2d2c9cf9b"
+      "failedOn": "2026-12-25",
+      "digest": "ac485133a072475ab7e888a98f28def78a8e6f63045b7b15378f9189af5779fc"
     },
     {
       "id": "kiosk-gestures-allowed",
@@ -7317,8 +7317,8 @@
           "title": "[B29.5] draws the code of the address it was given, and writes the address nowhere"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "a70ad6e12f3268c78afe6f1ec5a1c4362239858a438f1372c23671f1647aed57"
+      "failedOn": "2026-12-25",
+      "digest": "ef670492116c240d0f36e739ebcce6996ce0dab88706074936c20c30736764cc"
     },
     {
       "id": "push-touch-beside-web",
@@ -7515,8 +7515,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "b230f706b2960db8a9643ce6cb178f176ab884afc760411759e84959c422d1de"
+      "failedOn": "2026-12-25",
+      "digest": "5d19d3f1d1d6a66cb43d9cc30a7e2cf5f08d17bb71aba64c032a095136891b0f"
     },
     {
       "id": "kiosk-style-carries-letters",
@@ -7534,8 +7534,8 @@
           "title": "[B29.1] nothing of a session leaves the %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "825d1451d8329d3a2993afe3e1bdc0725fba2d9ad774778f15cf28cb765ab027"
+      "failedOn": "2026-12-25",
+      "digest": "c217094c476eb1ba2dbcf751203da32af3a369a4ded28aded4808fd39bd0fd4c"
     },
     {
       "id": "kiosk-driver-imports-unlinted",
