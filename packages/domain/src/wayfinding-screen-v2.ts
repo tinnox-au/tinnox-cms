@@ -213,11 +213,12 @@ type NearestPlaces = readonly {
 }[];
 
 /**
- * The emergency places a screen lists, in order. The nearest defibrillator and the nearest first
+ * The emergency places a screen lists: `directoryOf` puts the nearest first, and this order holds
+ * for those as near, and for those with no way. The nearest defibrillator and the nearest first
  * aid lead, then the nearest of each without steps where that is another: a screen cannot be asked
  * for them, as the phone page and the kiosk can. The others follow in every view's order
- * (wayfindingEmergencyPlaces). Past `WAYFINDING_SCREEN_EMERGENCY_MAX`, those that stay are the
- * nearest of each kind in turn, and the nearest stand first.
+ * (wayfindingEmergencyPlaces). Past `WAYFINDING_SCREEN_EMERGENCY_MAX`, those that stay are these
+ * leads and the nearest of each kind in turn.
  */
 function emergencyRowsOf<P extends { ref: string; name: string; kind: WayfindingPlaceKindV2 }>(
   places: readonly P[],
@@ -287,11 +288,11 @@ function directoryOf(
   const candidates = [...emergency.listed, ...others];
   const listed = candidates.slice(0, WAYFINDING_SCREEN_DIRECTORY_MAX);
   const from = { kind: 'place', ref: here } as const;
-  const rows = listed.map((place): WayfindingDirectoryRow => {
+  const ways = listed.map((place) => {
     const to = { kind: 'place', ref: place.ref } as const;
     const walk = findWayfindingRouteV2(graph, { from, to, profile: WALK });
     const stepFree = findWayfindingRouteV2(graph, { from, to, profile: STEP_FREE });
-    return {
+    const row: WayfindingDirectoryRow = {
       ref: place.ref,
       name: place.name,
       kind: place.kind,
@@ -301,9 +302,16 @@ function directoryOf(
       stepFreeMinutes: stepFree.kind === 'route' ? wayfindingMinutes(stepFree.timeS) : null,
       arrowDegrees: walk.kind === 'route' ? arrowOf(walk, frame, settings.facingDegrees) : null,
     };
+    return { row, walkS: walk.kind === 'route' ? walk.timeS : Number.MAX_VALUE };
   });
+  // The nearest emergency place first, by the rule of `nearestWayfindingEmergency`: the least
+  // time on foot by the route finder. Those with no way come last.
+  const nearestFirst = ways
+    .slice(0, emergency.listed.length)
+    .sort((a, b) => a.walkS - b.walkS)
+    .concat(ways.slice(emergency.listed.length));
   return {
-    directory: rows,
+    directory: nearestFirst.map(({ row }) => row),
     ...(emergency.notListed === 0 ? {} : { emergencyNotListed: emergency.notListed }),
     directoryNotListed: candidates.length - listed.length,
   };

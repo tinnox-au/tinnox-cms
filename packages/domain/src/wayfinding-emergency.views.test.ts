@@ -1,5 +1,5 @@
 // Emergency places on the screen and the kiosk (plan step 5.5, record 14.45): first in the
-// directory and in the groups, in one order, and one touch to the nearest. The map is
+// directory, the nearest first, and in the groups, by kind; and one touch to the nearest. The map is
 // `twoLevelMap`, whose times are worked out by hand in its header.
 import {
   isWayfindingEmergencyKind,
@@ -13,6 +13,7 @@ import { prepareWayfindingKioskV2, type WayfindingKiosk } from './wayfinding-kio
 import { twoLevelMap } from './wayfinding-maps.test-support.ts';
 import {
   prepareWayfindingScreenV2,
+  readyWayfindingScreen,
   WAYFINDING_SCREEN_DIRECTORY_MAX,
   WAYFINDING_SCREEN_EMERGENCY_MAX,
   type WayfindingScreenSettingsV2,
@@ -54,23 +55,52 @@ describe('the screen’s directory', () => {
   const refs = (...args: Parameters<typeof listed>) =>
     listed(...args).directory.map(({ ref }) => ref);
 
-  it('begins with them, by kind and then by name, before every category', () => {
-    expect(refs(withPlaces(OVAL, ROOM, ISLAND)).slice(0, 4)).toEqual([
-      'island',
-      'aid',
-      'oval',
-      'shoes',
+  it('begins with them, the nearest first by the way there, before every category', () => {
+    // On foot: 50 m, 90 m, 200 m and the stairs, 280 m. "Atrium" is straight over the screen.
+    const { directory } = listed(withPlaces(OVAL, ATRIUM, ZONE_B, ROOM));
+    expect(directory.slice(0, 5).map(({ ref, walkMinutes }) => [ref, walkMinutes])).toEqual([
+      ['aid', 1],
+      ['zone-b', 1],
+      ['atrium', 3],
+      ['oval', 4],
+      ['shoes', 3],
     ]);
   });
 
-  it('leads with the nearest defibrillator and the nearest first aid when there are more', () => {
-    expect(refs(withPlaces(OVAL, ATRIUM, ZONE_B, ROOM, ISLAND)).slice(0, 5)).toEqual([
-      'zone-b',
-      'aid',
-      'atrium',
-      'island',
-      'oval',
+  it('puts those with no way after those with one, by kind and then by name', () => {
+    const cutOff = [
+      placeV2('point', 'g', 'assembly_point', 'Lawn', [20, 50]),
+      placeV2('nurse', 'g', 'first_aid', 'Nurse', [30, 50]),
+    ];
+    const { directory } = listed(withPlaces(...cutOff, OVAL, ISLAND, CUT_OFF, ROOM));
+    expect(directory.slice(0, 6).map(({ ref, walkMinutes }) => [ref, walkMinutes])).toEqual([
+      ['aid', 1],
+      ['oval', 4],
+      ['cut-off', null],
+      ['island', null],
+      ['nurse', null],
+      ['point', null],
     ]);
+  });
+
+  it('lists as the first of its kind the one the phone and the kiosk call the nearest', () => {
+    // Two pairs as far off by the way, one each side: the rule's own answer leads its pair.
+    const twins = [
+      placeV2('a-east', 'g', 'aed', 'A', [130, 20]),
+      placeV2('b-west', 'g', 'aed', 'B', [70, 20]),
+      placeV2('c-east', 'g', 'first_aid', 'C', [140, 20]),
+      placeV2('d-west', 'g', 'first_aid', 'D', [60, 20]),
+    ];
+    for (const hereRef of ['info', 'cafe', 'shoes', 'steps', 'dentist', 'wc']) {
+      const made = readyWayfindingScreen(withPlaces(...twins, ATRIUM), { ...SETTINGS, hereRef });
+      if (!made.ok) throw new Error(made.reason);
+      const { view, nearest } = made.ready;
+      for (const { kind, ref } of nearest)
+        expect(view.directory.find((row) => row.kind === kind)?.ref, `${kind} ${hereRef}`).toBe(
+          ref,
+        );
+      expect(nearest).toHaveLength(2);
+    }
   });
 
   it('lists them whatever categories the screen is set to', () => {
@@ -86,10 +116,10 @@ describe('the screen’s directory', () => {
     // They stand every 2 m from x 132 on, the last of them the nearest to Information at x 100.
     expect(emergency.map(({ ref }) => ref)).toEqual([
       'aed-129',
-      'aid',
       'aed-128',
       'aed-127',
       'aed-126',
+      'aid',
       'oval',
     ]);
     expect(view.emergencyNotListed).toBe(132 - WAYFINDING_SCREEN_EMERGENCY_MAX);
@@ -102,9 +132,21 @@ describe('the screen’s directory', () => {
     expect(listed(withPlaces(OVAL, ROOM))).not.toHaveProperty('emergencyNotListed');
   });
 
-  it('keeps on its first rows one that can be reached without steps', () => {
-    const refsAt = refs(withPlaces(UP_STEPS, FLAT, CUT_OFF, OVAL), { hereRef: 'shoes' });
-    expect(refsAt.slice(0, 2)).toEqual(['up-steps', 'flat']);
+  it('lists one that can be reached without steps, however many are nearer up them', () => {
+    const upSteps = Array.from({ length: 12 }, (_, n) =>
+      placeV2(`up-${String(n)}`, 'g', 'aed', `Up ${String(n)}`, [400, 39 - n]),
+    );
+    const view = listed(withPlaces(...upSteps, FLAT, CUT_OFF, OVAL), { hereRef: 'shoes' });
+    const emergency = view.directory.slice(0, WAYFINDING_SCREEN_EMERGENCY_MAX);
+    expect(emergency.map(({ ref }) => ref)).toEqual([
+      'oval',
+      'up-11',
+      'up-10',
+      'up-9',
+      'up-8',
+      'flat',
+    ]);
+    expect(emergency.at(-1)?.stepFreeMinutes).toBe(2);
   });
 
   it('never leaves one out for want of room', () => {
