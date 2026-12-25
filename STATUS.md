@@ -81,7 +81,6 @@ None.
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
-| CMS-155 | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | Michael 23 Dec | - | 23 Dec |
 | CMS-156 | Wayfinding quality swarm: Fable reviews, fixes and simplifies every part (engine, format, API, phone page, portal, screens and kiosk) | Michael 23 Dec | - | 23 Dec |
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
@@ -100,6 +99,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-155 | 25 Dec | Wayfinding phase 5: customers keep their maps (place editing, closures, history, export, emergency places, place list as CSV) | #336 |
 | CMS-172 | 24 Dec | Layout editor: optional zone names and zone edges in pixels (plan question 7) (docs/portal-v2/layout-canvas-editor-plan.md) | #328 |
 | CMS-171 | 24 Dec | Player: no black line between two video zones that touch on a turned, scaled screen (found in the review of #305) | #326 |
 | CMS-166 | 24 Dec | Portal: alert confirm page takes up a second link in the same tab and keeps the focus; polls go on after the computer's clock is set back | #327 |
@@ -775,6 +775,9 @@ from: CMS-112
 - 25 Dec: PR 297 merged (with 298, 299 and 300): place editing, history, export, emergency places and the place list. Three models reviewed it (Opus 5.5, Opus 5.6, Sonnet 5.6) and agreed. Left: PR 301, closures, with the same three reviews
 - 25 Dec: PR 301 merged: closures of a path, lift or door. All of phase 5 is in main; the three models agreed on both pull requests. Not on the test site yet. Left: a room follows its hidden or renamed place, and the Call 000 button on the phone map
 - 25 Dec: Michael, 25 Dec, 'Yes, show both': when a hidden place is shown again, its room is shown with it. Being built as its own PR; the portal part waits for PR 333
+
+**Evidence**
+All of phase 5 is in main, the room rule and the Call 000 button included, each reviewed and with green CI. Not on the test site yet: it goes there with the next deploy
 
 ### CMS-156
 from: CMS-112
