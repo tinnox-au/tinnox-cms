@@ -116,7 +116,8 @@
 
   /* New tokens: the campus. Each building keeps one colour everywhere it is named */
   --sky: #dfeaf6;
-  --hill: #cfdfea;
+  --hill: #cddeea;
+  --hill-2: #bfd6d6;
   --lawn: #a9cdaf;
   --path: #efe6d3;
   --lit: #ffe9a3;
@@ -131,4 +132,5 @@
   --b-g8: #35569a;
   --on-b: #ffffff;
   --art-edge: rgba(34, 22, 58, 0.12);
+  --shade: rgba(34, 22, 58, 0.3);
 }
