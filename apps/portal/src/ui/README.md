@@ -1090,6 +1090,7 @@ interface WriteErrorNoticeProps {
   stale?: StaleWords; // what a 409 `stale` says (D24): its title and detail; default STALE_WORDS
   onReload?: () => void; // after a 409 `stale`: "Load the current version", asked first (useDraftSave's reloadCurrent)
   onDismiss?: () => void;
+  background?: boolean; // the write ran by itself (a file of the upload queue): its failure does not scroll the page
   className?: string;
 }
 ```
@@ -1105,7 +1106,7 @@ The notice of a write that did not go through (SCR-11, UTX-04; adoption plan ste
 
 A 409 `stale` (D24, adoption plan step 41c) is a third state, which only the whole-document saves of a playlist, a schedule or a layout can get: the document was saved after the version the save named. The playlist, schedule and layout editors give `documentWords(refused, 'playlist')` (the refused and unconfirmed words, and the stale words) and `onReload={form.reloadCurrent}`: the notice says this playlist was saved after the version you are editing, by someone else, from another tab or window, or by an earlier save of yours whose answer was lost (the portal cannot tell which when the re-read after that loss failed), that the changes are still here but every save is refused until the current version is loaded, and that loading it discards them; the playlist editor's Discard in that state loads the current version too; "Load the current version" asks first ("Load the current version?", "Discard my changes and load it" or "Keep my changes", `stale-reload-dialog`), then reads the document again and drops the draft once that read has answered (a read that fails leaves the draft and the notice, so the person can load again). There is no "Try again" and no merge. Add to playlist reads the playlist afresh on every press, so its words (`ADD_TO_PLAYLIST_WORDS`) say to add the file again, and it has no `onReload`.
 
-Accessibility: a refusal is an `ErrorNotice`; a lost answer is a `Banner tone="danger" live="assertive"` with the error code as text and the request reference, and a stale save a `Banner tone="warn" live="assertive"` with the same, so each has `role="alert"`; the confirmation of "Load the current version" is a `ConfirmDialog` beside the banner, not inside its alert region.
+Accessibility: a refusal is an `ErrorNotice`; a lost answer is a `Banner tone="danger" live="assertive"` with the error code as text and the request reference, and a stale save a `Banner tone="warn" live="assertive"` with the same, so each has `role="alert"`; the confirmation of "Load the current version" is a `ConfirmDialog` beside the banner, not inside its alert region. A new failure scrolls the notice into view, clear of the sticky page header; focus stays where it is.
 
 ## Tooltip
 

@@ -131,6 +131,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     edgeUnit === 'pixels' && option !== undefined ? contentArea(option.shape) : null;
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
+  // "Layout saved" of an earlier save goes when a later one fails, or the two are up together.
+  const savedToast = useRef('');
 
   const focusSummary = () => {
     // After the summary has rendered.
@@ -153,11 +155,12 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     onSaved: (layout, sent) => {
       setSaved(layout);
       edits.savedAs(layout.updatedAt, sent.editedFrom.updatedAt);
-      toast.success('Layout saved', {
+      savedToast.current = toast.success('Layout saved', {
         detail: 'Nothing changes on a screen until you push.',
       });
     },
     onFailed: (error, sent) => {
+      toast.dismiss(savedToast.current);
       if (
         isApiRequestError(error) &&
         error.code === 'validation_failed' &&

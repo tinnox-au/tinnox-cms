@@ -2,13 +2,16 @@
  * Keyboard focus is never hidden under the sticky page header (WCAG 2.4.11), measured in the real
  * application frame: the page scrolls a control that takes focus clear of the header as tall as
  * it is drawn, and of the strip of a newer build above it, while focus in the parts that stick
- * (the header itself, the sidebar) moves the page nowhere.
+ * (the header itself, the sidebar) moves the page nowhere. The notice of a failed save comes into
+ * view below the header in the same way, while focus stays on Save in it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
-import { apiClient } from '../api/index.ts';
+import { ApiRequestError } from '../api/client.ts';
+import { api, apiClient } from '../api/index.ts';
 import { box, one, openPage } from '../appFrame.test-support.tsx';
+import { ID } from '../lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from '../pageScans.test-support.tsx';
 import type { PagePath } from '../routes.manifest.ts';
 import { sessionFor } from '../session/session.test-support.tsx';
@@ -131,4 +134,47 @@ describe.each(PATHS)('focus on %s', (path) => {
       }
     },
   );
+});
+
+describe('a failed save of a layout, read far down the page', () => {
+  it.each([1280, 320])('shows its notice below the header at %d px', async (width) => {
+    await setPageWidth(width, 500);
+    const screen = await openPage('/layouts/:id');
+    const lost = () =>
+      Promise.reject(
+        new ApiRequestError({
+          status: 500,
+          code: 'internal_error',
+          message: 'Lost.',
+          fromApi: true,
+        }),
+      );
+    const save = screen.getByTestId('layout-save');
+    // An earlier save went through: its "Layout saved" must not stand beside the failure.
+    const stored = await api.getLayout(ID(1));
+    vi.mocked(api.replaceLayout)
+      .mockImplementation(lost)
+      .mockResolvedValueOnce({ ...stored, name: 'Lobby' });
+    await screen.getByTestId('layout-name').fill('Lobby');
+    await save.click();
+    const toasts = one('.tx-toasts');
+    await expect.poll(() => toasts.textContent).toContain('Layout saved');
+
+    await screen.getByTestId('layout-name').fill('Lobby wall');
+    // Twice: the second press fails the same way, and must not pass in silence.
+    for (const press of [1, 2]) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      expect(window.scrollY).toBeGreaterThan(300);
+      await save.click();
+      await expect.poll(() => vi.mocked(api.replaceLayout).mock.calls.length).toBe(press + 1);
+      const notice = screen.getByRole('alert');
+      await expect.element(notice).toMatchTextContent(/The save could not be confirmed/);
+      await expect
+        .poll(() => box(notice.element()).top)
+        .toBeGreaterThanOrEqual(box(one('.tx-page-header')).bottom);
+      await expect.element(notice).toBeInViewport({ ratio: 1 });
+      await expect.element(save).toHaveFocus();
+      expect(toasts.textContent).not.toContain('Layout saved');
+    }
+  });
 });
