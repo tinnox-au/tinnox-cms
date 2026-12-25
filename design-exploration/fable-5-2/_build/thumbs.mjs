@@ -39,7 +39,7 @@ async function compose(images, { columns, width, gap = 24, pad = 32, background 
   </style>${images.map((src) => `<img src="${pathToFileURL(src).href}" alt="">`).join('')}`;
   const file = join(work, 'compose.html');
   writeFileSync(file, html);
-  const page = await browser.newPage({ viewport: { width: columns * width + (columns - 1) * gap + pad * 2, height: 600 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: columns * width + (columns - 1) * gap + pad * 2, height: 100 }, deviceScaleFactor: 2 });
   await page.goto(pathToFileURL(file).href);
   await page.screenshot({ path: out, fullPage: true });
   await page.close();
