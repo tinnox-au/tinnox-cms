@@ -121,6 +121,7 @@
   --stage-ok: #8fd0b4;
   --stage-warn: #f7bd57;
   --stage-danger: #ff978a;
+  --route: #2b40e0;
   --art-edge: rgba(21, 28, 30, 0.14);
   --stage-art-edge: rgba(255, 255, 255, 0.12);
 }
