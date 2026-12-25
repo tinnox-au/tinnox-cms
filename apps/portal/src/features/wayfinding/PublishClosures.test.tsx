@@ -327,6 +327,49 @@ describe('closures a publish would open again', () => {
     await expect.element(submit(screen)).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('says of a closure that has not started what does not close as planned, never "again"', async () => {
+    const PLANNED = { state: 'coming', startsAt: '2099-01-05T00:00:00.000Z' } as const;
+    api.listWayfindingClosures.mockResolvedValue({ items: [west(1, PLANNED)], startRefs: [] });
+    // The version to publish lacks `west`: visitors go that way now, and go on doing so.
+    const lacks = await show();
+    const section = lacks.getByTestId('wayfinding-publish-closures');
+    await expect
+      .element(section)
+      .toMatchTextContent('Do not close this as planned: Path near Main entrance (Ground).');
+    await expect.element(section).not.toMatchTextContent('Send visitors this way again');
+    await lacks.unmount();
+
+    // It keeps its reference and is drawn differently.
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) => {
+      const document = inventedHall();
+      if (version !== NOW) {
+        const { features } = document['paths'] as {
+          features: { geometry: { coordinates: number[][] } }[];
+        };
+        features[0]?.geometry.coordinates.splice(1, 0, [135.0001, -30.0001]);
+      }
+      return Promise.resolve(document);
+    });
+    const differs = await show();
+    await expect
+      .element(differs.getByTestId('wayfinding-publish-closures'))
+      .toMatchTextContent(
+        'Part of this may not close as planned: Path near Main entrance (Ground).',
+      );
+    await differs.unmount();
+
+    // Visitors see a version without `west`; the one before, which has it, is published again.
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) =>
+      Promise.resolve(version === NOW ? redrawn() : inventedHall()),
+    );
+    const returns = await show();
+    const again = returns.getByTestId('wayfinding-publish-closures');
+    await expect
+      .element(again)
+      .toMatchTextContent('Close this as planned: Path near Main entrance (Ground).');
+    await expect.element(again).not.toMatchTextContent('Close this again');
+  });
+
   it('says before the confirmation what the closures cut off on this version', async () => {
     // The stairs are closed and the lift was the other way up: this version has no lift.
     api.getWayfindingVersionDocument.mockImplementation((_map: string, version: string) => {

@@ -12,6 +12,7 @@ import {
   asMigratorIn,
   assignPlaylist,
   checkAlerts,
+  CLOCK,
   createDisplay,
   createLayout,
   createOrg,
@@ -405,9 +406,11 @@ describe('organisation isolation through the API', () => {
         b.layoutId,
         { name: 'taken', zones: layoutZones(b.playlistId, b.playlistId) },
       ],
+      // An app's content is replaced whole too, by its PATCH.
+      ['apps', a.appId, b.appId, { name: 'taken', content: CLOCK }],
     ] as const;
     const put = (kind: string, id: string, json: object): Promise<Response> =>
-      bob.fetch(`/api/${kind}/${id}`, { method: 'PUT', json });
+      bob.fetch(`/api/${kind}/${id}`, { method: kind === 'apps' ? 'PATCH' : 'PUT', json });
     const withoutReference = async (response: Response, code: AnsweredErrorCode) => {
       const { requestId: _requestId, ...error } = await expectError(response, code);
       return error;

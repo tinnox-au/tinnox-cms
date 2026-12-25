@@ -224,8 +224,8 @@ export interface DraftSaveCase {
     readonly movedUnder: MovedUnder;
   };
   /**
-   * For a form that saves a whole playlist, schedule or layout by PUT (D24; adoption plan step
-   * 41c), required for one: how its 409 `stale` is offered. 'reload' for an editor, whose draft
+   * For a form that saves a whole playlist, schedule or layout by PUT, or an app's content by
+   * PATCH (D24; adoption plan step 41c), required for one: how its 409 `stale` is offered. 'reload' for an editor, whose draft
    * stays and whose notice loads the current version after a confirmation; 'again' for a save
    * that reads the document afresh on every press (Add to playlist), where pressing again is the
    * way on. The cases check that each save names the version it was edited from, the one the
@@ -998,6 +998,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getApp' },
       refreshesPush: true,
       guard: 'unsaved',
+      // A directory's rows are sent whole, so a save of them names its version, as a PUT does.
+      wholeDocument: 'reload',
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getApp).mockResolvedValue({ ...DIRECTORY_APP, name, updatedAt: version });
+      },
+      shownElsewhere: CARLOW_HOUSE.rows[0]?.[1],
     },
   ],
   'features/media/detail/MediaEditor.tsx': [
@@ -2952,6 +2958,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
             <EndClosureDialog
               closure={open ? wayfindingClosure(1) : null}
               map={HALL.data}
+              published
               closures={[]}
               zone="Australia/Sydney"
               onClose={onClose}

@@ -32,7 +32,7 @@ export const API_ERROR_CODES = [
   // locked, or to a parked screen, only the highest severity, at most 60 minutes, at most 3 in
   // 24 hours.
   'licence_restricted',
-  // 409 of a whole-document PUT (playlist, schedule, layout) whose `expectedUpdatedAt` is not the
+  // 409 of a save of a playlist, schedule, layout or app content whose `expectedUpdatedAt` is not the
   // stored version: someone saved the document after the edit started, and nothing was changed
   // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
   // The same for a screen's working hours whose `expectedWorkingHours` are not the stored ones.

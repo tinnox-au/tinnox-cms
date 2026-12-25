@@ -27,6 +27,8 @@ export interface EndClosureDialogProps {
   readonly closure: WayfindingClosureDto | null;
   /** The published map, to name what opens again; null shows counts. */
   readonly map: ClosureMap | null;
+  /** Whether a version is published: while none is, no closure closes anything for visitors. */
+  readonly published: boolean;
   /** The map's closures: another may go on closing what this one closed. */
   readonly closures: readonly WayfindingClosureDto[];
   readonly zone: string;
@@ -47,6 +49,7 @@ const never = () => false;
 export function EndClosureDialog({
   closure,
   map,
+  published,
   closures,
   zone,
   onClose,
@@ -88,6 +91,9 @@ export function EndClosureDialog({
     reread: onEnded,
   });
   const others = shown === null ? [] : stillClosed(shown, closures);
+  // Planned ones close nothing yet, so they do not count for what opens now; they are named.
+  const later = shown === null ? [] : stillClosed(shown, closures, 'coming');
+  const staying = others.length + later.length;
   const kept = closedKeys(others.map(({ refs, closure: other }) => ({ ...other, ...refs })));
   const opensNothing = shown !== null && kept.size >= closedKeys([shown]).size;
   const confirm = () => {
@@ -130,16 +136,24 @@ export function EndClosureDialog({
             {zoneTime(other.endsAt, zone)}.
           </p>
         ))}
+        {later.map(({ refs, closure: other }) => (
+          <p key={other.id}>
+            Another closure closes {closureLines(refs, map).join('; ')} from{' '}
+            {zoneTime(other.startsAt, zone)} until {zoneTime(other.endsAt, zone)}.
+          </p>
+        ))}
         <p>
-          {coming
-            ? others.length === 0
-              ? 'It will not be closed: visitors go on being sent this way.'
-              : `This one will not start. The other ${others.length === 1 ? 'closure stays' : 'closures stay'}.`
-            : others.length === 0
-              ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
-              : opensNothing
-                ? 'Nothing opens yet: to open it, end the other closure too.'
-                : 'Visitors who open the map are sent the rest of this way again at once. End it only when the way can be used.'}
+          {!published
+            ? 'No version of this map is published, so this changes nothing for visitors now.'
+            : coming
+              ? staying === 0
+                ? 'It will not be closed: visitors go on being sent this way.'
+                : `This one will not start. The other ${staying === 1 ? 'closure stays' : 'closures stay'}.`
+              : others.length === 0
+                ? 'Visitors who open the map are sent this way again at once. End it only when the way can be used.'
+                : opensNothing
+                  ? 'Nothing opens yet: to open it, end the other closure too.'
+                  : 'Visitors who open the map are sent the rest of this way again at once. End it only when the way can be used.'}
         </p>
         <WriteErrorNotice failure={form.failure} {...END_WORDS} repeatable onRetry={confirm} />
       </div>

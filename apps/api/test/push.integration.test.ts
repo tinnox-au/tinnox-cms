@@ -525,7 +525,7 @@ describe('assign, then push', () => {
       const settings = { ...CLOCK.settings, showSeconds: false };
       const edit = await alice.fetch(`/api/apps/${app.id}`, {
         method: 'PATCH',
-        json: { content: { type: 'clock', settings } },
+        json: { content: { type: 'clock', settings }, expectedUpdatedAt: app.updatedAt },
       });
       expect(edit.status).toBe(200);
       expect(await state()).toBe('changes');

@@ -548,6 +548,7 @@ from: CMS-112
 - 22 Dec: PR 265 (step 3.2) is open: prepareWayfindingScreenV2 in packages/domain, renderWayfinding in packages/app-render (contracts only, plan 6.9), the portal preview component, and record 14.21. Fable reviews how map text reaches the page.
 - 22 Dec: Step 3.3 in PR #270: player reads manifest v7, downloads/checks/keeps/draws maps offline, directory plays in v7, map play records; first device release of stored-state level 3 (reads 3, writes 2, still takes v6); record 14.22.
 - 22 Dec: Step 3.4 open as PR 274; plan 14.23.
+- 25 Dec: 24 Dec: Player 0.10.0 (release 8) installed on the bench Pi 5 at 02:00 and was confirmed. Michael: 'Add the note'.
 
 ### CMS-118
 from: CMS-112
@@ -770,6 +771,7 @@ from: CMS-112
 - 24 Dec: Michael, 24 Dec, 'Accept all': closures on touch kiosks are a notice and a sign for now; call 000 is a button on the phone map
 - 25 Dec: PR 297 merged (with 298, 299 and 300): place editing, history, export, emergency places and the place list. Three models reviewed it (Opus 5.5, Opus 5.6, Sonnet 5.6) and agreed. Left: PR 301, closures, with the same three reviews
 - 25 Dec: PR 301 merged: closures of a path, lift or door. All of phase 5 is in main; the three models agreed on both pull requests. Not on the test site yet. Left: a room follows its hidden or renamed place, and the Call 000 button on the phone map
+- 25 Dec: Michael, 25 Dec, 'Yes, show both': when a hidden place is shown again, its room is shown with it. Being built as its own PR; the portal part waits for PR 333
 
 ### CMS-156
 from: CMS-112
@@ -780,6 +782,7 @@ from: CMS-112
 - 24 Dec: For the route engine's next round: a test with a farther place whose reference comes first, and the same float noise in nearerJunction (a place midway between two junctions).
 - 25 Dec: PR 297 and PR 301 are merged, so the second round can start: routes, phone map, portal, server and kiosk, then the removal of format 1.
 - 25 Dec: PR 332 (routes) and PR 334 (phone map: Call 000, much longer step-free routes) merged after an independent review each. PR 333 (portal) is approved and waits for the licence pull request 331
+- 25 Dec: PR 333 merged: long wayfinding forms in the portal ask before what was entered is thrown away. Left in this round: larger portal simplifications, the API split, kiosk refactoring
 
 ### CMS-157
 

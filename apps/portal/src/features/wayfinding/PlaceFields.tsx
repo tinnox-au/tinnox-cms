@@ -17,6 +17,8 @@ import './places.css';
 const STEP_M = 0.5;
 /** Further than any level is wide: the checker says where a place may be, not the button. */
 const FURTHEST_M = 20_000;
+/** A number being typed: nothing yet, a sign, digits, a point. */
+const HALF_TYPED = /^-?\d*\.?$/;
 
 const AUDIENCES: readonly { readonly value: WayfindingAudience; readonly label: string }[] = [
   { value: 'public', label: AUDIENCE_LABELS.public },
@@ -170,8 +172,17 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
         <div className="tx-places__pair">
           {(['east', 'north'] as const).map((axis) => {
             const text = textOf(axis);
+            // "2,5" or "2 m" moves nothing, and is put back when focus leaves: said meanwhile.
+            const unread =
+              typing?.axis === axis &&
+              parseStepperValue(typing.text) === null &&
+              !HALF_TYPED.test(typing.text.trim());
             return (
-              <Field key={axis} label={axis === 'east' ? 'East (m)' : 'North (m)'}>
+              <Field
+                key={axis}
+                label={axis === 'east' ? 'East (m)' : 'North (m)'}
+                error={unread ? 'Type a number of metres, like 2.5 or -2.5.' : undefined}
+              >
                 {(control) => (
                   <Stepper
                     {...control}

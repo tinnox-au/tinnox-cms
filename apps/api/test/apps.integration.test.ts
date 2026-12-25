@@ -107,7 +107,11 @@ describe('apps', () => {
     const settings = { ...CLOCK.settings, hourCycle: '12', showSeconds: false };
     const patched = await alice.fetch(`/api/apps/${alpha.id}`, {
       method: 'PATCH',
-      json: { description: 'Front desk', content: { type: 'clock', settings } },
+      json: {
+        description: 'Front desk',
+        content: { type: 'clock', settings },
+        expectedUpdatedAt: alpha.updatedAt,
+      },
     });
     expect(patched.status).toBe(200);
     const after = AppDtoSchema.parse(await patched.json());
@@ -140,7 +144,10 @@ describe('apps', () => {
     rows[1] = ['right', 'Quill Stationery'];
     const patched = await alice.fetch(`/api/apps/${created.id}`, {
       method: 'PATCH',
-      json: { content: { type: 'directory', settings: { ...DIRECTORY.settings, rows } } },
+      json: {
+        content: { type: 'directory', settings: { ...DIRECTORY.settings, rows } },
+        expectedUpdatedAt: created.updatedAt,
+      },
     });
     expect(patched.status).toBe(200);
     const after = AppDtoSchema.parse(await patched.json());
@@ -161,6 +168,34 @@ describe('apps', () => {
     for (const cell of ['Harbour Coffee', 'Quill Books', 'Quill Stationery', 'Level 2 tenants']) {
       expect(text).not.toContain(cell);
     }
+  });
+
+  it('D24: refuses content that names no version, so a save made on an old copy never replaces the rows saved since; a name needs none', async () => {
+    const created = await createApp(alice, DIRECTORY, 'Shared directory');
+    const patch = (json: object) =>
+      alice.fetch(`/api/apps/${created.id}`, { method: 'PATCH', json });
+    const content = {
+      type: 'directory',
+      settings: { ...DIRECTORY.settings, rows: [['left', 'Saved on an old copy']] },
+    };
+
+    // A tab opened before the release sends the content alone.
+    const refused = await patch({ content });
+    expect(refused.status).toBe(400);
+    const { error } = (await refused.json()) as ErrorBody;
+    expect(error.code).toBe('validation_failed');
+    expect(error.details?.map((detail) => detail.path)).toEqual(['expectedUpdatedAt']);
+    // The version belongs to the content: alone, or beside a name, it is refused.
+    const expectedUpdatedAt = created.updatedAt;
+    expect((await patch({ expectedUpdatedAt })).status).toBe(400);
+    expect((await patch({ name: 'Renamed', expectedUpdatedAt })).status).toBe(400);
+
+    const renamed = await patch({ name: 'Renamed' });
+    expect(renamed.status).toBe(200);
+    expect(AppDtoSchema.parse(await renamed.json())).toMatchObject({
+      name: 'Renamed',
+      content: DIRECTORY,
+    });
   });
 
   it('refuses settings outside the contract and fields it does not know', async () => {
@@ -196,7 +231,7 @@ describe('apps', () => {
     const clock = await createApp(alice);
     const response = await alice.fetch(`/api/apps/${clock.id}`, {
       method: 'PATCH',
-      json: { content: TICKER },
+      json: { content: TICKER, expectedUpdatedAt: clock.updatedAt },
     });
     expect(response.status).toBe(400);
     const body = (await response.json()) as ErrorBody;
@@ -251,12 +286,15 @@ describe('apps', () => {
 
   it('records create, update and delete with the type and field names only', async () => {
     const app = await createApp(alice, TICKER, 'Audited ticker');
-    await alice.fetch(`/api/apps/${app.id}`, {
-      method: 'PATCH',
-      json: { name: 'Audited ticker 2', content: TICKER },
-    });
-    // A refused change writes nothing.
-    await alice.fetch(`/api/apps/${app.id}`, { method: 'PATCH', json: { content: CLOCK } });
+    const save = (json: object) =>
+      alice.fetch(`/api/apps/${app.id}`, {
+        method: 'PATCH',
+        json: { ...json, expectedUpdatedAt: app.updatedAt },
+      });
+    expect((await save({ name: 'Audited ticker 2', content: TICKER })).status).toBe(200);
+    // A refused change writes nothing: another type, and a version saved over since.
+    expect((await save({ content: CLOCK })).status).toBe(400);
+    expect((await save({ content: TICKER })).status).toBe(409);
     await alice.fetch(`/api/apps/${app.id}`, { method: 'DELETE' });
 
     const events = (await auditEvents(alice, '&category=app')).filter((e) => e.objectId === app.id);

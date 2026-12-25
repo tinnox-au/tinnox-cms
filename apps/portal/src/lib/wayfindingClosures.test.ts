@@ -330,6 +330,13 @@ describe('more than one closure of the same thing', () => {
     expect(other({ ...lift, state: 'ended' })).toEqual([]);
     // One still to come opens nothing late: until then visitors are sent this way.
     expect(other({ ...lift, state: 'coming' })).toEqual([]);
+    // Asked for those to come, it is named: it closes the same thing later.
+    expect(
+      stillClosed(one, [one, wayfindingClosure(2, { ...lift, state: 'coming' })], 'coming').map(
+        ({ refs }) => refs,
+      ),
+    ).toEqual([{ connectorRefs: ['Lift'], pathRefs: [] }]);
+    expect(stillClosed(one, [one, wayfindingClosure(2, lift)], 'coming')).toEqual([]);
   });
 });
 

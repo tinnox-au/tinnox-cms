@@ -34,7 +34,7 @@
  *     both orders: the request that comes second waits, and then either answers 404 or the
  *     delete undoes what the first one did to the screen's player. No constraint and no guard
  *     is raised. The describe's comment says why the alert check has no race there.
- *  5. Two saves of one playlist, schedule or layout from the same version (D24, step 41c): the
+ *  5. Two saves of one playlist, schedule, layout or app from the same version (D24, step 41c): the
  *     second waits for the first one's row lock and answers 409 stale, in both orders; one person's
  *     two in a row go through; versions compare by the millisecond. The same for a screen's working
  *     hours; for a Wayfinding app's categories both changes stay. A layout's save and deletion.
@@ -1945,16 +1945,16 @@ describe('a screen deleted while something else happens to it (CMS-41, migration
 
 /**
  * Two saves of one whole document (D24, adoption plan step 41c; section 4.2's "two saves of one
- * playlist, schedule or layout"). Each PUT replaces the document's child rows as a set, so the
- * second of two people saving from the same version must be told, not silently replace the
- * first one's edit. Both name the version they started from (`expectedUpdatedAt`); the first holds
- * the document's row lock until its COMMIT, the second is seen waiting for that lock, then reads
+ * playlist, schedule or layout"). Each PUT replaces the document's child rows as a set, and an
+ * app's PATCH its content, so the second of two people saving from the same version must be told,
+ * not silently replace the first one's edit. Both name the version they started from
+ * (`expectedUpdatedAt`); the first holds the document's row lock until its COMMIT, the second is seen waiting for that lock, then reads
  * the version the first wrote and answers 409 stale: one change, one audit row, the stored
  * document the first one's, and no constraint has to refuse anything. Then one person's two
  * saves in a row, the second naming the version the first answered, and the precision of the
  * comparison on a stored version with microseconds.
  */
-describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => {
+describe('two saves of one playlist, schedule, layout or app (D24, step 41c)', () => {
   /** The two people of a race, each with a save of their own. */
   const PEOPLE = ['Ann', 'Ben'] as const;
   type Person = 0 | 1;
@@ -1962,13 +1962,15 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
   interface Arranged {
     readonly id: string;
     readonly path: string;
+    /** PUT, but for an app, whose PATCH sends its content whole. */
+    readonly method?: 'PATCH';
     /** The version both people opened. */
     readonly version: string;
     /** The save of `person`, without its version. */
     body(person: Person): Record<string, unknown>;
   }
   interface WholeDocument {
-    readonly kind: 'playlist' | 'schedule' | 'layout';
+    readonly kind: 'playlist' | 'schedule' | 'layout' | 'app';
     arrange(): Promise<Arranged>;
     /** What tells the two saves apart in the stored document: its name and its child rows. */
     shown(dto: Record<string, unknown>): unknown;
@@ -2038,6 +2040,26 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
         zones: (dto['zones'] as { height: number }[]).map((zone) => zone.height),
       }),
     },
+    {
+      kind: 'app',
+      arrange: async () => {
+        const app = await createApp(owner, CLOCK, 'Saved twice clock');
+        return {
+          id: app.id,
+          path: `/api/apps/${app.id}`,
+          method: 'PATCH',
+          version: app.updatedAt,
+          body: (person) => ({
+            name: `${PEOPLE[person]}’s clock`,
+            content: {
+              type: 'clock',
+              settings: { ...CLOCK.settings, hourCycle: person === 0 ? '12' : '24' },
+            },
+          }),
+        };
+      },
+      shown: (dto) => ({ name: dto['name'], content: dto['content'] }),
+    },
   ];
 
   /** The stored version of storeVersionWithMicroseconds, as the API answers it: cut to .123. */
@@ -2065,7 +2087,10 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
   }
 
   const save = (doc: Arranged, person: Person, version: string) => (): Promise<Response> =>
-    send(owner, 'PUT', doc.path, { ...doc.body(person), expectedUpdatedAt: version });
+    send(owner, doc.method ?? 'PUT', doc.path, {
+      ...doc.body(person),
+      expectedUpdatedAt: version,
+    });
   const stored = async (path: string): Promise<Record<string, unknown>> =>
     (await (await owner.fetch(path)).json()) as Record<string, unknown>;
   const STALE = (kind: WholeDocument['kind']): Answered => ({

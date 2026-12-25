@@ -6,6 +6,8 @@ import { CLOSURE_SCREENS_NOTE, guidanceText, MAP_NO_CLOSURES } from '../../lib/g
 import {
   CLOSURE_PHONES_NOTE,
   CLOSURES_WHILE_READ_ONLY,
+  CLOSURES_WHILE_UNPUBLISHED,
+  closesNothing,
   closingNotPossible,
   CLOSURE_REASON_LABELS,
   closureLines,
@@ -156,19 +158,34 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       nowrap: true,
       // Leaves first on a phone: the times and the button say as much.
       priority: 2,
-      cell: (closure) => (
-        <StatusPill tone={closure.state === 'current' ? 'warn' : 'neutral'}>
-          {closure.state === 'current'
-            ? 'Closed now'
-            : closure.state === 'coming'
-              ? 'To come'
-              : closure.clearedAt === null
-                ? 'Ended'
-                : calledOff(closure)
-                  ? 'Called off'
-                  : 'Ended by hand'}
-        </StatusPill>
-      ),
+      cell: (closure) => {
+        // In force by its times, and closing nothing: no version is published, or the published
+        // one has none of its ways. The second is known only to who reads the map (`map.write`);
+        // a Viewer reads the state the server gives.
+        const idle =
+          closure.state !== 'current'
+            ? null
+            : map.publishedVersionId === null
+              ? 'No version published'
+              : named !== null && closesNothing(closure, named)
+                ? 'Not on the map now'
+                : null;
+        return (
+          <StatusPill tone={closure.state === 'current' && idle === null ? 'warn' : 'neutral'}>
+            {idle !== null
+              ? idle
+              : closure.state === 'current'
+                ? 'Closed now'
+                : closure.state === 'coming'
+                  ? 'To come'
+                  : closure.clearedAt === null
+                    ? 'Ended'
+                    : calledOff(closure)
+                      ? 'Called off'
+                      : 'Ended by hand'}
+          </StatusPill>
+        );
+      },
     },
   ];
 
@@ -211,6 +228,11 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       {whyNot !== null && (
         <p className="tx-wf-card-note" data-testid="wayfinding-closures-why-not">
           {whyNot}
+        </p>
+      )}
+      {map.publishedVersionId === null && standing.length > 0 && (
+        <p className="tx-wf-card-note" data-testid="wayfinding-closures-unpublished">
+          {CLOSURES_WHILE_UNPUBLISHED}
         </p>
       )}
       {readOnly && canClose && (
@@ -293,6 +315,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
       <EndClosureDialog
         closure={ending}
         map={named}
+        published={map.publishedVersionId !== null}
         closures={items}
         zone={zone}
         onClose={() => {

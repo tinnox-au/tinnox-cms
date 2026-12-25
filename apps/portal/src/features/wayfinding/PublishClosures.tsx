@@ -116,31 +116,38 @@ export function PublishClosures({
               something is closed that they cannot place. After the publish, end it, and close the
               way again on this version if it still cannot be used.
             </p>
-            {opened.map(({ closure, lacks, gone, differs, returns }) => (
-              <Checkbox
-                key={closure.id}
-                checked={accepted.has(closure.id)}
-                disabled={locked}
-                label={
-                  <>
-                    {[
-                      lacks.length > 0 && `Send visitors this way again: ${named(lacks)}.`,
-                      gone.length > 0 &&
-                        `On neither map, so visitors already go this way: ${named(gone)}.`,
-                      differs.length > 0 && `Part of this may open: ${named(differs)}.`,
-                      returns.length > 0 && `Close this again: ${named(returns)}.`,
-                    ]
-                      .filter((part) => part !== false)
-                      .join(' ')}
-                  </>
-                }
-                hint={whenAndWhy(closure, zone)}
-                data-testid={`wayfinding-publish-reopen-${closure.id}`}
-                onChange={() => {
-                  onToggle(closure.id);
-                }}
-              />
-            ))}
+            {opened.map(({ closure, lacks, gone, differs, returns }) => {
+              // One that has not started closes nothing yet: nothing of it opens "again".
+              const planned = closure.state === 'coming';
+              return (
+                <Checkbox
+                  key={closure.id}
+                  checked={accepted.has(closure.id)}
+                  disabled={locked}
+                  label={
+                    <>
+                      {[
+                        lacks.length > 0 &&
+                          `${planned ? 'Do not close this as planned' : 'Send visitors this way again'}: ${named(lacks)}.`,
+                        gone.length > 0 &&
+                          `On neither map, so visitors already go this way: ${named(gone)}.`,
+                        differs.length > 0 &&
+                          `${planned ? 'Part of this may not close as planned' : 'Part of this may open'}: ${named(differs)}.`,
+                        returns.length > 0 &&
+                          `${planned ? 'Close this as planned' : 'Close this again'}: ${named(returns)}.`,
+                      ]
+                        .filter((part) => part !== false)
+                        .join(' ')}
+                    </>
+                  }
+                  hint={whenAndWhy(closure, zone)}
+                  data-testid={`wayfinding-publish-reopen-${closure.id}`}
+                  onChange={() => {
+                    onToggle(closure.id);
+                  }}
+                />
+              );
+            })}
           </div>
         </Banner>
       )}

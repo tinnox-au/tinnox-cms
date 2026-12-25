@@ -2221,3 +2221,36 @@ One pull request on `main` at `efe47812`, by Fable 5.2, each point a failing tes
 - Format 1 in the page waits for Michael's word about his own test map.
 
 **Not verified.** Chromium only: no phone, no Safari, no screen reader. The real press of "Call 000" was not tried and must not be by a test: it is on Michael's list for the phone tests, to look at the dialler and not to call. Pictures, before and after: `docs/evidence/wayfinding-phone-visitor-*.png`.
+
+### 14.52 Wayfinding in the portal reviewed again, fixed and made simpler (CMS-156, 2026-12-25)
+
+Michael asked on 23 December for the wayfinding app to be reviewed, fixed and simplified part by part (card CMS-156). This part is the portal: `apps/portal/src/features/wayfinding`, `apps/portal/src/lib/wayfinding*.ts`, the wayfinding parts of the playlist editor, and `tests/e2e/26` to `28`, read by Fable 5.2 before any earlier review, on `main` and as pull requests 297 and 301 left it.
+
+**Findings.** No Critical. One High, in pull request 297 before it merged and fixed there: a publish confirmation outlived what it confirmed. About fifteen Mediums and thirty Lows; the list with each failing case is in pull requests 308, 320, 324 and this one.
+
+**Tools.** A stricter `tsc` and typescript-eslint's strictest sets: nothing real. Unused exports, cycles (none) and styles (none dead). Answers held back and reordered in the browser tests: twelve faults proved. Times at the format's limits: under a second, but for typing in "Exact direction" (0.4 to 0.9 s a key). axe at two widths on every changed state. Planted faults, 27 in a copy: 19 failed a test, 6 more do after new tests, 1 is the same code, 1 is left (a name not trimmed at create).
+
+**Fixed.**
+
+- Pull request 308: the import shows the file chosen last, whichever read ends last; a Wayfinding app's places and links are read again after a refusal, with "Try again"; a confirmation opens again without the refusal of the time before; a link is made only for a place its picker shows; the maps page keeps the apps section when the maps cannot be read; "Withdraw", "Delete map" and "Revoke" say that a screen goes on showing its copy and that a push is refused.
+- Pull request 320: "Discard what you entered?" before the Wayfinding app form is closed with something entered (Michael, 24 December 2026), and the mounting hint for an upright panel (830 mm, by session fable-kiosk's sums).
+- Pull request 324: "Wayfinding" and "Wayfinding app" in the playlist editor where it said "Maps" and "Map" (Michael, 24 December 2026).
+- This pull request, after 297 and 301 merged, each with a test that failed first:
+  - "Discard what you entered?" in the closure form and the place list too.
+  - The publish dialog names a public place that gets another use (a kiosk that becomes a defibrillator) or moves by a metre or more, a level that becomes public with no place or room on it, and how many paths and connectors stop being step-free. `publicChange` compared names, codes and levels only, so such a version was published under "No place becomes public that visitors do not see now", in the calm tone.
+  - A closure in force that closes nothing is not said to be "Closed now": "No version published", to every member, with a note on the card; "Not on the map now", to a holder of `map.write`, from the document they already read. No route changed.
+  - Ending or calling off a closure names the planned closures of the same way, so two planned ones no longer read "It will not be closed"; the publish dialog says "Do not close this as planned" of a closure that has not started, not "Send visitors this way again"; ending one while nothing is published says that it changes nothing for visitors.
+  - The place list shows the file chosen last; "What changed" tells the page when it closes because the map was withdrawn; a position that is not a number ("2,5") is said; the picture goes to the level chosen.
+
+**Simpler** (pull request 311), no test edited: the four confirmations are one hook, `useConfirmedAction`. Nine files went from 2,176 to 2,145 lines and the four dialogs' longest functions from 67 to 77 lines down to 42 to 52. The markup of 24 states was the same before and after, and 23 of 24 pictures to the byte (one differs by a pixel of scroll, as two runs of one build do).
+
+**Left, and why.**
+
+- In `PlaceEditor.tsx` and `lib/guidance.ts`, which the licence pull request 331 changes: the editor sorts its places at every key (about 50 ms at 13,000 places); a save whose answer was lost is said to come back unsaved; the empty maps list tells an Editor to publish.
+- Two Lows of 297's own review that are not small: the publish dialog's "Reading…" lines tell a screen reader nothing when the reading ends, and the place list does not say what a change does to Wayfinding apps and links (the publish dialog says it before visitors see anything).
+- A Viewer still reads "Closed now" for a closure whose ways the published map lacks: telling them needs the closures' list to answer it, a change to a route's answer (session fable-api).
+- The category and the logo of a public place that change are not named in the publish dialog; the remaining Lows of the map's page; the "Exact direction" picture drawn at every key; the larger simplifications; format 1 out of the portal, which waits for Michael's word.
+
+**Not verified.** No screen reader and Chromium only. The end-to-end and integration suites ran in CI, not on the reviewer's machine.
+
+No migration, grant, route change, residual, allow-list entry, shortcut or dependency.

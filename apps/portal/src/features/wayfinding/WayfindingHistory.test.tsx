@@ -16,6 +16,7 @@ import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.t
 import { ToastProvider } from '../../ui/index.ts';
 import { ApiRequestError } from '../../api/client.ts';
 import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
+import { CompareVersionDialog } from './CompareVersionDialog.tsx';
 import { PublishMapDialog } from './PublishMapDialog.tsx';
 import { WayfindingMapPage } from './WayfindingMapPage.tsx';
 import {
@@ -600,5 +601,21 @@ describe('publishing an earlier version again', () => {
     await shows(dialog, 'What visitors will see could not be read');
     expect(dialog.getByTestId('wayfinding-publish-places').query()).toBeNull();
     await expect.element(dialog.getByTestId('wayfinding-publish-confirm')).toBeDisabled();
+  });
+});
+
+describe('"What changed" once nothing is published any more', () => {
+  it('tells the page that it closed, so it does not open by itself when a version is published again', async () => {
+    api.getWayfindingVersionDocument.mockResolvedValue(inventedMap());
+    const onClose = vi.fn();
+    const dialogOf = (published: typeof NOW | null) => (
+      <CompareVersionDialog version={DRAFT} published={published} onClose={onClose} />
+    );
+    const screen = await render(dialogOf(NOW));
+    await expect.element(screen.getByTestId('wayfinding-compare-dialog')).toBeVisible();
+    expect(onClose).not.toHaveBeenCalled();
+    // The map was withdrawn in another tab, and the page has read it again.
+    await screen.rerender(dialogOf(null));
+    await expect.poll(() => onClose.mock.calls.length).toBeGreaterThan(0);
   });
 });

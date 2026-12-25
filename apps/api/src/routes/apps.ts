@@ -25,6 +25,7 @@ import { APP_COLUMNS, directoriesOff, toAppDto, type AppRow } from '../app-rows.
 import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
+import { lockAtVersion } from '../document-version.ts';
 import { found, HttpError, parseInput } from '../errors.ts';
 import { IS_BUILT_IN_APP } from '../web-page-rows.ts';
 
@@ -114,7 +115,7 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.patch(ROUTES.appPattern, async (request): Promise<AppDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
-    const patch = parseInput(AppPatchSchema, request.body, 'app');
+    const { expectedUpdatedAt, ...patch } = parseInput(AppPatchSchema, request.body, 'app');
     return changeAsOperator(ctx, request, async (tx) => {
       const locked = await tx.query<{ type: string }>(
         `SELECT a.type FROM app a
@@ -127,6 +128,9 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
           details: [{ path: 'content.type', message: `must be ${current.type}` }],
         });
       }
+      // Sent with content, which replaces every row of a directory (D24): 409 stale unless the
+      // row, held by the lock above, still has the version the edit started from.
+      if (expectedUpdatedAt !== undefined) await lockAtVersion(tx, 'app', id, expectedUpdatedAt);
       await tx.query(
         `UPDATE app
          SET name = COALESCE($2, name),

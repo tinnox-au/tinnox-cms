@@ -1989,6 +1989,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <EndClosureDialog
               closure={wayfindingClosure(1)}
               map={closureMapOf(inventedHall())}
+              published
               closures={[wayfindingClosure(1), wayfindingClosure(2)]}
               zone="Australia/Sydney"
               onClose={noop}
