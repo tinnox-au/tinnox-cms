@@ -84,3 +84,21 @@ government has a masthead, only education is warm with a coloured panel.
   https://www.monash.edu/brandbook/digital/campus-screens , https://digitalsignage.ubc.ca/ ,
   https://marcomm.tamu.edu/digital-signage/policies/
 - Type: https://www.brailleinstitute.org/freefont/ (Atkinson Hyperlegible, SIL OFL)
+
+## What changed during the builds
+
+Written after the three sectors were built and reviewed. Each sector's `DESIGN.md` has the detail.
+
+- Government dropped the monospace: Atkinson Hyperlegible Mono set times too wide, and the sans
+  has tabular figures. Its table text is 15 px, not 16, so six real columns fit beside the
+  navigation; body text, fields and buttons stay at 16. The emergency line is on every page, the
+  navigation carries counts, and Users and Audit log are links in the masthead.
+- Corporate names screens without the city (the Site column carries it), uses a blue of its own
+  for "Updating", "Waiting for player" and "Processing", opens the selected item beside the list
+  on Media, Apps, Playlists and Layouts, and draws the app previews as the player draws them
+  (plain type on one colour), after reading `packages/app-render`.
+- Education puts the four counters inside the "today" panel, shows changes waiting as a strip
+  with the push sentence, keeps Screens as a table grouped by building tag, and turns the shell
+  into a top bar under 1100 px, not 900. Its day line runs 6 am to 10 pm so no event is cut.
+- `lib.mjs` follows Lucide's alias names (two icon names are aliases in this package version).
+- The thumbnail test was run on the final files: `../thumbnails.png`.

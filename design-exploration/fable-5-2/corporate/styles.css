@@ -2607,6 +2607,10 @@ strong {
   .counter:nth-of-type(odd) {
     border-left: 0;
   }
+  /* The first cell starts on the same line as the cell under it. */
+  .counter:first-of-type {
+    padding-left: 16px;
+  }
   .counter:nth-of-type(n + 3) {
     border-top: 1px solid var(--line);
   }
