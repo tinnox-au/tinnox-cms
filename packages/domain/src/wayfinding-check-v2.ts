@@ -36,7 +36,7 @@ import { WAYFINDING_V2_ROUTING } from './wayfinding-route-v2.ts';
 // and on a phone or a kiosk before a route is found.
 //
 // HOW IT READS. Only through `parseWayfindingMapV2`, which stops at a few problems however
-// hostile the document is. What that accepts is normalised without a word, as stage 1A does:
+// hostile the document is. What that accepts is normalised without a word, as stage 1A did:
 // coordinates are rounded to 7 decimals, and a coordinate that repeats the one before it is
 // dropped. Two ends are the same point only when the document wrote the same digits for both:
 // ends that differ there are refused even when they round to one coordinate.
