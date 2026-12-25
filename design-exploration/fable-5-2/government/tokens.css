@@ -96,7 +96,7 @@
   /* Control heights */
   --h-sm: 36px;
   --h-md: 44px;
-  --h-lg: 48px;
+  --h-lg: 52px;
 
   /* Depth: none. Nothing floats on these pages. */
   --shadow-1: none;
@@ -130,7 +130,6 @@
   --mast-line: #45597a;
   --mast-focus: #ffffff;
   --info: #0b4aa2;
-  --info-bg: #e5eefa;
   --rule: 2px;
   --measure: 68ch;
   --emergency-band-h: 52px;

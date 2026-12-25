@@ -306,6 +306,11 @@ main {
   justify-content: space-between;
   gap: 16px 32px;
 }
+h1,
+h2,
+h3 {
+  font-family: var(--font-head);
+}
 h1 {
   font-size: 34px;
   line-height: 40px;
@@ -458,6 +463,15 @@ h3 {
 }
 .sec__head + .note {
   margin: -2px 0 12px;
+}
+.note--below {
+  margin-top: 12px;
+}
+.note--caption {
+  margin-top: 8px;
+}
+.note--wide {
+  max-width: none;
 }
 .cols {
   display: grid;
@@ -716,6 +730,24 @@ h3 {
   margin-left: 8px;
   color: var(--ink-2);
 }
+.canvascell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.shape {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+.shape::before {
+  content: '';
+  width: var(--cw);
+  height: var(--ch);
+  border: 2px solid var(--ink-2);
+}
 
 /* Narrow screens read a table as stacked records. */
 .recs {
@@ -738,6 +770,13 @@ h3 {
   font-size: 15px;
   font-weight: 700;
 }
+.rec--sm {
+  font-size: 15px;
+  line-height: 22px;
+}
+.rec--flush {
+  margin-top: -10px;
+}
 
 /* ---------- Filters ---------- */
 
@@ -746,7 +785,16 @@ h3 {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 16px 20px;
-  margin-top: 24px;
+  margin-top: var(--gap, 24px);
+}
+.fieldline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--h-md);
+}
+.listblock {
+  margin-top: 16px;
 }
 .field {
   display: flex;
@@ -920,6 +968,9 @@ h3 {
   font-weight: 700;
   letter-spacing: 0;
 }
+.sublabel--below {
+  margin-top: 20px;
+}
 
 /* ---------- The open record beside a list ---------- */
 
@@ -928,7 +979,7 @@ h3 {
   grid-template-columns: minmax(0, 1fr) var(--open-w, 432px);
   gap: 0 40px;
   align-items: start;
-  margin-top: 24px;
+  margin-top: var(--gap, 24px);
 }
 .split--left {
   grid-template-columns: var(--open-w, 376px) minmax(0, 1fr);
@@ -1256,9 +1307,20 @@ h3 {
 .plainlist li + li {
   margin-top: 4px;
 }
+.plainlist--lead {
+  margin-top: 12px;
+}
+.plainlist--sm {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 22px;
+}
 
 /* ---------- Playback report ---------- */
 
+.rblock {
+  margin-top: 24px;
+}
 .rhead {
   display: flex;
   flex-wrap: wrap;
@@ -1272,7 +1334,7 @@ h3 {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.rhead + .reg thead th {
+.rhead + .scroll .reg thead th {
   padding-top: 0;
   border-top: 0;
 }
@@ -1329,7 +1391,7 @@ h3 {
 }
 .signin .btn {
   min-width: 176px;
-  min-height: 52px;
+  min-height: var(--h-lg);
   font-size: 18px;
 }
 .signin aside h2 {

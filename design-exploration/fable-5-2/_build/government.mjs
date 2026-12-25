@@ -345,13 +345,13 @@ ${fig('Not paired', 'circle', 'neutral', COUNTS.not_paired, 'No player paired ye
 <section class="sec" aria-labelledby="s-changes">
 <div class="sec__head"><h2 id="s-changes">Changes waiting to be pushed <span class="sec__count">${WAITING} screens</span></h2></div>
 ${changes}
-<p class="note" style="margin-top:12px">Nothing changes on a screen until someone presses Push to screens. Editing or assigning only prepares the change.</p>
+<p class="note note--below">Nothing changes on a screen until someone presses Push to screens. Editing or assigning only prepares the change.</p>
 </section>
 <section class="sec" aria-labelledby="s-emergency">
 <div class="sec__head"><h2 id="s-emergency">Emergency messages</h2><a class="nowrap" href="#">All messages</a></div>
 <h3 class="sublabel">The last message, as sent</h3>
 <div class="emsg"><p class="emsg__sev">${ic('triangle-alert', 16)}Warning</p><p class="emsg__h">Extreme heat today</p><p class="emsg__t">Libraries and the Aquatic and Leisure Centre are open as cool spaces until 8 pm.</p></div>
-<dl class="rec" style="--label:84px;font-size:15px;line-height:22px">
+<dl class="rec rec--sm" style="--label:84px">
 <div><dt>Sent</dt><dd>Sat 9 Jan 2027, 11:20 am AEDT, by Helen Marsh, Admin</dd></div>
 <div><dt>Ended</dt><dd>Sat 9 Jan 2027, 8:00 pm AEDT</dd></div>
 <div><dt>Shown on</dt><dd>All screens. 36 of 38 players reported showing it.<span class="sub">No report from Works Depot, lunchroom (not reporting) or Central Library, local history (not paired).</span></dd></div>
@@ -362,7 +362,7 @@ ${changes}
 <section class="sec" aria-labelledby="s-attention" style="--sec-gap:44px">
 <div class="sec__head"><h2 id="s-attention">Needs attention <span class="sec__count">${COUNTS.attention} screens</span></h2><a href="screens.html">Review screens</a></div>
 ${attention}
-<p class="note" style="margin-top:12px">An e-mail alert goes to 4 addresses when a screen stops reporting. A status is what the player software last reported, not proof of what a panel shows.</p>
+<p class="note note--below">An e-mail alert goes to 4 addresses when a screen stops reporting. A status is what the player software last reported, not proof of what a panel shows.</p>
 </section>
 
 <section class="sec" aria-labelledby="s-activity">
@@ -378,7 +378,7 @@ ${roles}
 </section>
 <section class="sec" aria-labelledby="s-library">
 <div class="sec__head"><h2 id="s-library">Library</h2><a href="media.html">All media</a></div>
-<dl class="rec" style="--label:132px;font-size:15px;line-height:22px;margin-top:-10px">
+<dl class="rec rec--sm rec--flush" style="--label:132px">
 <div><dt>Media files</dt><dd>64<span class="sub">1 processing, 1 failed</span></dd></div>
 <div><dt>Playlists</dt><dd>15</dd></div>
 <div><dt>Storage</dt><dd>1.9 GB of 20 GB used</dd></div>
@@ -477,7 +477,7 @@ ${search('q', 'Search apps')}
 ${select('type', 'Type', 'All types')}
 <div class="filters__end"><button type="button" class="btn btn--primary">Create app</button></div>
 </div>
-<div style="margin-top:16px">
+<div class="listblock">
 ${table({
   caption: 'Apps',
   cols: [{ h: 'Name', name: true }, { h: 'Type', w: '200px' }, { h: 'Used in', w: '200px' }, { h: 'Updated', w: '160px' }],
@@ -506,11 +506,11 @@ function playlists() {
   });
   const item = (art, name, kind, secs) => `<li>${thumb(art)}<span><span class="seq__name">${name}</span><span class="sub">${kind}</span></span><span class="seq__secs">${secs}</span></li>`;
   const body = `
-<div class="filters">
+<div class="filters" style="--gap:12px">
 ${search('q', 'Search playlists')}
 <div class="filters__end">${viewToggle()}<button type="button" class="btn btn--primary">New playlist</button></div>
 </div>
-<div class="split" style="--open-w:432px">
+<div class="split" style="--open-w:432px;--gap:12px">
 <div>
 ${table({
   caption: 'Playlists, newest first',
@@ -576,7 +576,7 @@ ${table({
     row('Pool timetable, portrait', 'Aquatic Centre, timetable', '20%', 1, '5 Jan, 6:20 am'),
   ],
 })}
-<p class="note" style="margin-top:12px">A layout has two to four zones, each playing a playlist. The main zone speaks for the screen: the screen reports its status from it.</p>
+<p class="note note--below">A layout has two to four zones, each playing a playlist. The main zone speaks for the screen: the screen reports its status from it.</p>
 </div>
 <section class="open" aria-labelledby="open-h">
 <p class="open__kicker">Open layout, on a 1920 × 1080 px canvas</p>
@@ -585,7 +585,7 @@ ${table({
 <div class="zone" style="--x:0%;--y:0%;--zw:100%;--zh:88%"><img src="art/customer-service-hours.svg" alt="" width="480" height="270"><span class="zone__label">Main zone</span></div>
 <div class="zone zone--band" style="--x:0%;--y:88%;--zw:100%;--zh:12%"><span class="zone__label">Band</span><span class="zone__ticker" style="--pad:64px">Council meeting Tue 19 Jan, 6 pm · Bin days change in Australia Day week</span></div>
 </div>
-<p class="note" style="margin-top:8px">The assigned content, drawn. Not a picture of a screen.</p>
+<p class="note note--caption">The assigned content, drawn. Not a picture of a screen.</p>
 <dl class="rec" style="--label:108px">
 <div><dt>Main zone</dt><dd><a href="playlists.html">Service notices</a><span class="sub">Playlist, 6 items, 1:20. The top 88% of the canvas.</span></dd></div>
 <div><dt>Band</dt><dd><a href="playlists.html">Service ticker</a><span class="sub">Playlist, 1 item, a ticker app. The bottom 12%.</span></dd></div>
@@ -629,8 +629,8 @@ ${table({
     row('Libraries, opening and closing', 'Library notices, all branches', '8 Jan 2027, 4:52 pm', 3, 2),
   ],
 })}
-<h2 class="sublabel" style="margin-top:20px">Weekly events of the open schedule</h2>
-<ul class="plainlist" style="margin-top:6px;font-size:15px;line-height:22px">
+<h2 class="sublabel sublabel--below">Weekly events of the open schedule</h2>
+<ul class="plainlist plainlist--sm">
 <li>Mon to Fri, 8:30 to 10:00 am: Rates and payments</li>
 <li>Mon to Fri, 12:00 to 2:00 pm: Service notices</li>
 <li>Tue, 5:00 to 9:00 pm: Council meeting nights</li>
@@ -644,7 +644,7 @@ ${table({
 <div class="week__day"></div>${days.map((d) => `<div class="week__day">${d}</div>`).join('')}
 <div class="week__hours">${hours}</div>${days.map((_, i) => `<div class="week__col">${col(i)}</div>`).join('')}
 </div>
-<p class="note" style="margin-top:8px;max-width:none">At every other time the default playlist plays: <a href="playlists.html">Civic Centre foyer, weekdays</a>. Assigned to 1 screen: Civic Centre, foyer.</p>
+<p class="note note--caption note--wide">At every other time the default playlist plays: <a href="playlists.html">Civic Centre foyer, weekdays</a>. Assigned to 1 screen: Civic Centre, foyer.</p>
 </section>
 </div>`;
   return shell({ id: 'schedules', title: 'Schedules', lead: '4 schedules. Each has a default playlist and weekly events.', body });
@@ -660,8 +660,14 @@ function screens() {
     const state = s.push === 'up' ? 'Up to date' : mark(PUSH, s.push, '', { inline: true });
     return `${s.content}<span class="sub">${s.kind} · ${state}</span>`;
   };
+  // The canvas as a small outline in its own proportions, then its size in words.
+  const canvas = (size) => {
+    const [w, h] = size.split(' × ').map(Number);
+    const k = 20 / Math.max(w, h);
+    return `<span class="canvascell"><span class="shape" style="--cw:${Math.max(6, Math.round(w * k))}px;--ch:${Math.max(6, Math.round(h * k))}px"></span>${t(size)}</span>`;
+  };
   const rows = SCREENS.filter((s) => shown.includes(s.name)).map((s) => ({
-    cells: [checkbox(s.name), `<a href="#">${placed(s.name)}</a>`, st(s.status, s.report), content(s), s.site, t(s.canvas), tags(s.tags)],
+    cells: [checkbox(s.name), `<a href="#">${placed(s.name)}</a>`, st(s.status, s.report), content(s), s.site, canvas(s.canvas), tags(s.tags)],
   }));
   const tabs = [['All', TOTAL, true], ['In sync', COUNTS.in_sync], ['Updating or waiting', COUNTS.pending], ['Needs attention', COUNTS.attention], ['Not paired', COUNTS.not_paired]];
   const body = `
@@ -673,7 +679,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP} <button type="button" class="linkbtn">Refresh</button></p></div>
 ${table({
   caption: 'Screens, as each player last reported',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '228px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '164px', drop: 'md' }, { h: 'Canvas', w: '100px', drop: 'lg' }, { h: 'Tags', w: '126px', drop: 'lg' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '220px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '152px', drop: 'md' }, { h: 'Canvas', w: '132px', drop: 'lg' }, { h: 'Tags', w: '124px', drop: 'lg' }],
   rows,
 })}
 ${pager(1, 10, TOTAL, 'screens')}`;
@@ -689,7 +695,7 @@ ${pager(1, 10, TOTAL, 'screens')}`;
 
 function reports() {
   const block = (id, name, site, total, plays, rows, other) => `
-<section aria-labelledby="${id}" style="margin-top:24px">
+<section class="rblock" aria-labelledby="${id}">
 <div class="rhead"><h2 id="${id}">${name} <span class="sec__count">site: ${site}</span></h2><p class="rhead__total"><b>${plays} plays</b>, ${total} shown</p></div>
 ${table({
   caption: `Playback on ${name}`,
@@ -698,16 +704,16 @@ ${table({
 })}
 </section>`;
   const body = `
-<ul class="plainlist" style="margin-top:12px">
+<ul class="plainlist plainlist--lead">
 <li>Some playback can be missing, for example when a player was switched off, had no connection for a long time, or restarted. A gap does not always mean that nothing played.</li>
 <li>Time when something else was showing, such as an emergency message, is listed separately and is not counted.</li>
 </ul>
 <div class="filters">
 ${select('period', 'Period', 'Last 7 days: 6 to 12 Jan 2027')}
-<div class="field"><span class="field__label">Screens</span><span style="display:flex;align-items:center;gap:14px;min-height:44px">All 38 screens<button type="button" class="linkbtn">Filter screens</button></span></div>
+<div class="field"><span class="field__label">Screens</span><span class="fieldline">All 38 screens<button type="button" class="linkbtn">Filter screens</button></span></div>
 <div class="filters__end"><button type="button" class="btn">${ic('download')}Download summary (CSV)</button><button type="button" class="btn">${ic('download')}Download detail (CSV)</button></div>
 </div>
-<p class="note" style="margin-top:10px;max-width:none">Each day runs from midnight to midnight in the time zone of the screen’s site. Summary: one row per screen, item and day. Detail: one row per logged play.</p>
+<p class="note note--below note--wide">Each day runs from midnight to midnight in the time zone of the screen’s site. Summary: one row per screen, item and day. Detail: one row per logged play.</p>
 <div class="notice notice--warn">${ic('triangle-alert', 20)}<div><h2>About these screens</h2><ul>
 <li><strong>Works Depot, lunchroom.</strong> This player has reported no playback since 8 Jan 2027, 3:42 pm AEDT.</li>
 <li><strong>Central Library, local history.</strong> No player is paired with this screen, so there is nothing to report.</li>
