@@ -426,6 +426,16 @@ h3 {
   line-height: 24px;
   font-weight: 700;
 }
+.sec__links {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 24px;
+  white-space: nowrap;
+}
+.stamp .linkbtn {
+  margin-left: 12px;
+  font-size: 15px;
+}
 .sec__count {
   margin-left: 6px;
   color: var(--ink-2);
@@ -576,6 +586,9 @@ h3 {
 .reg .name {
   text-wrap: balance;
 }
+.reg .name .sub {
+  text-wrap: wrap;
+}
 .reg .name a {
   color: var(--ink);
   text-decoration-color: var(--line-control);
@@ -600,7 +613,7 @@ h3 {
   padding-left: 14px;
   box-shadow: inset 4px 0 0 var(--accent);
 }
-.reg .datehead th {
+.reg .datehead td {
   padding: 16px 0 6px;
   border-bottom: 1px solid var(--line-strong);
   font-size: 14px;
@@ -619,8 +632,9 @@ h3 {
 }
 .thumb {
   flex: none;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 72px;
   height: 44px;
   border: 1px solid var(--line-control);
@@ -640,10 +654,20 @@ h3 {
   object-fit: contain;
 }
 .check {
+  appearance: none;
+  display: block;
   width: 24px;
   height: 24px;
   margin: 0;
-  accent-color: var(--accent);
+  border: 2px solid var(--line-control);
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  cursor: pointer;
+}
+.check:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--surface);
 }
 .tag {
   display: inline-flex;
@@ -817,9 +841,11 @@ h3 {
   text-decoration: none;
 }
 .tabs .n {
+  display: inline-block;
   color: var(--ink-2);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  text-decoration: none;
 }
 .pager {
   display: flex;
@@ -1111,9 +1137,72 @@ h3 {
   border: 1px solid var(--line-control);
   background: var(--surface);
 }
-.plan svg {
+.plan__map {
+  position: relative;
+  aspect-ratio: 376 / 208;
+  margin: 12px;
+  border: 2px solid var(--line-strong);
+  font-size: 12px;
+  line-height: 16px;
+}
+.plan__room {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: var(--pw);
+  height: var(--ph);
+  padding: 7px 9px;
+  border: 1px solid var(--line-control);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.plan__room b {
+  display: block;
+  font-weight: 700;
+}
+.plan__room--closed {
+  border: 2px solid var(--danger);
+  background: var(--danger-bg);
+}
+.plan__route {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
+  height: 100%;
+  fill: none;
+  stroke: var(--link);
+  stroke-width: 3;
+  stroke-dasharray: 1 7;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.plan__dot {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--link);
+}
+.plan__dot--dest {
+  border: 3px solid var(--link);
+  background: var(--surface);
+}
+.plan__here {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  margin-top: -8px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.plan__map {
+  background: var(--surface);
 }
 .plan figcaption {
   padding: 8px 12px;
@@ -1121,47 +1210,6 @@ h3 {
   color: var(--ink-2);
   font-size: 14px;
   line-height: 20px;
-}
-.plan .p-wall {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 2;
-}
-.plan .p-room {
-  fill: var(--surface-2);
-  stroke: var(--line-control);
-  stroke-width: 1;
-}
-.plan .p-text {
-  fill: var(--ink);
-  font: 400 12px var(--font-body);
-}
-.plan .p-route {
-  fill: none;
-  stroke: var(--link);
-  stroke-width: 3;
-  stroke-dasharray: 1 7;
-  stroke-linecap: round;
-}
-.plan .p-here {
-  fill: var(--link);
-}
-.plan .p-dest {
-  fill: var(--surface);
-  stroke: var(--link);
-  stroke-width: 3;
-}
-.plan .p-closed {
-  fill: var(--danger-bg);
-  stroke: var(--danger);
-  stroke-width: 1.5;
-}
-.plan .p-closedx {
-  stroke: var(--danger);
-  stroke-width: 1.5;
-}
-.plan .p-strong {
-  font-weight: 700;
 }
 
 /* ---------- Notices and plain lists ---------- */
@@ -1254,7 +1302,7 @@ h3 {
   width: 100%;
   max-width: 1264px;
   margin: 0 auto;
-  padding: 120px 88px 64px;
+  padding: 144px 88px 64px;
 }
 .signin h1 {
   font-size: 44px;

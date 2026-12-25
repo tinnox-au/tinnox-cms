@@ -61,17 +61,17 @@
 <div class="entry__acts"><a class="btn" href="#">Open maps</a></div>
 </div>
 <figure class="plan">
-<svg viewBox="0 0 400 232" role="img" aria-labelledby="plan-t plan-d"><title id="plan-t">Civic Centre, ground floor</title><desc id="plan-d">A route from the entry to the customer service counters. The lift is marked closed.</desc>
-<rect class="p-wall" x="12" y="12" width="376" height="208"/>
-<rect class="p-room" x="12" y="12" width="156" height="84"/><text class="p-text p-strong" x="24" y="36">Customer service</text><text class="p-text" x="24" y="53">Counters 1 to 6</text>
-<rect class="p-room" x="168" y="12" width="110" height="84"/><text class="p-text p-strong" x="180" y="36">Payments</text>
-<rect class="p-room" x="278" y="12" width="110" height="84"/><text class="p-text p-strong" x="290" y="36">Meeting room</text>
-<rect class="p-room" x="232" y="140" width="64" height="56"/><text class="p-text p-strong" x="243" y="173">Stairs</text>
-<rect class="p-closed" x="312" y="140" width="64" height="56"/><path class="p-closedx" d="M312 140 L376 196 M376 140 L312 196"/><text class="p-text p-strong" x="312" y="213">Lift: closed</text>
-<path class="p-route" d="M60 190 V124 H98 V98"/>
-<circle class="p-here" cx="60" cy="194" r="7"/><text class="p-text p-strong" x="76" y="198">You are here: entry</text>
-<circle class="p-dest" cx="98" cy="92" r="6"/>
-</svg>
+<div class="plan__map" role="img" aria-label="Civic Centre, ground floor: a route from the entry to the customer service counters. The lift is marked closed.">
+<svg class="plan__route" viewBox="0 0 376 208" preserveAspectRatio="none" aria-hidden="true"><path d="M48 178 V112 H86 V84"/></svg>
+<span class="plan__room" style="--x:0%;--y:0%;--pw:42%;--ph:40%"><b>Customer service</b>Counters 1 to 6</span>
+<span class="plan__room" style="--x:42%;--y:0%;--pw:29%;--ph:40%"><b>Payments</b></span>
+<span class="plan__room" style="--x:71%;--y:0%;--pw:29%;--ph:40%"><b>Meeting room</b></span>
+<span class="plan__room" style="--x:58%;--y:62%;--pw:17%;--ph:27%"><b>Stairs</b></span>
+<span class="plan__room plan__room--closed" style="--x:79%;--y:62%;--pw:17%;--ph:27%"><b>Lift</b>Closed</span>
+<span class="plan__dot plan__dot--dest" style="--x:22.9%;--y:40%"></span>
+<span class="plan__dot" style="--x:12.8%;--y:86%"></span>
+<span class="plan__here" style="--x:17%;--y:86%">You are here: entry</span>
+</div>
 <figcaption>Civic Centre, ground floor. A drawing of the map a visitor sees.</figcaption>
 </figure>
 </section>
@@ -81,7 +81,8 @@
 <div class="filters__end"><button type="button" class="btn btn--primary">Create app</button></div>
 </div>
 <div style="margin-top:16px">
-<table class="reg"><caption class="vh">Apps</caption><thead><tr><th scope="col">Name</th><th scope="col" class="w" style="--w:200px">Type</th><th scope="col" class="w" style="--w:200px">Used in</th><th scope="col" class="w" style="--w:160px">Updated</th></tr></thead><tbody>
+<table class="reg"><caption class="vh">Apps</caption><thead><tr><th scope="col">Name</th><th scope="col" class="w" style="--w:200px">Type</th><th scope="col" class="w" style="--w:200px">Used in</th><th scope="col" class="w" style="--w:160px">Updated</th></tr></thead>
+<tbody>
 <tr><th scope="row" class="name"><a href="#">Civic Centre clock</a></th><td>Clock</td><td>3 playlists</td><td><span class="nowrap"> 4 Jan,  8:40 am</span></td></tr>
 <tr><th scope="row" class="name"><a href="#">Civic Centre directory</a></th><td>Directory</td><td>1 playlist</td><td><span class="nowrap">11 Jan,  2:15 pm</span></td></tr>
 <tr><th scope="row" class="name"><a href="#">Counter closed notice</a></th><td>Text</td><td>Not used</td><td><span class="nowrap">18 Dec,  4:05 pm</span></td></tr>

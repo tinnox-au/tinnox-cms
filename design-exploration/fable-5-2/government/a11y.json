@@ -3,7 +3,7 @@
     "lane": "fable-5-2",
     "sector": "government",
     "axeViolations": 0,
-    "axeUndecided": 8,
+    "axeUndecided": 0,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -17,21 +17,7 @@
     {
       "page": "apps",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 7,
-          "targets": [
-            ".p-strong[x=\"24\"][y=\"36\"]",
-            "text[y=\"53\"]",
-            "text[x=\"180\"]",
-            "text[x=\"290\"]",
-            "text[x=\"243\"]",
-            "text[y=\"213\"]",
-            "text[x=\"76\"]"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 51,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -41,15 +27,7 @@
     {
       "page": "dashboard",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "th-has-data-cells",
-          "count": 1,
-          "targets": [
-            "section[aria-labelledby=\"s-activity\"] > table"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 41,
       "scrollsSideways": false,
       "remoteRequests": [],

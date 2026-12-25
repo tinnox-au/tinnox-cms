@@ -85,14 +85,19 @@ function table({ caption, cols, rows, recs = false, title = cols.findIndex((c) =
     const klass = [c.num ? 'num' : '', c.check ? 'check-cell' : ''].filter(Boolean).join(' ');
     return `<td${klass ? ` class="${klass}"` : ''}>${html}</td>`;
   };
-  const body = rows
-    .map((r) =>
+  // A dated group is a tbody of its own under a line that gives the date. Each row of such a
+  // table also carries its date as hidden text, so no row depends on the line above it.
+  const groups = [];
+  for (const r of rows) {
+    if (r.datehead || !groups.length) groups.push([]);
+    groups.at(-1).push(
       r.datehead
-        ? `<tr class="datehead"><th scope="colgroup" colspan="${cols.length}">${r.datehead}</th></tr>`
+        ? `<tr class="datehead"><td colspan="${cols.length}">${r.datehead}</td></tr>`
         : `<tr${r.cls ? ` class="${r.cls}"` : ''}>${r.cells.map((html, i) => cell(cols[i], html)).join('')}</tr>`,
-    )
-    .join('\n');
-  const out = `<table class="reg${recs ? ' has-recs' : ''}"><caption class="vh">${caption}</caption><thead><tr>${cols.map(th).join('')}</tr></thead><tbody>\n${body}\n</tbody></table>`;
+    );
+  }
+  const body = groups.map((g) => `<tbody>\n${g.join('\n')}\n</tbody>`).join('\n');
+  const out = `<table class="reg${recs ? ' has-recs' : ''}"><caption class="vh">${caption}</caption><thead><tr>${cols.map(th).join('')}</tr></thead>\n${body}</table>`;
   if (!recs) return out;
   const head = title < 0 ? 0 : title;
   const list = rows
@@ -287,7 +292,8 @@ function dashboard() {
       { cells: ['<a href="screens.html">Works Depot, lunchroom</a>', st('not_reporting'), `5 days ago<span class="sub">8 Jan 2027, 3:42 pm AEDT</span>`, 'Works Depot'] },
     ],
   });
-  const ev = (at, action, result, who, role, object) => ({ cells: [when(at), action, mark(RESULT, result), person(who, role), object] });
+  const ev = (date, at, action, result, who, role, object) => ({ cells: [`<span class="vh">${date}, </span>${when(at)}`, action, mark(RESULT, result), person(who, role), object] });
+  const [D13, D12] = ['13 Jan 2027', '12 Jan 2027'];
   const activity = table({
     caption: 'Recent activity, from the audit log',
     recs: true,
@@ -295,15 +301,15 @@ function dashboard() {
     cols: [{ h: 'Time', w: '124px' }, { h: 'Action', w: '268px' }, { h: 'Result', w: '136px' }, { h: 'Person', w: '176px' }, { h: 'Object' }],
     rows: [
       { datehead: 'Today, Wed 13 Jan 2027' },
-      ev('10:02:41 am', 'Playlist updated', 'ok', 'Daniel Okoye', 'Admin', '<a href="playlists.html">Service notices</a>'),
-      ev('9:58:12 am', 'Media added', 'ok', 'Priya Deshmukh', 'Editor', '<a href="media.html">Waste collection changes, Australia Day week.png</a>'),
-      ev('9:41:30 am', 'Schedule updated', 'ok', 'Anh Pham', 'Admin', '<a href="schedules.html">Council Chamber, meeting nights</a>'),
-      ev('9:31:55 am', 'Person signed in', 'ok', 'Helen Marsh', 'Admin', 'Helen Marsh'),
-      ev('9:20:16 am', 'Media upload', 'failed', 'Bronwyn Avery', 'Editor', '<a href="media.html">Pool safety briefing.mov</a>'),
-      ev('9:05:02 am', 'Pairing code entered', 'refused', 'Owen Phelps', 'Editor', '<a href="screens.html">Northside Library, noticeboard</a>'),
+      ev(D13, '10:02:41 am', 'Playlist updated', 'ok', 'Daniel Okoye', 'Admin', '<a href="playlists.html">Service notices</a>'),
+      ev(D13, '9:58:12 am', 'Media added', 'ok', 'Priya Deshmukh', 'Editor', '<a href="media.html">Waste collection changes, Australia Day week.png</a>'),
+      ev(D13, '9:41:30 am', 'Schedule updated', 'ok', 'Anh Pham', 'Admin', '<a href="schedules.html">Council Chamber, meeting nights</a>'),
+      ev(D13, '9:31:55 am', 'Person signed in', 'ok', 'Helen Marsh', 'Admin', 'Helen Marsh'),
+      ev(D13, '9:20:16 am', 'Media upload', 'failed', 'Bronwyn Avery', 'Editor', '<a href="media.html">Pool safety briefing.mov</a>'),
+      ev(D13, '9:05:02 am', 'Pairing code entered', 'refused', 'Owen Phelps', 'Editor', '<a href="screens.html">Northside Library, noticeboard</a>'),
       { datehead: 'Tue 12 Jan 2027' },
-      ev('4:47:19 pm', 'Pushed to screens', 'ok', 'Daniel Okoye', 'Admin', '12 screens'),
-      ev('4:30:44 pm', 'Role changed, Viewer to Editor', 'ok', 'Susan Trevally', 'Owner', 'Nicola Brand'),
+      ev(D12, '4:47:19 pm', 'Pushed to screens', 'ok', 'Daniel Okoye', 'Admin', '12 screens'),
+      ev(D12, '4:30:44 pm', 'Role changed, Viewer to Editor', 'ok', 'Susan Trevally', 'Owner', 'Nicola Brand'),
     ],
   });
   const roles = table({
@@ -319,7 +325,7 @@ function dashboard() {
   });
   const body = `
 <section class="sec" aria-labelledby="s-status" style="--sec-gap:28px">
-<div class="sec__head"><h2 id="s-status">Screen status <span class="sec__count">as at 10:15 am AEDT, Wed 13 Jan 2027</span></h2><a href="screens.html">All ${TOTAL} screens</a></div>
+<div class="sec__head"><h2 id="s-status">Screen status <span class="sec__count">as at 10:15 am AEDT, Wed 13 Jan 2027</span></h2><span class="sec__links"><button type="button" class="linkbtn">Refresh</button><a href="screens.html">All ${TOTAL} screens</a></span></div>
 <dl class="figs">
 ${fig('In sync', 'circle-check', 'ok', COUNTS.in_sync, 'In sync or standing by')}
 ${fig('Updating or waiting', 'refresh-cw', 'info', COUNTS.pending, 'Updating, waiting for player or nothing pushed')}
@@ -399,7 +405,7 @@ function media() {
   });
   const rows = [
     row('waste-collection', 'land', 'Waste collection changes, Australia Day week.png', '', 'Image', '1920 × 1080 px', '388 KB', ['notice'], '13 Jan, 9:58 am', 'ready'),
-    row(null, 'land', 'Pool safety briefing.mov', 'The video codec is not supported. Re-encode the video as H.264 in an MP4 container.', 'Video', '–', '96.4 MB', ['staff'], '13 Jan, 9:20 am', 'failed'),
+    row(null, 'land', 'Pool safety briefing.mov', 'The video codec is not supported. Re\u2011encode it as H.264 in MP4.', 'Video', '–', '96.4 MB', ['staff'], '13 Jan, 9:20 am', 'failed'),
     row('summer-in-tarrowmere', 'land', 'Summer in Tarrowmere 2027.mp4', '', 'Video', '1920 × 1080 px, 0:45', '38.2 MB', ['season'], '12 Jan, 4:12 pm', 'processing'),
     row('agenda-document', 'land', 'Council meeting agenda, 19 Jan 2027.pdf', '', 'Document', '14 pages', '2.1 MB', ['meet'], '12 Jan, 2:30 pm', 'ready'),
     row('council-meeting', 'land', 'Ordinary Council Meeting, 19 Jan.png', '', 'Image', '1920 × 1080 px', '301 KB', ['meet'], '12 Jan, 2:26 pm', 'ready'),
@@ -420,7 +426,7 @@ ${select('tag', 'Tag', 'Any tag')}
 <div class="tabrow"><nav aria-label="Folders"><ul class="tabs">${folders.map(([n, c, on]) => `<li><a href="media.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav></div>
 ${table({
   caption: 'Media files, newest first',
-  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '90px' }, { h: 'Details', w: '172px' }, { h: 'Size', num: true, w: '78px' }, { h: 'Tags', w: '176px' }, { h: 'Modified', w: '132px' }, { h: 'Status', w: '108px' }],
+  cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Kind', w: '86px' }, { h: 'Details', w: '166px' }, { h: 'Size', num: true, w: '74px' }, { h: 'Tags', w: '152px' }, { h: 'Modified', w: '128px' }, { h: 'Status', w: '104px' }],
   rows,
 })}
 ${pager(1, 10, 64, 'files')}`;
@@ -430,18 +436,19 @@ ${pager(1, 10, 64, 'files')}`;
 // ---------- Apps ----------
 
 function apps() {
+  const room = (x, y, w, h, name, more = '', cls = '') => `<span class="plan__room${cls ? ` ${cls}` : ''}" style="--x:${x}%;--y:${y}%;--pw:${w}%;--ph:${h}%"><b>${name}</b>${more}</span>`;
   const plan = `<figure class="plan">
-<svg viewBox="0 0 400 232" role="img" aria-labelledby="plan-t plan-d"><title id="plan-t">Civic Centre, ground floor</title><desc id="plan-d">A route from the entry to the customer service counters. The lift is marked closed.</desc>
-<rect class="p-wall" x="12" y="12" width="376" height="208"/>
-<rect class="p-room" x="12" y="12" width="156" height="84"/><text class="p-text p-strong" x="24" y="36">Customer service</text><text class="p-text" x="24" y="53">Counters 1 to 6</text>
-<rect class="p-room" x="168" y="12" width="110" height="84"/><text class="p-text p-strong" x="180" y="36">Payments</text>
-<rect class="p-room" x="278" y="12" width="110" height="84"/><text class="p-text p-strong" x="290" y="36">Meeting room</text>
-<rect class="p-room" x="232" y="140" width="64" height="56"/><text class="p-text p-strong" x="243" y="173">Stairs</text>
-<rect class="p-closed" x="312" y="140" width="64" height="56"/><path class="p-closedx" d="M312 140 L376 196 M376 140 L312 196"/><text class="p-text p-strong" x="312" y="213">Lift: closed</text>
-<path class="p-route" d="M60 190 V124 H98 V98"/>
-<circle class="p-here" cx="60" cy="194" r="7"/><text class="p-text p-strong" x="76" y="198">You are here: entry</text>
-<circle class="p-dest" cx="98" cy="92" r="6"/>
-</svg>
+<div class="plan__map" role="img" aria-label="Civic Centre, ground floor: a route from the entry to the customer service counters. The lift is marked closed.">
+<svg class="plan__route" viewBox="0 0 376 208" preserveAspectRatio="none" aria-hidden="true"><path d="M48 178 V112 H86 V84"/></svg>
+${room(0, 0, 42, 40, 'Customer service', 'Counters 1 to 6')}
+${room(42, 0, 29, 40, 'Payments')}
+${room(71, 0, 29, 40, 'Meeting room')}
+${room(58, 62, 17, 27, 'Stairs')}
+${room(79, 62, 17, 27, 'Lift', 'Closed', 'plan__room--closed')}
+<span class="plan__dot plan__dot--dest" style="--x:22.9%;--y:40%"></span>
+<span class="plan__dot" style="--x:12.8%;--y:86%"></span>
+<span class="plan__here" style="--x:17%;--y:86%">You are here: entry</span>
+</div>
 <figcaption>Civic Centre, ground floor. A drawing of the map a visitor sees.</figcaption>
 </figure>`;
   const row = (name, type, used, updated) => ({ cells: [`<a href="#">${name}</a>`, type, used, when(updated)] });
@@ -656,7 +663,7 @@ ${search('q', 'Search screens')}
 ${select('tag', 'Tag', 'Any tag')}
 <div class="filters__end">${viewToggle()}<button type="button" class="btn btn--primary">Add screen</button></div>
 </div>
-<div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP}</p></div>
+<div class="tabrow"><nav aria-label="Status"><ul class="tabs">${tabs.map(([n, c, on]) => `<li><a href="screens.html"${on ? ' aria-current="true"' : ''}>${n} <span class="n">${c}</span></a></li>`).join('')}</ul></nav><p class="stamp">${STAMP} <button type="button" class="linkbtn">Refresh</button></p></div>
 ${table({
   caption: 'Screens, as each player last reported',
   cols: [{ check: true, w: '36px' }, { h: 'Name', name: true }, { h: 'Status', w: '228px' }, { h: 'Content', w: '254px' }, { h: 'Site', w: '164px' }, { h: 'Canvas', w: '100px' }, { h: 'Tags', w: '126px' }],
