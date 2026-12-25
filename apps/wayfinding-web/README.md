@@ -14,7 +14,7 @@ storage and no analytics.
 | Mode | The address | Where the map comes from | For whom |
 |---|---|---|---|
 | **Link** | has a fragment with `t=<token>` (`https://<map host>/#t=<token>`) | One `POST /map/v1/open` to the page's own origin, with the token alone. The answer (title, starting place, closures in force, the public map) is checked against the contract and the map against the format's own parser and checker before anything is drawn. | **A visitor.** This is the page of a QR code or a link (plan 6.3 and 6.4, step 2.5). |
-| **Files** | has no `t`, in `vite dev` and the files build only | The same-origin files the Vite dev and preview servers serve (below): one format 2 file, or the three GeoJSON files of format 1, converted. | **A developer or a demo.** A host with no such files answers a bare address with one sentence about links; so does a host that answers an unknown address with a web page of its own (a single-page host), which counts as having no file. |
+| **Files** | has no `t`, in `vite dev` and the files build only | The same-origin file the Vite dev and preview servers serve (below): `map/site.json`, a map in one file. | **A developer or a demo.** A host with no such file answers a bare address with one sentence about links; so does a host that answers an unknown address with a web page of its own (a single-page host), which counts as having no file. |
 
 The files mode is the stage 1A page, as it was; its title and "About this map" panel stay hidden,
 and it shows the checker's faults and warnings in full, as before. The link mode never reads a
@@ -27,9 +27,8 @@ The address fragment (`#t=...&from=...&to=...&step-free=1&level=...`) is never s
 `docs/wayfinding-deep-links.md` is its contract, and `src/core/fragment.ts` is its parser.
 
 The checkers, the route finder and the directions are pure code in `packages/domain`
-(`wayfinding-check-v2.ts`, `wayfinding-route-v2.ts`, `wayfinding-directions-v2.ts`, and
-`wayfinding-import.ts` and `wayfinding-convert.ts` for format 1); the formats are in
-`packages/contracts/src/wayfinding.ts` and `wayfinding-v2.ts`.
+(`wayfinding-check-v2.ts`, `wayfinding-route-v2.ts`, `wayfinding-directions-v2.ts`); the format
+is in `packages/contracts/src/wayfinding-v2.ts`.
 
 ## Run
 
@@ -37,7 +36,7 @@ From the repository root (dependencies are already installed by `npm ci`):
 
 | Command | What it does |
 |---|---|
-| `npm run dev -w @tinnox/wayfinding-web` | Vite development server on `127.0.0.1:5175`. |
+| `npm run dev -w @tinnox/wayfinding-web` | Vite development server on `127.0.0.1:5175`. It has no map of its own: name one with `WAYFINDING_DEV_SITE_DIR`, or use `dev:shopping-centre`. |
 | `npm run build -w @tinnox/wayfinding-web` | The public build into `apps/wayfinding-web/dist` (no map file, no files mode, no developer text; see below). What the deployed edge serves. |
 | `npm run build:files -w @tinnox/wayfinding-web` | The files build: the same page with the files mode and the checker's lists, for trying map files with `vite preview` or the development Caddy edge. Never deployed. |
 | `npm run preview -w @tinnox/wayfinding-web` | Serves the build on `127.0.0.1:5175`. |
@@ -59,9 +58,7 @@ The page is not part of the root `npm run dev` or `npm run start:built`.
   (`src/core/page-messages.ts`) and never a list of what the checker or the open said, faults
   or warnings. The code of both is left out of the bundle, and the build fails if any of its
   text is still there (`assertBuildText` of `build/wayfinding-plugin.mjs`, with
-  `DEVELOPER_TEXT_MARKERS`). The format 1 checker and converter, which only the files mode
-  reaches (`src/core/site.ts`), are left out the same way (`FORMAT_1_MARKERS`): about 31 kB the
-  visitor's phone does not download.
+  `DEVELOPER_TEXT_MARKERS`).
 - **The files build** (`npm run build:files`, `vite build --mode files`) and `vite dev`: true.
   The files mode below with the checker's lists in it, and the detail under a link's
   sentence.
@@ -74,11 +71,10 @@ the page.
 
 ### Which map (the files mode)
 
-In `vite dev` and the files build only. With no link in the address, the page first asks for `map/site.json`, a **format 2** map in one file. When the server has none
-(404), it asks for the three **format 1** files `map/roads.geojson`, `map/places.geojson` and
-`map/areas.geojson`, and converts them (`convertWayfindingFormat1`: one outdoor level, roads for
-vehicles). Any other failure of `site.json` (not JSON, too large, server error, timeout) is shown
-as it is; the page does not fall back then. In `vite dev` and `vite preview` the plugin
+In `vite dev` and the files build only. With no link in the address, the page asks for
+`map/site.json`, a map in one file. When the server has none (404), the page has no map and says
+the one sentence about links. Any other failure of `site.json` (not JSON, too large, server
+error, timeout) is shown as it is. In `vite dev` and `vite preview` the plugin
 (`build/wayfinding-plugin.mjs`) serves:
 
 - `/map/site.json` from the file `site.json` inside the directory `WAYFINDING_DEV_SITE_DIR` names
@@ -99,61 +95,44 @@ as it is; the page does not fall back then. In `vite dev` and `vite preview` the
   The demo's fifty-two logos are generated with the map from the shop tables (a coloured shape
   and one or two letters, or a plain mark, each under 2 kB, with nothing active in it); a few
   shops have none, so that the page's fallback is shown.
-- the three format 1 files from `WAYFINDING_DEV_MAP_DIR`, when set: an **absolute** path to a
-  directory holding them (process environment or `apps/wayfinding-web/.env.local`); or from
-  `apps/wayfinding-web/dev-map/`, an invented site around longitude 135, latitude -30. **This is
-  still how a site walk on a real phone is done with a private map: keep it outside the
-  repository, and leave `WAYFINDING_DEV_SITE_DIR` unset.**
+
+A private map for a site walk on a real phone is served the same way: its `site.json` in a
+directory outside the repository, named by `WAYFINDING_DEV_SITE_DIR` (process environment or
+`apps/wayfinding-web/.env.local`).
 
 ```sh
-WAYFINDING_DEV_MAP_DIR="$HOME/maps/my-yard" npm run dev -w @tinnox/wayfinding-web
+WAYFINDING_DEV_SITE_DIR="$HOME/maps/my-site" npm run dev -w @tinnox/wayfinding-web
 ```
 
-Only those four names are served, with `Cache-Control: no-store`, so an edited export shows on
-the next reload; every other path under `/map/` is a 404. The Vite plugin compares the path as it
-was sent, before any decoding, so `..`, `%2e%2e`, `ROADS.geojson` or `roads%2egeojson` reaches
-nothing, and no request names a file: the plugin picks it from its own list. The Caddy edge below
-is looser about spelling and no looser about files: Caddy's `path` matcher decodes the path and
-ignores case, so there `/map/ROADS.geojson` and `/map/roads%2egeojson` are served, as the same
-three files and nothing else. The Caddy edge also serves `/map/site.json`, from the file
-`site.json` inside `WAYFINDING_DEV_SITE_DIR`, the same variable the same way (a 404 when it is
-unset or empty), with the same headers and `no-store`; see "Try it on an iPhone".
+Only that one name and the logos are served, with `Cache-Control: no-store`, so an edited export
+shows on the next reload; every other path under `/map/` is a 404. The Vite plugin compares the
+path as it was sent, before any decoding, so `..`, `%2e%2e`, `SITE.json` or `site%2ejson` reaches
+nothing, and no request names a file: the plugin has the one name. The Caddy edge below is looser
+about spelling and no looser about files: Caddy's `path` matcher decodes the path and ignores
+case, so there `/map/SITE.json` and `/map/site%2ejson` are served, as the same file and nothing
+else: `site.json` inside `WAYFINDING_DEV_SITE_DIR`, the same variable the same way (a 404 when it
+is unset or empty), with the same headers and `no-store`; see "Try it on an iPhone".
 
-A map file that is a symbolic link (the format 2 file included) is a 404 in `vite dev` and `vite
+A map file that is a symbolic link is a 404 in `vite dev` and `vite
 preview` (the plugin opens it without following a link and reads that open file, so a link cannot hand
 out another file). The Caddy edge
 **does** follow a link: keep none in a map directory it serves. Keep real maps outside the
 repository: every map in it is synthetic.
 
-### The map files
+### The map file
 
-Three GeoJSON FeatureCollections in EPSG:4326, as QGIS or GDAL export them (RFC 7946):
+A map is the document of `packages/contracts/src/wayfinding-v2.ts`.
 
-- `roads`: LineStrings with `name`, `oneway` (true: only in the drawn direction) and
-  `max_height_m`. One road per stretch between two junctions; roads that meet end on the
-  identical coordinate (the same digits in the file, as QGIS writes a snapped vertex). Roads
-  that cross without a shared point get a warning: a route cannot turn there.
-- `places`: Points with a unique `name` (names that differ only in capitals, spaces or invisible
-  characters count as the same) and a `kind`: gate, dock, parking, kiosk, weighbridge or
-  office. A name needs at least one character that can be seen: one made only of invisible
-  characters (a zero-width space, a Hangul filler, a braille blank) is refused.
-- `areas`: Polygons with `name` and `kind` (building, yard, parking, other). May be empty.
+The page reads at most 8 MB of the file (the format's own limit) and waits at most 15 seconds
+for it; a file that is larger, slower or not JSON is named with what was wrong, and nothing is
+checked.
 
-A format 1 map holds the three files above. A format 2 map is the document of
-`packages/contracts/src/wayfinding-v2.ts`.
-
-The page reads at most 1 MB of each format 1 file, and at most 8 MB of the format 2 file (the
-format's own limit) (the format's limits, 500 features a file and 5,000
-coordinates in all, keep any map well under that) and waits at most 15 seconds for each; a file that
-is larger, slower, missing or not JSON is named with what was wrong, and nothing is checked.
-
-The page checks what it read (`src/core/site.ts`): format 1 goes through the format 1 checker
-(its own faults, as before), is converted, and then, like a format 2 file, goes through
+The page checks what it read (`src/core/site.ts`): the document goes through
 `checkWayfindingMapV2`. The public part is then derived (`deriveWayfindingPublicMap`) and checked
 again, and the page keeps, draws and routes on that alone, as the rule of
 `packages/domain/src/wayfinding-checked.ts` (guarantee 10) says: a hidden feature is never in the
 page's state. When the checker finds a fault, the page shows the list instead of the map: the code,
-the layer or file, the feature (counted from 0), the point and what to do. Warnings are in a
+the layer, the feature (counted from 0), the point and what to do. Warnings are in a
 collapsed list under the status.
 
 ## The screen
@@ -182,7 +161,7 @@ keyboard, or a screen reader.
 - **Choose your route**: "Where are you?" (search by name or code, browse by type, and "Use my
   position (GPS)" when a level is outdoors) and "Where are you going?" (the same, without the
   kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
-  asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone (format 1) opens on Vehicle. The page
+  asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone opens on Vehicle. The page
   never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
   is chosen. The driving safety notice is at the top of the page while Vehicle is the way of
   travelling, and hidden from someone on foot.
@@ -231,7 +210,8 @@ keyboard, or a screen reader.
 ## Privacy
 
 - The position is used in the page and nowhere else. Nothing is sent anywhere: the only requests
-  are for the page's own files and the three map files, all on its own origin
+  are for the page's own files and its map (a link's one open, or the map file of the files
+  mode), all on its own origin
   (`connect-src 'self'`).
 - Nothing is stored: no cookie, no localStorage, sessionStorage or IndexedDB, no service worker.
   Closing the tab forgets everything.
@@ -313,7 +293,7 @@ src/core        Decisions, no DOM and no map library (unit-tested in Node)
   session.ts      the reducer: events (map loaded or failed, start, destination, way of
                   travelling, height, level, step, fix, failure, wake lock) to state, and the
                   view of a state at a moment (status, steps, drawing, dot, trail)
-  site.ts         checks what was read: format 1 or 2, public part derived and checked again
+  site.ts         checks what was read: the map, its public part derived and checked again
   places.ts       levels, places, categories and search (the text equivalent of the map)
   steps.ts        the directions as parts, the level notes, the route on a level
   map-style.ts    the MapLibre style as a plain object, and the live layer's GeoJSON
@@ -325,8 +305,8 @@ src/core        Decisions, no DOM and no map library (unit-tested in Node)
   page-messages.ts the sentences a visitor gets when there is no map to show
 src/platform    Browser APIs behind small interfaces
   map-source.ts   openMap: POST /map/v1/open with the token alone (15 s, answer checked against
-                  the contract); loadMap (files mode): map/site.json (8 MB, 15 s), else the
-                  three files (1 MB and 15 s each). Neither checks the map
+                  the contract); loadMap (files mode): map/site.json (8 MB, 15 s). Neither
+                  checks the map
   page-source.ts  loadPage: which of the two, and the map checked, before anything is drawn
   geolocation.ts  watchPosition
   wake-lock.ts    Screen Wake Lock
@@ -335,54 +315,38 @@ src/app.ts      Wiring: events in, view out
 src/index.ts    Reads the fragment once and starts the page
 build/          Vite plugin: the policy and the other headers, /map/* in dev and preview,
                 build checks
-dev-map/        The synthetic site (held to the domain fixture by
-                packages/domain/src/wayfinding-dev-map.test.ts)
+dev-map-v2/     The invented shopping centre the development servers show (npm run
+                dev:shopping-centre), written by npm run wayfinding:demo-site
+test-site/      The tests' own maps: a copy of the centre, and a yard of roads alone
 ```
 
 ## Try it on an iPhone
 
 **Unverified: none of this has been tried on a phone yet.** Safari gives a page the position only
 over HTTPS, so a phone on the same Wi-Fi needs an HTTPS edge. `infra/dev/Caddyfile.wayfinding` is
-one, for development only. It serves the built page and the three map files on port 8443 with a
+one, for development only. It serves the built page and the map file on port 8443 with a
 certificate from Caddy's own local authority, and proxies nothing.
 
 1. Install Caddy on the Mac: `brew install caddy`.
 2. Build the page with its files mode: `npm run build:files -w @tinnox/wayfinding-web` (the
    public build, `npm run build`, reads no map file).
-3. From the repository root, start Caddy with the Mac's local name and **one** map:
+3. From the repository root, start Caddy with the Mac's local name and a directory holding the
+   map as `site.json`. For the shopping centre (the invented test site):
 
-   - **The private format 1 map** (the site walk), exactly as before: the directory holding
-     `roads.geojson`, `places.geojson` and `areas.geojson`, kept outside the repository. Leave
-     `WAYFINDING_DEV_SITE_DIR` unset.
+   ```sh
+   SITE_DIR="$(mktemp -d)" && cp apps/wayfinding-web/dev-map-v2/shopping-centre.json "$SITE_DIR/site.json"
+   WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
+   WAYFINDING_DEV_SITE_DIR="$SITE_DIR" \
+     caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
+   ```
 
-     ```sh
-     WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
-     WAYFINDING_DEV_MAP_DIR="$HOME/maps/my-yard" \
-       caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
-     ```
+   Remove `$SITE_DIR` afterwards. A private map is served the same way, from a directory kept
+   outside the repository. This edge does not serve logos (`/map/logos/...` is a 404 there, as
+   every other name is), so the shops show the fallback mark; `npm run dev:shopping-centre`
+   serves them.
 
-     (`WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map"` serves the invented format 1
-     site instead.)
-   - **The shopping centre** (format 2, the invented test site): a directory holding it as
-     `site.json`. `WAYFINDING_DEV_MAP_DIR` is still read for the three format 1 files, so name
-     the invented one (or any directory), never a private one.
-
-     ```sh
-     SITE_DIR="$(mktemp -d)" && cp apps/wayfinding-web/dev-map-v2/shopping-centre.json "$SITE_DIR/site.json"
-     WAYFINDING_DEV_HOST="$(scutil --get LocalHostName).local" \
-     WAYFINDING_DEV_MAP_DIR="$PWD/apps/wayfinding-web/dev-map" \
-     WAYFINDING_DEV_SITE_DIR="$SITE_DIR" \
-       caddy run --config infra/dev/Caddyfile.wayfinding --adapter caddyfile
-     ```
-
-     Remove `$SITE_DIR` afterwards. The page asks for `site.json` first, so with the variable set
-     it shows the shopping centre; without it, the three files. This edge does not serve logos
-     (`/map/logos/...` is a 404 there, as every other name is), so the shops show the fallback
-     mark; `npm run dev:shopping-centre` serves them.
-
-   In both, the request never names a file: Caddy serves the fixed names only, from the
-   directories the two variables name. Keep no symbolic link in either (`file_server` follows
-   one).
+   The request never names a file: Caddy serves the fixed name only, from the directory the
+   variable names. Keep no symbolic link in it (`file_server` follows one).
 
    Allow incoming connections if the macOS firewall asks. If the phone cannot open the `.local`
    name, use the Mac's LAN address instead: `WAYFINDING_DEV_HOST="$(ipconfig getifaddr en0)"`
@@ -440,14 +404,14 @@ closures applied and ending (`closures.test.ts`, `session.closures.test.ts`), th
 its draft (`about.test.ts`), and the session reducer and its view (starts
 and destinations, the kiosk start, vehicle height, routes from fixes, off the map, no route and
 its reasons, arrival, stale, weak and rough fixes, a map that failed, the trail, every position
-failure, the wake lock notes, a sweep of positions over the development map; levels, the step
+failure, the wake lock notes, a sweep of positions over the yard; levels, the step
 list and its selection, level notes, step-free and vehicle routes, a name that reads like an
-instruction, on the shopping centre), the checks of format 1 and 2 and the public-part rule,
+instruction, on the shopping centre), the map's check and the public-part rule,
 levels, categories and search, the steps from parts, the map style and one level's features, the
-finding text, `loadMap` against a fake server (the format 2 file first, the fallback to three
-files, the addresses, the size limits by declared length and by reading, the deadline), and the
+finding text, `loadMap` against a fake server (the one file, no map when it is not there, the
+address, the size limit by declared length and by reading, the deadline), and the
 build checks (the policy in the page, in the headers and in the Caddyfile; the forms of a missing
-or weakened policy and of an inline script) and the `/map/*` middleware (the format 2 file and a
+or weakened policy and of an inline script) and the `/map/*` middleware (the map file and a
 symbolic link included).
 
 **Not covered by unit tests**, because they need a real browser or a phone: `src/app.ts` (the

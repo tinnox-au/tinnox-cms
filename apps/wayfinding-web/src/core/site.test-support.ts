@@ -1,37 +1,18 @@
 /// <reference types="node" />
-// Maps for the page's tests. The development map is read from dev-map/, the synthetic site the
-// page loads in development (packages/domain/src/wayfinding-dev-map.test.ts holds it to the
-// domain's fixture). Small maps for single cases are written here in metres east and north of
-// an INVENTED origin at longitude 135, latitude -30. No real map belongs in the repository.
+// Maps for the page's tests, all in the map format. The yard (test-site/yard.json) is an invented
+// site of roads alone: one outdoor level, paths for vehicles, nothing to walk on. Small maps for
+// single cases are written here the same way, in metres east and north of an INVENTED origin at
+// longitude 135, latitude -30. No real map belongs in the repository.
 import { readFileSync } from 'node:fs';
 import type {
   WayfindingCoordinate,
-  WayfindingMap,
-  WayfindingPlace,
-  WayfindingPlaceKind,
-  WayfindingRoad,
+  WayfindingMapV2,
+  WayfindingPathV2,
+  WayfindingPlaceV2,
 } from '@tinnox/contracts';
-import { checkWayfindingImport, type CheckedWayfindingMap } from '@tinnox/domain';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
 import type { Fix } from './session.ts';
 import { checkSite } from './site.ts';
-
-const DEV_MAP = new URL('../../dev-map/', import.meta.url);
-
-/** The raw text of a dev-map file, as the server sends it. */
-export function devMapText(file: 'roads' | 'places' | 'areas'): string {
-  return readFileSync(new URL(`${file}.geojson`, DEV_MAP), 'utf8');
-}
-
-/** The development map after the checker, which passes it with no faults. */
-export function devMap(): WayfindingMap {
-  const result = checkWayfindingImport({
-    roads: JSON.parse(devMapText('roads')),
-    places: JSON.parse(devMapText('places')),
-    areas: JSON.parse(devMapText('areas')),
-  });
-  if (result.map === null) throw new Error('dev-map/ no longer passes the checker');
-  return result.map;
-}
 
 /** Metres in one degree of latitude, and of longitude at latitude -30 (the tests' own constants). */
 const PER_LAT = 111_194.93;
@@ -54,35 +35,103 @@ export function fixAt(east: number, north: number, time: number, accuracyM = 5):
   return { lon, lat, accuracyM, at: time };
 }
 
+/** The one level of a map of roads: outdoors, on the ground, in no building. */
+const GROUND = 'ground';
+
+/** A road: a path for vehicles on the one level, two-way unless `oneway`. */
 export function road(
   points: WayfindingCoordinate[],
   oneway = false,
   maxHeightM: number | null = null,
-): WayfindingRoad {
+): WayfindingPathV2 {
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: points },
-    properties: { name: null, oneway, max_height_m: maxHeightM },
+    properties: {
+      ref: null,
+      level: GROUND,
+      name: null,
+      modes: 'vehicle',
+      step_free: true,
+      oneway: oneway ? 'vehicles' : 'no',
+      max_height_m: maxHeightM,
+      audience: 'public',
+    },
   };
 }
 
+/** A place on that level, referred to by its name in small letters: "East Dock" is `east-dock`. */
 export function place(
   name: string,
-  kind: WayfindingPlaceKind,
+  kind: WayfindingPlaceV2['properties']['kind'],
   point: WayfindingCoordinate,
-): WayfindingPlace {
+): WayfindingPlaceV2 {
   return {
     type: 'Feature',
     geometry: { type: 'Point', coordinates: point },
-    properties: { name, kind },
+    properties: {
+      ref: name.toLowerCase().replaceAll(' ', '-'),
+      level: GROUND,
+      kind,
+      name,
+      code: null,
+      audience: 'public',
+    },
   };
 }
 
-export function mapOf(roads: WayfindingRoad[], places: WayfindingPlace[]): WayfindingMap {
+/** A map of these roads and places: one level, whose outline is 50 m beyond the outermost point. */
+export function mapOf(roads: WayfindingPathV2[], places: WayfindingPlaceV2[]): WayfindingMapV2 {
+  const points = [
+    ...roads.flatMap(({ geometry }) => geometry.coordinates),
+    ...places.map(({ geometry }) => geometry.coordinates),
+  ];
+  const lons = points.map(([lon]) => lon);
+  const lats = points.map(([, lat]) => lat);
+  const round = (value: number) => Math.round(value * 1e7) / 1e7;
+  const [west, east] = [Math.min(...lons) - 50 / PER_LON, Math.max(...lons) + 50 / PER_LON].map(
+    round,
+  ) as [number, number];
+  const [south, north] = [Math.min(...lats) - 50 / PER_LAT, Math.max(...lats) + 50 / PER_LAT].map(
+    round,
+  ) as [number, number];
+  const none = { type: 'FeatureCollection' as const, features: [] };
   return {
-    roads: { type: 'FeatureCollection', features: roads },
+    format: 2,
+    levels: {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [west, south],
+                [east, south],
+                [east, north],
+                [west, north],
+                [west, south],
+              ],
+            ],
+          },
+          properties: {
+            ref: GROUND,
+            ordinal: 0,
+            name: 'Ground',
+            short_name: 'G',
+            building: null,
+            outdoor: true,
+            audience: 'public',
+          },
+        },
+      ],
+    },
+    buildings: none,
+    areas: none,
     places: { type: 'FeatureCollection', features: places },
-    areas: { type: 'FeatureCollection', features: [] },
+    paths: { type: 'FeatureCollection', features: roads },
+    connectors: none,
   };
 }
 
@@ -90,7 +139,7 @@ export function mapOf(roads: WayfindingRoad[], places: WayfindingPlace[]): Wayfi
  * One road 200 m long, drawn west to east from (0, 0) to (200, 0), one-way when asked, with
  * "West Dock" at its west end, "East Dock" at its east end, and the given extra places.
  */
-export function lineSite(options: { oneway?: boolean; places?: WayfindingPlace[] } = {}) {
+export function lineSite(options: { oneway?: boolean; places?: WayfindingPlaceV2[] } = {}) {
   return mapOf(
     [road([at(0, 0), at(200, 0)], options.oneway ?? false)],
     [
@@ -101,16 +150,19 @@ export function lineSite(options: { oneway?: boolean; places?: WayfindingPlace[]
   );
 }
 
-/** The public, checked map of a format 1 map (converted, checked, derived, checked again). */
-export function checkedOf(map: WayfindingMap): CheckedWayfindingMap {
-  const checked = checkSite({ kind: 'v1', roads: map.roads, places: map.places, areas: map.areas });
+/** The public, checked map of a document, as the page checks it. */
+export function checkedOf(document: unknown): CheckedWayfindingMap {
+  const checked = checkSite({ kind: 'v2', document });
   if (!checked.ok) throw new Error(`the test map has faults: ${checked.faults.join('; ')}`);
   return checked.checked;
 }
 
-/** The development map, checked as the page checks it. */
+// The yard: the invented site of roads that was the page's first development map.
+const YARD = new URL('../../test-site/yard.json', import.meta.url);
+
+/** The yard, checked as the page checks it. */
 export function devChecked(): CheckedWayfindingMap {
-  return checkedOf(devMap());
+  return checkedOf(JSON.parse(readFileSync(YARD, 'utf8')));
 }
 
 // A copy of the demo centre as it was before the look step, kept for the tests: they name its

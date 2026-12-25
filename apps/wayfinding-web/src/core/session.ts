@@ -168,7 +168,7 @@ export interface Site {
   readonly kiosk: PlaceEntry | null;
   /** The level the map opens on. */
   readonly opening: LevelEntry | null;
-  /** True when any path is for walking: a map of roads alone (format 1) has none. */
+  /** True when any path is for walking: a map of roads alone has none. */
   readonly walkable: boolean;
   /**
    * True when any path or connector takes vehicles: only then does the page offer a vehicle's

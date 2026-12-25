@@ -1,4 +1,4 @@
-import type { WayfindingMap } from '@tinnox/contracts';
+import type { WayfindingMapV2 } from '@tinnox/contracts';
 import { CheckedWayfindingMap, findWayfindingRouteV2 } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
@@ -34,7 +34,7 @@ function run(events: readonly SessionEvent[], from: SessionState = INITIAL_SESSI
 }
 
 /** A checked map and the events that name its places. */
-function world(map: WayfindingMap | CheckedWayfindingMap) {
+function world(map: WayfindingMapV2 | CheckedWayfindingMap) {
   const checked = CheckedWayfindingMap.is(map) ? map : checkedOf(map);
   return {
     checked,
@@ -50,7 +50,7 @@ function world(map: WayfindingMap | CheckedWayfindingMap) {
   };
 }
 
-// A map of roads (format 1) opens on the vehicle, which needs a height under any low road.
+// A map of roads alone opens on the vehicle, which needs a height under any low road.
 const HEIGHT: SessionEvent = { type: 'height_set', heightM: 3.5 };
 const GPS: SessionEvent = { type: 'start_chosen', start: { kind: 'gps' } };
 const track: SessionEvent = { type: 'tracking_requested' };
@@ -468,7 +468,7 @@ describe('the lowest clearance on the route', () => {
     expect(next.routeLength).not.toBe(first.routeLength);
     // A destination short of the low road has no clearance line.
     const west = world(
-      mapOf(low.roads.features, [...low.places.features, place('Mid Gate', 'gate', at(50, 5))]),
+      mapOf(low.paths.features, [...low.places.features, place('Mid Gate', 'gate', at(50, 5))]),
     );
     const plain = run([west.load, HEIGHT, GPS, west.to('Mid Gate'), track, fix(10, 0)]);
     expect(viewSession(plain, 0).statusDetail).toBeNull();
