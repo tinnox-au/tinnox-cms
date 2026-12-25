@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 90" width="480" height="90" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
+<rect width="480" height="90" fill="#f2b441"/>
+<path d="M480 0v90h-96a96 96 0 0 1 96-90z" fill="#e2583a"/><path d="M480 34v56h-56a56 56 0 0 1 56-56z" fill="#3b1d3a"/>
+<text x="18" y="50" fill="#3b1d3a" font-size="36" font-weight="800" letter-spacing="-1">Careers expo</text>
+<text x="252" y="38" fill="#3b1d3a" font-size="13" font-weight="800">Thursday 4 March</text>
+<text x="252" y="56" fill="#3b1d3a" font-size="12" font-weight="500">Main Hall, Riverbend</text>
+<text x="20" y="74" fill="#3b1d3a" font-size="7.5" font-weight="800" letter-spacing="1.4">WRENFIELD UNIVERSITY</text>
+</svg>

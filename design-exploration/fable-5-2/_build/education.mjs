@@ -284,6 +284,14 @@ ${name(30, 246, C.plum)}`),
 ${name(30, 246, C.plum)}`),
 };
 
+ART['led-careers.svg'] = svg(480, 90, `
+<rect width="480" height="90" fill="${C.wattle}"/>
+<path d="M480 0v90h-96a96 96 0 0 1 96-90z" fill="${C.coral}"/><path d="M480 34v56h-56a56 56 0 0 1 56-56z" fill="${C.plum}"/>
+<text x="18" y="50" fill="${C.plum}" font-size="36" font-weight="800" letter-spacing="-1">Careers expo</text>
+<text x="252" y="38" fill="${C.plum}" font-size="13" font-weight="800">Thursday 4 March</text>
+<text x="252" y="56" fill="${C.plum}" font-size="12" font-weight="500">Main Hall, Riverbend</text>
+<text x="20" y="74" fill="${C.plum}" font-size="7.5" font-weight="800" letter-spacing="1.4">WRENFIELD UNIVERSITY</text>`);
+
 /** The sign-in page's picture: a campus with screens on its walls. Flat shapes, the poster arches again. */
 const S = { sky: '#1b4a3b', hill: '#235847', ground: '#163d31', dark: '#123228', stone: '#f1e2bf', stone2: '#f8eed3', shade: '#dfcca1', roof: '#cf6a45', leaf: '#7fb295', leaf2: '#5a9b80', path: '#f6f1e6', sun: '#f0b041' };
 ART['campus-scene.svg'] = svg(780, 900, `
@@ -321,7 +329,7 @@ ART['campus-scene.svg'] = svg(780, 900, `
 <rect x="762" y="640" width="8" height="84" fill="${S.dark}"/><circle cx="772" cy="610" r="50" fill="${S.leaf}"/>
 <!-- ground, path and a wayfinding totem -->
 <path d="M0 720h780v180H0z" fill="${S.ground}"/>
-<path d="M236 720h48c10 70 96 116 190 180H250c-8-64-18-116-14-180z" fill="${S.path}"/>
+<path d="M247 720h26c8 66 62 124 150 180H206c30-58 46-116 41-180z" fill="${S.path}"/>
 <ellipse cx="598" cy="846" rx="52" ry="7" fill="${S.dark}"/>
 <rect x="570" y="712" width="56" height="134" rx="8" fill="${C.night}"/>
 <rect x="576" y="718" width="44" height="106" rx="3" fill="${C.coral}"/>
@@ -588,7 +596,7 @@ function dashboard() {
     </section>
     <section class="card card--pad" aria-labelledby="a-h">
       <div class="card__head"><h2 id="a-h">Needs attention<span class="count-pill">${ATTENTION.length}</span></h2><a class="link link--go small" href="screens.html">All screens${icon('chevron-right', { size: 15 })}</a></div>
-      <ul class="rows">${ATTENTION.map((a) => `<li><span class="rows__main"><span class="rows__title"><a href="screens.html">${esc(a.name)}</a></span><span class="rows__sub">${st(a.status)} · ${esc(a.report)}</span></span></li>`).join('')}</ul>
+      <ul class="rows">${ATTENTION.map((a) => `<li><span class="rows__main"><span class="rows__title"><a href="screens.html">${esc(a.name)}</a></span><span class="rows__sub rows__sub--st">${st(a.status)}<span>${esc(a.report)}</span></span></span></li>`).join('')}</ul>
     </section>
   </div>
 </div>
@@ -598,6 +606,7 @@ function dashboard() {
     <div class="card__head"><h2 id="r-h">Recent activity</h2><a class="link link--go small" href="#">Audit log${icon('chevron-right', { size: 15 })}</a></div>
     <ul class="feed">${ACTIVITY.map((a) => `<li><span class="avatar avatar--lg${a.c ? ` avatar--${a.c}` : ''}" aria-hidden="true">${a.i}</span><span><span class="feed__what"><strong>${esc(a.what)}</strong>${a.obj ? `: ${esc(a.obj)}` : ''}</span><span class="feed__who">${esc(a.who)}</span></span><span class="feed__when">${esc(a.when)}</span></li>`).join('')}</ul>
   </section>
+  <div class="stack">
   <section class="card card--pad" aria-labelledby="l-h">
     <div class="card__head"><h2 id="l-h">Library</h2><a class="link link--go small" href="media.html">All media${icon('chevron-right', { size: 15 })}</a></div>
     <div class="lib">
@@ -608,6 +617,18 @@ function dashboard() {
     <p class="kv"><span>Storage</span><span class="num">61.4 GB of 150 GB used</span></p>
     <div class="meter" style="--w:40.9"><span></span></div>
   </section>
+  <section class="card card--pad" aria-labelledby="p-h">
+    <div class="card__head"><h2 id="p-h">People and alerts</h2><a class="link link--go small" href="#">Users${icon('chevron-right', { size: 15 })}</a></div>
+    <p class="people"><strong class="num">46 people</strong> can sign in to this organisation.</p>
+    <dl class="roles">
+      <div><dt>Owners</dt><dd class="num">2</dd></div>
+      <div><dt>Admins</dt><dd class="num">4</dd></div>
+      <div><dt>Editors</dt><dd class="num">31</dd></div>
+      <div><dt>Viewers</dt><dd class="num">9</dd></div>
+    </dl>
+    <p class="card__note">${icon('mail', { size: 15 })}An e-mail goes to 3 addresses when a screen stops reporting.</p>
+  </section>
+  </div>
 </div>
 
 <section class="card card--pad dash-row" aria-labelledby="h-h">
@@ -616,7 +637,7 @@ function dashboard() {
     <li class="step"><span class="step__n" aria-hidden="true">1</span><h3><a href="media.html">Add media</a></h3><p>Upload an image, a video or a PDF, or add a web page.</p></li>
     <li class="step"><span class="step__n" aria-hidden="true">2</span><h3><a href="playlists.html">Put it in a playlist</a></h3><p>Set the order and the seconds each item stays on screen.</p></li>
     <li class="step"><span class="step__n" aria-hidden="true">3</span><h3><a href="screens.html">Assign it to screens</a></h3><p>A screen takes one playlist, one schedule or one layout.</p></li>
-    <li class="step"><span class="step__n" aria-hidden="true">4</span><h3>Push to screens</h3><p>Nothing changes on a screen until you push. Then each player reports back.</p></li>
+    <li class="step"><span class="step__n" aria-hidden="true">4</span><h3>Push to screens</h3><p>Nothing changes on a screen until you push.</p></li>
   </ol>
 </section>`;
   return shell({
@@ -744,23 +765,26 @@ const APPS = [
 ];
 
 /** A drawn plan of the City campus: a route that goes round the closed Lawn walk, and the three closures. */
+const MAP = { w: 690, h: 228 };
+const MAP_BUILDINGS = [
+  [44, 18, 124, 60, 'Library', true], [196, 18, 118, 60, 'Science'], [342, 18, 118, 60, 'Engineering'], [488, 18, 134, 60, 'Health Sciences'],
+  [60, 144, 120, 58, 'Arts and Law'], [230, 144, 120, 58, 'Student Hub'], [392, 144, 126, 58, 'Business School'], [540, 144, 96, 58, 'Chancellery'],
+];
 function campusMap() {
-  const b = (x, y, w, h, label, to = false) =>
-    `<rect class="mp-b${to ? ' mp-b--to' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/><text class="mp-t" x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle">${label}</text>`;
   const shut = (x, y) => `<g transform="translate(${x} ${y})"><circle class="mp-x" r="9"/><path class="mp-x-i" d="M-4 0h8"/></g>`;
-  return `<svg viewBox="0 0 690 228" role="img" aria-label="Plan of the City campus. A route runs from the Chancellery round the south of the campus to the Library, because the Lawn walk is closed. Closures are marked at the Library lift, the Science east stair and the Lawn walk.">
-  <rect class="mp-ground" width="690" height="228"/>
+  const label = (x, y, text, cls = '') => `<span class="map__l${cls ? ` map__l--${cls}` : ''}" style="--x:${((x / MAP.w) * 100).toFixed(2)};--y:${((y / MAP.h) * 100).toFixed(2)}">${text}</span>`;
+  return `<svg viewBox="0 0 ${MAP.w} ${MAP.h}" role="img" aria-label="Plan of the City campus. A route runs from the Chancellery round the south of the campus to the Library, because the Lawn walk is closed. Closures are marked at the Library lift, the Science east stair and the Lawn walk.">
+  <rect class="mp-ground" width="${MAP.w}" height="${MAP.h}"/>
   <rect class="mp-lawn" x="186" y="92" width="318" height="38" rx="19"/>
   <path class="mp-walk" d="M30 111H660M30 111V214H660V111M106 78v33M255 78v33M401 78v33M555 78v33M120 144v-33M290 144v-33M455 144v-33M588 144v-33M588 202v12"/>
-  ${b(44, 18, 124, 60, 'Library', true)}${b(196, 18, 118, 60, 'Science')}${b(342, 18, 118, 60, 'Engineering')}${b(488, 18, 134, 60, 'Health Sciences')}
-  ${b(60, 144, 120, 58, 'Arts and Law')}${b(230, 144, 120, 58, 'Student Hub')}${b(392, 144, 126, 58, 'Business School')}${b(540, 144, 96, 58, 'Chancellery')}
+  ${MAP_BUILDINGS.map(([x, y, w, h, , to]) => `<rect class="mp-b${to ? ' mp-b--to' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="7"/>`).join('')}
   <path class="mp-shut" d="M304 111h136"/>
-  <text class="mp-t mp-t--q" x="372" y="102" text-anchor="middle">Lawn walk</text>
   <path class="mp-route" d="M588 206v8H30V111h76V84"/>
   <circle class="mp-here" cx="588" cy="206" r="6"/>
   <g transform="translate(106 70)"><path class="mp-pin" d="M0 12c-5-6-8-9.500-8-13a8 8 0 0 1 16 0c0 3.500-3 7-8 13z"/><circle class="mp-pin-dot" cy="-1.500" r="2.800"/></g>
   ${shut(456, 111)}${shut(156, 30)}${shut(302, 30)}
-</svg>`;
+</svg>
+<div aria-hidden="true">${MAP_BUILDINGS.map(([x, y, w, h, text, to]) => label(x + w / 2, y + (to ? 24 : h / 2), text, to ? 'to' : '')).join('')}${label(372, 100, 'Lawn walk', 'lawn')}</div>`;
 }
 
 function apps() {
@@ -830,7 +854,7 @@ const PLAYLISTS = [
   { name: 'Find your way', desc: 'Maps, shuttle and orientation desk.', items: 4, len: '0:45', screens: 0, mod: '17 Feb 2027', arts: ['find-your-way', 'shuttle'] },
   { name: 'Library today', desc: 'Hours, tours and study spaces.', items: 5, len: '0:58', screens: 0, mod: '18 Feb 2027', arts: ['library-late', 'web-library-hours'] },
   { name: 'Science faculty notices', desc: 'Exams, lectures and key dates.', items: 6, len: '1:10', screens: 7, mod: '16 Feb 2027', arts: ['exam-timetable', 'public-lecture'] },
-  { name: 'Engineering notices', desc: 'Expo, placements, employer visits.', items: 5, len: '0:55', screens: 6, mod: '15 Feb 2027', arts: ['careers-expo', 'key-dates'] },
+  { name: 'Engineering notices', desc: 'Expo, placements, employer visits.', items: 5, len: '0:55', screens: 4, mod: '15 Feb 2027', arts: ['careers-expo', 'key-dates'] },
   { name: 'Health Sciences notices', desc: 'Clinic hours and placements.', items: 4, len: '0:40', screens: 5, mod: '12 Feb 2027', arts: ['flu-clinic', 'key-dates'] },
   { name: 'Sports Centre notices', desc: 'Classes, pool lanes and courts.', items: 6, len: '1:05', screens: 0, mod: '12 Feb 2027', arts: ['sport-classes', 'walk-safe'] },
   { name: 'Tonight on campus', desc: 'Events tonight and the security walk.', items: 5, len: '0:50', screens: 0, mod: '19 Feb 2027', arts: ['tonight', 'walk-safe'] },
@@ -902,7 +926,7 @@ const zone = (x, y, w, h, inner, cls = '') => `<div class="lay__z${cls ? ` lay__
 const zArt = (x, y, w, h, art, tall = false) => zone(x, y, w, h, `<img src="art/${art}.svg" alt="" width="${tall ? 270 : 480}" height="${tall ? 480 : 270}">`);
 const zTicker = (x, y, w, h, text) => zone(x, y, w, h, esc(text), 'ticker');
 const zClock = (x, y, w, h) => zone(x, y, w, h, '8:50<small>Mon 22 Feb</small>', 'clock');
-const zClockBand = (x, y, w, h) => zone(x, y, w, h, '8:50 am · Mon 22 Feb', 'ticker lay__z--mid');
+const zClockBand = (x, y, w, h) => zone(x, y, w, h, '8:50 am', 'ticker lay__z--mid');
 const zList = (x, y, w, h, title) => zone(x, y, w, h, `${esc(title)}<i></i><i></i><i></i><i></i><i></i>`, 'list');
 const zQr = (x, y, w, h) => zone(x, y, w, h, icon('qr-code', { size: 26 }), 'qr');
 
@@ -1035,30 +1059,30 @@ const SCREEN_GROUPS = [
   {
     building: 'Engineering', campus: 'City campus', n: 8, sum: [['in_sync', '7 in sync'], ['not_reporting', '1 not reporting']],
     rows: [
-      { name: 'Engineering, level 2 foyer', status: 'not_reporting', report: 'Last report 3 hours ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080 px', tags: [['Foyer', 'sky']], art: 'careers-expo' },
-      { name: 'Engineering, north entry', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Orientation week, City campus', kind: 'schedule', canvas: '1920 × 1080 px', tags: [['Entry', 'amber']], art: 'find-your-way' },
-      { name: 'Engineering, south entry', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Orientation week, City campus', kind: 'schedule', canvas: '1920 × 1080 px', tags: [['Entry', 'amber']], art: 'find-your-way' },
-      { name: 'Engineering, level 1 workshops', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080 px', tags: [['Teaching', 'violet']], art: 'careers-expo' },
-      { name: 'Engineering, lecture theatre E1', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Engineering notices', kind: 'playlist', canvas: '1080 × 1920 px', tags: [['Teaching', 'violet']], art: 'careers-expo', shape: 'tall' },
-      { name: 'Engineering, maker space LED', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 360 px', tags: [['Teaching', 'violet']], art: 'careers-expo', shape: 'strip' },
-      { name: 'Engineering, level 3 lounge', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080 px', tags: [['Student space', 'green']], art: 'careers-expo' },
-      { name: 'Engineering, level 4 staff room', status: 'in_sync', report: 'Last report 4 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080 px', tags: [['Staff', 'slate']], art: 'careers-expo' },
+      { name: 'Engineering, level 2 foyer', status: 'not_reporting', report: 'Last report 3 hours ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Foyer', 'sky']], art: 'careers-expo' },
+      { name: 'Engineering, north entry', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Orientation week, City campus', kind: 'schedule', canvas: '1920 × 1080', tags: [['Entry', 'amber']], art: 'find-your-way' },
+      { name: 'Engineering, south entry', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Orientation week, City campus', kind: 'schedule', canvas: '1920 × 1080', tags: [['Entry', 'amber']], art: 'find-your-way' },
+      { name: 'Engineering, level 1 workshop', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Teaching', 'violet']], art: 'careers-expo' },
+      { name: 'Engineering, level 1 totem', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Wayfinding totem', kind: 'layout', canvas: '1080 × 1920', tags: [['Entry', 'amber']], art: 'start-here', shape: 'tall' },
+      { name: 'Engineering, maker space LED', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Maker space ribbon', kind: 'playlist', canvas: '1920 × 360', tags: [['Teaching', 'violet']], art: 'led-careers', shape: 'strip' },
+      { name: 'Engineering, level 3 lounge', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Lounge', 'green']], art: 'careers-expo' },
+      { name: 'Engineering, level 4 tea room', status: 'in_sync', report: 'Last report 4 minutes ago', content: 'Engineering notices', kind: 'playlist', canvas: '1920 × 1080', tags: [['Staff', 'slate']], art: 'careers-expo' },
     ],
   },
   {
     building: 'Sports Centre', campus: 'Riverbend campus', n: 5, sum: [['in_sync', '4 in sync'], ['not_reporting', '1 not reporting']],
     rows: [
-      { name: 'Sports Centre, entry', status: 'not_reporting', report: 'Last report 26 minutes ago', content: 'Sports Centre, daily', kind: 'schedule', canvas: '1920 × 1080 px', tags: [['Entry', 'amber']], art: 'sport-classes' },
-      { name: 'Sports Centre, gym floor', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Sports Centre, daily', kind: 'schedule', canvas: '1920 × 1080 px', tags: [['Student space', 'green']], art: 'sport-classes' },
-      { name: 'Sports Centre, pool deck', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Sports Centre classes board', kind: 'layout', canvas: '1920 × 1080 px', tags: [['Student space', 'green']], art: 'sport-classes' },
-      { name: 'Sports Centre, courts', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Sports Centre classes board', kind: 'layout', canvas: '1920 × 1080 px', tags: [['Student space', 'green']], art: 'sport-classes' },
+      { name: 'Sports Centre, entry', status: 'not_reporting', report: 'Last report 26 minutes ago', content: 'Sports Centre, daily', kind: 'schedule', canvas: '1920 × 1080', tags: [['Entry', 'amber']], art: 'sport-classes' },
+      { name: 'Sports Centre, gym floor', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Sports Centre, daily', kind: 'schedule', canvas: '1920 × 1080', tags: [['Lounge', 'green']], art: 'sport-classes' },
+      { name: 'Sports Centre, pool deck', status: 'in_sync', report: 'Last report 2 minutes ago', content: 'Sports Centre classes board', kind: 'layout', canvas: '1920 × 1080', tags: [['Lounge', 'green']], art: 'sport-classes' },
+      { name: 'Sports Centre, courts', status: 'in_sync', report: 'Last report 1 minute ago', content: 'Sports Centre classes board', kind: 'layout', canvas: '1920 × 1080', tags: [['Lounge', 'green']], art: 'sport-classes' },
     ],
   },
 ];
 
 function screens() {
   const row = (r) => `<tr>
-    <td><div class="cell-name"><span class="thumb${r.shape ? ` thumb--${r.shape}` : ''}"><img src="art/${r.art}.svg" alt="" width="480" height="270"></span><a href="#">${esc(r.name)}</a></div></td>
+    <td><div class="cell-name"><span class="thumb"><span class="thumb__c${r.shape ? ` thumb__c--${r.shape}` : ''}"><img src="art/${r.art}.svg" alt="" width="${r.shape === 'tall' ? 270 : 480}" height="${r.shape === 'tall' ? 480 : r.shape === 'strip' ? 90 : 270}"></span></span><a href="#">${esc(r.name)}</a></div></td>
     <td>${st(r.status)}<span class="cell-sub">${r.report}</span></td>
     <td><div class="cell-content">${icon(CKIND[r.kind], { size: 15 })}<a href="#">${esc(r.content)}</a></div><span class="push">Up to date</span></td>
     <td>${r.campus}</td>
@@ -1066,13 +1090,20 @@ function screens() {
     <td><div class="tags">${r.tags.map(([t, c]) => `<span class="tag"><span class="dot dot--${c}"></span>${t}</span>`).join('')}</div></td>
     <td class="r">${more(r.name)}</td>
   </tr>`;
+  const cols = '<colgroup><col class="c-name"><col class="c-status"><col class="c-content"><col class="c-site"><col class="c-canvas"><col class="c-tags"><col class="c-more"></colgroup>';
+  const heads = '<tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Content</th><th scope="col">Site</th><th scope="col">Canvas, px</th><th scope="col">Tags</th><th scope="col"><span class="vh">Actions</span></th></tr>';
   const groups = SCREEN_GROUPS.map(
-    (g) => `<tbody>
-    <tr class="grp"><th colspan="7" scope="rowgroup"><div class="grp__in"><span class="grp__name">${g.building}</span><span class="grp__meta">${g.campus} · ${g.n} screens</span><span class="grp__sum">${g.sum.map(([k, t]) => st(k, t)).join('')}</span></div></th></tr>
-    ${g.rows.map((r) => row({ ...r, campus: g.campus })).join('')}
-  </tbody>`,
+    (g, i) => `<section aria-labelledby="grp-${i}">
+    <div class="grp"><h2 class="grp__name" id="grp-${i}">${g.building}</h2><span class="grp__meta">${g.campus} · ${g.n} screens</span><span class="grp__sum">${g.sum.map(([k, t]) => st(k, t)).join('')}</span></div>
+    <table class="tbl tbl--screens">
+      <caption class="vh">Screens in ${g.building}</caption>
+      ${cols}
+      <thead class="vh">${heads}</thead>
+      <tbody>${g.rows.map((r) => row({ ...r, campus: g.campus })).join('')}</tbody>
+    </table>
+  </section>`,
   ).join('');
-  const tags = [['Engineering', 8], ['Sports Centre', 5], ['Library', 12], ['Student Hub', 14], ['Science', 9], ['Health Sciences', 7]];
+  const tags = [['Engineering', 8], ['Sports Centre', 5], ['Library', 12], ['Student Hub', 14]];
   const body = `
 <div class="bar">
   <div class="bar__start">
@@ -1091,19 +1122,16 @@ function screens() {
   <div class="bar__start" role="group" aria-label="Building tags">
     <span class="bar__label">Buildings</span>
     ${tags.map(([t, n]) => chip(t, { n })).join('')}
-    <button type="button" class="chip chip--add">6 more${icon('chevron-down', { size: 15 })}</button>
+    <button type="button" class="chip chip--add">8 more${icon('chevron-down', { size: 15 })}</button>
   </div>
   <div class="bar__end">
     <label class="vh" for="order">Order</label><span class="select"><select id="order" name="order"><option>Needs attention first</option></select>${icon('chevron-down', { size: 16 })}</span>
     ${viewToggle('list')}${refresh()}
   </div>
 </div>
-<div class="card page-body">
-  <table class="tbl tbl--screens">
-    <caption class="vh">Screens, grouped by building</caption>
-    <thead><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Content</th><th scope="col">Site</th><th scope="col">Canvas</th><th scope="col">Tags</th><th scope="col"><span class="vh">Actions</span></th></tr></thead>
-    ${groups}
-  </table>
+<div class="card page-body scr">
+  <table class="tbl tbl--screens" aria-hidden="true">${cols}<thead>${heads}</thead></table>
+  ${groups}
   ${pager({ per: 15, range: '1 to 12 of 86', inside: true })}
 </div>`;
   return shell({
@@ -1171,16 +1199,15 @@ function reports() {
   <div>
     <label class="field-label" for="period">Period</label>
     <span class="select"><select id="period" name="period"><option>Last 7 days</option></select>${icon('chevron-down', { size: 16 })}</span>
-    <p class="hint">Mon 15 to Sun 21 Feb 2027. Each day runs midnight to midnight in the time zone of the screen’s site.</p>
+    <p class="hint">Mon 15 to Sun 21 Feb 2027. Days run midnight to midnight in each site’s time zone.</p>
   </div>
   <div>
     <p class="field-label" id="scr-l">Screens</p>
     <div class="filters__chips" role="group" aria-labelledby="scr-l">
-      <button type="button" class="chip">Student Hub, main stair wall${icon('x', { size: 14 })}<span class="vh">, remove</span></button>
-      <button type="button" class="chip">Library, entry${icon('x', { size: 14 })}<span class="vh">, remove</span></button>
+      <span class="filters__n">2 of 86 screens</span>
       <button type="button" class="btn">${icon('funnel', { size: 16 })}Filter screens</button>
     </div>
-    <p class="hint">2 of 86 screens. Names and tags are the ones screens and items have now.</p>
+    <p class="hint">Student Hub, main stair wall and Library, entry.</p>
   </div>
   <div>
     <p class="field-label">Download</p>
@@ -1188,7 +1215,7 @@ function reports() {
       <button type="button" class="btn">${icon('download', { size: 16 })}Download summary (CSV)</button>
       <button type="button" class="btn">${icon('download', { size: 16 })}Download detail (CSV)</button>
     </div>
-    <p class="hint">Summary: a row per screen, item and day. Detail: a row per logged play.</p>
+    <p class="hint">Summary: a row per screen, item and day. Detail: a row per logged play. Both use today’s names and tags.</p>
   </div>
 </section>
 ${REPORT.map(card).join('')}`;
@@ -1204,10 +1231,15 @@ function signIn() {
     title: 'Sign in',
     bodyClass: 'signin',
     body: `
-<div class="scene" aria-hidden="true"><img src="art/campus-scene.svg" alt="" width="780" height="900"></div>
+<header class="scene">
+  <div class="scene__top">
+    <p class="wm" translate="no">TINNOX<span class="vh"> CMS</span></p>
+    <p class="scene__line">The campus noticeboard, on every screen.</p>
+  </div>
+  <div class="scene__pic" aria-hidden="true"><img src="art/campus-scene.svg" alt="" width="780" height="900"></div>
+</header>
 <main class="gate" id="main">
   <div class="gate__in">
-    <p class="wm" translate="no">TINNOX<span class="vh"> CMS</span></p>
     <div class="card gate__card">
       <h1>Sign in to TINNOX CMS</h1>
       <p>Sign-in happens at your organisation’s identity provider. Have these two things ready:</p>

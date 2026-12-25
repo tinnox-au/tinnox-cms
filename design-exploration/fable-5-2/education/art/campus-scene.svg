@@ -33,7 +33,7 @@
 <rect x="762" y="640" width="8" height="84" fill="#123228"/><circle cx="772" cy="610" r="50" fill="#7fb295"/>
 <!-- ground, path and a wayfinding totem -->
 <path d="M0 720h780v180H0z" fill="#163d31"/>
-<path d="M236 720h48c10 70 96 116 190 180H250c-8-64-18-116-14-180z" fill="#f6f1e6"/>
+<path d="M247 720h26c8 66 62 124 150 180H206c30-58 46-116 41-180z" fill="#f6f1e6"/>
 <ellipse cx="598" cy="846" rx="52" ry="7" fill="#123228"/>
 <rect x="570" y="712" width="56" height="134" rx="8" fill="#2a1329"/>
 <rect x="576" y="718" width="44" height="106" rx="3" fill="#e2583a"/>

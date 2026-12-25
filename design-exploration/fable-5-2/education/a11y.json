@@ -3,7 +3,7 @@
     "lane": "fable-5-2",
     "sector": "education",
     "axeViolations": 0,
-    "axeUndecided": 11,
+    "axeUndecided": 0,
     "missingPages": [],
     "contrastPairs": 53,
     "contrastFailing": [],
@@ -17,22 +17,7 @@
     {
       "page": "apps",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 9,
-          "targets": [
-            "text[x=\"106\"]",
-            "text[x=\"255\"]",
-            "text[x=\"401\"]",
-            "text[x=\"555\"]",
-            "text[x=\"120\"]",
-            "text[x=\"290\"]",
-            "text[x=\"455\"]",
-            "text[x=\"588\"]"
-          ]
-        }
-      ],
+      "incomplete": [],
       "passes": 47,
       "scrollsSideways": false,
       "remoteRequests": [],
@@ -43,7 +28,7 @@
       "page": "dashboard",
       "violations": [],
       "incomplete": [],
-      "passes": 37,
+      "passes": 39,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -53,7 +38,7 @@
       "page": "dashboard-390",
       "violations": [],
       "incomplete": [],
-      "passes": 39,
+      "passes": 41,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -112,23 +97,8 @@
     {
       "page": "screens",
       "violations": [],
-      "incomplete": [
-        {
-          "id": "color-contrast",
-          "count": 1,
-          "targets": [
-            "tr:nth-child(8) > td:nth-child(1) > .cell-name > a[href=\"#\"]"
-          ]
-        },
-        {
-          "id": "th-has-data-cells",
-          "count": 1,
-          "targets": [
-            "table"
-          ]
-        }
-      ],
-      "passes": 46,
+      "incomplete": [],
+      "passes": 47,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
@@ -138,7 +108,7 @@
       "page": "sign-in",
       "violations": [],
       "incomplete": [],
-      "passes": 20,
+      "passes": 22,
       "scrollsSideways": false,
       "remoteRequests": [],
       "failedRequests": [],
