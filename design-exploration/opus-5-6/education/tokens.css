@@ -1,0 +1,134 @@
+/* TINNOX CMS, education prototype: colour, type, spacing and motion tokens.
+   Names come from apps/portal/src/styles/tokens.css. New names are in the last block. */
+:root {
+  /* Surfaces: white paper, pale jacaranda for grouping */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f6f3fb;
+  --surface-3: #ece6f7;
+  --row-selected-hover: #e2d9f3;
+  --glass: rgba(255, 255, 255, 0.94);
+  --scrim: rgba(33, 20, 58, 0.55);
+  --fill: #efeaf8;
+  --fill-hover: #e4dcf3;
+  --fill-disabled: #f7f5fb;
+
+  /* Lines */
+  --line: #ded6ea;
+  --line-strong: #c0b3d6;
+  --line-control: #7f7199;
+
+  /* Ink: violet black */
+  --ink: #22163a;
+  --ink-2: #574a70;
+  --ink-3: #8a7da2;
+
+  /* Jacaranda, used for the sign on the left and for what can be pressed */
+  --accent: #4f2d8f;
+  --accent-hover: #3d2173;
+  --on-accent: #ffffff;
+  --link: #4f2d8f;
+  --link-hover: #3d2173;
+  --nav-icon: #6b5b89;
+  --focus: #1f5fd0;
+  --focus-halo: rgba(31, 95, 208, 0.22);
+
+  /* Status */
+  --ok: #1d6b4a;
+  --ok-bg: #dff1e6;
+  --ok-hover: #145238;
+  --warn: #8a4b00;
+  --warn-bg: #fdeccb;
+  --danger: #b3261c;
+  --danger-bg: #fbe3df;
+  --danger-text-hover: #8f1b13;
+  --danger-solid-hover: #8f1b13;
+  --on-danger: #ffffff;
+  --neutral-bg: #efeaf8;
+  --chip-pressed-hover: #3d2173;
+
+  /* Tag dots */
+  --tag-teal: #1f7f79;
+  --tag-sky: #2f7db3;
+  --tag-slate: #66627a;
+  --tag-green: #3c7f4c;
+  --tag-amber: #a66a12;
+  --tag-red: #b5472f;
+  --tag-violet: #6d4bb8;
+  --tag-pink: #b04a80;
+
+  /* Type */
+  --font-body: "Figtree", "Segoe UI", Arial, sans-serif;
+  --font-head: "Besley", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 3px;
+  --r-sm: 5px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-pill: 999px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+  --h-sm: 30px;
+  --h-md: 38px;
+  --h-lg: 46px;
+
+  /* Depth */
+  --shadow-1: 0 1px 0 rgba(34, 22, 58, 0.06);
+  --shadow-2: 0 1px 3px rgba(34, 22, 58, 0.14);
+  --shadow-3: 0 14px 36px rgba(34, 22, 58, 0.2);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 5px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: 120ms;
+  --t: 180ms;
+  --t-slow: 260ms;
+
+  /* Frame sizes */
+  --sidebar-w: 236px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 80px;
+  --content-max: 1280px;
+  --gutter: 32px;
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+
+  /* New tokens: the sign on the left */
+  --sign: #47277f;
+  --sign-2: #5a3798;
+  --sign-line: #6c4aac;
+  --sign-ink: #ffffff;
+  --sign-ink-2: #dccff3;
+  --sign-focus: #ffd45c;
+
+  /* New tokens: the campus. Each building keeps one colour everywhere it is named */
+  --sky: #dfeaf6;
+  --hill: #cfdfea;
+  --lawn: #a9cdaf;
+  --path: #efe6d3;
+  --lit: #ffe9a3;
+  --b-a1: #85611f;
+  --b-b3: #585d6c;
+  --b-c4: #9e4230;
+  --b-c7: #a83c70;
+  --b-d5: #5b36a6;
+  --b-e2: #1b6a83;
+  --b-e6: #94560d;
+  --b-f1: #2b6e4b;
+  --b-g8: #35569a;
+  --on-b: #ffffff;
+  --art-edge: rgba(34, 22, 58, 0.12);
+}

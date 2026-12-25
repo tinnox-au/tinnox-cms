@@ -1,0 +1,126 @@
+/* TINNOX CMS, corporate prototype: colour, type, spacing and motion tokens.
+   Names come from apps/portal/src/styles/tokens.css. New names are in the last block. */
+:root {
+  /* Surfaces: a cool paper sheet under a graphite stage */
+  --bg: #f3f5f4;
+  --surface: #ffffff;
+  --surface-2: #e9edeb;
+  --surface-3: #dde3e1;
+  --row-selected-hover: #d3dbd8;
+  --glass: rgba(243, 245, 244, 0.94);
+  --scrim: rgba(15, 20, 22, 0.56);
+  --fill: #e4e9e7;
+  --fill-hover: #d8dfdc;
+  --fill-disabled: #edf0ef;
+
+  /* Lines */
+  --line: #d6dcda;
+  --line-strong: #bcc6c3;
+  --line-control: #76837f;
+
+  /* Ink */
+  --ink: #151c1e;
+  --ink-2: #4b585a;
+  --ink-3: #7b888a;
+
+  /* The interface has no hue of its own: ink is the accent on the sheet, bone on the stage */
+  --accent: #151c1e;
+  --accent-hover: #2d393c;
+  --on-accent: #ffffff;
+  --link: #151c1e;
+  --link-hover: #3f4d50;
+  --nav-icon: #5b696b;
+  --focus: #151c1e;
+  --focus-halo: rgba(21, 28, 30, 0.18);
+
+  /* Status */
+  --ok: #1d6650;
+  --ok-bg: #dcebe4;
+  --ok-hover: #15503f;
+  --warn: #875000;
+  --warn-bg: #f8e9cd;
+  --danger: #ab2a1c;
+  --danger-bg: #f9e2de;
+  --danger-text-hover: #8b2015;
+  --danger-solid-hover: #8b2015;
+  --on-danger: #ffffff;
+  --neutral-bg: #e4e9e7;
+  --chip-pressed-hover: #2d393c;
+
+  /* Tag dots */
+  --tag-teal: #2c8a80;
+  --tag-sky: #3f86b8;
+  --tag-slate: #66757a;
+  --tag-green: #4d8a4b;
+  --tag-amber: #b3791b;
+  --tag-red: #b84b40;
+  --tag-violet: #7a62b5;
+  --tag-pink: #b2577f;
+
+  /* Type */
+  --font-body: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-head: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Shape */
+  --r-xs: 2px;
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 6px;
+  --r-pill: 3px;
+
+  /* Space */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-7: 32px;
+  --s-8: 40px;
+  --s-9: 56px;
+  --h-sm: 28px;
+  --h-md: 34px;
+  --h-lg: 44px;
+
+  /* Depth: the sheet is flat; only things that float get a shadow */
+  --shadow-1: none;
+  --shadow-2: 0 1px 2px rgba(15, 20, 22, 0.2);
+  --shadow-3: 0 12px 32px rgba(15, 20, 22, 0.28);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: 100ms;
+  --t: 160ms;
+  --t-slow: 240ms;
+
+  /* Frame sizes */
+  --sidebar-w: 224px;
+  --sidebar-w-collapsed: 64px;
+  --header-h: 72px;
+  --content-max: 1360px;
+  --gutter: 32px;
+  --z-sticky: 10;
+  --z-drawer: 30;
+  --z-float: 40;
+  --z-toast: 50;
+
+  /* New tokens: the graphite stage and sidebar */
+  --stage: #14191b;
+  --stage-2: #1e2629;
+  --stage-3: #2b3538;
+  --stage-line: #303b3e;
+  --stage-line-control: #7d8d90;
+  --stage-ink: #f3f4f1;
+  --stage-ink-2: #a9b5b6;
+  --stage-accent: #f1ede4;
+  --stage-accent-hover: #ffffff;
+  --stage-on-accent: #14191b;
+  --stage-focus: #ffffff;
+  --stage-ok: #8fd0b4;
+  --stage-warn: #f7bd57;
+  --stage-danger: #ff978a;
+  --art-edge: rgba(21, 28, 30, 0.14);
+  --stage-art-edge: rgba(255, 255, 255, 0.12);
+}

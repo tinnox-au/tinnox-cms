@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Eastmere City Council · TINNOX CMS</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body class="p-dashboard">
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast">
+<a class="wordmark" href="dashboard.html" aria-label="TINNOX, dashboard">TINNOX</a>
+<dl><div><dt>Organisation</dt><dd><button type="button" aria-haspopup="listbox">Eastmere City Council<svg class="ic" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></dd></div>
+<div><dt>Signed in as</dt><dd><button type="button" aria-haspopup="menu">Margaret Doyle<svg class="ic" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button></dd></div>
+<div><dt>Role</dt><dd>Admin</dd></div>
+<div><dt>Time at your sites</dt><dd>Thu 17 Dec 2026, 2:14 pm AEDT</dd></div></dl>
+</header>
+<div class="frame">
+<nav aria-label="Main"><ul><li><a href="dashboard.html" aria-current="page">Dashboard</a></li><li class="group"><span>Media</span><ul><li><a href="media.html">All media</a></li><li><a href="media.html">Images</a></li><li><a href="media.html">Videos</a></li><li><span class="nav-off">Audio <small>Planned</small></span></li><li><a href="media.html">Documents</a></li><li><a href="media.html">Web pages</a></li></ul></li><li><a href="apps.html">Apps</a></li><li><a href="playlists.html">Playlists</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="schedules.html">Schedules</a></li><li><a href="screens.html">Screens</a></li><li><a href="reports.html">Reports</a></li></ul>
+<ul class="nav-end"><li><a href="#settings">Settings</a></li></ul></nav>
+<main id="main">
+<section class="notice" aria-label="Active emergency messages">
+<p class="sev"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.2 15.4 14.6H.6Z"/></svg>Warning</p>
+<div><h2>Warning message active: Extreme heat, cool spaces are open</h2><p>Sent by Margaret Doyle. Ends at 3:02 pm. Reported showing on 47 of 58 screens.</p></div>
+<div class="acts"><a class="btn" href="#status">View status</a><button class="btn stop" type="button">Clear now</button></div>
+</section>
+<div class="title"><div><h1>Dashboard</h1><p>58 screens, as each player last reported.</p></div><div class="acts"><button class="btn" type="button">Send emergency message</button><button class="btn go" type="button">Push to screens (5)</button></div></div>
+<div class="two">
+<section aria-labelledby="by-site"><h2 id="by-site">Screens by site</h2>
+<table class="reg tally"><thead><tr><th scope="col">Site</th><th scope="col" class="num">In sync</th><th scope="col" class="num">Updating or waiting</th><th scope="col" class="num">Needs attention</th><th scope="col" class="num">Not paired</th></tr></thead>
+<tbody><tr class="sum"><th scope="row">All 8 sites</th><td class="num ok"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="6"/></svg>47</td><td class="num"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 2a6 6 0 0 1 0 12z"/><circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>4</td><td class="num warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg>4</td><td class="num"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M3 8h10" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>3</td></tr>
+<tr><th scope="row"><a href="screens.html">Civic Centre</a></th><td class="num"><b>10</b></td><td class="num"><b>1</b></td><td class="num warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg><b>1</b></td><td class="num z">0</td></tr>
+<tr><th scope="row"><a href="screens.html">Eastmere Library</a></th><td class="num"><b>8</b></td><td class="num"><b>1</b></td><td class="num z">0</td><td class="num z">0</td></tr>
+<tr><th scope="row"><a href="screens.html">Northgate Library</a></th><td class="num"><b>5</b></td><td class="num z">0</td><td class="num warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg><b>1</b></td><td class="num z">0</td></tr>
+<tr><th scope="row"><a href="screens.html">Eastmere Swimming Centre</a></th><td class="num"><b>6</b></td><td class="num"><b>1</b></td><td class="num warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg><b>1</b></td><td class="num z">0</td></tr>
+<tr><th scope="row"><a href="screens.html">Station Street Community Hub</a></th><td class="num"><b>6</b></td><td class="num z">0</td><td class="num z">0</td><td class="num"><b>1</b></td></tr>
+<tr><th scope="row"><a href="screens.html">Northgate Service Centre</a></th><td class="num"><b>5</b></td><td class="num z">0</td><td class="num z">0</td><td class="num z">0</td></tr>
+<tr><th scope="row"><a href="screens.html">Foundry Road Depot</a></th><td class="num"><b>3</b></td><td class="num z">0</td><td class="num warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg><b>1</b></td><td class="num"><b>2</b></td></tr>
+<tr><th scope="row"><a href="screens.html">Town Hall</a></th><td class="num"><b>4</b></td><td class="num"><b>1</b></td><td class="num z">0</td><td class="num z">0</td></tr></tbody></table></section>
+<div class="side">
+<section aria-labelledby="att"><h2 id="att">Needs attention</h2>
+<table class="reg"><thead><tr><th scope="col">Screen</th><th scope="col">Status</th><th scope="col">Last report</th></tr></thead>
+<tbody><tr><th scope="row"><a href="screens.html">Pool deck, north</a></th><td><span class="st warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg>Not reporting</span></td><td class="t">8:51 am</td></tr><tr><th scope="row"><a href="screens.html">Depot noticeboard</a></th><td><span class="st bad"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M2.5 2.5h11v11h-11z"/></svg>Error</span></td><td class="t">2:12 pm</td></tr><tr><th scope="row"><a href="screens.html">Returns desk</a></th><td><span class="st warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg>Not reporting</span></td><td class="t">1:20 pm</td></tr><tr><th scope="row"><a href="screens.html">Lift lobby, level 2</a></th><td><span class="st warn"><svg class="mk" aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5L15 14H1Z"/></svg>Not reporting</span></td><td class="t">16 Dec, 6:04 pm</td></tr></tbody></table></section>
+<section aria-labelledby="cw"><h2 id="cw">Changes waiting</h2><p class="h-note"><a href="screens.html">Review and push</a></p>
+<table class="reg"><thead><tr><th scope="col">Content</th><th scope="col">Changed by</th><th scope="col" class="num">Screens</th></tr></thead>
+<tbody><tr><th scope="row"><a href="playlists.html">Cool spaces</a></th><td>Anh Nguyen, 1:52 pm</td><td class="num">4</td></tr><tr><th scope="row"><a href="schedules.html">Library hours</a></th><td>Ruth Falconer, 12:20 pm</td><td class="num">1</td></tr></tbody></table></section>
+<p class="lib"><b>Library</b> 148 media files, 19 playlists, 2.1 GB of 5.0 GB used</p>
+</div></div>
+<section aria-labelledby="ra"><h2 id="ra">Recent activity</h2><p class="h-note">Every change is kept with a name and a time. <a href="#audit">Open the audit log</a></p>
+<table class="reg"><thead><tr><th scope="col">Time</th><th scope="col">What happened</th><th scope="col">Object</th><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Result</th></tr></thead>
+<tbody><tr><td class="t">2:06 pm</td><td>Pushed to screen</td><th scope="row">Front counter, left<span>, Civic Centre</span></th><td>Anh Nguyen</td><td>Editor</td><td>Succeeded</td></tr><tr><td class="t">1:52 pm</td><td>Playlist updated</td><th scope="row">Cool spaces</th><td>Anh Nguyen</td><td>Editor</td><td>Succeeded</td></tr><tr><td class="t">1:47 pm</td><td>Push to screen refused</td><th scope="row">Depot noticeboard<span>, Foundry Road Depot</span></th><td>Peter Kowalski</td><td>Editor</td><td class="ref">Refused</td></tr><tr><td class="t">11:02 am</td><td>Emergency message sent</td><th scope="row">Extreme heat, cool spaces are open</th><td>Margaret Doyle</td><td>Admin</td><td>Succeeded</td></tr><tr><td class="t">10:58 am</td><td>Role changed</td><th scope="row">Leila Haddad<span>, Viewer to Editor</span></th><td>Margaret Doyle</td><td>Admin</td><td>Succeeded</td></tr></tbody></table></section>
+</main>
+</div>
+</body>
+</html>
