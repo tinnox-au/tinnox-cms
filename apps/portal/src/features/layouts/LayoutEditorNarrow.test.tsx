@@ -2,6 +2,7 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { emulateColorScheme } from '../../a11y.test-support.ts';
+import { publishHeight } from '../../shell/publishHeight.ts';
 import { withTouch } from '../../touchScreen.test-support.ts';
 import { renderLayoutEditor, summary, type EditorScreen } from './layoutEditor.test-support.tsx';
 import '../../styles/index.css';
@@ -301,7 +302,10 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
   });
 });
 
-/** The editor in the portal's frame: beside the sidebar's width, inside the page's gutters. */
+/** The page header as it is drawn on a wide window (shell.css): 88 px and its hairline. */
+const publishHeader = publishHeight('--tx-page-header-h');
+
+/** The editor in the portal's frame: beside the sidebar's width, under a header, inside the page's gutters. */
 async function renderInShell(width: number, height: number) {
   await page.viewport(width, height);
   listDisplays.mockResolvedValue([]);
@@ -310,6 +314,7 @@ async function renderInShell(width: number, height: number) {
       <div className="tx-shell">
         <div />
         <div className="tx-shell__column">
+          <div ref={publishHeader} style={{ position: 'sticky', top: 0, height: 89 }} />
           <div className="tx-page-main">{children}</div>
         </div>
       </div>
@@ -339,8 +344,8 @@ describe('LayoutEditor: the preview beside the fields', () => {
         const field = screen.getByTestId('layout-zone-1-bottom').element();
         field.scrollIntoView({ block: 'center' });
         const preview = rect('Preview');
-        // Under the page's header, 88 px and its hairline, and the page's padding.
-        expect(preview.top, shape).toBe(88 + 1 + 12);
+        // Under the page's header, with 12 px between them.
+        expect(preview.top, shape).toBe(89 + 12);
         expect(preview.bottom, shape).toBeLessThanOrEqual(height);
         expect(preview.left, shape).toBe(rect('Zones').right + 24);
         expect(field.getBoundingClientRect().bottom, shape).toBeLessThan(height);
