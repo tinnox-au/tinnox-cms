@@ -6007,8 +6007,8 @@
           "title": "[B27.1] never brings back a map withdrawn after the publish the member saw, however often the request is sent"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "68fe9dfd8373950ba0731e6fa555a45473667ff311bcdf19aa1289e269a8ca3c"
+      "failedOn": "2026-12-25",
+      "digest": "bb9082d9184a2402171e10f45d9a8bfb8de02c0063dd45ddfe9cfececdab83a7"
     },
     {
       "id": "wayfinding-public-part-keeps-hidden",
@@ -6850,8 +6850,8 @@
           "title": "[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "077b012973038884f2e81ff27466551a845207b0e32b10abf40b1b2081ab4ff3"
+      "failedOn": "2026-12-25",
+      "digest": "716fcd83c1171177bf37f43a641df7581b4a474e38e5e950d74ed1ad6337eb3f"
     },
     {
       "id": "kiosk-session-logged",
@@ -7675,8 +7675,8 @@
           "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "6e9ec1252475d702fa797d3db5ece526b6d3edaa9c837a2d682bc5a8420df61e"
+      "failedOn": "2026-12-25",
+      "digest": "8ee653f2d8ac2992bec34fd2ff875cfcc0d059c5d061b290934c596f54262ce2"
     },
     {
       "id": "wayfinding-publish-passes-an-unseen-closure",
@@ -7698,8 +7698,8 @@
           "title": "[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "bdeb284d88f917f59aacd746bb45d9cff25246cdb3e8d194a4fe1142d143b0a5"
+      "failedOn": "2026-12-25",
+      "digest": "bd4567232fe116ffd6a70ff90f8b61a38202b43d65bf14bafcea84f52050b94f"
     },
     {
       "id": "wayfinding-publish-compares-references-only",
