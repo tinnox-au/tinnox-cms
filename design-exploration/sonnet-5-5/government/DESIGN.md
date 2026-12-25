@@ -175,4 +175,5 @@ I looked at every PNG with the Read tool (and at 2x crops for detail) after each
 - Rows on each list page were set to heights that put a row boundary at the bottom edge (Media 48 px, Playlists, Layouts and Schedules 54, Apps 58, Reports 48); Reports' first screen now ends after its third row.
 - Phone: the separator in compact records lost its spaces; fixed with non-breaking spaces. The mobile menu was opened and photographed: it is a full-width ruled index, the Menu button turns ink while open.
 - Thumbnail test (my own, wordmark hidden, 25 % size): cream page, a thick black line under the top, a white panel with a red left bar, a ruled four-column counter row; no dark block and no card. It reads as a printed register and not as either of the other two directions.
+- Small things found on the last look: the portrait canvas mark pushed its screen name 8 px left of the others (marks now sit in a fixed 26 px slot), and the checkboxes were 22 px (now 24 px, the WCAG 2.2 minimum, with a 28 px cell around them).
 - Final full run: 0 axe violations, 0 undecided, 0 failing contrast pairs, no sideways scroll, no remote request, no broken link.

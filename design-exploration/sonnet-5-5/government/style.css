@@ -1421,6 +1421,13 @@ h3 {
   outline-offset: 2px;
 }
 
+.canvas-slot {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  inline-size: 26px;
+}
+
 .canvas-mark {
   flex: none;
   color: var(--ink);
