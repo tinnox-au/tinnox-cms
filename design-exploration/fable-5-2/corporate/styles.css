@@ -677,7 +677,10 @@ strong {
 
 /* ---------- Panels and the ledger ---------- */
 
+/* Positioned, so text hidden for assistive technology is placed inside the sheet and cannot
+   widen the page when the sheet scrolls sideways. */
 .panel {
+  position: relative;
   min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -1584,6 +1587,8 @@ strong {
   align-items: start;
 }
 .inspector {
+  position: relative;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
@@ -2264,7 +2269,49 @@ strong {
 
 /* ---------- Narrow screens: the rail becomes a bar with a menu ---------- */
 
+@media (max-width: 1279px) {
+  /* A table wider than its sheet scrolls inside the sheet, never the page. */
+  .panel,
+  .inspector {
+    overflow-x: auto;
+  }
+  .toolbar,
+  .reportbar,
+  .top__actions {
+    flex-wrap: wrap;
+  }
+  .reportbar__end {
+    margin-left: 0;
+  }
+  .sitestrip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sitecell:nth-child(5) {
+    border-left: 0;
+  }
+  .sitecell:nth-child(n + 5) {
+    border-top: 1px solid var(--line);
+  }
+  .week {
+    min-width: 760px;
+  }
+}
+
 @media (max-width: 1180px) {
+  .top__actions {
+    justify-content: flex-end;
+  }
+  .top__actions .stamp,
+  .top__rule {
+    display: none;
+  }
+  .counter {
+    flex-direction: column;
+    gap: 0;
+  }
+  .counter__text {
+    padding-top: 2px;
+  }
   .dash {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -2394,8 +2441,78 @@ strong {
     flex: 1 1 100%;
     width: auto;
   }
+  .toolbar > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .seg {
+    position: relative;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .seg button {
+    flex: none;
+  }
   .sitestrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sitecell:nth-child(odd) {
+    border-left: 0;
+  }
+  .sitecell:nth-child(even) {
+    border-left: 1px solid var(--line);
+  }
+  .sitecell:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+  .sitecell--all {
+    grid-column: 1 / -1;
+  }
+  .sitecell--all + .sitecell {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .sitecell--all ~ .sitecell:nth-child(even) {
+    border-left: 0;
+  }
+  .sitecell--all ~ .sitecell:nth-child(odd) {
+    border-left: 1px solid var(--line);
+  }
+  .wayfinding {
+    flex-wrap: wrap;
+  }
+  .wayfinding__text {
+    flex: 1 1 200px;
+  }
+  .wayfinding__facts > div:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .toolbar__end {
+    margin-left: 0;
+  }
+  .toolbar__rule {
+    display: none;
+  }
+  .days {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .days li:nth-child(n + 5) {
+    border-top: 1px solid var(--line);
+  }
+  .days li:nth-child(5) {
+    padding-left: 16px;
+    border-left: 0;
+  }
+  .lede {
+    font-size: 13.5px;
+  }
+  .reportbar__end {
+    flex-wrap: wrap;
+  }
+  .reportbar__end .btn {
+    flex: 1 1 100%;
+    justify-content: flex-start;
   }
 
   /* Dashboard at phone width */
@@ -2404,10 +2521,14 @@ strong {
     overflow: hidden;
   }
   .counter {
+    flex-direction: row;
     gap: 12px;
     min-height: 0;
     padding: 14px 14px 14px 16px;
     align-items: flex-start;
+  }
+  .top__actions .stamp {
+    display: inline;
   }
   .counter:nth-of-type(odd) {
     border-left: 0;
