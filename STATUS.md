@@ -889,13 +889,20 @@ Merged; a Fable 5.2 usability test and review were fixed in it
 ### CMS-174
 from: CMS-117
 
-**Notes**
-- 25 Dec: Michael on the 27 inch bench monitor, player 0.11.0: the size does not look right and names overflow. Seen in the Pi's own picture: names are wider than their shops and run over walls, neighbours and the dark areas
-- 25 Dec: Likely causes: text is a fixed share of the short side, whatever the shop's size on the map; and the Pi falls back to DejaVu Sans, wider than the width the label code assumes. To consider: ship a font in the image, fit names to shops, wrap or shorten them
-- 25 Dec: Also: much empty space around the map (most in portrait); the accessible toilet sign covers WC; some names are left out in portrait (East Entrance, Stairs B, Koto Sushi); many directory pages with few rows; check on larger screens
-- 25 Dec: Run sheet 1.6 and section 2: portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation; and the portrait playlist needs more than 240 s to show every page
-- 25 Dec: Marked-up pictures from the bench Pi, landscape and portrait: docs/evidence/wayfinding-screen-overflow-landscape.png and docs/evidence/wayfinding-screen-overflow-portrait.png, in PR 337 (on main once it is merged)
-- 25 Dec: Causes with path and line: text of PR 339. A name has a fixed size and is never tested against its shop's walls; the map's share of the page is fixed. Fitting names to shops probably needs a new field (which area belongs to which place).
+**Plan** (25 Dec, not agreed yet; measured on the invented centre)
+- The map: a shop's name stands inside its shop, measured, on one to three lines, a little smaller or turned where needed; symbols kept apart; the narrower font the device already has
+- The page: the map takes only the room its level needs; the directory gets the rest, in two columns where they fit
+- The directory: one row for the nearest parking, accessible parking and cash machine; lifts and stairs on the map only; the next turn goes on where the last stopped
+- CMS-181 goes with it
+- Two pull requests, then a player release and a look at the bench Pi
+
+**Why the directory is long**
+- 54 of 119 rows are single parking bays, 16 are lifts and stairs
+
+**Waiting for Michael**
+- A field in the screen's view: which area is a place's (worked out on the screen; not in the map file, the manifest or the database)
+- Names turned on their side in narrow shops
+- The shorter directory, which changes his answer of 22 Dec, every named place
 
 ### CMS-175
 from: CMS-117
