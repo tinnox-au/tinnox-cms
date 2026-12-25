@@ -676,7 +676,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
         if (holdsMap.rows.length > 0 && !(await wayfindingSwitchedOn(tx))) {
           throw new HttpError(
             'conflict',
-            'This playlist holds a map, and wayfinding is not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn it on.',
+            'This playlist holds a Wayfinding app, and wayfinding is not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn it on.',
           );
         }
         // A copy would add directories while their switch is off (CMS-142); also after the lookup.

@@ -364,7 +364,7 @@ export function validatePlaylist(
         issues.push({
           index,
           code: 'duration_out_of_range',
-          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : map ? 'maps' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
+          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : map ? 'Wayfinding apps' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
         });
       } else if (web && options.mode === 'publish') {
         // Both switches (section 4.2); the route's capability and the one-zone rule are judged

@@ -298,7 +298,7 @@ describe('a Wayfinding app in a playlist', () => {
       { index: 0, code: 'duration_out_of_range' },
     ]);
     expect(validatePlaylist([tooLong], library(), apps, limits, draft)[0]?.message).toContain(
-      'maps must be shown for',
+      'Wayfinding apps must be shown for',
     );
   });
 

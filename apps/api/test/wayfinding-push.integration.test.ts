@@ -416,9 +416,12 @@ describe('pushing a map to a screen', () => {
       await save(empty, 'Gated, empty', [appItem(screen.appId, 30)]),
       'validation_failed',
     );
-    await expectError(
+    const copy = await expectError(
       await alice.fetch(`/api/playlists/${screen.playlistId}/duplicate`, { method: 'POST' }),
       'conflict',
+    );
+    expect(copy.message).toBe(
+      'This playlist holds a Wayfinding app, and wayfinding is not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn it on.',
     );
 
     await switchWayfinding(org, true);
