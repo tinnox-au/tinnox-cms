@@ -59,6 +59,7 @@ import {
   appItem,
   asMigratorIn,
   assignPlaylist,
+  AT_AUDIT,
   CLOCK,
   createApp,
   createDisplay,
@@ -75,6 +76,7 @@ import {
   pairPlayer,
   publishedWayfindingMap,
   push,
+  racer,
   reachedBefore,
   readyImage,
   replaceDocument,
@@ -84,25 +86,19 @@ import {
   switchWayfinding,
   switchWebPages,
   versionOf,
-  waitForLockWaiters,
   wayfindingClosureBody,
   wayfindingTestMap,
-  withoutWaitingFor,
   webPageBody,
+  withoutWaitingFor,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
   type PublishedWayfindingMap,
-  type StatementMatcher,
   type TestApp,
   type TestOrg,
 } from './support.ts';
 
 const HERE = 'apps/api/test/races.integration.test.ts';
-
-/** The audit row of a change: the last statement before its COMMIT. */
-const AT_AUDIT = (text: string): boolean =>
-  /^\s*INSERT INTO audit_event \(org_id/.test(text) || text.includes('sec.audit_unscoped(');
 
 const faults = faultHarness();
 let t: TestApp;
@@ -113,6 +109,7 @@ let otherOrg: TestOrg;
 let otherOwner: Operator;
 /** The test's own statements, never wrapped. */
 let sql: Pool;
+const race = racer(faults, () => sql);
 let admin: pg.Client;
 
 function need(name: string): string {
@@ -185,57 +182,6 @@ async function answered(response: Response): Promise<Answered> {
   }
   const body = (await response.json()) as { error: { code: AnsweredErrorCode; message: string } };
   return { error: body.error.code, message: body.error.message };
-}
-
-interface Raced {
-  readonly won: Response;
-  readonly lost: Response;
-  /** The winner's backend, whose locks the loser waited for. */
-  readonly winnerPid: number;
-}
-
-/**
- * Races two requests: `winner` is stopped before its COMMIT (the first COMMIT after a statement
- * `wrote` matches; its audit row unless given), `loser` is sent, and once the server shows a
- * backend waiting for a lock of the winner's backend, `meanwhile` runs and the winner commits.
- * Fails at once when the winner answers before its COMMIT, or the loser ends without waiting.
- */
-async function race(
-  winner: () => Promise<Response>,
-  loser: () => Promise<Response>,
-  options: {
-    readonly wrote?: StatementMatcher;
-    /** Only a wait for this kind of lock counts ('advisory' for a key lock). */
-    readonly locktype?: string;
-    /** Runs while the winner holds its locks and the loser waits. */
-    readonly meanwhile?: (winnerPid: number) => Promise<void>;
-  } = {},
-): Promise<Raced> {
-  const wrote = options.wrote ?? AT_AUDIT;
-  let written = false;
-  const held = faults.hold((text) => {
-    if (typeof wrote === 'function' ? wrote(text) : wrote.test(text)) written = true;
-    return written && text === 'COMMIT';
-  });
-  const winning = winner();
-  const winnerPid = await reachedBefore(held, winning, 'the winner');
-  const losing = loser();
-  try {
-    await waitForLockWaiters(
-      sql,
-      winnerPid,
-      1,
-      'the loser never waited for a lock the winner holds',
-      {
-        waiter: losing,
-        ...(options.locktype === undefined ? {} : { locktype: options.locktype }),
-      },
-    );
-    await options.meanwhile?.(winnerPid);
-  } finally {
-    held.release();
-  }
-  return { won: await winning, lost: await losing, winnerPid };
 }
 
 /** One row of the constraint table: a pair of requests, and what must come of it. */

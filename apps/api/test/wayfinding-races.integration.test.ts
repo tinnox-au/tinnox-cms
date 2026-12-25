@@ -25,6 +25,7 @@ import type { Pool } from '@tinnox/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   asMigratorIn,
+  AT_AUDIT,
   createOrg,
   createWayfindingApp,
   createWayfindingMap,
@@ -32,11 +33,11 @@ import {
   faultHarness,
   importWayfindingVersion,
   publishedWayfindingMap,
+  racer,
   reachedBefore,
   signIn,
   startTestApp,
   switchWayfinding,
-  waitForLockWaiters,
   wayfindingTestMap,
   type Operator,
   type PublishedWayfindingMap,
@@ -46,15 +47,13 @@ import {
 
 const CONFIRMED = 'public_and_safe_1';
 
-/** The audit row of a change: the last statement before its COMMIT. */
-const AT_AUDIT = (text: string): boolean => /^\s*INSERT INTO audit_event \(org_id/.test(text);
-
 const faults = faultHarness();
 let t: TestApp;
 let org: TestOrg;
 let owner: Operator;
 /** The test's own statements, never wrapped: it reads pg_locks. */
 let sql: Pool;
+const race = racer(faults, () => sql);
 
 beforeAll(async () => {
   t = await startTestApp({ MAP_ORIGIN: 'https://map.tinnox.example' }, 1000, {
@@ -74,36 +73,6 @@ afterAll(async () => {
 
 const send = (operator: Operator, method: string, path: string, json?: unknown) =>
   operator.fetch(path, json === undefined ? { method } : { method, json });
-
-/**
- * Races two requests: `winner` is stopped before the COMMIT of its change (the first COMMIT after
- * its audit row), `loser` is sent, and once the server shows a backend waiting for a lock the
- * winner holds, the winner commits. Fails when the winner answers before that COMMIT, or the
- * loser ends without having waited.
- */
-async function race(
-  winner: () => Promise<Response>,
-  loser: () => Promise<Response>,
-  locktype?: string,
-): Promise<{ won: Response; lost: Response }> {
-  let written = false;
-  const held = faults.hold((text) => {
-    if (AT_AUDIT(text)) written = true;
-    return written && text === 'COMMIT';
-  });
-  const winning = winner();
-  const winnerPid = await reachedBefore(held, winning, 'the winner');
-  const losing = loser();
-  try {
-    await waitForLockWaiters(sql, winnerPid, 1, 'the loser never waited for a lock of the winner', {
-      waiter: losing,
-      ...(locktype === undefined ? {} : { locktype }),
-    });
-  } finally {
-    held.release();
-  }
-  return { won: await winning, lost: await losing };
-}
 
 /** The rows of one read as the migrator inside `organisation`. */
 async function rowsIn<R>(organisation: TestOrg, text: string, values: unknown[]): Promise<R[]> {
@@ -413,7 +382,9 @@ describe('the ceilings under the organisation’s count lock', () => {
     const create = (name: string) => () =>
       send(cappedOwner, 'POST', '/api/wayfinding/maps', { name, publicTitle: 'x', siteId: null });
     const mark = await auditMark(capped);
-    const { won, lost } = await race(create('The last'), create('One too many'), 'advisory');
+    const { won, lost } = await race(create('The last'), create('One too many'), {
+      locktype: 'advisory',
+    });
     expect(won.status).toBe(201);
     const refused = await expectError(lost, 'conflict');
     expect(refused.message).toMatch(/deleted ones included/);

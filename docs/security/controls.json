@@ -2033,7 +2033,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1401",
+      "source": "apps/api/test/races.integration.test.ts:1348",
       "controls": [
         "B2.2",
         "B16"
@@ -2054,7 +2054,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1586",
+      "source": "apps/api/test/races.integration.test.ts:1532",
       "threats": [
         "T4"
       ],
@@ -2071,7 +2071,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1846",
+      "source": "apps/api/test/races.integration.test.ts:1793",
       "controls": [
         "B14"
       ],
@@ -2091,7 +2091,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1232",
+      "source": "apps/api/test/races.integration.test.ts:1178",
       "reviewBy": "2027-02-15"
     },
     {
