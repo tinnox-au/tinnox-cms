@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 180
+next_id: 181
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -56,6 +56,7 @@ None.
 | CMS-176 | Wayfinding: drag and drop a map file onto the import window, as Add media does | proposed | - | 25 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 | CMS-179 | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | proposed | - | 25 Dec |
+| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 
 ## To do
 
@@ -918,4 +919,7 @@ from: CMS-117
 from: CMS-173
 
 ### CMS-179
+from: CMS-156
+
+### CMS-180
 from: CMS-156
