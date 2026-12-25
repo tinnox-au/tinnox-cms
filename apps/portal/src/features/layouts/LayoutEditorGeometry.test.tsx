@@ -775,6 +775,15 @@ describe('LayoutEditor: zone names (layout canvas editor plan, question 7)', () 
     await expect.element(screen.getByTestId('layout-undo')).toHaveAttribute('aria-disabled');
   });
 
+  it('counts the name’s characters under the field, up to the most it takes', async () => {
+    const screen = await renderEditor();
+    const name = screen.getByTestId('layout-zone-0-name');
+    await expect.element(name).toHaveAccessibleDescription('0 of 40 characters.');
+    await userEvent.type(name, 'x'.repeat(41));
+    await expect.element(name).toHaveValue('x'.repeat(40));
+    await expect.element(name).toHaveAccessibleDescription('40 of 40 characters.');
+  });
+
   it('gives a Viewer the names, read-only', async () => {
     const screen = await renderEditor('viewer');
     await expect.element(screen.getByTestId('layout-zone-0-name')).toHaveAttribute('readonly');
