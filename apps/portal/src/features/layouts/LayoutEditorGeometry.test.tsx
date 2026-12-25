@@ -616,6 +616,60 @@ describe('LayoutEditor: the screens that use the layout (layout canvas editor pl
     },
   );
 
+  it('says a zone is too small only once typing stops or the field is left, and takes it back at once', async () => {
+    const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
+    await screen.getByRole('radio', { name: 'Pixels' }).click();
+    const bottom = screen.getByTestId('layout-zone-0-bottom');
+    /** The size line, the chosen shape's warning and the one for the other screens, by zone. */
+    const said = () => {
+      const text = (testId: string) => screen.getByTestId(testId).query()?.textContent ?? '';
+      return [
+        text('layout-zone-0-size').includes('Too small on this shape.'),
+        text('layout-preview-warning').includes('the main zone is'),
+        text(OTHER_SCREEN).includes('the main zone is'),
+      ];
+    };
+    const typed = async (px: string) => {
+      await bottom.fill(px);
+      await expect
+        .poll(() => screen.getByTestId('layout-zone-0-size').element().textContent)
+        .toContain(`1920 × ${px} px`);
+    };
+    const NOTHING = [false, false, false];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      // On the way to 1000: each keystroke starts the wait again.
+      await typed('1');
+      vi.advanceTimersByTime(600);
+      await typed('10');
+      vi.advanceTimersByTime(600);
+      expect(said()).toEqual(NOTHING);
+      // What was too small before the typing stays said: the band on screen 3.
+      expect(screen.getByTestId(OTHER_SCREEN).element().textContent).toContain('192 × 14 px');
+      await typed('1000');
+      vi.advanceTimersByTime(5000);
+      expect(said()).toEqual(NOTHING);
+
+      await typed('10');
+      vi.advanceTimersByTime(700);
+      await expect.poll(said).toEqual([true, true, true]);
+      // Still too small: the words stay, with the new size. Then they go with no wait.
+      await typed('9');
+      expect(said()).toEqual([true, true, true]);
+      await typed('900');
+      expect(said()).toEqual(NOTHING);
+
+      await typed('9');
+      expect(said()).toEqual(NOTHING);
+      const field = bottom.element();
+      if (!(field instanceof HTMLElement)) throw new Error('the field takes focus');
+      field.blur();
+      await expect.poll(said).toEqual([true, true, true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens on the first screen that uses the layout, keeps a choice in Preview on, and names a chosen screen once', async () => {
     const screen = await renderEditor('editor', PLAYLISTS, DISPLAYS);
     const shape = screen.getByTestId('layout-preview-shape');

@@ -1,5 +1,5 @@
 import type { LayoutBox, LayoutDto, LayoutInput } from '@tinnox/contracts';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DraftSave } from '../../hooks/useDraftSave.ts';
 import { mergeTargets, type PerAxis, type Side } from '../../lib/layoutGeometry.ts';
 import {
@@ -33,6 +33,9 @@ import {
   type ZoneEdit,
 } from '../../lib/layouts.ts';
 import { sameBox, useZoneDrag, type ZoneDrag } from './useZoneDrag.ts';
+
+/** How long a pause in the typing is taken for its end. */
+const TYPING_PAUSE_MS = 700;
 
 /** Every zone message goes after a change that moves zones between positions (a zone's index is its only identity). */
 const withoutZoneErrors = (errors: LayoutErrors): LayoutErrors =>
@@ -88,6 +91,8 @@ export interface LayoutEdits {
   readonly select: (index: number) => void;
   /** For the live region; `seq` tells the same words said twice apart. */
   readonly announcement: { readonly text: string; readonly seq: number };
+  /** An edge or the band height was typed a moment ago, and its field has not been left. */
+  readonly typing: boolean;
   /** The pointer handlers of the canvas; `active()` while a drag is on. */
   readonly drag: ZoneDrag;
   readonly changeDetail: (slot: 'name' | 'description', text: string) => void;
@@ -132,6 +137,17 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     h: EMPTY_HISTORY,
   });
   const [announcement, setAnnouncement] = useState({ text: '', seq: 0 });
+  /** Counts the changes of the typing that is on, so each starts the wait again; 0 for none. */
+  const [typing, setTyping] = useState(0);
+  useEffect(() => {
+    if (typing === 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setTyping(0);
+    }, TYPING_PAUSE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [typing]);
   const [selectedAt, setSelected] = useState<number | null>(form.readOnly ? null : 0);
 
   const steps = history.at === version ? history.h : EMPTY_HISTORY;
@@ -161,6 +177,10 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     if (step !== null) keepHistory(recorded(steps, zoneEditOf(draft), step.label, step.group));
     setErrors(clear(errors, next));
     return true;
+  };
+
+  const typed = (settled: boolean) => {
+    if (!settled) setTyping((count) => count + 1);
   };
 
   /** One zone action: a step of its own, every zone message cleared. */
@@ -220,6 +240,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     selected: selectedAt === null ? null : Math.min(selectedAt, draft.zones.length - 1),
     select: setSelected,
     announcement,
+    typing: typing > 0,
     drag,
     changeDetail: (slot, text) => {
       edit({ ...draft, [slot]: text }, null, (held) => withoutLayoutError(held, slot));
@@ -251,6 +272,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
         },
         recheckedEdges,
       );
+      typed(settled);
     },
     changeBand: (text, settled) => {
       edit(
@@ -258,8 +280,10 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
         { label: 'band height changed', group: settled ? null : 'band' },
         recheckedEdges,
       );
+      typed(settled);
     },
     leaveField: () => {
+      setTyping(0);
       if (steps.open !== null) keepHistory(closed(steps));
       // The zones may be exactly the preset again.
       const derived = withPresetDerived(draft);

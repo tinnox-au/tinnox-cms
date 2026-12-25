@@ -1,8 +1,14 @@
 import type { DisplayDto, LayoutBox } from '@tinnox/contracts';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_ZONE_TOO_SMALL } from '../../lib/guidance.ts';
-import { assignedScreenWarnings, zoneInSentence, zoneSizes } from '../../lib/layouts.ts';
+import {
+  assignedScreenWarnings,
+  zoneInSentence,
+  zoneSizes,
+  type ScreenZoneWarning,
+} from '../../lib/layouts.ts';
 import { Banner } from '../../ui/index.ts';
+import { useAfterTyping } from './useAfterTyping.ts';
 
 export interface LayoutSizeWarningsProps {
   readonly layoutId: string;
@@ -13,6 +19,8 @@ export interface LayoutSizeWarningsProps {
   readonly boxes: readonly (LayoutBox | null)[];
   readonly labels: readonly string[];
   readonly editable: boolean;
+  /** An edge is being typed: a zone that became too small with it waits (`useAfterTyping`). */
+  readonly typing: boolean;
 }
 
 /** The zones under 16 px, on the shape of the preview and on the other screens that use the layout. */
@@ -23,8 +31,9 @@ export function LayoutSizeWarnings({
   boxes,
   labels,
   editable,
+  typing,
 }: LayoutSizeWarningsProps) {
-  const small =
+  const smallNow =
     option === undefined
       ? []
       : boxes.flatMap((box, index) => {
@@ -32,12 +41,20 @@ export function LayoutSizeWarnings({
           return size?.tooSmall === true ? [{ index, rect: size.rect }] : [];
         });
   // The chosen screen is left out: the chosen shape's own warning names it.
-  const onScreens = assignedScreenWarnings(
+  const onScreensNow = assignedScreenWarnings(
     displays.filter((display) => display.id !== option?.value),
     layoutId,
     boxes,
     labels,
   );
+  const keyOfSmall = ({ index }: (typeof smallNow)[number]) => String(index);
+  // By the zone's position: the band becomes "Zone 2" with the first digit typed.
+  const keyOnScreen = ({ screen, label }: ScreenZoneWarning) =>
+    `${screen}:${String(labels.indexOf(label))}`;
+  const smallShown = useAfterTyping(smallNow.map(keyOfSmall), typing);
+  const onScreensShown = useAfterTyping(onScreensNow.map(keyOnScreen), typing);
+  const small = smallNow.filter((one) => smallShown.includes(keyOfSmall(one)));
+  const onScreens = onScreensNow.filter((one) => onScreensShown.includes(keyOnScreen(one)));
   return (
     <>
       {option !== undefined && small.length > 0 && (

@@ -58,6 +58,7 @@ import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
 import { LayoutZoneNotices } from './LayoutZoneNotices.tsx';
 import { StepperField } from './StepperField.tsx';
+import { useAfterTyping } from './useAfterTyping.ts';
 import { useLayoutEdits } from './useLayoutEdits.ts';
 import { useLayoutShape } from './useLayoutShape.ts';
 import './layouts.css';
@@ -195,6 +196,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const boxes = draftBoxes(draft);
   const sizes = boxes.map((box) =>
     box === null || option === undefined ? undefined : zoneSizes(option.shape, [box])[0],
+  );
+
+  const smallZones = useAfterTyping(
+    sizes.flatMap((size, index) => (size?.tooSmall === true ? [String(index)] : [])),
+    edits.typing,
   );
 
   const save = () => {
@@ -486,7 +492,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     pixels={pixels}
                     sizeLine={sizeLineOf(index)}
                     overlap={zoneOverlapLine(draft, index)}
-                    tooSmall={sizes[index]?.tooSmall === true}
+                    tooSmall={smallZones.includes(String(index))}
                     playlists={options}
                     knownNames={knownNames}
                     disabled={locked}
@@ -548,6 +554,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                 boxes={boxes}
                 labels={labels}
                 editable={!readOnly}
+                typing={edits.typing}
               />
             </div>
           </Card>

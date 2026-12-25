@@ -41,7 +41,7 @@ export interface LayoutZoneFieldsProps {
   readonly sizeLine: string;
   /** The zone it overlaps, in words (`zoneOverlapLine`); null for none. */
   readonly overlap: string | null;
-  /** Under 16 px on the chosen shape. */
+  /** Under 16 px on the chosen shape, and not only on the way to a typed value (`useAfterTyping`). */
   readonly tooSmall: boolean;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
