@@ -889,24 +889,22 @@ Merged; a Fable 5.2 usability test and review were fixed in it
 ### CMS-174
 from: CMS-117
 
-**Plan** (25 Dec, not agreed yet; measured on the invented centre)
-- The map: a shop's name stands inside its shop, measured, on one to three lines, a little smaller or turned where needed; symbols kept apart; the narrower font the device already has
-- The page: the map takes only the room its level needs; the directory gets the rest, in two columns where they fit
-- The directory: one row for the nearest parking, accessible parking and cash machine; lifts and stairs on the map only; the next turn goes on where the last stopped
-- CMS-181 goes with it
-- Two pull requests, then a player release and a look at the bench Pi
+**Decided by Michael** (25 Dec)
+- Keep the current design; fix the overflow only. The designer looks at the design later
 
-**Why the directory is long**
-- 54 of 119 rows are single parking bays, 16 are lifts and stairs
+**Fixed, in review**
+- Names stay in their shops, on more lines or a little smaller; symbols no longer cover each other
+- Cost: a shop too narrow for its name shows only its symbol; most seen in portrait
 
-**Waiting for Michael**
-- A field in the screen's view: which area is a place's (worked out on the screen; not in the map file, the manifest or the database)
-- Names turned on their side in narrow shops
-- The shorter directory, which changes his answer of 22 Dec, every named place
+**For the designer**
+- Names turned on their side in narrow shops; the narrower font the image already has
+- The empty space around the map
+- The long directory: 54 of the invented centre's 119 rows are single parking bays, 16 are lifts and stairs
 
 **Notes**
-- 25 Dec: bench Pi, 27 inch, player 0.11.0: names over walls and neighbours, unused space, one sign over another, names left out in portrait. Pictures: docs/evidence/wayfinding-screen-overflow-landscape.png and -portrait.png; causes with path and line: text of PR 339
+- 25 Dec: bench Pi, 27 inch, player 0.11.0: what Michael saw is in docs/evidence/wayfinding-screen-overflow-landscape.png and -portrait.png; causes in the text of PR 339
 - 25 Dec: Portrait needs the canvas set to Portrait 1080 x 1920 as well as the Rotation (run sheet 1.6). Check on larger screens too
+- It reaches a screen with the next player release; then look at the bench Pi both ways up
 
 ### CMS-175
 from: CMS-117
