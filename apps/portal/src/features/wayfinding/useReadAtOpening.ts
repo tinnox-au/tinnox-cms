@@ -8,8 +8,10 @@ type Read<T> = { readonly opening: string } & (
 
 /**
  * What `read` answers, asked when a dialog opens and again at each opening (`opening`, from
- * `useOpening`); nothing is read while it is closed. useLoad keeps its last answer, so one of an
- * earlier opening counts as still loading (see `useCheckedVersion`). `read` keeps its identity.
+ * `useOpening`); nothing is read while it is closed. useLoad keeps its last answer while the next
+ * is read, and when that read fails, so an answer is held under the name it was asked for, and
+ * one of another name counts as still loading: `opening` may name more than the opening (the
+ * version asked for, in `useCheckedVersion`). A failure is an answer. `read` keeps its identity.
  */
 export function useReadAtOpening<T>(
   open: boolean,
