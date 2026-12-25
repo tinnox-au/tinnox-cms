@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" width="480" height="270" font-family="'Avenir Next','Avenir','Segoe UI','Helvetica Neue',Arial,sans-serif">
 <rect width="480" height="270" fill="#fbf3e0"/>
-<path d="M210 250c40-4 50-30 84-34s52 22 88 10 34-28 44-44" fill="none" stroke="#e2583a" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13"/>
+<path d="M240 250c34-4 42-30 72-34s50 22 82 10 28-26 34-50" fill="none" stroke="#e2583a" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13"/>
 <circle cx="428" cy="176" r="9" fill="#e2583a"/><circle cx="428" cy="176" r="3.4" fill="#fbf3e0"/>
 <text x="30" y="58" fill="#e2583a" font-size="10.5" font-weight="800" letter-spacing="2">NEW HERE?</text>
 <text x="27" y="110" fill="#3b1d3a" font-size="54" font-weight="800" letter-spacing="-1.5">Find your</text>

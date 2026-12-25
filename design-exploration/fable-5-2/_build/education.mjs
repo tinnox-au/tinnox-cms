@@ -93,7 +93,7 @@ ${name(30, 246, C.cream)}`),
 
   'find-your-way.svg': svg(480, 270, `
 <rect width="480" height="270" fill="${C.cream}"/>
-<path d="M210 250c40-4 50-30 84-34s52 22 88 10 34-28 44-44" fill="none" stroke="${C.coral}" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13"/>
+<path d="M240 250c34-4 42-30 72-34s50 22 82 10 28-26 34-50" fill="none" stroke="${C.coral}" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 13"/>
 <circle cx="428" cy="176" r="9" fill="${C.coral}"/><circle cx="428" cy="176" r="3.4" fill="${C.cream}"/>
 <text x="30" y="58" fill="${C.coral}" font-size="10.5" font-weight="800" letter-spacing="2">NEW HERE?</text>
 <text x="27" y="110" fill="${C.plum}" font-size="54" font-weight="800" letter-spacing="-1.5">Find your</text>
@@ -154,7 +154,7 @@ ${name(30, 246, C.plum)}`),
 <path d="M349 120l26 27 46-58" fill="none" stroke="${C.coral}" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="24" y="136" fill="${C.coral}" font-size="104" font-weight="800" letter-spacing="-4">Vote</text>
 <text x="30" y="172" fill="${C.cream}" font-size="20" font-weight="700">Student Guild election</text>
-<text x="30" y="196" fill="${C.wattle}" font-size="13" font-weight="700">Polls open 1 to 5 March, Student Hub and online</text>
+<text x="30" y="196" fill="${C.wattle}" font-size="13" font-weight="700">Polls open 1 to 5 March at the Student Hub</text>
 ${name(30, 246, C.cream)}`),
 
   'exam-timetable.svg': svg(480, 270, `
@@ -588,7 +588,7 @@ function dashboard() {
       </div>
     </div>
     <ul class="bgrid">${city.map(buildingCard).join('')}</ul>
-    <p class="small muted bnote">Each poster is the content assigned to most of the building’s screens, drawn from the library. It is not a picture of a screen.</p>
+    <p class="small muted bnote">Buildings are screen tags. A poster is the content assigned to most of a building’s screens, not a picture of a screen.</p>
   </section>
 
   <div class="stack">
@@ -758,7 +758,7 @@ const APPS = [
   ['Campus map code', 'QR code', 'qr-code', '7 playlists', '8 Feb 2027'],
   ['Campus notices', 'Ticker', 'move-horizontal', '5 playlists', '19 Feb 2027'],
   ['Census date', 'Countdown', 'timer', '1 playlist', '15 Feb 2027'],
-  ['Guild election, vote online', 'QR code', 'qr-code', '1 playlist', 'Today, 8:22 am'],
+  ['Guild election, scan to vote', 'QR code', 'qr-code', '1 playlist', 'Today, 8:22 am'],
   ['Library hours this week', 'Ticker', 'move-horizontal', '2 playlists', '19 Feb 2027'],
   ['Library level directory', 'Directory', 'list-ordered', '1 playlist', '10 Feb 2027'],
   ['Room change notice', 'Text', 'type', 'Not used', '3 Feb 2027'],
@@ -845,7 +845,7 @@ const OPEN_PLAYLIST = {
   desc: 'Student Guild: the election, clubs and what is on tonight.',
   seq: [
     { name: 'Guild election, vote.png', kind: 'Image', secs: '10 s', art: 'guild-vote' },
-    { name: 'Guild election, vote online', kind: 'QR code', secs: '12 s', app: 'qr-code' },
+    { name: 'Guild election, scan to vote', kind: 'QR code', secs: '12 s', app: 'qr-code' },
     { name: 'Clubs and societies fair.png', kind: 'Image', secs: '10 s', art: 'clubs-fair' },
     { name: 'Tonight on campus.png', kind: 'Image', secs: '10 s', art: 'tonight' },
     { name: 'This is Wrenfield.mp4', kind: 'Video', secs: '0:45', art: 'this-is-wrenfield' },
@@ -935,19 +935,19 @@ const zQr = (x, y, w, h) => zone(x, y, w, h, icon('qr-code', { size: 26 }), 'qr'
 
 const LAYOUTS = [
   {
-    name: 'Welcome with notices band', main: 'Welcome to Wrenfield', band: '12%', bandOf: 'Campus notices', zones: 2, screens: 9, when: '19 Feb 2027', ar: '16 / 9',
+    name: 'Welcome with notices band', main: 'Welcome to Wrenfield', band: '12%', bandOf: 'Campus ticker', zones: 2, screens: 9, when: '19 Feb 2027', ar: '16 / 9',
     draw: zArt(0, 0, 100, 88, 'welcome') + zTicker(0, 88, 100, 12, 'Library open until 10 pm tonight   ·   Clubs fair, Lawn walk, 12 to 2 pm'),
   },
   {
-    name: 'Library entry, four zones', main: 'Library today', band: '12%', bandOf: 'Library hours this week', zones: 4, screens: 4, when: '18 Feb 2027', ar: '16 / 9',
+    name: 'Library entry, four zones', main: 'Library today', band: '12%', bandOf: 'Library hours ticker', zones: 4, screens: 4, when: '18 Feb 2027', ar: '16 / 9',
     draw: zArt(0, 0, 68, 88, 'library-late') + zClock(68, 0, 32, 30) + zList(68, 30, 32, 58, 'Library levels') + zTicker(0, 88, 100, 12, 'Today 7:30 am to 10 pm   ·   Friday 7:30 am to 8 pm'),
   },
   {
-    name: 'Student Hub menu board', main: 'Student Hub café menu', band: '14%', bandOf: 'Campus clock', zones: 2, screens: 2, when: '16 Feb 2027', ar: '9 / 16', cls: 'tall',
+    name: 'Student Hub menu board', main: 'Student Hub café menu', band: '14%', bandOf: 'Clock band', zones: 2, screens: 2, when: '16 Feb 2027', ar: '9 / 16', cls: 'tall',
     draw: zArt(0, 0, 100, 86, 'hub-menu', true) + zClockBand(0, 86, 100, 14),
   },
   {
-    name: 'Sports Centre classes board', main: 'Sports Centre notices', band: '12%', bandOf: 'Campus notices', zones: 3, screens: 3, when: '12 Feb 2027', ar: '16 / 9',
+    name: 'Sports Centre classes board', main: 'Sports Centre notices', band: '12%', bandOf: 'Campus ticker', zones: 3, screens: 3, when: '12 Feb 2027', ar: '16 / 9',
     draw: zArt(0, 0, 66, 88, 'sport-classes') + zArt(66, 0, 34, 88, 'start-here', true) + zTicker(0, 88, 100, 12, 'Pool lanes 3 and 4 closed for squad until 8 am'),
   },
   {
@@ -955,7 +955,7 @@ const LAYOUTS = [
     draw: zArt(0, 0, 62, 100, 'this-is-wrenfield') + zArt(62, 0, 38, 100, 'exam-timetable'),
   },
   {
-    name: 'Wayfinding totem', main: 'Find your way', band: '24%', bandOf: 'Campus map code', zones: 2, screens: 5, when: '17 Feb 2027', ar: '9 / 16', cls: 'tall',
+    name: 'Wayfinding totem', main: 'Find your way', band: '24%', bandOf: 'Map code band', zones: 2, screens: 5, when: '17 Feb 2027', ar: '9 / 16', cls: 'tall',
     draw: zArt(0, 0, 100, 76, 'start-here', true) + zQr(0, 76, 100, 24),
   },
 ];
@@ -1000,7 +1000,6 @@ const WEEK_EVENTS = [
   { days: [0, 2], a: 12, b: 14, name: 'Clubs fair', tint: 2 },
   { days: [0, 1, 2, 3], a: 17, b: 20, name: 'Tonight on campus', tint: 4 },
 ];
-const hm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 function schedules() {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1009,7 +1008,7 @@ function schedules() {
   const cols = days
     .map((d, i) => {
       const evs = WEEK_EVENTS.filter((e) => e.days.includes(i))
-        .map((e) => `<div class="wev${e.tint > 1 ? ` wev--${e.tint}` : ''}" style="--a:${e.a - WEEK.from};--d:${e.b - e.a}">${esc(e.name)}<small>${hm(e.a)} to ${hm(e.b)}</small></div>`)
+        .map((e) => `<div class="wev${e.tint > 1 ? ` wev--${e.tint}` : ''}" style="--a:${e.a - WEEK.from};--d:${e.b - e.a}">${esc(e.name)}<small>${clock(e.a).replace(':00', '')} to ${clock(e.b).replace(':00', '')}</small></div>`)
         .join('');
       const now = i === 0 ? `<div class="week__now" style="--at:${(NOW - WEEK.from).toFixed(3)}" aria-hidden="true"></div>` : '';
       return `<div class="week__col${i === 0 ? ' week__col--today' : ''}" role="group" aria-label="${['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i]}">${evs}${now}</div>`;
@@ -1044,9 +1043,9 @@ function schedules() {
     </div>
     <ul class="wkey">
       <li><strong>Welcome to Wrenfield</strong><span>Default playlist, all other times</span></li>
-      <li class="k1"><strong>Find your way</strong><span>Mon to Fri, 08:00 to 11:00</span></li>
-      <li class="k2"><strong>Clubs fair</strong><span>Mon and Wed, 12:00 to 14:00</span></li>
-      <li class="k4"><strong>Tonight on campus</strong><span>Mon to Thu, 17:00 to 20:00</span></li>
+      <li class="k1"><strong>Find your way</strong><span>Mon to Fri, 8 am to 11 am</span></li>
+      <li class="k2"><strong>Clubs fair</strong><span>Mon and Wed, 12 pm to 2 pm</span></li>
+      <li class="k4"><strong>Tonight on campus</strong><span>Mon to Thu, 5 pm to 8 pm</span></li>
     </ul>
   </section>
 </div>`;
@@ -1123,7 +1122,7 @@ function screens() {
 </div>
 <div class="bar">
   <div class="bar__start" role="group" aria-label="Building tags">
-    <span class="bar__label">Buildings</span>
+    <span class="bar__label">Building tags</span>
     ${tags.map(([t, n]) => chip(t, { n })).join('')}
     <button type="button" class="chip chip--add">8 more${icon('chevron-down', { size: 15 })}</button>
   </div>
@@ -1135,7 +1134,7 @@ function screens() {
 <div class="card page-body scr">
   <table class="tbl tbl--screens" aria-hidden="true">${cols}<thead>${heads}</thead></table>
   ${groups}
-  ${pager({ per: 15, range: '1 to 12 of 86', inside: true })}
+  <div class="scr__foot"><p class="small muted">The small pictures show each screen’s assigned content, drawn from the library. They are not pictures of the screens.</p>${pager({ per: 15, range: '1 to 12 of 86' })}</div>
 </div>`;
   return shell({
     current: 'screens',
@@ -1182,6 +1181,7 @@ function reports() {
     </div>
     <table class="tbl tbl--rep">
       <caption class="vh">${esc(r.screen)}: items played, 15 to 21 February 2027</caption>
+      <colgroup><col><col class="r-kind"><col class="r-plays"><col class="r-time"><col class="r-share"></colgroup>
       <thead><tr><th scope="col">Item</th><th scope="col">Kind</th><th scope="col" class="r">Plays</th><th scope="col" class="r">Time shown</th><th scope="col">Share of the time shown</th></tr></thead>
       <tbody>${r.rows
         .map(
