@@ -432,8 +432,10 @@ h2 { display: flex; align-items: baseline; gap: 9px; font: 580 15px/20px var(--f
   .reel { flex-wrap: wrap; gap: var(--s-4) var(--s-3); }
   .reel li { flex: 0 0 calc(var(--s) * 7px); padding: 0; }
   .reel div { height: auto; }
-  .tbl { min-width: 880px; }
-  .tbl.rep { min-width: 0; }
+  .tbl { min-width: 1080px; }
+  .tbl.rep { min-width: 480px; }
+  .two h2 { flex-wrap: wrap; row-gap: 0; }
+  .two h2 b { flex-basis: 100%; margin: 0; }
   .s-h, .bar-f { flex-wrap: wrap; row-gap: var(--s-2); }
   .s-h .btn { margin-left: 0; }
   .grid { overflow-x: auto; }
