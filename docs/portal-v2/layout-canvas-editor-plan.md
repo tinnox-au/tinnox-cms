@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so were the arrow keys on the canvas (CMS-201; 4.19). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so were choosing media or apps for a zone (CMS-198; 4.19) and the arrow keys on the canvas (CMS-201; 4.20). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -25,7 +25,7 @@ Each choice, with its reason in a line or two.
 2. **The draft holds the text as typed.** That is today's pattern (`bandPercent`, `apps/portal/src/lib/layouts.ts:101-102`).
 3. **The preset is worked out from the zones, not stored as a flag.** After each finished geometry edit, the Band height field shows only if the zones are exactly the preset (`bandPercentOf`, `lib/layouts.ts:51-65`).
 4. **A typed overlap is shown, then refused at Save.** Refusing it while typing would flash an error on the way from "8" to "80".
-5. **The picture takes no focus; what the arrow keys move lies over it** (since CMS-201; the first plan had no canvas keys). The frame stays `role="img"` (`apps/portal/src/features/displays/detail/CanvasFrame.tsx`). Each line between zones is a slider laid over it (4.19). The edge Steppers are still the form of every drag and of every arrow key.
+5. **The picture takes no focus; what the arrow keys move lies over it** (since CMS-201; the first plan had no canvas keys). The frame stays `role="img"` (`apps/portal/src/features/displays/detail/CanvasFrame.tsx`). Each line between zones is a slider laid over it (4.20). The edge Steppers are still the form of every drag and of every arrow key.
 6. **Handles sit only on edges inside the content area, never on its border.** Edges that touch move together. A tiling is resized by its split lines, and the frame clips no handle (`apps/portal/src/features/displays/detail/screenDetail.css:327`, `:338`).
 7. **A zone's body moves only when it has room to move.** In a full tiling no zone can move, so there a drag of the body swaps the zone with the one it is dropped on (since CMS-184), and the handles resize.
 8. **On touch, only handles drag.** A touch on a zone's body selects the zone, and the page still scrolls.
@@ -69,7 +69,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 | Delete | Asks for confirmation | Not observed | No dialog. Undo brings the zone back. | Undo exists from slice 1. |
 | Snapping | Guides | A "Snap to Grid" setting (`:100`) | Always on: to neighbours, otherwise to whole per cent | A gap of a few basis points shows as a black hairline (`player-protocol-v1.md:313`). **Differs from Yodeck: there is no setting.** |
 | Zoom | (not judged) | Minus, percentage, plus (`:93`) | None (SH-36) | The frame fits its column. **Differs from Yodeck.** |
-| Content on the canvas | Live content and a playback preview | Media, apps and text placed on the canvas (`:95-99`) | Outlines, labels and one thumbnail per zone (since CMS-183); no playback (SH-36, `apps/portal/src/features/layouts/LayoutPreview.tsx`) | Playback needs a read per zone. Content placed in a zone needs a contract change (Q7). |
+| Content on the canvas | Live content and a playback preview | Media, apps and text placed on the canvas (`:95-99`) | Outlines, labels and one thumbnail per zone (since CMS-183); no playback (SH-36, `apps/portal/src/features/layouts/LayoutPreview.tsx`) | Playback needs a read per zone. Content placed in a zone needs a contract change (Q7); since CMS-198 a zone's media and apps are chosen in the editor, and Save makes a playlist of them (4.19). |
 | Shape | Asks for a resolution | A screen-type popover: Landscape, Portrait, Custom, aspect ratio (`:94`) | "Preview on": Landscape, Portrait or a real screen. By default, a screen that uses the layout. | A layout has no resolution, so nothing is stored. |
 | Checks for each screen | In the publish dialog | Not observed | While editing, for the screens that use the layout | The displays are already loaded (`LayoutPreview.tsx:12`, `:38`), and each carries `assignedLayout` (`packages/contracts/src/display.ts:141`). |
 | Styling and words | (not reused) | (not reused) | DEC-31: our own words and icons (`decisions-2026-11.md:46`) | No reuse |
@@ -87,7 +87,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - overlap, z-order, transparency, a background colour, a fit setting per zone, zone names;
 - more than 4 zones, or one zone;
 - a stored design resolution;
-- a media item or an app placed straight into a zone;
+- a media item or an app placed straight into a zone (since CMS-198 the editor makes the playlist: 4.19);
 - autosave. Every PUT writes a `layout.update` audit row, even when nothing changed (`apps/api/src/routes/layouts.ts:156-196`).
 
 **Not planned, by choice.** Each of these is portal-only and is later work:
@@ -131,7 +131,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - Under the frame a line gives the selected zone's edges, in the unit of the fields, and its pixel size, live during a drag, and says "Smallest size on {label}" at the least size ("Smallest size, 1 %" where no screen sets it), or names another zone that is at its least. It is not a live region: the announcer speaks on release.
 - Each zone is drawn from the pixel rectangle a push gives it (`zoneSizes`, `lib/layouts.ts:331-346`), so it rounds as the player does.
 - **From slice 1, the preview draws each zone whose edges read and leaves the others out.** Every zone keeps its index, so test ids and labels stay in step (`LayoutPreview.tsx:44-45`, `:85-86`). When no zone reads, the frame shows "No zone has edges that read yet." That replaces the band-height text at `:81`. In the preset, an unreadable band height does not blank the canvas, because the zones keep their last valid sizes (6.2, `withBand`).
-- The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`. The sliders of the arrow keys lie over it, outside it (4.19).
+- The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`. The sliders of the arrow keys lie over it, outside it (4.20).
 
 ### 4.3 Selection
 
@@ -236,7 +236,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 ### 4.10 The preset
 
 - The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shape, a main zone 70 % wide with two zones stacked beside it (`besideZones`), is not a preset, so the editor shows no Band height field for it (CMS-173).
-- **The preset is worked out from the zones.** This happens after a drag, at the end of a run of arrow keys (4.19), after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
+- **The preset is worked out from the zones.** This happens after a drag, at the end of a run of arrow keys (4.20), after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
 - It is never worked out while someone types in an edge field. The first edge keystroke sets `bandPercent` to null at once. So the Band height field never jumps in above the field being typed in.
 - What follows:
   - A drag that snaps the band to a whole per cent keeps the Band height field.
@@ -249,8 +249,8 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 | Keys | Where | Does |
 |---|---|---|
-| Tab, Shift+Tab | everywhere | Every control, in DOM order. On the canvas, one slider for each line between zones, and one for each way a zone with room can go (4.19). |
-| Arrow keys; with Shift | the canvas, after a click on an edge or a zone, or on one of its sliders | Moves that edge or zone by 1 px of the shape shown; by 10 px (4.19) |
+| Tab, Shift+Tab | everywhere | Every control, in DOM order. On the canvas, one slider for each line between zones, and one for each way a zone with room can go (4.20). |
+| Arrow keys; with Shift | the canvas, after a click on an edge or a zone, or on one of its sliders | Moves that edge or zone by 1 px of the shape shown; by 10 px (4.20) |
 | Arrow Up, Arrow Down | an edge or band Stepper | ±1 % (`Stepper.tsx:50-51`) |
 | Page Up, Page Down | the same | ±10 % (`Stepper.tsx:52-53`) |
 | Enter, Space | Undo, Redo, a zone's actions button | Press |
@@ -268,7 +268,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - History holds the zones and the band text only. The name and the description are never part of a step.
 - One step is one of these:
   - one drag, recorded on release, and only if the boxes changed;
-  - one run of arrow keys on the canvas: a held key, or presses close together, whichever way they go (4.19);
+  - one run of arrow keys on the canvas: a held key, or presses close together, whichever way they go (4.20);
   - one visit to one field: every change in it until focus leaves. A press of a Stepper button that takes no focus (Safari) is a step of its own;
   - one action: Split, Remove, Make main zone, Fill, Swap (from the menu or by a drag), or a playlist choice.
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
@@ -342,13 +342,32 @@ Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors
   - Example: Save says zone 3 overlaps zone 2. The editor moves zone 2's Right edge so the two zones only touch. Zone 3's message and its summary line go.
 - A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
 - Structural edits and Undo or Redo clear all zone messages (4.8). Playlist messages behave as today.
-- A drag never saves. One Save is one PUT and one audit row.
+- A drag never saves. One Save is one PUT and one audit row, unless media or apps were chosen for a zone: it then makes their playlists first (4.19).
 
 ### 4.18 The screens that use the layout
 
 The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, a role that can assign content gets a link to Screens that says what to do there. The delete dialog says first which screens have the layout, and then not that it is removed for good. All of it comes from reads the page or the shell already makes.
 
-### 4.19 The arrow keys on the canvas
+### 4.19 Media or apps for a zone (CMS-198)
+
+A zone's **Choose media or apps** button, under its Playlist select, opens a dialog with the playlist editor's own library (`LibraryCard`, `useLibrary`): the same search, filters, counts, limits, item lengths and switches. Each press adds one file or app, in the order they play; the foot counts them and names the last, which "Remove last" takes back; "Use in the main zone" closes the dialog. The zone then shows the new playlist's name with "New. Saving the layout makes this playlist.", and the preview, the notices about web pages, maps and videos, and Undo treat it as any other choice of a playlist. The layout's **Save** makes the playlist and then saves the layout.
+
+A zone still holds one playlist, so the database, the API, the manifest and the player are as they were. What was decided, and why:
+
+- **The playlist is made with the layout's Save, not at the choice.** Until Save nothing is sent, so leaving the page, Undo and "Load the current version" leave no playlist behind that nobody asked for. Both forms were drafted and compared. Made at the choice, the code is a little shorter and every request stands alone, but each abandoned or repeated choice leaves a playlist, and a file in it cannot be deleted until someone finds that playlist (`media_in_use`).
+- **The price: a Save with new content is more than one request.** The layout is read, then for each zone with new content a playlist is created (POST), read (GET) and named and filled (PUT), and last comes the layout's own PUT. It is not one transaction: a playlist can exist while the layout was not saved. The zone then holds that playlist and the next Save sends only the layout. Each request writes its own audit row (`playlist.create`, `playlist.update`, `layout.update`). A Save with no new content is one PUT, as before.
+- **A layout someone else saved meanwhile** is refused as before, and the read at the start sees it before any playlist is made. A save by someone else in the moment between that read and the layout's own PUT is still refused, and the playlists made stay.
+- **A lost answer never makes a second playlist without a word.** Until it is filled, a playlist is called "Unfinished, from a layout (…)", with a mark of the page's own, so the next Save finds one whose POST was not answered. One whose PUT was not answered is known by its exact content. Until then the selects leave it out while the zone's own entry stands for it, and they never offer an unfinished one. A playlist that somebody else changed is left alone, and the page says so.
+- **What can be left behind:** an empty playlist called "Unfinished, from a layout (…)", when a Save stops between the two requests and the person then gives up, or when an unanswered POST arrives later than the next Save looks for it. The name says what it is, and it can be deleted.
+- **No stored playlist is ever changed.** Choosing for a zone that has a playlist gives the zone another one; the old one stays as it is for the screens, layouts and schedules that use it. Until Save the dialog opens again with what was chosen, and "Use" without a change changes nothing; after it, "Open playlist" leads to the playlist, and the dialog starts a new one.
+- **The name** says the content first and then the layout: "sunrise.jpg and 2 more · Foyer", cut to the limit of a name, with " (2)" when a playlist has that name. A select and a zone's label cut the end of a long name, so what tells two apart comes first. The zone is left out, because its label changes ("Make main zone").
+- **Several items, no order or lengths.** One item only would make every zone of two pictures a trip to the playlist editor. Order by hand, lengths, transitions and random order stay there, one press away once the layout is saved.
+- **A refusal of the content** (a file deleted since it was chosen, web pages switched off) shows at each zone that holds it, names the item, and keeps the choice.
+- A Viewer gets no button and no dialog. While a save is on its way the button does nothing.
+
+The rules are in `lib/layoutFill.ts` and `useZoneFill.ts`, the markup in `LayoutZoneFill.tsx`.
+
+### 4.20 The arrow keys on the canvas
 
 Built with CMS-201, for an exact step that a drag cannot make and a per cent field cannot name.
 
@@ -374,8 +393,6 @@ Built with CMS-201, for an exact step that a drag cannot make and a per cent fie
 - A native `<input type="range">` also takes Home, End and the Page keys, and has one step for all of them.
 - A listener on the window would have to guess when an arrow is meant for the page.
 - A click in a full tiling could do nothing, since no zone can move; it would look broken in the layout most people have.
-
-
 ## 5. Geometry rules
 
 ### 5.1 Units
@@ -469,7 +486,7 @@ The API stays the authority.
 | `apps/portal/src/lib/layoutHistory.ts` | new | 1 | A pure undo history with grouping and labels |
 | `apps/portal/src/lib/layouts.ts` | changed | 1, 4 | Edges as text; draft actions; the preset worked out from the zones; the new dirty rule; checks, path routing, re-checks, summary targets; size lines and announcements; the frame's description names overlaps (1). Screen warnings and the default shape (4). |
 | `apps/portal/src/features/layouts/useZoneDrag.ts` | new | 2 | Pointer handlers for one zone or handle: capture, the 3 px threshold, the offset in bp, commit or restore. Refs only, no effect. It exports the pure `settleDrag`. |
-| `apps/portal/src/features/layouts/useZoneNudge.ts` | new | CMS-201 | The arrow keys on the canvas: the aim, a run of presses, and the sliders a keyboard reaches (4.19). `useLayoutEdits` uses it, and the model has it as `keys`. |
+| `apps/portal/src/features/layouts/useZoneNudge.ts` | new | CMS-201 | The arrow keys on the canvas: the aim, a run of presses, and the sliders a keyboard reaches (4.20). `useLayoutEdits` uses it, and the model has it as `keys`. |
 | `apps/portal/src/features/layouts/LayoutPreview.tsx` | changed | 1, 2, 4 | It takes the shape, its options and the per-zone boxes as props, draws the zones that read, and gets a neutral empty text (1). In edit mode: selection, the drag hook, the handle overlay, the hatch and overlap marks, the hint (2). Default shape and screen warnings (4). The SH-36 comment stays word for word. |
 | `apps/portal/src/features/layouts/LayoutZoneFields.tsx` | changed | 1, 2 | Four edge Steppers, the size line and the actions `Menu` (1). "Selected" and selection on focus (2). |
 | `apps/portal/src/features/layouts/LayoutEditor.tsx` | changed | 1, 2 | The shape state and displays read lifted from the preview; `editLayout`; history; Undo and Redo; the announcer; the main-zone fact line; the custom note removed; doc comment updated (1). Selection (2). |
@@ -478,6 +495,8 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/LayoutZoneActions.tsx`, `LayoutZoneNotices.tsx`, `LayoutSizeWarnings.tsx` | new | CMS-161 | Split from `LayoutEditor.tsx`: a zone's menu; what the chosen playlists mean together; the zones under 16 px |
 | `apps/portal/src/features/layouts/StepperField.tsx` | new | CMS-161 | One per cent field: its Stepper, and when a visit to it ends |
 | `apps/portal/src/features/layouts/useLayoutEditor.ts` | new | CMS-187 | Split from `LayoutEditor.tsx`: what the editor does, with none of its look. The draft and its save, the reread, the sizes and warnings, Undo and its keys, focus. It uses `useLayoutEdits`, `useLayoutShape` and `useUndoKeys`. |
+| `apps/portal/src/lib/layoutFill.ts` | new | CMS-198 | What was chosen for a zone and is not a playlist yet: its name, how it is listed, and the requests that make it (4.19) |
+| `apps/portal/src/features/layouts/useZoneFill.ts`, `LayoutZoneFill.tsx` | new | CMS-198 | The dialog that chooses media and apps for a zone: what it does, and how it looks |
 | `apps/portal/src/features/layouts/useEdgeText.ts` | new | CMS-187 | Split from `LayoutZoneFields.tsx`: the text of one edge field, in per cent or pixels |
 | `apps/portal/src/features/layouts/layouts.css` | changed | 1, 2 | The edge-field grid (1). The selected outline, handle overlay, hatch, `touch-action` on handles, `user-select` during a drag (2). Existing tokens only; geometry through `cssVars`. |
 | `apps/portal/src/ui/Stepper.tsx` | changed | 1 | Honour a passed `inputMode` (`:83`). One line. |
@@ -492,7 +511,7 @@ The API stays the authority.
 | `tests/e2e/12-layouts-portal.spec.ts`, `tests/test-counts.json` | changed | 1, 2 | One e2e test each; exact counts; Vitest floors raised in every slice |
 | `docs/shortcuts.json`, `docs/portal-v2/stage-b.md`, `docs/portal-v2/design-system.md`, `docs/portal-v2/README.md`, `apps/portal/src/ui/README.md`, `tests/README.md` | changed | 1, 2 | Registers and documents (8.6) |
 
-**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above and `layouts.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts` and `lib/layoutHistory.ts`.
+**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above and `layouts.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts`, `lib/layoutHistory.ts` and `lib/layoutFill.ts`.
 
 - `LayoutEditor.tsx` calls `useLayoutEditor`, whose `LayoutEditorModel` lists what a screen shows and what it may call. The model holds no class name, no component and no arrangement of the page.
 - The page keeps its own notices: `onSaved` and `onSaveFailed` tell it when.
@@ -743,7 +762,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
 ### 7.2 Roles, names, focus, announcements
 
 - **Frame.** It stays `role="img"` with its description (`CanvasFrame.tsx:58-63`; `zoneSizeSentence`). The description names overlapping zones. A too-small zone is named by the existing live Banner (`LayoutPreview.tsx:108-119`). Zones and handles inside the frame are not focusable, and handles are `aria-hidden`.
-- **Sliders of the arrow keys** (4.19). They are in a group named "Zones on the preview", which takes the focus of a press on the canvas and is no tab stop. Each has `role="slider"`, a name such as "Main zone, bottom edge" or "Zone 2, position from the left", its orientation, and its value in per cent, with the text in the unit of the edge fields. Arrow Up is "more" on a vertical slider, and moves up here, so its number counts from the bottom while its text gives the place from the top, as the fields do. A name holds still during a run, although "Band" becomes "Zone 2" at the first press. The mark is light with a dark line each side, so it shows over any picture; in a contrast theme it takes the theme's colours.
+- **Sliders of the arrow keys** (4.20). They are in a group named "Zones on the preview", which takes the focus of a press on the canvas and is no tab stop. Each has `role="slider"`, a name such as "Main zone, bottom edge" or "Zone 2, position from the left", its orientation, and its value in per cent, with the text in the unit of the edge fields. Arrow Up is "more" on a vertical slider, and moves up here, so its number counts from the bottom while its text gives the place from the top, as the fields do. A name holds still during a run, although "Band" becomes "Zone 2" at the first press. The mark is light with a dark line each side, so it shows over any picture; in a contrast theme it takes the theme's colours.
 - **Canvas marks.** The hatch, the overlap mark and the zone labels on the canvas are visual extras only. Their text is in and under each fieldset's size line.
 - **Steppers.** Native `role="spinbutton"` (`Stepper.tsx:84`) with value text such as "12 %" (`:92-94`). Each sits in its zone's named `fieldset`, so "Left (%)" has its own context per zone, as the Playlist select does today (`LayoutZoneFields.tsx:26-29`).
 - **Actions.** An `IconButton` named "Actions for {zone label}", since a label is required (`IconButton.tsx:14`). `MenuItem`s use `disabled` and a short `hint` when they do not apply.
@@ -760,7 +779,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - "The main zone is removed; zone 2 is now the main zone.";
   - "Zone 3 is now the main zone.";
   - "Undone: {label}." and "Redone: {label}.";
-  - at the end of a run of arrow keys, what no slider said (4.19).
+  - at the end of a run of arrow keys, what no slider said (4.20).
 
   It does not speak on every pointer move, or when focus moves into a fieldset.
 - **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge, or click or Tab to it and use the arrow keys. Drag a zone with no room to move onto another to swap them. Or use the Zones card." It fits the three lines the card keeps for it (`layouts.css`). While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
@@ -1024,7 +1043,7 @@ Gated by question 1, option (a).
 12. **Undo can restore a playlist deleted in the meantime.** Save then answers 400 at `zones.n.playlistId`, which already goes to the field (`lib/layouts.ts:239-248`).
 13. **Large canvases.** Over 10000 px, 1 bp is more than 1 px (up to 1.64 px at 16384), so not every pixel edge can be hit. This comes with the contract.
 14. **Very wide or thin screens.** On a long strip there are no handles on the short axis, so the fields do that work there. Whether that is enough for operators is unverified.
-15. **A screen-reader pass** of the editor is still open (`stage-b.md:2885`), and since CMS-201 it includes the sliders on the canvas (4.19) with NVDA, JAWS and VoiceOver. One is needed before slice 2 ships.
+15. **A screen-reader pass** of the editor is still open (`stage-b.md:2885`), and since CMS-201 it includes the sliders on the canvas (4.20) with NVDA, JAWS and VoiceOver. One is needed before slice 2 ships.
 
 ## 11. Open questions for Michael
 
@@ -1111,7 +1130,7 @@ Deferred:
 - **Overlap, z-order and transparency:** the manifest refuses zones that overlap (`packages/contracts/src/manifest.ts`), so it takes a new manifest version, a player release and a reload of the screens in the field.
 - **A background colour:** a gap is black by the player's rule (`player-protocol-v1.md:313`). It takes a manifest field and a player that draws it.
 - **A fit setting per zone:** every playlist item already has its own fit, and apps take none, so a zone's fit would be a third setting for the same thing. It gains only one case: one playlist in two zones with a different fit in each. The advice below that it needs a new manifest version is wrong: each asset carries its own `fit`, which the planner sets (`packages/domain/src/playlist.ts`).
-- **A media item or an app placed straight in a zone:** a playlist of one item does the same today. `layout_zone.playlist_id` is NOT NULL, and the planner, the delete guards and the play records all work by playlist.
+- **A media item or an app placed straight in a zone:** a playlist of one item does the same today. `layout_zone.playlist_id` is NOT NULL, and the planner, the delete guards and the play records all work by playlist. Since CMS-198 the editor chooses media and apps for a zone and makes that playlist itself (4.19); the zone still holds a playlist.
 - **More than 4 zones, or one zone:** the manifest, the player's capability profile, the play records and the database CHECK all stop at 4, and three or four zones with video are still untested on real hardware (DEC-22, test T1). For one zone, assign the playlist to the screen.
 
 The question as it was asked: each needs work this plan does not do:

@@ -218,7 +218,7 @@ function ZoneReadout({
  * where it has room, or onto another to swap the two where it has none; `ZoneReadout` gives its
  * numbers. Nothing in the picture takes focus: a press on it gives the focus to the element round
  * it, whose arrow keys then move what was pressed, and a keyboard reaches the same edges by the
- * sliders over it (`Grips`; plan 4.19). The edge fields are the form of every drag and arrow key.
+ * sliders over it (`Grips`; plan 4.20). The edge fields are the form of every drag and arrow key.
  */
 // shortcut: one playlist thumbnail per zone, no playback or 1:1 zoom in the preview.
 export function LayoutPreview({

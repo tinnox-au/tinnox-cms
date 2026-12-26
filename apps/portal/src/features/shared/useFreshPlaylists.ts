@@ -6,10 +6,14 @@ import { useReread } from '../../hooks/useReread.ts';
 const read = (signal: AbortSignal) => api.listPlaylists(signal);
 
 /**
- * The playlists as read when the person last came back to this window, null until then. "Open
- * playlist" (`PlaylistSelect`) opens a new tab: what was changed there shows on the return.
+ * The playlists as last read again, null until then, and how to read them. They are read when the
+ * person comes back to this window: "Open playlist" (`PlaylistSelect`) opens a new tab, and what
+ * was changed there shows on the return.
  */
-export function useFreshPlaylists(): readonly PortalPlaylistSummary[] | null {
+export function useFreshPlaylists(): {
+  readonly playlists: readonly PortalPlaylistSummary[] | null;
+  readonly reread: () => void;
+} {
   const [playlists, setPlaylists] = useState<readonly PortalPlaylistSummary[] | null>(null);
   const reread = useReread(read, setPlaylists);
   useEffect(() => {
@@ -18,5 +22,5 @@ export function useFreshPlaylists(): readonly PortalPlaylistSummary[] | null {
       window.removeEventListener('focus', reread);
     };
   }, [reread]);
-  return playlists;
+  return { playlists, reread };
 }

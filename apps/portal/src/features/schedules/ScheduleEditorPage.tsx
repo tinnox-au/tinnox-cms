@@ -37,7 +37,7 @@ export function ScheduleEditorPage() {
     [id],
   );
   const { state, reload } = useLoad(load);
-  const freshPlaylists = useFreshPlaylists();
+  const { playlists: freshPlaylists } = useFreshPlaylists();
 
   if (state.status === 'ready') {
     return (

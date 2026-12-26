@@ -111,7 +111,7 @@ export interface ZoneNudge {
 export const gripId = ({ index, part }: Grip): string => `${String(index)}-${part}`;
 
 /**
- * The arrow keys on the layout canvas (docs/portal-v2/layout-canvas-editor-plan.md, 4.19). They
+ * The arrow keys on the layout canvas (docs/portal-v2/layout-canvas-editor-plan.md, 4.20). They
  * move what was pressed last, or the grip that has the focus, by a pixel of the shape shown.
  */
 export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {

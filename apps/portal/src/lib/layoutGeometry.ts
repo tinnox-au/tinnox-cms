@@ -741,7 +741,7 @@ export function dragged(
   );
 }
 
-// The arrow keys on the canvas (4.19).
+// The arrow keys on the canvas (4.20).
 
 /** What the arrow keys move: what a drag of `handle` of zone `index` would. */
 export interface Aim {

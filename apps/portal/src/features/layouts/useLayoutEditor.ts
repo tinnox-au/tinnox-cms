@@ -11,6 +11,7 @@ import {
   type Submitted,
 } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
+import { createLayoutFill, type ZoneContent } from '../../lib/layoutFill.ts';
 import {
   assignedScreenWarnings,
   contentArea,
@@ -43,6 +44,8 @@ import type { ZoneNudge } from './useZoneNudge.ts';
 export interface LayoutEditorOptions {
   readonly initial: LayoutDto;
   readonly playlists: readonly PortalPlaylistSummary[];
+  /** Reads `playlists` again: a save has made some, or may have. */
+  readonly onPlaylistsReread: () => void;
   /** For the page's own notice of a save that went through, and of one that did not. */
   readonly onSaved: () => void;
   readonly onSaveFailed: () => void;
@@ -95,12 +98,18 @@ export interface LayoutEditorModel
   readonly pixels: EdgePixels;
   readonly chooseShape: (value: string) => void;
 
-  /** The playlists by name, for the selects. */
+  /** The playlists read, and those that content chosen for a zone stands for (`changeContent`). */
+  readonly playlists: readonly PortalPlaylistSummary[];
+  /** `playlists` by name, for the selects. */
   readonly playlistOptions: readonly PortalPlaylistSummary[];
   /** The names of the playlists the stored layout uses, for a select whose list does not hold one. */
   readonly knownNames: ReadonlyMap<string, string>;
   /** Both together. */
   readonly playlistNames: ReadonlyMap<string, string>;
+  /** What was chosen for a zone, while Save has not made a playlist of it; null for a playlist. */
+  readonly contentOf: (index: number) => ZoneContent | null;
+  /** Gives a zone media and apps in place of its playlist, as one Undo step. Save makes the playlist. */
+  readonly changeContent: (index: number, content: ZoneContent) => void;
 
   /** The pointer editing of the canvas; undefined while the page takes no edit. */
   readonly pointer: ZoneDrag | undefined;
@@ -138,9 +147,6 @@ function usedPlaylistNames(layout: LayoutDto): ReadonlyMap<string, string> {
 /** One save of the editor: the draft as typed, the layout it was edited from, the body sent. */
 type SentLayout = Submitted<LayoutDto, LayoutDraft, LayoutInput>;
 
-const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
-  layoutIsDirty(layout, draft);
-
 /**
  * What the layout editor does, with none of its look
  * (docs/portal-v2/layout-canvas-editor-plan.md, 6.1): the draft and its save, the reread, the
@@ -159,7 +165,8 @@ const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
  */
 export function useLayoutEditor({
   initial,
-  playlists,
+  playlists: playlistsRead,
+  onPlaylistsReread,
   onSaved,
   onSaveFailed,
 }: LayoutEditorOptions): LayoutEditorModel {
@@ -190,6 +197,8 @@ export function useLayoutEditor({
   const [edgeUnit, setEdgeUnit] = useState<EdgeUnit>('percent');
   const area = option === undefined ? null : contentArea(option.shape);
   const pixels: EdgePixels = edgeUnit === 'pixels' ? area : null;
+  // What was chosen for a zone and is not a playlist yet: the draft holds only a key for it.
+  const [fill] = useState(createLayoutFill);
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
 
@@ -206,9 +215,27 @@ export function useLayoutEditor({
     name: saved.name,
     saved,
     draftOf: layoutDraftFromDto,
-    isDirty: layoutChanged,
+    isDirty: (draft: LayoutDraft, layout) => layoutIsDirty(layout, fill.withIds(draft)),
     readOnly,
-    save: ({ editedFrom, value }: SentLayout) => api.replaceLayout(editedFrom, value),
+    save: async ({ editedFrom, value }: SentLayout) => {
+      // No playlist is made for a layout that was saved since: its own save below is refused.
+      if (
+        fill.isDue(value) &&
+        (await api.getLayout(editedFrom.id)).updatedAt === editedFrom.updatedAt
+      ) {
+        try {
+          await fill.make(value, {
+            list: () => api.listPlaylists(),
+            create: (name) => api.createPlaylist(name),
+            read: (id) => api.getPlaylist(id),
+            replace: (from, body) => api.replacePlaylist(from, body),
+          });
+        } finally {
+          onPlaylistsReread();
+        }
+      }
+      return api.replaceLayout(editedFrom, fill.sent(value));
+    },
     // What is waiting to be pushed may have changed, also when the page was left.
     onSavedAnywhere: push.refresh,
     onSaved: (layout, sent) => {
@@ -218,7 +245,11 @@ export function useLayoutEditor({
     },
     onFailed: (error, sent) => {
       onSaveFailed();
-      if (
+      const contentErrors = fill.errorsOf(error, sent.draft);
+      if (contentErrors !== null) {
+        edits.showErrors(contentErrors);
+        focusSummary();
+      } else if (
         isApiRequestError(error) &&
         error.code === 'validation_failed' &&
         error.details.length > 0
@@ -229,8 +260,11 @@ export function useLayoutEditor({
     },
     reread,
   });
-  const { draft, dirty, locked } = form;
+  const { dirty, locked } = form;
   const saving = form.pending;
+  // Never `form.draft`, whose keys stand for playlists that may have been made since.
+  const draft = fill.withIds(form.draft);
+  const playlists = fill.listed(playlistsRead, draft);
 
   const playlistOptions = useMemo(() => playlistsByName(playlists), [playlists]);
   const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
@@ -292,7 +326,7 @@ export function useLayoutEditor({
     const result = validateLayoutDraft(draft);
     if (!result.ok) {
       // Save goes on with this draft, as a save that is sent does: a reload on its way is called off.
-      form.edit(draft);
+      form.edit(form.draft);
       edits.showErrors(result.errors);
       form.dismissFailure();
       focusSummary();
@@ -335,6 +369,7 @@ export function useLayoutEditor({
     edgeUnit,
     chooseEdgeUnit: setEdgeUnit,
     pixels,
+    playlists,
     playlistOptions,
     knownNames,
     playlistNames,
@@ -345,6 +380,10 @@ export function useLayoutEditor({
     },
     changeDetail: edits.changeDetail,
     changePlaylist: edits.changePlaylist,
+    contentOf: (index) => fill.contentOf(draft.zones[index]?.playlistId ?? ''),
+    changeContent: (index, content) => {
+      edits.changePlaylist(index, fill.add(content));
+    },
     changeZoneName: edits.changeZoneName,
     changeEdge: edits.changeEdge,
     changeBand: edits.changeBand,

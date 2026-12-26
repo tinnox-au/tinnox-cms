@@ -578,6 +578,54 @@ test('a zone is named and an edge set in the pixels of the shape shown, and both
   await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
 });
 
+test('apps chosen for a zone become a playlist with Save, and the playlist it had is unchanged', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout fill ${runId}`,
+    zones: presetZones(15).map(({ playlist, ...box }) => ({ ...box, playlistId: playlist.id })),
+  });
+  const read = async (path: string) => {
+    const response = await operator.api.get(path);
+    expect(response.status(), await response.text()).toBe(200);
+    return (await response.json()) as unknown;
+  };
+  const { updatedAt } = (await read(`/api/playlists/${mainId}`)) as { updatedAt: string };
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  await page.getByTestId('layout-zone-0-fill').click();
+  const dialog = page.getByTestId('layout-fill-dialog');
+  // The search first: a library with many files shows its apps only after them.
+  const search = dialog.getByRole('searchbox', { name: 'Search media and apps' });
+  for (const app of [`ZZ layout ticker ${runId}`, `ZZ layout clock ${runId}`]) {
+    await search.fill(app);
+    await dialog.getByRole('button', { name: `Add ${app}` }).click();
+  }
+  await page.getByTestId('layout-fill-use').click();
+  await expect(dialog).toBeHidden();
+  // Nothing is stored before Save, so an Undo or a page left makes no playlist.
+  const name = `ZZ layout ticker ${runId} and 1 more · ZZ layout fill ${runId}`;
+  const named = async () =>
+    ((await read('/api/playlists')) as { items: { name: string }[] }).items.filter(
+      (playlist) => playlist.name === name,
+    );
+  await expect(page.getByTestId('layout-zone-0-playlist').locator('option:checked')).toHaveText(
+    name,
+  );
+  expect(await named()).toEqual([]);
+
+  await saveLayout(page);
+  expect(await named()).toHaveLength(1);
+  const [main, band] = (await storedLayout(id)).zones;
+  expect(await read(`/api/playlists/${main?.playlist.id ?? ''}`)).toMatchObject({
+    name,
+    items: [
+      { app: { name: `ZZ layout ticker ${runId}` } },
+      { app: { name: `ZZ layout clock ${runId}` } },
+    ],
+  });
+  expect(band?.playlist.id).toBe(bandId);
+  expect(await read(`/api/playlists/${mainId}`)).toMatchObject({ name: mainName, updatedAt });
+});
+
 test('no CSP violation and no web storage on the layouts pages', async () => {
   await expectNoWebStorage(operator.page);
   expect(await cspViolations(operator.page)).toEqual([]);
