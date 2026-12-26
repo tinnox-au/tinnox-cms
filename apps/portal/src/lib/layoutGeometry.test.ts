@@ -8,9 +8,11 @@ import {
   dragged,
   fillBox,
   handleHitBox,
+  handleHitBoxes,
   handlesOf,
   joinedEdges,
   leastSize,
+  leastSizeHeld,
   merged,
   mergeTargets,
   overlapsOf,
@@ -131,6 +133,14 @@ describe('atLeastSize', () => {
     expect(atLeastSize({ ...box, width: 100, height: 1667 }, plain)).toBe('LED wall');
     // Typed smaller than any drag leaves it.
     expect(atLeastSize({ ...box, width: 833 }, least)).toBeNull();
+  });
+
+  it('leastSizeHeld names the selected zone first, then the first other zone that sits at one', () => {
+    const wide = { x: 0, y: 0, width: 5000, height: 5000 };
+    const thin = { ...wide, width: 834 };
+    expect(leastSizeHeld([thin, wide, thin], 2, least)).toEqual({ index: 2, by: 'Lobby' });
+    expect(leastSizeHeld([null, thin, thin, wide], 3, least)).toEqual({ index: 1, by: 'Lobby' });
+    expect(leastSizeHeld([wide, null], 1, least)).toBeNull();
   });
 });
 
@@ -484,6 +494,19 @@ describe('handlesOf', () => {
       [200, 350],
       [600, 350],
     ]);
+  });
+
+  it('handleHitBoxes gives the handles drawn; on a thin zone with room a finger gets no box outside it', () => {
+    const content = { width: 1000, height: 500 };
+    // 20 px wide, with room on both sides.
+    const boxes = [{ x: 4000, y: 0, width: 200, height: 10_000 }];
+    const [handle] = handlesOf(boxes, 0, content);
+    if (handle === undefined) throw new Error('no handle is drawn');
+    const outside = (coarse: boolean) =>
+      handleHitBoxes(boxes, 0, content, coarse).map((one) => [one.handle, one.hit.outside]);
+    expect(outside(false)).toEqual([[handle, true]]);
+    expect(outside(true)).toEqual([[handle, undefined]]);
+    expect(handleHitBoxes(boxes, 1, content, false)).toEqual([]);
   });
 
   it('an edge is grabbed along its whole length, 24 px across, and a corner in a 24 px square', () => {

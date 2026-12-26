@@ -1,10 +1,8 @@
 import { ABSOLUTE, type PlaylistSummaryDto } from '@tinnox/contracts';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { guidanceText, LAYOUT_BAND_HINT, LAYOUT_EMPTY_PLAYLIST } from '../../lib/guidance.ts';
 import type { Side } from '../../lib/layoutGeometry.ts';
 import {
-  edgeFromPixels,
-  edgeInPixels,
   edgeMessage,
   OVERLAPS,
   sidePixels,
@@ -18,6 +16,7 @@ import { TriangleExclamationPoint } from '../../ui/icons.ts';
 import { cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
+import { useEdgeText } from './useEdgeText.ts';
 import './layouts.css';
 
 const SIDE_LABELS: Readonly<Record<Side, string>> = {
@@ -60,8 +59,8 @@ export interface LayoutZoneFieldsProps {
   readonly actions: ReactNode;
   /** The zone is selected on the preview: the fieldset says so after its legend. */
   readonly selected: boolean;
-  /** Focus came into the fieldset; none when read-only, where nothing is selected. */
-  readonly onSelect: (() => void) | undefined;
+  /** Focus came into the fieldset. */
+  readonly onSelect: () => void;
 }
 
 interface EdgeFieldProps extends Pick<
@@ -76,48 +75,29 @@ interface EdgeFieldProps extends Pick<
 
 /** One edge, in per cent or in whole pixels of the side it is measured along. */
 function EdgeField({ label, error, edge, sidePx, onChange, onLeave, ...stepper }: EdgeFieldProps) {
-  // The pixels as typed, for this visit: over 10 000 px a pixel may round to its neighbour, which
-  // must not rewrite the field under the typing. True only for the side it was typed for.
-  const [typed, setTyped] = useState<{
-    readonly text: string;
-    readonly edge: string;
-    readonly sidePx: number;
-  } | null>(null);
+  const text = useEdgeText({ edge, sidePx, onChange, onLeave });
   if (sidePx === null) {
     return (
       <StepperField
         {...stepper}
+        {...text}
         label={`${label} (%)`}
         error={error}
-        value={edge}
         min={0}
         max={100}
         inputMode="decimal"
-        onChange={onChange}
-        onLeave={onLeave}
       />
     );
   }
   return (
     <StepperField
       {...stepper}
+      {...text}
       label={`${label} (px)`}
       unit="px"
       error={error === undefined ? undefined : edgeMessage(error, sidePx)}
-      value={
-        typed?.edge === edge && typed.sidePx === sidePx ? typed.text : edgeInPixels(edge, sidePx)
-      }
       min={0}
       max={sidePx}
-      onChange={(text, settled) => {
-        const next = edgeFromPixels(text, sidePx);
-        setTyped(settled ? null : { text, edge: next, sidePx });
-        onChange(next, settled);
-      }}
-      onLeave={() => {
-        setTyped(null);
-        onLeave();
-      }}
     />
   );
 }

@@ -447,6 +447,8 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/useLayoutShape.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: the displays read, the chosen shape and the least zone size |
 | `apps/portal/src/features/layouts/LayoutZoneActions.tsx`, `LayoutZoneNotices.tsx`, `LayoutSizeWarnings.tsx` | new | CMS-161 | Split from `LayoutEditor.tsx`: a zone's menu; what the chosen playlists mean together; the zones under 16 px |
 | `apps/portal/src/features/layouts/StepperField.tsx` | new | CMS-161 | One per cent field: its Stepper, and when a visit to it ends |
+| `apps/portal/src/features/layouts/useLayoutEditor.ts` | new | CMS-187 | Split from `LayoutEditor.tsx`: what the editor does, with none of its look. The draft and its save, the reread, the sizes and warnings, Undo and its keys, focus. It uses `useLayoutEdits`, `useLayoutShape` and `useUndoKeys`. |
+| `apps/portal/src/features/layouts/useEdgeText.ts` | new | CMS-187 | Split from `LayoutZoneFields.tsx`: the text of one edge field, in per cent or pixels |
 | `apps/portal/src/features/layouts/layouts.css` | changed | 1, 2 | The edge-field grid (1). The selected outline, handle overlay, hatch, `touch-action` on handles, `user-select` during a drag (2). Existing tokens only; geometry through `cssVars`. |
 | `apps/portal/src/ui/Stepper.tsx` | changed | 1 | Honour a passed `inputMode` (`:83`). One line. |
 | `apps/portal/src/ui/icons.ts` | changed | 1, 3 | Split, main and remove icons from lucide, and `Redo2` (1); a fill icon (3) |
@@ -459,6 +461,15 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/LayoutEditorGeometry.test.tsx`, `LayoutCanvas.test.tsx` | new | 1-4 | Component tests (8.2) |
 | `tests/e2e/12-layouts-portal.spec.ts`, `tests/test-counts.json` | changed | 1, 2 | One e2e test each; exact counts; Vitest floors raised in every slice |
 | `docs/shortcuts.json`, `docs/portal-v2/stage-b.md`, `docs/portal-v2/design-system.md`, `docs/portal-v2/README.md`, `apps/portal/src/ui/README.md`, `tests/README.md` | changed | 1, 2 | Registers and documents (8.6) |
+
+**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above and `layouts.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts` and `lib/layoutHistory.ts`.
+
+- `LayoutEditor.tsx` calls `useLayoutEditor`, whose `LayoutEditorModel` lists what a screen shows and what it may call. The model holds no class name, no component and no arrangement of the page.
+- The page keeps its own notices: `onSaved` and `onSaveFailed` tell it when.
+- Focus finds a control by its test id, so a new design keeps the ones the hook's comment lists. It puts `formRef` on the form and `summaryRef` on the error summary.
+- A new canvas gives each zone `pointer.zone(index)`, as a direct child of the box the zones are measured in, and each handle `pointer.handle(index, handle)`. `handleHitBoxes` says which handles there are and where, from the size of that box, which the canvas measures itself (`useContentSize` in `LayoutPreview.tsx`).
+- A new number field tells `changeEdge` and `changeBand` whether a change is `settled`, and calls `leaveField` when focus leaves it (`StepperField.tsx`), since one visit is one Undo step.
+- Lint holds the import side: the hooks and `lib/layout*.ts` import nothing from `ui/`, no component and no stylesheet (`eslint.config.js`).
 
 No new npm dependency is added. Pointer events, pointer capture and `getBoundingClientRect` are enough.
 
@@ -833,7 +844,7 @@ The Vitest floors in `tests/test-counts.json` are raised in each slice to the to
 
 The 'reload' cases expect `row.read(screen)` to equal `THEIRS`, the name `savedElsewhere` serves (`draftSaves.test.tsx:399`, `:713`, `:744`; `draftSaves.test-support.tsx:218-225`). A zone edge cannot show a name. So:
 - **Harness.** Add an optional `shownElsewhere?: string` to `DraftSaveCase`, right after `savedElsewhere`. That is below `:202`, so the source of RES-77 (`docs/security/controls.json:2303`) does not move. At `:713` and `:744`, compare with `row.shownElsewhere ?? THEIRS`.
-- **Second row** in the `features/layouts/LayoutEditor.tsx` entry (`draftSaves.test-support.tsx:999-1036`), named "the layout editor's zone edges". The fixture is the 8500/1500 band (`:387-398`).
+- **Second row** in the `features/layouts/LayoutEditor.tsx` entry (since CMS-187 `useLayoutEditor.ts`; `draftSaves.test-support.tsx:999-1036`), named "the layout editor's zone edges". The fixture is the 8500/1500 band (`:387-398`).
   - `field` and `change`: `layout-zone-1-top`, filled with "90". That leaves a valid gap.
   - `changeAgain`: `userEvent.type(..., '{ArrowUp}')`.
   - `read`: the field's value.

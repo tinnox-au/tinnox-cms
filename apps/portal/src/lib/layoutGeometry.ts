@@ -88,6 +88,23 @@ export function atLeastSize(
     : [...new Set(names.filter((name) => name !== ''))].join(' and ');
 }
 
+/**
+ * The least size to name under the canvas, and what sets it (`atLeastSize`): the selected zone's, or
+ * else that of the first other zone that sits at one; null when none does.
+ */
+export function leastSizeHeld(
+  boxes: readonly (LayoutBox | null)[],
+  selected: number,
+  least: ReturnType<typeof leastSize>,
+): { readonly index: number; readonly by: string } | null {
+  for (const index of [selected, ...boxes.keys()]) {
+    const box = boxes[index] ?? null;
+    const by = box === null ? null : atLeastSize(box, least);
+    if (by !== null) return { index, by };
+  }
+  return null;
+}
+
 /** The box halved into two columns or two rows (the first takes the smaller half); null when a half would be under `min`. */
 export function splitBox(
   box: LayoutBox,
@@ -430,6 +447,29 @@ export function handleHitBox(
   const x = along('w', 'e', box.x, box.width, content.width);
   const y = along('n', 's', box.y, box.height, content.height);
   return { x: x.at, y: y.at, width: x.size, height: y.size, ...(outside && { outside }) };
+}
+
+/**
+ * The handles drawn on zone `index` (`handlesOf`), each with its hit box. With a `coarse` pointer
+ * a finger drags handles only, so nothing needs to be kept free on the zone for it.
+ */
+export function handleHitBoxes(
+  boxes: readonly LayoutBox[],
+  index: number,
+  content: ContentSize,
+  coarse: boolean,
+): readonly {
+  readonly handle: Exclude<Handle, 'move'>;
+  readonly hit: ReturnType<typeof handleHitBox>;
+}[] {
+  const box = boxes[index];
+  if (box === undefined) return [];
+  const handles = handlesOf(boxes, index, content);
+  const movable = !coarse && canMove(boxes, index);
+  return handles.map((handle) => ({
+    handle,
+    hit: handleHitBox(box, handle, content, handles, movable),
+  }));
 }
 
 /**

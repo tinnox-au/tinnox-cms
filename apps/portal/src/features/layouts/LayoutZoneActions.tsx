@@ -1,13 +1,5 @@
-import { ABSOLUTE } from '@tinnox/contracts';
 import type { leastSize } from '../../lib/layoutGeometry.ts';
-import {
-  allBoxes,
-  fillZone,
-  splitZone,
-  zoneInSentence,
-  zoneLabel,
-  type LayoutDraft,
-} from '../../lib/layouts.ts';
+import { zoneActionHints, zoneInSentence, zoneLabel, type LayoutDraft } from '../../lib/layouts.ts';
 import {
   ArrowLeftRight,
   ArrowsFromAxisDashedHorizontal,
@@ -57,29 +49,13 @@ export function LayoutZoneActions(props: LayoutZoneActionsProps) {
 
 /** Rendered only while the menu is open, so a closed menu works out no hints. */
 function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
-  const full = draft.zones.length >= ABSOLUTE.maxLayoutZones;
-  const readable = allBoxes(draft) !== null;
-  const splitHint = (into: 'columns' | 'rows'): string | undefined => {
-    if (full) return `Up to ${String(ABSOLUTE.maxLayoutZones)} zones`;
-    if (!readable) return 'Edges do not read';
-    if (splitZone(draft, index, into, least.min) !== null) return undefined;
-    return `Too small on ${into === 'columns' ? least.by.x : least.by.y}`;
-  };
-  const columnsHint = splitHint('columns');
-  const rowsHint = splitHint('rows');
-  const fillHint = (axis: 'x' | 'y'): string | undefined => {
-    if (!readable) return 'Edges do not read';
-    if (fillZone(draft, index, axis) !== null) return undefined;
-    return axis === 'x' ? 'No gap on either side' : 'No gap above or below';
-  };
-  const widthHint = fillHint('x');
-  const heightHint = fillHint('y');
+  const hints = zoneActionHints(draft, index, least);
   return (
     <>
       <MenuItem
         icon={Columns2}
-        disabled={columnsHint !== undefined}
-        hint={columnsHint}
+        disabled={hints.columns !== undefined}
+        hint={hints.columns}
         onSelect={() => {
           actions.split(index, 'columns');
         }}
@@ -88,8 +64,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
       </MenuItem>
       <MenuItem
         icon={Rows2}
-        disabled={rowsHint !== undefined}
-        hint={rowsHint}
+        disabled={hints.rows !== undefined}
+        hint={hints.rows}
         onSelect={() => {
           actions.split(index, 'rows');
         }}
@@ -98,8 +74,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
       </MenuItem>
       <MenuItem
         icon={ArrowsFromAxisDashedVertical}
-        disabled={widthHint !== undefined}
-        hint={widthHint}
+        disabled={hints.width !== undefined}
+        hint={hints.width}
         onSelect={() => {
           actions.fill(index, 'x');
         }}
@@ -108,8 +84,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
       </MenuItem>
       <MenuItem
         icon={ArrowsFromAxisDashedHorizontal}
-        disabled={heightHint !== undefined}
-        hint={heightHint}
+        disabled={hints.height !== undefined}
+        hint={hints.height}
         onSelect={() => {
           actions.fill(index, 'y');
         }}
@@ -122,8 +98,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
             <MenuItem
               key={other}
               icon={ArrowLeftRight}
-              disabled={!readable}
-              hint={readable ? undefined : 'Edges do not read'}
+              disabled={hints.other !== undefined}
+              hint={hints.other}
               onSelect={() => {
                 actions.swap(index, other);
               }}
@@ -148,8 +124,8 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
           <MenuItem
             icon={Trash}
             tone="danger"
-            disabled={!readable}
-            hint={readable ? undefined : 'Edges do not read'}
+            disabled={hints.other !== undefined}
+            hint={hints.other}
             onSelect={() => {
               actions.remove(index);
             }}
