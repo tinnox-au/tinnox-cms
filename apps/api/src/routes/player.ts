@@ -552,13 +552,17 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
     async (request, reply): Promise<ManifestResponse | undefined> => {
       const device = await authenticate(request);
       const row = await readOrg(db, device.orgId, async (tx) => {
+        // By id first, and only then this display's: see PLAY_ITEMS_SQL.
         const { rows } = await tx.query<{ id: string; manifest: unknown }>(
           `SELECT p.id, p.manifest
            FROM display_delivery dd
-           JOIN publication p
-             ON p.id = dd.desired_publication_id AND p.org_id = dd.org_id AND p.display_id = dd.display_id
-           WHERE dd.display_id = $1 AND dd.org_id = app_org_id()`,
+           CROSS JOIN LATERAL (
+             SELECT id, display_id, manifest FROM publication
+             WHERE id = dd.desired_publication_id AND org_id = app_org_id() OFFSET 0
+           ) p
+           WHERE dd.display_id = $1 AND dd.org_id = app_org_id() AND p.display_id = dd.display_id`,
           [device.displayId],
+          { prepared: true },
         );
         const stored = rows[0];
         // A screen with nothing published is answered 204 even while its organisation is held, or
@@ -837,6 +841,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         const displays = await tx.query<{ route: 'browser' }>(
           'SELECT route FROM display WHERE id = $1 AND org_id = app_org_id()',
           [device.displayId],
+          { prepared: true },
         );
         const display = found(displays.rows[0], 'The display');
 
@@ -860,9 +865,15 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         const known = new Set<string>();
         if (named.size > 0) {
           const { rows } = await tx.query<{ id: string }>(
-            `SELECT id FROM publication
-             WHERE org_id = app_org_id() AND display_id = $1 AND id = ANY($2::uuid[])`,
+            // By id first, and only then this display's: see PLAY_ITEMS_SQL.
+            `SELECT p.id FROM unnest($2::uuid[]) AS named(id)
+             CROSS JOIN LATERAL (
+               SELECT id, display_id FROM publication
+               WHERE id = named.id AND org_id = app_org_id() OFFSET 0
+             ) p
+             WHERE p.display_id = $1`,
             [device.displayId, [...named]],
+            { prepared: true },
           );
           for (const r of rows) known.add(r.id);
         }
@@ -889,11 +900,13 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           `INSERT INTO display_delivery (display_id, org_id) VALUES ($1, app_org_id())
            ON CONFLICT (display_id) DO NOTHING`,
           [device.displayId],
+          { prepared: true },
         );
         const current = await tx.query<DeliveryRow & { reported_emergency_id: string | null }>(
           `SELECT ${DELIVERY_COLUMNS}, reported_emergency_id FROM display_delivery
            WHERE display_id = $1 AND org_id = app_org_id() FOR UPDATE`,
           [device.displayId],
+          { prepared: true },
         );
         const row = current.rows[0];
         if (row === undefined) throw new Error('delivery row is missing after upsert');
@@ -1005,6 +1018,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
               acknowledged,
               report.schemaVersion,
             ],
+            { prepared: true },
           );
           stored = written.rowCount === 1;
         }
@@ -1040,6 +1054,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
               JSON.stringify(report),
               HEARTBEAT_LOG_SAMPLE_SECONDS,
             ],
+            { prepared: true },
           );
         }
         // The answer is the sequence rule's, as before, also for a report that was not stored

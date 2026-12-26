@@ -1344,7 +1344,7 @@ The texts below that say who acts ("An editor adds screens.") show in an active 
 | Schedules "Create schedule" and empty state | `features/schedules/SchedulesPage.tsx:179-191` (used `:237`, `:267`) | content.write | Hidden; empty text "An editor creates schedules." |
 | Schedules row menu Delete | `SchedulesPage.tsx:167-175` | content.delete | Hidden |
 | Layouts "Create layout" and empty state | `features/layouts/LayoutsPage.tsx:174-186` (used `:228`, `:258`) | content.write | Hidden; empty text "An editor creates layouts." |
-| Layouts row menu Delete | `LayoutsPage.tsx:162-170` | content.delete | Hidden |
+| Layouts row menu | `LayoutsPage.tsx`, `rowMenu` | Duplicate content.write (CMS-188); Delete content.delete | Items hidden; Edit only → no menu |
 | Screens "Add screen" | `features/displays/list/ScreensList.tsx:620-631` | screen.setup | Hidden |
 | Screens empty state | `ScreensList.tsx:536-560` | screen.setup | No button; text "An editor adds screens." |
 | Screen row menu | `features/displays/list/ScreenRowMenu.tsx:20-80` | Assign content `:38-45` screen.assign; Push now `:46-55` push.publish; Edit tags `:56-63` screen.details; Revoke player `:64-77` screen.pair; Delete screen.setup (since 2026-11-27, CMS-41) | Items hidden; Open only → no menu |

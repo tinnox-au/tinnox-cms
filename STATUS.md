@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 196
+next_id: 197
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -39,7 +39,6 @@ None.
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
-| CMS-95 | Linux device: browser (Chromium) updates without a visit; gates switching web pages on at sites nobody visits (DEC-49 E, RES-128), with the fix for RES-105 | proposed | - | 13 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
@@ -55,11 +54,8 @@ None.
 | CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
-| CMS-186 | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | proposed | - | 26 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
-| CMS-190 | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | proposed | - | 26 Dec |
-| CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | proposed | - | 26 Dec |
-| CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | proposed | - | 26 Dec |
+| CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
 
 ## To do
 
@@ -71,6 +67,8 @@ None.
 | CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 26 Dec |
 | CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
+| CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
+| CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
 
 ## In progress
 
@@ -91,7 +89,6 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
@@ -102,13 +99,16 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-188 | Layouts: duplicate a layout from the list | Michael 26 Dec | #360 | 26 Dec |
+| CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
+| CMS-188 | 26 Dec | Layouts: duplicate a layout from the list | #360 |
 | CMS-187 | 26 Dec | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
+| CMS-186 | 26 Dec | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | #358 |
 | CMS-184 | 26 Dec | Layout editor: swap two zones by dragging, and from a zone's menu | #357 |
 | CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
 | CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
@@ -342,6 +342,7 @@ from: CMS-68
 
 **Notes**
 - 26 Dec: The workflow takes only the committed roots and the key set on the production file host, so the rehearsal signs a real production release, checked and not published. Host: player-releases.tinnox-one.com.au.
+- 26 Dec: Rehearsal run approved by Michael and signed through KMS; the device's own check accepts the release. Not published; sequence 1000000 is spent. The production file host serves key set 1. Left: the doc updates, not yet in a pull request.
 
 ### CMS-82
 
@@ -411,9 +412,6 @@ Released to test 13 Dec by the Deploy workflow on main (approved at Michael's re
 
 **Evidence**
 PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COMPLETE). Cognito kept all 171 settings and 3 images as sent; verify-identity.sh test passes; light and dark sign-in pages checked by eye and computed styles on 13 Dec
-
-### CMS-95
-from: CMS-18
 
 ### CMS-96
 
@@ -490,6 +488,9 @@ from: CMS-20
 
 ### CMS-107
 from: CMS-20
+
+**Notes**
+- 26 Dec: 26 Dec: auth.tinnox-one.com.au is final (DEC-55 D; pull request 363, plan 9.1). Try it on the test pool first; in place before the first person outside TINNOX signs in.
 
 ### CMS-108
 from: CMS-20
@@ -979,22 +980,39 @@ from: CMS-114
 
 **Notes**
 - 26 Dec: The work is in pull request 356, open for review. It goes to In review once Michael agrees the card.
+- 26 Dec: PR 356 is merged. PR 362 corrected two faults it had on extreme maps. Open: the time on the Pi 5, and Fable 5.2's review of PR 356 (usage limit on 26 Dec).
 
 ### CMS-186
 
 **Notes**
 - 26 Dec: The work is in pull request 358, open for review. It goes to In review once Michael agrees the card. The play batch saves less, about a fifth.
 
+**Evidence**
+Merged on Michael's word, with every CI check of the pull request green; measured on a laptop, not on RDS
+
 ### CMS-187
 
 **Evidence**
 Merged to main with every check that ran passed: the editor's save flow, warnings, permissions, Undo and focus are in hooks with no component or stylesheet import, held by a lint rule
+
+### CMS-188
+
+**Evidence**
+Merged to main with every check that ran passed: Duplicate in a layout's row menu makes a copy of the layout as stored now, for roles that may edit
+
+### CMS-189
+
+**Notes**
+- 26 Dec: Pull requests 364 to 367 are open for parts 1 to 3, stacked, for review. Part 4 (plan for a Rust trial) waits for Michael.
 
 ### CMS-190
 from: CMS-185
 
 **Notes**
 - 26 Dec: PR 362 is open: the cases, plus two corrections to the route finder from the Opus review of PR 356 (a very long path on a small stack, and memory kept by the closure check). Fable 5.2 has not reviewed PR 356 yet: usage limit.
+
+**Evidence**
+Michael merged PR 362 with its checks passed: the route cases, the README with the engine's rules, and two corrections to the route finder
 
 ### CMS-191
 from: CMS-37
@@ -1010,3 +1028,21 @@ from: CMS-37
 
 ### CMS-195
 from: CMS-37
+
+**Notes**
+- 26 Dec: 26 Dec: CMS-103 (parked 17 Dec) also names an organisation deletion tool. This card takes that part, because the plan needs it before the first external customer.
+
+### CMS-196
+
+Linux player: update the operating system without a visit (two-copy image, `docs/linux-player-image-update-design.md`, DEC-56), before any card goes to a site nobody visits. Takes over CMS-95, with its RES-105 fix and the web-pages gate.
+
+- Decisions and what each costs to change later: section 2.1 of the design. Pull request 361, not merged when this card was written.
+- Pieces: section 11 (1 to 11). Bench tests: section 12 (B1 to B18). The layout is final only after a CM5 with 32 GB or more of built-in storage has run it.
+- No residual is accepted: each comes to Michael with its test result before the piece that causes it is merged (section 10).
+- The migration for heartbeat version 3 is agreed in principle only.
+- CMS-164 changes the same recipe files: the layout piece starts from its result.
+
+**Notes**
+- 26 Dec: Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on switching web pages on at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105
+- 26 Dec: Review of PR 361 adds build work, 1 of 2: a rollback deadline apart from the judge; one choice of what goes next, a running release's image included; valid target and able to run asked apart; the launcher's protocol read from the image
+- 26 Dec: Review of PR 361 adds build work, 2 of 2: a naming release carries the key set version of its images; an inconclusive result that defers; a direct read back of the slot; bench tests B19 to B21

@@ -1,0 +1,505 @@
+{
+  "about": "Two floors. Downstairs a corridor runs 100 m east: g-west to 40 m, g-mid to 80 m, then g-east, which has steps. Upstairs u-hall lies over g-mid. Stairs join the floors at 40 m and a lift at 80 m. The stairs are wrongly marked step-free. Information is at the west end, the Room upstairs at 50 m, the Studio at the east end, each 1 m from its corridor.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "g",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "u",
+            "ordinal": 1,
+            "name": "Level 1",
+            "short_name": "L1",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -29.999991] },
+          "properties": {
+            "ref": "info",
+            "level": "g",
+            "kind": "information",
+            "name": "Information",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0005192, -29.999991] },
+          "properties": {
+            "ref": "room",
+            "level": "u",
+            "kind": "room",
+            "name": "Room",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0010384, -29.999991] },
+          "properties": {
+            "ref": "studio",
+            "level": "g",
+            "kind": "room",
+            "name": "Studio",
+            "code": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "g-west",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0008308, -30]
+            ]
+          },
+          "properties": {
+            "ref": "g-mid",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0008308, -30],
+              [135.0010384, -30]
+            ]
+          },
+          "properties": {
+            "ref": "g-east",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": false,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0008308, -30]
+            ]
+          },
+          "properties": {
+            "ref": "u-hall",
+            "level": "u",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "connectors": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "stairs",
+            "kind": "stairs",
+            "name": null,
+            "levels": ["g", "u"],
+            "modes": "walk",
+            "step_free": true,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0008308, -30],
+              [135.0008308, -30]
+            ]
+          },
+          "properties": {
+            "ref": "lift",
+            "kind": "lift",
+            "name": null,
+            "levels": ["g", "u"],
+            "modes": "walk",
+            "step_free": true,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "on foot, by the stairs",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "room" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "u-hall"],
+        "rides": ["stairs"],
+        "lengthM": 50,
+        "timeS": 56.67,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30]
+          ],
+          [
+            [135.0004154, -30],
+            [135.0005192, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "step-free, by the lift, whatever the stairs are marked",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "room" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "g-mid", "u-hall"],
+        "rides": ["lift"],
+        "lengthM": 110,
+        "timeS": 127.67,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30],
+            [135.0008308, -30]
+          ],
+          [
+            [135.0008308, -30],
+            [135.0005192, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "step-free with the lift closed: no route, never the stairs",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "room" },
+        "profile": { "kind": "step_free" },
+        "closed": { "connectors": ["lift"] }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
+    },
+    {
+      "name": "on foot with the stairs closed, by the lift",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "room" },
+        "profile": { "kind": "walk" },
+        "closed": { "connectors": ["stairs"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "g-mid", "u-hall"],
+        "rides": ["lift"],
+        "lengthM": 110,
+        "timeS": 127.67,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30],
+            [135.0008308, -30]
+          ],
+          [
+            [135.0008308, -30],
+            [135.0005192, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "on foot up steps",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "studio" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "g-mid", "g-east"],
+        "rides": [],
+        "lengthM": 100,
+        "timeS": 83.33,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30],
+            [135.0008308, -30],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "step-free to a place whose door is on steps: no route, never one that ends 20 m short",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "studio" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": "to", "nearestPathM": 20.02 }
+    },
+    {
+      "name": "step-free from a position on the steps: from the nearest path without them",
+      "question": {
+        "from": { "kind": "position", "level": "g", "lon": 135.0009346, "lat": -30 },
+        "to": { "kind": "place", "ref": "info" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-mid", "g-west"],
+        "rides": [],
+        "lengthM": 80,
+        "timeS": 66.67,
+        "startOffPathM": 10,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0008308, -30],
+            [135.0004154, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "with the path between closed, over the floor above",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "studio" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["g-mid"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "u-hall", "g-east"],
+        "rides": ["stairs", "lift"],
+        "lengthM": 100,
+        "timeS": 134.33,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30]
+          ],
+          [
+            [135.0004154, -30],
+            [135.0008308, -30]
+          ],
+          [
+            [135.0008308, -30],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "and with the lift closed too, no way is left",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "studio" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["g-mid"], "connectors": ["lift"] }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
+    },
+    {
+      "name": "with the path at the start closed: the start is named, and how far the nearest open path is",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "room" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["g-west"] }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": "from", "nearestPathM": 40.01 }
+    },
+    {
+      "name": "a closed reference the map does not have closes nothing",
+      "question": {
+        "from": { "kind": "place", "ref": "info" },
+        "to": { "kind": "place", "ref": "room" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["gone"], "connectors": ["gone"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "u-hall"],
+        "rides": ["stairs"],
+        "lengthM": 50,
+        "timeS": 56.67,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30]
+          ],
+          [
+            [135.0004154, -30],
+            [135.0005192, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "references are the same in capitals",
+      "question": {
+        "from": { "kind": "place", "ref": "INFO" },
+        "to": { "kind": "place", "ref": "Room" },
+        "profile": { "kind": "walk" },
+        "closed": { "connectors": ["STAIRS"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["g-west", "g-mid", "u-hall"],
+        "rides": ["lift"],
+        "lengthM": 110,
+        "timeS": 127.67,
+        "startOffPathM": 1,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0004154, -30],
+            [135.0008308, -30]
+          ],
+          [
+            [135.0008308, -30],
+            [135.0005192, -30]
+          ]
+        ]
+      }
+    }
+  ]
+}

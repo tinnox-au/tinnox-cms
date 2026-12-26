@@ -139,9 +139,9 @@ function serveRemovedPerson() {
 
 /** The lists whose row menu offers "Edit" while the editor it opens can be changed. */
 const EDITED_LISTS = [
-  ['a schedule', '/schedules', 'Schedule 1'],
-  ['a layout', '/layouts', 'Layout 1'],
-  ['an app', '/apps', 'Clock 1'],
+  ['a schedule', '/schedules', 'Schedule 1', ['Edit', 'Delete']],
+  ['a layout', '/layouts', 'Layout 1', ['Edit', 'Duplicate', 'Delete']],
+  ['an app', '/apps', 'Clock 1', ['Edit', 'Delete']],
 ] as const;
 
 describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, licence) => {
@@ -426,10 +426,10 @@ describe('an active organisation as its Owner', () => {
     expect(wizard.getByTestId('screen-wizard-read-only').query()).toBeNull();
   });
 
-  it.each(EDITED_LISTS)('edits %s from its row menu', async (_list, at, name) => {
+  it.each(EDITED_LISTS)('edits %s from its row menu', async (_list, at, name, items) => {
     const screen = await open(at, ACTIVE_LICENCE);
     await screen.getByRole('button', { name: `Actions for ${name}` }).click();
-    expect(await menuItems(screen)).toEqual(['Edit', 'Delete']);
+    expect(await menuItems(screen)).toEqual(items);
   });
 
   it.each([

@@ -1174,16 +1174,20 @@ interface Doors {
 }
 
 const doorsOf = new WeakMap<WayfindingGraphV2, Doors>();
+/** The allowance for ties past `standInM`: they add at most 0.1 m, twice (see `doorHits`). */
+const TIES_M = 0.25;
 
 function doorsFor(graph: WayfindingGraphV2): Doors {
   const boxes = graph.edges.map(({ xy }) => {
-    const [xs, ys] = [xy.map((at) => at.x), xy.map((at) => at.y)];
-    return {
-      minX: Math.min(...xs),
-      maxX: Math.max(...xs),
-      minY: Math.min(...ys),
-      maxY: Math.max(...ys),
-    };
+    const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    // Not Math.min(...xs): a path may have 100,000 points, too many arguments for a small stack.
+    for (const { x, y } of xy) {
+      box.minX = Math.min(box.minX, x);
+      box.maxX = Math.max(box.maxX, x);
+      box.minY = Math.min(box.minY, y);
+      box.maxY = Math.max(box.maxY, y);
+    }
+    return box;
   });
   const doors = { boxes, hits: new Map<number, readonly Hit[]>() };
   doorsOf.set(graph, doors);
@@ -1196,16 +1200,17 @@ function doorsFor(graph: WayfindingGraphV2): Doors {
  * once, when it is first asked for: measuring every path from a place is what takes the time on a
  * large map. A path whose box is too far is not measured.
  *
- * A metre more is kept, so that `placeAnchor` chooses from these as it does from the whole level.
+ * `TIES_M` more is kept, so that `placeAnchor` chooses from these as it does from the whole level.
  * `nearer` lets a tie go to a path up to `SAME_DISTANCE_M` further, and ties can follow one
- * another, but over a map's 100,000 coordinates they add up to no more than 0.1 m.
+ * another, but over a map's 100,000 coordinates they add up to no more than 0.1 m: once for the
+ * door, once for the path that stands in for it.
  */
 function doorHits(graph: WayfindingGraphV2, index: number): readonly Hit[] {
   const { boxes, hits } = doorsOf.get(graph) ?? doorsFor(graph);
   const known = hits.get(index);
   if (known !== undefined) return known;
   const { level, xy } = item(graph.places, index);
-  const window = WAYFINDING_V2_ROUTING.standInM + 1;
+  const window = WAYFINDING_V2_ROUTING.standInM + TIES_M;
   let nearest = Infinity;
   const near: Hit[] = [];
   const inReach = (edge: number) => {
