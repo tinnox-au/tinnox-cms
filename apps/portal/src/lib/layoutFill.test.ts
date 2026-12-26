@@ -298,6 +298,63 @@ describe('createLayoutFill: making the playlists', () => {
     expect(server.held()).toEqual([['A', 'sunrise.jpg']]);
   });
 
+  it('makes no second one when another zone comes before the content whose answer was lost', async () => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const [first, lost] = [fill.add(chosen('A', SUNRISE)), fill.add(chosen('B', FILM))];
+    server.calls.replace.mockImplementationOnce((from, body) => {
+      server.replace(from, body);
+      return Promise.reject(LOST());
+    });
+    await failed(fill.make(input(ID(1), lost), server.calls));
+    await fill.make(input(first, lost), server.calls);
+    expect(server.held()).toEqual([
+      ['B', 'film.mp4'],
+      ['A', 'sunrise.jpg'],
+    ]);
+    expect(sentAs(fill, lost)).toBe(server.stored[0]?.id);
+  });
+
+  it('knows the same content chosen again, whichever of the two arrived', async () => {
+    for (const arrived of [0, 1]) {
+      const server = playlistServer();
+      const fill = createLayoutFill();
+      const [before, again] = [fill.add(chosen('A', SUNRISE)), fill.add(chosen('A', SUNRISE))];
+      for (const [turn, key] of [before, again].slice(0, arrived + 1).entries()) {
+        server.calls.replace.mockImplementationOnce((from, body) => {
+          if (turn === arrived) server.replace(from, body);
+          return Promise.reject(LOST());
+        });
+        await failed(fill.make(input(key), server.calls));
+      }
+      await fill.make(input(again), server.calls);
+      expect(server.held()).toEqual([['A', 'sunrise.jpg']]);
+      expect(sentAs(fill, again)).toBe(server.stored[0]?.id);
+    }
+  });
+
+  it('lists a playlist that is not confirmed once, as the content the zone holds', async () => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const key = fill.add(chosen('A', SUNRISE));
+    const ids = async () =>
+      fill.listed(await server.calls.list(), draftOf(key)).map(({ id }) => id);
+    server.calls.create.mockImplementationOnce((name) => {
+      server.create(name);
+      return Promise.reject(LOST());
+    });
+    await failed(fill.make(input(key), server.calls));
+    expect(await ids()).toEqual([key]);
+    server.calls.replace.mockImplementationOnce((from, body) => {
+      server.replace(from, body);
+      return Promise.reject(LOST());
+    });
+    await failed(fill.make(input(key), server.calls));
+    expect(await ids()).toEqual([key]);
+    // Once no zone waits for it, it is a playlist like any other.
+    expect(fill.listed(await server.calls.list(), draftOf(ID(1)))).toHaveLength(1);
+  });
+
   it('never changes a playlist that was filled, when the content was changed after a lost answer', async () => {
     const server = playlistServer();
     const fill = createLayoutFill();

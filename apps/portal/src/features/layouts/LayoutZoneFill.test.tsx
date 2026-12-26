@@ -310,6 +310,15 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     expect(api.createPlaylist).toHaveBeenCalledOnce();
   });
 
+  it('starts in the search, and one Escape leaves', async () => {
+    const screen = await openEditor();
+    await opener(screen).click();
+    await expect.element(screen.getByTestId('playlist-editor-library-search')).toHaveFocus();
+    await userEvent.type(dialog(screen), '{Escape}', { skipClick: true });
+    await closed(screen);
+    await expect.element(opener(screen)).toHaveFocus();
+  });
+
   it('changes nothing when the dialog is left, and starts empty the next time', async () => {
     const screen = await openEditor();
     await opener(screen).click();
@@ -331,11 +340,9 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     const screen = await openEditor();
     await fillZone(screen, ['sunrise.png', 'film.mp4', 'sunrise.png'], 1);
     await opener(screen, 1).click();
-    await expect
-      .element(chosen(screen))
-      .toHaveTextContent('3 items: sunrise.png, film.mp4, sunrise.png');
+    await expect.element(chosen(screen)).toHaveTextContent('3 items, last: sunrise.png');
     await screen.getByTestId('layout-fill-remove-last').click();
-    await expect.element(chosen(screen)).toHaveTextContent('2 items: sunrise.png, film.mp4');
+    await expect.element(chosen(screen)).toHaveTextContent('2 items, last: film.mp4');
     await expect
       .element(screen.getByTestId('layout-fill-announcer'))
       .toHaveTextContent('Removed sunrise.png from position 3.');
@@ -399,11 +406,15 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
       // The first press on a card adds its "In this playlist" line; no later one changes a card.
       await file(screen, 'sunrise.png').click();
       await file(screen, 'film.mp4').click();
-      await expect.element(chosen(screen)).toHaveTextContent('2 items: sunrise.png, film.mp4');
-      const top = () => confirm(screen).element().getBoundingClientRect().top;
-      const before = top();
+      await expect.element(chosen(screen)).toHaveTextContent('2 items, last: film.mp4');
+      const places = () =>
+        [confirm(screen), screen.getByTestId('layout-fill-remove-last')].map((button) => {
+          const { left, top } = button.element().getBoundingClientRect();
+          return [left, top];
+        });
+      const before = places();
       for (let n = 0; n < 11; n += 1) await file(screen, 'film.mp4').click();
-      await expect.element(chosen(screen)).toMatchTextContent(/^13 items: sunrise\.png, film\.mp4/);
+      await expect.element(chosen(screen)).toHaveTextContent('13 items, last: film.mp4');
       const footer = dialog(screen).element().querySelector('.tx-dialog__footer');
       if (footer === null) throw new Error('the dialog has a footer');
       const inside = footer.getBoundingClientRect();
@@ -412,7 +423,7 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
         expect(box.left).toBeGreaterThanOrEqual(inside.left);
         expect(box.right).toBeLessThanOrEqual(inside.right);
       }
-      expect(top()).toBe(before);
+      expect(places()).toEqual(before);
     },
   );
 
@@ -425,7 +436,7 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     await file(screen, 'film.mp4').click();
     await expect.element(screen.getByTestId('playlist-editor-library-full')).toBeVisible();
     await file(screen, 'Clock 7').click({ force: true });
-    await expect.element(chosen(screen)).toHaveTextContent('2 items: sunrise.png, film.mp4');
+    await expect.element(chosen(screen)).toHaveTextContent('2 items, last: film.mp4');
   });
 
   it('offers a web page only while they are switched on, and says at once what it means', async () => {

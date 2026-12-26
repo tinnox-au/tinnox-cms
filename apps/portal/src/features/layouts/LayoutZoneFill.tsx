@@ -31,12 +31,13 @@ function Library({ fill }: { readonly fill: ZoneFill }) {
 
 /**
  * Chooses the media and apps a zone plays, from the playlist editor's own library: each press adds
- * one, in the order they play. What it does is in `useZoneFill`. What was chosen is named in the
- * footer, so that no choice moves a card from under the next press.
+ * one, in the order they play. What it does is in `useZoneFill`. The footer counts them on one line
+ * and names the last, which "Remove last" takes back, so that a choice moves neither button.
  */
 export function LayoutZoneFill({ fill, label }: LayoutZoneFillProps) {
-  const chosen = fill.draft.items.map(itemName);
-  const none = chosen.length === 0;
+  const count = fill.draft.items.length;
+  const last = fill.draft.items.at(-1);
+  const none = last === undefined;
   const zone = zoneInSentence(label);
   return (
     <Dialog
@@ -49,7 +50,9 @@ export function LayoutZoneFill({ fill, label }: LayoutZoneFillProps) {
       footerStart={
         <span className="tx-layout-fill__chosen">
           <Truncate data-testid="layout-fill-chosen">
-            {none ? 'Nothing chosen yet' : `${countLabel(chosen.length)}: ${chosen.join(', ')}`}
+            {none
+              ? 'Nothing chosen yet'
+              : `${countLabel(count)}${count > 1 ? ', last' : ''}: ${itemName(last)}`}
           </Truncate>
           <Button
             size="sm"

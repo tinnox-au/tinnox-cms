@@ -697,12 +697,15 @@
   border-radius: 0;
 }
 
-/* What was chosen, on one line however many there are: a choice moves nothing. */
+/* What was chosen, on one line however long: "Remove last" stays where it is, press after press. */
 .tx-layout-fill__chosen {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  min-inline-size: 0;
+}
+
+.tx-layout-fill__chosen > .tx-truncate {
+  flex: 1;
 }
 
 .tx-dialog__footer-start:has(> .tx-layout-fill__chosen) {

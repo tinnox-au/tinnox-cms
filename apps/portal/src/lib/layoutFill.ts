@@ -168,8 +168,9 @@ export function createLayoutFill() {
     open ??= { id: null, sent: [] };
     open.id ??= (await calls.create(unfinished)).id;
     const current = await calls.read(open.id);
-    // The answer was lost, and it did go through, perhaps late: it is the playlist of what it holds.
-    const went = open.sent.find((one) => !editorIsDirty(one.draft, current));
+    // The answer was lost, and it did go through, perhaps late: it is the playlist of what it
+    // holds. This content first, which may have been chosen again since, unchanged.
+    const went = [fill, ...open.sent].find((one) => !editorIsDirty(one.draft, current));
     if (went !== undefined) {
       went.storedAs = current.id;
       open = null;
@@ -203,7 +204,10 @@ export function createLayoutFill() {
             ...draft,
             zones: draft.zones.map((zone) => ({ ...zone, playlistId: idOf(zone.playlistId) })),
           },
-    /** The playlists `read`, and after them what `draft` (`withIds`) holds that `read` does not. */
+    /**
+     * The playlists `read`, and after them what `draft` (`withIds`) holds that `read` does not. The
+     * one being made is left out while the draft waits for it: it would be there twice.
+     */
     listed: (
       read: readonly PortalPlaylistSummary[],
       draft: LayoutDraft,
@@ -213,7 +217,12 @@ export function createLayoutFill() {
         const id = idOf(key);
         return used.has(id) && !read.some((one) => one.id === id) ? [{ ...summary, id }] : [];
       });
-      return own.length === 0 ? read : [...read, ...own];
+      if (own.length === 0) return read;
+      const waits = open !== null && own.some(({ id }) => unmade(id) !== null);
+      const others = waits
+        ? read.filter((one) => one.id !== open?.id && one.name !== unfinished)
+        : read;
+      return [...others, ...own];
     },
     /** Whether `value` holds a content with no playlist yet. */
     isDue: (value: LayoutInput): boolean => due(value).length > 0,
@@ -221,6 +230,8 @@ export function createLayoutFill() {
     make: async (value: LayoutInput, calls: PlaylistCalls): Promise<void> => {
       refused = null;
       for (const fill of due(value)) {
+        // Found meanwhile to be the playlist whose answer was lost.
+        if (fill.storedAs !== null) continue;
         try {
           await makeOne(fill, calls);
         } catch (error) {

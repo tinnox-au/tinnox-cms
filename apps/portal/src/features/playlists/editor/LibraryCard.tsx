@@ -241,6 +241,7 @@ export function LibraryCard({
             setFilter({ query });
           }}
           className="tx-playlist-editor-library__search"
+          data-autofocus={dragSource === null || undefined}
           data-testid="playlist-editor-library-search"
         />
         <Select
