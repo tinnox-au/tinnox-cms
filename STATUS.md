@@ -342,6 +342,7 @@ from: CMS-68
 
 **Notes**
 - 26 Dec: The workflow takes only the committed roots and the key set on the production file host, so the rehearsal signs a real production release, checked and not published. Host: player-releases.tinnox-one.com.au.
+- 26 Dec: Rehearsal run approved by Michael and signed through KMS; the device's own check accepts the release. Not published; sequence 1000000 is spent. The production file host serves key set 1. Left: the doc updates, not yet in a pull request.
 
 ### CMS-82
 
