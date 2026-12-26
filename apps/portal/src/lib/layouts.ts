@@ -337,6 +337,24 @@ export function fillZone(draft: LayoutDraft, index: number, axis: 'x' | 'y'): La
   return withZones(draft, draft.zones.with(index, zoneDraftOf(box, zone)));
 }
 
+/** Zones `a` and `b` trade their edges, as typed; each keeps its number, playlist and name. Null while edges do not read. */
+export function swapZones(draft: LayoutDraft, a: number, b: number): LayoutDraft | null {
+  const first = draft.zones[a];
+  const second = draft.zones[b];
+  if (allBoxes(draft) === null || first === undefined || second === undefined) return null;
+  const placed = (zone: LayoutZoneDraft, { left, top, right, bottom }: LayoutZoneDraft) => ({
+    ...zone,
+    left,
+    top,
+    right,
+    bottom,
+  });
+  return withZones(
+    draft,
+    draft.zones.with(a, placed(first, second)).with(b, placed(second, first)),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Edges in pixels
 

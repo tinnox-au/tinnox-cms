@@ -564,6 +564,84 @@ describe('LayoutEditor: Fill (layout canvas editor plan, slice 3)', () => {
   });
 });
 
+describe('LayoutEditor: Swap from the actions menu (CMS-184)', () => {
+  it('swaps two zones in one step, says where each is, keeps focus and selection, and goes back and forth', async () => {
+    const screen = await renderEditor();
+    const announcer = screen.getByTestId('layout-editor-announcer');
+    const top = screen.getByTestId('layout-zone-1-top');
+    const bottom = screen.getByTestId('layout-zone-1-bottom');
+
+    await act(screen, 1, 'Swap with the main zone');
+    await expect.element(top).toHaveValue('0');
+    await expect.element(bottom).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-zone-0-top')).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('100');
+    // The places change, not what is in them.
+    await expect.element(screen.getByTestId('layout-zone-0-playlist')).toHaveValue(ID(1));
+    await expect.element(screen.getByTestId('layout-zone-1-playlist')).toHaveValue(ID(2));
+    await expect
+      .element(announcer)
+      .toHaveTextContent(
+        'Zone 2: left 0 %, right 100 %, top 0 %, bottom 85 %. Main zone: left 0 %, right 100 %, top 85 %, bottom 100 %. The band is now zone 2.',
+      );
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('layout-zone-1-actions')).toHaveFocus();
+    await expect.element(screen.getByTestId('layout-zone-1-selected')).toBeVisible();
+
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    await expect
+      .element(announcer)
+      .toHaveTextContent('Undone: Band swapped with the main zone. Zone 2 is now the band.');
+    await expect
+      .element(screen.getByTestId('layout-undo'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('layout-redo').click();
+    await expect.element(top).toHaveValue('0');
+  });
+
+  it('offers every other zone, also to a zone that has room to move', async () => {
+    const screen = await renderEditor();
+    await act(screen, 0, 'Split into columns');
+    await screen.getByTestId('layout-zone-1-right').fill('50');
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-1'))
+      .toHaveAttribute('data-movable', 'true');
+    await screen.getByTestId('layout-zone-1-actions').click();
+    const swaps = screen.getByRole('menuitem', { name: /^Swap with/ });
+    await expect.element(swaps.first()).toBeVisible();
+    expect(swaps.elements().map((item) => item.textContent)).toEqual([
+      'Swap with the main zone',
+      'Swap with zone 3',
+    ]);
+  });
+
+  it('keeps a playlist message at the zone it is about', async () => {
+    const screen = await renderEditor();
+    await act(screen, 0, 'Split into columns');
+    await screen.getByTestId('layout-save').click();
+    const playlist = screen.getByTestId('layout-zone-2-playlist');
+    await expect.element(playlist).toHaveAttribute('aria-invalid', 'true');
+
+    await act(screen, 2, 'Swap with zone 2');
+    await expect.element(screen.getByTestId('layout-zone-2-top')).toHaveValue('85');
+    await expect.element(playlist).toHaveAttribute('aria-invalid', 'true');
+    await expect
+      .element(screen.getByTestId('layout-zone-1-playlist'))
+      .not.toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('is disabled with a hint while an edge does not read', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-left').clear();
+    await screen.getByTestId('layout-zone-0-actions').click();
+    await expect
+      .element(screen.getByRole('menuitem', { name: 'Swap with zone 2, Edges do not read' }))
+      .toHaveAttribute('aria-disabled', 'true');
+  });
+});
+
 describe('LayoutEditor: the screens that use the layout (layout canvas editor plan, slice 4)', () => {
   const OTHER_SCREEN = 'layout-screens-warning';
 

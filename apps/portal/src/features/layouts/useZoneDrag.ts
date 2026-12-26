@@ -1,5 +1,5 @@
 import { LAYOUT_UNITS, type LayoutBox } from '@tinnox/contracts';
-import { useRef, type PointerEvent } from 'react';
+import { useRef, useState, type PointerEvent } from 'react';
 import {
   canMove,
   dragged,
@@ -41,8 +41,9 @@ export function sameBox(a: LayoutBox, b: LayoutBox | undefined): boolean {
 }
 
 /**
- * The zone under a press on zone `index`'s handle, which reaches 12 px over its neighbours: the
- * zone itself where the press is on it, else the one drawn on top there; itself over a gap.
+ * The zone under a point, for a press on zone `index`'s handle, which reaches 12 px over its
+ * neighbours, and for a swap of it: the zone itself where the point is on it, else the one drawn on
+ * top there; itself over a gap or outside the frame.
  */
 function zoneAt(boxes: readonly LayoutBox[], index: number, { x, y }: Point): number {
   const [px, py] = [x * LAYOUT_UNITS, y * LAYOUT_UNITS];
@@ -78,7 +79,8 @@ interface Drag {
   /** The zone's outline, which holds the capture: it stays while a handle may come and go. */
   readonly element: HTMLElement;
   readonly index: number;
-  readonly handle: Handle;
+  /** `swap`: the press is on a zone with no room to move, and writes nothing before its release. */
+  readonly handle: Handle | 'swap';
   readonly draft: LayoutDraft;
   readonly stored: object;
   readonly start: readonly LayoutBox[];
@@ -115,6 +117,8 @@ export interface ZoneDragOptions {
   ) => void;
   /** A drag given to `onDrag` ends with no change: a cancel, a lost capture, or a release back at the start. */
   readonly onRestore: (start: LayoutDraft) => void;
+  /** The release of a zone with no room to move over another zone. */
+  readonly onSwap: (index: number, other: number) => void;
 }
 
 type Press = (event: PointerEvent<HTMLElement>) => void;
@@ -122,8 +126,12 @@ type Press = (event: PointerEvent<HTMLElement>) => void;
 export interface ZoneDrag {
   /** True from a press that starts a drag until its release or cancel. */
   readonly active: () => boolean;
-  /** For zone `index`'s outline: a click selects it; a mouse or pen press selects it and, when it has room, moves it. */
+  /** For zone `index`'s outline: a click selects it; a mouse or pen press selects it and moves it or, when it has no room, swaps it with the zone it is dropped on. */
   readonly zone: (index: number) => {
+    /** It has no room to move, so a drag swaps it. */
+    readonly 'data-swappable': true | undefined;
+    /** While a swap is on: the zone dragged, and the one a release would swap it with. */
+    readonly 'data-swap': 'from' | 'to' | undefined;
     readonly ref: (element: HTMLElement | null) => void;
     readonly onClick: () => void;
     readonly onPointerDown: Press;
@@ -139,18 +147,33 @@ export interface ZoneDrag {
 /**
  * The pointer handlers of the layout canvas (docs/portal-v2/layout-canvas-editor-plan.md, 6.4):
  * pointer capture, the 3 px threshold, the offset in bp, then commit or restore. The drag is a
- * ref, so a move renders only the draft it writes.
+ * ref, so a move renders only the draft it writes, and a swap only its marks.
  */
 export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
   const drag = useRef<Drag | null>(null);
   const zones = useRef(new Map<number, HTMLElement>());
   /** The last press was on a handle, whose release selects: the click after it goes to the outline that held the capture. */
   const onHandle = useRef(false);
+  /**
+   * The zones a swap marks; `to` is the zone itself while a release would swap nothing. Of the
+   * object it began on only: a read may take the zone away, and the drag's end with it.
+   */
+  const [swap, setSwap] = useState<{
+    readonly from: number;
+    readonly to: number;
+    readonly stored: object;
+  } | null>(null);
+  const marked = swap?.stored === options.stored ? swap : null;
+
+  const drop = () => {
+    drag.current = null;
+    setSwap(null);
+  };
 
   const begin = (
     event: PointerEvent<HTMLElement>,
     index: number,
-    handle: Handle,
+    handle: Drag['handle'],
     element: HTMLElement,
   ) => {
     // A zone is a child of the frame's content box, which the offsets are measured against.
@@ -185,17 +208,17 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     }
     // Once a drag has written, its draft is the person's own and goes on whatever is read.
     if (current.last === current.start && current.stored !== options.stored) {
-      drag.current = null;
+      drop();
       return null;
     }
     return current;
   };
 
-  const boxesAt = (current: Drag, { x, y }: Point) =>
+  const boxesAt = (current: Drag, handle: Handle, { x, y }: Point) =>
     dragged(
       current.start,
       current.index,
-      current.handle,
+      handle,
       unitsFromPixels(x - current.from.x, 1),
       unitsFromPixels(y - current.from.y, 1),
       { tolerance: snapTolerance(current.content.getBoundingClientRect()), min: options.min },
@@ -205,17 +228,26 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     const current = ours(event);
     const outcome = settleDrag(current !== null, kind);
     if (current === null || outcome === 'ignore') return;
-    drag.current = null;
+    drop();
+    const { handle } = current;
+    if (handle === 'swap') {
+      if (outcome === 'restore' || !current.moved) return;
+      const over = zoneAt(current.start, current.index, pointIn(current.content, event));
+      if (over !== current.index) options.onSwap(current.index, over);
+      return;
+    }
     if (!current.moved) {
-      if (outcome === 'commit' && current.handle !== 'move') {
+      if (outcome === 'commit' && handle !== 'move') {
         options.onSelect(zoneAt(current.start, current.index, current.from));
       }
       return;
     }
     const boxes =
-      outcome === 'commit' ? boxesAt(current, pointIn(current.content, event)) : current.start;
+      outcome === 'commit'
+        ? boxesAt(current, handle, pointIn(current.content, event))
+        : current.start;
     if (!sameBoxes(boxes, current.start)) {
-      options.onCommit(current.draft, current.index, current.handle, boxes);
+      options.onCommit(current.draft, current.index, handle, boxes);
     } else if (current.last !== current.start) options.onRestore(current.draft);
   };
 
@@ -228,13 +260,15 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
   const fresh = () => {
     if (active()) return false;
     // Also after a drag whose end never reached a handler.
-    drag.current = null;
+    drop();
     return true;
   };
 
   return {
     active,
     zone: (index) => ({
+      'data-swappable': (options.boxes !== null && !canMove(options.boxes, index)) || undefined,
+      'data-swap': marked?.from === index ? 'from' : marked?.to === index ? 'to' : undefined,
       ref: (element) => {
         if (element !== null) zones.current.set(index, element);
       },
@@ -247,8 +281,9 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
         // On touch only handles drag, so a touch on a zone still scrolls the page.
         if (event.pointerType === 'touch' || !primary(event)) return;
         options.onSelect(index);
-        if (options.boxes !== null && canMove(options.boxes, index)) {
-          begin(event, index, 'move', event.currentTarget);
+        if (options.boxes !== null) {
+          const handle = canMove(options.boxes, index) ? 'move' : 'swap';
+          begin(event, index, handle, event.currentTarget);
         }
       },
       onPointerMove: (event) => {
@@ -258,7 +293,15 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
         const far = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
         if (!current.moved && far < THRESHOLD_PX) return;
         current.moved = true;
-        const boxes = boxesAt(current, pointIn(current.content, event));
+        const { index: from, handle } = current;
+        const point = pointIn(current.content, event);
+        if (handle === 'swap') {
+          const to = zoneAt(current.start, from, point);
+          const { stored } = current;
+          setSwap((held) => (held?.to === to ? held : { from, to, stored }));
+          return;
+        }
+        const boxes = boxesAt(current, handle, point);
         // Held at a target, the border or a least size, the boxes stay: no edit, so no render.
         if (sameBoxes(boxes, current.last)) return;
         current.last = boxes;

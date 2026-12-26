@@ -518,6 +518,35 @@
   cursor: move;
 }
 
+/* No room to move: a drag swaps it with another zone. */
+.tx-layout-preview__zone[data-swappable] {
+  cursor: grab;
+}
+
+.tx-layout-preview__zone[data-swap] {
+  cursor: grabbing;
+}
+
+/*
+ * While a swap is on, over whatever a zone holds: the zone dragged is dimmed in a thick dashed
+ * frame, the one it would swap with is lit in a thick solid one, so the line tells them apart. A
+ * dark line inside the frame keeps it in sight over a light picture.
+ */
+.tx-layout-preview__zone[data-swap]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 4px solid;
+  box-shadow: inset 0 0 0 2px var(--tx-canvas-fill);
+  background: color-mix(in srgb, var(--tx-zone-ink) 30%, transparent);
+}
+
+.tx-layout-preview__zone[data-swap='from']::after {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--tx-canvas-fill) 50%, transparent);
+}
+
 /* Visual extras: each fieldset's size line says the same in words. */
 .tx-layout-preview__zone[data-small] {
   background-image: repeating-linear-gradient(

@@ -30,6 +30,7 @@ import {
   recheckedGeometry,
   removeZone,
   splitZone,
+  swapZones,
   validateLayoutDraft,
   videoZoneCount,
   withBand,
@@ -363,6 +364,34 @@ describe('the draft', () => {
     expect(fillZone(gapped, 1, 'x')).toBeNull();
     expect(fillZone(draft, 0, 'y')).toBeNull();
     expect(fillZone(withEdge(gapped, 0, 'left', ''), 1, 'y')).toBeNull();
+  });
+
+  it('swaps the places of two zones, each keeping its playlist, name, number and the edges as typed', () => {
+    const typed = withEdge(withZoneName(custom, 0, 'Menu'), 2, 'top', '080');
+    const [main, , clock] = typed.zones;
+    expect(swapZones(typed, 0, 2)).toEqual({
+      ...typed,
+      zones: [
+        { ...clock, playlistId: MAIN, name: 'Menu' },
+        typed.zones[1],
+        { ...main, playlistId: CLOCK, name: '' },
+      ],
+    });
+  });
+
+  it('leaves the preset with a swap and finds it again with the next', () => {
+    const swapped = swapZones(draft, 1, 0);
+    expect(swapped?.bandPercent).toBeNull();
+    expect(swapped?.zones.map((z) => [z.playlistId, z.top, z.bottom])).toEqual([
+      [MAIN, '85', '100'],
+      [BAND, '0', '85'],
+    ]);
+    expect(swapped && swapZones(swapped, 0, 1)).toEqual(draft);
+  });
+
+  it('swaps nothing while an edge does not read, or with a zone that is not there', () => {
+    expect(swapZones(withEdge(custom, 2, 'left', ''), 0, 1)).toBeNull();
+    expect(swapZones(custom, 0, 3)).toBeNull();
   });
 
   it('restores the zones and the band height, never the name', () => {

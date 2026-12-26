@@ -129,11 +129,12 @@ function deletedRefusal(error: unknown): ReactNode {
  * the shape shown, and a name if the team gives it one (plan question 7), beside a preview of the
  * zones on a screen shape (at first the first screen that uses the layout, plan slice 4); Cancel
  * and Save in the header, Delete in its menu. A zone's actions split it, fill its width or height
- * (plan slice 3), make it the main zone or remove it; Undo and Redo
+ * (plan slice 3), swap it with another, make it the main zone or remove it; Undo and Redo
  * take back the zones (never the layout's name or description), by their buttons or by the usual
  * keys outside a field (`useUndoKeys`). While the zones are the preset its
  * band height has a field of its own. On the preview (plan slice 2) an editor selects a zone and
- * drags its inner edges, or the zone where it has room; one drag is one Undo step, recorded on
+ * drags its inner edges, or the zone where it has room, or onto another to swap the two where it
+ * has none; one drag is one Undo step, recorded on
  * release. Every change of the draft is in `useLayoutEdits`, the pointer in `useZoneDrag`, the
  * shape of the preview in `useLayoutShape`; the pure rules (what changed, what is sent, the
  * plain-words checks) are in `lib/layouts.ts` and `lib/layoutGeometry.ts`; the server stays the
