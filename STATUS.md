@@ -98,13 +98,13 @@ None.
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
-| CMS-187 | Layout editor: separate the look from the logic, so a new design replaces only the visible part | Michael 26 Dec | #359 | 26 Dec |
 | CMS-188 | Layouts: duplicate a layout from the list | Michael 26 Dec | #360 | 26 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-187 | 26 Dec | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
 | CMS-184 | 26 Dec | Layout editor: swap two zones by dragging, and from a zone's menu | #357 |
 | CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
 | CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
@@ -975,6 +975,11 @@ from: CMS-114
 
 **Notes**
 - 26 Dec: The work is in pull request 358, open for review. It goes to In review once Michael agrees the card. The play batch saves less, about a fifth.
+
+### CMS-187
+
+**Evidence**
+Merged to main with every check that ran passed: the editor's save flow, warnings, permissions, Undo and focus are in hooks with no component or stylesheet import, held by a lint rule
 
 ### CMS-190
 from: CMS-185
