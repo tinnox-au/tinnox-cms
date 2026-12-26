@@ -174,6 +174,19 @@ export function createdWords(refused: string, object: string, where: string): Wr
 }
 
 /**
+ * The words of "Duplicate" in a list's row menu, for the item called `name`. The list is read
+ * again after a lost answer, and a second press would make a second copy.
+ */
+export function duplicatedWords(name: string): WriteErrorWords {
+  return {
+    refused: `“${name}” was not duplicated`,
+    unconfirmed: `Duplicating “${name}” could not be confirmed`,
+    reread:
+      'The list is read again: look for the copy there before you duplicate it again, or there will be two.',
+  };
+}
+
+/**
  * The words of a run that sets one value on several items (tags, a folder, an assignment), each
  * with its own request. After a lost answer the list is read again; trying again sets the same
  * value, so it changes nothing twice, and the dialog keeps its "Try again".

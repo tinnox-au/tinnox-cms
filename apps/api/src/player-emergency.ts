@@ -82,6 +82,7 @@ export async function activeEmergencyForDisplay(
      ORDER BY array_position($3::text[], m.severity), m.created_at DESC, m.id DESC
      LIMIT $4`,
     [device.displayId, device.registrationId, [...EMERGENCY_SEVERITIES], CANDIDATES],
+    { prepared: true },
   );
   const unsendableIds: string[] = [];
   for (const row of rows) {

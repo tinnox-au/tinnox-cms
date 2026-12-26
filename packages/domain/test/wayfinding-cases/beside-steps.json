@@ -1,0 +1,206 @@
+{
+  "about": "A corridor with steps runs 100 m east. A step-free one runs south of it: 2.9 m away as far as 45 m, and 3.1 m away from 55 m on. A path with steps joins them at the west end. The Start is at the west end of the step-free one. The Near and the Far room are 1 m north of the stepped corridor, at 20 m and at 80 m. A path may stand in for the one at a door when it is no more than 3 m further away.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "g",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -30.0000261] },
+          "properties": {
+            "ref": "start",
+            "level": "g",
+            "kind": "information",
+            "name": "Start",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0002077, -29.999991] },
+          "properties": {
+            "ref": "near",
+            "level": "g",
+            "kind": "room",
+            "name": "Near",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0008308, -29.999991] },
+          "properties": {
+            "ref": "far",
+            "level": "g",
+            "kind": "room",
+            "name": "Far",
+            "code": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0010384, -30]
+            ]
+          },
+          "properties": {
+            "ref": "steps",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": false,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30.0000261],
+              [135.0004673, -30.0000261],
+              [135.0005711, -30.0000279],
+              [135.0010384, -30.0000279]
+            ]
+          },
+          "properties": {
+            "ref": "level",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30.0000261],
+              [135, -30]
+            ]
+          },
+          "properties": {
+            "ref": "join",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": false,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "connectors": { "type": "FeatureCollection", "features": [] }
+  },
+  "cases": [
+    {
+      "name": "a step-free path 2.9 m further than the door stands in for it",
+      "question": {
+        "from": { "kind": "place", "ref": "start" },
+        "to": { "kind": "place", "ref": "near" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["level"],
+        "rides": [],
+        "lengthM": 20,
+        "timeS": 16.67,
+        "startOffPathM": 0,
+        "endOffPathM": 3.9,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30.0000261],
+            [135.0002077, -30.0000261]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "one 3.1 m further does not",
+      "question": {
+        "from": { "kind": "place", "ref": "start" },
+        "to": { "kind": "place", "ref": "far" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": "to", "nearestPathM": 4.1 }
+    },
+    {
+      "name": "on foot the route goes to the door itself",
+      "question": {
+        "from": { "kind": "place", "ref": "start" },
+        "to": { "kind": "place", "ref": "near" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["join", "steps"],
+        "rides": [],
+        "lengthM": 22.9,
+        "timeS": 19.08,
+        "startOffPathM": 0,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30.0000261],
+            [135, -30],
+            [135.0002077, -30]
+          ]
+        ]
+      }
+    }
+  ]
+}

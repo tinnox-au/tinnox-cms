@@ -35,6 +35,8 @@ const interpolation = (text: string): string =>
   `SQL text may interpolate only an UPPER_CASE module constant or a SqlFragment, and \`${text}\` is neither. Pass a value as a parameter ($1, $2; see OrgTx in packages/db/src/tx.ts). For fixed text chosen at run time ${HOW}`;
 const statement = (text: string): string =>
   `The statement given to query() must be text from the source: a string literal, a template, an UPPER_CASE module constant or a SqlFragment, and \`${text}\` is none of these. Write the statement at the call and pass values as parameters ($1, $2; see OrgTx in packages/db/src/tx.ts); for fixed text chosen at run time ${HOW}`;
+const prepared = (text: string): string =>
+  `A prepared statement is kept on every connection, so its text must be the same each time: a string literal, a template that interpolates only UPPER_CASE module constants, or such a constant, and \`${text}\` is none of these. Write the statement out at the call, or leave out { prepared: true } (packages/db/src/prepared.ts).`;
 
 const HEAD = `
   import { joinSql, sql, sqlParameter, type OrgTx, type SqlFragment } from '@tinnox/db';
@@ -110,6 +112,15 @@ describe('[S19] with type information', { timeout: 30_000 }, () => {
           export const run = (text: string) => tx.query(text);
         `),
         options: [{ passThrough: ['text'] }],
+      },
+      {
+        name: 'a prepared statement that is one text: a literal, a template of constants, a constant',
+        ...typedCase(`
+          const LIST = \`SELECT \${COLUMNS} FROM folder\`;
+          await tx.query('SELECT id FROM folder WHERE id = $1', [input], { prepared: true });
+          await tx.query(\`SELECT \${COLUMNS} FROM folder WHERE id = $1\`, [input], { prepared: true });
+          await tx.query(LIST, [], { prepared: true });
+        `),
       },
       {
         name: 'a template that is not a statement',
@@ -198,6 +209,26 @@ describe('[S19] with type information', { timeout: 30_000 }, () => {
           { message: statement('text') },
           { message: statement("'SELECT 1 FROM folder WHERE name = ' + input") },
           { message: interpolation('text') },
+        ],
+      },
+      {
+        name: 'a prepared statement whose text varies: a fragment, a choice, a value',
+        ...typedCase(`
+          const FOR_SHARE = sql\`FOR SHARE\`;
+          const NO_LOCK = sql\`\`;
+          const values: unknown[] = [];
+          await tx.query(\`SELECT 1 FROM folder \${lock ? FOR_SHARE : NO_LOCK}\`, [], { prepared: true });
+          await tx.query(\`SELECT 1 WHERE id = \${sqlParameter(1)}\`, values, { prepared: true });
+          await tx.query(lock ? 'SELECT 1' : 'SELECT 2', [], { prepared: true });
+          await tx.query(\`SELECT \${input}\`, [], { prepared: true });
+          await tx.query(lock ? 'SELECT 3' : 'SELECT 4', ...values);
+        `),
+        errors: [
+          { message: prepared('`SELECT 1 FROM folder ${lock ? FOR_SHARE : NO_LOCK}`') },
+          { message: prepared('`SELECT 1 WHERE id = ${sqlParameter(1)}`') },
+          { message: prepared("lock ? 'SELECT 1' : 'SELECT 2'") },
+          { message: prepared('`SELECT ${input}`') },
+          { message: prepared("lock ? 'SELECT 3' : 'SELECT 4'") },
         ],
       },
       {

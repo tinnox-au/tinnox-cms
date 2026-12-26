@@ -125,6 +125,7 @@ import {
 } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { z } from 'zod';
+import { layoutCopy, type LayoutOriginal } from '../lib/layoutCopy.ts';
 import type { ChangedFields } from '../lib/patchOf.ts';
 import { playbackQueryString } from '../lib/playbackReport.ts';
 import type { ApiClient } from './client.ts';
@@ -399,6 +400,8 @@ export interface Endpoints {
   listLayouts(signal?: AbortSignal): Promise<LayoutDto[]>;
   getLayout(id: string, signal?: AbortSignal): Promise<LayoutDto>;
   createLayout(input: LayoutInput): Promise<LayoutDto>;
+  /** A new layout made of `original` as just read (`layoutCopy`), assigned to no display. */
+  duplicateLayout(original: LayoutOriginal): Promise<LayoutDto>;
   /**
    * The whole layout, edited from `from`. Leaving `description` out keeps the stored one; null
    * clears it. 409 `stale` when the layout was saved since `from` was read (D24).
@@ -848,6 +851,12 @@ export function createEndpoints(client: ApiClient): Endpoints {
     },
     createLayout(input) {
       return client.request({ method: 'POST', path: ROUTES.layouts, body: input }, LayoutDtoSchema);
+    },
+    duplicateLayout(original) {
+      return client.request(
+        { method: 'POST', path: ROUTES.layouts, body: layoutCopy(original) },
+        LayoutDtoSchema,
+      );
     },
     replaceLayout(from, input) {
       const body: LayoutReplace = { ...input, expectedUpdatedAt: from.updatedAt };

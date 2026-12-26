@@ -49,6 +49,7 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'signOutMember',
   'revokePlayer',
   'duplicatePlaylist',
+  'duplicateLayout',
   'publish',
   'push',
   // The confirmation links' public pages hold no field: each sends only the token from its link, on

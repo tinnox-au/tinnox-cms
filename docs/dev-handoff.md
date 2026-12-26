@@ -107,7 +107,7 @@ Lint also holds how the API and the scripts reach the database (`eslint.config.j
 - `sec.*` SQL is written only in `packages/db/src/sec.ts`; add a wrapper there.
 - `poolAsTx` may be imported only by the files of `UNSCOPED_HELPER_FILES`, each with its reason.
 - Nothing makes an `OrgId` or a transaction handle by a cast, a type predicate or a type argument of a call such as the row type of `query()` (`NO_ORG_ID_FORGERY`, `NO_TX_CAST`); `packages/db/src/org-id.ts` is the one file that makes an `OrgId`.
-- `tinnox/sql-fragments`: the statement given to `query()` is a literal or a template that interpolates only an UPPER_CASE module constant or a `SqlFragment`. Everything else is a parameter (`$1`).
+- `tinnox/sql-fragments`: the statement given to `query()` is a literal or a template that interpolates only an UPPER_CASE module constant or a `SqlFragment`. Everything else is a parameter (`$1`). A statement sent with `{ prepared: true }` as the third argument, for fixed text that runs often, keeps its plan on every connection (`packages/db/src/prepared.ts`), so its text may interpolate module constants only.
 - Outside tests, `SET ROLE` text in TypeScript exists only in `asDefiner` (`packages/db/src/definer.ts`); the incident SQL scripts (`scripts/revoke-*-sessions.sql`) carry their own.
 - `tinnox/no-raw-audit-insert`: a change returns its audit events as `{ value, audit }` and `changeOrg` or `changePreOrg` writes them, never a statement that inserts into `audit_event` itself. The set-based invite expiry of provisioning is the one listed exception (`RAW_AUDIT_INSERTS`). Its change returns `auditedInSql(result, action)` (`@tinnox/db/migrate`) in place of its events, and `changePreOrg` refuses that when the statement inserted no row.
 
