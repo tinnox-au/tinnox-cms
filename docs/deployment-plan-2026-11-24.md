@@ -84,7 +84,7 @@ Beside the instance:
 
 | Part | Stage 0 | Production (stage 2) | Same building block? |
 | --- | --- | --- | --- |
-| AWS account, network, region lock | The existing account, shared with another server; Sydney only | An account of its own; Sydney only | Partly: the network and the lock are the same, the account is not |
+| AWS account, network, region lock | The existing account, shared with another server; Sydney only | An account of its own; Sydney, and Melbourne for backup copies only | Partly: the network is the same, the account is not, and the lock must name Melbourne |
 | Hostnames and TLS | Real hostnames, https | The same hostnames pattern | Yes; the certificate holder changes from Caddy to a load balancer |
 | Production mode | `NODE_ENV=production`, all start-up rules on | The same | Yes |
 | API | One copy, the production image | Two copies of the same image | Yes, but one copy |
@@ -246,13 +246,14 @@ Second month:
 - The 16-item pre-customer checklist in `docs/security/operations-and-release-checklist.md`,
   including the independent penetration test.
 - The retention period for audit rows agreed, with the lawyer's answer, and the deletion of a
-  departed customer built. Deleting old audit rows may be built later (Michael, 26 Dec;
-  section 9).
+  departed customer built. The tool that deletes old audit rows may come later, on the terms of
+  section 9.1 (Michael, 26 Dec).
 - The choices of section 9 in place: the account, the encryption key, the sign-in address, the
   database's disk limit and its low-space warning, and the check of the domain's registration.
 - A load test at the 500-screen target and a 24-hour soak.
 - The ruleset on `main` (CMS-26) and end-to-end tests as a required check.
-- The repository private, on the GitHub Team plan (section 8).
+- The repository private, on the GitHub Team plan, and only once the owner's approval of release
+  signing is held by something the private repository keeps (section 8.2).
 - The API image tested in CI as it is built (section 8.3; CMS-39, built 8 Dec).
 - The production hostnames on the product's own domain (section 8).
 
@@ -334,7 +335,17 @@ plan before the first external customer; the points below are the reasons and th
   board-only commits would cut it.
 - An approval step on deployments ("required reviewers") is not available for private
   repositories below GitHub Enterprise. The deploy workflow is started by hand from `main`
-  instead, which gives the same control with one operator.
+  instead, which gives the same control only while one person can start it.
+- **Release signing needs that approval too** (Michael's review of 26 December 2026). DEC-39 U1
+  requires Michael's approval of every signing run, and today only GitHub's required reviewer
+  holds it: the signing role in AWS trusts any job that names the environment
+  `player-release-signing` (`infra/aws/release-signing.yml`). On the Team plan, required reviewers
+  and wait timers work for public repositories only (GitHub's documentation, read on 26 December
+  2026). So going private would remove the approval, and anyone who may start the workflow could
+  sign a production release. The repository therefore does not go private until either the plan
+  is one that keeps required reviewers for private repositories (GitHub Enterprise), or an
+  approval by the owner is enforced outside GitHub, for example by AWS. Either way a rehearsal that
+  signs nothing must first show that a run started by another writer waits for Michael (CMS-191).
 
 ### 8.3 How the API image runs: `tsx` or a compiled build
 
@@ -389,12 +400,12 @@ disagrees with goes back to Michael.
 | Topic | Decided | What changing it later costs |
 | --- | --- | --- |
 | Domain and host names | "Yes, check holder first". `tinnox-one.com.au` is kept for good. `map.` and `player-releases.` are final beside `app.` and `player.` (25 Nov). Before the first printed code or production device image, Michael checks that the company is the registered holder, that automatic renewal is on and that the transfer lock is on | The old name must stay alive. **`map.`:** for as long as any sign hangs. The part of the address after `#` survives a redirect, but neither the edge nor the API serves a second map name today (`apps/api/src/routes/map.ts`), so it is a small build job. **`player-releases.` and `app.`:** built into each device image; the server behind the name can move by DNS, but a new name needs a new image on every device. **`player.`:** every browser screen is paired again (section 8.1) |
-| AWS account | "Its own new account", from the first pilot customer on. The test environment stays. The release signing key may stay in the existing account, as long as that account is never closed | The database, media and secrets are copied with an outage, and e-mail sending is approved again. A Cognito pool cannot be moved: it stays behind, or everyone sets up their sign-in again, and each person's row must be linked to the new identity by a tool that does not exist |
-| Encryption key | "Our own key" for the database and the server's data disk, apart from the key that protects the secrets, with a 30-day wait before deletion. US$1 a month at first, US$3 after two yearly rotations | The key of a running database cannot be changed. A new database is built from a copy, with an outage, and then brought back under the template by hand. Under the default key, automatic backups cannot be copied to another account |
-| Sign-in address | "auth.tinnox-one.com.au", tried on the test environment first and in place before the first person outside TINNOX signs in. Sign-in traffic passes through AWS's worldwide network; accounts and passwords stay in Sydney | Cheap until the first company sign-in (SSO), Google sign-in or passkey. After that, each of them is set up again |
+| AWS account | "Its own new account", from the first pilot customer on. The test environment stays. The release signing key may stay in the existing account, as long as that account is never closed and the owner's approval of each signing run is kept (section 8.2) | The database, media and secrets are copied with an outage, and e-mail sending is approved again. A Cognito pool cannot be moved: it stays behind, or everyone sets up their sign-in again, and each person's row must be linked to the new identity by a tool that does not exist |
+| Encryption key | "Our own key" for the database and the server's data disk, apart from the key that protects the secrets, with a 30-day wait before deletion. US$1 a month at first, US$3 after two yearly rotations | The key of an existing database or disk cannot be changed. The disk is made again from a snapshot copied under the new key. A new database is built from a copy, with an outage, and then brought back under the template by hand. Under the default key, automatic backups cannot be copied to another account |
+| Sign-in address | "auth.tinnox-one.com.au", tried on the test environment first and in place before the first person outside TINNOX signs in. Sign-in traffic passes through AWS's worldwide network. The user pool is in Sydney; that does not show where sign-in is processed (section 9.5) | Cheap until the first company sign-in (SSO), Google sign-in or passkey. After that, each of them is set up again |
 | A customer who leaves for good | "90 + 90, started by staff": 90 days locked, a notice, at least 90 more days, or sooner on written request. A TINNOX person starts the deletion and switches the public maps off in the same step. No contract promises it until the tool exists and the lawyer has read the wording | Deleted data cannot be recovered, and a promise in a contract is hard to take back |
-| Audit records | "Keep all until lawyer answers": nothing deleted, no write-once storage switched on | Deleted rows are gone. Write-once storage in its strict mode cannot be shortened |
-| Daily play totals | "25 months for everyone"; which plan may see how much is decided later. Play records and quarter-hour totals stay at 93 days | Deleted totals cannot be rebuilt once the records are gone |
+| Audit records | "Keep all until lawyer answers": nothing deleted, no write-once storage switched on. The period is needed before the first customer. The tool that deletes old rows may come later: Michael owns it ("6 months ahead, you own it"), and it is built and tested at least 6 months before the oldest production row reaches the period, or before the first customer if the period is under 12 months | Deleted rows are gone. Write-once storage in its strict mode cannot be shortened |
+| Daily play totals | "25 months for everyone"; which plan may see how much is decided later. Play records stay at 93 days. **Open since the review of 26 December 2026: in what form the totals are kept.** Daily totals alone run on UTC days, so a report of old days on a screen's own clock would silently miss plays | Deleted totals cannot be rebuilt once the records are gone |
 | Play records table | "Later, at 100 million rows": about 250 ordinary screens, or about 31 screens with four zones running all day | Small while the table is small; see 9.2 |
 
 Already right in the templates and not asked again: people sign in with their e-mail address,
@@ -442,15 +453,31 @@ Michael agreed these six on 26 December 2026 ("OK, approved"). The board says wh
 
 | Card | Work | Needed before |
 | --- | --- | --- |
-| CMS-191 | The production account: people's access, `infra/aws/account.yml` first (the action record starts only then), the region policy to name Melbourne, the image and deploy stack, and a deploy workflow that can release to a second environment (it is written for `test` only) | The production environment is created |
-| CMS-192 | An encryption key setting in `infra/aws/database.yml` and for the data disk in `infra/aws/environment.yml` | The production database is created |
+| CMS-191 | The production account: people's access, `infra/aws/account.yml` first (the action record starts only then), the region policy to name Melbourne, and Melbourne switched on for the account (AWS leaves it off in a new one; the management account switches it on), the image and deploy stack, and a deploy workflow that can release to a second environment (it is written for `test` only). Also the owner's approval of release signing, with its rehearsal, before the repository goes private (section 8.2) | The production environment is created; the approval, before the repository goes private |
+| CMS-192 | An encryption key setting in `infra/aws/database.yml` and for the data disk in `infra/aws/environment.yml` | The production environment stack is created: it makes the data disk, and the database stack comes after it. Then check the key ids of both the disk and the database |
 | CMS-107 | The sign-in address: a trial on the test pool, then the setting in `infra/aws/identity.yml`, a certificate in AWS's US East region and an address record on the bare domain | The first person outside TINNOX signs in |
 | CMS-193 | Production's own numbers: the database's disk limit and a low-space warning, the days of backups, and the days of server logs (30 today; DEC-18 proposes 90) | The first external customer |
 | CMS-194 | Daily play totals kept 25 months: a migration, because one age covers both totals tables today, and a setting that may exceed 366 days. The report still shows at most 93 days until it is extended | About 90 days after the first customer's first play |
 | CMS-195 | The tool that deletes a departed customer: a design first | The first external customer |
 
-For the Linux player's own plan, not listed as work here: the production file host's stack goes in
-the production account; the production signing key can stay where it is; no production device image
+For the Linux player's own plan, not listed as work here: the production file host's stack was
+created on 26 December 2026 in the existing account, beside the signing key (CMS-79), and may stay
+there on the same terms, or move later by DNS; no production device image
 exists, since CI builds images for the test address only; and a device trusts only the certificate
 authorities built into its image, so a later certificate for `app.` or `player-releases.` must
 come from one of those.
+
+### 9.5 Where sign-in is processed
+
+Corrected on 26 December 2026 after Michael's review. The option chosen said that accounts and
+passwords stay in Sydney. That was too strong. What is known:
+
+- The user pool, which holds the accounts, is in Sydney.
+- The sign-in pages on an address of our own are served through CloudFront, AWS's worldwide
+  network, which ends the encrypted connection at its edge. So what a person types there, the
+  password included, may be handled outside Sydney on its way to the pool.
+- AWS's page on custom sign-in addresses does not say where those requests are processed.
+
+So no document, contract or privacy statement may say that sign-in is processed only in Sydney
+until AWS has confirmed it. The question is part of the provider review
+(`docs/security/operations-and-release-checklist.md` sections 4 and 5, item 4).
