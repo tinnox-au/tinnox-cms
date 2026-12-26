@@ -1,9 +1,10 @@
 /**
  * The statements players send all day are prepared (packages/db/src/prepared.ts), so PostgreSQL
  * plans each once for a connection. After a few runs it may keep one plan for every value and
- * every organisation, so what is held here is that such a plan reads by an index, by a condition
- * that names a row and not a whole history, and still filters by the organisation of the
- * transaction, whichever organisation it was made for.
+ * every organisation, so what is held here is that such a plan reads by an index and never by
+ * organisation alone, finds a publication by its id, and still filters by the organisation of
+ * the transaction, whichever organisation it was made for. The routes a screen uses only to
+ * fetch the files of a new publication are not prepared.
  */
 import { randomUUID } from 'node:crypto';
 import { ROUTES } from '@tinnox/contracts';
@@ -16,7 +17,6 @@ import {
   pairPlayer,
   publishImages,
   readyImage,
-  signedMediaUrl,
   signIn,
   startTestApp,
   type TestApp,
@@ -56,7 +56,7 @@ describe('the statements of a player', () => {
   const unnamed: string[] = [];
   let t: TestApp;
   let org: TestOrg;
-  /** Sends one of each request a screen repeats: heartbeat, manifest, media URLs, media, plays. */
+  /** Sends one of each request a screen repeats: heartbeat, manifest, plays. */
   let round: () => Promise<void>;
 
   beforeAll(async () => {
@@ -80,7 +80,7 @@ describe('the statements of a player', () => {
     const { publicationId } = await publishImages(operator, display.id, [image.id]);
     let seq = 0;
     const send = async (status: number, path: string, json?: unknown): Promise<void> => {
-      const response = await fetch(path.startsWith('http') ? path : `${t.url}${path}`, {
+      const response = await fetch(`${t.url}${path}`, {
         method: json === undefined ? 'GET' : 'POST',
         headers: { ...player.headers, 'content-type': 'application/json' },
         ...(json === undefined ? {} : { body: JSON.stringify(json) }),
@@ -105,9 +105,6 @@ describe('the statements of a player', () => {
         emergency: null,
       });
       await send(200, ROUTES.playerManifest);
-      await send(200, ROUTES.playerMediaUrls, { publicationId, assetIds: [image.id] });
-      const claims = { registrationId: player.registrationId, publicationId, assetId: image.id };
-      await send(200, signedMediaUrl(t, claims));
       await send(200, ROUTES.playerPlays, {
         schemaVersion: 1,
         batchId: randomUUID(),
@@ -140,20 +137,20 @@ describe('the statements of a player', () => {
   });
 
   it('find their rows by index and filter by organisation in the plan kept for every value', async () => {
-    // One screen published to 500 times among 500 published to once: the statistics then promise
-    // a row or two for a display, and a plan that goes by the display reads all 500.
+    // One screen published to 200 times among 1000 published to once: the statistics then promise
+    // one row for a display, and a plan that goes by the display reads all 200.
     await asMigratorIn(org.orgId, async (db) => {
       await db.query(
         `WITH other AS (
            INSERT INTO display (org_id, site_id, name, canvas_width, canvas_height)
-           SELECT app_org_id(), $1, 'Published once ' || g, 640, 360 FROM generate_series(1, 500) g
+           SELECT app_org_id(), $1, 'Published once ' || g, 640, 360 FROM generate_series(1, 1000) g
            RETURNING id
          ), p AS (
            SELECT * FROM publication WHERE org_id = app_org_id()
          ), n AS (
            SELECT gen_random_uuid() AS id, other.id AS display_id FROM other
            UNION ALL
-           SELECT gen_random_uuid(), p.display_id FROM p, generate_series(1, 500)
+           SELECT gen_random_uuid(), p.display_id FROM p, generate_series(1, 200)
          )
          INSERT INTO publication
            (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
@@ -173,7 +170,7 @@ describe('the statements of a player', () => {
          FROM pg_prepared_statements WHERE NOT from_sql ORDER BY prepare_time`,
       );
       // The requests above run one after another, so they share the pool's one connection.
-      expect(kept.length).toBeGreaterThanOrEqual(17);
+      expect(kept.length).toBeGreaterThanOrEqual(15);
       await client.query('BEGIN');
       await client.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
       await client.query("SET LOCAL plan_cache_mode = 'force_generic_plan'");

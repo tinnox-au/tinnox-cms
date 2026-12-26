@@ -72,12 +72,16 @@ describe('prepared statements', () => {
     'replaces a connection whose plan a migration made stale after one refusal, %s',
     async (_where, on) => {
       await migrator.query('DROP TABLE IF EXISTS public.prepared_probe');
-      await migrator.query('CREATE TABLE public.prepared_probe (n integer NOT NULL)');
-      await migrator.query('INSERT INTO public.prepared_probe VALUES (7)');
+      await migrator.query('CREATE TABLE public.prepared_probe (n integer, k integer)');
+      await migrator.query('INSERT INTO public.prepared_probe VALUES (7, 1)');
       await migrator.query('GRANT SELECT ON public.prepared_probe TO tinnox_app');
       const read = () =>
         on(orgA, async (handle) => {
-          const { rows } = await handle.query('SELECT n FROM prepared_probe', [], PREPARED);
+          const { rows } = await handle.query(
+            'SELECT n FROM prepared_probe WHERE k = $1',
+            ['1'],
+            PREPARED,
+          );
           return rows;
         });
       expect(await read()).toEqual([{ n: 7 }]);
@@ -93,6 +97,11 @@ describe('prepared statements', () => {
         routine: 'RevalidateCachedQuery',
       });
       // It would refuse for as long as it lived: the next request gets a new connection.
+      expect(await read()).toEqual([{ n: '7' }]);
+
+      // The same for a column it compares: the value's type was settled when it was prepared.
+      await migrator.query('ALTER TABLE public.prepared_probe ALTER COLUMN k TYPE text');
+      await expect(read()).rejects.toMatchObject({ code: '42883' });
       expect(await read()).toEqual([{ n: '7' }]);
     },
   );

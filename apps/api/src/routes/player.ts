@@ -655,7 +655,6 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           `SELECT 1 FROM display_delivery
            WHERE display_id = $1 AND org_id = app_org_id() AND desired_publication_id = $2`,
           [device.displayId, input.publicationId],
-          { prepared: true },
         );
         if (current.rowCount !== 1) return null;
         const { rows } = await tx.query<{ media_id: string }>(
@@ -665,7 +664,6 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            WHERE pa.publication_id = $1 AND pa.org_id = app_org_id()
              AND p.display_id = $2 AND pa.media_id = ANY($3::uuid[])`,
           [input.publicationId, device.displayId, wanted],
-          { prepared: true },
         );
         // A map (manifest version 7): the published version its publication names (0030).
         const maps = await tx.query<{ map_version_id: string }>(
@@ -675,7 +673,6 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            WHERE pa.publication_id = $1 AND pa.org_id = app_org_id()
              AND p.display_id = $2 AND pa.map_version_id = ANY($3::uuid[])`,
           [input.publicationId, device.displayId, wanted],
-          { prepared: true },
         );
         return new Set([...rows.map((r) => r.media_id), ...maps.rows.map((r) => r.map_version_id)]);
       });
@@ -754,7 +751,6 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            WHERE p.id = $1 AND p.org_id = app_org_id() AND p.display_id = $2 AND pa.media_id = $3
            LIMIT 1`,
           [claims.publicationId, device.displayId, claims.assetId],
-          { prepared: true },
         );
         if (rows[0] !== undefined) return rows[0];
         // Not a media file of this publication: a map of it (manifest version 7; migration
@@ -771,7 +767,6 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
              AND pa.map_version_id = $3
            LIMIT 1`,
           [claims.publicationId, device.displayId, claims.assetId],
-          { prepared: true },
         );
         return maps.rows[0];
       });

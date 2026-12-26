@@ -117,7 +117,9 @@ function statementsOn(
       return client
         .query<R>(text, values === undefined ? undefined : [...values])
         .catch((error: unknown) => {
-          if (isStalePlan(error)) onStalePlan(new Error('a kept plan is stale', { cause: error }));
+          if (options?.prepared === true && isStalePlan(error)) {
+            onStalePlan(new Error('a kept plan is stale', { cause: error }));
+          }
           throw error;
         });
     },

@@ -15,11 +15,12 @@
  *   it was made for. A statement that names a row by id and also gives its organisation and
  *   display may then go by those two and read a whole history, so find the row by id first, as
  *   PLAY_ITEMS_SQL does (apps/api/test/prepared-statements.integration.test.ts).
- * - A migration that changes the type of a result column makes PostgreSQL refuse the kept plan on
- *   every connection that holds it, until that connection closes. A release stops the API before
- *   it migrates (infra/deploy/release.sh), so no plan outlives one. For a migration run any other
- *   way, isStalePlan has the connection destroyed: each fails at most one request, with a 500.
- *   Nothing is sent again by itself, since a callback may not be safe to run twice.
+ * - A migration that changes the type of a column the statement returns or compares makes
+ *   PostgreSQL refuse the kept statement on every connection that holds it, until that connection
+ *   closes. A release stops the API before it migrates (infra/deploy/release.sh), so none
+ *   outlives one. For a migration run any other way, isStalePlan has the connection destroyed:
+ *   each fails at most one request, with a 500. Nothing is sent again by itself, since a callback
+ *   may not be safe to run twice.
  * - A connection pooler in transaction mode has to carry names from one server connection to
  *   another: PgBouncer does from 1.21, with max_prepared_statements above 0. Without that,
  *   statements fail with 26000 or 42P05. Session locks (./session-lock.ts) and the start-up
@@ -51,12 +52,15 @@ export function asSent(
 }
 
 /**
- * True for PostgreSQL's "cached plan must not change result type". SQLSTATE 0A000 covers every
- * unsupported feature and the message follows the server's language, so the routine tells it.
+ * True when a kept statement no longer fits the schema, of an error of a prepared statement:
+ * - "cached plan must not change result type". SQLSTATE 0A000 covers every unsupported feature
+ *   and the message follows the server's language, so the routine tells it;
+ * - class 42, such as 42883 for a compared column whose type changed: the types of the values
+ *   were settled when the statement was prepared. A statement that is itself wrong is of this
+ *   class too, and then only costs a new connection.
  */
 export function isStalePlan(error: unknown): boolean {
-  return (
-    errorField(error, 'code') === '0A000' &&
-    errorField(error, 'routine') === 'RevalidateCachedQuery'
-  );
+  const code = errorField(error, 'code');
+  if (code === '0A000') return errorField(error, 'routine') === 'RevalidateCachedQuery';
+  return typeof code === 'string' && code.startsWith('42');
 }

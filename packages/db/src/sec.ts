@@ -607,7 +607,6 @@ export async function deviceByRegistrationId(
   const { rows } = await statementsOf(db).query<{ org_id: string; display_id: string }>(
     'SELECT org_id, display_id FROM sec.device_by_registration_id($1)',
     [registrationId],
-    { prepared: true },
   );
   const r = only(rows);
   return r === null ? null : { orgId: mintOrgId(r.org_id), displayId: r.display_id };

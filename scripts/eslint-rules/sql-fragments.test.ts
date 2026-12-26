@@ -221,12 +221,14 @@ describe('[S19] with type information', { timeout: 30_000 }, () => {
           await tx.query(\`SELECT 1 WHERE id = \${sqlParameter(1)}\`, values, { prepared: true });
           await tx.query(lock ? 'SELECT 1' : 'SELECT 2', [], { prepared: true });
           await tx.query(\`SELECT \${input}\`, [], { prepared: true });
+          await tx.query(lock ? 'SELECT 3' : 'SELECT 4', ...values);
         `),
         errors: [
           { message: prepared('`SELECT 1 FROM folder ${lock ? FOR_SHARE : NO_LOCK}`') },
           { message: prepared('`SELECT 1 WHERE id = ${sqlParameter(1)}`') },
           { message: prepared("lock ? 'SELECT 1' : 'SELECT 2'") },
           { message: prepared('`SELECT ${input}`') },
+          { message: prepared("lock ? 'SELECT 3' : 'SELECT 4'") },
         ],
       },
       {

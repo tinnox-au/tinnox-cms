@@ -19,7 +19,8 @@
 // file linted outside a TypeScript project) only the constants are recognised, and anything else
 // is reported.
 //
-// A statement sent with a third argument, `{ prepared: true }` (packages/db/src/prepared.ts), is
+// A statement sent with a third argument, `{ prepared: true }` (packages/db/src/prepared.ts), or
+// with a spread that may hold one, is
 // kept on every connection of the pool, so its text has to be the same each time: one literal, or
 // a template of module constants. A SqlFragment or a choice is refused there, since each variant
 // would be kept as well.
@@ -179,7 +180,11 @@ export default createRule<Options, 'interpolation' | 'statement' | 'prepared'>({
         if (statement === undefined || statement.type === AST_NODE_TYPES.SpreadElement) return;
         const passedThrough =
           statement.type === AST_NODE_TYPES.Identifier && passThrough.has(statement.name);
-        if (node.arguments.length > 2 && !passedThrough && !isOneText(statement)) {
+        // A spread may hold the options too.
+        const mayBePrepared =
+          node.arguments.length > 2 ||
+          node.arguments.some((sent) => sent.type === AST_NODE_TYPES.SpreadElement);
+        if (mayBePrepared && !passedThrough && !isOneText(statement)) {
           context.report({
             node: statement,
             messageId: 'prepared',

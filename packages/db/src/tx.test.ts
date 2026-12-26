@@ -136,20 +136,29 @@ describe('pooled connection after a transaction', () => {
   });
 
   it('is destroyed when the server refuses a kept plan, also when the work caught the refusal', async () => {
-    const refusal = (routine: string) =>
-      Object.assign(new pg.DatabaseError('refused', 0, 'error'), { code: '0A000', routine });
-    const run = async (error: Error, work: (sent: Promise<unknown>) => Promise<unknown>) => {
+    const refusal = (code: string, routine: string) =>
+      Object.assign(new pg.DatabaseError('refused', 0, 'error'), { code, routine });
+    const run = async (
+      error: Error,
+      work: (sent: Promise<unknown>) => Promise<unknown>,
+      options: [{ prepared: true }?] = [{ prepared: true }],
+    ) => {
       const { pool, released } = fakePool(['SELECT 1'], () => error);
-      await withOrg(pool, ORG, (tx) => work(tx.query('SELECT 1', [], { prepared: true }))).catch(
+      await withOrg(pool, ORG, (tx) => work(tx.query('SELECT 1', [], options[0]))).catch(
         () => undefined,
       );
       return released[0];
     };
-    const stale = refusal('RevalidateCachedQuery');
+    const stale = refusal('0A000', 'RevalidateCachedQuery');
     expect((await run(stale, (sent) => sent))?.cause).toBe(stale);
     expect((await run(stale, (sent) => sent.catch(() => null)))?.cause).toBe(stale);
-    // Any other unsupported feature says nothing about the plans the connection holds.
-    expect(await run(refusal('transformStmt'), (sent) => sent)).toBeUndefined();
+    // The type of a compared column changed: no operator takes the value's settled type.
+    const mistyped = refusal('42883', 'op_error');
+    expect((await run(mistyped, (sent) => sent))?.cause).toBe(mistyped);
+    // Neither another unsupported feature nor a statement with no name says anything about the
+    // plans the connection holds.
+    expect(await run(refusal('0A000', 'transformStmt'), (sent) => sent)).toBeUndefined();
+    expect(await run(mistyped, (sent) => sent, [])).toBeUndefined();
   });
 
   it('rolls back when the commit fails, and is destroyed if that fails too', async () => {
