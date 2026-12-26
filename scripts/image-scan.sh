@@ -17,8 +17,10 @@
 # It prints, and does not fail on, what has no fix to take: the flaws of poppler that Debian has
 # not fixed (a later poppler may have: POPPLER_FIXES counts for these too), the high and critical
 # ones of the packages that Alpine or npm has not.
-# It cannot judge ffmpeg, whose packages that last list leaves out: the data names only the 9.x
-# release with each fix, and ffmpeg puts most of them into 8.1.x too. Read ffmpeg's own Changelog.
+# Of ffmpeg it knows only what Alpine lists as fixed in a later build of its package. That last
+# list leaves ffmpeg out, because what Alpine does not list cannot be judged from the data: it
+# names the 9.x release with each fix, and ffmpeg puts most of them into 8.1.x too. Read
+# ffmpeg's own Changelog.
 set -euo pipefail
 
 [ "$#" -eq 1 ] || {
@@ -81,6 +83,7 @@ poppler=$(version_of pdftoppm -v)
   echo "image-scan: $IMAGE does not say which poppler it has" >&2
   exit 1
 }
+alpine=$(docker run --rm --network none --entrypoint cat "$IMAGE" /etc/alpine-release | cut -d. -f1,2)
 grype db update
 docker save "$IMAGE" -o "$work/image.tar"
 failed=0
@@ -96,16 +99,22 @@ for old in '25.12.0 CVE-2026-10118' '26.10.0 CVE-2026-107705'; do
   failed=1
 done
 
-for old in 'pkg:apk/alpine/zlib@1.3.2-r1?distro=alpine-3.24' 'pkg:npm/sharp@0.32.5' \
-  'cpe:2.3:a:nodejs:node.js:24.22.3:*:*:*:*:*:*:*'; do
-  if grype "$old" --only-fixed -o json |
-    jq -e 'any(.matches[]; .vulnerability.severity | IN("High", "Critical"))' >/dev/null; then
-    echo "$old: found"
+# Each with the source that must name it: without the data of the image's own release of Alpine,
+# grype takes another release's.
+while read -r old source; do
+  if grype "$old" --only-fixed -o json </dev/null | jq -e --arg source "$source" \
+    'any(.matches[].vulnerability; .namespace == $source and (.severity | IN("High", "Critical")))' \
+    >/dev/null; then
+    echo "$old: found in $source"
     continue
   fi
-  echo "image-scan: it names no flaw of $old, so it cannot judge the image's packages" >&2
+  echo "image-scan: $source names no flaw of $old, so it cannot judge the image's packages" >&2
   failed=1
-done
+done <<OLD
+pkg:apk/alpine/ffmpeg@8.1.1-r0?distro=alpine-$alpine alpine:distro:alpine:$alpine
+pkg:npm/sharp@0.32.5 github:language:javascript
+cpe:2.3:a:nodejs:node.js:24.22.3:*:*:*:*:*:*:* nvd:cpe
+OLD
 
 echo "== poppler $poppler: flaws that a later release fixes"
 poppler_flaws "$poppler" | tee "$work/now.txt"
@@ -115,7 +124,7 @@ awk '$2 != "fixed" { print $1 }' "$work/poppler.tsv" | paste -sd ' ' -
 
 echo "== packages of $IMAGE: high or critical flaws that have a fix"
 grype docker-archive:/work/image.tar --only-fixed --fail-on high || failed=1
-echo "== packages of $IMAGE: high or critical flaws without a fix (not a failure)"
+echo "== packages of $IMAGE: high or critical flaws without a fix, ffmpeg left out (not a failure)"
 grype docker-archive:/work/image.tar --only-notfixed -o json |
   jq -r '[.matches[] | select(.vulnerability.severity | IN("High", "Critical"))
     | select(.artifact.name | startswith("ffmpeg") | not)

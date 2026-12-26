@@ -110,11 +110,12 @@ function checkWorker(documentsEnabled: boolean, lines: string[], container = 'wo
 log() { echo "log: $1"; }
 fail() { echo "fail: $1"; exit 1; }
 sleep() { :; }
-container_of() { echo "${container}"; }
+container_of() { [ "$1" != media-worker ] || echo "${container}"; }
 docker() {
   echo "$*" >>"$DIR/calls"
   local said="$DIR/$(wc -l <"$DIR/calls" | tr -d ' ')"
-  [ -f "$said" ] || return 137
+  [ -f "$said" ] || { echo 'Error response from daemon: it is not running' >&2; return 1; }
+  echo '(node:7) a warning'
   cat "$said"
   grep -q selftest_passed "$said"
 }
@@ -171,7 +172,9 @@ describe('the release fails when the media worker would refuse every upload', ()
     expect(run.status).toBe(1);
     expect(run.calls).toHaveLength(3);
     expect(run.said[0]).toBe(`log: the media worker's self-test: ${line}`);
-    expect(run.said[1]).toMatch(/^fail: the media worker refuses every upload/);
+    expect(run.said.at(-1)).toMatch(/^fail: the media worker's self-test did not pass in three/);
+    // Only a PDF failed: the switch gives images and videos back.
+    expect(run.said.some((l) => l.includes('MEDIA_DOCUMENTS_ENABLED to false'))).toBe(documents);
   });
 
   it('tries again, so that one time-out does not fail a release', () => {
@@ -180,10 +183,13 @@ describe('the release fails when the media worker would refuse every upload', ()
     expect(run.calls).toHaveLength(2);
   });
 
-  it('fails when the self-test says nothing, or there is no container', () => {
+  it("fails when Docker cannot run the self-test, in Docker's words, or there is no container", () => {
     expect(checkWorker(false, [])).toMatchObject({
       status: 1,
-      said: ["log: the media worker's self-test: it said nothing", expect.stringMatching(/^fail:/)],
+      said: [
+        "log: the media worker's self-test: Error response from daemon: it is not running",
+        expect.stringMatching(/^fail:/),
+      ],
     });
     expect(checkWorker(false, [selfTest(true, true)], '')).toMatchObject({
       status: 1,
@@ -192,10 +198,14 @@ describe('the release fails when the media worker would refuse every upload', ()
     });
   });
 
-  it('is checked after the start, before the release says that it finished', () => {
-    const calls = RELEASE.split('\n');
-    const check = calls.indexOf('check_media_worker');
-    expect(check).toBeGreaterThan(calls.indexOf('wait_until_ready'));
-    expect(check).toBeLessThan(calls.findIndex((line) => line.startsWith("printf '%s %s\\n'")));
+  it('is checked last: the release is live by then, so it is recorded and tidied first', () => {
+    const steps = RELEASE.trimEnd().split('\n').slice(-5);
+    expect(steps).toEqual([
+      'wait_until_ready',
+      expect.stringMatching(/>"\$RELEASES_DIR\/current"$/),
+      'tidy',
+      'check_media_worker',
+      expect.stringMatching(/^log "release of .* finished"$/),
+    ]);
   });
 });

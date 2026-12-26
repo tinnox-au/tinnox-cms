@@ -448,7 +448,8 @@ job uses for the API, release and worker images it tests on arm64 (CMS-39), push
 of that commit pulls the images, writes the API's settings file, stops the API, runs the
 migrations, starts everything, waits for `/readyz` and requires that the media worker can
 confine its parsers. If a migration fails the API stays stopped until a release succeeds. If
-only the worker's check fails, the new release is running and refuses every upload. Its output is in the workflow run and in
+only the worker's check fails, the new release is live and the worker probably refuses every
+upload: the output says what did not hold. Its output is in the workflow run and in
 `/var/log/tinnox-release.log`.
 
 The GitHub deployment environment needs three variables, none of them secret:

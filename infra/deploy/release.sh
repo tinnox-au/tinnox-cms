@@ -21,7 +21,8 @@
 # If a migration fails the API stays stopped: the schema is then between two releases,
 # and neither the old code nor the new one is known to be right for it. The portal and
 # the player still load; every request to the API fails until a release succeeds.
-# If step 5 fails the new release is running, and only uploads are refused.
+# If step 5 fails the new release is live and recorded as the current one; the worker then
+# refuses uploads, unless the server was only too busy for its self-test.
 #
 # It prints no setting and no secret. Its output goes back to whoever started the release
 # and into /var/log/tinnox-release.log.
@@ -280,7 +281,12 @@ check_media_worker() {
     return 0
   done
   log "the media worker's self-test: ${said:-it said nothing}"
-  fail 'the media worker refuses every upload, because its self-test does not pass on this server. The rest of the release is running'
+  case "$said" in
+    *'"confined":true,'*)
+      log 'only PDF documents fail: to take images and videos, set MEDIA_DOCUMENTS_ENABLED to false and release again'
+      ;;
+  esac
+  fail "the media worker's self-test did not pass in three tries, so it probably refuses every upload. The rest of the release is live. See the line above, and the last worker_mode line of the worker's log"
 }
 
 tidy() {
@@ -312,7 +318,7 @@ docker compose --project-name "$PROJECT" --file "$here/compose.yml" \
 log 'started the containers'
 
 wait_until_ready
-check_media_worker
 printf '%s %s\n' "$TINNOX_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RELEASES_DIR/current"
 tidy
+check_media_worker
 log "release of $TINNOX_TAG to $TINNOX_ENV finished"
