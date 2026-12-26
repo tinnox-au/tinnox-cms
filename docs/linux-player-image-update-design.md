@@ -1,6 +1,6 @@
 # Linux player: updating the operating system image without a visit (design)
 
-Status: **DECIDED on 26 December 2026 (DEC-55), nothing built.** Written on 16 December 2026 on `main` at `ea91cda` as a proposal. On 26 December it was checked against `main` at `e2f46b89`, corrected, and answered by Michael: section 2 has the decisions, 2.4 what had gone out of date. It says how the Linux player's read-only root and boot partition are updated without a visit, and it fixes the partitions of every card flashed for a site from now on. It builds on `docs/linux-player-update-design.md` (the release update, DEC-39, called "the release design" below) and on `infra/player-image/README.md` (called "the README").
+Status: **DECIDED on 26 December 2026 (DEC-56), nothing built.** Written on 16 December 2026 on `main` at `ea91cda` as a proposal. On 26 December it was checked against `main` at `e2f46b89`, corrected, and answered by Michael: section 2 has the decisions, 2.4 what had gone out of date. It says how the Linux player's read-only root and boot partition are updated without a visit, and it fixes the partitions of every card flashed for a site from now on. It builds on `docs/linux-player-update-design.md` (the release update, DEC-39, called "the release design" below) and on `infra/player-image/README.md` (called "the README").
 
 ## 0. Summary
 
@@ -33,7 +33,7 @@ As searched on 16 December 2026, in `docs/` and `infra/player-image/README.md` f
 
 ## 2. Decisions
 
-Michael answered every question below on 26 December 2026, on question cards that gave each one's options, a recommendation and what it would cost to change later. The answers are DEC-55 in `docs/decisions-2026-11.md`.
+Michael answered every question below on 26 December 2026, on question cards that gave each one's options, a recommendation and what it would cost to change later. The answers are DEC-56 in `docs/decisions-2026-11.md`.
 
 ### 2.1 What was decided
 
