@@ -29,6 +29,7 @@ import {
   DATE_FORMATS,
   PAIRING_CODE_ALPHABET,
   ROTATIONS,
+  TEXT_SIZES,
   TICKER_SPEEDS,
   manifestZones,
   type AppContent,
@@ -255,11 +256,17 @@ export function appContentArb(): fc.Arbitrary<AppContent> {
       })
       .map((settings) => ({ type: 'qr' as const, settings })),
     fc
-      .record({
-        heading: textArb(APP_TEXT_LIMITS.heading),
-        body: messageArb,
-        ...style,
-      })
+      .record(
+        {
+          heading: textArb(APP_TEXT_LIMITS.heading),
+          body: messageArb,
+          ...style,
+          textSize: fc.constantFrom(...TEXT_SIZES),
+          textWeight: fc.constant('normal' as const),
+          textAlign: fc.constantFrom('left' as const, 'right' as const),
+        },
+        { requiredKeys: ['heading', 'body', 'textColour', 'backgroundColour'] },
+      )
       .filter((s) => s.heading !== '' || s.body !== '')
       .map((settings) => ({ type: 'text' as const, settings })),
   );

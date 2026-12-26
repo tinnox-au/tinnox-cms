@@ -249,7 +249,7 @@ function textBlock(
     return {
       layout(b) {
         const chosen = Math.sqrt(b.width * b.height) / TEXT_SIZE_DIVISORS[textSize];
-        const sizes = { max: chosen, min: Math.min(b.last, chosen) };
+        const sizes = { max: chosen, min: b.last };
         block.style.setProperty('overflow-wrap', 'normal');
         let cut = fitText(block, box, sizes);
         if (cut) {
