@@ -652,7 +652,9 @@ function resolveEnd(
     if (index === undefined) return none('unknown_place');
     const place = item(graph.places, index);
     if (rules.publicOnly && place.audience === 'hidden') return none('unknown_place');
-    return placeAnchor(rules, index, side);
+    const near = placeAnchor(rules, index, side, doorHits(graph, index));
+    // No way in by the door: `nearestPathM` is then asked of the whole level.
+    return 'kind' in near ? placeAnchor(rules, index, side) : near;
   }
   if (end.kind !== 'position') return none('unknown_place');
   const level = graph.levelIndex(end.level);
@@ -1165,17 +1167,15 @@ function assemble(
   };
 }
 
-/**
- * For each place, the hits of `eachHit` that `placeAnchor` can choose from: those no further than
- * the nearest plus `standInM`, in the same order (with a hair more, for equal distances). They
- * depend on the map alone, so one graph's are worked out once: comparing every place with every
- * path is what takes the time on a large map. A path whose box is too far is not measured.
- */
-const doorHitsOf = new WeakMap<WayfindingGraphV2, readonly (readonly Hit[])[]>();
+/** What `doorHits` keeps of a graph: a box round each edge, and the hits of each place asked for. */
+interface Doors {
+  readonly boxes: readonly { minX: number; maxX: number; minY: number; maxY: number }[];
+  readonly hits: Map<number, readonly Hit[]>;
+}
 
-function doorHits(graph: WayfindingGraphV2): readonly (readonly Hit[])[] {
-  const known = doorHitsOf.get(graph);
-  if (known !== undefined) return known;
+const doorsOf = new WeakMap<WayfindingGraphV2, Doors>();
+
+function doorsFor(graph: WayfindingGraphV2): Doors {
   const boxes = graph.edges.map(({ xy }) => {
     const [xs, ys] = [xy.map((at) => at.x), xy.map((at) => at.y)];
     return {
@@ -1185,25 +1185,43 @@ function doorHits(graph: WayfindingGraphV2): readonly (readonly Hit[])[] {
       maxY: Math.max(...ys),
     };
   });
-  const window = WAYFINDING_V2_ROUTING.standInM + 2 * SAME_DISTANCE_M;
-  const hits = graph.places.map(({ level, xy: { x, y } }) => {
-    let nearest = Infinity;
-    const near: Hit[] = [];
-    const inReach = (edge: number) => {
-      const box = item(boxes, edge);
-      const dx = Math.max(box.minX - x, 0, x - box.maxX);
-      const dy = Math.max(box.minY - y, 0, y - box.maxY);
-      return Math.hypot(dx, dy) <= nearest + window;
-    };
-    eachHit(graph, level, { x, y }, inReach, (hit) => {
-      if (hit.distance > nearest + window) return;
-      nearest = Math.min(nearest, hit.distance);
-      near.push(hit);
-    });
-    return near.filter((hit) => hit.distance <= nearest + window);
+  const doors = { boxes, hits: new Map<number, readonly Hit[]>() };
+  doorsOf.set(graph, doors);
+  return doors;
+}
+
+/**
+ * The hits of `eachHit` that can be a place's way in: those no further than its nearest plus
+ * `standInM`, in the same order. They depend on the map alone, so each place's are worked out
+ * once, when it is first asked for: measuring every path from a place is what takes the time on a
+ * large map. A path whose box is too far is not measured.
+ *
+ * A metre more is kept, so that `placeAnchor` chooses from these as it does from the whole level.
+ * `nearer` lets a tie go to a path up to `SAME_DISTANCE_M` further, and ties can follow one
+ * another, but over a map's 100,000 coordinates they add up to no more than 0.1 m.
+ */
+function doorHits(graph: WayfindingGraphV2, index: number): readonly Hit[] {
+  const { boxes, hits } = doorsOf.get(graph) ?? doorsFor(graph);
+  const known = hits.get(index);
+  if (known !== undefined) return known;
+  const { level, xy } = item(graph.places, index);
+  const window = WAYFINDING_V2_ROUTING.standInM + 1;
+  let nearest = Infinity;
+  const near: Hit[] = [];
+  const inReach = (edge: number) => {
+    const box = item(boxes, edge);
+    const dx = Math.max(box.minX - xy.x, 0, xy.x - box.maxX);
+    const dy = Math.max(box.minY - xy.y, 0, xy.y - box.maxY);
+    return Math.hypot(dx, dy) <= nearest + window;
+  };
+  eachHit(graph, level, xy, inReach, (hit) => {
+    if (hit.distance > nearest + window) return;
+    nearest = Math.min(nearest, hit.distance);
+    near.push(hit);
   });
-  doorHitsOf.set(graph, hits);
-  return hits;
+  const kept = near.filter((hit) => hit.distance <= nearest + window);
+  hits.set(index, kept);
+  return kept;
 }
 
 /** What `wayfindingReachV2` is asked: `findWayfindingRouteV2`'s question, for many places at once. */
@@ -1254,10 +1272,9 @@ export function wayfindingReachV2(
     graph,
   };
   // A place's door depends on the profile and the closures alone, so it is found once.
-  const near = doorHits(graph);
   const ends = graph.places.map((place, index): Anchor | null => {
     if (place.audience === 'hidden') return null;
-    const end = placeAnchor(rules, index, 'to', near[index]);
+    const end = placeAnchor(rules, index, 'to', doorHits(graph, index));
     return 'kind' in end ? null : end;
   });
   return request.from.map((ref) => {
