@@ -15,6 +15,7 @@ import {
   makeManifestV4,
   makeManifestV5,
   makeManifestV6,
+  makeManifestV8,
   makeWebItem,
   makeAppItem,
   MemoryAssetStore,
@@ -290,6 +291,22 @@ describe('syncCycle', () => {
     expect(w.api.calls.requestMediaUrls).toEqual([[w.a.asset.assetId, yard.map.assetId]]);
     expect(await w.assets.has(yard.map.sha256, yard.map.bytes)).toBe(true);
     expect(w.reported).toEqual([]);
+  });
+
+  it('refuses a version 8 manifest as unsupported and keeps its content, as every player before the one that reads it does', async () => {
+    const old = makeManifestV7([w.a.asset]);
+    w.assets.seed(w.a);
+    w.state.active = { manifest: old, activatedAt: '2026-11-14T02:00:00.000Z' };
+    const event = { playlist: 1, days: EVERY_DAY, start: '09:00', end: '17:00' };
+    const dated = makeManifestV8(
+      [{ items: [w.a.asset] }, { items: [w.b.asset] }],
+      [{ ...event, startDate: '2026-12-01', endDate: null }],
+    );
+    w.api.manifestResults = [{ kind: 'manifest', raw: dated }];
+    expect((await syncCycle(w.deps)).kind).toBe('update_failed');
+    expect(w.reported.map((e) => e.code)).toEqual(['manifest_unsupported_version']);
+    expect(w.state.active.manifest).toEqual(old);
+    expect(w.api.calls.requestMediaUrls).toEqual([]);
   });
 
   it('draws the kept map with the network gone, and does not download it again', async () => {

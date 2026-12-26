@@ -3,7 +3,9 @@ import {
   ManifestSchema,
   type ManifestAssetV1,
   type ManifestScheduleEvent,
+  type ManifestScheduleEventV8,
   type ManifestV4,
+  type ManifestV8,
   type WorkingHours,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
@@ -15,6 +17,7 @@ import {
   makeManifestV2,
   makeManifestV3,
   makeManifestV4,
+  makeManifestV8,
 } from './fakes.test-support.ts';
 import { coveringSlices, playableIndexes } from './time-rules.ts';
 
@@ -319,6 +322,103 @@ describe('playableIndexes with a schedule (v4)', () => {
     const [image] = await threeImages();
     const v3 = makeManifestV3([image!, makeAppItem()]);
     expect(playableIndexes(v3, melbourne(MONDAY, '13:00'), new Set([0, 1]))).toEqual([0, 1]);
+  });
+});
+
+// Dates on events (CMS-199, manifest version 8). The rule itself is held by
+// packages/contracts/src/schedule-dates.test.ts; here it picks what a screen plays, from the
+// stored manifest and the clock alone, so a screen that is offline crosses a date the same way.
+describe('playableIndexes with dated events (v8)', () => {
+  const dated = (
+    playlist: number,
+    startDate: string | null,
+    endDate: string | null,
+    start = '00:00',
+    end = '24:00',
+  ): ManifestScheduleEventV8 => ({ ...event(playlist, start, end), startDate, endDate });
+
+  async function scheduledV8(
+    events: readonly ManifestScheduleEventV8[],
+    overrides: Partial<ManifestV8> = {},
+  ): Promise<ManifestV8> {
+    const { assets } = await scheduled([]);
+    const images = assets.flatMap((asset) => (asset.kind === 'app' ? [] : [asset]));
+    return makeManifestV8(
+      [{ items: images.slice(0, 2) }, { items: images.slice(2, 4) }, { items: images.slice(4) }],
+      events,
+      overrides,
+    );
+  }
+
+  it('the test manifests are real v8 documents', async () => {
+    const m = await scheduledV8([dated(1, '2026-12-01', null), dated(2, null, '2026-12-24')]);
+    expect(ManifestSchema.safeParse(m).success).toBe(true);
+  });
+
+  it('plays a seasonal event from its first to its last day, and the default before and after', async () => {
+    const m = await scheduledV8([dated(1, '2026-12-01', '2026-12-24')]);
+    expect(playableIndexes(m, melbourne('2026-11-30', '23:59'))).toEqual(DEFAULT);
+    expect(playableIndexes(m, melbourne('2026-12-01', '00:00'))).toEqual(LUNCH);
+    expect(playableIndexes(m, melbourne('2026-12-24', '23:59'))).toEqual(LUNCH);
+    expect(playableIndexes(m, melbourne('2026-12-25', '00:00'))).toEqual(DEFAULT);
+    expect(coveringSlices(m, melbourne('2026-12-24', '23:59'))).toEqual([1]);
+    expect(coveringSlices(m, melbourne('2026-12-25', '00:00'))).toEqual([]);
+  });
+
+  it('keeps the priority order: the first event whose dates apply, then the next, then the default', async () => {
+    const m = await scheduledV8([
+      dated(2, '2026-12-24', '2026-12-26', '09:00', '17:00'),
+      dated(1, '2026-12-01', '2026-12-31', '09:00', '17:00'),
+    ]);
+    const noon = (date: string) => playableIndexes(m, melbourne(date, '12:00'));
+    expect(noon('2026-12-23')).toEqual(LUNCH);
+    expect(noon('2026-12-24')).toEqual(NIGHT);
+    expect(noon('2026-12-26')).toEqual(NIGHT);
+    expect(noon('2026-12-27')).toEqual(LUNCH);
+    expect(noon('2027-01-01')).toEqual(DEFAULT);
+    // Both apply on the 25th: the lower one plays when the first has just failed.
+    expect(coveringSlices(m, melbourne('2026-12-25', '12:00'))).toEqual([2, 1]);
+    expect(playableIndexes(m, melbourne('2026-12-25', '12:00'), new Set([2]))).toEqual(LUNCH);
+  });
+
+  it('ends in the morning after the last day when the event runs past midnight', async () => {
+    const m = await scheduledV8([dated(2, '2026-12-31', '2026-12-31', '22:00', '02:00')]);
+    expect(playableIndexes(m, melbourne('2026-12-31', '01:00'))).toEqual(DEFAULT);
+    expect(playableIndexes(m, melbourne('2026-12-31', '22:00'))).toEqual(NIGHT);
+    expect(playableIndexes(m, melbourne('2027-01-01', '01:59'))).toEqual(NIGHT);
+    expect(playableIndexes(m, melbourne('2027-01-01', '02:00'))).toEqual(DEFAULT);
+    expect(playableIndexes(m, melbourne('2027-01-01', '22:00'))).toEqual(DEFAULT);
+  });
+
+  it('reads the dates in the zone of the screen’s site', async () => {
+    const events = [dated(1, '2026-12-01', '2026-12-24')];
+    const sydney = await scheduledV8(events, { timeZone: 'Australia/Sydney' });
+    const brisbane = await scheduledV8(events, { timeZone: 'Australia/Brisbane' });
+    // 25 December begins in Sydney (UTC+11) an hour before it does in Brisbane (UTC+10).
+    const [before, between, after] = ['12:59', '13:00', '14:00'].map((time) =>
+      Date.parse(`2026-12-24T${time}:00Z`),
+    ) as [number, number, number];
+    expect([before, between, after].map((t) => playableIndexes(sydney, t))).toEqual([
+      LUNCH,
+      DEFAULT,
+      DEFAULT,
+    ]);
+    expect([before, between, after].map((t) => playableIndexes(brisbane, t))).toEqual([
+      LUNCH,
+      LUNCH,
+      DEFAULT,
+    ]);
+  });
+
+  it('plays the default playlist when the clock is well behind the publication or the zone is unknown', async () => {
+    const m = await scheduledV8([dated(1, null, '2027-12-31')]);
+    // Control: a believed clock picks the event.
+    expect(playableIndexes(m, melbourne('2026-12-01', '12:00'))).toEqual(LUNCH);
+    expect(playableIndexes(m, 0)).toEqual(DEFAULT);
+    const unknownZone = await scheduledV8([dated(1, null, '2027-12-31')], {
+      timeZone: 'Mars/Olympus_Mons',
+    });
+    expect(playableIndexes(unknownZone, melbourne('2026-12-01', '12:00'))).toEqual(DEFAULT);
   });
 });
 

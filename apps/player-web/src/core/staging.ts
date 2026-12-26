@@ -16,7 +16,9 @@ import { readStoredMap } from './maps.ts';
  * The newest manifest version the player's code reads: 7, with maps and directories (CMS-117,
  * CMS-142). What a running player takes from the server is its platform's `manifestVersion`,
  * which on the device is what its supervisor may store (PlayerPlatform): 7 since release 0.11.0,
- * and still 6 in 0.10.0, which first read stored-state level 3.
+ * and still 6 in 0.10.0, which first read stored-state level 3. Version 8 (dates on events, CMS-199)
+ * is refused as unsupported until it is complete, although time-rules.ts knows its dates: the
+ * first player that reads it freezes it (docs/portal-v2/schedule-event-dates.md section 4).
  */
 export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V7;
 import { retryAfterMsOf } from './retry-after.ts';

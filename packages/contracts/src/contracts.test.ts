@@ -49,6 +49,7 @@ import {
   publicationIdFromEtag,
   rectsOverlap,
 } from './index.ts';
+import { wallAt } from './schedule.test-support.ts';
 
 const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;
@@ -205,10 +206,10 @@ describe('manifest v1', () => {
     expect(parseManifest(manifest())).toMatchObject({ ok: true });
   });
   it('distinguishes an unsupported version from a malformed document', () => {
-    expect(parseManifest(manifest({ schemaVersion: 8 }))).toMatchObject({
+    expect(parseManifest(manifest({ schemaVersion: 9 }))).toMatchObject({
       ok: false,
       reason: 'unsupported_version',
-      message: 'manifest schemaVersion 8 is not supported (expected 1, 2, 3, 4, 5, 6 or 7)',
+      message: 'manifest schemaVersion 9 is not supported (expected 1, 2, 3, 4, 5, 6, 7 or 8)',
     });
     expect(parseManifest({ hello: 'world' })).toMatchObject({ ok: false, reason: 'malformed' });
     expect(parseManifest('<html>')).toMatchObject({ ok: false, reason: 'malformed' });
@@ -553,6 +554,10 @@ describe('schedules', () => {
     ...o,
   });
 
+  /** `eventCovers` at `time` on a weekday (0 is Monday) of an ordinary week. */
+  const covers = (r: Parameters<typeof eventCovers>[0], day: number, time: string) =>
+    eventCovers(r, wallAt(`2026-11-${String(16 + day)}`, time));
+
   it('accepts a weekly rule on one day, past midnight and for the whole day', () => {
     expect(ScheduleRuleSchema.parse(rule())).toEqual(rule());
     expect(ok(ScheduleRuleSchema, rule({ start: '00:00', end: '24:00' }))).toBe(true);
@@ -586,44 +591,44 @@ describe('schedules', () => {
 
   it('covers a same-day window from its start up to, not including, its end', () => {
     const office = { days: WEEKDAYS, start: '09:00', end: '17:00' };
-    expect(eventCovers(office, MON, '08:59')).toBe(false);
-    expect(eventCovers(office, MON, '09:00')).toBe(true);
-    expect(eventCovers(office, MON, '16:59')).toBe(true);
-    expect(eventCovers(office, MON, '17:00')).toBe(false);
+    expect(covers(office, MON, '08:59')).toBe(false);
+    expect(covers(office, MON, '09:00')).toBe(true);
+    expect(covers(office, MON, '16:59')).toBe(true);
+    expect(covers(office, MON, '17:00')).toBe(false);
     // A day that is not ticked.
-    expect(eventCovers(office, SAT, '12:00')).toBe(false);
+    expect(covers(office, SAT, '12:00')).toBe(false);
   });
 
   it('covers the evening of the start day and the next morning when it runs past midnight', () => {
     const late = { days: only(MON), start: '22:00', end: '02:00' };
-    expect(eventCovers(late, MON, '21:59')).toBe(false);
-    expect(eventCovers(late, MON, '22:00')).toBe(true);
-    expect(eventCovers(late, MON, '23:59')).toBe(true);
-    expect(eventCovers(late, TUE, '00:00')).toBe(true);
-    expect(eventCovers(late, TUE, '01:59')).toBe(true);
-    expect(eventCovers(late, TUE, '02:00')).toBe(false);
+    expect(covers(late, MON, '21:59')).toBe(false);
+    expect(covers(late, MON, '22:00')).toBe(true);
+    expect(covers(late, MON, '23:59')).toBe(true);
+    expect(covers(late, TUE, '00:00')).toBe(true);
+    expect(covers(late, TUE, '01:59')).toBe(true);
+    expect(covers(late, TUE, '02:00')).toBe(false);
     // Monday morning belongs to an event that started on Sunday, and Tuesday is not a start day.
-    expect(eventCovers(late, MON, '01:00')).toBe(false);
-    expect(eventCovers(late, TUE, '23:00')).toBe(false);
+    expect(covers(late, MON, '01:00')).toBe(false);
+    expect(covers(late, TUE, '23:00')).toBe(false);
   });
 
   it('runs a Sunday night into Monday', () => {
     const sunday = { days: only(SUN), start: '23:00', end: '01:00' };
-    expect(eventCovers(sunday, SUN, '23:30')).toBe(true);
-    expect(eventCovers(sunday, MON, '00:30')).toBe(true);
-    expect(eventCovers(sunday, MON, '01:00')).toBe(false);
-    expect(eventCovers(sunday, SUN, '00:30')).toBe(false);
+    expect(covers(sunday, SUN, '23:30')).toBe(true);
+    expect(covers(sunday, MON, '00:30')).toBe(true);
+    expect(covers(sunday, MON, '01:00')).toBe(false);
+    expect(covers(sunday, SUN, '00:30')).toBe(false);
   });
 
   it('reads an end of 24:00 as the end of the day', () => {
     const evening = { days: only(MON), start: '18:00', end: '24:00' };
-    expect(eventCovers(evening, MON, '23:59')).toBe(true);
-    expect(eventCovers(evening, TUE, '00:00')).toBe(false);
+    expect(covers(evening, MON, '23:59')).toBe(true);
+    expect(covers(evening, TUE, '00:00')).toBe(false);
     const wholeDay = { days: only(MON), start: '00:00', end: '24:00' };
-    expect(eventCovers(wholeDay, MON, '00:00')).toBe(true);
-    expect(eventCovers(wholeDay, MON, '23:59')).toBe(true);
-    expect(eventCovers(wholeDay, SUN, '23:59')).toBe(false);
-    expect(eventCovers(wholeDay, TUE, '00:00')).toBe(false);
+    expect(covers(wholeDay, MON, '00:00')).toBe(true);
+    expect(covers(wholeDay, MON, '23:59')).toBe(true);
+    expect(covers(wholeDay, SUN, '23:59')).toBe(false);
+    expect(covers(wholeDay, TUE, '00:00')).toBe(false);
   });
 
   const item = () => asset({ availableFrom: null, availableUntil: null });

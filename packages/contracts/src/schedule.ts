@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   ExpectedUpdatedAtSchema,
+  LocalDateSchema,
   LocalTimeSchema,
   PlaylistIdSchema,
   ScheduleIdSchema,
@@ -44,6 +45,31 @@ export function checkScheduleRule(
 }
 
 /**
+ * The first and the last day an event applies (CMS-199), a plain shape as `scheduleRuleShape` is:
+ * local days of each screen's site, both included. They name the day on which the event starts, as
+ * `days` does, so one that runs past midnight ends in the morning after its last day. Null: no
+ * limit on that side.
+ */
+export const scheduleDatesShape = {
+  startDate: LocalDateSchema.nullable(),
+  endDate: LocalDateSchema.nullable(),
+};
+
+/** The cross-field check of an event's dates. The same day twice is one day. */
+export function checkScheduleDates(
+  dates: { startDate: string | null; endDate: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (dates.startDate !== null && dates.endDate !== null && dates.endDate < dates.startDate) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['endDate'],
+      message: 'the last day must not be before the first day',
+    });
+  }
+}
+
+/**
  * When a weekly event applies, wall clock HH:mm in each screen's site zone.
  * - `end > start`: a window on one day, `[start, end)`.
  * - `end < start`: the event runs past midnight into the next day.
@@ -56,23 +82,38 @@ export const ScheduleRuleSchema = z
   .superRefine(checkScheduleRule);
 export type ScheduleRule = z.infer<typeof ScheduleRuleSchema>;
 
+/** When an event applies. One of manifest versions 4 to 7 has no dates, which is the same as null. */
+type EventTimes = Pick<ScheduleRule, 'days' | 'start' | 'end'> & {
+  readonly startDate?: string | null;
+  readonly endDate?: string | null;
+};
+
+/** Whether the event starts on the wall clock's day (`daysAgo` 0) or started the day before (1). */
+function startsOn(event: EventTimes, wall: WallClock, daysAgo: 0 | 1): boolean {
+  if (event.days[(wall.day + 7 - daysAgo) % 7] !== true) return false;
+  const { startDate = null, endDate = null } = event;
+  // Days as UTC midnights: the day before is then calendar arithmetic, which no change of the
+  // clock moves. A date that does not parse (a device clock past the year 9999) is in no range.
+  const day = Date.parse(wall.stamp.slice(0, 10)) - daysAgo * 86_400_000;
+  return (
+    (startDate === null || Date.parse(startDate) <= day) &&
+    (endDate === null || day <= Date.parse(endDate))
+  );
+}
+
 /**
- * True when the rule covers the moment `time` (HH:mm, 00:00 to 23:59) on `day` (0 is Monday).
- * The one evaluator: the player and the tests use it. String compares, as working hours do;
- * '24:00' is greater than every `time`.
+ * True when the event covers the moment `wall`, read in the screen's site zone. The one
+ * evaluator: whatever works out what a schedule plays uses it. String compares, as working hours
+ * do; '24:00' is greater than every time of day.
  */
-export function eventCovers(
-  rule: Pick<ScheduleRule, 'days' | 'start' | 'end'>,
-  day: number,
-  time: string,
-): boolean {
-  if (rule.end > rule.start) {
-    return rule.days[day] === true && rule.start <= time && time < rule.end;
+export function eventCovers(event: EventTimes, wall: WallClock): boolean {
+  if (event.end > event.start) {
+    return event.start <= wall.time && wall.time < event.end && startsOn(event, wall, 0);
   }
   // Past midnight: the evening of a start day, or the morning after one.
   return (
-    (rule.days[day] === true && time >= rule.start) ||
-    (rule.days[(day + 6) % 7] === true && time < rule.end)
+    (wall.time >= event.start && startsOn(event, wall, 0)) ||
+    (wall.time < event.end && startsOn(event, wall, 1))
   );
 }
 
