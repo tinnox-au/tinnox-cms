@@ -341,6 +341,32 @@ describe('the copy_episodes job', () => {
     expect(run.about(id).mail).toEqual([]);
   });
 
+  it('stops mailing at a shutdown, and logs which screens nobody was mailed about', async () => {
+    await checkCopyEpisodes(t, { mail: null });
+    const other = await createOrg('Copy episodes, shutdown');
+    const ids = [
+      await copied('Shutdown'),
+      await copied('Shutdown too', FIRST, other, await signIn(t, other)),
+    ];
+    const run = stage();
+    const result = await checkCopyEpisodes(t, {
+      ...run,
+      staffEmails: STAFF,
+      shouldStop: () => run.sent.length > 0,
+    });
+    expect(result).toMatchObject({ recorded: 2, failed: 0 });
+    const mailed = ids.filter((id) => run.about(id).mail.length > 0);
+    expect(mailed).toHaveLength(1);
+    expect(run.lines.filter((l) => l.level === 'error')).toEqual([
+      {
+        level: 'error',
+        fields: { displayIds: ids.filter((id) => !mailed.includes(id)) },
+        message:
+          'copy episodes job stopped: these copied players were recorded and nobody was e-mailed',
+      },
+    ]);
+  });
+
   it('stops when the connection of its lock is lost: another runner may have begun', async () => {
     await checkCopyEpisodes(t, { mail: null });
     const other = await createOrg('Copy episodes, lock lost');
@@ -354,23 +380,36 @@ describe('the copy_episodes job', () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const holding = ids.map((id, i) =>
-      withOrg(pool(), (orgs[i] ?? org).orgId, async (tx) => {
+    const locked: Promise<void>[] = [];
+    const holding = ids.map((id, i) => {
+      let taken: () => void = () => undefined;
+      locked.push(
+        new Promise<void>((resolve) => {
+          taken = resolve;
+        }),
+      );
+      return withOrg(pool(), (orgs[i] ?? org).orgId, async (tx) => {
         await tx.query('SELECT 1 FROM display_delivery WHERE display_id = $1 FOR UPDATE', [id]);
+        taken();
         await released;
-      }),
-    );
+      });
+    });
+    await Promise.all(locked);
     const run = stage();
     const running = checkCopyEpisodes(t, { ...run, mail: null });
     try {
       await expect
-        .poll(async () => {
-          const { rows } = await pool().query(
-            `SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
-               AND wait_event_type = 'Lock' AND query LIKE 'UPDATE display_delivery dd SET copies_recorded_for%'`,
-          );
-          return rows.length;
-        })
+        .poll(
+          async () => {
+            const { rows } = await pool().query(
+              `SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
+                 AND wait_event_type = 'Lock' AND query LIKE 'UPDATE display_delivery dd SET copies_recorded_for%'`,
+            );
+            return rows.length;
+          },
+          // The run first passes every organisation of the suite that sorts before the two.
+          { timeout: 15_000, interval: 50 },
+        )
         .toBe(1);
       const { rows } = await pool().query(
         `SELECT pg_terminate_backend(l.pid) FROM pg_locks l,
@@ -381,7 +420,7 @@ describe('the copy_episodes job', () => {
            AND l.objid::bigint = h.k & 4294967295`,
       );
       expect(rows).toHaveLength(1);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
     } finally {
       release();
       await Promise.all(holding);

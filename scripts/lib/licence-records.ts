@@ -403,8 +403,7 @@ export async function licenceReport(
 /**
  * The copied players of the organisation in the last 30 days, oldest first, from the audit rows of
  * the copy_episodes job (docs/licence-copied-players-design.md section 6.4); no line when there is
- * none. "First seen" is when the job recorded the episode, normally up to a minute after the first
- * sign. "Last seen" is on the display's row, which holds one episode, so only the display's newest
+ * none. "Recorded" is when the job wrote the row, normally up to a minute after the first sign. "Last seen" is on the display's row, which holds one episode, so only the display's newest
  * line has it, and only while that episode is the one the row holds.
  */
 export async function copiedPlayerLines(tx: OrgTx): Promise<string[]> {
@@ -435,7 +434,7 @@ export async function copiedPlayerLines(tx: OrgTx): Promise<string[]> {
     `Episodes of copied players in the last 30 days: ${String(rows.length)}.`,
     ...rows.map(
       (row) =>
-        `  display ${row.display_id}  ${text(row.screen_name)} at ${text(row.site_name)}  first seen ${row.recorded_at.toISOString()} (UTC)${row.last_seen_at === null ? '' : `  last seen ${row.last_seen_at.toISOString()} (UTC)`}`,
+        `  display ${row.display_id}  ${text(row.screen_name)} at ${text(row.site_name)}  recorded ${row.recorded_at.toISOString()} (UTC)${row.last_seen_at === null ? '' : `  last seen ${row.last_seen_at.toISOString()} (UTC)`}`,
     ),
   ];
 }

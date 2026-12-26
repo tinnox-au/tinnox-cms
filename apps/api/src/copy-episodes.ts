@@ -13,8 +13,8 @@
  *
  * The claim compares the episode's own time with itself, never with a clock, so two servers whose
  * clocks differ cannot claim one episode twice. The e-mails go out once every organisation is
- * recorded and the lock is free, so a slow mail server keeps no other instance from recording; each
- * is tried once. Nobody at the customer is told before step 2.
+ * recorded and the lock is free, so a slow mail server keeps no other instance from recording (this
+ * instance's next run waits for them); each is tried once. Nobody at the customer is told before step 2.
  */
 import {
   displayAlertOrgs,
@@ -42,7 +42,7 @@ export interface CopyEpisodesDeps {
     warn(obj: object, msg: string): void;
     error(obj: object, msg: string): void;
   };
-  /** Checked before each organisation: true stops the run there (shutdown). */
+  /** Checked before each organisation, and before its e-mails: true stops the run there (shutdown). */
   readonly shouldStop?: () => boolean;
 }
 
@@ -99,7 +99,17 @@ export async function runCopyEpisodes(deps: CopyEpisodesDeps): Promise<CopyEpiso
       claimed.push({ orgId, episodes: ended.value });
     }
   });
-  for (const { orgId, episodes } of claimed) {
+  for (const [i, { orgId, episodes }] of claimed.entries()) {
+    if (staff > 0 && deps.shouldStop?.() === true) {
+      const left = claimed.slice(i).flatMap((claim) => claim.episodes.map((e) => e.displayId));
+      if (left.length > 0) {
+        deps.logger.error(
+          { displayIds: left },
+          'copy episodes job stopped: these copied players were recorded and nobody was e-mailed',
+        );
+      }
+      break;
+    }
     failed += await sendCopyEpisodeMail(deps, orgId, episodes);
   }
   if (recorded > 0 && deps.mail !== null && staff === 0) {

@@ -468,7 +468,7 @@ Response `200` (`HeartbeatResponseSchema`):
 
 Rules:
 
-- **Sequence.** `seq` must increase with every report of one registration (persist it locally, so it survives a reload). A report whose `seq` is not greater than the stored one is answered `200 {"accepted": false, "ignoredReason": "stale_seq"}` and changes nothing. A delayed or replayed report therefore cannot overwrite newer state. The check and the update run under one row lock, so concurrent reports cannot interleave.
+- **Sequence.** `seq` must increase with every report of one registration (persist it locally, so it survives a reload). A report whose `seq` is not greater than the stored one is answered `200 {"accepted": false, "ignoredReason": "stale_seq"}` and changes nothing but the record of runs (version 3, below). A delayed or replayed report therefore cannot overwrite newer state. The check and the update run under one row lock, so concurrent reports cannot interleave.
 - **New registration, new sequence.** The stored sequence belongs to the registration that produced it. A newly paired player starts again from any number.
 - **Registration still active.** A report is stored only while the credential's registration is still the active one at the moment of the write. A request whose credential was accepted, and whose registration was revoked before its write (an operator revoke, a reset, a new player paired to the display), is still answered `200` by the sequence rule above, but stores nothing and is not kept as history; the next request gets `401 device_revoked`. A late report from a replaced player therefore never replaces the new player's report.
 - **Display.** `displayId` must be the display of the credential: otherwise `403 forbidden`.
@@ -531,8 +531,8 @@ Response `200`: the version 2 reply, unchanged.
 Rules:
 
 - **The run** is a random id the page draws once, when it starts. It is the same in every report of that page and different after a reload. The player keeps it in memory only: it never stores it, logs it or sends it on another route.
-- **What it is for.** Two copies of one player share a credential, so their runs take turns. A run that comes back after another one has reported is a return, and ten returns within ten minutes mean that copies are running. TINNOX staff are told; the reply says nothing of it and the player does nothing about it.
-- **Without `run`**, or with one that is not a UUID, a version 3 report is `400 validation_failed`. A report of version 1 or 2 counts as one run of its own, "none".
+- **What it is for.** Two copies of one player share a credential, so their runs take turns. A run that comes back after another one has reported is a return, and ten returns within ten minutes are taken as a sign of copies. TINNOX staff are told; the reply says nothing of it and the player does nothing about it.
+- **Without `run`**, or with one that is not a UUID, a version 3 report is `400 validation_failed`. Reports of version 1 and 2 have no run, and all of them count together as one run, "none".
 - **Which reports count.** Every report that passed every check that can refuse it, one ignored for a stale `seq` included. An ignored report changes nothing else, and its answer is unchanged. A refused report does not count, nor does one whose registration was revoked before the write.
 - **A new registration** starts with no runs.
 - **A server without version 3** answers a version 3 report `400 validation_failed`. The player then sends version 2, and version 1 if that is refused too, and asks in version 3 again once an hour. The API with version 3 is deployed before a player that sends it is served or released.

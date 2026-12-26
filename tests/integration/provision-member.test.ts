@@ -3524,10 +3524,10 @@ describe('provision-member licences', () => {
     const site = (label: string) => `${JSON.stringify(label)} at ${JSON.stringify(siteName)}`;
     expect(lines.slice(from)).toEqual([
       'Episodes of copied players in the last 30 days: 4.',
-      `  display ${lobby}  ${site('Lobby "A"')}  first seen ${earlier.at} (UTC)`,
-      `  display ${lobby}  ${site('Lobby "A"')}  first seen ${latest.at} (UTC)  last seen 2026-12-02T03:04:05.678Z (UTC)`,
-      `  display ${again}  ${site('Paired again')}  first seen ${gone.at} (UTC)`,
-      `  display ${next}  ${site('Not recorded yet')}  first seen ${before.at} (UTC)`,
+      `  display ${lobby}  ${site('Lobby "A"')}  recorded ${earlier.at} (UTC)`,
+      `  display ${lobby}  ${site('Lobby "A"')}  recorded ${latest.at} (UTC)  last seen 2026-12-02T03:04:05.678Z (UTC)`,
+      `  display ${again}  ${site('Paired again')}  recorded ${gone.at} (UTC)`,
+      `  display ${next}  ${site('Not recorded yet')}  recorded ${before.at} (UTC)`,
     ]);
   });
 

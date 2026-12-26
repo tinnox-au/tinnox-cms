@@ -5,7 +5,7 @@
  * the API and its copy_episodes job. The second context starts from the whole storage of the first,
  * as a copied browser profile does. It is kept in memory: it holds the device credential.
  *
- * The rule's edges, the audit row's transaction and the staff e-mail are held at the unit and
+ * The rule's edges, one row for each episode, the audit row's transaction and the staff e-mail are held at the unit and
  * integration levels (packages/domain/src/copy-detection.test.ts,
  * apps/api/test/copy-episodes.integration.test.ts) and not repeated here.
  */
@@ -36,7 +36,7 @@ function runsOf(page: Page): Map<string, number> {
   return runs;
 }
 
-test('two contexts with one token: the copy is recorded once, shown to staff and not to the customer, and revoking stops both', async ({
+test('two contexts with one token: the copy is recorded, shown to staff and not to the customer, and revoking stops both', async ({
   browser,
 }) => {
   test.setTimeout(480_000);
@@ -89,13 +89,11 @@ test('two contexts with one token: the copy is recorded once, shown to staff and
     expect(log).toContain(display.id);
     expect(log).not.toContain(COPIES_SEEN);
 
-    // A copy keeps working until a person revokes the player, which stops every copy.
+    // A copy keeps working until a person revokes the player, which stops both, as they are online.
     await expectPhase(copy, 'idle');
     expect((await api.post(`/api/displays/${display.id}/revoke-player`)).ok()).toBe(true);
     await expectPhase(original, 'revoked');
     await expectPhase(copy, 'revoked');
-    // Still one episode, one row, though both went on reporting after it was recorded.
-    expect(await seen()).toHaveLength(1);
   } finally {
     for (const context of contexts.reverse()) await context.close();
   }
