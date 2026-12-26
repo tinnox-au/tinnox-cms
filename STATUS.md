@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 201
+next_id: 202
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -93,6 +93,7 @@ None.
 | CMS-198 | Layout editor: fill a zone with media or an app without leaving the editor | Michael 26 Dec | - | 26 Dec |
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
+| CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
