@@ -17,7 +17,6 @@ reviewed: never
 
 | Id | Decision | With | Since |
 |---|---|---|---|
-| CMS-100 | Open sign-up: decide whether Stripe may hold billing data outside Australia (a named exception to DEC-13); needed before any Stripe code | - | 16 Dec |
 | CMS-101 | Open sign-up: decide how a self-serve customer orders a TINNOX player; it gates the day the product opens | - | 16 Dec |
 
 ## Waiting on others
@@ -94,7 +93,6 @@ None.
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
 | CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
-| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
@@ -106,6 +104,7 @@ None.
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
+| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | #371 | 26 Dec |
 
 ## Done, last 14 days
 
@@ -197,6 +196,7 @@ None.
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the…: Node 24 LTS, official arm64 binaries pinned by checksum, not… | Michael, 7 Dec |
 | CMS-57 | Device Wi-Fi: Ethernet by default at sites; for a Wi-Fi site a per-device WPA2-only line in tinnox-setup.txt; automatic SAE recovery only if installers get it… | Michael, 8 Dec |
 | CMS-74 | Revise CMS-57: Yes: Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure on… | Michael, 8 Dec |
+| CMS-100 | Open sign-up: Yes: a named exception to DEC-13 for billing data held by Stripe outside Australia, stated in the privacy statement; a customer who cannot… | Michael, 26 Dec |
 
 ## Cards
 
@@ -440,20 +440,6 @@ from: CMS-20
 
 ### CMS-99
 from: CMS-20
-
-### CMS-100
-from: CMS-20
-
-Stripe keeps billing data outside Australia: business name, ABN, billing contact, address and card details. DEC-13 says customer data stays in Australia and names no payment provider. Design: docs/self-serve-signup-and-billing-design.md section 7.11 and decision 12.
-
-**Options**
-- a) Yes: a named exception to DEC-13 for billing data held by Stripe, stated in the privacy statement; a customer who cannot accept it pays by invoice
-- b) No Stripe: invoices only
-
-**Recommend** a)
-
-**Notes**
-- 16 Dec: Michael, 16 Dec: "I accept other decisions for now" covered the design's recommendation (a); marked accepted for now, not final
 
 ### CMS-101
 from: CMS-20
