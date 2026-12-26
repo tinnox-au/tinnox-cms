@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so was choosing media or apps for a zone (CMS-198; 4.19). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -69,7 +69,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 | Delete | Asks for confirmation | Not observed | No dialog. Undo brings the zone back. | Undo exists from slice 1. |
 | Snapping | Guides | A "Snap to Grid" setting (`:100`) | Always on: to neighbours, otherwise to whole per cent | A gap of a few basis points shows as a black hairline (`player-protocol-v1.md:313`). **Differs from Yodeck: there is no setting.** |
 | Zoom | (not judged) | Minus, percentage, plus (`:93`) | None (SH-36) | The frame fits its column. **Differs from Yodeck.** |
-| Content on the canvas | Live content and a playback preview | Media, apps and text placed on the canvas (`:95-99`) | Outlines, labels and one thumbnail per zone (since CMS-183); no playback (SH-36, `apps/portal/src/features/layouts/LayoutPreview.tsx`) | Playback needs a read per zone. Content placed in a zone needs a contract change (Q7). |
+| Content on the canvas | Live content and a playback preview | Media, apps and text placed on the canvas (`:95-99`) | Outlines, labels and one thumbnail per zone (since CMS-183); no playback (SH-36, `apps/portal/src/features/layouts/LayoutPreview.tsx`) | Playback needs a read per zone. Content placed in a zone needs a contract change (Q7); since CMS-198 a zone's media and apps are chosen in the editor, and Save makes a playlist of them (4.19). |
 | Shape | Asks for a resolution | A screen-type popover: Landscape, Portrait, Custom, aspect ratio (`:94`) | "Preview on": Landscape, Portrait or a real screen. By default, a screen that uses the layout. | A layout has no resolution, so nothing is stored. |
 | Checks for each screen | In the publish dialog | Not observed | While editing, for the screens that use the layout | The displays are already loaded (`LayoutPreview.tsx:12`, `:38`), and each carries `assignedLayout` (`packages/contracts/src/display.ts:141`). |
 | Styling and words | (not reused) | (not reused) | DEC-31: our own words and icons (`decisions-2026-11.md:46`) | No reuse |
@@ -87,7 +87,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - overlap, z-order, transparency, a background colour, a fit setting per zone, zone names;
 - more than 4 zones, or one zone;
 - a stored design resolution;
-- a media item or an app placed straight into a zone;
+- a media item or an app placed straight into a zone (since CMS-198 the editor makes the playlist: 4.19);
 - autosave. Every PUT writes a `layout.update` audit row, even when nothing changed (`apps/api/src/routes/layouts.ts:156-196`).
 
 **Not planned, by choice.** Each of these is portal-only and is later work:
@@ -341,11 +341,30 @@ Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors
   - Example: Save says zone 3 overlaps zone 2. The editor moves zone 2's Right edge so the two zones only touch. Zone 3's message and its summary line go.
 - A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
 - Structural edits and Undo or Redo clear all zone messages (4.8). Playlist messages behave as today.
-- A drag never saves. One Save is one PUT and one audit row.
+- A drag never saves. One Save is one PUT and one audit row, unless media or apps were chosen for a zone: it then makes their playlists first (4.19).
 
 ### 4.18 The screens that use the layout
 
 The Details card names up to three screens that use the layout, as links, with their push state when they are not up to date, then counts the rest with a link to Screens. With none, a role that can assign content gets a link to Screens that says what to do there. The delete dialog says first which screens have the layout, and then not that it is removed for good. All of it comes from reads the page or the shell already makes.
+
+### 4.19 Media or apps for a zone (CMS-198)
+
+A zone's **Choose media or apps** button, under its Playlist select, opens a dialog with the playlist editor's own library (`LibraryCard`, `useLibrary`): the same search, filters, counts, limits, item lengths and switches. Each press adds one file or app, in the order they play; the foot counts them and names the last, which "Remove last" takes back; "Use in the main zone" closes the dialog. The zone then shows the new playlist's name with "New. Saving the layout makes this playlist.", and the preview, the notices about web pages, maps and videos, and Undo treat it as any other choice of a playlist. The layout's **Save** makes the playlist and then saves the layout.
+
+A zone still holds one playlist, so the database, the API, the manifest and the player are as they were. What was decided, and why:
+
+- **The playlist is made with the layout's Save, not at the choice.** Until Save nothing is sent, so leaving the page, Undo and "Load the current version" leave no playlist behind that nobody asked for. Both forms were drafted and compared. Made at the choice, the code is a little shorter and every request stands alone, but each abandoned or repeated choice leaves a playlist, and a file in it cannot be deleted until someone finds that playlist (`media_in_use`).
+- **The price: a Save with new content is more than one request.** The layout is read, then for each zone with new content a playlist is created (POST), read (GET) and named and filled (PUT), and last comes the layout's own PUT. It is not one transaction: a playlist can exist while the layout was not saved. The zone then holds that playlist and the next Save sends only the layout. Each request writes its own audit row (`playlist.create`, `playlist.update`, `layout.update`). A Save with no new content is one PUT, as before.
+- **A layout someone else saved meanwhile** is refused as before, and the read at the start sees it before any playlist is made. A save by someone else in the moment between that read and the layout's own PUT is still refused, and the playlists made stay.
+- **A lost answer never makes a second playlist without a word.** Until it is filled, a playlist is called "Unfinished, from a layout (…)", with a mark of the page's own, so the next Save finds one whose POST was not answered. One whose PUT was not answered is known by its exact content. Until then the selects leave it out while the zone's own entry stands for it, and they never offer an unfinished one. A playlist that somebody else changed is left alone, and the page says so.
+- **What can be left behind:** an empty playlist called "Unfinished, from a layout (…)", when a Save stops between the two requests and the person then gives up, or when an unanswered POST arrives later than the next Save looks for it. The name says what it is, and it can be deleted.
+- **No stored playlist is ever changed.** Choosing for a zone that has a playlist gives the zone another one; the old one stays as it is for the screens, layouts and schedules that use it. Until Save the dialog opens again with what was chosen, and "Use" without a change changes nothing; after it, "Open playlist" leads to the playlist, and the dialog starts a new one.
+- **The name** says the content first and then the layout: "sunrise.jpg and 2 more · Foyer", cut to the limit of a name, with " (2)" when a playlist has that name. A select and a zone's label cut the end of a long name, so what tells two apart comes first. The zone is left out, because its label changes ("Make main zone").
+- **Several items, no order or lengths.** One item only would make every zone of two pictures a trip to the playlist editor. Order by hand, lengths, transitions and random order stay there, one press away once the layout is saved.
+- **A refusal of the content** (a file deleted since it was chosen, web pages switched off) shows at each zone that holds it, names the item, and keeps the choice.
+- A Viewer gets no button and no dialog. While a save is on its way the button does nothing.
+
+The rules are in `lib/layoutFill.ts` and `useZoneFill.ts`, the markup in `LayoutZoneFill.tsx`.
 
 ## 5. Geometry rules
 
@@ -448,6 +467,8 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/LayoutZoneActions.tsx`, `LayoutZoneNotices.tsx`, `LayoutSizeWarnings.tsx` | new | CMS-161 | Split from `LayoutEditor.tsx`: a zone's menu; what the chosen playlists mean together; the zones under 16 px |
 | `apps/portal/src/features/layouts/StepperField.tsx` | new | CMS-161 | One per cent field: its Stepper, and when a visit to it ends |
 | `apps/portal/src/features/layouts/useLayoutEditor.ts` | new | CMS-187 | Split from `LayoutEditor.tsx`: what the editor does, with none of its look. The draft and its save, the reread, the sizes and warnings, Undo and its keys, focus. It uses `useLayoutEdits`, `useLayoutShape` and `useUndoKeys`. |
+| `apps/portal/src/lib/layoutFill.ts` | new | CMS-198 | What was chosen for a zone and is not a playlist yet: its name, how it is listed, and the requests that make it (4.19) |
+| `apps/portal/src/features/layouts/useZoneFill.ts`, `LayoutZoneFill.tsx` | new | CMS-198 | The dialog that chooses media and apps for a zone: what it does, and how it looks |
 | `apps/portal/src/features/layouts/useEdgeText.ts` | new | CMS-187 | Split from `LayoutZoneFields.tsx`: the text of one edge field, in per cent or pixels |
 | `apps/portal/src/features/layouts/layouts.css` | changed | 1, 2 | The edge-field grid (1). The selected outline, handle overlay, hatch, `touch-action` on handles, `user-select` during a drag (2). Existing tokens only; geometry through `cssVars`. |
 | `apps/portal/src/ui/Stepper.tsx` | changed | 1 | Honour a passed `inputMode` (`:83`). One line. |
@@ -462,7 +483,7 @@ The API stays the authority.
 | `tests/e2e/12-layouts-portal.spec.ts`, `tests/test-counts.json` | changed | 1, 2 | One e2e test each; exact counts; Vitest floors raised in every slice |
 | `docs/shortcuts.json`, `docs/portal-v2/stage-b.md`, `docs/portal-v2/design-system.md`, `docs/portal-v2/README.md`, `apps/portal/src/ui/README.md`, `tests/README.md` | changed | 1, 2 | Registers and documents (8.6) |
 
-**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above and `layouts.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts` and `lib/layoutHistory.ts`.
+**The look and the logic (CMS-187).** A new design replaces the `.tsx` files above and `layouts.css`. It keeps the `use*.ts` hooks beside them and `lib/layouts.ts`, `lib/layoutGeometry.ts`, `lib/layoutHistory.ts` and `lib/layoutFill.ts`.
 
 - `LayoutEditor.tsx` calls `useLayoutEditor`, whose `LayoutEditorModel` lists what a screen shows and what it may call. The model holds no class name, no component and no arrangement of the page.
 - The page keeps its own notices: `onSaved` and `onSaveFailed` tell it when.
@@ -1075,7 +1096,7 @@ Deferred:
 - **Overlap, z-order and transparency:** the manifest refuses zones that overlap (`packages/contracts/src/manifest.ts`), so it takes a new manifest version, a player release and a reload of the screens in the field.
 - **A background colour:** a gap is black by the player's rule (`player-protocol-v1.md:313`). It takes a manifest field and a player that draws it.
 - **A fit setting per zone:** every playlist item already has its own fit, and apps take none, so a zone's fit would be a third setting for the same thing. It gains only one case: one playlist in two zones with a different fit in each. The advice below that it needs a new manifest version is wrong: each asset carries its own `fit`, which the planner sets (`packages/domain/src/playlist.ts`).
-- **A media item or an app placed straight in a zone:** a playlist of one item does the same today. `layout_zone.playlist_id` is NOT NULL, and the planner, the delete guards and the play records all work by playlist.
+- **A media item or an app placed straight in a zone:** a playlist of one item does the same today. `layout_zone.playlist_id` is NOT NULL, and the planner, the delete guards and the play records all work by playlist. Since CMS-198 the editor chooses media and apps for a zone and makes that playlist itself (4.19); the zone still holds a playlist.
 - **More than 4 zones, or one zone:** the manifest, the player's capability profile, the play records and the database CHECK all stop at 4, and three or four zones with video are still untested on real hardware (DEC-22, test T1). For one zone, assign the playlist to the screen.
 
 The question as it was asked: each needs work this plan does not do:

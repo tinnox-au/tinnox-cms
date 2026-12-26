@@ -13,6 +13,8 @@ export interface PlaylistSelectProps {
   /** Names of playlists the schedule or layout uses, for one that is not in `playlists`. */
   readonly knownNames: ReadonlyMap<string, string>;
   readonly disabled: boolean;
+  /** The chosen one is not stored yet: there is no page to open. */
+  readonly unsaved?: boolean;
   readonly testId: string;
   /** The "Open playlist" link's test id. */
   readonly openTestId: string;
@@ -31,6 +33,7 @@ export function PlaylistSelect({
   playlists,
   knownNames,
   disabled,
+  unsaved = false,
   testId,
   openTestId,
   onChange,
@@ -56,7 +59,7 @@ export function PlaylistSelect({
           </option>
         ))}
       </Select>
-      {value !== '' && (
+      {value !== '' && !unsaved && (
         <ButtonLink
           size="sm"
           variant="ghost"

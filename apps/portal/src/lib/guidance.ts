@@ -329,6 +329,9 @@ export const LAYOUT_EMPTY_PLAYLIST: Guided = {
   fact: 'This playlist has no items, so this layout cannot be pushed.',
 };
 
+/** In the same place, for media or apps chosen for the zone: the playlist does not exist yet. */
+export const LAYOUT_NEW_PLAYLIST = 'New. Saving the layout makes this playlist.';
+
 /** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
 export const LAYOUT_NOT_ASSIGNED: Guided = {
   fact: '',
