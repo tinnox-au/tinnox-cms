@@ -334,6 +334,9 @@ from: CMS-16
 ### CMS-79
 from: CMS-68
 
+**Notes**
+- 26 Dec: The workflow takes only the committed roots and the key set on the production file host, so the rehearsal signs a real production release, checked and not published. Host: player-releases.tinnox-one.com.au.
+
 ### CMS-82
 
 **Notes**
