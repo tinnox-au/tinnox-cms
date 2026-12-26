@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 186
+next_id: 187
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -57,6 +57,7 @@ None.
 | CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
+| CMS-186 | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | proposed | - | 26 Dec |
 
 ## To do
 
