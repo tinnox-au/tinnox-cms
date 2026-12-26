@@ -4,6 +4,8 @@ import { ConfirmDialog } from '../../ui/index.ts';
 export interface AskBeforeDiscard {
   /** In place of `onClose` for Cancel, the close button, Escape and a press beside the window. */
   readonly requestClose: () => void;
+  /** The question is open, over the form's window. */
+  readonly asking: boolean;
   /** The question's own window: render it beside the form's. */
   readonly question: ReactNode;
 }
@@ -57,5 +59,5 @@ export function useAskBeforeDiscard({
       <p>{lost}</p>
     </ConfirmDialog>
   );
-  return { requestClose, question };
+  return { requestClose, asking, question };
 }

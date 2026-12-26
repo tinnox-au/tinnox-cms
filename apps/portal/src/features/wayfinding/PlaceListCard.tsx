@@ -54,8 +54,12 @@ export function PlaceListCard({ map, versions, canWrite, onSaved, onReread }: Pl
         await api.getWayfindingVersionDocument(map.id, version.id, controller.signal),
       );
       if (controller.signal.aborted) return;
-      if (what === 'update') setBase({ checked, versionsSeen: versions.length });
-      else {
+      if (what === 'update') {
+        // Not over a window the member opened meanwhile: a dropped file would go to both.
+        if (document.querySelector('dialog:modal') === null) {
+          setBase({ checked, versionsSeen: versions.length });
+        }
+      } else {
         await saveCsv(PLACE_LIST_FILE_NAME, new Blob([writeWayfindingPlaceList(checked.map)]));
       }
     } catch (error) {
