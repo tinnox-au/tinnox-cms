@@ -137,7 +137,7 @@ describe('PlaybackReportPage: the report', () => {
     );
     expect(intro).toContain('Some playback can be missing from this report');
     expect(intro).toContain(
-      'Time when something else was showing is listed separately and is not counted: an emergency message, a placeholder screen, or a browser page that was hidden.',
+      'Time when something else was showing is listed separately and is not counted: an emergency message, a placeholder screen, or a browser page that was hidden. Time when a holding screen ("Screen paused") was showing is not in this report.',
     );
     await expect
       .element(

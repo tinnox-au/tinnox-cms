@@ -93,6 +93,7 @@ function view(displayId: string, change: Partial<DeliveryStatusView> = {}): Deli
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    holdFrom: null,
     playerSoftware: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,
@@ -319,6 +320,7 @@ describe('the status filter', () => {
       ['updating', 'updating'],
       ['not_reporting', 'attention'],
       ['error', 'attention'],
+      ['holding', 'attention'],
       ['waiting_for_player', 'updating'],
       ['nothing_pushed', 'updating'],
       ['not_paired', 'unpaired'],
@@ -401,6 +403,22 @@ describe('sorting', () => {
       pageSize: 10,
     });
     expect(sorted.rows.map((row) => row.display.id)).toEqual([ID(2), ID(1), ID(3), ID(4)]);
+  });
+
+  it('sorts a held screen below an error and above the screens that do as they should', () => {
+    const rows = buildScreenRows({
+      displays: [display(1), display(2), display(3)],
+      sites: null,
+      statuses: [view(ID(1)), view(ID(2), { summary: 'held' }), view(ID(3), { summary: 'error' })],
+      plan: null,
+    });
+    const sorted = applyListView(rows, {
+      sort: { columnId: 'status', direction: 'asc' },
+      accessors: SCREEN_SORT_ACCESSORS,
+      page: 1,
+      pageSize: 10,
+    });
+    expect(sorted.rows.map((row) => row.display.id)).toEqual([ID(3), ID(2), ID(1)]);
   });
 
   it('sorts the Canvas column by area', () => {

@@ -484,7 +484,7 @@ describe('an active organisation as its Owner', () => {
 
 /** What everyone reads of an organisation of 37 screens on 20 licences (parked screens, 3.9). */
 const PARKED_FACT =
-  '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. No other screen can be paired.';
+  '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. Each shows a holding screen 30 days after we e-mail that it is parked. No other screen can be paired.';
 
 describe('over the screen limit, the words by role (parked screens, section 3.9)', () => {
   it('tells an Editor what to do and who can ask TINNOX', async () => {

@@ -5,9 +5,9 @@ import {
   ApiRequestError,
   createApiClient,
   errorFromResponse,
-  isLicenceRefusal,
   isOutcomeUnknown,
   isRoleRefusal,
+  licenceRefusalOf,
   parseRetryAfter,
   type FetchLike,
 } from './client.ts';
@@ -40,6 +40,8 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
       screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
+      holdFrom: null,
+      held: false,
       trial: false,
       licences: [
         {
@@ -155,16 +157,18 @@ describe('api client: session and CSRF', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('sends the alert confirmation without a session and without a CSRF token', async () => {
-    const { client, calls } = harness(() => new Response(null, { status: 204 }));
-    await client.requestNoContent({
-      method: 'POST',
-      path: ROUTES.alertRecipientConfirm,
-      body: { token: 'a' },
-    });
-    expect(calls).toHaveLength(1);
-    expect(header(calls[0], HEADERS.csrf)).toBeUndefined();
-  });
+  it.each([
+    { what: 'alert', path: ROUTES.alertRecipientConfirm },
+    { what: 'licence contact', path: ROUTES.licenceContactConfirm },
+  ])(
+    'sends the $what confirmation without a session and without a CSRF token',
+    async ({ path }) => {
+      const { client, calls } = harness(() => new Response(null, { status: 204 }));
+      await client.requestNoContent({ method: 'POST', path, body: { token: 'a' } });
+      expect(calls).toHaveLength(1);
+      expect(header(calls[0], HEADERS.csrf)).toBeUndefined();
+    },
+  );
 
   it('treats an unauthenticated session answer as signed out and holds no token', async () => {
     const { client, onUnauthenticated } = harness(() => json(200, { authenticated: false }));
@@ -430,7 +434,7 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     );
     expect(error.code).toBe(code);
     expect(error.message).toBe(message);
-    expect(isLicenceRefusal(error)).toBe(true);
+    expect(licenceRefusalOf(error)).toBe(code);
     expect(isRoleRefusal(error)).toBe(false);
     expect(onLicenceRefused).toHaveBeenCalledTimes(1);
     expect(onLicenceRefused).toHaveBeenCalledWith(code);
@@ -452,7 +456,7 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     const error = await rejection(
       licence.client.requestNoContent({ method: 'POST', path: ROUTES.push, body: {} }),
     );
-    expect(isLicenceRefusal(error)).toBe(true);
+    expect(licenceRefusalOf(error)).toBe('licence_required');
     expect(licence.onLicenceRefused).toHaveBeenCalledTimes(1);
     expect(licence.onLicenceRefused).toHaveBeenCalledWith('licence_required');
 
@@ -461,14 +465,14 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     const parkedError = await rejection(
       parked.client.requestNoContent({ method: 'POST', path: ROUTES.push, body: {} }),
     );
-    expect(isLicenceRefusal(parkedError)).toBe(true);
+    expect(licenceRefusalOf(parkedError)).toBe('screen_parked');
     expect(parked.onLicenceRefused).toHaveBeenCalledWith('screen_parked');
 
     const content = await signedIn(() => rejected('playlist_empty'));
     const other = await rejection(
       content.client.requestNoContent({ method: 'POST', path: ROUTES.push, body: {} }),
     );
-    expect(isLicenceRefusal(other)).toBe(false);
+    expect(licenceRefusalOf(other)).toBeNull();
     expect(content.onLicenceRefused).not.toHaveBeenCalled();
   });
 
@@ -480,7 +484,7 @@ describe('api client: refusals by the licence (licence spec 6.5 and 7)', () => {
     ]) {
       const { client, onLicenceRefused } = await signedIn(answer);
       const error = await rejection(client.requestNoContent({ method: 'DELETE', path: '/api/x' }));
-      expect(isLicenceRefusal(error)).toBe(false);
+      expect(licenceRefusalOf(error)).toBeNull();
       expect(onLicenceRefused).not.toHaveBeenCalled();
     }
   });

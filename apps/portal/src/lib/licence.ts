@@ -6,13 +6,25 @@
  * state's words and fills in the dates.
  */
 import type {
+  DeliveryStatusView,
   LicenceKind,
+  LicenceNoticeSent,
   LicencePlan,
   LicenceState,
   LicenceStatus,
   LicenceSummary,
 } from '@tinnox/contracts';
-import { lastSydneyDayOf } from '@tinnox/domain';
+import {
+  coverEndedBy,
+  coverKindEndingAt,
+  coverKindOf,
+  endingBannerFromOf,
+  endingNoticeCoverOf,
+  LICENCE_TIME_ZONE,
+  renewalKindOf,
+  startOfHoldDay,
+  type LicenceGrant,
+} from '@tinnox/domain';
 import { isApiRequestError } from '../api/client.ts';
 import { formatCount } from './dashboard.ts';
 import {
@@ -22,55 +34,48 @@ import {
   type LicenceBannerWords,
   type ParkingWords,
 } from './guidance.ts';
+import { parkedHoldSentence } from './screenStatusPush.ts';
 
-/** The banner shows from this long before the licence ends (spec 7). */
-export const ENDING_SOON_MS = 60 * 24 * 60 * 60 * 1000;
-
-/**
- * The trial's banner is a warning from this long before the trial ends, and information before
- * (shared decision 8: "trials warn 3 days and 1 day before the end"; docs/licence-trials-design.md
- * section 3.7 and section 9, item 12), unless a licence on file carries the cover on past the
- * trial's end, so nothing locks then (Michael, 2026-12-20, "Take all four": DEC-52).
- */
-export const TRIAL_WARNING_MS = 3 * 24 * 60 * 60 * 1000;
-
+/** The Sydney day that holds an instant, as the paperwork writes it: "30 June 2028". */
 const DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-  timeZone: 'UTC',
+  timeZone: LICENCE_TIME_ZONE,
 });
 
-/** The same day in a badge, where the room is short and the drop is at most 14 days off. */
+/** The same day in a badge, where the room is short: "3 Mar". */
 const SHORT_DAY_LABEL = new Intl.DateTimeFormat('en-AU', {
   day: 'numeric',
   month: 'short',
-  timeZone: 'UTC',
+  timeZone: LICENCE_TIME_ZONE,
 });
-
-/** A calendar date (YYYY-MM-DD) as the paperwork writes it: "30 June 2028". */
-function calendarDayLabel(isoDate: string): string {
-  const [year = 0, month = 1, day = 1] = isoDate.split('-').map(Number);
-  return DAY_LABEL.format(Date.UTC(year, month - 1, day));
-}
 
 /**
  * The last day a licence that ends at `endsAt` counts, in Sydney (spec 4.4: staff type the last
  * day, inclusive, and the licence ends at the first instant of the next day there).
  */
 export function lastDayLabel(endsAt: string): string {
-  return calendarDayLabel(lastSydneyDayOf(Date.parse(endsAt)));
+  return DAY_LABEL.format(Date.parse(endsAt) - 1);
 }
 
 /** The first day a licence that starts at `startsAt` counts, in Sydney: the day that holds it. */
 export function firstDayLabel(startsAt: string): string {
-  // The Sydney day of the instant itself: the last day of a period that ends just after it.
-  return calendarDayLabel(lastSydneyDayOf(Date.parse(startsAt) + 1));
+  return DAY_LABEL.format(Date.parse(startsAt));
 }
 
 /** What the banner says: a short title, its tone and its words (LicenceBannerWords). */
 export interface LicenceBannerView {
-  readonly kind: 'tryout' | 'locked' | 'ending' | 'trial' | 'trial-ended';
+  readonly kind:
+    | 'tryout'
+    | 'locked'
+    | 'ending'
+    | 'trial'
+    | 'trial-ended'
+    | 'warned'
+    | 'held'
+    | 'parked'
+    | 'coming';
   readonly tone: 'info' | 'warn';
   readonly title: string;
   /** Read with `<Guidance>`, so each role reads its own (shell/LicenceBanner.tsx). */
@@ -84,13 +89,20 @@ const BANNER_LOOK = {
   // docs/licence-trials-design.md section 3.7, and the one banner table's trial rows.
   trial: { tone: 'info', title: 'Trial' },
   'trial-ended': { tone: 'warn', title: 'Trial ended' },
+  // The e-mail phase's rows (docs/licence-email-phase-design.md section 15; decision 22). The
+  // warned row reuses the locked row's titles ("Trial ended" after a trial); the parked and
+  // coming rows reuse the Screens page notices' titles.
+  warned: { tone: 'warn', title: 'Licence ended' },
+  held: { tone: 'warn', title: 'Screens on hold' },
+  parked: { tone: 'warn', title: 'Screens parked' },
+  coming: { tone: 'warn', title: 'Fewer screen licences soon' },
 } as const;
 
 /**
  * The end of the trial that counts now: the latest end of the current trials, or null when none
  * counts (a trial's last day, which `activeUntil` walks past when a licence follows it).
  */
-export function trialEndOf(licence: LicenceSummary): string | null {
+function trialEndOf(licence: LicenceSummary): string | null {
   const ends = licence.licences
     .filter((item) => item.kind === 'trial' && item.status === 'current')
     .map((item) => Date.parse(item.endsAt));
@@ -103,23 +115,62 @@ export function trialEndOf(licence: LicenceSummary): string | null {
  * day, so the organisation has nothing to ask for.
  */
 export function nextLicenceStart(licence: LicenceSummary, after: number): string | null {
+  const start = nextLicenceStartAt(licence, after);
+  return start === null ? null : firstDayLabel(new Date(start).toISOString());
+}
+
+/** nextLicenceStart's instant, not its day. */
+function nextLicenceStartAt(licence: LicenceSummary, after: number): number | null {
   const starts = licence.licences
     .filter((item) => item.status === 'upcoming')
     .map((item) => Date.parse(item.startsAt))
     .filter((start) => start >= after);
-  if (starts.length === 0) return null;
-  return firstDayLabel(new Date(Math.min(...starts)).toISOString());
+  return starts.length === 0 ? null : Math.min(...starts);
 }
 
 /**
- * The banner over every page, or null when there is none: a try-out, a locked organisation (with
- * its last licensed day), and an active one from ENDING_SOON_MS before it would lock (spec 7).
- * A licence on file that starts later is named in place of whom to ask; while ending, only one
- * that starts after the end (one that starts sooner and runs on would have moved the end). While
- * a trial alone counts, the trial's banner for the whole trial, in place of "ending"; locked after
- * a trial alone, the trial's words (docs/licence-trials-design.md sections 3.7 and 4.6).
+ * When the ending banner starts for cover that ends at `until` (the session's activeUntil): from
+ * the day the first ending e-mail is due, by the e-mails' own rule (packages/domain,
+ * endingBannerFromOf; item 48): 60 days before the end of yearly cover, 7 of monthly. The kind is
+ * that of the listed licences that end at `until`; yearly when none does, as the list stops at
+ * LICENCE_SUMMARY_MAX.
  */
-export function licenceBanner(licence: LicenceSummary, now: number): LicenceBannerView | null {
+export function endingBannerFrom(licence: LicenceSummary, until: number): number {
+  return endingBannerFromOf(coverKindEndingAt(grantsOf(licence), until) ?? 'yearly', until);
+}
+
+/** The session's licences as packages/domain's rules read them. */
+function grantsOf(licence: LicenceSummary): LicenceGrant[] {
+  return licence.licences.map((item) => ({
+    screens: item.screens,
+    startsAt: Date.parse(item.startsAt),
+    endsAt: Date.parse(item.endsAt),
+    trial: item.kind === 'trial',
+  }));
+}
+
+/**
+ * The banner over every page, or null when there is none: the most urgent row of the one banner
+ * table (docs/licence-email-phase-design.md section 15) that applies. A try-out; a locked
+ * organisation (with its last licensed day), warned of its hold day once the `ended` e-mail was
+ * handed over, then held; an active one from endingBannerFrom before it would lock; then screens
+ * parked, and fewer screens coming. A licence on file that starts later is named in place of whom
+ * to ask; while ending, only one that starts after the end (one that starts sooner and runs on
+ * would have moved the end); while locked, one that starts on or before the hold day means no
+ * screen is held, so the plain locked words show (decision 22, point 2). While a trial alone
+ * counts, the trial's banner for the whole trial, in place of "ending"; locked after a trial
+ * alone, the trial's words (docs/licence-trials-design.md sections 3.7 and 4.6).
+ *
+ * Held or warned follows the session's `held`, which the API decides by its own clock: an open
+ * tab moves from warned to held at its next read of the session. While holds are off
+ * (LICENCE_HOLDS_OFF), `holdFrom` is null and the locked row shows. `parkingRows` false leaves
+ * the parked and coming rows out, on the two pages whose notices say them (decision 22, point 1).
+ */
+export function licenceBanner(
+  licence: LicenceSummary,
+  now: number,
+  parkingRows = true,
+): LicenceBannerView | null {
   const view = (kind: LicenceBannerView['kind'], words: LicenceBannerWords): LicenceBannerView => ({
     kind,
     ...BANNER_LOOK[kind],
@@ -129,13 +180,29 @@ export function licenceBanner(licence: LicenceSummary, now: number): LicenceBann
     return view('tryout', licenceBannerWords.tryout(nextLicenceStart(licence, -Infinity)));
   }
   if (licence.state === 'locked') {
-    return view(
-      licence.trial ? 'trial-ended' : 'locked',
-      (licence.trial ? licenceBannerWords.trialEnded : licenceBannerWords.locked)(
-        licence.lockedSince === null ? null : lastDayLabel(licence.lockedSince),
-        nextLicenceStart(licence, -Infinity),
+    const { trial, held, holdFrom, lockedSince } = licence;
+    const starts = nextLicenceStart(licence, -Infinity);
+    const next = nextLicenceStartAt(licence, -Infinity);
+    const startsInTime = holdFrom !== null && next !== null && next <= Date.parse(holdFrom);
+    if (holdFrom === null || lockedSince === null || startsInTime) {
+      const lastDay = lockedSince === null ? null : lastDayLabel(lockedSince);
+      return trial
+        ? view('trial-ended', licenceBannerWords.trialEnded(lastDay, starts))
+        : view('locked', licenceBannerWords.locked(lastDay, starts));
+    }
+    const lastDay = lastDayLabel(lockedSince);
+    if (held) return view('held', licenceBannerWords.held(trial, lastDay, starts));
+    const warned = view(
+      'warned',
+      licenceBannerWords.warned(
+        trial,
+        lastDay,
+        lastDayLabel(new Date(startOfHoldDay(Date.parse(holdFrom))).toISOString()),
+        firstDayLabel(holdFrom),
+        starts,
       ),
     );
+    return trial ? { ...warned, title: BANNER_LOOK['trial-ended'].title } : warned;
   }
   const trialEnd = licence.trial ? trialEndOf(licence) : null;
   if (trialEnd !== null) {
@@ -144,16 +211,49 @@ export function licenceBanner(licence: LicenceSummary, now: number): LicenceBann
       licenceBannerWords.trial(lastDayLabel(trialEnd), nextLicenceStart(licence, -Infinity)),
     );
     const ends = Date.parse(trialEnd);
-    // `activeUntil` walks through a licence that starts as the trial ends: then nothing locks.
+    // A warning on the trial's last 3 days, from the day of its first ending e-mail, information
+    // before (shared decision 8; docs/licence-trials-design.md section 3.7 and section 9, item
+    // 12), unless a licence on file carries the cover on past the trial's end: `activeUntil`
+    // walks through it, so nothing locks then (Michael, 2026-12-20, "Take all four": DEC-52).
     const coverRunsOn = licence.activeUntil !== null && Date.parse(licence.activeUntil) > ends;
-    return !coverRunsOn && ends - now <= TRIAL_WARNING_MS ? { ...trial, tone: 'warn' } : trial;
+    return !coverRunsOn && now >= endingBannerFromOf('trial', ends)
+      ? { ...trial, tone: 'warn' }
+      : trial;
   }
-  if (licence.activeUntil === null) return null;
-  const until = Date.parse(licence.activeUntil);
-  if (Number.isNaN(until) || until - now > ENDING_SOON_MS) return null;
+  const until = licence.activeUntil === null ? Number.NaN : Date.parse(licence.activeUntil);
+  if (!Number.isNaN(until) && now >= endingBannerFrom(licence, until)) {
+    return view(
+      'ending',
+      licenceBannerWords.ending(
+        lastDayLabel(new Date(until).toISOString()),
+        nextLicenceStart(licence, until),
+      ),
+    );
+  }
+  if (!parkingRows) return null;
+  const parked = parkedCount(licence);
+  if (parked > 0) {
+    return view(
+      'parked',
+      licenceBannerWords.parked(
+        formatCount(parked),
+        parked === 1,
+        formatCount(licence.screens.inUse),
+        screenLicencesText(licence.screens.limit),
+      ),
+    );
+  }
+  const { drop } = licence.screens;
+  const more = drop === null ? 0 : licence.screens.inUse - drop.limit;
+  if (drop === null || more <= 0) return null;
   return view(
-    'ending',
-    licenceBannerWords.ending(lastDayLabel(licence.activeUntil), nextLicenceStart(licence, until)),
+    'coming',
+    licenceBannerWords.coming(
+      firstDayLabel(drop.at),
+      screenLicencesText(drop.limit),
+      formatCount(licence.screens.inUse),
+      screensAddedLast(more),
+    ),
   );
 }
 
@@ -174,14 +274,6 @@ export function screensInUseText({ state, screens }: LicenceSummary): string {
 }
 
 /**
- * An active organisation with more screens connected than its licences cover (a licence ended
- * while they were connected; spec 9): it cannot connect more, and its screens keep playing.
- */
-export function overScreenLimit(licence: LicenceSummary): boolean {
-  return licence.state === 'active' && licence.screens.inUse > licence.screens.limit;
-}
-
-/**
  * How many screens are parked now (docs/licence-parked-screens-design.md section 3.1): the screens
  * in use past the limit while the organisation is active; none otherwise.
  */
@@ -189,6 +281,11 @@ export function parkedCount(licence: LicenceSummary): number {
   return licence.state === 'active'
     ? Math.max(0, licence.screens.inUse - licence.screens.limit)
     : 0;
+}
+
+/** "the screen added last", "the 3 screens added last": the ones a lower limit parks. */
+function screensAddedLast(count: number): string {
+  return count === 1 ? 'the screen added last' : `the ${formatCount(count)} screens added last`;
 }
 
 /** Pairing is an add: nobody can while the organisation is read-only. */
@@ -213,7 +310,7 @@ export function pairAgainLimit(licence: LicenceSummary, lost: number): string | 
 export function pairAfterwardsText(licence: LicenceSummary): string {
   if (licence.state !== 'active') return NO_PLAYER_PAIRED;
   const how = 'To pair a player afterwards, enter the code it shows then.';
-  return overScreenLimit(licence)
+  return parkedCount(licence) > 0
     ? `${how} ${MORE_THAN_LICENSED} a player can be paired only when a licence is free.`
     : how;
 }
@@ -223,10 +320,24 @@ function screenLicencesText(count: number): string {
   return count === 1 ? '1 screen licence' : `${formatCount(count)} screen licences`;
 }
 
-/** The words of the notice of an organisation over its limit, or null when it is not (section 3.9). */
-export function parkedNotice(licence: LicenceSummary): ParkingWords | null {
-  if (!overScreenLimit(licence)) return null;
+/**
+ * The words of the notice of an organisation over its limit, or null when it is not (section
+ * 3.9). `held` is how many parked screens show the holding screen now, which the Screens page
+ * counts from the status views (heldParkedCount); null where they are not known, and then no
+ * count is given (decision 22, point 1).
+ */
+export function parkedNotice(
+  licence: LicenceSummary,
+  held: number | null = null,
+): ParkingWords | null {
   const parked = parkedCount(licence);
+  if (parked === 0) return null;
+  if (parked === 1 && (held ?? 0) > 0) {
+    return parkingWords.overOneHeld(
+      formatCount(licence.screens.inUse),
+      screenLicencesText(licence.screens.limit),
+    );
+  }
   return parkingWords.over(
     formatCount(licence.screens.inUse),
     screenLicencesText(licence.screens.limit),
@@ -234,7 +345,32 @@ export function parkedNotice(licence: LicenceSummary): ParkingWords | null {
       ? 'The screen added last is parked'
       : `The ${formatCount(parked)} screens added last are parked`,
     parked === 1,
+    heldClause(held ?? 0),
   );
+}
+
+/**
+ * " 2 of them show a holding screen." after the notice's hold sentence, or nothing when none
+ * does: the table's clause, with this build's one-screen form. One parked screen that is held
+ * has its own notice (parkingWords.overOneHeld).
+ */
+function heldClause(held: number): string {
+  if (held <= 0) return '';
+  return ` ${formatCount(held)} of them ${held === 1 ? 'shows' : 'show'} a holding screen.`;
+}
+
+/**
+ * How many of the screens' status views say a parked screen is held: its hold day set and not
+ * after the view's `asOf` (docs/licence-email-phase-design.md section 6.6). A screen with nothing
+ * published has no hold day, so it is never counted (section 6.1).
+ */
+export function heldParkedCount(views: readonly DeliveryStatusView[]): number {
+  return views.filter((view) => view.parked && isHeldView(view)).length;
+}
+
+/** The view says its screen is held now: its hold day is set and not after `asOf` (section 6.6). */
+export function isHeldView(view: DeliveryStatusView): boolean {
+  return view.holdFrom !== null && Date.parse(view.holdFrom) <= Date.parse(view.asOf);
 }
 
 /** One screen a coming drop will park: its name, and when (the status view's `parkedFrom`). */
@@ -244,7 +380,7 @@ export interface ParkingSoon {
 }
 
 /** At most this many screens are named in the notice of a coming drop; then "and 3 more". */
-export const PARKING_SOON_NAMED = 5;
+const PARKING_SOON_NAMED = 5;
 
 const NAME_LIST = new Intl.ListFormat('en-AU', { style: 'long', type: 'conjunction' });
 
@@ -298,9 +434,7 @@ function comingWords(
       ? one
         ? 'one more screen'
         : `${formatCount(count)} more screens`
-      : one
-        ? 'the screen added last'
-        : `the ${formatCount(count)} screens added last`;
+      : screensAddedLast(count);
   return parkingWords.coming(
     firstDayLabel(drop.at),
     screenLicencesText(drop.limit),
@@ -334,22 +468,99 @@ export function parkingSoonSummary(
 }
 
 /** What a parked screen's badge says, and the line under it (section 3.9). */
-export { PARKED_LABEL, PARKED_TEXT } from './screenStatusPush.ts';
+export { PARKED_HELD_TEXT, PARKED_LABEL, PARKED_TEXT } from './screenStatusPush.ts';
 
 /**
  * The quieter badge of a screen a coming drop will park: "Parked from 3 Mar". Short, to fit the
  * Screens list's Status column; the notice above the list and the screen's own page give the year.
  */
 export function parkedFromLabel(from: string): string {
-  const [year = 0, month = 1, day = 1] = lastSydneyDayOf(Date.parse(from) + 1)
-    .split('-')
-    .map(Number);
-  return `Parked from ${SHORT_DAY_LABEL.format(Date.UTC(year, month - 1, day))}`;
+  return `Parked from ${SHORT_DAY_LABEL.format(Date.parse(from))}`;
 }
 
-/** The screen's own page, for a screen a coming drop will park (section 3.10). */
+/**
+ * The screen's own page, for a screen a coming drop will park (section 3.10): the hold sentence in
+ * place of "It will keep playing what it has" (decision 22, point 1).
+ */
 export function parkedFromText(from: string): string {
-  return `From ${firstDayLabel(from)} this screen will be parked, if nothing changes. It will keep playing what it has, but nothing new can be pushed to it.`;
+  return `From ${firstDayLabel(from)} this screen will be parked, if nothing changes. Nothing new can be pushed to it then. ${parkedHoldSentence(true)}`;
+}
+
+/**
+ * The e-mail phase's badges and line of a held screen (docs/licence-email-phase-design.md
+ * sections 6.6 and 6.10; words final with item 45, decision 23).
+ * - "Held" beside a status that is not "Holding screen" (not reporting, not paired, waiting for
+ *   the player), with a sentence for screen readers that is true beside "Not paired" too
+ *   (decision 23, 5b);
+ * - "Holding screen from 1 Aug" on a parked screen once its `parked` e-mail was handed over, short
+ *   to fit the Screens list's Status column, as "Parked from";
+ * - "Holding screen since 1 August 2028." on the screen's own page.
+ */
+export const HELD_LABEL = 'Held';
+export const HELD_TEXT =
+  'A player paired to this screen gets a holding screen instead of its content.';
+
+export function holdingFromLabel(holdFrom: string): string {
+  return `Holding screen from ${SHORT_DAY_LABEL.format(Date.parse(holdFrom))}`;
+}
+
+export function holdingSinceText(holdFrom: string): string {
+  return `Holding screen since ${firstDayLabel(holdFrom)}.`;
+}
+
+/**
+ * The name of a notice sent, on the Licence page (decision 22, point 2): no day count, because a
+ * late notice gives its real number of days in the e-mail; "trial" where the e-mail said it, by
+ * the notice itself where it can (decision 24): an ending warning by its kind, the shared last-day
+ * one by the e-mail's rule over the licences that had started when it was sent, and `ended` by the
+ * cover that ended last before it was sent; for `renewed`, by renewalKindOf over the listed
+ * licences (decision 23, 2b), which can change later (accepted, decision 24); a parked-screens
+ * e-mail with how many screens it named.
+ */
+export function licenceNoticeName(notice: LicenceNoticeSent, licence: LicenceSummary): string {
+  const grants = grantsOf(licence);
+  const at = Date.parse(notice.sentAt);
+  switch (notice.kind) {
+    case 'ending_60':
+    case 'ending_14':
+    case 'ending_7':
+    case 'ending_3':
+    case 'ending_1': {
+      // Decision 24: the warning's own kind, and for the shared last-day one, the e-mail's rule
+      // over the licences that had started when it was sent.
+      const cover = endingNoticeCoverOf(notice.kind);
+      const trial =
+        cover === 'shared'
+          ? coverKindOf(
+              grants.filter((g) => g.startsAt <= at),
+              at,
+            ) === 'trial'
+          : cover === 'trial';
+      return trial ? 'Trial ending' : 'Licence ending';
+    }
+    case 'ended':
+      return coverEndedBy(grants, at)?.kind === 'trial' ? 'Trial ended' : 'Licence ended';
+    case 'drop':
+      return 'Fewer screen licences coming';
+    case 'hold_7':
+    case 'hold_1':
+      return 'Holding screen coming';
+    case 'held':
+      return 'Holding screen started';
+    case 'renewed': {
+      const kind = renewalKindOf(grants, at);
+      if (kind === 'trial') return 'Trial extended';
+      return kind === 'after_trial' ? 'Licence in place' : 'Licence renewed';
+    }
+    case 'parked':
+      return notice.screens === 1
+        ? 'Screen parked'
+        : `${formatCount(notice.screens)} screens parked`;
+    case 'parked_hold_7':
+      return 'Parked screens: holding screen coming';
+    case 'parked_held':
+      return 'Parked screens: holding screen started';
+  }
 }
 
 export const LICENCE_STATE_LABELS: { readonly [S in LicenceState]: string } = {
@@ -427,7 +638,7 @@ export const READ_ONLY_ORGANISATION_NOTE =
   'This organisation is read-only, so nothing here can be edited.';
 
 /** The 409s that refuse to delete something still in use (packages/contracts/src/errors.ts). */
-export const IN_USE_CODES: ReadonlySet<string> = new Set([
+const IN_USE_CODES: ReadonlySet<string> = new Set([
   'media_in_use',
   'playlist_in_use',
   'app_in_use',

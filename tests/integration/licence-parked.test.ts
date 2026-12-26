@@ -59,7 +59,7 @@ const parkedSays = (inUse: number, limit: number): string => {
   const over = inUse - limit;
   const which =
     over === 1 ? 'so the one added last is parked' : `so the ${String(over)} added last are parked`;
-  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.`;
+  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.`;
 };
 const LOCKED_SAYS =
   "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.";
@@ -399,6 +399,7 @@ describe('parked screens', () => {
       target: Target,
       severity: 'emergency' | 'warning' | 'notice' = 'emergency',
       durationMinutes = 60,
+      key: string = randomUUID(),
     ) =>
       operator.fetch('/api/emergency-messages', {
         method: 'POST',
@@ -408,7 +409,7 @@ describe('parked screens', () => {
           durationMinutes,
           target,
         },
-        headers: { 'idempotency-key': randomUUID() },
+        headers: { 'idempotency-key': key },
       });
     const sent = async (response: Response): Promise<string> => {
       expect(response.status, await response.clone().text()).toBe(201);
@@ -556,6 +557,29 @@ describe('parked screens', () => {
       expect(answers.map((answer) => answer.status).sort()).toEqual([
         201, 409, 409, 409, 409, 409, 409, 409,
       ]);
+    });
+
+    it('does not count an Emergency message sent to live screens only, while a screen is parked', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency, live only', 2);
+      const [a = ''] = displayIds;
+      await shrinkTo(org, 1);
+      for (let n = 0; n < 3; n += 1) {
+        await sent(await send(owner, screens(a), 'emergency', 15));
+      }
+      await sent(await send(owner, { scope: 'all' }, 'emergency', 15));
+    });
+
+    it('answers a repeat by its key as the first call was, also once the licence would refuse the message', async () => {
+      const { org, owner, displayIds } = await fleet('Parked: emergency, repeat', 2);
+      const [, b = ''] = displayIds;
+      const key = randomUUID();
+      const id = await sent(await send(owner, screens(b), 'warning', 240, key));
+      await shrinkTo(org, 1);
+      expect(await parkedIds(owner)).toEqual([b]);
+      const repeat = await send(owner, screens(b), 'warning', 240, key);
+      expect(repeat.status, await repeat.clone().text()).toBe(200);
+      expect(((await repeat.json()) as { message: { id: string } }).message.id).toBe(id);
+      expect(await restrictedRows(owner)).toHaveLength(0);
     });
 
     it('[B26.6] limits every message of a locked and of a try-out organisation, and still lets them send the highest severity and clear', async () => {

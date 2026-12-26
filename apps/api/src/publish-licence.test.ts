@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { COUNTING_LICENCE, readsLicences } from './change.test-support.ts';
 import type { AppContext } from './context.ts';
 import { HttpError } from './errors.ts';
-import { parkingOf, screenParkedMessage, type LicenceRow } from './licence.ts';
+import { parkingOf, readParking, screenParkedMessage, type LicenceRow } from './licence.ts';
 import {
   auditRejectedPublication,
   contentPathOf,
@@ -113,9 +113,9 @@ const [FIRST = '', SECOND = '', THIRD = ''] = IN_USE;
 /** What a person reads at a parked screen (section 3.3), written out. */
 const PARKED_SAYS = {
   threeOverOne:
-    'This screen is parked: 3 screens are connected and this organisation has 1 screen licence, so the 2 added last are parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+    'This screen is parked: 3 screens are connected and this organisation has 1 screen licence, so the 2 added last are parked. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.',
   threeOverTwo:
-    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.',
 } as const;
 
 describe('parked screens (docs/licence-parked-screens-design.md sections 3.1 and 3.3)', () => {
@@ -229,9 +229,14 @@ describe('readLicenceIssuesFor on a connection', () => {
 
   /**
    * A pool whose transaction answers the licence read with `rows`, which displays use a licence
-   * with `inUse` (sec.displays_in_use), and their order with the same list; and what it was sent.
+   * with `inUse` (sec.displays_in_use), and their order with `ordered`, the same list unless
+   * given; and what it was sent.
    */
-  function poolAnswering(rows: readonly LicenceRow[], inUse: readonly string[] = []) {
+  function poolAnswering(
+    rows: readonly LicenceRow[],
+    inUse: readonly string[] = [],
+    ordered: readonly string[] = inUse,
+  ) {
     const sent: string[] = [];
     const pool = {
       connect: () =>
@@ -246,7 +251,7 @@ describe('readLicenceIssuesFor on a connection', () => {
               return Promise.resolve({ rows: inUse.map((id) => ({ display_id: id })) });
             }
             if (text.includes('ORDER BY created_at, id')) {
-              return Promise.resolve({ rows: inUse.map((id) => ({ id })) });
+              return Promise.resolve({ rows: ordered.map((id) => ({ id })) });
             }
             return Promise.resolve({ rows: [] });
           },
@@ -282,6 +287,15 @@ describe('readLicenceIssuesFor on a connection', () => {
         readLicenceIssuesFor(tx, clockAt('2027-06-01T00:00:00.000Z'), DISPLAY, 'schedule'),
       ),
     ).toEqual(licenceIssuesOf('tryout', false, 'schedule'));
+  });
+
+  it('puts the screens in the list order for a coming drop too, while none is parked yet', async () => {
+    // sec.displays_in_use answers in no order; the Screens list's order says which will be parked.
+    const topUp = { ...licenceOf(1), ends_at: new Date('2027-06-11T00:00:00.000Z') };
+    const { db } = poolAnswering([licenceOf(2), topUp], [THIRD, SECOND, FIRST], IN_USE);
+    const parking = await readOrg(db, ORG, (tx) => readParking(tx, AT));
+    expect([...parking.parked]).toEqual([]);
+    expect([...parking.parkedFrom.keys()]).toEqual([THIRD]);
   });
 
   it('refuses a parked screen with screen_parked, after the state, and lets the others through', async () => {

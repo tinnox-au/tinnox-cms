@@ -5,13 +5,18 @@ import { render } from 'vitest-browser-react';
 import {
   ACTIVE_LICENCE,
   BOOKED_TRYOUT_LICENCE,
+  COMING_LICENCE,
   ENDING_SOON_LICENCE,
   ENDING_SOON_NOW,
+  HELD_LICENCE,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
   TRIAL_ENDED_LICENCE,
+  TRIAL_HELD_LICENCE,
   TRIAL_LICENCE,
+  TRIAL_WARNED_LICENCE,
   TRYOUT_LICENCE,
+  WARNED_LICENCE,
   withUpcoming,
   WithSession,
 } from '../session/session.test-support.tsx';
@@ -29,14 +34,29 @@ function renderBanner(role: Role, licence: LicenceSummary, at = '/dashboard') {
 
 const TRYOUT_FACT = 'This is a try-out. You can look around; nothing can be changed yet.';
 const LOCKED_FACT =
-  'Your licence ended on 30 June 2028. Screens keep playing. Nothing can be changed until it is renewed.';
+  'Your licence ended on 30 June 2028. Screens keep playing for now. Nothing can be changed until it is renewed.';
 const ENDING_FACT =
-  'Your licence ends on 30 June 2028. After that, screens keep playing, but nothing can be changed until it is renewed.';
+  'Your licence ends on 30 June 2028. After that, nothing can be changed until it is renewed, and screens keep playing for at least 30 days after we e-mail that it has ended.';
 const TRIAL_FACT =
   'This is a trial. It ends on 30 June 2028. After that, screens keep playing for now, but nothing can be changed until a licence starts.';
 const TRIAL_ENDED_FACT =
-  'Your trial ended on 30 June 2028. Screens keep playing. Nothing can be changed until a licence starts.';
+  'Your trial ended on 30 June 2028. Screens keep playing for now. Nothing can be changed until a licence starts.';
 const WHO = 'An Owner or an Admin of this organisation can ask TINNOX';
+const WARNED_FACT =
+  'Your licence ended on 30 June 2028. Screens keep playing until 31 July 2028; from 1 August 2028 they show a holding screen. Nothing can be changed until it is renewed.';
+const HELD_FACT =
+  'Your licence ended on 30 June 2028. Your screens show a holding screen until it is renewed. Nothing can be changed until then.';
+const TRIAL_WARNED_FACT =
+  'Your trial ended on 30 June 2028. Screens keep playing until 31 July 2028; from 1 August 2028 they show a holding screen. Nothing can be changed until a licence starts.';
+const TRIAL_HELD_FACT =
+  'Your trial ended on 30 June 2028. Your screens show a holding screen until a licence starts. Nothing can be changed until then.';
+const BACK = 'Renewing brings back every screen the licence covers within minutes.';
+const TRIAL_BACK = 'When a licence starts, every screen it covers comes back within minutes.';
+const PARKED_FACT =
+  '17 screens are parked: 37 are connected and this organisation has 20 screen licences. They keep playing what they have but get nothing new, and each shows a holding screen 30 days after we e-mail that it is parked.';
+const COMING_FACT =
+  'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 5 screens added last will be parked from that day. The Screens page shows which.';
+const MORE = 'Ask TINNOX for more licences, or disconnect screens you no longer need.';
 
 /** What each role reads, by state (licence spec 7). */
 const READS: readonly {
@@ -156,6 +176,96 @@ const READS: readonly {
       viewer: `${TRIAL_ENDED_FACT} The next licence starts on 15 July 2028.`,
     },
   },
+  // The e-mail phase's rows (docs/licence-email-phase-design.md section 15; decision 22).
+  {
+    state: 'warned of the hold',
+    licence: WARNED_LICENCE,
+    title: 'Licence ended',
+    text: {
+      owner: `${WARNED_FACT} Ask TINNOX to renew it. ${BACK}`,
+      admin: `${WARNED_FACT} Ask TINNOX to renew it. ${BACK}`,
+      editor: `${WARNED_FACT} ${WHO} to renew it.`,
+      viewer: WARNED_FACT,
+    },
+  },
+  {
+    state: 'held',
+    licence: HELD_LICENCE,
+    title: 'Screens on hold',
+    text: {
+      owner: `${HELD_FACT} Ask TINNOX to renew it. ${BACK}`,
+      admin: `${HELD_FACT} Ask TINNOX to renew it. ${BACK}`,
+      editor: `${HELD_FACT} ${WHO} to renew it.`,
+      viewer: HELD_FACT,
+    },
+  },
+  {
+    state: 'trial ended, warned of the hold',
+    licence: TRIAL_WARNED_LICENCE,
+    title: 'Trial ended',
+    text: {
+      owner: `${TRIAL_WARNED_FACT} Ask TINNOX for a licence. ${TRIAL_BACK}`,
+      admin: `${TRIAL_WARNED_FACT} Ask TINNOX for a licence. ${TRIAL_BACK}`,
+      editor: `${TRIAL_WARNED_FACT} ${WHO} for a licence.`,
+      viewer: TRIAL_WARNED_FACT,
+    },
+  },
+  {
+    state: 'trial ended, held',
+    licence: TRIAL_HELD_LICENCE,
+    title: 'Screens on hold',
+    text: {
+      owner: `${TRIAL_HELD_FACT} Ask TINNOX for a licence. ${TRIAL_BACK}`,
+      admin: `${TRIAL_HELD_FACT} Ask TINNOX for a licence. ${TRIAL_BACK}`,
+      editor: `${TRIAL_HELD_FACT} ${WHO} for a licence.`,
+      viewer: TRIAL_HELD_FACT,
+    },
+  },
+  {
+    state: 'held, with its renewal on file',
+    licence: withUpcoming(HELD_LICENCE, '2028-08-14T14:00:00.000Z'),
+    title: 'Screens on hold',
+    text: {
+      owner: `${HELD_FACT} The next licence starts on 15 August 2028.`,
+      admin: `${HELD_FACT} The next licence starts on 15 August 2028.`,
+      editor: `${HELD_FACT} The next licence starts on 15 August 2028.`,
+      viewer: `${HELD_FACT} The next licence starts on 15 August 2028.`,
+    },
+  },
+  {
+    // A licence on file that starts before the hold day: no screen is held, so no hold day.
+    state: 'warned, with a renewal before the hold day',
+    licence: withUpcoming(WARNED_LICENCE),
+    title: 'Licence ended',
+    text: {
+      owner: `${LOCKED_FACT} The next licence starts on 15 July 2028.`,
+      admin: `${LOCKED_FACT} The next licence starts on 15 July 2028.`,
+      editor: `${LOCKED_FACT} The next licence starts on 15 July 2028.`,
+      viewer: `${LOCKED_FACT} The next licence starts on 15 July 2028.`,
+    },
+  },
+  {
+    state: 'screens parked',
+    licence: OVER_LIMIT_LICENCE,
+    title: 'Screens parked',
+    text: {
+      owner: `${PARKED_FACT} ${MORE}`,
+      admin: `${PARKED_FACT} ${MORE}`,
+      editor: `${PARKED_FACT} ${WHO} for more licences.`,
+      viewer: PARKED_FACT,
+    },
+  },
+  {
+    state: 'fewer screens coming',
+    licence: COMING_LICENCE,
+    title: 'Fewer screen licences soon',
+    text: {
+      owner: `${COMING_FACT} ${MORE}`,
+      admin: `${COMING_FACT} ${MORE}`,
+      editor: `${COMING_FACT} ${WHO} for more licences.`,
+      viewer: COMING_FACT,
+    },
+  },
 ];
 
 beforeEach(() => {
@@ -181,22 +291,34 @@ describe('the licence banner (licence spec section 7)', () => {
     }
   }
 
-  it('is not shown while the licence is active and not ending soon, over the limit too', async () => {
-    for (const licence of [ACTIVE_LICENCE, OVER_LIMIT_LICENCE]) {
-      vi.setSystemTime(Date.parse('2026-12-17T00:00:00.000Z'));
-      const screen = await renderBanner('owner', licence);
-      expect(screen.container.querySelector('[data-testid="licence-banner"]')).toBeNull();
-      await screen.unmount();
+  it('is not shown while the licence is active and not ending soon', async () => {
+    vi.setSystemTime(Date.parse('2026-12-17T00:00:00.000Z'));
+    const screen = await renderBanner('owner', ACTIVE_LICENCE);
+    expect(screen.container.querySelector('[data-testid="licence-banner"]')).toBeNull();
+  });
+
+  it('leaves screens parked and fewer screens coming to the Screens and Licence pages’ own notices', async () => {
+    for (const licence of [OVER_LIMIT_LICENCE, COMING_LICENCE]) {
+      for (const at of ['/screens', '/licence', '/screens/']) {
+        const screen = await renderBanner('owner', licence, at);
+        expect(screen.container.querySelector('[data-testid="licence-banner"]')).toBeNull();
+        await screen.unmount();
+      }
+      // A screen's own page has no such notice: the banner says it there.
+      const detail = await renderBanner('owner', licence, '/screens/abc');
+      await expect.element(detail.getByTestId('licence-banner')).toBeVisible();
+      await detail.unmount();
     }
   });
 
-  it('starts 60 days before the licence ends, and not a moment sooner', async () => {
-    const until = Date.parse(ENDING_SOON_LICENCE.activeUntil ?? '');
-    vi.setSystemTime(until - 60 * 24 * 60 * 60 * 1000 - 1000);
+  it('starts at 00:00 Sydney 60 days before a yearly licence ends, and not a moment sooner', async () => {
+    // Last day 30 June 2028: from 2 May 2028 in Sydney, the day of the first e-mail.
+    const from = Date.parse('2028-05-01T14:00:00.000Z');
+    vi.setSystemTime(from - 1000);
     const early = await renderBanner('owner', ENDING_SOON_LICENCE);
     expect(early.container.querySelector('[data-testid="licence-banner"]')).toBeNull();
     await early.unmount();
-    vi.setSystemTime(until - 60 * 24 * 60 * 60 * 1000);
+    vi.setSystemTime(from);
     const due = await renderBanner('owner', ENDING_SOON_LICENCE);
     await expect.element(due.getByTestId('licence-banner')).toBeVisible();
   });

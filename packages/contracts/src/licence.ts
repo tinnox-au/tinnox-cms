@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { UtcTimestampSchema } from './ids.ts';
+import { OpaqueTokenSchema } from './pairing.ts';
 
 // Staff-approved licences, phase 1 (docs/licence-phase-1-build-spec.md sections 4 and 6.4).
 
@@ -112,9 +113,10 @@ export const LICENCE_END_HOWS = ['until', 'now', 'void'] as const;
 export const LicenceEndHowSchema = z.enum(LICENCE_END_HOWS);
 export type LicenceEndHow = z.infer<typeof LicenceEndHowSchema>;
 
-// The references a staff command records: the shapes of --request-ref and --executed-by in
-// scripts/lib/provision.ts (REFERENCE, STAFF_ID), which take no "@" and no space, so no e-mail
-// address or name reaches an audit row.
+// The references a staff command records, in the shapes the staff tool holds them to (REFERENCE
+// for --request-ref and --confirmed-with, STAFF_ID for --executed-by): no "@" and no space, so no
+// e-mail address. A name without a space (jane.smith) or a short web address still fits a
+// reference: only the runbook's rule keeps them out of the append-only row (RES-157).
 const RequestRef = z.string().regex(/^[A-Za-z0-9._:/-]{1,64}$/);
 const StaffId = z.string().regex(/^[a-z][a-z0-9._-]{1,39}$/);
 
@@ -153,6 +155,107 @@ export const LicenceEndAuditDetailSchema = z
   .strict();
 export type LicenceEndAuditDetail = Readonly<z.infer<typeof LicenceEndAuditDetailSchema>>;
 
+// The e-mail phase (docs/licence-email-phase-design.md). Values are the design's; the section
+// is named on each.
+
+/**
+ * The kinds of a `licence_notice` row (sections 4.2, 4.4, 5.1 and 6.10). Twin of the `kind` list
+ * of `licence_notice` (slice E2).
+ */
+export const LICENCE_NOTICE_KINDS = [
+  'ending_60',
+  'ending_14',
+  'ending_7',
+  'ending_3',
+  'ending_1',
+  'drop',
+  'ended',
+  'hold_7',
+  'hold_1',
+  'held',
+  'renewed',
+  'parked',
+  'parked_hold_7',
+  'parked_held',
+  'unreachable',
+] as const;
+export const LicenceNoticeKindSchema = z.enum(LICENCE_NOTICE_KINDS);
+export type LicenceNoticeKind = z.infer<typeof LicenceNoticeKindSchema>;
+
+/** The steps of an `org.licence_notice` audit row (section 5.4). */
+export const LICENCE_NOTICE_STEPS = ['attempt', 'sent', 'closed'] as const;
+export const LicenceNoticeStepSchema = z.enum(LICENCE_NOTICE_STEPS);
+export type LicenceNoticeStep = z.infer<typeof LicenceNoticeStepSchema>;
+
+/** Days from the Sydney date of an `ended` or `parked` notice's `sent_at` to the hold day `H` minus one (sections 6.1, 10.1: "the 31st day"). */
+export const HOLD_AFTER_NOTICE_DAYS = 30;
+
+/** The hour in Sydney at which a notice is due on its day (section 4.1). */
+export const LICENCE_NOTICE_DUE_HOUR = 9;
+
+/** The hour in Sydney at which a hold starts on its hold day `H` (section 6.1): after midnight everywhere in Australia. */
+export const LICENCE_HOLD_START_HOUR = 5;
+
+/** The hold reminders go this many days before `H` (section 4.2: `hold_7`, `hold_1`). */
+export const LICENCE_HOLD_REMINDER_DAYS = [7, 1] as const;
+
+/** A notice that has no `sent_at` is tried again no sooner than this after its last attempt (section 5.2). */
+export const LICENCE_NOTICE_ATTEMPT_SPACING_MS = 24 * 60 * 60 * 1000;
+
+/** A staff licence shorter than this many days follows the monthly rule; this long or longer, the yearly one (section 4.2, item 48). */
+export const LICENCE_YEARLY_MIN_DAYS = 60;
+
+/** The most screens a `drop` notice names; the rest are "and N more" (section 4.2). */
+export const LICENCE_DROP_NAMES_MAX = 50;
+
+/**
+ * TINNOX's contact line (item 44; decision 23, point 1): the value of "Contact TINNOX: ⟨line⟩" in
+ * every customer e-mail, the confirmation e-mail and, for Owners and Admins, the Licence page. One
+ * line, no full stop at the end. Michael's value of 2026-12-26, "for now": a change is made here
+ * and nowhere else.
+ */
+export const LICENCE_CONTACT_LINE = 'support@tinnox.com.au';
+
+/** Licence contacts per organisation: at least 1, at most 5 (section 3.1). */
+export const LICENCE_CONTACTS_MIN = 1;
+export const LICENCE_CONTACTS_MAX = 5;
+
+/** How long a confirmation link lasts, in days (section 3.2). */
+export const LICENCE_CONFIRM_LINK_DAYS = 14;
+
+/** Most confirmation links one contact is sent (section 3.2). */
+export const LICENCE_CONFIRM_LINKS_MAX = 3;
+
+/** Most addresses in `LICENCE_STAFF_EMAILS` (section 4.3). */
+export const LICENCE_STAFF_EMAILS_MAX = 20;
+
+/**
+ * One licence contact as the Licence page lists it (section 6.6): the address and whether it has
+ * confirmed. Never the link's hash, expiry or count.
+ */
+export const LicenceContactSummarySchema = z
+  .object({ email: z.string().min(3).max(254), confirmed: z.boolean() })
+  .strict();
+export type LicenceContactSummary = z.infer<typeof LicenceContactSummarySchema>;
+
+/** The Licence page lists at most this many notices sent, the newest (decision 22, point 2). */
+export const LICENCE_NOTICES_LISTED_MAX = 50;
+
+/**
+ * One e-mail of notices handed over to the licence contacts (section 6.6; decision 22, point 2):
+ * its kind, when it was handed over, and how many rows it recorded, which for `parked` is how
+ * many screens it named (one row each) and otherwise 1. Never a screen, the instant it is about,
+ * the recipients or the attempts. Staff's daily list (`unreachable`) is no notice to the contacts.
+ */
+export const LicenceNoticeSentSchema = z
+  .object({
+    kind: LicenceNoticeKindSchema.exclude(['unreachable']),
+    sentAt: UtcTimestampSchema,
+    screens: z.number().int().min(1),
+  })
+  .strict();
+export type LicenceNoticeSent = z.infer<typeof LicenceNoticeSentSchema>;
+
 /** The `licence` field of `GET /api/session` (spec 6.4), for every role. */
 export const LicenceSummarySchema = z
   .object({
@@ -184,7 +287,84 @@ export const LicenceSummarySchema = z
      * trial. False in a try-out.
      */
     trial: z.boolean(),
+    /**
+     * The organisation's hold day `H` (docs/licence-email-phase-design.md sections 6.1 and 6.6):
+     * 05:00 Sydney on the 31st day after the `ended` notice about this lock was handed over, from
+     * which every screen with something published shows the holding screen. Null unless locked and that notice was handed
+     * over, and while holds are off (LICENCE_HOLDS_OFF, section 6.9), so the banner reads as
+     * before the hold.
+     */
+    holdFrom: UtcTimestampSchema.nullable(),
+    /**
+     * The organisation is held now (rule A): every screen of it with something published shows the
+     * holding screen. False while holds are off.
+     */
+    held: z.boolean(),
     licences: z.array(LicenceSummaryItemSchema).max(LICENCE_SUMMARY_MAX),
+    /**
+     * The licence contacts, for Owners and Admins only (section 6.6; item 3, 18 Dec): the key is
+     * absent, not empty, for every other role.
+     */
+    contacts: z.array(LicenceContactSummarySchema).max(LICENCE_CONTACTS_MAX).optional(),
+    /** The notices sent, newest first, for Owners and Admins only, as `contacts` (decision 22). */
+    notices: z.array(LicenceNoticeSentSchema).max(LICENCE_NOTICES_LISTED_MAX).optional(),
   })
   .strict();
 export type LicenceSummary = z.infer<typeof LicenceSummarySchema>;
+
+/**
+ * The detail of `org.licence_notice` (section 5.4). Closed: no address, text or token.
+ * `about` is the instant the notice is about; `displayId` only for `parked`; `recipients` only
+ * for step `sent`, and never for staff's daily list record (`unreachable`), whose activity entry
+ * shows no number (2026-12-21, E5b point 8).
+ */
+export const LicenceNoticeAuditDetailSchema = z
+  .object({
+    kind: LicenceNoticeKindSchema,
+    about: UtcTimestampSchema,
+    displayId: z.uuid().optional(),
+    step: LicenceNoticeStepSchema,
+    attempt: z.number().int().min(1),
+    recipients: z.number().int().min(1).optional(),
+  })
+  .strict();
+export type LicenceNoticeAuditDetail = Readonly<z.infer<typeof LicenceNoticeAuditDetailSchema>>;
+
+/**
+ * The detail of `org.licence_contact_set` (section 5.4): the counts before and after, and the
+ * references of the staff run (the shapes of `LicenceGrantAuditDetailSchema`). `after` is 0 only
+ * when the last contact was removed on request (`--removed-on-request`, section 3.1, 2026-12-21).
+ */
+export const LicenceContactSetAuditDetailSchema = z
+  .object({
+    before: z.number().int().min(0).max(LICENCE_CONTACTS_MAX),
+    after: z.number().int().min(0).max(LICENCE_CONTACTS_MAX),
+    requestRef: RequestRef,
+    confirmedWith: RequestRef,
+    executedBy: StaffId,
+  })
+  .strict();
+export type LicenceContactSetAuditDetail = Readonly<
+  z.infer<typeof LicenceContactSetAuditDetailSchema>
+>;
+
+/** The detail of `org.licence_contact_confirm_issued` (section 5.4): which contact, which link of at most three. */
+export const LicenceContactConfirmIssuedAuditDetailSchema = z
+  .object({
+    contactId: z.uuid(),
+    link: z.number().int().min(1).max(LICENCE_CONFIRM_LINKS_MAX),
+  })
+  .strict();
+export type LicenceContactConfirmIssuedAuditDetail = Readonly<
+  z.infer<typeof LicenceContactConfirmIssuedAuditDetailSchema>
+>;
+
+/** What the confirmation link's page posts (section 3.2): the token from the link's fragment. */
+export const LicenceContactConfirmSchema = z.object({ token: OpaqueTokenSchema }).strict();
+export type LicenceContactConfirm = z.infer<typeof LicenceContactConfirmSchema>;
+
+/** The detail of `org.licence_contact_confirm` (section 5.4). */
+export const LicenceContactConfirmAuditDetailSchema = z.object({ contactId: z.uuid() }).strict();
+export type LicenceContactConfirmAuditDetail = Readonly<
+  z.infer<typeof LicenceContactConfirmAuditDetailSchema>
+>;

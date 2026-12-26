@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
-import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
@@ -276,7 +276,7 @@ describe('publishing an earlier version again', () => {
     await shows(effects.getByTestId('wayfinding-publish-effect-links'), 'Kiosk sign');
     await shows(effects.getByTestId('wayfinding-publish-effect-apps'), 'Kiosk screen');
     await shows(effects.getByTestId('wayfinding-publish-effect-places'), 'Visitor kiosk');
-    await shows(effects, SCREENS_KEEP_NOTE);
+    await shows(effects, screensKeepNote(false));
     await expect.element(effects).not.toMatchTextContent(/Gate s/);
   });
 
@@ -403,19 +403,21 @@ describe('publishing an earlier version again', () => {
   it('holds what it replaces as it was at its opening, so a colleague’s publish meanwhile answers stale', async () => {
     const onStale = vi.fn();
     const dialogOf = (publishedVersionId: string) => (
-      <ToastProvider>
-        <PublishMapDialog
-          map={{ ...MAP, publishedVersionId }}
-          nowPublishedAt={NOW.publishedAt}
-          target={TARGET}
-          links={[]}
-          zone="Australia/Sydney"
-          onClose={() => undefined}
-          onPublished={() => undefined}
-          onStale={onStale}
-          onReread={() => undefined}
-        />
-      </ToastProvider>
+      <AuthenticatedProvider session={sessionFor('owner')}>
+        <ToastProvider>
+          <PublishMapDialog
+            map={{ ...MAP, publishedVersionId }}
+            nowPublishedAt={NOW.publishedAt}
+            target={TARGET}
+            links={[]}
+            zone="Australia/Sydney"
+            onClose={() => undefined}
+            onPublished={() => undefined}
+            onStale={onStale}
+            onReread={() => undefined}
+          />
+        </ToastProvider>
+      </AuthenticatedProvider>
     );
     const TARGET = { version: DRAFT, checked: null };
     api.publishWayfindingMap.mockRejectedValue(lost('stale'));
@@ -507,19 +509,21 @@ describe('publishing an earlier version again', () => {
     it('does not take the publish it was opened on for its own: the same version at the same time', async () => {
       const onClose = vi.fn();
       const dialogOf = (nowPublishedAt: string | null) => (
-        <ToastProvider>
-          <PublishMapDialog
-            map={{ ...MAP, publishedVersionId: FIRST.id }}
-            nowPublishedAt={nowPublishedAt}
-            target={TARGET}
-            links={[]}
-            zone="Australia/Sydney"
-            onClose={onClose}
-            onPublished={() => undefined}
-            onStale={() => undefined}
-            onReread={() => undefined}
-          />
-        </ToastProvider>
+        <AuthenticatedProvider session={sessionFor('owner')}>
+          <ToastProvider>
+            <PublishMapDialog
+              map={{ ...MAP, publishedVersionId: FIRST.id }}
+              nowPublishedAt={nowPublishedAt}
+              target={TARGET}
+              links={[]}
+              zone="Australia/Sydney"
+              onClose={onClose}
+              onPublished={() => undefined}
+              onStale={() => undefined}
+              onReread={() => undefined}
+            />
+          </ToastProvider>
+        </AuthenticatedProvider>
       );
       const TARGET = { version: FIRST, checked: null };
       api.publishWayfindingMap.mockRejectedValue(lost('network_error'));

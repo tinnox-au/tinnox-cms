@@ -14,7 +14,7 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
-import { CLOSURE_SCREENS_NOTE, guidanceText } from '../../lib/guidance.ts';
+import { closureScreensNote, guidanceText } from '../../lib/guidance.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import {
   closedKeys,
@@ -31,6 +31,7 @@ import {
   type ClosureTimes,
 } from '../../lib/wayfindingClosures.ts';
 import { createdWords, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import {
   Banner,
   Button,
@@ -134,6 +135,7 @@ export function AddClosureDialog({
   onAdded,
   onReread,
 }: AddClosureDialogProps) {
+  const { held } = useSession().licence;
   const formId = useId();
   const effectId = useId();
   const open = map !== null;
@@ -474,7 +476,7 @@ export function AddClosureDialog({
                 )}
               </Banner>
               <p>
-                {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, true)}
+                {CLOSURE_PHONES_NOTE} {guidanceText(closureScreensNote(held), true)}
               </p>
               {mustConfirm && (
                 <>

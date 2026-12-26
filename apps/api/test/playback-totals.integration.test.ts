@@ -486,9 +486,14 @@ describe('the totals behind the playback report (CMS-78)', () => {
   });
 
   it('reads the totals of the screens asked for from the index alone', async () => {
+    // Autovacuum may have taken statistics before these rows came: October then looks empty, and a
+    // walk of the purge's index past every screen's totals looks free.
+    await asMigratorIn(org.orgId, (db) => db.query('ANALYZE public.play_quarter, public.play_day'));
+    // Not all nine screens: to read nearly every total there is, that index costs about the same.
+    const asked = sites.slice(0, 2);
     const values = [
-      sites.map((s) => s.displayId),
-      sites.map((s) => s.zone),
+      asked.map((s) => s.displayId),
+      asked.map((s) => s.zone),
       '2026-10-02',
       '2026-10-20',
     ];
@@ -517,14 +522,21 @@ describe('the totals behind the playback report (CMS-78)', () => {
         };
       },
     );
+    /** The index of each index-only scan by organisation, screen and time, in the plan's order. */
+    const keysOf = (plan: string) =>
+      [
+        ...plan.matchAll(
+          /Index Only Scan using (\w+) on .*\n *Index Cond: \(\(org_id = .*display_id = .*starts_at >= .*starts_at < /g,
+        ),
+      ].map((scan) => scan[1]);
     // Whole days from play_day once, the part-days at the two ends from play_quarter.
-    expect(plans.range.match(/Index Only Scan using play_day_key/g)).toHaveLength(1);
-    expect(plans.range.match(/Index Only Scan using play_quarter_key/g)).toHaveLength(2);
-    expect(plans.days.match(/Index Only Scan using play_quarter_key/g)).toHaveLength(1);
-    for (const plan of Object.values(plans)) {
-      expect(plan).toMatch(/Index Cond: \(\(org_id = .*display_id = .*starts_at >= .*starts_at < /);
-      expect(plan).not.toMatch(/Seq Scan on play_/);
-    }
+    expect(keysOf(plans.range), plans.range).toEqual([
+      'play_day_key',
+      'play_quarter_key',
+      'play_quarter_key',
+    ]);
+    expect(keysOf(plans.days), plans.days).toEqual(['play_quarter_key']);
+    for (const plan of Object.values(plans)) expect(plan).not.toMatch(/Seq Scan on play_/);
   });
 
   it('still answers when the records behind an unknown item’s total are gone', async () => {

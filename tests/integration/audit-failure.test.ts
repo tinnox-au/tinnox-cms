@@ -63,8 +63,10 @@ import {
   addMember,
   assignPlaylist,
   checkAlerts,
+  checkLicenceNotices,
   CLOCK,
   confirmAlertAddress,
+  confirmLicenceContact,
   createApp,
   createDisplay,
   createLayout,
@@ -79,7 +81,10 @@ import {
   heartbeatBody,
   imageItem,
   lastConfirmationToken,
+  licenceContact,
+  licenceContactWithLink,
   layoutZones,
+  lockedOrg,
   migratorUrl,
   newPairing,
   offRouteWriter,
@@ -288,7 +293,10 @@ function directory(accounts: Readonly<Record<string, IdpAccount>>): IdpDirectory
   };
 }
 
-/** licence-grant's arguments for `org`, named `name`: 2 screens for a year from now. */
+/**
+ * licence-grant's arguments for `org`, named `name`: 2 screens for a year from now, with the
+ * licence contact a licence is never written without.
+ */
 function licenceFor(org: TestOrg, name: string): LicenceGrantArgs {
   return {
     orgId: org.orgId,
@@ -300,6 +308,7 @@ function licenceFor(org: TestOrg, name: string): LicenceGrantArgs {
     reason: 'contract',
     requestRef: 'REQ-L1',
     executedBy: STAFF,
+    contacts: { emails: ['licences@example.com'], confirmedWith: 'T-1' },
   };
 }
 
@@ -611,6 +620,72 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       state: () => countOf('licence_grant', 'org_id', licensed.orgId),
       whenAuditFails: 'failed',
       whenAudited: 'committed',
+    };
+  }),
+  // The licence contacts (licence e-mail design section 3.1), here through licence-grant: when the
+  // contacts' row fails, the licence written in the same change is not kept either.
+  'org.licence_contact_set': via(OFF_ROUTE, async () => {
+    const licensed = await createOrg('Licence contacts, audit failure');
+    return {
+      attempt: () =>
+        command(() =>
+          licenceGrant(
+            provisioning,
+            directory({}),
+            licenceFor(licensed, 'Licence contacts, audit failure'),
+          ),
+        ),
+      state: async () => [
+        await countOf('licence_grant', 'org_id', licensed.orgId),
+        await countOf('licence_contact', 'org_id', licensed.orgId),
+      ],
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  // The public confirmation of a licence contact (licence e-mail design section 3.2).
+  'org.licence_contact_confirm': via(route('POST', ROUTES.licenceContactConfirm), async () => {
+    const contact = await licenceContactWithLink(org, 'audit-failure@example.com');
+    return {
+      // The link is not used up by the failure: the same token confirms afterwards.
+      attempt: () => status(confirmLicenceContact(t, contact.token)),
+      state: () => rowOf('licence_contact', contact.id),
+      whenAuditFails: 500,
+      whenAudited: 204,
+    };
+  }),
+  // The licence notice job (licence e-mail design sections 3.2 and 5.2). It runs over every
+  // organisation; this contact's row and e-mail are the answer.
+  'org.licence_contact_confirm_issued': via(OFF_ROUTE, async () => {
+    const address = 'audit-failure-link@example.com';
+    const contactId = await licenceContact(await createOrg('Licence link, audit failure'), address);
+    return {
+      attempt: async () => {
+        await checkLicenceNotices(t);
+        return `${String(t.sentMail.filter((mail) => mail.to === address).length)} e-mail(s)`;
+      },
+      state: () => rowOf('licence_contact', contactId),
+      whenAuditFails: '0 e-mail(s)',
+      whenAudited: '1 e-mail(s)',
+    };
+  }),
+  'org.licence_notice': via(OFF_ROUTE, async () => {
+    const address = 'audit-failure-notice@example.com';
+    const now = t.ctx.now();
+    // Locked for two days, so its `ended` notice is due, with one confirmed contact.
+    const locked = await lockedOrg(
+      'Licence notice, audit failure',
+      new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000),
+    );
+    await licenceContact(locked, address, now);
+    return {
+      attempt: async () => {
+        await checkLicenceNotices(t);
+        return `${String(t.sentMail.filter((mail) => mail.to === address).length)} e-mail(s)`;
+      },
+      state: () => countOf('licence_notice', 'org_id', locked.orgId),
+      whenAuditFails: '0 e-mail(s)',
+      whenAudited: '1 e-mail(s)',
     };
   }),
   'org.licence_end': via(OFF_ROUTE, async () => {

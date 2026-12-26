@@ -89,6 +89,8 @@ describe('SessionResponseSchema', () => {
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
       trial: false,
+      holdFrom: null,
+      held: false,
       licences: [
         {
           number: 'TNX-7K3M-9QWZ',

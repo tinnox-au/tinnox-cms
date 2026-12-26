@@ -8,6 +8,7 @@ import {
   type PlayerError,
   type PlayerFile,
 } from '@tinnox/contracts';
+import { isVersion8Uuid } from '@tinnox/domain';
 import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts';
 import { readStoredMap } from './maps.ts';
 
@@ -29,6 +30,7 @@ import {
 import {
   manifestHashes,
   uniqueAssets,
+  type ActiveVersion,
   type PlayerAssetStore,
   type Clock,
   type DeviceApi,
@@ -61,6 +63,11 @@ export interface StagingDeps {
   readonly sleep: Sleep;
   readonly random: () => number;
   readonly signal: AbortSignal;
+  /**
+   * Files removed during a hold because they did not open or decode, though they were stored before
+   * that try. Emptied when a publication becomes active.
+   */
+  readonly repaired: Set<string>;
   onProgress?(record: StagingRecord | null): void;
   /** The newest manifest version taken from the server; PLAYER_MANIFEST_VERSION when not given. */
   readonly manifestVersion?: ManifestVersion;
@@ -136,9 +143,15 @@ class UrlBook {
  * Removes cached assets that nothing needs. An asset is kept when it belongs to
  * the active version, to the staging version, or is on screen right now.
  * If the state cannot be read, nothing is deleted.
+ *
+ * While a holding manifest is active ("Screen paused") nothing is removed, so that the screen's
+ * own content is back without a download when the hold ends. Only an update that could not be
+ * stored, `noRoomFor`, removes files then: all but its own, which its next try uses. Without that
+ * the screen would stay paused. Another holding manifest needs no room, so it removes nothing.
  */
 export async function collectGarbage(
   deps: Pick<StagingDeps, 'state' | 'assets' | 'inUse'>,
+  noRoomFor?: Manifest,
 ): Promise<{ removed: string[]; kept: number }> {
   const [active, staging, cached] = await Promise.all([
     deps.state.getActive(),
@@ -146,8 +159,16 @@ export async function collectGarbage(
     deps.assets.list(),
   ]);
   const keep = new Set<string>(deps.inUse());
+  let update = staging?.manifest;
+  if (isHolding(active)) {
+    if (noRoomFor === undefined || isVersion8Uuid(noRoomFor.publicationId)) {
+      return { removed: [], kept: cached.length };
+    }
+    // Not the staging record's: a full disk may still have an earlier update there.
+    update = noRoomFor;
+  }
   if (active !== null) for (const hash of manifestHashes(active.manifest)) keep.add(hash);
-  if (staging !== null) for (const hash of manifestHashes(staging.manifest)) keep.add(hash);
+  if (update !== undefined) for (const hash of manifestHashes(update)) keep.add(hash);
   const removed: string[] = [];
   for (const hash of cached) {
     if (keep.has(hash)) continue;
@@ -155,6 +176,38 @@ export async function collectGarbage(
     removed.push(hash);
   }
   return { removed, kept: cached.length - removed.length };
+}
+
+/** "Screen paused" is active: the id of a holding manifest is version 8, a publication's never. */
+function isHolding(active: ActiveVersion | null): boolean {
+  return active !== null && isVersion8Uuid(active.manifest.publicationId);
+}
+
+/**
+ * `file` was stored before this try and `err` says that it does not open or decode. During a hold
+ * it is removed, so that the next try downloads it: it may have been damaged on the disk since it
+ * was checked, and `has` sees its length only. Once for each file until a publication becomes
+ * active, or one that this player cannot play would be downloaded at every try. A store that is
+ * away for a moment looks the same to a video that loads from it, so nothing goes unless the store
+ * answers here.
+ */
+async function removeDamaged(file: PlayerFile, err: unknown, deps: StagingDeps): Promise<void> {
+  const { sha256, bytes } = file;
+  // The Linux store's own fault (away, or too slow) says nothing about the bytes. In the browser a
+  // failed read of Cache Storage arrives as a raw error, like a file that cannot be read any more:
+  // one such failure removes a good file, which is downloaded once more.
+  if (err instanceof PlayerFault && err.code === 'storage_error') return;
+  if (deps.repaired.has(sha256)) return;
+  try {
+    if (!isHolding(await deps.state.getActive())) return;
+    if (!(await deps.assets.has(sha256, bytes))) return;
+    // Directly before the delete: the file may have come on screen during the calls above.
+    if (deps.signal.aborted || deps.inUse().has(sha256)) return;
+    await deps.assets.delete(sha256);
+    deps.repaired.add(sha256);
+  } catch {
+    // The store is away or refuses. The next try finds the file as this one did.
+  }
 }
 
 /**
@@ -263,18 +316,23 @@ export async function stagePublication(
     for (const asset of unique) {
       throwIfAborted(deps.signal);
       currentAssetId = asset.assetId;
-      // From the store, as the renderer will load it (on the device: streamed, with no blob).
-      const stored = await assets.openUrl(asset.sha256);
       try {
-        if (stored === null || stored.bytes !== asset.bytes) {
-          // Evicted or damaged between download and verification: drop it so a retry downloads again.
-          await assets.delete(asset.sha256).catch(() => undefined);
-          throw new PlayerFault('storage_error', 'a verified asset is missing from the cache');
+        // From the store, as the renderer will load it (on the device: streamed, with no blob).
+        const stored = await assets.openUrl(asset.sha256);
+        try {
+          if (stored === null || stored.bytes !== asset.bytes) {
+            // Evicted or damaged between download and verification: drop it so a retry downloads again.
+            await assets.delete(asset.sha256).catch(() => undefined);
+            throw new PlayerFault('storage_error', 'a verified asset is missing from the cache');
+          }
+          if (isMapFile(asset)) await checkStoredMap(deps, asset);
+          else await deps.probe(asset, stored.url);
+        } finally {
+          stored?.release();
         }
-        if (isMapFile(asset)) await checkStoredMap(deps, asset);
-        else await deps.probe(asset, stored.url);
-      } finally {
-        stored?.release();
+      } catch (err) {
+        if (!missing.includes(asset)) await removeDamaged(asset, err, deps);
+        throw err;
       }
     }
     currentAssetId = null;
@@ -297,6 +355,8 @@ export async function stagePublication(
         'registration changed during the update; not activated',
       );
     }
+    // Every file of a publication has just decoded, so this cannot start downloads again and again.
+    if (!isVersion8Uuid(publicationId)) deps.repaired.clear();
     deps.onProgress?.(null);
   } catch (err) {
     if (err instanceof RevokedError || err instanceof AbortedError) throw err;
@@ -319,15 +379,28 @@ export async function stagePublication(
     });
     try {
       if (error.code === 'quota_exceeded') {
-        // Give the space back: forget this update and remove what only it needed.
-        await state.clearStaging();
-        deps.onProgress?.(null);
-        await collectGarbage(deps);
+        // Give the space back: forget this update and remove what only it needed. During a hold
+        // the old files go instead, even when a full disk refuses to forget the update.
+        try {
+          await state.clearStaging();
+          deps.onProgress?.(null);
+        } finally {
+          await collectGarbage(deps, manifest);
+        }
       } else {
         // Keep the record: assets already verified are reused by the next attempt.
         record = { ...record, phase: 'failed' };
-        await state.putStaging(record);
-        deps.onProgress?.(record);
+        try {
+          await state.putStaging(record);
+          deps.onProgress?.(record);
+        } finally {
+          // A full disk can also be reported as a general error. During a hold the old files go
+          // then too; at any other time they are the active version's, or go when it is replaced.
+          const storeAway = err instanceof PlayerFault && err.storeAway;
+          if (error.code === 'storage_error' && !storeAway) {
+            if (isHolding(await state.getActive())) await collectGarbage(deps, manifest);
+          }
+        }
       }
     } catch {
       // Storage is failing too. The active version is untouched, which is what matters.
@@ -348,14 +421,17 @@ export async function stagePublication(
 /**
  * A map's probe: the stored document is read back, checked again for size and SHA-256 and
  * parsed. One that is not JSON is refused as `decode_failed`, as a picture that does not decode
- * is, and removed so it is never taken for a good file. Whether it is a map the screen can show
- * is the drawing's question: that one draws the renderer's plain state for its time.
+ * is, and removed so it is never taken for a good file. A store that is away for a moment has not
+ * read it, so then it stays. Whether it is a map the screen can show is the drawing's question:
+ * that one draws the renderer's plain state for its time.
  */
 async function checkStoredMap(deps: StagingDeps, file: PlayerFile): Promise<void> {
   try {
     await readStoredMap(deps.assets, file);
   } catch (err) {
-    await deps.assets.delete(file.sha256).catch(() => undefined);
+    if (!(err instanceof PlayerFault && err.storeAway)) {
+      await deps.assets.delete(file.sha256).catch(() => undefined);
+    }
     throw err;
   }
 }

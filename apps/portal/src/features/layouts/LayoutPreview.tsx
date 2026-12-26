@@ -1,6 +1,7 @@
 import type { LayoutBox } from '@tinnox/contracts';
 import { effectiveContentRect } from '@tinnox/domain';
 import { useCallback, useId, useState, type ReactNode } from 'react';
+import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_CANVAS_PAUSED } from '../../lib/guidance.ts';
 import {
@@ -28,6 +29,7 @@ import { Card, CardHeader, cssVars, cx, Field, Icon, Select, Truncate } from '..
 import { TriangleExclamationPoint } from '../../ui/icons.ts';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
+import { PlaylistMosaic } from '../shared/index.ts';
 import type { ZoneDrag } from './useZoneDrag.ts';
 import './layouts.css';
 
@@ -46,6 +48,8 @@ export interface LayoutPreviewProps {
   readonly playlistIds: readonly string[];
   /** Playlist names by id, for the zone labels. */
   readonly playlistNames: ReadonlyMap<string, string>;
+  /** Every playlist the page has read, for the picture in each zone. */
+  readonly playlists: readonly PortalPlaylistSummary[];
   /** The "Preview on" choices (`previewShapes`) and the chosen one. */
   readonly shapes: readonly PreviewShapeOption[];
   readonly option: PreviewShapeOption | undefined;
@@ -154,18 +158,22 @@ function ZoneReadout({
  * rounds as the player does; the others are left out and keep their index. The frame is a
  * picture: its accessible description gives the pixel sizes, the overlaps and a part no zone
  * covers, which a line under the frame says too, and a zone under 16 px is named in a warning,
- * never shown by colour alone. For an editor (plan slice 2) the selected zone is outlined solid,
+ * never shown by colour alone. Behind its label a zone shows the first thumbnail of its playlist,
+ * which is decoration: not what a screen shows, whose fit and crop differ.
+ * For an editor (plan slice 2) the selected zone is outlined solid,
  * and its handles sit on its inner edges in an overlay over it; a press drags an edge, or the zone
- * where it has room; `ZoneReadout` gives its numbers. Nothing in the frame takes focus: the edge
+ * where it has room, or onto another to swap the two where it has none; `ZoneReadout` gives its
+ * numbers. Nothing in the frame takes focus: the edge
  * fields are the keyboard form of every drag.
  */
-// shortcut: zone outlines only, no live content or 1:1 zoom in the preview.
+// shortcut: one playlist thumbnail per zone, no playback or 1:1 zoom in the preview.
 export function LayoutPreview({
   boxes,
   labels,
   names,
   playlistIds,
   playlistNames,
+  playlists,
   shapes,
   option,
   onShape,
@@ -258,6 +266,7 @@ export function LayoutPreview({
                 playlistId === ''
                   ? 'no playlist chosen'
                   : (playlistNames.get(playlistId) ?? 'Unknown playlist');
+              const playlist = playlists.find(({ id }) => id === playlistId);
               return (
                 <div
                   key={index}
@@ -281,6 +290,15 @@ export function LayoutPreview({
                     '--tx-zone-height': percent(rect.height, area.height),
                   })}
                 >
+                  {/* A playlist with no media (empty, apps, maps, web pages) leaves the plain outline. */}
+                  {playlist !== undefined && playlist.previewMediaIds.length > 0 && (
+                    <PlaylistMosaic
+                      className="tx-layout-preview__picture"
+                      // One picture: the seams between two would look like the edges of zones.
+                      mediaIds={playlist.previewMediaIds.slice(0, 1)}
+                      kinds={playlist.kinds}
+                    />
+                  )}
                   <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
                   {/* In its place in a zone too narrow to show which one it is (layouts.css). */}
                   <span className="tx-layout-preview__short">

@@ -1,6 +1,12 @@
 /**
  * D19 and brief section 6: the real API entry point, started with NODE_ENV=production
- * and the development configuration, must exit without ever listening.
+ * and the development configuration, must exit without ever listening. Also the alert job
+ * (src/alerts-once.ts) in production with no mailer: it names an empty LICENCE_STAFF_EMAILS at
+ * start, never runs the display alert check, goes on to the database for the licence job's
+ * close-only run, and exits 1 (docs/licence-email-phase-design.md section 4.3; 2026-12-21, E5b
+ * point 9). The close-only run itself is shown on the test database, in development
+ * configuration, by licence-notices.test.ts: a production configuration refuses the development
+ * database password, so here the database is one nobody answers.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -129,4 +135,23 @@ describe('production start-up', () => {
       ],
     ]);
   }, 120_000);
+
+  it('alerts:once with no mailer in production names the empty staff list, goes on to the database for the licence job alone, and exits 1', async () => {
+    const result = await runApiEntryPoint('src/alerts-once.ts', {
+      ...production,
+      // Nothing listens on port 1: the run reaches the database and stops there, so no job runs.
+      DATABASE_URL: `postgres://tinnox_app:${strong('database')}@127.0.0.1:1/tinnox`,
+      LICENCE_STAFF_EMAILS: '',
+      LOG_LEVEL: 'info',
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('SMTP_HOST is not set: e-mail alerts are off');
+    expect(result.output).toContain(
+      'LICENCE_STAFF_EMAILS is empty in production: licence notices are not sent',
+    );
+    // It no longer stops before the database: the licence job's close-only run needs it.
+    expect(result.output).toContain('TINNOX alert check could not check its database role:');
+    expect(result.output).not.toContain(strong('database'));
+    expect(result.output).not.toMatch(/display alert check|licence notice job/);
+  }, 60_000);
 });

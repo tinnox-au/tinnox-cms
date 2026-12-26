@@ -26,6 +26,7 @@ import {
 } from './maps.test-support.ts';
 import { collectGarbage, stagePublication, type StagingDeps } from './staging.ts';
 import type { Manifest } from '@tinnox/contracts';
+import { holdingManifest } from '@tinnox/domain';
 
 interface World {
   state: MemoryStateStore;
@@ -91,6 +92,7 @@ async function world(): Promise<World> {
           throw w.probeFailure;
       },
       inUse: () => inUse,
+      repaired: new Set(),
       clock: { now: () => Date.parse('2026-11-14T02:00:00.000Z') },
       sleep: instantSleep(),
       random: () => 0.5,
@@ -739,6 +741,396 @@ describe('collectGarbage', () => {
     w.state.active = null;
     const result = await collectGarbage(w.deps);
     expect(result.removed.sort()).toEqual([w.shared.asset.sha256, w.oldOnly.asset.sha256].sort());
+  });
+});
+
+// docs/licence-email-phase-design.md section 6.7: the player keeps the customer's files while it
+// shows "Screen paused", so that its content is back with no download when the hold ends.
+describe('the files during a hold', () => {
+  /** A holding manifest with an id as apps/api/src/holding.ts makes it: version 8. */
+  const holding = (w: World, publicationId = '9c1f0b7e-52d4-8a36-b0c8-6e7f1a2b3c4d'): Manifest => ({
+    ...holdingManifest({
+      id: w.old.displayId,
+      canvas: w.old.canvas,
+      contentRect: null,
+      rotation: 0,
+      workingHours: null,
+      timeZone: 'Australia/Sydney',
+    }),
+    publicationId,
+  });
+
+  /** The hold has begun: the holding manifest is active in place of the screen's own. */
+  async function held(): Promise<World> {
+    const w = await world();
+    expect((await stagePublication(holding(w), w.deps)).kind).toBe('activated');
+    return w;
+  }
+
+  const files = (w: World): string[] => [...w.assets.blobs.keys()].sort();
+  const hashes = (...assets: TestAsset[]): string[] => assets.map((a) => a.asset.sha256).sort();
+
+  it('removes the old files when a new publication does not fit, and the next try activates it', async () => {
+    const w = await held();
+    expect(files(w)).toEqual(hashes(w.shared, w.oldOnly));
+
+    // Changed during the hold: it needs 180 bytes more, and 172 are free. Without `oldOnly` it fits.
+    w.assets.quota = 300;
+    const first = await stagePublication(w.next, w.deps);
+    expect(first).toMatchObject({ kind: 'failed', error: { code: 'quota_exceeded' } });
+    expect(files(w)).toEqual(hashes(w.shared));
+
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('activated');
+    expect(files(w)).toEqual(hashes(w.shared, w.fresh1, w.fresh2));
+  });
+
+  it('removes the old files even when the full disk refuses the write that forgets the update', async () => {
+    const w = await held();
+    w.assets.quota = 300;
+    w.state.failing.add('clearStaging');
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual(hashes(w.shared));
+  });
+
+  it('keeps every file when it is another holding screen that does not fit', async () => {
+    const w = await held();
+    // It has no files: what does not fit is the small write that makes it active.
+    w.state.activate = async () => {
+      throw new DOMException('injected: full', 'QuotaExceededError');
+    };
+    const turned = holding(w, '1d7a4e20-8b3c-8f59-9e61-0a4b5c6d7e8f');
+    expect(await stagePublication(turned, w.deps)).toMatchObject({
+      kind: 'failed',
+      error: { code: 'quota_exceeded' },
+    });
+    expect(files(w)).toEqual(hashes(w.shared, w.oldOnly));
+  });
+
+  it('removes the old files when the write fails with another error than a full disk, and keeps the update', async () => {
+    const w = await held();
+    w.assets.putFailure = 'error';
+    expect(await stagePublication(w.next, w.deps)).toMatchObject({
+      kind: 'failed',
+      error: { code: 'storage_error' },
+    });
+    expect(files(w)).toEqual(hashes(w.shared));
+    expect(w.state.staging).toMatchObject({ manifest: w.next, phase: 'failed' });
+
+    w.assets.putFailure = null;
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('activated');
+    expect(files(w)).toEqual(hashes(w.shared, w.fresh1, w.fresh2));
+  });
+
+  it('removes the files of an earlier failed update that the full disk still has on record', async () => {
+    const w = await held();
+    w.probeFailure = new PlayerFault('decode_failed', 'injected: cannot decode', {
+      assetId: w.fresh1.asset.assetId,
+    });
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('failed');
+    expect(w.state.staging?.manifest).toEqual(w.next);
+
+    // Another publication follows, and nothing can be written any more.
+    w.state.putStaging = async () => {
+      throw new DOMException('injected: full', 'QuotaExceededError');
+    };
+    w.state.failing.add('clearStaging');
+    const other = makeManifest([w.shared.asset]);
+    expect((await stagePublication(other, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual(hashes(w.shared));
+  });
+
+  it('removes the old files even when the failed update cannot be recorded either', async () => {
+    const w = await held();
+    w.assets.put = async () => {
+      w.state.failing.add('putStaging');
+      throw new PlayerFault('storage_error', 'injected: write failed');
+    };
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual(hashes(w.shared));
+  });
+
+  it('keeps the old files when the store is away, and when it only fails outside a hold', async () => {
+    const w = await held();
+    w.assets.put = async () => {
+      throw new PlayerFault('storage_error', 'injected: restarting', { storeAway: true });
+    };
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual(hashes(w.shared, w.oldOnly));
+
+    const playing = await world();
+    const stray = await makeAsset(70);
+    playing.assets.seed(stray);
+    playing.assets.putFailure = 'error';
+    expect((await stagePublication(playing.next, playing.deps)).kind).toBe('failed');
+    expect(files(playing)).toEqual(hashes(playing.shared, playing.oldOnly, stray));
+  });
+
+  it('forgets a publication that can never fit when a smaller one follows it', async () => {
+    const w = await held();
+    w.assets.quota = 150;
+    const tooBig = w.next; // 244 bytes in all: 64 of them the shared file's
+    for (const _try of [1, 2]) {
+      const outcome = await stagePublication(tooBig, w.deps);
+      expect(outcome).toMatchObject({ kind: 'failed', error: { code: 'quota_exceeded' } });
+      // Its own file stays: no try downloads again what an earlier one had.
+      expect(files(w)).toEqual(hashes(w.shared));
+    }
+    // 100 bytes, with 86 free until the shared file goes.
+    const smaller = makeManifest([w.fresh1.asset]);
+    expect((await stagePublication(smaller, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual([]);
+    expect((await stagePublication(smaller, w.deps)).kind).toBe('activated');
+    expect(files(w)).toEqual(hashes(w.fresh1));
+  });
+
+  it('brings the same content back with no request for media, as often as the screen is held', async () => {
+    const w = await held();
+    // Each time the screen is changed during the hold, so another holding screen follows.
+    for (const again of [
+      '1d7a4e20-8b3c-8f59-9e61-0a4b5c6d7e8f',
+      '5b0c9d8e-7f6a-8b1c-a2d3-e4f506172839',
+    ]) {
+      // As the renderer asks when it has let go of the own content.
+      expect((await collectGarbage(w.deps)).removed).toEqual([]);
+      expect((await stagePublication(holding(w, again), w.deps)).kind).toBe('activated');
+      expect(files(w)).toEqual(hashes(w.shared, w.oldOnly));
+
+      expect((await stagePublication(w.old, w.deps)).kind).toBe('activated');
+      expect(w.state.active?.manifest).toEqual(w.old);
+      expect((await stagePublication(holding(w), w.deps)).kind).toBe('activated');
+    }
+    expect(w.api.calls.requestMediaUrls).toEqual([]);
+    expect(w.api.calls.fetchMedia).toEqual([]);
+  });
+
+  it('downloads only what is new when the content changed, and then removes the old', async () => {
+    const w = await held();
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.requestMediaUrls).toEqual([
+      [w.fresh1.asset.assetId, w.fresh2.asset.assetId],
+    ]);
+    expect(files(w)).toEqual(hashes(w.shared, w.fresh1, w.fresh2));
+  });
+
+  it('downloads everything when an earlier player release had removed the files', async () => {
+    const w = await held();
+    w.assets.blobs.clear();
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([
+      w.shared.asset.assetId,
+      w.oldOnly.asset.assetId,
+    ]);
+    expect(files(w)).toEqual(hashes(w.shared, w.oldOnly));
+  });
+
+  /** A fault of the bytes on the disk: the length is right, and nothing can draw them. */
+  function damage(w: World, asset: TestAsset): void {
+    const bytes = asset.data.slice();
+    bytes[0] = (bytes[0]! + 1) % 256;
+    w.assets.blobs.set(asset.asset.sha256, new Blob([bytes], { type: asset.asset.mediaType }));
+  }
+
+  /** As the browser: bytes that are not the file's do not decode. */
+  const decodes = (w: World): StagingDeps => ({
+    ...w.deps,
+    probe: async (asset) => {
+      const stored = w.assets.blobs.get(asset.sha256)!;
+      if ((await digestBlob(stored)) === asset.sha256) return;
+      throw new PlayerFault('decode_failed', 'injected: damaged', { assetId: asset.assetId });
+    },
+  });
+
+  it('downloads a kept file again that was damaged during the hold, and only that one', async () => {
+    const w = await held();
+    damage(w, w.oldOnly);
+    const deps = decodes(w);
+    expect(await stagePublication(w.old, deps)).toMatchObject({
+      kind: 'failed',
+      error: { code: 'decode_failed', assetId: w.oldOnly.asset.assetId },
+    });
+    expect((await stagePublication(w.old, deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([w.oldOnly.asset.assetId]);
+  });
+
+  it('downloads a kept map again that was damaged during the hold', async () => {
+    const w = await world();
+    const yard = await makeMap();
+    w.api.media.set(yard.map.assetId, yard.data);
+    const withMap = makeManifestV7([w.fresh1.asset, makeWayfindingItem(yard.map)]);
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('activated');
+    expect((await stagePublication(holding(w), w.deps)).kind).toBe('activated');
+    expect(files(w)).toContain(yard.map.sha256);
+
+    const bytes = yard.data.slice();
+    bytes[0] = (bytes[0]! + 1) % 256;
+    w.assets.blobs.set(yard.map.sha256, new Blob([bytes], { type: 'application/json' }));
+    w.api.calls.fetchMedia.length = 0;
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('failed');
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([yard.map.assetId]);
+  });
+
+  it('keeps a map, and every other file, when the store is away while the map is read', async () => {
+    const w = await world();
+    const yard = await makeMap();
+    w.api.media.set(yard.map.assetId, yard.data);
+    const withMap = makeManifestV7([w.fresh1.asset, makeWayfindingItem(yard.map)]);
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('activated');
+    expect((await stagePublication(holding(w), w.deps)).kind).toBe('activated');
+    const before = files(w);
+    expect(before).toContain(yard.map.sha256);
+
+    const realRead = w.assets.getBytes.bind(w.assets);
+    w.assets.getBytes = async () => {
+      throw new PlayerFault('storage_error', 'injected: restarting', { storeAway: true });
+    };
+    w.api.calls.fetchMedia.length = 0;
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual(before);
+    w.assets.getBytes = realRead;
+    expect((await stagePublication(withMap, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia).toEqual([]);
+  });
+
+  it('downloads a file again that is damaged once more in a later hold of the same page run', async () => {
+    const w = await held();
+    const deps = decodes(w);
+    damage(w, w.oldOnly);
+    expect((await stagePublication(w.old, deps)).kind).toBe('failed');
+    expect((await stagePublication(w.old, deps)).kind).toBe('activated');
+
+    expect((await stagePublication(holding(w), deps)).kind).toBe('activated');
+    damage(w, w.oldOnly);
+    expect((await stagePublication(w.old, deps)).kind).toBe('failed');
+    expect((await stagePublication(w.old, deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([
+      w.oldOnly.asset.assetId,
+      w.oldOnly.asset.assetId,
+    ]);
+  });
+
+  it('does not start again with a file that cannot play when another holding screen follows', async () => {
+    const w = await held();
+    w.probeFailure = new PlayerFault('unsupported_media', 'injected: codec', {
+      assetId: w.oldOnly.asset.assetId,
+    });
+    for (const again of [
+      '1d7a4e20-8b3c-8f59-9e61-0a4b5c6d7e8f',
+      '5b0c9d8e-7f6a-8b1c-a2d3-e4f506172839',
+    ]) {
+      expect((await stagePublication(w.old, w.deps)).kind).toBe('failed');
+      expect((await stagePublication(w.old, w.deps)).kind).toBe('failed');
+      expect((await stagePublication(holding(w, again), w.deps)).kind).toBe('activated');
+    }
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([w.oldOnly.asset.assetId]);
+  });
+
+  it('keeps a damaged file that comes on screen while the store is asked about it', async () => {
+    const w = await held();
+    damage(w, w.oldOnly);
+    const deps = decodes(w);
+    const realHas = w.assets.has.bind(w.assets);
+    const outcome = await stagePublication(w.old, {
+      ...deps,
+      probe: async (asset, url) => {
+        w.assets.has = async (sha, bytes) => {
+          w.inUse.add(sha);
+          return realHas(sha, bytes);
+        };
+        await deps.probe(asset, url);
+      },
+    });
+    expect(outcome).toMatchObject({ kind: 'failed', error: { code: 'decode_failed' } });
+    expect(w.assets.deleted).toEqual([]);
+  });
+
+  it('downloads a kept file again that the store cannot read any more', async () => {
+    const w = await held();
+    const damaged = w.assets.blobs.get(w.oldOnly.asset.sha256);
+    const realOpen = w.assets.openUrl.bind(w.assets);
+    w.assets.openUrl = async (sha) => {
+      if (w.assets.blobs.get(sha) === damaged) throw new TypeError('injected: cannot read');
+      return realOpen(sha);
+    };
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('failed');
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([w.oldOnly.asset.assetId]);
+  });
+
+  it('downloads a kept file that this player cannot play once more, not at every try', async () => {
+    const w = await held();
+    w.probeFailure = new PlayerFault('unsupported_media', 'injected: codec', {
+      assetId: w.oldOnly.asset.assetId,
+    });
+    for (const _try of [1, 2, 3, 4]) {
+      expect((await stagePublication(w.old, w.deps)).kind).toBe('failed');
+    }
+    expect(w.api.calls.fetchMedia.map((c) => c.assetId)).toEqual([w.oldOnly.asset.assetId]);
+  });
+
+  it('keeps the files when it is the store that is away for a moment', async () => {
+    const w = await held();
+    const away = new PlayerFault('storage_error', 'injected: restarting', { storeAway: true });
+    const realOpen = w.assets.openUrl.bind(w.assets);
+    w.assets.openUrl = async () => {
+      throw away;
+    };
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('failed');
+
+    // It goes while a video loads from it: the page only sees a video that does not play.
+    w.assets.openUrl = realOpen;
+    const realHas = w.assets.has.bind(w.assets);
+    const outcome = await stagePublication(w.old, {
+      ...w.deps,
+      probe: async (asset) => {
+        w.assets.has = async () => {
+          throw away;
+        };
+        throw new PlayerFault('decode_failed', 'injected', { assetId: asset.assetId });
+      },
+    });
+    expect(outcome).toMatchObject({ kind: 'failed', error: { code: 'decode_failed' } });
+    w.assets.has = realHas;
+
+    expect(w.assets.deleted).toEqual([]);
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia).toEqual([]);
+  });
+
+  it('keeps the files of the publication itself when the store answers too late', async () => {
+    const w = await held();
+    const realOpen = w.assets.openUrl.bind(w.assets);
+    // The device's store reads the entry only: its faults say nothing about the bytes.
+    w.assets.openUrl = async () => {
+      throw new PlayerFault('storage_error', 'injected: no whole answer in time');
+    };
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('failed');
+    expect(w.assets.deleted).toEqual([]);
+    w.assets.openUrl = realOpen;
+    expect((await stagePublication(w.old, w.deps)).kind).toBe('activated');
+    expect(w.api.calls.fetchMedia).toEqual([]);
+  });
+
+  it('leaves a file it has just downloaded, which does not decode, for the next try', async () => {
+    const w = await held();
+    w.probeFailure = new PlayerFault('decode_failed', 'injected: cannot decode', {
+      assetId: w.fresh1.asset.assetId,
+    });
+    expect((await stagePublication(w.next, w.deps)).kind).toBe('failed');
+    expect(files(w)).toEqual(hashes(w.shared, w.oldOnly, w.fresh1, w.fresh2));
+  });
+
+  it('leaves a file that does not decode where it is outside a hold, or while it is on screen', async () => {
+    const playing = await world();
+    damage(playing, playing.shared);
+    expect((await stagePublication(playing.next, decodes(playing))).kind).toBe('failed');
+    expect(playing.assets.deleted).toEqual([]);
+
+    const paused = await held();
+    damage(paused, paused.shared);
+    paused.inUse.add(paused.shared.asset.sha256);
+    expect((await stagePublication(paused.old, decodes(paused))).kind).toBe('failed');
+    expect(paused.assets.deleted).toEqual([]);
   });
 });
 

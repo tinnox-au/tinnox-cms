@@ -131,6 +131,7 @@ const status: DeliveryStatusView = {
   summary: 'unpaired',
   parked: false,
   parkedFrom: null,
+  holdFrom: null,
   playerSoftware: null,
   asOf: AT,
 };
@@ -304,6 +305,7 @@ const overview: OverviewResponse = {
     total: 2,
     paired: 1,
     bySummary: {
+      held: 0,
       unpaired: 1,
       nothing_published: 0,
       awaiting_player: 0,
@@ -358,6 +360,8 @@ async function harness(
               screens: { limit: 10, inUse: 0, drop: null },
               activeUntil: '2027-06-30T14:00:00.000Z',
               lockedSince: null,
+              holdFrom: null,
+              held: false,
               trial: false,
               licences: [
                 {
@@ -993,6 +997,15 @@ describe('endpoints: changes', () => {
     await expect(api.confirmAlertRecipient('t'.repeat(43))).resolves.toBeUndefined();
     expect(calls[0]?.method).toBe('POST');
     expect(calls[0]?.path).toBe(ROUTES.alertRecipientConfirm);
+    expect(calls[0]?.body).toEqual({ token: 't'.repeat(43) });
+    expect(calls[0]?.headers[HEADERS.csrf]).toBeUndefined();
+  });
+
+  it('posts the licence contact confirmation token in the body, without the CSRF token', async () => {
+    const { api, calls } = await harness(null, 204);
+    await expect(api.confirmLicenceContact('t'.repeat(43))).resolves.toBeUndefined();
+    expect(calls[0]?.method).toBe('POST');
+    expect(calls[0]?.path).toBe(ROUTES.licenceContactConfirm);
     expect(calls[0]?.body).toEqual({ token: 't'.repeat(43) });
     expect(calls[0]?.headers[HEADERS.csrf]).toBeUndefined();
   });

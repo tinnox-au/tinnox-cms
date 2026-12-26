@@ -288,6 +288,7 @@ function view(change: Partial<DeliveryStatusView> = {}): DeliveryStatusView {
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    holdFrom: null,
     playerSoftware: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,

@@ -45,7 +45,7 @@ import {
   type DbFailure,
   type SessionCreateResult,
 } from '@tinnox/db';
-import { permissionsOf } from '@tinnox/domain';
+import { can, permissionsOf } from '@tinnox/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { IdentityProviderError, mfaSatisfied } from '../auth/oidc.ts';
 import { lockTimeoutAsUnavailable, parseRole } from '../auth/permissions.ts';
@@ -59,7 +59,7 @@ import {
 } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
-import { readLicenceSummary } from '../licence.ts';
+import { readLicenceContacts, readLicenceSummary } from '../licence.ts';
 import { routeStatement } from '../route-audit.ts';
 import { randomToken } from '../security.ts';
 import { webPagesSwitchedOn } from '../web-page-rows.ts';
@@ -469,6 +469,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       return { authenticated: false };
     }
     const now = ctx.now();
+    // The licence contacts and the notices sent are for Owners and Admins only (item 3, 18 Dec;
+    // decision 22, point 4): decided from the role here, before any query, so another role's
+    // session runs neither read and carries neither key.
+    const readsContacts = can(role, 'member.manage');
     const { name, webPages, wayfinding, licence } = await readOrg(
       ctx.db,
       session.orgId,
@@ -483,8 +487,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         // The organisation's wayfinding flag (CMS-116, W16), read on every request like the above.
         wayfinding: await wayfindingSwitchedOn(tx),
         // The organisation's licence now, by the API's clock, for every role
-        // (docs/licence-phase-1-build-spec.md section 6.4).
-        licence: await readLicenceSummary(tx, now),
+        // (docs/licence-phase-1-build-spec.md section 6.4), with its hold (LICENCE_HOLDS_OFF;
+        // docs/licence-email-phase-design.md sections 6.6 and 6.9).
+        licence: {
+          ...(await readLicenceSummary(tx, now, ctx.config.licenceHoldsOff)),
+          ...(readsContacts ? await readLicenceContacts(tx) : {}),
+        },
       }),
     );
     return {

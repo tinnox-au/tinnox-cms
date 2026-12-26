@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "c5dc0968e4e995805a3151a7f1950ffcc5dd3b56116d38f6dfe59fc9acd28017"
+      "failedOn": "2026-12-25",
+      "digest": "80a57d3e094e61518a40573b201dc03f9a159bae6dd570537e594e7319c4abdf"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "344517f66f14d26227ad8e931a87268b1e00bf7dbf62656c18e55ac529e8e41f"
+      "failedOn": "2026-12-25",
+      "digest": "7b2f70b575299d908b48c559cfee8e1cf84dc6cfa8645936fa4665d6167a783f"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "4a965ba099dcc92bae844a4e34df8a59e342232d581760f2589ae7baf0392143"
+      "failedOn": "2026-12-25",
+      "digest": "dd148cb94a8ee30fc847d7f9e0e9da4e55a9408d09a685f63fce565f1c176677"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -2208,7 +2208,7 @@
         }
       ],
       "failedOn": "2026-12-21",
-      "digest": "8c239f27d37f37d9668264f31ffe52fdee134af1b74b5e1f90182ad3012949d1"
+      "digest": "6e9de36c1d4ca93fdd369faec8ae4cc75a03e76b786d1e0a38524b7dfda9f80c"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -2509,8 +2509,8 @@
           "title": "[B17] createMailer"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "2375898fb88321591c4c1ca9efe90225eb02b4f556e2452421d4832c99d2da97"
+      "failedOn": "2026-12-24",
+      "digest": "2e747cb8ea846371a6a73d6a5b0a619857a004dc39d5b4dd509a40a3c641802d"
     },
     {
       "id": "player-inline-script-allowed",
@@ -4780,8 +4780,8 @@
       "edits": [
         {
           "file": "apps/player-web/src/core/staging.ts",
-          "find": "        if (isMapFile(asset)) await checkStoredMap(deps, asset);\n        else await deps.probe(asset, stored.url);\n",
-          "replace": "        if (!isMapFile(asset)) await deps.probe(asset, stored.url);\n"
+          "find": "          if (isMapFile(asset)) await checkStoredMap(deps, asset);\n          else await deps.probe(asset, stored.url);\n",
+          "replace": "          if (!isMapFile(asset)) await deps.probe(asset, stored.url);\n"
         }
       ],
       "tests": [
@@ -4790,8 +4790,8 @@
           "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "f4a219c89225cba58a0d30ca38949c79b480861e79e3e47e575706d3d4d1f8f4"
+      "failedOn": "2026-12-25",
+      "digest": "6e10aa5f8ecdebda8cc4bcc223d95eb9dee08a1bcb4acec5ca78ae5150d99434"
     },
     {
       "id": "server-fetches-a-web-page-address",
@@ -5479,8 +5479,8 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "7bbb7e294fe3d29b7d5f0a5e02fda844654ad52c2a1d378a541567d98127b37e"
+      "failedOn": "2026-12-22",
+      "digest": "2f178cfe4d3fd3238b41f28eb6097134d76fef05e84e1fbc13b1c178381b067a"
     },
     {
       "id": "second-trial-allowed",
@@ -5504,8 +5504,8 @@
           "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "28209d292aa82725487900b148275f10f69562749a82eb143a0fe301eba02f87"
+      "failedOn": "2026-12-21",
+      "digest": "b75ab4d11c718891ebd3e5dbb2bed2840b8e2f7087cf4fb22944f6b078d9b38c"
     },
     {
       "id": "trial-screens-unbounded",
@@ -5529,7 +5529,7 @@
       "change": "The staff tool's parse of --trial takes any --screens a licence takes, so staff are not told that a trial gives 1 to 5 screens. The database's check, the other layer, is left (trial-screens-unbounded takes it out)",
       "edits": [
         {
-          "file": "scripts/lib/provision.ts",
+          "file": "scripts/lib/provision-args.ts",
           "find": "if (screens > LICENCE_TRIAL_SCREENS_MAX) {",
           "replace": "if (screens < 0) {"
         }
@@ -5540,8 +5540,8 @@
           "title": "[B26.7] gives 1 to 5 screens, and refuses 6 with the reason"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "afde48eda8876f8240bb5d1a702df5982a12dc778059abf245be3f6b5434ded8"
+      "failedOn": "2026-12-24",
+      "digest": "6b10a05fed549ac9d77ccf5c0da7c8f7a6980ad19a59124f2bc5935b62fa1164"
     },
     {
       "id": "trial-term-unbounded",
@@ -5565,7 +5565,7 @@
       "change": "licence-end --void no longer refuses a licence that has started, so a trial that counted can be voided, which frees the organisation's one trial and puts it back in try-out (shared decision 2)",
       "edits": [
         {
-          "file": "scripts/lib/provision.ts",
+          "file": "scripts/lib/licence-terms.ts",
           "find": "    if (startsAt <= now) {",
           "replace": "    if (startsAt < 0) {"
         }
@@ -5580,15 +5580,15 @@
           "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "38d30eafcc09294ea060bc9b8b6e7a8a2c35a3ff19b9e542a2eb6f5deb171890"
+      "failedOn": "2026-12-24",
+      "digest": "dc750b4656e9672b87fd069812495e6da10754e86a4460a839ac18b87e2cd0f4"
     },
     {
       "id": "licence-during-trial-starts-now",
       "change": "A licence granted without --from while a trial counts starts now instead of when the trial ends, so the customer loses the rest of the trial and the two add up (shared decision 1)",
       "edits": [
         {
-          "file": "scripts/lib/provision.ts",
+          "file": "scripts/lib/licence-terms.ts",
           "find": "const period = periodNamed(terms, trial?.endsAt ?? now);",
           "replace": "const period = periodNamed(terms, now);"
         }
@@ -5600,7 +5600,7 @@
         }
       ],
       "failedOn": "2026-12-24",
-      "digest": "6dfb30788e1a6cdd7e83b4338567767e8f440ac874fbe5682051ceb98217d7f4"
+      "digest": "8e48a99ae05d290181b51d79a572ee0f20cc0e76eedea430c9d138a24e6f77a8"
     },
     {
       "id": "trial-granted-outside-try-out",
@@ -5649,9 +5649,9 @@
       "change": "A trial ends a Sydney day early: at the end of the 6th or 29th day after the day it starts, not the 7th or 30th",
       "edits": [
         {
-          "file": "scripts/lib/provision.ts",
-          "find": "  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days)) };",
-          "replace": "  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days - 1)) };"
+          "file": "scripts/lib/licence-terms.ts",
+          "find": "  return { startsAt: now, endsAt: endOfDayAfter(now, days) };",
+          "replace": "  return { startsAt: now, endsAt: endOfDayAfter(now, days - 1) };"
         }
       ],
       "tests": [
@@ -5668,15 +5668,15 @@
           "title": "[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "fc5c763309ad101f0e7e61068325ef7ad467026f169b780bcac9343011446590"
+      "failedOn": "2026-12-24",
+      "digest": "b26c8c8c7b9a2a08bac9efd028943865f747b447bea1dc593f00790f4d14e92c"
     },
     {
       "id": "trial-extension-unbounded",
       "change": "licence-end --until moves a trial's last day past the 30th day after its first (only the database's 32 days of 24 hours are left, which a 31st day passes)",
       "edits": [
         {
-          "file": "scripts/lib/provision.ts",
+          "file": "scripts/lib/licence-terms.ts",
           "find": "  if (licence.trial === true && target > trialLatestEnd(startsAt)) {",
           "replace": "  if (licence.trial === true && target > trialLatestEnd(startsAt) + 86_400_000 * 2) {"
         }
@@ -5691,8 +5691,8 @@
           "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "ecd10f8034dc974f2d855ce714827a739e63cd15d6d5db3ec7b05f946dfe6a91"
+      "failedOn": "2026-12-24",
+      "digest": "e155c3dc5732bc1274ba11102350f2edccd477d446f6fd314303d636f380aaef"
     },
     {
       "id": "editor-retitles-published-map",
@@ -6233,6 +6233,386 @@
       "digest": "dc669d8ff2374b76e5eb9299b12b99f3c626c5ff148834d4eddb8f730cc934d2"
     },
     {
+      "id": "hold-ignores-the-notice",
+      "change": "A hold day is given with no `ended` or `parked` notice handed over (counted from 1970), so a screen whose organisation was never told shows the holding screen",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "    return sentAt === null ? null : { rule: 'organisation', from: holdFromOf(sentAt) };",
+          "replace": "    return { rule: 'organisation', from: holdFromOf(sentAt ?? 0) };"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "    return sentAt === null\n      ? null\n      : { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt, now) };",
+          "replace": "    return { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt ?? 0, now) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (A) holds nothing while the `ended` notice was not handed over, however long ago the lock"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (B) holds nothing for a row not handed over, a closed row, or with holds off"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "688960b77ef9b1456cf526d6d7ba127ec07f321a4370a1edccca8b166b067d80"
+    },
+    {
+      "id": "hold-ignores-the-30-days",
+      "change": "The hold starts when the notice is handed over, not 30 days later, so screens show the holding screen as soon as the warning is sent",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "    return sentAt === null ? null : { rule: 'organisation', from: holdFromOf(sentAt) };",
+          "replace": "    return sentAt === null ? null : { rule: 'organisation', from: sentAt };"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "      : { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt, now) };",
+          "replace": "      : { rule: 'parked', from: sentAt };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (A) holds a locked organisation from H, and not a millisecond before"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (B) holds a screen while parked from the H of its own open row, and no other screen"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "e92d1535be6d1364db663a43bb8bef8a84ca2ff14197f568b3dea2de7bcb603c"
+    },
+    {
+      "id": "parked-hold-counts-days-without-a-licence",
+      "change": "A parked screen's 30 days run on while its organisation has no licence, so after a new licence it is held earlier than its customer was told",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "      : { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt, now) };",
+          "replace": "      : { rule: 'parked', from: holdFromOf(sentAt) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] parked on day 0, locked from day 12, licensed again from day 33: held on day 52, reminded on day 45"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "193918e9dd6b06155df149d2016d6b76e3926cc5cd3b16515d979851ab3a976e"
+    },
+    {
+      "id": "hold-ignores-the-confirmation",
+      "change": "The notice job takes every contact as confirmed, both when it decides and at its read before a send, so an organisation with no confirmed contact has a notice claimed, sent to an address that never agreed and recorded as sent, which starts its hold",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "const confirmed = contacts.rows.filter((c) => c.confirmed_at !== null);",
+          "replace": "const confirmed = contacts.rows;"
+        },
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL`,",
+          "replace": "WHERE org_id = app_org_id() AND email = $1`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] claims no notice for an organisation with no confirmed contact, mails no notice, and still sends its contact a link"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "a3e66af60f424fdab5c94f7ac37dea3615488512e050d998bd4205f433ae5ce5"
+    },
+    {
+      "id": "hold-switch-ignored",
+      "change": "LICENCE_HOLDS_OFF is read as off whatever it says, so an API started with the switch on still holds screens",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "licenceHoldsOff: e.LICENCE_HOLDS_OFF,",
+          "replace": "licenceHoldsOff: false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds nothing, by rule A or B, in an API started with the switch on"
+        },
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[B26.8] is off unless set to exactly \"true\", and read by the API"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "9f4b184c26ca22bbea1ec953fe8c126d87cd514a60167603924c0e2e3830e87f"
+    },
+    {
+      "id": "unparked-screen-stays-held",
+      "change": "A screen whose open `parked` row is past its hold day is held without reading whether it is parked now, so a screen that is no longer parked keeps the holding screen until the job closes the row",
+      "edits": [
+        {
+          "file": "apps/api/src/holding.ts",
+          "find": "(await readParkingOfRows(tx, licences, now)).parked.has(displayId)",
+          "replace": "true"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds only the parked screen from the H of its own row, releases it at the next poll once it is no longer parked, and holds it by the old date when it is parked again before the row closed"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "05743085831b7faec2ea14b05a6746573bad4e24829e4b50abd9487cccd77dec"
+    },
+    {
+      "id": "active-organisation-held",
+      "change": "Any `ended` notice handed over counts whatever the organisation's state is now, so a renewed (active) organisation's screens stay on the holding screen for an earlier lock",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "  const state = licenceStateOf(facts.grants, now);\n  if (state.state === 'locked' && state.lockedSince !== null) {\n    const sentAt = endedSentAtOf(facts.notices, state.lockedSince);",
+          "replace": "  const state = licenceStateOf(facts.grants, now);\n  const old = facts.notices.find((n) => n.kind === 'ended' && n.sentAt !== null);\n  if (old?.sentAt) return { rule: 'organisation', from: holdFromOf(old.sentAt) };\n  if (state.state === 'locked' && state.lockedSince !== null) {\n    const sentAt = endedSentAtOf(facts.notices, state.lockedSince);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] holds nothing with holds off, in try-out, or once the organisation is active again"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "3e7d79aa366ad814852824652a1db526c820e1191f5ebbb662a86c8a2e222793"
+    },
+    {
+      "id": "heartbeat-accepts-any-unknown-id",
+      "change": "The heartbeat takes any id that is no publication of the screen as a holding id, not only a version 8 one, so a report naming an unknown publication is accepted instead of refused",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "!known.has(id) && isVersion8Uuid(id)",
+          "replace": "!known.has(id)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] never reads the screen's row, whatever ids the report names, and refuses an unknown id that is not version 8"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bc80e88ff78a9d5feb2639e7b76052def534971222fc4a2f08401122c0e25677"
+    },
+    {
+      "id": "holding-manifest-with-nothing-published",
+      "change": "The manifest route no longer answers 204 first for a screen with nothing published, so a held one is sent the holding manifest instead of keeping its own slate",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "        if (stored === undefined) return undefined;\n        const held = await readHeldDisplay(",
+          "replace": "        const held = await readHeldDisplay("
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] is never held, counted or dated, also past the hold day of its sent `parked` row"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "f4cefea4fbaf1edf95b79015075e7a2b5cfe0b2454d006c5cd41a72926124529"
+    },
+    {
+      "id": "notice-recorded-as-sent-before-sending",
+      "change": "The job records its claimed notices as sent before it hands anything to the mail server, so a send that fails leaves a notice marked sent, and a hold counted from a warning nobody got",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "      const taken = await sendNotices(deps, mail, orgId, decision, claimed.notices, counts);\n",
+          "replace": "      await committed(deps, orgId, counts, 'sent records', (tx) =>\n        recordSent(tx, [\n          {\n            ids: claimed.notices.map((n) => n.id),\n            at: deps.now,\n            recipients: decision.confirmed.length,\n          },\n        ]),\n      );\n      const taken = await sendNotices(deps, mail, orgId, decision, claimed.notices, counts);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] commits the notice row and its audit row before any message is sent; a send that fails leaves the claim and nothing marked sent"
+        },
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] gives an `ended` notice its sent_at only after a send succeeded: at the attempt that was taken, with how many it was taken for"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "834bd092a341814ec4982932ca7a19036bd024bc4273ae0ad728bab07cdc08e4"
+    },
+    {
+      "id": "notice-resent-within-24-hours",
+      "change": "An unsent notice gets another attempt at any later run, so a failing address is mailed every 15 minutes instead of once a day",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "const retryBefore = new Date(deps.now.getTime() - LICENCE_NOTICE_ATTEMPT_SPACING_MS);",
+          "replace": "const retryBefore = deps.now;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] tries an unsent notice once in 24 hours: a second run within them claims and sends nothing, and the next after them is one more attempt"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "cf777c72b3a92de5a5036651f0011b33740fc2caf47f6caecf9f3c772eb34bd5"
+    },
+    {
+      "id": "limited-emergency-mail-for-any-message",
+      "change": "Staff are e-mailed after every emergency message an active organisation sends too, not only one sent under the licence's limits",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "                limited:\n                  restriction === null\n                    ? null\n                    : {",
+          "replace": "                limited:\n                  restriction === undefined\n                    ? null\n                    : {"
+        },
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "restriction.kind === 'parked'\n                            ? 'parked'",
+          "replace": "restriction?.kind === 'parked'\n                            ? 'parked'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-emergency-staff-mail.test.ts",
+          "title": "[B26.8] sends staff nothing for an unlimited message, a refused one, a repeat by its key or a clear"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "065f725bf2a8c60760b1d41eedc47cd8f3a605b1efc92dc8744269f9f53be0a0"
+    },
+    {
+      "id": "limited-emergency-mail-skips-a-parked-target",
+      "change": "No staff e-mail follows a message limited because it reaches a parked screen",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "                  restriction === null\n                    ? null\n",
+          "replace": "                  restriction === null || restriction.kind === 'parked'\n                    ? null\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-emergency-staff-mail.test.ts",
+          "title": "[B26.8] e-mails each staff address once for try-out, locked, a named parked screen and all screens with one parked, and the alert addresses still get theirs"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a53c8824a6d4d82c395e4f3c27f8dd8d709a5a3fc6b9d5cb388bac17775e7611"
+    },
+    {
+      "id": "session-contacts-for-every-role",
+      "change": "Every role's session reads and carries the licence contacts and the notices sent, so an Editor or Viewer sees the contacts' addresses",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "const readsContacts = can(role, 'member.manage');",
+          "replace": "const readsContacts = true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] gives Owners and Admins the licence contacts and notices sent, and Editors and Viewers neither key, by role name"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "f0f8a1e81a56cabaf6e5db09fe0bf668b1404a10281c51a90e750b9c175c546f"
+    },
+    {
+      "id": "session-contacts-hand-out-the-link-hash",
+      "change": "The session's contacts are read with the confirmation link's hash and handed on row for row, so Owners and Admins receive a column the contract does not name. The test's strict session schema refuses it",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "`SELECT email, confirmed_at IS NOT NULL AS confirmed\n",
+          "replace": "`SELECT email, confirmed_at IS NOT NULL AS confirmed, confirm_token_hash\n"
+        },
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "contacts: contacts.rows.map((row) => ({ email: row.email, confirmed: row.confirmed })),",
+          "replace": "contacts: contacts.rows.map((row) => ({ ...row })),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] lists every contact with whether it confirmed, ordered by address, and an empty list for none"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bc5925ef737b4db9f681ff20ec04e8323315c6879034ed46748a801a0ea2c97c"
+    },
+    {
+      "id": "session-lists-an-unsent-notice",
+      "change": "A notice tried but never handed over is listed as sent, dated by the instant it is about",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "`SELECT kind, sent_at, count(*)::int AS screens\n     FROM licence_notice\n     WHERE org_id = app_org_id() AND sent_at IS NOT NULL AND kind <> 'unreachable'\n     GROUP BY kind, sent_at,",
+          "replace": "`SELECT kind, coalesce(sent_at, about) AS sent_at, count(*)::int AS screens\n     FROM licence_notice\n     WHERE org_id = app_org_id() AND kind <> 'unreachable'\n     GROUP BY kind, coalesce(sent_at, about),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] lists only the notices handed over to the contacts, one line per e-mail, newest first, at most 50, and never staff's daily list"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "880625013de7917ba7a3072de7607f46831fcca5c48892842b8c6f00350418a3"
+    },
+    {
+      "id": "session-lists-the-daily-list",
+      "change": "Staff's daily list record (kind `unreachable`) is listed among the notices sent to the customer's contacts",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "WHERE org_id = app_org_id() AND sent_at IS NOT NULL AND kind <> 'unreachable'",
+          "replace": "WHERE org_id = app_org_id() AND sent_at IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] lists only the notices handed over to the contacts, one line per e-mail, newest first, at most 50, and never staff's daily list"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "95c22dbc2a5eeccb21164a446e58b3f1776d9376af9f685b9794ac09f4c39ed9"
+    },
+    {
       "id": "map-row-guard-off",
       "change": "The insert guard of publication_map_asset (0030) is gone, so a publication's row may name a map version its manifest does not, or one whose size or hash the manifest gives wrongly",
       "migration": "DROP TRIGGER publication_map_asset_insert_guard ON public.publication_map_asset;",
@@ -6284,8 +6664,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "7be9d8b5c55a4c23cfc8b9f076076e6e78124eb10c7617559bbd3337dd8a65d9"
+      "failedOn": "2026-12-25",
+      "digest": "7462f871c27d31d6766f8b9170f3c2d2b4e8497152c2947c6b30185cca82fc5c"
     },
     {
       "id": "push-map-unlocked",

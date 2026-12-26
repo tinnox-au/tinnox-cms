@@ -2,7 +2,14 @@ import { z } from 'zod';
 import type { AppType } from './app.ts';
 import type { EmergencyScope, EmergencySeverity } from './emergency.ts';
 import { UtcTimestampSchema } from './ids.ts';
-import type { LicenceEndAuditDetail, LicenceGrantAuditDetail } from './licence.ts';
+import type {
+  LicenceContactConfirmAuditDetail,
+  LicenceContactConfirmIssuedAuditDetail,
+  LicenceContactSetAuditDetail,
+  LicenceEndAuditDetail,
+  LicenceGrantAuditDetail,
+  LicenceNoticeAuditDetail,
+} from './licence.ts';
 import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
@@ -89,6 +96,10 @@ export const AUDIT_ACTIONS = [
   'org.feature_set',
   'org.licence_grant',
   'org.licence_end',
+  'org.licence_contact_set',
+  'org.licence_contact_confirm',
+  'org.licence_contact_confirm_issued',
+  'org.licence_notice',
   'security.csrf_rejected',
   'security.permission_denied',
   'wayfinding.link_rejected',
@@ -186,7 +197,11 @@ export const GRANTED_UNAUDITED_REASONS = [
 ] as const satisfies readonly Exclude<UnauditedReason, NoAuditReason>[];
 export type GrantedUnauditedReason = (typeof GRANTED_UNAUDITED_REASONS)[number];
 
-/** The references and staff ids a provisioning run records: never a name or an address. */
+/**
+ * The references and staff ids a provisioning run records. The reference format keeps out an
+ * address and a full name ("@" and spaces), not a one-word name: only the runbook's rule does that
+ * (RES-157).
+ */
 interface ProvisioningRun {
   readonly requestRef?: string;
   readonly executedBy?: string;
@@ -645,7 +660,12 @@ export interface AuditEventShapes {
       readonly executedBy?: string;
     };
   };
-  /** Written by provisioning only (scripts/lib/provision.ts): the API adds no member. */
+  /**
+   * Written by provisioning only (scripts/lib/provision.ts): the API adds no member. `usedRecently`,
+   * also in the role change and the removal: the membership ids `restore-owner` was given with
+   * --used-recently, by which staff say that these people, who signed in within the last 7 days,
+   * are really gone.
+   */
   'membership.create': {
     readonly actorType: 'system';
     readonly objectType: 'membership';
@@ -654,6 +674,7 @@ export interface AuditEventShapes {
       readonly inviteId: string | null;
       readonly reactivated: boolean;
       readonly reason?: 'org_create' | 'owner_recovery';
+      readonly usedRecently?: readonly string[];
     };
   };
   'membership.role_change': {
@@ -665,6 +686,7 @@ export interface AuditEventShapes {
       readonly sessionsEnded: number;
       readonly invitesCancelled: number;
       readonly reason?: 'owner_recovery';
+      readonly usedRecently?: readonly string[];
     };
   };
   'membership.update': {
@@ -680,6 +702,7 @@ export interface AuditEventShapes {
       readonly sessionsEnded: number;
       readonly invitesCancelled: number;
       readonly reason?: 'owner_recovery';
+      readonly usedRecently?: readonly string[];
     };
   };
   /**
@@ -959,6 +982,55 @@ export interface AuditEventShapes {
     readonly actorType: 'system';
     readonly objectType: 'organization';
     readonly detail: LicenceEndAuditDetail;
+  };
+  /**
+   * The organisation's licence contacts set by TINNOX staff (docs/licence-email-phase-design.md
+   * sections 3.1 and 5.4): `licence-contact`, and `org-create` and `licence-grant` with
+   * `--contact` (scripts/lib/provision.ts), in the transaction that writes the list; a run that
+   * finds the list already so writes none (`nothing_changed`). The detail
+   * (LicenceContactSetAuditDetailSchema) holds the counts before and after and the run's
+   * references, never an address; `after` is 0 only for `--removed-on-request`.
+   */
+  'org.licence_contact_set': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceContactSetAuditDetail;
+  };
+  /**
+   * A licence contact confirmed its address from the link it was sent
+   * (docs/licence-email-phase-design.md sections 3.2 and 5.4), written by the public route
+   * `POST /api/licence-contacts/confirm` in the transaction of its one conditional UPDATE; an
+   * unknown, used or expired link changes nothing and writes none. The detail
+   * (LicenceContactConfirmAuditDetailSchema) names the contact, never the address, the token
+   * or its hash.
+   */
+  'org.licence_contact_confirm': {
+    readonly actorType: 'anonymous';
+    readonly objectType: 'organization';
+    readonly detail: LicenceContactConfirmAuditDetail;
+  };
+  /**
+   * The notice job stored the hash and expiry of a confirmation link for a licence contact
+   * (docs/licence-email-phase-design.md sections 3.2 and 5.4), in the transaction of that one
+   * UPDATE; the e-mail goes out after the commit, so "issued", not "sent". The detail
+   * (LicenceContactConfirmIssuedAuditDetailSchema) names the contact and which of its at most
+   * three links, never the address, the token or its hash.
+   */
+  'org.licence_contact_confirm_issued': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceContactConfirmIssuedAuditDetail;
+  };
+  /**
+   * A step of a licence notice (docs/licence-email-phase-design.md sections 5.2 and 5.4), written
+   * by the notice job in the transaction of the step: `attempt` when it claims the notice before
+   * sending, `sent` when it records that the mail provider took it, `closed` when a parked
+   * screen's row closes. The detail (LicenceNoticeAuditDetailSchema) holds no address and no text.
+   */
+  'org.licence_notice': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceNoticeAuditDetail;
   };
   'security.csrf_rejected': {
     readonly actorType: 'operator';

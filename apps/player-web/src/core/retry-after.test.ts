@@ -293,6 +293,7 @@ describe('Retry-After on 429 (FCX-06)', () => {
       digest: async () => 'ab',
       probe: async () => undefined,
       inUse: () => new Set(),
+      repaired: new Set(),
       clock: { now: () => Date.now() },
       sleep,
       random: () => 1,

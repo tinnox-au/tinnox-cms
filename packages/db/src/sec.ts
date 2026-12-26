@@ -440,7 +440,7 @@ export async function screensInUse(tx: OrgReadTx, exceptDisplayId: string | null
  * definition (a live player, or a claim no player has collected yet, until a minute after its
  * expiry), each once and in no order, with nothing left out. The parked screens are worked out
  * from these (apps/api/src/licence.ts), so a screen whose replacement player has not collected
- * yet keeps its place.
+ * yet keeps its place; a pairing claim at the limit asks whether its screen is one of them.
  *
  * It needs the organisation and only reads, so it takes the handle of a read, which the handle
  * of a change also is. It takes no lock and does not see a claim that has not committed.
@@ -644,7 +644,12 @@ export async function mediaProcessingJobs(
   return listingOf(jobs, Math.max(1, Math.min(limit, MEDIA_PROCESSING_JOBS_CAP)));
 }
 
-/** Every organisation's id, for the alert check (0014); it then enters each with changeAsJob. */
+/**
+ * Every organisation's id, for the alert check (0014) and the licence notice job
+ * (docs/licence-email-phase-design.md section 5.3); each job then enters every organisation with readOrg and
+ * changeAsJob. Not to be narrowed to organisations with paired screens: an organisation with none
+ * can still be due a licence notice (SH-48).
+ */
 export async function displayAlertOrgs(db: AnyScope): Promise<OrgId[]> {
   const { rows } = await statementsOf(db).query<{ org_id: string }>(
     'SELECT org_id FROM sec.display_alert_orgs()',
@@ -668,6 +673,28 @@ export async function alertRecipientByTokenHash(
   );
   const r = only(rows);
   return r === null ? null : { orgId: mintOrgId(r.org_id), recipientId: r.recipient_id };
+}
+
+export interface LicenceContactLookup {
+  readonly orgId: OrgId;
+  readonly contactId: string;
+}
+
+/**
+ * The unconfirmed licence contact whose unexpired confirmation link carries the token with this
+ * SHA-256; null otherwise (0035; docs/licence-email-phase-design.md section 3.2). Expiry is
+ * judged here by the database's clock; the route's own statement judges it again by the API's.
+ */
+export async function licenceContactByTokenHash(
+  db: AnyScope,
+  tokenHash: Buffer,
+): Promise<LicenceContactLookup | null> {
+  const { rows } = await statementsOf(db).query<{ org_id: string; contact_id: string }>(
+    'SELECT org_id, contact_id FROM sec.licence_contact_by_token_hash($1)',
+    [tokenHash],
+  );
+  const r = only(rows);
+  return r === null ? null : { orgId: mintOrgId(r.org_id), contactId: r.contact_id };
 }
 
 export interface WayfindingLinkLookup {

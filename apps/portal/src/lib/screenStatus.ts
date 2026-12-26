@@ -22,6 +22,7 @@ export const SCREEN_STATUS_KINDS = [
   'updating',
   'not_reporting',
   'error',
+  'holding',
   'waiting_for_player',
   'nothing_pushed',
   'not_paired',
@@ -35,6 +36,9 @@ export const SCREEN_STATUS_LABELS: { readonly [K in ScreenStatusKind]: string } 
   updating: 'Updating',
   not_reporting: 'Not reporting',
   error: 'Error',
+  // E6's words, final with item 45 (decision 23). The screen's page gives "Holding screen since
+  // ⟨date⟩" (docs/licence-email-phase-design.md section 6.6).
+  holding: 'Holding screen',
   waiting_for_player: 'Waiting for player',
   nothing_pushed: 'Nothing pushed',
   not_paired: 'Not paired',
@@ -46,6 +50,7 @@ const KIND_OF_SUMMARY: { readonly [K in DeliverySummary]: ScreenStatusKind } = {
   updating: 'updating',
   stale: 'not_reporting',
   error: 'error',
+  held: 'holding',
   awaiting_player: 'waiting_for_player',
   nothing_published: 'nothing_pushed',
   unpaired: 'not_paired',
@@ -57,6 +62,8 @@ const TONES: { readonly [K in ScreenStatusKind]: ScreenStatusTone } = {
   updating: 'warn',
   not_reporting: 'warn',
   error: 'danger',
+  // The banner table's held row is a Warning (section 15).
+  holding: 'warn',
   waiting_for_player: 'warn',
   nothing_pushed: 'neutral',
   not_paired: 'neutral',
@@ -71,6 +78,8 @@ const EXPLANATIONS: { readonly [K in ScreenStatusKind]: string } = {
   not_reporting:
     'The player has not reported recently. What is shown here is its last known report and may no longer be true.',
   error: 'The player software reported an error state. See the delivery errors for this screen.',
+  // Decision sheet section 20 point 1's words, final with item 45 (decision 23).
+  holding: 'TINNOX sends this screen a holding screen instead of its content.',
   waiting_for_player:
     'A player is paired but has not reported since it was registered. Nothing is known about what it shows.',
   nothing_pushed: 'A player is paired, but nothing has been pushed to this screen yet.',
@@ -93,7 +102,7 @@ export function screenStatusTone(kind: ScreenStatusKind): ScreenStatusTone {
 /**
  * The four counters of the dashboard and the status filter of the screens list:
  * `pending` is updating, waiting for the player's first report, or nothing pushed yet;
- * `attention` is an error or a player that stopped reporting.
+ * `attention` is an error, a player that stopped reporting, or a held screen whose player reports.
  */
 export type ScreenStatusGroup = 'in_sync' | 'pending' | 'attention' | 'not_paired';
 
@@ -105,6 +114,8 @@ const GROUPS: { readonly [K in ScreenStatusKind]: ScreenStatusGroup } = {
   nothing_pushed: 'pending',
   not_reporting: 'attention',
   error: 'attention',
+  // In "Needs attention", listed last there (decision 22, point 3).
+  holding: 'attention',
   not_paired: 'not_paired',
 };
 

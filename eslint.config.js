@@ -1752,7 +1752,7 @@ function dbEntryPatterns(dir) {
 // and nobody notices. It is for sec.* calls only, and only these files may import it, each with
 // its reason. The same files hold the sec.* wrappers that read or change every organisation
 // (CROSS_ORG_WRAPPERS below, SEC-2): they take any handle, a transaction an operator route
-// already holds included, so the import is what keeps them to these files. Three of the reasons are not "before the organisation is known",
+// already holds included, so the import is what keeps them to these files. Four of the reasons are not "before the organisation is known",
 // which is what the list was first written for: the list records what each file really does. A file
 // leaves the list when its use is gone. The handle of poolAsTx has a query, which
 // tinnox/no-query-off-transaction refuses in these files. withoutOrg, which ran with no
@@ -1769,6 +1769,8 @@ export const UNSCOPED_HELPER_FILES = {
     'before the organisation is known: poolAsTx for verifyDeviceCredential (apps/api/src/auth/device.ts) and deviceByRegistrationId, which resolve a device credential or a signed media URL to its organisation',
   'apps/api/src/alerts.ts':
     'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the alert check then enters one by one with changeAsJob and readOrg',
+  'apps/api/src/licence-notices.ts':
+    'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the licence notice job then enters one by one with readOrg and changeAsJob (docs/licence-email-phase-design.md sections 5.2 and 5.3, item 21)',
   'apps/api/src/housekeeping.ts':
     'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history, play records and their totals (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge, playTotalPurge)',
   'apps/api/src/media/pipeline.ts':
@@ -1782,13 +1784,13 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // deviceByRegistrationId one for a registration id that is no secret, so readOrg would take
 // any of them from a route; the five purges delete in every organisation with no audit row;
 // membershipByOidcSub reads a member of any organisation by a subject the caller chose. A lookup
-// by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash) proves
-// the caller holds that secret, and stays open to every file. wayfindingLinkByTokenHash (0027)
-// is a lookup by a hash too, but its token is no secret: it is the public address of a map,
-// printed on a code, and the OrgId it names lets readOrg read anything of that organisation, not
-// only its public map. So it is held here, as deviceByRegistrationId is: the public map route
-// (apps/api/src/routes/map.ts, wayfinding step 2.3) is its one caller, in UNSCOPED_HELPER_FILES
-// with its reason (review of step 2.1, docs/wayfinding-plan.md section 14.9).
+// by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash,
+// licenceContactByTokenHash) proves the caller holds that secret, and stays open to every file.
+// wayfindingLinkByTokenHash (0027) is a lookup by a hash too, but its token is no secret: it is the
+// public address of a map, printed on a code, and the OrgId it names lets readOrg read anything of
+// that organisation, not only its public map. So it is held here, as deviceByRegistrationId is: the
+// public map route (apps/api/src/routes/map.ts, wayfinding step 2.3) is its one caller, in
+// UNSCOPED_HELPER_FILES with its reason (review of step 2.1, docs/wayfinding-plan.md section 14.9).
 const CROSS_ORG_WRAPPERS = [
   'displayAlertOrgs',
   'mediaProcessingJobs',
@@ -1858,6 +1860,8 @@ const STATEMENT_MAKERS = ['issueAuditStatement'];
 export const JOB_CHANGE_FILES = {
   'apps/api/src/alerts.ts':
     'the alert check: it runs on a timer with no request, enters every organisation that displayAlertOrgs names, and claims the offline and back-online transitions of its screens',
+  'apps/api/src/licence-notices.ts':
+    'the licence notice job (docs/licence-email-phase-design.md section 5.2, item 25): it runs every 15 minutes with no request, enters every organisation that displayAlertOrgs names, claims each due notice, closes the parked ones and records "sent" and the hash of a confirmation link, each with its org.licence_* audit row',
   'apps/api/src/media/pipeline.ts':
     'the media pipeline: it runs on a timer with no request, takes the jobs that mediaProcessingJobs names in every organisation, and records the verdict of each validation',
   'apps/api/src/map-counts.ts':
@@ -1876,6 +1880,8 @@ export const JOB_CHANGE_FILES = {
 export const PRE_ORG_CHANGE_FILES = {
   'apps/api/src/routes/auth.ts':
     'sign-in and sign-out: the identity, or the session being ended, is resolved to its member and organisation inside the transaction that records it, so no role has been checked yet',
+  'apps/api/src/routes/licence-contacts.ts':
+    'the confirmation link of a licence contact: its token is resolved to the organisation and the contact inside the transaction that confirms it, with no session (accepted by Michael on 2026-12-21)',
   'apps/api/src/routes/player.ts':
     'pairing: a pairing session belongs to no organisation while it is created and polled, and its polling token is resolved to the organisation that claimed it inside the transaction that registers the display; a device has no role',
   'apps/api/src/routes/alert-recipients.ts':
@@ -2560,7 +2566,7 @@ const IMPORT_FACETS = [
         regex: '^@tinnox/db$',
         importNames: CROSS_ORG_WRAPPERS,
         message:
-          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts). A new caller is added there with its reason, in its pull request.',
+          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check and the licence notice job (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts). A new caller is added there with its reason, in its pull request.',
       },
     ],
   },
@@ -2603,7 +2609,7 @@ const IMPORT_FACETS = [
         // '../jobs.js' to jobs.ts (SEC-3).
         regex: '(^|/)jobs(\\.[cm]?[jt]s)?$',
         message:
-          'apps/api/src/jobs.ts is the entry of the jobs that run with no request (SCR-34): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the media pipeline and the count of map link opens may import it (JOB_CHANGE_FILES in eslint.config.js). An operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first; a player route calls changeAsDevice(ctx, request, device, fn) from apps/api/src/auth/device.ts; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. A new job gets its row in JOB_AUDIT (apps/api/src/route-audit.ts) and its file in JOB_CHANGE_FILES with its reason, in its pull request.',
+          'apps/api/src/jobs.ts is the entry of the jobs that run with no request (SCR-34): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the licence notice job, the media pipeline and the count of map link opens may import it (JOB_CHANGE_FILES in eslint.config.js). An operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first; a player route calls changeAsDevice(ctx, request, device, fn) from apps/api/src/auth/device.ts; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. A new job gets its row in JOB_AUDIT (apps/api/src/route-audit.ts) and its file in JOB_CHANGE_FILES with its reason, in its pull request.',
       },
     ],
   },

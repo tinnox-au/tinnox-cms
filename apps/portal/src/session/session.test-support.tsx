@@ -28,6 +28,8 @@ export const ACTIVE_LICENCE: LicenceSummary = {
   screens: { limit: 10, inUse: 0, drop: null },
   activeUntil: '2036-06-30T14:00:00.000Z',
   lockedSince: null,
+  holdFrom: null,
+  held: false,
   licences: [
     {
       number: 'TNX-7K3M-9QWZ',
@@ -48,6 +50,8 @@ export const TRYOUT_LICENCE: LicenceSummary = {
   screens: { limit: 0, inUse: 0, drop: null },
   activeUntil: null,
   lockedSince: null,
+  holdFrom: null,
+  held: false,
   licences: [],
 };
 
@@ -61,6 +65,8 @@ export const LOCKED_LICENCE: LicenceSummary = {
   screens: { limit: 0, inUse: 3, drop: null },
   activeUntil: null,
   lockedSince: '2028-06-30T14:00:00.000Z',
+  holdFrom: null,
+  held: false,
   licences: [
     {
       number: 'TNX-7K3M-9QWZ',
@@ -84,8 +90,8 @@ export const LOCKED_LICENCE: LicenceSummary = {
 };
 
 /**
- * Active, ending within the 60 days of the banner: its last day is 30 June 2028 in Sydney, and
- * the test clock should stand before it (`ENDING_SOON_NOW`).
+ * Active, a yearly licence ending within the 60 days of the banner: its last day is 30 June 2028
+ * in Sydney, and the test clock should stand before it (`ENDING_SOON_NOW`).
  */
 export const ENDING_SOON_LICENCE: LicenceSummary = {
   ...LOCKED_LICENCE,
@@ -94,13 +100,15 @@ export const ENDING_SOON_LICENCE: LicenceSummary = {
   screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
+  holdFrom: null,
+  held: false,
   licences: [
     { ...(LOCKED_LICENCE.licences[0] as LicenceSummaryItem), status: 'current' },
     ...LOCKED_LICENCE.licences.slice(1),
   ],
 };
 
-/** Thirty days before ENDING_SOON_LICENCE ends: inside the banner's 60 days. */
+/** Thirty days before ENDING_SOON_LICENCE ends: inside the banner’s 60 days of yearly cover. */
 export const ENDING_SOON_NOW = Date.parse('2028-06-30T14:00:00.000Z') - 30 * DAY_MS;
 
 /**
@@ -160,6 +168,8 @@ export const TRIAL_LICENCE: LicenceSummary = {
   screens: { limit: 3, inUse: 2, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
+  holdFrom: null,
+  held: false,
   licences: [
     {
       number: 'TNX-TR1A-3D0K',
@@ -180,13 +190,42 @@ export const TRIAL_ENDED_LICENCE: LicenceSummary = {
   screens: { limit: 0, inUse: 2, drop: null },
   activeUntil: null,
   lockedSince: '2028-06-30T14:00:00.000Z',
+  holdFrom: null,
+  held: false,
   licences: [{ ...(TRIAL_LICENCE.licences[0] as LicenceSummaryItem), status: 'ended' }],
 };
+
+/**
+ * LOCKED_LICENCE once its `ended` e-mail was handed over (docs/licence-email-phase-design.md
+ * section 6.1): screens hold from 05:00 on 1 August 2028 in Sydney (2028-07-31T19:00Z, AEST).
+ */
+export const WARNED_LICENCE: LicenceSummary = {
+  ...LOCKED_LICENCE,
+  holdFrom: '2028-07-31T19:00:00.000Z',
+  held: false,
+};
+
+/** WARNED_LICENCE past its hold day: every screen with something published is held. */
+export const HELD_LICENCE: LicenceSummary = { ...WARNED_LICENCE, held: true };
+
+/** The same two after a trial alone. */
+export const TRIAL_WARNED_LICENCE: LicenceSummary = {
+  ...TRIAL_ENDED_LICENCE,
+  holdFrom: WARNED_LICENCE.holdFrom,
+  held: false,
+};
+export const TRIAL_HELD_LICENCE: LicenceSummary = { ...TRIAL_WARNED_LICENCE, held: true };
 
 /** Active and over its limit (a licence ended while more screens were connected; spec 9). */
 export const OVER_LIMIT_LICENCE: LicenceSummary = {
   ...ACTIVE_LICENCE,
   screens: { limit: 20, inUse: 37, drop: null },
+};
+
+/** 25 screens on 25 licences, with a drop to 20 announced for 3 March 2027 (Sydney). */
+export const COMING_LICENCE: LicenceSummary = {
+  ...ACTIVE_LICENCE,
+  screens: { limit: 25, inUse: 25, drop: { at: '2027-03-02T13:00:00.000Z', limit: 20 } },
 };
 
 /** The most licences the session lists (LICENCE_SUMMARY_MAX), all ended but the newest. */

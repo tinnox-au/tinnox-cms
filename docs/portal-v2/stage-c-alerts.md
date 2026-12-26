@@ -63,7 +63,7 @@ A display has `alert_offline_minutes` (NULL means off; else 30 to 2880 in steps 
 - **Back online.** Subject `Screen reporting again: <screen name>`. Body: the name, site, the time it reported again, the link, the footer.
 - **Confirmation.** Subject `Confirm alert e-mails from TINNOX CMS`. Body: who added it is not named; "<organisation> asked to send screen alerts to this address. To agree, open this link within 7 days and press "Confirm this address": <portal origin>/alerts/confirm#<token>. If you did not expect this, ignore this e-mail and nothing more will be sent."
 - **Footer.** "You receive this because this address is on the alert list of <organisation> in TINNOX CMS. To stop, ask an Admin of that organisation to remove it."
-- Wording says "not reporting", never "offline because…" or "online" (DEC-33 honesty rule).
+- Wording says "not reporting", never "offline because…" or "online" (DEC-33 honesty rule). A web address in a screen's name is broken up ("https: //x. example"), in the subject too, so that mail programs do not make a link of it (`unlinked`, `apps/api/src/licence-notice-texts.ts`; Michael, 2026-12-24). Known limits: a bare number address, a phone number, a character that only looks like a full stop, and an invisible character between the full stop and the letter are not broken up.
 
 ## 6. Portal (`apps/portal/src`)
 

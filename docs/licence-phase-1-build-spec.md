@@ -287,6 +287,7 @@ The list is capped at the 50 newest. The summary carries no staff id, request re
 - **"A lapse locks publishing, never playback" stays true in this phase** (DEC-26, test ENT-01). Michael's holding-screen decision changes that sentence when the e-mail phase builds it, with its own approvals: the notice table and its grant, the protocol amendment and the residuals.
 - **An organisation over its limit** (a licence ended while more screens were connected) shows "37 of 20 in use", cannot connect more, and can still publish to all its screens until slice S10 (parked screens) is built. Slice S10 (`docs/licence-parked-screens-design.md`) builds them.
 - **The pairing claim is the only way a screen is registered in the code today** (`db/migrations/0013_roles_and_members.sql:545`). The spec's pre-provisioned claim token and Huidu commissioning are not built. Whoever builds one must count it against the licence the same way.
+- **Added 2026-12-23:** the warning e-mails and the holding screen are built by the e-mail phase (`docs/licence-email-phase-design.md`) and are not yet live. With it, player routes read the licence, and a lapse locks publishing at once and playback only after a warning.
 
 **The repository's own acceptance tests for licences** (`docs/acceptance-tests.md:214-224`, all PROPOSED), and where this phase leaves each:
 

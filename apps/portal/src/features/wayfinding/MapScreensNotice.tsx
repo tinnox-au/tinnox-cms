@@ -27,7 +27,8 @@ export interface MapScreensNoticeProps {
  */
 export function MapScreensNotice({ mapId, publishedVersionId }: MapScreensNoticeProps) {
   const canPush = useCan('push.publish');
-  const on = useSession().features.wayfinding;
+  const { features, licence } = useSession();
+  const on = features.wayfinding;
   const push = usePush();
   const { plan } = push;
   const load = useCallback(
@@ -46,7 +47,7 @@ export function MapScreensNotice({ mapId, publishedVersionId }: MapScreensNotice
   }
   const { older, olderScreens } = state.data;
   const more = older - olderScreens.length;
-  const words = screensNoticeWords(older, publishedVersionId !== null, on, canPush);
+  const words = screensNoticeWords(older, publishedVersionId !== null, on, canPush, licence.held);
   return (
     <Banner
       tone="warn"

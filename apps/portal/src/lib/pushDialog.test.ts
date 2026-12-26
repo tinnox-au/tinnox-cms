@@ -233,7 +233,7 @@ describe('groups', () => {
     expect(groups[0]?.rows.map((r) => r.display.id)).toEqual([id(4), id(7)]);
     expect(groups[1]?.rows.map((r) => r.display.id)).toEqual([id(6)]);
     expect(groups[1]?.note).toBe(
-      'More screens are connected than licensed, and these were added last. Each keeps playing what it has.',
+      'More screens are connected than licensed, and these were added last. Each shows a holding screen 30 days after we e-mail that it is parked.',
     );
     expect(presentRow(parked, undefined).pill).toEqual({ label: 'Parked', tone: 'warn' });
     expect(presentRow(both, undefined).pill).toEqual({ label: 'Blocked', tone: 'danger' });
@@ -661,11 +661,11 @@ describe('summary of an attempt', () => {
     expect(summary).toMatchObject({ rejected: 3, rejectedForLicence: 1, rejectedParked: 1 });
     expect(reportAttempt(summariseAttempt(attempt([1, 2], [parked(1), parked(2)])))?.lines).toEqual(
       [
-        '2 screens were not pushed: they are parked, because more screens are connected than licensed. They keep the version they have.',
+        '2 screens were not pushed: they are parked, because more screens are connected than licensed. Each shows a holding screen 30 days after we e-mail that it is parked.',
       ],
     );
     expect(reportAttempt(summariseAttempt(attempt([1], [parked(1)])))?.lines).toEqual([
-      '1 screen was not pushed: it is parked, because more screens are connected than licensed. It keeps the version it has.',
+      '1 screen was not pushed: it is parked, because more screens are connected than licensed. It shows a holding screen 30 days after we e-mail that it is parked.',
     ]);
   });
 
@@ -877,10 +877,10 @@ describe('words', () => {
     expect(nothingWaitingNotice([row(3, 'up_to_date'), parked(6)])).toEqual({
       tone: 'warn',
       title: 'Nothing can be pushed right now',
-      text: '1 screen is parked, because more screens are connected than licensed. It keeps playing what it has.',
+      text: '1 screen is parked, because more screens are connected than licensed. It shows a holding screen 30 days after we e-mail that it is parked.',
     });
     expect(nothingWaitingNotice([parked(6), parked(7), row(4, 'blocked')])?.text).toBe(
-      '1 screen is blocked. Fix the assigned content, then push. 2 screens are parked, because more screens are connected than licensed. They keep playing what they have.',
+      '1 screen is blocked. Fix the assigned content, then push. 2 screens are parked, because more screens are connected than licensed. Each shows a holding screen 30 days after we e-mail that it is parked.',
     );
     const unassigned = nothingWaitingNotice([row(5, 'nothing_assigned')]);
     expect(unassigned?.tone).toBe('info');

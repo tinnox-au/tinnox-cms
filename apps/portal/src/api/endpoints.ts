@@ -468,6 +468,11 @@ export interface Endpoints {
   removeAlertRecipient(id: string): Promise<void>;
   /** Public: the confirmation page posts the token from its link. 404 for any link not valid. */
   confirmAlertRecipient(token: string): Promise<void>;
+  /**
+   * Public: the licence contact confirmation page posts the token from its link
+   * (docs/licence-email-phase-design.md section 3.2). 404 for any link not valid.
+   */
+  confirmLicenceContact(token: string): Promise<void>;
 
   /**
    * Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md). Every active message and
@@ -958,6 +963,13 @@ export function createEndpoints(client: ApiClient): Endpoints {
       return client.requestNoContent({
         method: 'POST',
         path: ROUTES.alertRecipientConfirm,
+        body: { token },
+      });
+    },
+    confirmLicenceContact(token) {
+      return client.requestNoContent({
+        method: 'POST',
+        path: ROUTES.licenceContactConfirm,
         body: { token },
       });
     },

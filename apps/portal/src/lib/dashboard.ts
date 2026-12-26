@@ -123,7 +123,9 @@ const COUNTER_TEXT: { readonly [K in ScreenStatusGroup]: CounterText } = {
   attention: {
     status: 'attention',
     label: 'Needs attention',
-    hint: 'Error or not reporting',
+    // "holding screen" added because a held screen counts here (decision 22, point 3; final with
+    // item 45, decision 23).
+    hint: 'Error, not reporting or holding screen',
     tone: 'danger',
   },
   not_paired: {
@@ -180,7 +182,10 @@ export interface AttentionRow {
 }
 
 export interface AttentionList {
-  /** The first screens, errors before screens that stopped reporting, then by name. */
+  /**
+   * The first screens: errors, then screens that stopped reporting, then held screens, each by
+   * name (decision 22, point 3).
+   */
   readonly rows: readonly AttentionRow[];
   /** How many screens need attention in all. */
   readonly total: number;
@@ -188,8 +193,12 @@ export interface AttentionList {
 
 const nameOrder = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
 
+/** The order of the attention list, as the Screens list's: error, not reporting, holding. */
+const ATTENTION_ORDER: readonly ScreenStatusKind[] = ['error', 'not_reporting', 'holding'];
+
 /**
- * The screens whose player reports an error or has stopped reporting. The kind is taken from
+ * The screens whose player reports an error or has stopped reporting, or that show the holding
+ * screen while their player reports (decision 22, point 3). The kind is taken from
  * `screenStatus`, exactly as the status pill decides it, so the list and the pills agree.
  * A status without a screen in the list (it was added a moment ago) is left out.
  */
@@ -208,7 +217,7 @@ export function screensNeedingAttention(
   }
   rows.sort(
     (a, b) =>
-      Number(b.kind === 'error') - Number(a.kind === 'error') ||
+      ATTENTION_ORDER.indexOf(a.kind) - ATTENTION_ORDER.indexOf(b.kind) ||
       nameOrder.compare(a.display.name, b.display.name) ||
       a.display.id.localeCompare(b.display.id),
   );
