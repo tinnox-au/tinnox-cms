@@ -308,14 +308,14 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
 export const LAYOUT_CANVAS_HINT: Guided = {
   fact: '',
   action:
-    'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or click and use the arrow keys, or the Zones card.',
+    'Drag an edge, or click or Tab to it and use the arrow keys. Drag a zone with no room to move onto another to swap them. Or use the Zones card.',
 };
 
 /** In place of `LAYOUT_CANVAS_HINT` while a zone has no box to drag. */
 export const LAYOUT_CANVAS_PAUSED: Guided = {
   fact: '',
   action:
-    'Dragging and the arrow keys are paused until every edge has a number, with Right after Left and Bottom after Top.',
+    'Dragging and the arrow keys on the preview are paused until every edge has a number, with Right after Left and Bottom after Top.',
 };
 
 /** The first words of a layout's Zones card. */

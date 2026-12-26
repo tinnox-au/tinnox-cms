@@ -13,7 +13,7 @@
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
     "11-accessibility.spec.ts": 110,
-    "12-layouts-portal.spec.ts": 13,
+    "12-layouts-portal.spec.ts": 14,
     "13-layouts-player.spec.ts": 11,
     "14-roles.spec.ts": 7,
     "15-alerts.spec.ts": 3,

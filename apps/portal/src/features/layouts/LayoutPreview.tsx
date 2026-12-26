@@ -130,6 +130,7 @@ function Grips({
           ? (['top', 'position from the top'] as const)
           : ([part, `${part} edge`] as const);
     const units = edgeOf(spoken, side);
+    const vertical = side === 'top' || side === 'bottom';
     return (
       <div
         key={gripId(grip)}
@@ -137,10 +138,11 @@ function Grips({
         role="slider"
         tabIndex={0}
         aria-label={`${zoneTitle(label, names[index] ?? '')}, ${what}`}
-        aria-orientation={side === 'left' || side === 'right' ? 'horizontal' : 'vertical'}
+        aria-orientation={vertical ? 'vertical' : 'horizontal'}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={units / 100}
+        // Up is more on a vertical slider, and up here: the way to the bottom counts, the text says where.
+        aria-valuenow={(vertical ? LAYOUT_UNITS - units : units) / 100}
         aria-valuetext={edgeText(units, side, pixels)}
         data-grip={gripId(grip)}
         data-part={part}

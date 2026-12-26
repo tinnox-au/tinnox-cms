@@ -230,6 +230,26 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
     },
   );
 
+  it.each(['light', 'forced colours'] as const)(
+    'shows only the slider of the canvas that has the focus, in %s',
+    async (mode) => {
+      listDisplays.mockResolvedValue([]);
+      const screen = await renderLayoutEditor();
+      await screen.getByTestId('layout-zone-1-actions').click();
+      await screen.getByRole('menuitem', { name: 'Split into columns' }).click();
+      if (mode === 'forced colours') await emulateForcedColors('active');
+      const line = (id: string) =>
+        getComputedStyle(screen.getByTestId(`layout-preview-grip-${id}`).element());
+      const edge = screen.getByTestId('layout-preview-grip-0-bottom');
+      await expect.element(edge).toBeInTheDocument();
+      expect(line('0-bottom').borderTopColor).toBe('rgba(0, 0, 0, 0)');
+      (edge.element() as HTMLElement).focus();
+      await expect.element(edge).toHaveAttribute('data-aimed', 'true');
+      expect(line('0-bottom').borderTopColor).not.toBe('rgba(0, 0, 0, 0)');
+      expect(line('1-right').borderLeftColor).toBe('rgba(0, 0, 0, 0)');
+    },
+  );
+
   it.each([
     [1280, 900],
     [1280, 600],
@@ -271,7 +291,7 @@ describe('LayoutEditor: the preview with the portal’s styles', () => {
       await expect.element(note).not.toBeVisible();
       await expect
         .element(screen.getByTestId('layout-preview-hint'))
-        .toMatchTextContent('Dragging and the arrow keys are paused');
+        .toMatchTextContent('Dragging and the arrow keys on the preview are paused');
       expect(below(screen)).toEqual(at);
     },
   );

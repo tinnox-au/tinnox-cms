@@ -14,6 +14,7 @@ import {
   recorded,
   redone,
   undone,
+  withoutLast,
   type History,
 } from '../../lib/layoutHistory.ts';
 import {
@@ -40,7 +41,7 @@ import {
   type LayoutErrors,
   type ZoneEdit,
 } from '../../lib/layouts.ts';
-import { sameBox, useZoneDrag, type ZoneDrag } from './useZoneDrag.ts';
+import { sameBox, sameBoxes, useZoneDrag, type ZoneDrag } from './useZoneDrag.ts';
 import { useZoneNudge, type ZoneNudge } from './useZoneNudge.ts';
 
 /** How long a pause in the typing is taken for its end. */
@@ -251,7 +252,6 @@ export function useLayoutEdits({
     draft,
     boxes: allBoxes(draft),
     labels,
-    selected,
     area,
     min,
     onSelect: setSelected,
@@ -261,7 +261,11 @@ export function useLayoutEdits({
       return edit(next, { label, group }, recheckedEdges) ? next : null;
     },
     onRest: ({ aim, group, began, changed, blocked, unsaid }) => {
-      if (steps.open === group) keepHistory(closed(steps));
+      if (steps.open === group) {
+        const [before, after] = [allBoxes(began), allBoxes(draft)];
+        const back = before !== null && after !== null && sameBoxes(before, after);
+        keepHistory(back ? withoutLast(steps) : closed(steps));
+      }
       const derived = withPresetDerived(draft);
       const next = derived !== draft && form.edit(derived) ? derived : draft;
       const box = allBoxes(next)?.[aim.index];

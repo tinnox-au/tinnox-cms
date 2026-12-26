@@ -196,7 +196,7 @@ describe('LayoutEditor: the canvas by keyboard alone (CMS-201)', () => {
     expect(gripIds(screen)).toEqual(['0-bottom']);
     const slider = screen.getByRole('slider', { name: 'Main zone, bottom edge' });
     await expect.element(slider).toHaveAttribute('aria-orientation', 'vertical');
-    await expect.element(slider).toHaveAttribute('aria-valuenow', '85');
+    await expect.element(slider).toHaveAttribute('aria-valuenow', '15');
     await expect.element(slider).toHaveAttribute('aria-valuetext', '85 %');
     // It is not part of the picture, whose parts a screen reader does not see.
     expect(slider.element().closest('[role="img"]')).toBeNull();
@@ -327,6 +327,24 @@ describe('LayoutEditor: a run of arrow presses (CMS-201)', () => {
     await expect.element(undo(screen)).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it('leaves no step when it ends where it began', async () => {
+    const screen = await editor();
+    await focusGrip(screen, '0-bottom');
+    await press('ArrowDown');
+    await expect.element(undo(screen)).not.toHaveAttribute('aria-disabled', 'true');
+    await press('ArrowUp');
+    await expect.element(undo(screen)).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(field(screen, 0, 'bottom')).toHaveValue('85');
+  });
+
+  it('says nothing of a limit for an arrow across the edge', async () => {
+    const screen = await editor();
+    await focusGrip(screen, '0-bottom');
+    await press('ArrowDown');
+    expect(await press('ArrowRight')).toBe(true);
+    await expect.element(said(screen)).toHaveTextContent('The band is now zone 2.');
+  });
+
   it('ends when the window loses the focus, and keeps the edge for when it is back', async () => {
     const screen = await editor();
     await focusGrip(screen, '0-bottom');
@@ -354,6 +372,70 @@ describe('LayoutEditor: a run of arrow presses (CMS-201)', () => {
     await expect.element(field(screen, 1, 'top')).toHaveValue('85.09');
     await undo(screen).click();
     await expect.element(field(screen, 1, 'top')).toHaveValue('85');
+  });
+});
+
+describe('LayoutEditor: what the arrow keys move after the layout changes (CMS-201)', () => {
+  it('is no edge that Undo put on the border', async () => {
+    const screen = await editor(layoutOf(box(0, 0, 5000, 10_000), box(5000, 0, 5000, 10_000)));
+    await expect.element(screen.getByTestId('layout-preview-hint')).toBeVisible();
+    const zone = (index: number) => screen.getByTestId(`layout-preview-zone-${String(index)}`);
+    const { height } = zone(1).element().getBoundingClientRect();
+    await userEvent.dragAndDrop(zone(0), zone(1), {
+      sourcePosition: { x: 20, y: height - 20 },
+      targetPosition: { x: 40, y: height - 20 },
+    });
+    await expect.element(field(screen, 0, 'left')).toHaveValue('50');
+    expect(aimedIds(screen)).toEqual(['0-left']);
+    await press('z', { ctrlKey: true });
+    await expect.element(field(screen, 0, 'left')).toHaveValue('0');
+    expect(aimedIds(screen)).toEqual([]);
+    expect(await press('ArrowRight')).toBe(false);
+    await expect.element(field(screen, 0, 'left')).toHaveValue('0');
+  });
+
+  it('is no zone that Undo took away', async () => {
+    const screen = await editor();
+    await screen.getByTestId('layout-zone-1-actions').click();
+    await screen.getByRole('menuitem', { name: 'Split into columns' }).click();
+    await clickAt(screen, 0.9, 0.95);
+    expect(aimedIds(screen)).toContain('2-left');
+    await press('z', { ctrlKey: true });
+    await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
+    expect(await press('ArrowUp')).toBe(false);
+    await expect.element(said(screen)).not.toHaveTextContent('The edge cannot go further.');
+  });
+
+  it('keeps the slider of a zone whose last room a press took', async () => {
+    // Zone 2 lies 0.1 % over the main zone, and fills what is left once it is off it.
+    const screen = await editor(layoutOf(box(0, 0, 10_000, 5000), box(0, 4990, 10_000, 5000)));
+    await focusGrip(screen, '1-y');
+    await press('ArrowDown');
+    await expect.element(field(screen, 1, 'top')).toHaveValue('50');
+    await expect.element(grip(screen, '1-y')).toHaveFocus();
+    await press('ArrowUp');
+    await expect.element(field(screen, 1, 'top')).toHaveValue('49.9');
+  });
+
+  it('is the slider that has the focus, also after a touch that only scrolled the page', async () => {
+    const screen = await editor();
+    await focusGrip(screen, '0-bottom');
+    const init = { bubbles: true, pointerId: 7, pointerType: 'touch' };
+    const zone = screen.getByTestId('layout-preview-zone-0').element();
+    zone.dispatchEvent(new PointerEvent('pointerdown', init));
+    zone.dispatchEvent(new PointerEvent('pointercancel', init));
+    await press('ArrowDown');
+    await expect.element(field(screen, 0, 'bottom')).toHaveValue('85.09');
+    await expect.element(grip(screen, '0-bottom')).toHaveAttribute('data-aimed', 'true');
+  });
+
+  it('is nothing after a press beside every zone', async () => {
+    const screen = await editor(GAPPED);
+    await focusGrip(screen, '0-right');
+    await clickAt(screen, 0.75, 0.75);
+    await expect.element(screen.getByTestId('layout-preview-canvas')).toHaveFocus();
+    expect(aimedIds(screen)).toEqual([]);
+    expect(await press('ArrowRight')).toBe(false);
   });
 });
 

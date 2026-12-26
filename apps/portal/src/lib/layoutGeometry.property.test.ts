@@ -429,9 +429,9 @@ describe('nudged: properties', () => {
 
   it('gives every inner edge of a full tiling exactly one grip', () => {
     fc.assert(
-      fc.property(fc.oneof(tilingArb, crossArb), fc.nat(), (boxes, pick) => {
+      fc.property(fc.oneof(tilingArb, crossArb), (boxes) => {
         const area = { width: 1e4, height: 1e4 };
-        const grips = gripsOf(boxes, pick % boxes.length, null, area);
+        const grips = gripsOf(boxes, null, area);
         for (const [index, box] of boxes.entries()) {
           for (const side of ['left', 'top', 'right', 'bottom'] as const) {
             const at = {

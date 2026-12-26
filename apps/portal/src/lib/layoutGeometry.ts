@@ -645,9 +645,10 @@ function moved(
   box: LayoutBox,
   dx: number,
   dy: number,
-  { tolerance, grid = GRID }: DragOptions,
+  { tolerance, grid = GRID, along }: DragOptions,
 ): readonly LayoutBox[] {
   const offset = (axis: 'x' | 'y', d: number) => {
+    if (along !== undefined && axis !== along) return 0;
     const targets = targetsOn(start, axis, (edge) => edge.index !== index);
     const corrections = SIDES[axis].flatMap((side) => {
       const at = edgeOf(box, side) + d;
@@ -675,6 +676,8 @@ interface DragOptions {
   readonly min: PerAxis;
   /** What a line rounds to with no target in reach; `GRID` when left out. */
   readonly grid?: number;
+  /** The one axis that moves: the other neither moves nor snaps. Both when left out. */
+  readonly along?: 'x' | 'y';
 }
 
 /**
@@ -692,12 +695,13 @@ export function dragged(
   dy: number,
   options: DragOptions,
 ): readonly LayoutBox[] {
-  const { grid = GRID } = options;
+  const { grid = GRID, along } = options;
   const box = start[index];
   if (box === undefined) return start;
   if (handle === 'move') return moved(start, index, box, dx, dy, options);
   const sides = sidesOf(handle);
-  const lines = sides.map((side) => {
+  const moving = sides.filter((side) => along === undefined || AXIS[side] === along);
+  const lines = moving.map((side) => {
     const axis = AXIS[side];
     const other = sides.find((each) => each !== side);
     const corner = other === undefined ? null : edgeOf(box, other);
@@ -743,6 +747,8 @@ export function dragged(
 export interface Aim {
   readonly index: number;
   readonly handle: Handle;
+  /** For a zone reached by its grip for one axis: that axis. */
+  readonly axis?: 'x' | 'y';
 }
 
 /** What a keyboard reaches on the canvas: an edge of a zone, or the zone itself along one axis. */
@@ -809,9 +815,10 @@ export function aimAt(
 /**
  * The boxes after one press of an arrow key: what a drag of the aim would do, one pixel of `area`
  * (`px`, or as many) further than `now` on `axis`, and 1 bp or more. The new line is worked out
- * from its pixel, never added up, so presses do not drift. `start` is where these presses began:
- * the edges joined there move, a zone smaller than `min` there may be that small again, a zone met
- * on the way is not taken along, and back on its pixel `start` itself comes back.
+ * from its pixel, never added up, so presses do not drift; one pixel more only where an edge half a
+ * pixel away would hold it. `start` is where these presses began: the edges joined there move, a
+ * zone smaller than `min` there may be that small again, a zone met on the way is not taken along,
+ * and back on its pixel `start` itself comes back.
  */
 export function nudged(
   start: readonly LayoutBox[],
@@ -826,57 +833,81 @@ export function nudged(
   if (side === undefined || from === undefined || held === undefined) return now;
   const sidePx = axis === 'x' ? area.width : area.height;
   const [began, at] = [edgeOf(from, side), edgeOf(held, side)];
-  const next = unitsFromPixels(pixelsOf(at, sidePx) + px, sidePx);
-  const target = px > 0 ? Math.max(next, at + 1) : Math.min(next, at - 1);
-  if (pixelsOf(target, sidePx) === pixelsOf(began, sidePx)) return start;
-  const by = target - began;
-  return dragged(start, index, handle, axis === 'x' ? by : 0, axis === 'y' ? by : 0, {
-    tolerance: halfPixel(area),
-    min,
-    grid: 1,
-  });
+  const after = (pixels: number) => {
+    const next = unitsFromPixels(pixelsOf(at, sidePx) + pixels, sidePx);
+    const target = pixels > 0 ? Math.max(next, at + 1) : Math.min(next, at - 1);
+    if (pixelsOf(target, sidePx) === pixelsOf(began, sidePx)) return start;
+    const by = target - began;
+    return dragged(start, index, handle, axis === 'x' ? by : 0, axis === 'y' ? by : 0, {
+      tolerance: halfPixel(area),
+      min,
+      grid: 1,
+      along: axis,
+    });
+  };
+  const boxes = after(px);
+  const box = boxes[index];
+  return box !== undefined && edgeOf(box, side) === at ? after(px + Math.sign(px)) : boxes;
+}
+
+/** The arrow keys on `axis` can move what is aimed at: a zone goes both ways, an edge one. */
+export const movesOn = ({ handle }: Aim, axis: 'x' | 'y'): boolean =>
+  handle === 'move' || sidesOf(handle).some((side) => AXIS[side] === axis);
+
+/** A press or a grip could aim so at these boxes: a zone with room, or edges inside the content area. */
+export function canAim(boxes: readonly LayoutBox[], aim: Aim, area: ContentSize): boolean {
+  const { index, handle } = aim;
+  const box = boxes[index];
+  if (box === undefined) return false;
+  if (handle === 'move') return (['x', 'y'] as const).some((a) => hasRoom(boxes, index, a, area));
+  return sidesOf(handle).every((side) => innerSides(box, AXIS[side]).includes(side));
 }
 
 /**
- * The grips of the canvas, by zone: both axes of a zone with room on them, and one grip for each
- * line, an inner edge with the edges that touch it. A line is given by the edge of `aim`, which
- * keeps its grip also on the border or where two lines meet, else by the `selected` zone's, else
- * by the first zone's.
+ * The grips of the canvas: both axes of a zone with room on them, and one grip for each line, an
+ * inner edge with the edges that touch it. They come by zone, a line at its first edge, so their
+ * order holds while the focus goes from one to the next. A line is given by its first edge or by
+ * the edge of `aim`, which keeps its grip also on the border or where two lines meet, as a zone
+ * aimed at by its grip does without room.
  */
 export function gripsOf(
   boxes: readonly LayoutBox[],
-  selected: number,
   aim: Aim | null,
   area: ContentSize,
 ): readonly Grip[] {
-  const aimed = (index: number, side: Side) =>
+  const aimed = ({ index, side }: ZoneEdge) =>
     aim?.index === index && sidesOf(aim.handle).includes(side);
   const same = (a: ZoneEdge, b: ZoneEdge) => a.index === b.index && a.side === b.side;
-  const rank = ({ index, side }: ZoneEdge) => (aimed(index, side) ? 0 : index === selected ? 1 : 2);
   const edges = boxes.flatMap((box, index) =>
     ALL_SIDES.filter(
-      (side) => aimed(index, side) || innerSides(box, AXIS[side]).includes(side),
+      (side) => aimed({ index, side }) || innerSides(box, AXIS[side]).includes(side),
     ).map((side) => ({
       index,
       side,
       line: joinedEdges(boxes, index, side, halfPixel(area)),
     })),
   );
-  const lines: (typeof edges)[number][] = [];
-  for (const edge of edges.toSorted((a, b) => rank(a) - rank(b))) {
-    const known = lines.some(
-      (other) =>
-        other.line.some((one) => same(one, edge)) || edge.line.some((one) => same(one, other)),
+  const lines: (typeof edges)[] = [];
+  for (const edge of edges) {
+    const known = lines.find((line) =>
+      line.some(
+        (other) =>
+          other.line.some((one) => same(one, edge)) || edge.line.some((one) => same(one, other)),
+      ),
     );
-    if (!known || rank(edge) === 0) lines.push(edge);
+    if (known === undefined) lines.push([edge]);
+    else known.push(edge);
   }
   return boxes.flatMap((_box, index) => [
     ...(['x', 'y'] as const)
-      .filter((axis) => hasRoom(boxes, index, axis, area))
+      .filter(
+        (axis) => hasRoom(boxes, index, axis, area) || (aim?.index === index && aim.axis === axis),
+      )
       .map((part) => ({ index, part })),
-    ...ALL_SIDES.filter((side) => lines.some((edge) => same(edge, { index, side }))).map(
-      (part) => ({ index, part }),
-    ),
+    ...lines
+      .filter(([first]) => first?.index === index)
+      .map((line) => line.find(aimed) ?? line[0])
+      .flatMap((edge) => (edge === undefined ? [] : [{ index: edge.index, part: edge.side }])),
   ]);
 }
 

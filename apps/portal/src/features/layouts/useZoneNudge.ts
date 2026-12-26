@@ -9,8 +9,10 @@ import {
 } from 'react';
 import {
   aimAt,
+  canAim,
   gripsOf,
   handleOf,
+  movesOn,
   nudged,
   type Aim,
   type Grip,
@@ -35,12 +37,18 @@ const PAUSE_MS = 700;
 /** The same after a key went down: longer than any wait for its first repeat, for a key-up that never comes. */
 const HELD_MS = 2000;
 
-/** The aim, and how it was taken: `labels`, by a grip, whose name then holds still; null, by a press. */
-type Aimed = Aim & { readonly labels: readonly string[] | null };
+/** The aim, and how it was taken: `byGrip`, or by a press. */
+interface Aimed extends Aim {
+  readonly byGrip: boolean;
+  /** The draft it holds for as it is: the one it was taken in or the last press left. */
+  readonly draft: LayoutDraft;
+}
 
 /** Presses close together, whichever way they go: one Undo step, said once at its end. */
 interface Run {
   readonly group: string;
+  /** The names at its start: one that changes under the focus would be read out at every press. */
+  readonly labels: readonly string[];
   /** The draft before the first press, and the one the last press left. */
   readonly began: LayoutDraft;
   readonly last: LayoutDraft;
@@ -58,7 +66,6 @@ export interface ZoneNudgeOptions {
   readonly boxes: readonly LayoutBox[] | null;
   /** By zone (`zoneLabel`). */
   readonly labels: readonly string[];
-  readonly selected: number | null;
   /** The content area of the shape shown, whose pixels are the steps. */
   readonly area: NamedArea['area'] | null;
   readonly min: PerAxis;
@@ -80,6 +87,7 @@ export interface ZoneNudge {
   readonly canvas: {
     readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
     readonly onKeyUp: (event: KeyboardEvent<HTMLElement>) => void;
+    readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
     readonly onBlur: (event: FocusEvent<HTMLElement>) => void;
   };
   /** One slider each, in this order, inside that element: `aimed` marks what the arrows move. */
@@ -105,13 +113,22 @@ export const gripId = ({ index, part }: Grip): string => `${String(index)}-${par
  * move what was pressed last, or the grip that has the focus, by a pixel of the shape shown.
  */
 export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
-  const { draft, boxes, labels, selected, area } = options;
-  const [aim, setAim] = useState<Aimed | null>(null);
+  const { draft, boxes, labels, area } = options;
+  const [held, setAim] = useState<Aimed | null>(null);
+  // Undo, or a read of the layout, may leave a zone or an edge that no press could aim at.
+  const aim =
+    held === null ||
+    held.draft === draft ||
+    boxes === null ||
+    area === null ||
+    canAim(boxes, held, area)
+      ? held
+      : null;
+  if (aim !== held) setAim(aim);
   const [run, setRun] = useState<Run | null>(null);
   const runs = useRef(0);
   /** Where presses along one axis began: kept over a pause, until something else changes the draft. */
   const base = useRef<{
-    readonly aim: Aimed;
     readonly axis: 'x' | 'y';
     readonly start: readonly LayoutBox[];
     readonly last: LayoutDraft;
@@ -123,9 +140,10 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     if (run === null) return;
     setRun(null);
     if (on === null || aim === null) return;
-    const unsaid = aim.labels === null || (leaving && on.spoken !== null);
+    const unsaid = !aim.byGrip || (leaving && on.spoken !== null);
     const left = options.onRest({ ...on, aim, unsaid });
     if (base.current !== null) base.current = { ...base.current, last: left };
+    setAim({ ...aim, draft: left });
   };
   const onPause = useEffectEvent(() => {
     rest(false);
@@ -144,30 +162,56 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     setAim(next);
   };
 
+  /** The aim of a grip: the one there is while it is the same, or the same zone's other axis. */
+  const aimOf = ({ index, part }: Grip): Aimed => {
+    const zone = part === 'x' || part === 'y';
+    const handle = zone ? 'move' : handleOf(part);
+    if (aim?.byGrip === true && aim.index === index && aim.handle === handle) {
+      return !zone || aim.axis === part ? aim : { ...aim, axis: part };
+    }
+    return { index, handle, ...(zone && { axis: part }), byGrip: true, draft };
+  };
+  const onGrip = (grip: Grip) => {
+    const next = aimOf(grip);
+    options.onSelect(next.index);
+    // Its other axis goes on with the run.
+    if (next.index === aim?.index && next.handle === aim.handle && aim.byGrip) setAim(next);
+    else take(next);
+  };
+
+  const grips = boxes === null || area === null ? [] : gripsOf(boxes, aim, area);
+
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const arrow = ARROWS[event.key];
     if (event.altKey || event.ctrlKey || event.metaKey || arrow === undefined) return;
-    if (aim === null || boxes === null || area === null) return;
-    // Taken also at a limit, so that the page does not scroll there.
+    if (boxes === null || area === null) return;
+    // A grip answers for itself, also when a key comes to it with nothing aimed at.
+    const grip = grips.find((one) => gripId(one) === (event.target as HTMLElement).dataset['grip']);
+    const now = grip === undefined ? aim : aimOf(grip);
+    if (now === null) return;
+    // Taken also at a limit and across an edge, so that the page does not scroll in a run.
     event.preventDefault();
     const [axis, way] = arrow;
-    if (aim.handle === 'move' && event.target !== event.currentTarget) {
+    if (!movesOn(now, axis)) return;
+    const moving = now.axis === undefined ? now : { ...now, axis };
+    if (grip !== undefined && moving.axis !== undefined && moving.axis !== grip.part) {
       // A zone has a slider for each axis: the one that says this move.
-      const id = gripId({ index: aim.index, part: axis });
+      const id = gripId({ index: now.index, part: axis });
       event.currentTarget.querySelector<HTMLElement>(`[data-grip="${id}"]`)?.focus();
     }
-    const held = base.current;
-    const same = held?.aim === aim && held.axis === axis && held.last === draft;
-    const start = same ? held.start : boxes;
+    const from = base.current;
+    const start = from?.axis === axis && from.last === draft ? from.start : boxes;
     const px = way * (event.shiftKey ? LARGE_STEP : 1);
-    const moved = nudged(start, boxes, aim, axis, px, { area, min: options.min });
+    const moved = nudged(start, boxes, moving, axis, px, { area, min: options.min });
     const blocked = sameBoxes(moved, boxes);
     const group = on?.group ?? `nudge:${String((runs.current += 1))}`;
-    const last = blocked ? draft : options.onNudge(aim, moved, group);
+    const last = blocked ? draft : options.onNudge(moving, moved, group);
     if (last === null) return;
-    base.current = { aim, axis, start, last };
+    base.current = { axis, start, last };
+    setAim({ ...moving, draft: last });
     setRun({
       group,
+      labels: on?.labels ?? labels,
       began: on?.began ?? draft,
       last,
       changed: on?.changed === true || !blocked,
@@ -185,6 +229,10 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
           setRun({ ...run, spoken: null, wait: PAUSE_MS });
         }
       },
+      onFocus: (event) => {
+        // A press where no zone is: the grip that had the focus is not what the keys move now.
+        if (event.target === event.currentTarget && aim?.byGrip === true) take(null);
+      },
       onBlur: (event) => {
         const { currentTarget, relatedTarget } = event;
         if (currentTarget.contains(relatedTarget)) return;
@@ -193,28 +241,19 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
         else take(null);
       },
     },
-    grips:
-      boxes === null || area === null || selected === null
-        ? []
-        : gripsOf(boxes, selected, aim, area).map((grip) => {
-            const { index, part } = grip;
-            const handle = part === 'x' || part === 'y' ? 'move' : handleOf(part);
-            const aimed = aim?.index === index && aim.handle.includes(handle);
-            return {
-              ...grip,
-              aimed,
-              // A name that changes under the focus would be read out: "Band" ends with the first press.
-              label: (aimed ? aim.labels : null)?.[index] ?? labels[index] ?? '',
-              onFocus: () => {
-                options.onSelect(index);
-                const already =
-                  aim?.index === index && aim.handle === handle && aim.labels !== null;
-                if (!already) {
-                  take({ index, handle, labels });
-                }
-              },
-            };
-          }),
+    grips: grips.map((grip) => {
+      const { index, part } = grip;
+      const handle = part === 'x' || part === 'y' ? 'move' : handleOf(part);
+      const aimed = aim?.index === index && aim.handle.includes(handle);
+      return {
+        ...grip,
+        aimed,
+        label: (aimed ? on?.labels : undefined)?.[index] ?? labels[index] ?? '',
+        onFocus: () => {
+          onGrip(grip);
+        },
+      };
+    }),
     spoken: on?.spoken ?? boxes,
     press: (at) => {
       if (at === null || boxes === null || area === null) {
@@ -223,7 +262,7 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
       }
       const { index, on: pressed } = at;
       const handle = typeof pressed === 'string' ? pressed : aimAt(boxes, index, pressed, area);
-      take(handle === null ? null : { index, handle, labels: null });
+      take(handle === null ? null : { index, handle, byGrip: false, draft });
     },
     active: on !== null,
   };

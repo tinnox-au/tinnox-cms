@@ -5,6 +5,7 @@ import {
   aimAt,
   atLeastSize,
   boxOfEdges,
+  canAim,
   canMove,
   dragged,
   fillBox,
@@ -1395,13 +1396,59 @@ describe('aimAt: what the arrows move after a press on a zone', () => {
   });
 });
 
+describe('nudged: found in review', () => {
+  it('passes an edge half a pixel from the pixel it started on', () => {
+    // 4096 px wide: the upper line, at 36 %, on its way over the lower one, at 35 %.
+    const start: LayoutBox[] = [
+      { x: 0, y: 0, width: 3600, height: 5000 },
+      { x: 3600, y: 0, width: 6400, height: 5000 },
+      { x: 0, y: 5000, width: 3500, height: 5000 },
+      { x: 3500, y: 5000, width: 6500, height: 5000 },
+    ];
+    const at = { area: { width: 4096, height: 2160 }, min: MIN };
+    let now: readonly LayoutBox[] = start;
+    for (let press = 0; press < 60; press += 1) {
+      const next = nudged(start, now, { index: 0, handle: 'e' }, 'x', -1, at);
+      expect(next[0]?.width).toBeLessThan(now[0]?.width ?? 0);
+      now = next;
+    }
+  });
+
+  it('leaves the other axis alone, also where an edge is half a pixel away on it', () => {
+    const start: LayoutBox[] = [
+      { x: 0, y: 0, width: 2000, height: 3334 },
+      { x: 4000, y: 3333, width: 2000, height: 2000 },
+    ];
+    const at = { area: { width: 1920, height: 1080 }, min: MIN };
+    expect(nudged(start, start, { index: 1, handle: 'move' }, 'x', 1, at)[1]).toEqual({
+      x: 4005,
+      y: 3333,
+      width: 2000,
+      height: 2000,
+    });
+  });
+});
+
+describe('canAim', () => {
+  const area = { width: 1920, height: 1080 };
+  const columns: LayoutBox[] = [
+    { x: 0, y: 0, width: 5000, height: 10_000 },
+    { x: 5000, y: 0, width: 5000, height: 10_000 },
+  ];
+
+  it('is for an inner edge of a zone that is there, or a zone with room', () => {
+    expect(canAim(columns, { index: 0, handle: 'e' }, area)).toBe(true);
+    expect(canAim(columns, { index: 0, handle: 'w' }, area)).toBe(false);
+    expect(canAim(columns, { index: 2, handle: 'w' }, area)).toBe(false);
+    expect(canAim(columns, { index: 0, handle: 'move' }, area)).toBe(false);
+    expect(canAim(columns.slice(0, 1), { index: 0, handle: 'move' }, area)).toBe(true);
+  });
+});
+
 describe('gripsOf: the edges and zones a keyboard reaches', () => {
   const HD = { width: 1920, height: 1080 };
-  const names = (
-    boxes: readonly LayoutBox[],
-    selected: number,
-    aim: Parameters<typeof gripsOf>[2] = null,
-  ) => gripsOf(boxes, selected, aim, HD).map(({ index, part }) => `${String(index)} ${part}`);
+  const names = (boxes: readonly LayoutBox[], aim: Parameters<typeof gripsOf>[1] = null) =>
+    gripsOf(boxes, aim, HD).map(({ index, part }) => `${String(index)} ${part}`);
   const PRESET: LayoutBox[] = [
     { x: 0, y: 0, width: 10_000, height: 8500 },
     { x: 0, y: 8500, width: 10_000, height: 1500 },
@@ -1412,22 +1459,37 @@ describe('gripsOf: the edges and zones a keyboard reaches', () => {
     { x: 7000, y: 5000, width: 3000, height: 5000 },
   ];
 
-  it('gives one grip for each line, named after the selected zone where it lies on it', () => {
-    expect(names(PRESET, 0)).toEqual(['0 bottom']);
-    expect(names(PRESET, 1)).toEqual(['1 top']);
-    expect(names(BESIDE, 0)).toEqual(['0 right', '1 bottom']);
-    expect(names(BESIDE, 2)).toEqual(['2 left', '2 top']);
+  it('gives one grip for each line, named after its first zone or the edge in use', () => {
+    expect(names(PRESET)).toEqual(['0 bottom']);
+    expect(names(PRESET, { index: 1, handle: 'n' })).toEqual(['1 top']);
+    expect(names(BESIDE)).toEqual(['0 right', '1 bottom']);
   });
 
+  const half = { width: 5000, height: 5000 };
+  const GRID_OF_FOUR = [
+    { x: 0, y: 0, ...half },
+    { x: 5000, y: 0, ...half },
+    { x: 0, y: 5000, ...half },
+    { x: 5000, y: 5000, ...half },
+  ];
+
   it('gives a 2 × 2 grid its four arms', () => {
-    const half = { width: 5000, height: 5000 };
-    const grid = [
-      { x: 0, y: 0, ...half },
-      { x: 5000, y: 0, ...half },
-      { x: 0, y: 5000, ...half },
-      { x: 5000, y: 5000, ...half },
-    ];
-    expect(names(grid, 0)).toEqual(['0 right', '0 bottom', '1 bottom', '2 right']);
+    expect(names(GRID_OF_FOUR)).toEqual(['0 right', '0 bottom', '1 bottom', '2 right']);
+  });
+
+  it('keeps each line in its place whichever edge of it is in use, so Tab skips none', () => {
+    expect(names(GRID_OF_FOUR, { index: 1, handle: 'w' })).toEqual([
+      '1 left',
+      '0 bottom',
+      '1 bottom',
+      '2 right',
+    ]);
+    expect(names(GRID_OF_FOUR, { index: 3, handle: 'nw' })).toEqual([
+      '0 right',
+      '0 bottom',
+      '3 top',
+      '3 left',
+    ]);
   });
 
   it('gives a zone with room a grip for each axis it can move on', () => {
@@ -1435,12 +1497,11 @@ describe('gripsOf: the edges and zones a keyboard reaches', () => {
       { x: 0, y: 0, width: 10_000, height: 8000 },
       { x: 2000, y: 8000, width: 5000, height: 2000 },
     ];
-    expect(names(strip, 0)).toEqual(['0 bottom', '1 x', '1 left', '1 right']);
+    expect(names(strip)).toEqual(['0 bottom', '1 x', '1 left', '1 right']);
   });
 
   it('keeps the grip in use while its line meets another or the border', () => {
-    expect(names(PRESET, 0, { index: 1, handle: 'n' })).toEqual(['1 top']);
     const closed = PRESET.with(0, { x: 0, y: 0, width: 10_000, height: 10_000 });
-    expect(names(closed, 0, { index: 0, handle: 's' })).toContain('0 bottom');
+    expect(names(closed, { index: 0, handle: 's' })).toContain('0 bottom');
   });
 });

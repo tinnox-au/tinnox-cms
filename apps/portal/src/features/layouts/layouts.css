@@ -542,7 +542,8 @@
 
 /* A contrast theme would paint a zone and a gap alike, so a zone tints itself from its colours. */
 @media (forced-colors: active) {
-  .tx-layout-preview__zone {
+  .tx-layout-preview__zone,
+  .tx-layout-preview__grip {
     --tx-zone-ink: CanvasText;
     --tx-canvas-mark: GrayText;
     --tx-canvas-fill: Canvas;
@@ -689,8 +690,8 @@
 /*
  * What the arrow keys move, over the picture and only while they do: a thick bar along the edge, or
  * a thick frame round the zone, light with a dark line on each side so it shows over any picture.
- * It is there unseen before, so that focus finds it in its place. Drawn by borders, which a
- * contrast theme keeps.
+ * It is there unseen before, so that focus finds it in its place. A contrast theme would paint its
+ * clear border, so it brings the theme's colours itself, as a zone does.
  */
 .tx-layout-preview__grip {
   position: absolute;
@@ -700,11 +701,6 @@
   inline-size: var(--tx-zone-width);
   block-size: var(--tx-zone-height);
   border: 4px solid transparent;
-}
-
-.tx-layout-preview__grip:focus-visible {
-  outline: none;
-  box-shadow: none;
 }
 
 .tx-layout-preview__grip:is([data-part='left'], [data-part='right']) {
@@ -727,13 +723,13 @@
   inset-block-start: calc(var(--tx-zone-top) + var(--tx-zone-height));
 }
 
-.tx-layout-preview__grip[data-aimed] {
+.tx-layout-preview__grip:is([data-aimed], :focus-visible) {
   border-color: var(--tx-zone-ink);
   outline: 2px solid var(--tx-canvas-fill);
   outline-offset: 0;
 }
 
-.tx-layout-preview__grip[data-aimed]:is([data-part='x'], [data-part='y']) {
+.tx-layout-preview__grip:is([data-aimed], :focus-visible):is([data-part='x'], [data-part='y']) {
   box-shadow: inset 0 0 0 2px var(--tx-canvas-fill);
 }
 
