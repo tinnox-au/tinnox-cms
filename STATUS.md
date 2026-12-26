@@ -979,6 +979,7 @@ from: CMS-114
 
 **Notes**
 - 26 Dec: The work is in pull request 356, open for review. It goes to In review once Michael agrees the card.
+- 26 Dec: PR 356 is merged. PR 362 corrected two faults it had on extreme maps. Open: the time on the Pi 5, and Fable 5.2's review of PR 356 (usage limit on 26 Dec).
 
 ### CMS-186
 
