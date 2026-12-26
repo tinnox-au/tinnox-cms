@@ -375,6 +375,25 @@ What a player does with v7 (wayfinding step 3.3, `docs/wayfinding-plan.md` secti
 - **Play records.** A map that was drawn is recorded as its Wayfinding app (`app_id`), as an app and a web page are; its plain state stands in for it and writes none, as a web page's fallback image writes none (section 13).
 - **A Directory app** (CMS-142) is drawn by the same release as any built-in app (`renderApp`); no server writes one while `DIRECTORY_APPS_ENABLED` is off.
 
+### Manifest v8 (CMS-199: dates on schedule events)
+
+Designed in `docs/portal-v2/schedule-event-dates.md` and built in contracts (`ManifestV8Schema` in `packages/contracts/src/manifest.ts`). Nothing gives an event a date yet, so the server writes no v8 yet.
+
+`ManifestV8Schema` is the v7 document with `schemaVersion: 8` and two changes:
+
+- **Dates.** Every event of `schedule` has two more fields, always both: `startDate` and `endDate`, the first and the last day on which the event may start, as `YYYY-MM-DD` in the manifest's `timeZone`, or null for no limit. Both days are included, and the last is not before the first.
+- **App settings.** An `app` item takes the types and settings of `AppContentSchema` as it is now. Versions 3 to 7 keep the settings they were released with: v3 to v6 `ManifestAppItemV3Schema`, v7 `ManifestAppItemV7Schema`.
+
+```json
+{ "playlist": 1, "days": [true, true, true, true, true, true, true], "start": "20:00", "end": "02:00", "startDate": "2026-12-31", "endDate": "2026-12-31" }
+```
+
+An event covers a moment as in v4, and the day on which it **started** must also lie within its dates. So the event above plays from 20:00 on 31 December to 02:00 on 1 January, once. Its dates are compared as calendar days on the site's wall clock, so a change to or from daylight saving moves neither. `eventCovers` is the one rule for v4 to v8: an event of v4 to v7 has no dates and is read as having none. Everything else of v4 holds, the moment of change included: a still or an app changes at midnight when a date begins or ends, with no network.
+
+**Which player reads v8.** A Chrome-tab player reads, stores and shows it (`PLAYER_MANIFEST_VERSION` is 8). The Linux device does not yet: it reports v8 as `manifest_unsupported_version` and keeps its content (`DEVICE_STORED_MANIFEST_VERSION` is 7). It learns v8 in two releases, as stored-state level 4 (`docs/linux-player-update-design.md` 7.3), and the first of them waits until everything that joins v8 is in it (section 4 of the design). Until then v8 may still gain a field, optional and absent when not used. A Chrome tab opened before such a change refuses a document that uses the field as malformed, and keeps its content, until its page is reloaded.
+
+The limits of v4's clock weigh more with dates. A clock that is wrong but not behind the publication is believed, so an event that is over can play again, or one that is due can be missed, with no signal to the server. A device with no clock battery that restarts without a network starts at the last time it saw, until the network is back.
+
 ## 6. Media download
 
 ### `POST /player/media-urls`
