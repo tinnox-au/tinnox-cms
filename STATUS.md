@@ -88,7 +88,6 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-198 | Layout editor: fill a zone with media or an app without leaving the editor | Michael 26 Dec | - | 26 Dec |
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
 | CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
@@ -105,6 +104,7 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | #371 | 26 Dec |
+| CMS-198 | Layout editor: fill a zone with media or an app without leaving the editor | Michael 26 Dec | #372 | 26 Dec |
 
 ## Done, last 14 days
 
