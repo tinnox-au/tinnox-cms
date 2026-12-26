@@ -1,6 +1,6 @@
 # Dates on schedule events, and manifest version 8 (CMS-199)
 
-Status: third draft, 26 December 2026, after four separate reviews of the first and two judges of the second. Section 9 waits for Michael's answer; no migration is written before it.
+Status: agreed by Michael on 26 December 2026 (section 9), after four separate reviews of the first draft and two judges of the second. Step 1 of section 8, the base, is built; the dates are not yet.
 
 An event of a schedule repeats every week for ever. This gives it an optional first day and an optional last day. Outside them the event does not apply: the next event in priority order plays, or the default playlist, also on a screen that is offline. An event without dates behaves exactly as before, byte for byte in the manifest.
 
@@ -50,7 +50,7 @@ Version 8 is complete when CMS-200's last part is merged. Until then it may only
 
 **When the server writes it.** Only when a publication needs it: when an event in the schedule block it publishes has a date, and later when a text app uses a new setting. Everything else keeps the version it gets today. A schedule whose events all name its default playlist is still sent as that playlist, without a schedule block, dates or not.
 
-**Layouts in schedules are not in it.** On 21 December 2026 Michael gave dated events and layouts in schedules the same version, the one after 7. This splits them: layouts in schedules have no design yet, and waiting for one would hold up the dates. Nothing in version 8 is in their way. One later version, 9, can bring them together with a yearly repeat, if that is wanted; it needs two more Linux releases.
+**Layouts in schedules are not in it.** On 21 December 2026 Michael gave dated events and layouts in schedules the same version, the one after 7. On 26 December 2026 Michael split them: layouts in schedules have no design yet, and waiting for one would hold up the dates. Nothing in version 8 is in their way. One later version, 9, can bring them together with a yearly repeat, if that is wanted; it needs two more Linux releases.
 
 **An older player** reports `manifest_unsupported_version` and keeps its last content, or its waiting slate when it has none, as with every new version. The screen's Overview tab already says that the player is too old and what to do. If such a screen is held in the meantime (licences), its last content is the holding slate, and it stays there after the hold until it can read the publication or something it can read is pushed.
 
@@ -68,7 +68,7 @@ Version 8 is complete when CMS-200's last part is merged. Until then it may only
 
 **The Linux player comes last**, in a small step of its own, when both parts (the dates and CMS-200's text settings) are on `main`. `docs/linux-player-update-design.md` 7.3 asks for two releases for a new stored format. A Linux release cut between the two parts would read one half of level 4, and the text settings would then need level 5 and one release more. With this order a Linux release can be cut from `main` at any time.
 
-**A browser screen has no such rule:** it stores what it parses. A page opened before CMS-200's last part is deployed refuses a new text setting as malformed, and keeps its content, until it is reloaded. The Overview tab then shows the error without the advice to reload, which it gives only for an unsupported version. So the checklist says it: after CMS-200's last part is deployed, reload every browser screen before anybody styles a text app. That was accepted for `touch` in version 7. It can only happen on the test site: production is not live, and the setting of section 6 holds version 8 back there.
+**A browser screen has no such rule:** it stores what it parses. A page opened before CMS-200's last part is deployed refuses a new text setting as malformed, and keeps its content, until it is reloaded. The Overview tab then shows the error without the advice to reload, which it gives only for an unsupported version. So the checklist says it: after CMS-200's last part is deployed, reload every browser screen before anybody styles a text app. That was accepted for `touch` in version 7. It can only happen on the test site: production is not live, and the setting of section 6 holds version 8 back there (`docs/security/operations-and-release-checklist.md` section 7.5).
 
 The two releases take the next free numbers. The branch for copied players (`docs/licence-copied-players-design.md`), not merged yet, already uses 0.13.0 and migration 0036, so the numbers here may move by one.
 
@@ -141,13 +141,13 @@ Considered for the save: counting how often each pair of dates is held, as the d
 
 Michael decides the numbers and cuts the releases.
 
-## 9. Question to Michael
+## 9. Agreed
 
-Whether to do as sections 3 to 6 say:
+Michael agreed to all four points on 26 December 2026. The session that coordinates CMS-199 and CMS-200 put them to Michael in short, with one more question of its own, and the whole answer was "Yes". What was agreed:
 
-1. **Two small migrations.** The first lets a publication be version 8. The second adds the two optional date columns with two checks. No existing data changes; nobody gets new access.
-2. **Version 8** brings the two dates and the new text settings and nothing else, and is written only for content that uses one of them. Layouts in schedules and a yearly repeat are not in it; one later version can bring both.
-3. **One setting**, `MANIFEST_V8_ENABLED`, off in production at first, works as the directory switch does.
-4. **The Linux player learns version 8 last**, in a small third pull request after CMS-200 is finished. Browser screens read it from the first one, as the task says.
+1. **Two small migrations**, 0036 and 0037, as section 5 has them. No existing data changes; nobody gets new access. Another migration, a grant, or a change to either goes back to Michael first.
+2. **Version 8** brings the two dates and the new text settings and nothing else, and is written only for content that uses one of them. **Layouts in schedules left it.** This changes the decision of 21 December 2026, which gave both the same version; they and a yearly repeat wait for a later one.
+3. **One setting**, `MANIFEST_V8_ENABLED`, for the dates and the text settings, off in production until the screens' players read version 8.
+4. **The Linux player learns version 8 last**, in a small third pull request after CMS-200 is finished. Browser screens read it from the first one.
 
 Limits to know: the dates name the day an event starts; an ended event is still checked at every push until it is removed; and a Linux screen with no clock battery that restarts without a network can play an ended event again until it is online.
