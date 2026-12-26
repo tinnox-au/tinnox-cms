@@ -23,10 +23,10 @@ export interface AppEnv {
   /** Called when the text starts or stops overflowing (portal preview warning). */
   onOverflow?(overflowing: boolean): void;
   /**
-   * Portal preview only: whether a text app with a size of its own is drawn smaller than that
-   * size, because the text does not fit at it. Called after every layout of such an app.
+   * Portal preview only: how a text app with a size of its own fits at that size. Called after
+   * every layout of such an app. Text that `onOverflow` reports is `smaller` too.
    */
-  onSizeReduced?(reduced: boolean): void;
+  onSizeFit?(fit: TextSizeFit): void;
   /**
    * Portal preview only, for its page buttons and its note on long names: a directory's pages
    * and the rows (from 0) whose name is drawn smaller than the rest or cut. Called after a layout
@@ -36,6 +36,9 @@ export interface AppEnv {
    */
   onDirectoryLayout?(layout: DirectoryFit): void;
 }
+
+/** Whole at the size chosen, drawn smaller than it, or with a word split over two lines. */
+export type TextSizeFit = 'fits' | 'smaller' | 'split';
 
 /** What a directory's layout tells the portal preview (`AppEnv.onDirectoryLayout`). */
 export interface DirectoryFit {
@@ -68,8 +71,8 @@ const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium
 /**
  * A text app's message at each size is the square root of its box's area divided by this, its
  * heading 1.6 times that. By area, because a size then holds about as much text in a landscape
- * zone as in a portrait one or a band: small the longest text the app takes, medium a heading and
- * 100 characters, large a short sentence (measured in DejaVu Sans, the wide font of a Pi; CMS-200).
+ * zone as in a portrait one: small nearly the longest text the app takes, medium a heading and
+ * about 100 characters, large a short sentence. A thin band holds less (measured, CMS-200).
  */
 const TEXT_SIZE_DIVISORS: Record<NonNullable<TextSettings['textSize']>, number> = {
   small: 18,
@@ -225,9 +228,8 @@ function countdown(root: HTMLElement, s: CountdownSettings, ctx: Ctx): Drawn {
  * landscape screen cannot).
  *
  * With a size chosen, the text is drawn at it, a long heading wrapped, and shrinks only when it
- * does not fit. It shrinks as far as the last resort before a word is broken, so that no ordinary
- * word is broken at the size chosen without the portal saying anything. Under the readability
- * floor, or under the size chosen if that is smaller, it is reported as overflowing.
+ * does not fit, as any text does (`fitBreakingWords`). The readability floor is the size chosen
+ * where that is smaller.
  */
 function textBlock(
   root: HTMLElement,
@@ -249,17 +251,21 @@ function textBlock(
     return {
       layout(b) {
         const chosen = Math.sqrt(b.width * b.height) / TEXT_SIZE_DIVISORS[textSize];
-        const sizes = { max: chosen, min: b.last };
-        block.style.setProperty('overflow-wrap', 'normal');
-        let cut = fitText(block, box, sizes);
-        if (cut) {
-          block.style.setProperty('overflow-wrap', 'anywhere');
-          cut = fitText(block, box, sizes);
-        }
-        // A tenth of a pixel for the rounding of a size written to CSS and read back.
-        const drawn = parseFloat(block.style.getPropertyValue('font-size')) + 0.1;
-        env?.onSizeReduced?.(drawn < chosen);
-        return cut || drawn < Math.min(b.min, chosen);
+        const overflowing = fitBreakingWords(block, box, {
+          max: chosen,
+          min: Math.min(b.min, chosen),
+          last: b.last,
+        });
+        const px = parseFloat(block.style.getPropertyValue('font-size'));
+        env?.onSizeFit?.(
+          block.style.getPropertyValue('overflow-wrap') === 'anywhere' && !overflowing
+            ? 'split'
+            : // A tenth of a pixel for the rounding of a size written to CSS and read back.
+              px < chosen - 0.1
+              ? 'smaller'
+              : 'fits',
+        );
+        return overflowing;
       },
     };
   }

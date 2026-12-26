@@ -540,8 +540,8 @@ Per type:
   - layout: box aspect ≥ 1.6 puts the code on the left (square side = 0.9 × height) and the caption on the right; otherwise the code is on top (at most 80% of height when there is a caption) and the caption below; with no caption the code is centred;
   - `// shortcut: no warning when a module is under 2 canvas pixels; add one if codes fail to scan.`
 - **Text:** heading line (nowrap, larger) over the body (wraps, `white-space: pre-line`), both fitted, with the heading max at 1.6 × body size. Empty parts are left out.
-  - With a `textSize` (CMS-200) the message is drawn at the square root of the box's area (inside its padding) divided by 18, 12.5 or 9 (small, medium, large), and the heading at 1.6 times that, with or without a message. By area, so that a size holds about as much text in a landscape zone as in a portrait one or a band: small the longest text the app takes, medium a heading and 100 characters, large a short sentence. A long heading wraps at the size chosen.
-  - Text that does not fit at its size shrinks until it does, whole words first, down to 1/24 of the short side; only then are over-long words broken, and what still does not fit is cut. The preview says when text is smaller than the size chosen (`onSizeReduced`), and gives the overflow warning instead when it is also under the readability floor (1/12 of the short side, or the size chosen if that is smaller).
+  - With a `textSize` (CMS-200) the message is drawn at the square root of the box's area (inside its padding) divided by 18, 12.5 or 9 (small, medium, large), and the heading at 1.6 times that, with or without a message. By area, so that a size holds about as much text in a landscape zone as in a portrait one: small nearly the longest text the app takes, medium a heading and about 100 characters, large a short sentence. A band holds less: in one more than about eight times as wide as high, a heading and a message do not fit at Large however short they are. A long heading wraps at the size chosen.
+  - Text that does not fit at its size shrinks as any text does: whole words down to the readability floor (1/12 of the short side, or the size chosen if that is smaller), then over-long words are split at the largest size that takes them, then it shrinks to at most 1/24 of the short side, and what still does not fit is cut. The preview is told when text is smaller than the size chosen or a word is split (`onSizeFit`); under the floor it gives the overflow warning instead.
   - Weight and side are the root's `font-weight` and `text-align`. There is no `start` or `end` and no `dir`: a line that is too long for a right-to-left box runs out on the left, where the fit does not measure it.
 
 Build check `src/build-checks.test.ts` reads every `src/*.ts` and fails on `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `setAttribute('style'`, `cssText`, `fetch(`, `XMLHttpRequest`, `import(`.
@@ -640,8 +640,8 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
     - text heading "Welcome", body "".
   - `AppDraft`, `appDraftFromDto`, `appIsDirty`, `validateAppDraft(draft): {ok, value: AppPatch} | {ok:false, errors}`;
   - `contrastWarning(text, bg): string | null`, using `parseColour` and `contrastRatio` from lib/contrast.ts, threshold 4.5;
-  - `previewShapes(displays)`; since CMS-200 the app editor uses `appPreviewShapes(displays)`, which adds "Wide strip 1920 × 162" and "Tall strip 480 × 1080", the zones in which the least text fits;
-  - `TEXT_LOOK`, `textLookOf`, `withTextLook` and `sizeReducedGuidance` (CMS-200): the options of a Text app's look, and its notice.
+  - `previewShapes(displays)`; since CMS-200 the app editor uses `appPreviewShapes(displays)`, which adds "Wide strip 1920 × 162" and "Tall strip 480 × 1080", as a layout's thin zones are, in which less text fits;
+  - `TEXT_LOOK`, `textLookOf`, `withTextLook` and `sizeFitGuidance` (CMS-200): the options of a Text app's look, and its notice.
 - **Apps list (`features/apps/AppsPage.tsx`, list pattern):**
   - `SearchField` "Search apps", a `Select` "Type" (All types and the six), the count "N apps", a refresh icon button, and the primary "Create app" at the right of the filter row;
   - table columns: type icon plus the name as a link, Type, "Used in" ("2 playlists" or "Not used"), Updated, and a row menu (Edit, Delete);
@@ -660,7 +660,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
     - `Select` "Preview on": "Landscape 1920 × 1080" (default), "Portrait 1080 × 1920", then each screen "{name} · W × H" with its content rectangle.
     - For time-based types: "Times in this preview use this computer's time zone ({zone}). Each screen uses its site's time zone."
     - On overflow: `Banner` warn "The text does not fit this screen shape at a readable size, so it is shown smaller. Shorten the text or preview another shape."
-    - A Text app with a size of its own that does not fit (CMS-200), when the warning above does not apply: `Banner` info "The text is too long for Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape." (without "Choose a smaller size" for Small).
+    - A Text app with a size of its own that does not fit (CMS-200), when the warning above does not apply: `Banner` info "The text does not fit at Large on this screen shape, so it is shown smaller." or "A word does not fit on one line at Large on this screen shape, so it is split.", then "Choose a smaller size, shorten the text or preview another shape." (without "Choose a smaller size" for Small).
     - Facts: Type, Used in, Created, Updated.
   - **Settings card:**
     - section "Details": Name, Description;

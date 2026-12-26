@@ -1,5 +1,5 @@
 import type { AppContent } from '@tinnox/contracts';
-import { renderApp, type AppView, type DirectoryFit } from '@tinnox/app-render';
+import { renderApp, type AppView, type DirectoryFit, type TextSizeFit } from '@tinnox/app-render';
 import { useEffect, useRef } from 'react';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import './apps.css';
@@ -8,8 +8,8 @@ export interface AppPreviewProps {
   readonly content: AppContent;
   /** Told when the text starts or stops overflowing the box. */
   readonly onOverflow?: (overflowing: boolean) => void;
-  /** Told after each layout of a text app with a size of its own: whether it is drawn smaller. */
-  readonly onSizeReduced?: (reduced: boolean) => void;
+  /** Told after each layout of a text app with a size of its own how it fits at that size. */
+  readonly onSizeFit?: (fit: TextSizeFit) => void;
   /** A directory's pages and the rows drawn smaller or cut, after each layout that changed them. */
   readonly onDirectoryLayout?: (fit: DirectoryFit) => void;
   /** A paged directory's page to show (from 0), in place of the clock's. */
@@ -26,7 +26,7 @@ export interface AppPreviewProps {
 export function AppPreview({
   content,
   onOverflow,
-  onSizeReduced,
+  onSizeFit,
   onDirectoryLayout,
   page,
 }: AppPreviewProps) {
@@ -34,10 +34,10 @@ export function AppPreview({
   const viewRef = useRef<AppView | null>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   // Kept in refs, so a new callback or page from the parent does not draw the app again.
-  const latest = useRef({ onOverflow, onSizeReduced, onDirectoryLayout, page });
+  const latest = useRef({ onOverflow, onSizeFit, onDirectoryLayout, page });
   useEffect(() => {
-    latest.current = { onOverflow, onSizeReduced, onDirectoryLayout, page };
-  }, [onOverflow, onSizeReduced, onDirectoryLayout, page]);
+    latest.current = { onOverflow, onSizeFit, onDirectoryLayout, page };
+  }, [onOverflow, onSizeFit, onDirectoryLayout, page]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -47,7 +47,7 @@ export function AppPreview({
       timeZone: null,
       reducedMotion,
       onOverflow: (overflowing) => latest.current.onOverflow?.(overflowing),
-      onSizeReduced: (reduced) => latest.current.onSizeReduced?.(reduced),
+      onSizeFit: (fit) => latest.current.onSizeFit?.(fit),
       onDirectoryLayout: (fit) => latest.current.onDirectoryLayout?.(fit),
     });
     const shown = latest.current.page;

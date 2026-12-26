@@ -1,4 +1,4 @@
-import type { DirectoryFit } from '@tinnox/app-render';
+import type { DirectoryFit, TextSizeFit } from '@tinnox/app-render';
 import {
   ABSOLUTE,
   APP_TEXT_LIMITS,
@@ -34,7 +34,7 @@ import {
   isTimeBased,
   previewZoneNote,
   NO_APP_ERRORS,
-  sizeReducedGuidance,
+  sizeFitGuidance,
   TEXT_LOOK,
   textLookOf,
   usedInLabel,
@@ -177,7 +177,12 @@ export function AppEditor({ initial }: AppEditorProps) {
   /** Counts the versions loaded after a 409 `stale`: the table's Undo goes with the draft. */
   const [loads, setLoads] = useState(0);
   const [overflow, setOverflow] = useState(false);
-  const [sizeReduced, setSizeReduced] = useState(false);
+  // With what it was measured for, so that the note never speaks of the settings before.
+  const [sizeFit, setSizeFit] = useState<{
+    readonly content: AppContent;
+    readonly shape: string;
+    readonly fit: TextSizeFit;
+  } | null>(null);
   const [shapeValue, setShapeValue] = useState('landscape');
   const [deleting, setDeleting] = useState<AppDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -193,6 +198,11 @@ export function AppEditor({ initial }: AppEditorProps) {
   const displays = useLoad(loadDisplays);
   const shapes = appPreviewShapes(displays.state.status === 'ready' ? displays.state.data : []);
   const shape = shapes.find((option) => option.value === shapeValue) ?? shapes[0];
+  // The overflow warning says more, so it stands alone.
+  const sizeNote =
+    overflow || sizeFit?.content !== shown || sizeFit.shape !== shape?.value
+      ? null
+      : sizeFitGuidance(shown, sizeFit.fit);
 
   // A directory's pages and long names on the shape shown, as the preview last laid them out:
   // kept by value, since each new view of the preview reports afresh.
@@ -783,7 +793,9 @@ export function AppEditor({ initial }: AppEditorProps) {
                   key={shape.value}
                   content={shown}
                   onOverflow={onOverflow}
-                  onSizeReduced={setSizeReduced}
+                  onSizeFit={(fit) => {
+                    setSizeFit({ content: shown, shape: shape.value, fit });
+                  }}
                   onDirectoryLayout={onDirectoryLayout}
                   page={shown.type === 'directory' ? shownPage : undefined}
                 />
@@ -864,17 +876,13 @@ export function AppEditor({ initial }: AppEditorProps) {
                 </Banner>
               </div>
             )}
-            {/* The renderer speaks of a text app with a size of its own only; the warning above says more. */}
-            {sizeReduced &&
-              !overflow &&
-              shown.type === 'text' &&
-              shown.settings.textSize !== undefined && (
-                <div data-testid="app-editor-size-reduced">
-                  <Banner tone="info" live="polite">
-                    {guidanceText(sizeReducedGuidance(shown.settings.textSize), !readOnly)}
-                  </Banner>
-                </div>
-              )}
+            {sizeNote !== null && (
+              <div data-testid="app-editor-size-fit">
+                <Banner tone="info" live="polite">
+                  {guidanceText(sizeNote, !readOnly)}
+                </Banner>
+              </div>
+            )}
             <Facts className="tx-app-editor-facts">
               <Fact label="Type" testId="app-editor-fact-type">
                 {APP_TYPE_LABELS[content.type]}
@@ -990,6 +998,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                           <div id={control.id}>
                             <Segmented
                               label={label}
+                              aria-describedby={control['aria-describedby']}
                               disabled={locked}
                               value={textLookOf(content.settings, choice)}
                               options={choice.options}

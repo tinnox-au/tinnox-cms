@@ -3,7 +3,7 @@
 // a width that the host's fonts decide.
 import type { TextSettings } from '@tinnox/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { renderApp, type AppEnv, type AppView } from './render.ts';
+import { renderApp, type AppEnv, type AppView, type TextSizeFit } from './render.ts';
 
 type Shape = readonly [width: number, height: number];
 /** Landscape, portrait and square full HD, a band, a column and an LED panel. */
@@ -46,7 +46,7 @@ interface Drawing {
   readonly messageSize: number;
   /** The last thing the preview was told, undefined when nothing was. */
   readonly overflowing: boolean | undefined;
-  readonly reduced: boolean | undefined;
+  readonly fit: TextSizeFit | undefined;
 }
 
 async function draw(
@@ -60,7 +60,7 @@ async function draw(
   zone.style.setProperty('height', `${String(height)}px`);
   document.body.append(zone);
   let overflowing: boolean | undefined;
-  let reduced: boolean | undefined;
+  let fit: TextSizeFit | undefined;
   const view = renderApp(
     { type: 'text', settings },
     {
@@ -68,7 +68,7 @@ async function draw(
       timeZone: null,
       reducedMotion: false,
       onOverflow: (value) => (overflowing = value),
-      onSizeReduced: (value) => (reduced = value),
+      onSizeFit: (value) => (fit = value),
       ...env,
     },
   );
@@ -91,7 +91,7 @@ async function draw(
     headingSize: size(heading),
     messageSize: size(message),
     overflowing,
-    reduced,
+    fit,
   };
 }
 
@@ -125,11 +125,23 @@ describe('a text app with none of the choices', () => {
         expect(getComputedStyle(el).fontWeight).toBe('700');
         expect(getComputedStyle(el).textAlign).toBe('center');
       }
-      // The heading is on one line, 1.6 times the message; the two fill the zone one way or the other.
+      // The heading is on one line, 1.6 times the message, and the two are as large as fits: at
+      // most half the zone's height less its padding, and any larger they would not fit.
       expect(lines(drawing.heading)).toHaveLength(1);
+      const block = drawing.message.parentElement;
+      const box = block?.parentElement;
+      if (!block || !box) throw new Error('no text block');
+      expect(drawing.messageSize).toBeLessThanOrEqual(0.5 * box.clientHeight + 0.1);
+      block.style.setProperty('font-size', `${String(1.03 * drawing.messageSize)}px`);
+      expect(
+        block.scrollWidth > box.clientWidth ||
+          block.scrollHeight > box.clientHeight ||
+          lines(drawing.heading).length > 1 ||
+          1.03 * drawing.messageSize > 0.5 * box.clientHeight,
+      ).toBe(true);
       expect(drawing.headingSize / drawing.messageSize).toBeCloseTo(1.6, 2);
       expect(drawing.overflowing).toBe(false);
-      expect(drawing.reduced).toBeUndefined();
+      expect(drawing.fit).toBeUndefined();
     },
   );
 });
@@ -163,7 +175,7 @@ describe('the size of a text app', () => {
       ]) {
         const drawing = await draw({ ...settings, textSize }, shape);
         expect(drawing.messageSize, textSize).toBeCloseTo(sizes[i] ?? 0, 0);
-        expect(drawing.reduced, textSize).toBe(false);
+        expect(drawing.fit, textSize).toBe('fits');
         expect(drawing.overflowing, textSize).toBe(false);
       }
     }
@@ -192,7 +204,7 @@ describe('the size of a text app', () => {
   it('wraps a heading at the size chosen, where automatic would keep it on one line', async () => {
     const settings: TextSettings = { ...PLAIN, heading: 'Welcome to the building', body: '' };
     const large = await draw({ ...settings, textSize: 'large' }, [1920, 1080]);
-    expect(large.reduced).toBe(false);
+    expect(large.fit).toBe('fits');
     expect(lines(large.heading).length).toBeGreaterThan(1);
     const automatic = await draw(settings, [1920, 1080]);
     expect(lines(automatic.heading)).toHaveLength(1);
@@ -203,7 +215,7 @@ describe('text too long for the size chosen', () => {
   it.each(SHAPES)('shrinks to stay whole in %i x %i, and says so', async (...shape) => {
     const drawing = await draw({ ...LONGEST, textSize: 'large' }, shape);
     expect(outside(drawing), at(shape)).toEqual([]);
-    expect(drawing.reduced).toBe(true);
+    expect(drawing.fit).toBe('smaller');
     // It is drawn no smaller than the last resort of every app: a 24th of the short side.
     expect(drawing.messageSize).toBeGreaterThanOrEqual(Math.min(...shape) / 24 - 0.1);
   });
@@ -212,37 +224,48 @@ describe('text too long for the size chosen', () => {
     // Small on a square is under a 12th by choice: no warning while the text fits at it.
     const small = await draw({ ...PLAIN, textSize: 'small' }, [1080, 1080]);
     expect(small.messageSize).toBeLessThan(1080 / 12);
-    expect([small.reduced, small.overflowing]).toEqual([false, false]);
+    expect([small.fit, small.overflowing]).toEqual(['fits', false]);
 
     const feeds = { ...PLAIN, body: Array<string>(40).fill('a').join('\n') };
     for (const textSize of SIZES) {
       const cut = await draw({ ...feeds, textSize }, [1920, 1080]);
-      expect([cut.reduced, cut.overflowing], textSize).toEqual([true, true]);
+      expect([cut.fit, cut.overflowing], textSize).toEqual(['smaller', true]);
     }
   });
 
-  it('keeps an ordinary word whole, smaller than the size chosen, and says so', async () => {
-    const settings: TextSettings = { ...PLAIN, heading: '', body: 'Congratulations' };
-    for (const shape of [
-      [1080, 1920],
-      [300, 1080],
-    ] as const) {
-      const drawing = await draw({ ...settings, textSize: 'large' }, shape);
-      expect(lines(drawing.message), at(shape)).toHaveLength(1);
-      expect(outside(drawing), at(shape)).toEqual([]);
-      expect(drawing.reduced, at(shape)).toBe(true);
-    }
+  it('keeps a word whole by shrinking it, down to a 12th of the short side, and says so', async () => {
+    // Large is 150 px and a 12th 90: this word is wider than the zone at the one and not at the other.
+    const settings: TextSettings = { ...PLAIN, heading: '', body: 'Accommodation' };
+    const drawing = await draw({ ...settings, textSize: 'large' }, [1080, 1920]);
+    expect(lines(drawing.message)).toHaveLength(1);
+    expect([drawing.fit, drawing.overflowing]).toEqual(['smaller', false]);
+    expect(drawing.messageSize).toBeGreaterThanOrEqual(1080 / 12 - 0.1);
   });
 
-  it('says it no longer shrinks once the zone has room', async () => {
-    const said: boolean[] = [];
+  // Whole, a longer word would have to shrink out of reading size and take the rest with it.
+  it.each([20, 30, 40, 50, 60])(
+    'splits an address of %i more characters at the size chosen, as automatic does, and says so',
+    async (length) => {
+      const body = `Visit https://example.com/${'a'.repeat(length)}`;
+      for (const textSize of SIZES) {
+        const drawing = await draw({ ...PLAIN, heading: '', body, textSize }, [1080, 1920]);
+        const chosen = Math.sqrt(993.6 * 1833.6) / { small: 18, medium: 12.5, large: 9 }[textSize];
+        expect(drawing.messageSize, textSize).toBeCloseTo(chosen, 0);
+        expect([drawing.fit, drawing.overflowing], textSize).toEqual(['split', false]);
+        expect(outside(drawing), textSize).toEqual([]);
+      }
+    },
+  );
+
+  it('says it fits once the zone has room', async () => {
+    const said: TextSizeFit[] = [];
     const settings: TextSettings = { ...PLAIN, heading: 'Hello', body: '', textSize: 'large' };
     const drawing = await draw(settings, [160, 1000], {
-      onSizeReduced: (value) => said.push(value),
+      onSizeFit: (value) => said.push(value),
     });
-    expect(said.at(-1)).toBe(true);
+    expect(said.at(-1)).not.toBe('fits');
     drawing.root.parentElement?.style.setProperty('width', '1000px');
-    await expect.poll(() => said.at(-1)).toBe(false);
+    await expect.poll(() => said.at(-1)).toBe('fits');
   });
 });
 

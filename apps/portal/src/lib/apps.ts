@@ -16,6 +16,7 @@ import {
   type DisplayDto,
   type TextSettings,
 } from '@tinnox/contracts';
+import type { TextSizeFit } from '@tinnox/app-render';
 import { sameJson } from '@tinnox/domain';
 import { contrastRatio, parseColour } from './contrast.ts';
 import { guidanceText, type Guided } from './guidance.ts';
@@ -440,11 +441,16 @@ export function withTextLook(
   return value === choice.unset ? rest : { ...rest, [choice.key]: value };
 }
 
-/** The notice under the preview when a text app is drawn smaller than the size chosen for it. */
-export function sizeReducedGuidance(size: NonNullable<TextSettings['textSize']>): Guided {
+/** The notice under the preview when a text app does not fit at a size chosen for it, or null. */
+export function sizeFitGuidance(content: AppContent, fit: TextSizeFit): Guided | null {
+  const size = content.type === 'text' ? content.settings.textSize : undefined;
+  if (size === undefined || fit === 'fits') return null;
   const label = TEXT_LOOK[0]?.options.find((option) => option.value === size)?.label ?? size;
   return {
-    fact: `The text is too long for ${label} on this screen shape, so it is shown smaller.`,
+    fact:
+      fit === 'smaller'
+        ? `The text does not fit at ${label} on this screen shape, so it is shown smaller.`
+        : `A word does not fit on one line at ${label} on this screen shape, so it is split.`,
     action:
       size === 'small'
         ? 'Shorten the text or preview another shape.'
@@ -530,7 +536,7 @@ export function previewShapes(
 
 /**
  * The app editor's "Preview on" choices: those of `previewShapes` with a wide and a tall strip,
- * the zones of a layout in which the least text fits (CMS-200).
+ * as a layout's thin zones are, in which less text fits (CMS-200).
  */
 export function appPreviewShapes(
   displays: Parameters<typeof previewShapes>[0],

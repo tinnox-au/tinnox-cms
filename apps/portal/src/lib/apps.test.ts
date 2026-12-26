@@ -28,7 +28,7 @@ import {
   previewShapes,
   previewZoneNote,
   sameOnceTidied,
-  sizeReducedGuidance,
+  sizeFitGuidance,
   TEXT_LOOK,
   textLookOf,
   usedInLabel,
@@ -451,15 +451,35 @@ describe('style and preview', () => {
   });
 
   it('names the size that does not fit, and a smaller one only where there is one (CMS-200)', () => {
-    expect(guidanceText(sizeReducedGuidance('large'), true)).toBe(
-      'The text is too long for Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
+    const sized = (textSize?: 'small' | 'medium' | 'large'): AppContent => ({
+      type: 'text',
+      settings: {
+        heading: 'Hi',
+        body: '',
+        textColour: '#ffffff',
+        backgroundColour: '#000000',
+        ...(textSize === undefined ? {} : { textSize }),
+      },
+    });
+    const said = (content: AppContent, fit: 'fits' | 'smaller' | 'split', canEdit = true) => {
+      const guided = sizeFitGuidance(content, fit);
+      return guided === null ? null : guidanceText(guided, canEdit);
+    };
+    expect(said(sized('large'), 'smaller')).toBe(
+      'The text does not fit at Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
     );
-    expect(guidanceText(sizeReducedGuidance('small'), true)).toBe(
-      'The text is too long for Small on this screen shape, so it is shown smaller. Shorten the text or preview another shape.',
+    expect(said(sized('medium'), 'split')).toBe(
+      'A word does not fit on one line at Medium on this screen shape, so it is split. Choose a smaller size, shorten the text or preview another shape.',
     );
-    expect(guidanceText(sizeReducedGuidance('small'), false)).toBe(
-      'The text is too long for Small on this screen shape, so it is shown smaller. Preview another shape to compare.',
+    expect(said(sized('small'), 'smaller')).toBe(
+      'The text does not fit at Small on this screen shape, so it is shown smaller. Shorten the text or preview another shape.',
     );
+    expect(said(sized('small'), 'split', false)).toBe(
+      'A word does not fit on one line at Small on this screen shape, so it is split. Preview another shape to compare.',
+    );
+    expect(said(sized('large'), 'fits')).toBeNull();
+    expect(said(sized(), 'smaller')).toBeNull();
+    expect(said(defaultContent('clock', NOW), 'smaller')).toBeNull();
   });
 });
 

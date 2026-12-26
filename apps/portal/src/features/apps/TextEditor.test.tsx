@@ -151,7 +151,7 @@ describe('the look of a Text app in the app editor', () => {
 
   it('says when the text is smaller than the size chosen, and only the warning when it is hard to read', async () => {
     const screen = await open({ ...BEFORE, textSize: 'large' });
-    const reduced = screen.getByTestId('app-editor-size-reduced');
+    const reduced = screen.getByTestId('app-editor-size-fit');
     const overflow = screen.getByTestId('app-editor-overflow');
     await expect.element(reduced).not.toBeInTheDocument();
 
@@ -159,7 +159,7 @@ describe('the look of a Text app in the app editor', () => {
     await expect
       .element(reduced)
       .toHaveTextContent(
-        'The text is too long for Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
+        'The text does not fit at Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
       );
     await expect.element(overflow).not.toBeInTheDocument();
 
@@ -176,16 +176,49 @@ describe('the look of a Text app in the app editor', () => {
 
   it('shows a size that fits a whole screen and not a strip, for a viewer too', async () => {
     const screen = await open({ ...BEFORE, textSize: 'large' }, 'viewer');
-    const reduced = screen.getByTestId('app-editor-size-reduced');
+    const reduced = screen.getByTestId('app-editor-size-fit');
     await expect.element(reduced).not.toBeInTheDocument();
     await screen.getByTestId('app-editor-preview-shape').selectOptions('wide-strip');
     await expect
       .element(reduced)
       .toHaveTextContent(
-        'The text is too long for Large on this screen shape, so it is shown smaller. Preview another shape to compare.',
+        'The text does not fit at Large on this screen shape, so it is shown smaller. Preview another shape to compare.',
       );
     await screen.getByTestId('app-editor-preview-shape').selectOptions('portrait');
     await expect.element(reduced).not.toBeInTheDocument();
+  });
+
+  it('says when a word is split', async () => {
+    const body = `https://example.com/${'a'.repeat(40)}`;
+    const screen = await open({ ...BEFORE, heading: '', body, textSize: 'large' });
+    await expect
+      .element(screen.getByTestId('app-editor-size-fit'))
+      .toMatchTextContent(/^A word does not fit on one line at Large on this screen shape/);
+  });
+
+  it('speaks of the size chosen now only', async () => {
+    const screen = await open({ ...BEFORE, body: 'Accommodation', textSize: 'large' });
+    await screen.getByTestId('app-editor-preview-shape').selectOptions('portrait');
+    const note = screen.getByTestId('app-editor-size-fit');
+    await expect.element(note).toMatchTextContent(/does not fit at Large on this screen shape/);
+
+    // Everything the note says from here on, the moments between two layouts included.
+    const said: string[] = [];
+    const observer = new MutationObserver(() => {
+      said.push(note.query()?.textContent ?? '');
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    await option(screen, 'Text size', 'Small').click();
+    await expect.element(note).not.toBeInTheDocument();
+    observer.disconnect();
+    expect(said.filter((text) => text.includes('Small'))).toEqual([]);
+  });
+
+  it('ties the hint to the size choice', async () => {
+    const screen = await open(BEFORE);
+    await expect
+      .element(screen.getByRole('radiogroup', { name: 'Text size' }))
+      .toHaveAccessibleDescription(/^Auto picks the size from the text\./);
   });
 
   it('offers the choices to a Text app only', async () => {
