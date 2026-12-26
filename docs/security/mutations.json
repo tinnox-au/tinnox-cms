@@ -6629,7 +6629,7 @@
         }
       ],
       "failedOn": "2026-12-26",
-      "digest": "210ebe6b82a24779444c1ba533f73d4451002f5454dad1c96afc17fc65a42e21"
+      "digest": "92aecac354ec35e5627a84f85b89be44aa95ab7db88945faf578d56ccddc3a7e"
     },
     {
       "id": "copies-ignored-reports-not-counted",
@@ -6648,7 +6648,7 @@
         }
       ],
       "failedOn": "2026-12-26",
-      "digest": "e684edac948643d73c8b484ce84db69b56047f232f6abbcf398772c908fd2dfa"
+      "digest": "fe9c069a41d7e391784244d830393c7fa792d2a7c6eb18d554946b2c7565996c"
     },
     {
       "id": "copies-kept-across-a-pairing",
@@ -6793,7 +6793,7 @@
         }
       ],
       "failedOn": "2026-12-26",
-      "digest": "1c624a531b0266141b873ebfa8c6c2dc1a56cea1a2e4c3483cb4b6fc63223a5f"
+      "digest": "918b65ef8699737f6c73394fa825eb8a78ef797fdedffa5637af5730d9b8a16a"
     },
     {
       "id": "map-row-guard-off",
