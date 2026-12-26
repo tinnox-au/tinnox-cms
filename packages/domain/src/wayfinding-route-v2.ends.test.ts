@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { WayfindingMapV2, WayfindingPathV2 } from '@tinnox/contracts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
+import { localFrame } from './wayfinding-metres.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingReachV2,
   WAYFINDING_V2_ROUTING,
   type WayfindingEndV2,
   type WayfindingProfileV2,
@@ -165,6 +167,35 @@ describe('a place is put on the path at its door, whoever asks', () => {
     expect(routeOf(reach(3.9)).end.offPathM).toBeCloseTo(2.9, 2);
     expect(routeOf(reach(-2.95)).end.offPathM).toBeCloseTo(3.95, 2);
     expect(reach(-3.05)).toMatchObject({ kind: 'none', reason: 'no_route', end: 'to' });
+  });
+
+  it('settles ties at the 3 m by every path of the level, not only by those within it', () => {
+    // Four step-free paths under a micrometre apart, 3 m further than the stepped one at the door.
+    // Paths that near each other are as near, and their references decide, one after another: b,
+    // then a, then c, and c is too far. Were a, the furthest, left out, d would be chosen.
+    const perLat = localFrame({ lon: 135, lat: -30 }).metresPerLat;
+    const north = (metres: number, path: WayfindingPathV2): WayfindingPathV2 => {
+      for (const coordinate of path.geometry.coordinates) coordinate[1] = -30 + metres / perLat;
+      return path;
+    };
+    const across = (ref: string) => line([0, 0], [100, 0], { ref });
+    const graph = oneLevel(
+      [
+        north(1, line([0, 0], [100, 0], { step_free: false })),
+        north(4 + 1.5e-6, across('b')),
+        north(4 + 2.3e-6, across('a')),
+        north(4 + 0.6e-6, across('c')),
+        north(4 - 0.2e-6, across('d')),
+      ],
+      [['room', [50, 0]]],
+    );
+    const [from, to] = [place('room'), place('room')];
+    expect(findWayfindingRouteV2(graph, { from, to, profile: STEP_FREE })).toMatchObject({
+      kind: 'none',
+      reason: 'no_route',
+      end: 'from',
+    });
+    expect(wayfindingReachV2(graph, { from: ['room'], profile: STEP_FREE })).toEqual([new Set()]);
   });
 
   it('trusts the checker that a place is near a path: no distance limit is judged again', () => {
