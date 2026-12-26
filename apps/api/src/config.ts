@@ -405,7 +405,7 @@ export interface AppConfig {
   readonly limits: Limits;
   /** TINNOX staff for the player update alert; empty means no result is claimed or mailed, and each run logs an error while one waits. */
   readonly playerUpdateAlertEmails: readonly string[];
-  /** TINNOX staff for licence matters (the notice job's e-mails and each limited emergency message's); empty in production, the licence notice job closes parked notices and sends nothing. */
+  /** TINNOX staff for licence matters (the notice job's e-mails, each limited emergency message's and each copied player's); empty in production, the licence notice job closes parked notices and sends nothing. */
   readonly licenceStaffEmails: readonly string[];
   /** LICENCE_HOLDS_OFF (design section 6.9): no screen is held, and the licence notice job holds back `held` and `parked_held` e-mails. */
   readonly licenceHoldsOff: boolean;

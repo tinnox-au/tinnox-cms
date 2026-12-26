@@ -760,6 +760,24 @@ describe('describeActivity', () => {
     expect(alert('display.offline_alert', null).text).not.toMatch(/sent/i);
   });
 
+  it('says that copies of a screen’s player were seen, and accuses nobody', () => {
+    expect(
+      describeActivity(
+        event({
+          action: 'org.licence_copies_seen',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'display',
+          objectId: SCREEN,
+          detail: { staff: 1 },
+        }),
+      ),
+    ).toMatchObject({
+      text: "Two running copies of this screen's player were seen",
+      subject: { kind: 'display', id: SCREEN },
+    });
+  });
+
   it('says when TINNOX removed every licence contact, so nobody gets the licence notices', () => {
     const contacts = (before: number, after: number) =>
       describeActivity(

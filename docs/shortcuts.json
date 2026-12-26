@@ -457,7 +457,7 @@
       "id": "SH-48",
       "path": "db/migrations/0014_display_alerts.sql",
       "hash": "f1811f6dcf92",
-      "what": "sec.display_alert_orgs returns every organisation on each run of the alert check and of the licence notice job.",
+      "what": "sec.display_alert_orgs returns every organisation on each run of the alert check, of the licence notice job and of the copy episodes job, which runs about once a minute with or without a mail server.",
       "why": "It returns organisation ids only, and one query per run is cheap at today's size.",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
       "source": "docs/portal-v2/stage-c-alerts.md:142",
@@ -750,6 +750,16 @@
       "acceptedBy": "unowned: built in CMS-111 on 2026-12-23 (Michael agreed the card on 18 Dec 2026: viewport-fit=cover only together with safe-area insets); no person has accepted leaving the top inset out",
       "source": "apps/portal/src/styles/base.css:30",
       "removedBy": "When the portal gets a manifest or apple-mobile-web-app-capable, pad the sticky page header and the reload notice by env(safe-area-inset-top) and move their sticky offsets below it, checked on a real iPhone."
+    },
+    {
+      "id": "SH-83",
+      "path": "apps/api/src/copy-episodes.ts",
+      "hash": "75ac30acd1e4",
+      "what": "A revocation that commits while the copy episodes job claims an episode can still let that claim through.",
+      "why": "The copies were seen while the player was still registered, so the row is true; the cost is one stray audit row and one e-mail to TINNOX staff, and no customer is told.",
+      "acceptedBy": "Michael, 2026-12-18 (\"Approve all\"), with section 6.4 of the design",
+      "source": "docs/licence-copied-players-design.md:321",
+      "removedBy": "Lock the registration row in the claim, if a stray e-mail ever matters."
     }
   ],
   "exclusions": [

@@ -1,7 +1,7 @@
 /**
  * A session-level advisory lock held for the length of some work that runs on other connections
- * (adoption plan step 22, sections 1.7 and 2.5; EAX-06): the alert check and the licence notice
- * job each hold one so that a second runner skips, while its claims run in transactions of their own. The lock lives on a
+ * (adoption plan step 22, sections 1.7 and 2.5; EAX-06): the alert check, the licence notice
+ * job and the copy episodes job each hold one so that a second runner skips, while its claims run in transactions of their own. The lock lives on a
  * connection of its own with no transaction open, so the pool's transaction timeouts do not
  * apply while it is held, and a dropped connection releases it.
  *
@@ -21,7 +21,7 @@ import { refuseNested } from './nesting.ts';
  * running during a deploy, contends for the same lock. A new name is a new holder: a lock that
  * guards work on its own connection only is a pg_advisory_xact_lock in that transaction instead.
  */
-export type SessionLock = 'display_alerts' | 'licence_notices';
+export type SessionLock = 'copy_episodes' | 'display_alerts' | 'licence_notices';
 
 /** What withSessionLock did: nothing, because another session held the lock, or the work. */
 export type SessionLockOutcome<T> =

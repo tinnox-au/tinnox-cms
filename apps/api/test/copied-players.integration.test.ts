@@ -159,7 +159,7 @@ describe('copied players in the heartbeat (RES-137)', () => {
       ),
     );
 
-  it('opens an episode at the tenth return of two runs in turn, not one before, and says so once', async () => {
+  it('[B26.9] opens an episode at the tenth return of two runs in turn, not one before, and says so once', async () => {
     const s = await screen('Two copies');
     const runs = [randomUUID(), randomUUID()];
     // The first report of each is no return: ten returns are the reports 3 to 12.
@@ -199,7 +199,7 @@ describe('copied players in the heartbeat (RES-137)', () => {
     expect((await auditEvents(operator)).filter((e) => e.action.includes('copies'))).toEqual([]);
   });
 
-  it('counts the reports it ignores as stale, as one of two Linux copies sends them after a restart', async () => {
+  it('[B26.9] counts the reports it ignores as stale, as one of two Linux copies sends them after a restart', async () => {
     const s = await screen('Stale copy');
     const [ahead, behind] = [randomUUID(), randomUUID()];
     // One copy's seq is an hour ahead, so every report of the other is ignored.
@@ -290,7 +290,7 @@ describe('copied players in the heartbeat (RES-137)', () => {
     operator = await signIn(t, org);
   });
 
-  it('starts afresh when the screen is paired again: runs, returns and all four times of copies', async () => {
+  it('[B26.9] starts afresh when the screen is paired again: runs, returns and all four times of copies', async () => {
     const s = await screen('Paired again');
     const runs = [randomUUID(), randomUUID()];
     await inTurn(s, runs, 12);

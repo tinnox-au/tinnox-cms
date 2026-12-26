@@ -1251,6 +1251,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
   const ALLOW_LIST = [
     'apps/api/src/alerts.ts',
     'apps/api/src/auth/session.ts',
+    'apps/api/src/copy-episodes.ts',
     'apps/api/src/housekeeping.ts',
     'apps/api/src/licence-notices.ts',
     'apps/api/src/media/pipeline.ts',
@@ -1350,6 +1351,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     const uses: Record<string, string> = {
       'apps/api/src/alerts.ts': 'displayAlertOrgs',
       'apps/api/src/licence-notices.ts': 'displayAlertOrgs',
+      'apps/api/src/copy-episodes.ts': 'displayAlertOrgs',
       'apps/api/src/media/pipeline.ts': 'mediaProcessingJobs',
       'apps/api/src/routes/player.ts': 'deviceByRegistrationId',
       'apps/api/src/housekeeping.ts': 'sessionPurgeExpired',
@@ -1362,6 +1364,45 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
       // The reason names what the file reads across organisations, and the file still does.
       expect(String(list[file]), `${file}: its reason`).toContain(name);
       expect(source(file), file).toMatch(new RegExp(`\\b${name}\\(`));
+    }
+  });
+
+  /** The cross-organisation wrappers `code` imports that `reason` does not name. */
+  const unnamed = (code: string, reason: string): string[] => {
+    // Read by the parser, not a pattern: a comment inside the braces hides nothing.
+    const imported = ts
+      .createSourceFile('fixture.ts', code, ts.ScriptTarget.Latest)
+      .statements.filter(ts.isImportDeclaration)
+      .filter(
+        (s) => ts.isStringLiteral(s.moduleSpecifier) && s.moduleSpecifier.text === '@tinnox/db',
+      )
+      .flatMap((s) => {
+        const bindings = s.importClause?.namedBindings;
+        return bindings && ts.isNamedImports(bindings) ? [...bindings.elements] : [];
+      })
+      .map((element) => (element.propertyName ?? element.name).text);
+    return CROSS_ORG.filter(
+      (name) => imported.includes(name) && !new RegExp(`\\b${name}\\b`).test(reason),
+    );
+  };
+
+  // The list is per file, so the import rule lets a listed file import every one of them, the
+  // purges included. Asked for by Michael with the entry of the copy episodes job (2026-12-26).
+  // An alias, a namespace, a re-export or an import() of them is refused by lint (CHK-6, CHK-8).
+  it('a file of the list imports only the cross-organisation wrappers its reason names', async () => {
+    const list = Object.entries(await exported('UNSCOPED_HELPER_FILES'));
+    expect(list.length).toBeGreaterThan(0);
+    for (const [file, reason] of list) {
+      const code = source(file);
+      expect(
+        unnamed(code, String(reason)),
+        `${file} imports a wrapper that works across organisations and that its reason in UNSCOPED_HELPER_FILES (eslint.config.js) does not name: remove the import, or have the new use accepted and named there`,
+      ).toEqual([]);
+      // The check sees one that is planted, whichever file and wrapper it is.
+      for (const name of CROSS_ORG.filter((n) => !String(reason).includes(n))) {
+        const planted = `${code}\nimport { /* } */ ${name} } from '@tinnox/db';\n`;
+        expect(unnamed(planted, String(reason)), `${file}: ${name}`).toEqual([name]);
+      }
     }
   });
 
@@ -1401,7 +1442,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     },
   );
 
-  it('lists eight files, each with its reason', async () => {
+  it('lists nine files, each with its reason', async () => {
     const list = await exported('UNSCOPED_HELPER_FILES');
     expect(Object.keys(list).sort()).toEqual(ALLOW_LIST);
     for (const [file, reason] of Object.entries(list)) {
@@ -1409,12 +1450,13 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
         true,
       );
     }
-    // AG-2.2: four of the eight are not "before the organisation is known", and say so.
+    // AG-2.2: five of the nine are not "before the organisation is known", and say so.
     const acrossAll = Object.entries(list)
       .filter(([, reason]) => String(reason).startsWith('not before the organisation is known'))
       .map(([file]) => file);
     expect(acrossAll.sort()).toEqual([
       'apps/api/src/alerts.ts',
+      'apps/api/src/copy-episodes.ts',
       'apps/api/src/housekeeping.ts',
       'apps/api/src/licence-notices.ts',
       'apps/api/src/media/pipeline.ts',

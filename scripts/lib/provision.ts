@@ -93,6 +93,7 @@ import {
   grantOf,
   insertLicence,
   licenceOfRequest,
+  copiedPlayerLines,
   licenceReport,
   licenceRows,
   newLicence,
@@ -806,7 +807,8 @@ export async function licenceContact(
 }
 
 /**
- * Prints an organisation's licences and state (spec section 5). Reads only: it writes nothing,
+ * Prints an organisation's licences and state (spec section 5), and its copied players of the last
+ * 30 days (docs/licence-copied-players-design.md section 6.4). Reads only: it writes nothing,
  * so no audit row (approval 9). It reads as every licence command does: the organization row as
  * tinnox_definer, then the licences inside the organisation, as the migrator under row-level
  * security.
@@ -831,7 +833,12 @@ export async function licenceList(
     if (org === undefined) throw new RefusedError('no organisation has this id');
     const tx = await enterOrg(org.org_id);
     return {
-      value: { lines: await licenceReport(tx, { id: args.orgId, name: org.name }) },
+      value: {
+        lines: [
+          ...(await licenceReport(tx, { id: args.orgId, name: org.name })),
+          ...(await copiedPlayerLines(tx)),
+        ],
+      },
       audit: unaudited('nothing_changed'),
     };
   });

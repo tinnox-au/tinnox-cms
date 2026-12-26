@@ -25,6 +25,7 @@ import {
   type MigratorPool,
 } from '@tinnox/db/migrate';
 import {
+  auditScoped,
   backendPid,
   removeAuditFault,
   testOrgId,
@@ -79,6 +80,7 @@ import {
   repoRoot,
   signIn,
   startTestApp,
+  type Operator,
   type TestApp,
   type TestOrg,
 } from './support.ts';
@@ -3437,6 +3439,96 @@ describe('provision-member licences', () => {
     const unknown = await cli(['licence-list', '--org', randomUUID()]);
     expect(unknown).toMatchObject({ code: 1, err: ['refused: no organisation has this id'] });
     expect(await everywhere()).toEqual(before);
+  });
+
+  it('[B26.9] licence-list prints the copied players of 30 days, last seen only for the one still on record', async () => {
+    const name = `Runs in turn ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 3 });
+    const owner = await signIn(t, org);
+    const copied = async (o: TestOrg, by: Operator, label: string, seen: string | null) => {
+      const display = await createDisplay(by, o, label);
+      await withOrg(pool, o.orgId, async (tx) => {
+        // What the heartbeats and the copy_episodes job leave; null: paired again since.
+        await tx.query(
+          `INSERT INTO display_delivery (display_id, org_id, copies_first_seen_at,
+                                         copies_last_seen_at, copies_recorded_for)
+           VALUES ($1, app_org_id(), $2, $3, $2)
+           ON CONFLICT (display_id) DO UPDATE SET copies_first_seen_at = $2,
+             copies_last_seen_at = $3, copies_recorded_for = $2`,
+          [display.id, seen === null ? null : '2026-12-01T00:00:00Z', seen],
+        );
+      });
+      return display.id;
+    };
+    const record = (o: TestOrg, displayId: string) =>
+      withOrg(pool, o.orgId, async (tx) => {
+        await auditScoped(tx, {
+          actorType: 'system',
+          actorId: null,
+          action: 'org.licence_copies_seen',
+          objectType: 'display',
+          objectId: displayId,
+          result: 'success',
+          detail: { staff: 0 },
+        });
+        const { rows } = await tx.query<{ id: string; at: Date }>(
+          `SELECT id, occurred_at AS at FROM audit_event
+           WHERE object_id = $1 AND action = 'org.licence_copies_seen' ORDER BY id DESC LIMIT 1`,
+          [displayId],
+        );
+        return { id: rows[0]?.id ?? '', at: rows[0]?.at.toISOString() ?? '' };
+      });
+    /** Moves a row's time back, which no role may: past the trigger, as the administrator. */
+    const age = async (id: string, days: number) => {
+      const admin = await superuser();
+      try {
+        await admin.query("SET session_replication_role = 'replica'");
+        await admin.query(
+          'UPDATE audit_event SET occurred_at = now() - make_interval(days => $2) WHERE id = $1',
+          [id, days],
+        );
+      } finally {
+        await admin.end();
+      }
+    };
+    const list = async () => (await cli(['licence-list', '--org', org.orgId])).out;
+    expect((await list()).join('\n')).not.toMatch(/copied/i);
+
+    const lobby = await copied(org, owner, 'Lobby "A"', '2026-12-02T03:04:05.678Z');
+    const old = await record(org, lobby);
+    await age(old.id, 31);
+    const earlier = await record(org, lobby);
+    const latest = await record(org, lobby);
+    const again = await copied(org, owner, 'Paired again', null);
+    const gone = await record(org, again);
+    // A new episode the job has not recorded yet: the last recorded one is over.
+    const next = await copied(org, owner, 'Not recorded yet', '2026-12-02T03:04:05.678Z');
+    const before = await record(org, next);
+    await withOrg(pool, org.orgId, (tx) =>
+      tx.query(
+        "UPDATE display_delivery SET copies_first_seen_at = '2026-12-09T00:00:00Z' WHERE display_id = $1",
+        [next],
+      ),
+    );
+    const other = await createOrg('Copied players, other');
+    await record(other, await copied(other, await signIn(t, other), 'Theirs', null));
+
+    const lines = await list();
+    const from = lines.findIndex((line) => line.startsWith('Episodes of copied players'));
+    const siteName = await withOrg(pool, org.orgId, async (tx) => {
+      const { rows } = await tx.query<{ name: string }>('SELECT name FROM site WHERE id = $1', [
+        org.siteId,
+      ]);
+      return rows[0]?.name ?? '';
+    });
+    const site = (label: string) => `${JSON.stringify(label)} at ${JSON.stringify(siteName)}`;
+    expect(lines.slice(from)).toEqual([
+      'Episodes of copied players in the last 30 days: 4.',
+      `  display ${lobby}  ${site('Lobby "A"')}  first seen ${earlier.at} (UTC)`,
+      `  display ${lobby}  ${site('Lobby "A"')}  first seen ${latest.at} (UTC)  last seen 2026-12-02T03:04:05.678Z (UTC)`,
+      `  display ${again}  ${site('Paired again')}  first seen ${gone.at} (UTC)`,
+      `  display ${next}  ${site('Not recorded yet')}  first seen ${before.at} (UTC)`,
+    ]);
   });
 
   it('warns when a coming end of a licence would park screens, one line for each drop, with its Sydney day, at any distance', async () => {

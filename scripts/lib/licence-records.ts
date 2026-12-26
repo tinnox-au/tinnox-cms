@@ -400,6 +400,46 @@ export async function licenceReport(
   return lines;
 }
 
+/**
+ * The copied players of the organisation in the last 30 days, oldest first, from the audit rows of
+ * the copy_episodes job (docs/licence-copied-players-design.md section 6.4); no line when there is
+ * none. "First seen" is when the job recorded the episode, normally up to a minute after the first
+ * sign. "Last seen" is on the display's row, which holds one episode, so only the display's newest
+ * line has it, and only while that episode is the one the row holds.
+ */
+export async function copiedPlayerLines(tx: OrgTx): Promise<string[]> {
+  const { rows } = await tx.query<{
+    display_id: string;
+    screen_name: string;
+    site_name: string;
+    recorded_at: Date;
+    last_seen_at: Date | null;
+  }>(
+    `SELECT d.id AS display_id, d.name AS screen_name, s.name AS site_name,
+            ae.occurred_at AS recorded_at,
+            CASE WHEN dd.copies_recorded_for = dd.copies_first_seen_at
+                  AND ae.id = max(ae.id) OVER (PARTITION BY ae.object_id)
+                 THEN dd.copies_last_seen_at END AS last_seen_at
+     FROM audit_event ae
+     JOIN display d ON d.id::text = ae.object_id AND d.org_id = ae.org_id
+     JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
+     LEFT JOIN display_delivery dd ON dd.display_id = d.id AND dd.org_id = d.org_id
+     WHERE ae.org_id = app_org_id() AND ae.category = 'org'
+       AND ae.action = 'org.licence_copies_seen'
+       AND ae.occurred_at > now() - interval '30 days'
+     ORDER BY ae.id`,
+  );
+  if (rows.length === 0) return [];
+  const text = (value: string): string => JSON.stringify(printable(value));
+  return [
+    `Episodes of copied players in the last 30 days: ${String(rows.length)}.`,
+    ...rows.map(
+      (row) =>
+        `  display ${row.display_id}  ${text(row.screen_name)} at ${text(row.site_name)}  first seen ${row.recorded_at.toISOString()} (UTC)${row.last_seen_at === null ? '' : `  last seen ${row.last_seen_at.toISOString()} (UTC)`}`,
+    ),
+  ];
+}
+
 /** "the one added last is" or "the 5 added last are", for the warning lines. */
 function addedLast(count: number, one: string, many: string): string {
   return count === 1 ? `the one added last ${one}` : `the ${String(count)} added last ${many}`;

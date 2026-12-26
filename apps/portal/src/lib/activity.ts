@@ -337,6 +337,13 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Recording a licence notice',
     icon: 'security',
   },
+  // Copied players: the API leaves this row out until step 2 of
+  // docs/licence-copied-players-design.md, whose section 6.4 has the words.
+  'org.licence_copies_seen': {
+    done: "Two running copies of this screen's player were seen",
+    attempt: "Recording copies of this screen's player",
+    icon: 'security',
+  },
   'security.csrf_rejected': {
     done: 'Security token check recorded',
     attempt: 'Request without a valid security token',
@@ -824,6 +831,7 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'org.licence_end':
     case 'org.licence_contact_confirm':
     case 'org.licence_contact_confirm_issued':
+    case 'org.licence_copies_seen':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':
