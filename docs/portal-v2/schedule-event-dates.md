@@ -58,7 +58,7 @@ Version 8 is complete when CMS-200's last part is merged. Until then it may only
 
 ## 4. Players and releases
 
-`main` carries player number 0.12.0, which takes version 7 at most. It was signed once as a rehearsal on 26 December 2026 and is not published yet (CMS-79).
+`main` carries player number 0.12.0. It was signed for the Linux device once, as a rehearsal on 26 December 2026, and is not published yet (CMS-79); that build takes version 7 at most. The browser page of `main` takes version 8 from the first pull request on under the same number.
 
 | Player | Version 8 |
 |---|---|
@@ -110,7 +110,7 @@ A NULL passes both, as meant: it is no limit. The second check judges each colum
 - **Off:** the portal offers no new dates; an event that has dates still shows them and can lose them. A save that holds a date is refused when the stored schedule holds none, and so is a new schedule with a date; each date is named (`events.2.startDate`). A schedule that already holds dates is saved as before. The push plan and push refuse a schedule whose publication needs version 8 because of a date, with one reason for each such event, which names it (`schedule_dates_not_enabled`). A direct publish carries no schedule; CMS-200 adds its own refusal for a text app, there too.
 - **On:** on the test site from the second pull request on, for its browser screens, which are reloaded once more after CMS-200's last part (section 4). In production once every screen that is to show a dated schedule can: the page of a browser screen was reloaded after the release that completes version 8, and a Linux device runs the writing release. TINNOX turns it on for each environment, by the steps in the operations checklist, which also covers a device that is paired later. A screen that was missed keeps its old content and its Overview tab says so.
 - **Off again:** screens keep what they show. A push to a schedule that has a date is refused, an urgent change too, until the event is removed. Taking only its dates away makes it play every week again, so the refusal says "Remove the event".
-- The portal learns of it from the session, as of the directory switch. The end-to-end and integration stacks have it on.
+- The portal learns of it from the session, as of the directory switch. The end-to-end stack and the cross-organisation test have it on; another integration test turns it on itself.
 - It goes away when every screen can show version 8.
 
 **Production is not live yet** (CMS-37), so today the setting protects nobody. It matters if production opens before its Linux screens run the writing release.

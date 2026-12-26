@@ -9,9 +9,9 @@
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
 #      for PDF documents from it for the media worker (see export_documents_switch), and
-#      reads the switches for web pages, directories and licence holds, which the API takes
-#      from that same file (see check_web_pages_switch, check_directory_switch and
-#      check_licence_holds_switch);
+#      reads the switches for web pages, directories, manifest version 8 and licence holds,
+#      which the API takes from that same file (see check_web_pages_switch,
+#      check_directory_switch, check_manifest_v8_switch and check_licence_holds_switch);
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
 #   4. waits until the API's dependencies answer (/readyz).

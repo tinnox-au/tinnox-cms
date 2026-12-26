@@ -620,12 +620,12 @@ CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael 
 **Before a switch-on**, every line, in this order:
 
 1. The release that completes version 8 is live: the one with the last part of CMS-200. In production do not switch on before it. On the test site, which has only browser screens, the switch may go on with the first feature; then do step 2 again after that release.
-2. Every browser screen was reloaded once after that release, while it was online, and so was every open portal tab. A page from before it reads some of version 8 and refuses the rest as malformed; the screen then keeps its old content, and its Overview tab shows the error without the advice to reload.
+2. Every browser screen was reloaded once after that release, while it was online, and so was every open portal tab. A page from before it reads some of version 8 and refuses the rest as malformed; the screen then keeps its old content, and its Overview tab shows the error without the advice to reload. "Build" in the player's diagnostics overlay does not show a missed reload while the player number is still 0.12.0: pages from before and after version 8 both carry it. Look for a higher number if that release has one; otherwise see each screen reload.
 3. Every Linux device that is to show a dated schedule or a styled text runs the player release that stores version 8 (stored-state level 4, the second of its two releases). None does yet.
 4. No such screen is on "Screen paused" (section 7.4) while its player is too old: after the hold it stays there until its player can read the publication, or something it can read is pushed.
 5. Set `MANIFEST_V8_ENABLED=true` among the environment's API parameters and release. The release log says "manifest version 8 is switched on for this environment".
 
-A device paired later must run a player that reads version 8 before a dated schedule or a styled text is pushed to it. One that was missed keeps its old content, and its Overview tab says that its player is too old.
+A device paired later must run a player that reads version 8 before a dated schedule or a styled text is pushed to it. One that was missed keeps its old content, or its waiting slate when it has none, and its Overview tab says that its player is too old.
 
 **Switch-off:**
 
@@ -703,5 +703,5 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 
 - **Migration 0036 first.** It lets a publication be manifest version 8 and changes no row. It holds `ACCESS EXCLUSIVE` on `publication` until it commits, while it reads each publication once, so players' requests and pages that read one wait for it. An API from before 0036 never writes version 8, so migrate, then start the new API.
 - **Reload open portal tabs once.** The session gains `features.manifestV8`, which the portal reads strictly.
-- **Reload the browser screens once**, at any time after the release: from then on they read version 8. Until then they play as before.
+- **Reload the browser screens once**, at any time after the release: from then on they read version 8. Until then they play as before. "Build" says 0.12.0 before and after, so it does not show whether a screen was reloaded.
 - **The switch** `MANIFEST_V8_ENABLED` stays off (section 7.5).
