@@ -181,6 +181,15 @@ describe('zoneContentName', () => {
     const odd = media(1, 'image', { name: 'one\u202Etwo.png' });
     expect(zoneContentName(items(odd), 'Foyer', [])).toBe('Zone content · Foyer');
   });
+
+  it('leaves out a layout name that is not valid as typed, which only Save says', () => {
+    for (const typed of ['Foyer\u200E', 'Foy\ter', '  ']) {
+      expect(zoneContentName(items(SUNRISE), typed, [])).toBe('sunrise.jpg');
+    }
+    expect(zoneContentName(items(SUNRISE, FILM), 'Foy\ter', ['sunrise.jpg and 1 more'])).toBe(
+      'sunrise.jpg and 1 more (2)',
+    );
+  });
 });
 
 describe('createLayoutFill: what a zone shows before Save', () => {

@@ -66,19 +66,24 @@ export function zoneContentName(
   taken: Iterable<string>,
 ): string {
   const used = new Set([...taken].map((name) => name.trim().toLowerCase()));
-  const [first] = items;
-  const more = items.length > 1 ? ` and ${String(items.length - 1)} more` : '';
-  const nameOf = (head: string, number: string): string => {
-    const room = ABSOLUTE.maxNameLength - `${more} · ${number}`.length;
-    const layout = startOf(layoutName, Math.max(Math.floor(room / 2), room - head.length));
-    return `${startOf(head, room - layout.length)}${more} · ${layout}${number}`;
+  // A file's name, and a layout's as typed, may hold what a playlist's may not.
+  const valid = (text: string): string | null => {
+    const start = startOf(text, ABSOLUTE.maxNameLength);
+    return NameSchema.safeParse(start).success ? start : null;
   };
-  // A file's name may hold what a playlist's may not.
-  const head = [first === undefined ? '' : itemName(first), 'Zone content'].find(
-    (one) => NameSchema.safeParse(nameOf(one, '')).success && one !== '',
-  );
+  const [first] = items;
+  const head = (first === undefined ? null : valid(itemName(first))) ?? 'Zone content';
+  const layout = valid(layoutName);
+  const more = items.length > 1 ? ` and ${String(items.length - 1)} more` : '';
+  const nameOf = (number: string): string => {
+    const room = ABSOLUTE.maxNameLength - more.length - number.length;
+    if (layout === null) return `${startOf(head, room)}${more}${number}`;
+    const both = room - ' · '.length;
+    const tail = startOf(layout, Math.max(Math.floor(both / 2), both - head.length));
+    return `${startOf(head, both - tail.length)}${more} · ${tail}${number}`;
+  };
   for (let n = 1; ; n += 1) {
-    const name = nameOf(head ?? 'Zone content', n === 1 ? '' : ` (${String(n)})`);
+    const name = nameOf(n === 1 ? '' : ` (${String(n)})`);
     if (!used.has(name.toLowerCase())) return name;
   }
 }

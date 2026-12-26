@@ -76,7 +76,7 @@ export function LayoutZoneFill({ fill, label }: LayoutZoneFillProps) {
         </>
       }
     >
-      <div className="tx-stack">
+      <div className="tx-stack tx-layout-fill">
         <p className="tx-visually-hidden" aria-live="polite" data-testid="layout-fill-announcer">
           <span key={fill.announcement.seq}>{fill.announcement.text}</span>
         </p>

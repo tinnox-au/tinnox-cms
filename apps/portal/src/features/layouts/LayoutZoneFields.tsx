@@ -211,7 +211,7 @@ export function LayoutZoneFields({
                 {(empty || !readOnly) && (
                   <span
                     role="status"
-                    className="tx-layout-zone__warning"
+                    className={cx(empty && 'tx-layout-zone__warning')}
                     data-testid={`${testId}-empty`}
                   >
                     {empty && (
@@ -220,7 +220,7 @@ export function LayoutZoneFields({
                         <span>{guidanceText(LAYOUT_EMPTY_PLAYLIST, !readOnly)}</span>
                       </>
                     )}
-                    {unsaved && <span>{LAYOUT_NEW_PLAYLIST}</span>}
+                    {unsaved && LAYOUT_NEW_PLAYLIST}
                   </span>
                 )}
               </span>

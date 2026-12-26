@@ -10,8 +10,8 @@ import {
   type Role,
   type WebPageDto,
 } from '@tinnox/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import type { StoredVersion } from '../../api/endpoints.ts';
 import { app, ID, media, webPage } from '../../lib/mediaLibrary.test-support.ts';
@@ -27,6 +27,7 @@ import {
   T,
   type EditorScreen,
 } from './layoutEditor.test-support.tsx';
+import '../../styles/index.css';
 
 type Replace = (from: StoredVersion, body: PlaylistInput) => Promise<PlaylistDto>;
 type ReplaceLayout = (from: StoredVersion, body: LayoutInput) => Promise<LayoutDto>;
@@ -136,6 +137,12 @@ const refusal = (
 ) => new ApiRequestError({ status, code, message: `Refused: ${code}`, fromApi: true, details });
 const LOST = () =>
   new ApiRequestError({ status: 0, code: 'network_error', message: 'No answer', fromApi: false });
+
+const FRAME = { width: window.innerWidth, height: window.innerHeight };
+
+afterEach(async () => {
+  await page.viewport(FRAME.width, FRAME.height);
+});
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -382,6 +389,32 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     expect(api.createPlaylist).toHaveBeenCalledOnce();
     expect(madeHere()).toEqual([['sunrise.png · Foyer band', ['sunrise.png']]]);
   });
+
+  it.each([320, 1100])(
+    'keeps the count in sight and moves no button, however much is chosen, at %i px',
+    async (width) => {
+      await page.viewport(width, 800);
+      const screen = await openEditor();
+      await opener(screen).click();
+      // The first press on a card adds its "In this playlist" line; no later one changes a card.
+      await file(screen, 'sunrise.png').click();
+      await file(screen, 'film.mp4').click();
+      await expect.element(chosen(screen)).toHaveTextContent('2 items: sunrise.png, film.mp4');
+      const top = () => confirm(screen).element().getBoundingClientRect().top;
+      const before = top();
+      for (let n = 0; n < 11; n += 1) await file(screen, 'film.mp4').click();
+      await expect.element(chosen(screen)).toMatchTextContent(/^13 items: sunrise\.png, film\.mp4/);
+      const footer = dialog(screen).element().querySelector('.tx-dialog__footer');
+      if (footer === null) throw new Error('the dialog has a footer');
+      const inside = footer.getBoundingClientRect();
+      for (const part of [chosen(screen), screen.getByTestId('layout-fill-remove-last')]) {
+        const box = part.element().getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(inside.left);
+        expect(box.right).toBeLessThanOrEqual(inside.right);
+      }
+      expect(top()).toBe(before);
+    },
+  );
 
   it('takes no more than a playlist may hold', async () => {
     const screen = await openEditor('editor', {
