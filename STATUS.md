@@ -496,6 +496,7 @@ from: CMS-20
 
 **Notes**
 - 26 Dec: 26 Dec: auth.tinnox-one.com.au is final (DEC-55 D; pull request 363, plan 9.1). Try it on the test pool first; in place before the first person outside TINNOX signs in.
+- 26 Dec: Test host: auth.test.tinnox-one.com.au, with an address record on test.tinnox-one.com.au. It moves every test sign-in at the API's next restart. Change SignInPages and verify-identity.sh in the same step.
 
 ### CMS-108
 from: CMS-20
