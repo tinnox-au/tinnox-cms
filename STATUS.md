@@ -491,6 +491,9 @@ from: CMS-20
 ### CMS-107
 from: CMS-20
 
+**Notes**
+- 26 Dec: 26 Dec: auth.tinnox-one.com.au is final (DEC-55 D; pull request 363, plan 9.1). Try it on the test pool first; in place before the first person outside TINNOX signs in.
+
 ### CMS-108
 from: CMS-20
 
