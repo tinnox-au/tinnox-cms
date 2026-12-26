@@ -1025,3 +1025,13 @@ from: CMS-37
 
 **Notes**
 - 26 Dec: 26 Dec: CMS-103 (parked 17 Dec) also names an organisation deletion tool. This card takes that part, because the plan needs it before the first external customer.
+
+### CMS-196
+
+Linux player: update the operating system without a visit (two-copy image, `docs/linux-player-image-update-design.md`, DEC-56), before any card goes to a site nobody visits. Takes over CMS-95, with its RES-105 fix and the web-pages gate.
+
+- Decisions and what each costs to change later: section 2.1 of the design. Pull request 361, not merged when this card was written.
+- Pieces: section 11 (1 to 11). Bench tests: section 12 (B1 to B18). The layout is final only after a CM5 with 32 GB or more of built-in storage has run it.
+- No residual is accepted: each comes to Michael with its test result before the piece that causes it is merged (section 10).
+- The migration for heartbeat version 3 is agreed in principle only.
+- CMS-164 changes the same recipe files: the layout piece starts from its result.
