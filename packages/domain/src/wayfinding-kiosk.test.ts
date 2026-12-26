@@ -6,7 +6,7 @@ import type {
   WayfindingKioskView,
 } from '@tinnox/contracts';
 import { WAYFINDING_KIOSK_MAX_TYPED, WayfindingKioskViewSchema } from '@tinnox/contracts';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { describeWayfindingRouteV2 } from './wayfinding-directions-v2.ts';
 import { findWayfindingRouteV2 } from './wayfinding-route-v2.ts';
 import {
@@ -622,6 +622,79 @@ describe('[B29.2] every ending', () => {
       });
     }
   }
+});
+
+describe('[B29.2] what a map keeps from one visit to the next', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('is what it kept before: no place a visitor chose, however the visit ends', async () => {
+    // Every Map, Set and WeakMap the engine makes from its first line on, with what is put in it:
+    // a store of those kinds that outlives a visit is among them, wherever in the engine it is.
+    // An array or a plain variable of a module would not be seen here.
+    const stores: unknown[][] = [];
+    const store = () => stores[stores.push([]) - 1] ?? [];
+    vi.stubGlobal(
+      'Map',
+      class<K, V> extends Map<K, V> {
+        readonly put = store();
+        constructor(entries: Iterable<readonly [K, V]> = []) {
+          super();
+          for (const [key, value] of entries) this.set(key, value);
+        }
+        override set(key: K, value: V) {
+          this.put.push(key, value);
+          return super.set(key, value);
+        }
+      },
+    );
+    vi.stubGlobal(
+      'Set',
+      class<T> extends Set<T> {
+        readonly put = store();
+        constructor(values: Iterable<T> = []) {
+          super();
+          for (const value of values) this.add(value);
+        }
+        override add(value: T) {
+          this.put.push(value);
+          return super.add(value);
+        }
+      },
+    );
+    vi.stubGlobal(
+      'WeakMap',
+      class<K extends WeakKey, V> extends WeakMap<K, V> {
+        readonly put = store();
+        override set(key: K, value: V) {
+          this.put.push(value);
+          return super.set(key, value);
+        }
+      },
+    );
+    vi.resetModules();
+    const { prepareWayfindingKioskV2: prepare } = await import('./wayfinding-kiosk.ts');
+    // Only food is listed: the dentist and the shoe shop are found by their letters alone.
+    const made = prepare(twoLevelMap(), { ...SETTINGS, categories: ['food'] });
+    if (!made.ok) throw new Error(made.reason);
+    const before = stores.map((put) => [put, put.length] as const);
+    expect(before.length).toBeGreaterThan(0);
+    const at = visitor(made.kiosk);
+    const choose = (letters: string, ref: string) => {
+      at.act(OPEN).type(letters).act(place(ref));
+      expect(at.view.screen).toBe('route');
+    };
+    choose('DEN', 'dentist');
+    at.act(DONE);
+    choose('SHO', 'shoes');
+    at.wait(80);
+    choose('DEN', 'dentist');
+    at.end();
+    expect(at.view.screen).toBe('rest');
+    expect(before.filter(([put, count]) => put.length !== count)).toEqual([]);
+  });
 });
 
 describe('a fault inside', () => {

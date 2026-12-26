@@ -14,6 +14,7 @@ import {
 import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingDoorsV2,
   wayfindingReachV2,
   WAYFINDING_V2_COSTS,
   type WayfindingEndV2,
@@ -947,6 +948,7 @@ describe('findWayfindingRouteV2: properties', () => {
           profile: c.profile,
           closed,
           towards: true,
+          doors: wayfindingDoorsV2(graph) ?? undefined,
         });
         const indexes = refs.map((ref) => graph.placeIndex(ref));
         expect(back).toEqual(

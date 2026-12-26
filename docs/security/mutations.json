@@ -7334,6 +7334,30 @@
       "digest": "1938aad20a189dbd0097e7cf0be18c27c303f0f483a626938c1844e213a8a776"
     },
     {
+      "id": "kiosk-keeps-chosen-places",
+      "change": "The route finder keeps each place it was asked about, to be quicker the next time, so what a visitor chose outlives the visit",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.ts",
+          "find": "/** An end of the request as an anchor, or why it has none. */",
+          "replace": "const asked = new Map<number, Anchor | null>();\n\n/** An end of the request as an anchor, or why it has none. */"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.ts",
+          "find": "    const anchor = placeAnchor(rules, index);\n",
+          "replace": "    const anchor = placeAnchor(rules, index);\n    asked.set(index, anchor);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] what a map keeps from one visit to the next"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "7544c86f7bb09f8c84bc873c98e76d81be8d3bbe7cff5dbe9c0be097de0a0823"
+    },
+    {
       "id": "kiosk-idle-never-ends",
       "change": "A session whose visitor walked away stays on the screen after its warning has run out",
       "edits": [
