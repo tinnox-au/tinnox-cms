@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so was choosing media or apps for a zone (CMS-198; 4.19). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4), and so were choosing media or apps for a zone (CMS-198; 4.19) and the arrow keys on the canvas (CMS-201; 4.20). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -25,7 +25,7 @@ Each choice, with its reason in a line or two.
 2. **The draft holds the text as typed.** That is today's pattern (`bandPercent`, `apps/portal/src/lib/layouts.ts:101-102`).
 3. **The preset is worked out from the zones, not stored as a flag.** After each finished geometry edit, the Band height field shows only if the zones are exactly the preset (`bandPercentOf`, `lib/layouts.ts:51-65`).
 4. **A typed overlap is shown, then refused at Save.** Refusing it while typing would flash an error on the way from "8" to "80".
-5. **The canvas is not a tab stop.** The frame stays `role="img"` (`apps/portal/src/features/displays/detail/CanvasFrame.tsx:58-63`). The edge Steppers are the keyboard form of every drag.
+5. **The picture takes no focus; what the arrow keys move lies over it** (since CMS-201; the first plan had no canvas keys). The frame stays `role="img"` (`apps/portal/src/features/displays/detail/CanvasFrame.tsx`). Each line between zones is a slider laid over it (4.20). The edge Steppers are still the form of every drag and of every arrow key.
 6. **Handles sit only on edges inside the content area, never on its border.** Edges that touch move together. A tiling is resized by its split lines, and the frame clips no handle (`apps/portal/src/features/displays/detail/screenDetail.css:327`, `:338`).
 7. **A zone's body moves only when it has room to move.** In a full tiling no zone can move, so there a drag of the body swaps the zone with the one it is dropped on (since CMS-184), and the handles resize.
 8. **On touch, only handles drag.** A touch on a zone's body selects the zone, and the page still scrolls.
@@ -91,7 +91,6 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - autosave. Every PUT writes a `layout.update` audit row, even when nothing changed (`apps/api/src/routes/layouts.ts:156-196`).
 
 **Not planned, by choice.** Each of these is portal-only and is later work:
-- canvas keys;
 - zoom or a 1:1 view, and a taller frame;
 - playback in zones (a picture per zone came with CMS-183, 4.14);
 - align, distribute and Fill space;
@@ -132,7 +131,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - Under the frame a line gives the selected zone's edges, in the unit of the fields, and its pixel size, live during a drag, and says "Smallest size on {label}" at the least size ("Smallest size, 1 %" where no screen sets it), or names another zone that is at its least. It is not a live region: the announcer speaks on release.
 - Each zone is drawn from the pixel rectangle a push gives it (`zoneSizes`, `lib/layouts.ts:331-346`), so it rounds as the player does.
 - **From slice 1, the preview draws each zone whose edges read and leaves the others out.** Every zone keeps its index, so test ids and labels stay in step (`LayoutPreview.tsx:44-45`, `:85-86`). When no zone reads, the frame shows "No zone has edges that read yet." That replaces the band-height text at `:81`. In the preset, an unreadable band height does not blank the canvas, because the zones keep their last valid sizes (6.2, `withBand`).
-- The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`.
+- The frame stays a picture. Zones and handles inside it take no focus, and handles are `aria-hidden`. The sliders of the arrow keys lie over it, outside it (4.20).
 
 ### 4.3 Selection
 
@@ -237,7 +236,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 ### 4.10 The preset
 
 - The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shape, a main zone 70 % wide with two zones stacked beside it (`besideZones`), is not a preset, so the editor shows no Band height field for it (CMS-173).
-- **The preset is worked out from the zones.** This happens after a drag, after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
+- **The preset is worked out from the zones.** This happens after a drag, at the end of a run of arrow keys (4.20), after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
 - It is never worked out while someone types in an edge field. The first edge keystroke sets `bandPercent` to null at once. So the Band height field never jumps in above the field being typed in.
 - What follows:
   - A drag that snaps the band to a whole per cent keeps the Band height field.
@@ -250,7 +249,8 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 | Keys | Where | Does |
 |---|---|---|
-| Tab, Shift+Tab | everywhere | Every control, in DOM order. The canvas takes no focus. |
+| Tab, Shift+Tab | everywhere | Every control, in DOM order. On the canvas, one slider for each line between zones, and one for each way a zone with room can go (4.20). |
+| Arrow keys; with Shift | the canvas, after a click on an edge or a zone, or on one of its sliders | Moves that edge or zone by 1 px of the shape shown; by 10 px (4.20) |
 | Arrow Up, Arrow Down | an edge or band Stepper | ±1 % (`Stepper.tsx:50-51`) |
 | Page Up, Page Down | the same | ±10 % (`Stepper.tsx:52-53`) |
 | Enter, Space | Undo, Redo, a zone's actions button | Press |
@@ -268,6 +268,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - History holds the zones and the band text only. The name and the description are never part of a step.
 - One step is one of these:
   - one drag, recorded on release, and only if the boxes changed;
+  - one run of arrow keys on the canvas: a held key, or presses close together, whichever way they go (4.20);
   - one visit to one field: every change in it until focus leaves. A press of a Stepper button that takes no focus (Safari) is a step of its own;
   - one action: Split, Remove, Make main zone, Fill, Swap (from the menu or by a drag), or a playlist choice.
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
@@ -284,7 +285,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 ### 4.13 Zoom and snapping
 
 - **No zoom.** Pixel sizes are in the frame's description (`LayoutPreview.tsx:78-80`), under the frame, in each size line and in the warnings. SH-36 still records it.
-- **Snapping** applies to pointer drags only:
+- **Snapping** applies to pointer drags only, not to the arrow keys:
   - The tolerance on each axis is the smaller of 8 screen px and 2 % of that side (200 bp).
   - The targets are 0, 10000, and other zones' edges on that axis that are not moving with the line.
   - With no target in range, the line rounds to whole per cent (100 bp).
@@ -366,6 +367,32 @@ A zone still holds one playlist, so the database, the API, the manifest and the 
 
 The rules are in `lib/layoutFill.ts` and `useZoneFill.ts`, the markup in `LayoutZoneFill.tsx`.
 
+### 4.20 The arrow keys on the canvas
+
+Built with CMS-201, for an exact step that a drag cannot make and a per cent field cannot name.
+
+**What they move.** The edge or zone aimed at, and only that. A thick bar on the edge, or a thick frame round the zone, shows it.
+
+- A click on an edge or a corner aims at it: a corner is two edges, one for each axis.
+- A click on a zone with room to move aims at the zone. In a full tiling no zone can move, so it aims at the zone's inner edges, on each axis the one nearer to the click.
+- With the keyboard alone, Tab reaches a slider for each line between zones, once however many zones share it, and one for each axis a zone has room on. Focus on a slider aims at it and selects its zone. The sliders keep their order while the focus goes from one to the next, so Tab skips no line, and Shift+Tab goes back over the same ones.
+- The aim goes when the focus leaves the canvas or a new press begins. So it does when Undo, Redo or a new read of the layout takes the zone away or puts the edge on the border, where no click could aim at it. A window that loses the focus gives it back with the same aim.
+
+**How far.** One pixel of the content area of the shape in "Preview on"; ten with Shift. The limits are those of a drag (5.4, 5.5): joined edges move together, nothing overlaps, and a line stops at the border and at the least size. Nothing snaps. The new line is worked out from its pixel, never added up, so presses do not drift, and a press there and one back leave the layout as it was, unless a limit was in the way (`nudged`). Where a pixel is less than 1 bp a press moves 1 bp.
+
+**When they are the browser's.** With nothing aimed at, with Alt, Ctrl or Command, and everywhere else on the page: they scroll, move in menus and work in number fields as before. While there is an aim all four are taken, also at a limit or on an axis with nothing to move, so that the page does not jump in the middle of a run. There is no window listener. Nothing is aimed at for a Viewer, while a save is on its way, or while an edge does not read.
+
+**One run is one Undo step.** A held key, or presses close together on either axis, make one step. A run ends 700 ms after a key comes up (2 s after one goes down, for a key-up that never comes), when the focus leaves, at a new press or at another aim. At its end, and not before, the preset is worked out again (4.10), so the Band height field does not come and go under a held key. The notices that wait for typing to stop wait for a run too. A run that ends where it began leaves no step, as a drag does; the steps to redo are gone all the same.
+
+**What is said.** A slider says its own value: at once for a separate press, and once at the key's release while it is held. The live region speaks at the end of a run, and only what no slider said: the zone's edges after a click, news of the band, and "The edge cannot go further." after a press at a limit. An arrow across an edge says nothing.
+
+**Why sliders, and what was not done.**
+
+- `role="separator"` is the pattern for a splitter, but NVDA does not switch to its focus mode for one, so its arrow keys would not reach the page. A slider's do.
+- Nothing inside `role="img"` can take focus, because its parts do not reach assistive technology; and `role="application"` would take every key of a screen reader. So the sliders lie over the picture, in an `overlay` of `CanvasFrame`.
+- A native `<input type="range">` also takes Home, End and the Page keys, and has one step for all of them.
+- A listener on the window would have to guess when an arrow is meant for the page.
+- A click in a full tiling could do nothing, since no zone can move; it would look broken in the layout most people have.
 ## 5. Geometry rules
 
 ### 5.1 Units
@@ -383,7 +410,7 @@ The rules are in `lib/layoutFill.ts` and `useZoneFill.ts`, the markup in `Layout
 - Every move is computed from the boxes at pointer-down plus the whole offset. It is never added up step by step. So rounding does not drift, and a fast drag cannot jump over a neighbour.
 - Only whole numbers reach the draft.
 
-### 5.3 Snapping (drags only)
+### 5.3 Snapping (drags only, not the arrow keys)
 
 **A resize moves one line** (or two, for a corner):
 1. The line's new position is its start plus the offset.
@@ -459,6 +486,7 @@ The API stays the authority.
 | `apps/portal/src/lib/layoutHistory.ts` | new | 1 | A pure undo history with grouping and labels |
 | `apps/portal/src/lib/layouts.ts` | changed | 1, 4 | Edges as text; draft actions; the preset worked out from the zones; the new dirty rule; checks, path routing, re-checks, summary targets; size lines and announcements; the frame's description names overlaps (1). Screen warnings and the default shape (4). |
 | `apps/portal/src/features/layouts/useZoneDrag.ts` | new | 2 | Pointer handlers for one zone or handle: capture, the 3 px threshold, the offset in bp, commit or restore. Refs only, no effect. It exports the pure `settleDrag`. |
+| `apps/portal/src/features/layouts/useZoneNudge.ts` | new | CMS-201 | The arrow keys on the canvas: the aim, a run of presses, and the sliders a keyboard reaches (4.20). `useLayoutEdits` uses it, and the model has it as `keys`. |
 | `apps/portal/src/features/layouts/LayoutPreview.tsx` | changed | 1, 2, 4 | It takes the shape, its options and the per-zone boxes as props, draws the zones that read, and gets a neutral empty text (1). In edit mode: selection, the drag hook, the handle overlay, the hatch and overlap marks, the hint (2). Default shape and screen warnings (4). The SH-36 comment stays word for word. |
 | `apps/portal/src/features/layouts/LayoutZoneFields.tsx` | changed | 1, 2 | Four edge Steppers, the size line and the actions `Menu` (1). "Selected" and selection on focus (2). |
 | `apps/portal/src/features/layouts/LayoutEditor.tsx` | changed | 1, 2 | The shape state and displays read lifted from the preview; `editLayout`; history; Undo and Redo; the announcer; the main-zone fact line; the custom note removed; doc comment updated (1). Selection (2). |
@@ -489,6 +517,7 @@ The API stays the authority.
 - The page keeps its own notices: `onSaved` and `onSaveFailed` tell it when.
 - Focus finds a control by its test id, so a new design keeps the ones the hook's comment lists. It puts `formRef` on the form and `summaryRef` on the error summary.
 - A new canvas gives each zone `pointer.zone(index)`, as a direct child of the box the zones are measured in, and each handle `pointer.handle(index, handle)`. `handleHitBoxes` says which handles there are and where, from the size of that box, which the canvas measures itself (`useContentSize` in `LayoutPreview.tsx`).
+- Round the zones, the new canvas has one element that can take focus and is no tab stop, with the handlers of `keys.canvas`. Inside it, and outside any `role="img"`, it draws one slider for each of `keys.grips`, with its `onFocus` and with `gripId` as `data-grip`.
 - A new number field tells `changeEdge` and `changeBand` whether a change is `settled`, and calls `leaveField` when focus leaves it (`StepperField.tsx`), since one visit is one Undo step.
 - Lint holds the import side: the hooks and `lib/layout*.ts` import nothing from `ui/`, no component and no stylesheet (`eslint.config.js`).
 
@@ -716,10 +745,11 @@ const editLayout = (next: LayoutDraft, label: string, group: string | null, reco
 | Pointer | Keyboard and form |
 |---|---|
 | Select a zone | Focus any control in its fieldset |
-| Drag to move | The Left and Right, or Top and Bottom, Steppers (arrows ±1 %, Page keys ±10 %, typing to 0.01 %) |
+| Drag to move | The Left and Right, or Top and Bottom, Steppers (arrows ±1 %, Page keys ±10 %, typing to 0.01 %), or the zone's sliders on the canvas |
 | Drag a zone with no room onto another (swap) | "Swap with {zone}" in either zone's actions menu |
-| Drag an edge | That edge's Stepper |
-| Drag a shared edge (two or more zones change) | Each zone's Stepper |
+| Drag an edge | That edge's Stepper, or its slider on the canvas |
+| Drag a shared edge (two or more zones change) | Each zone's Stepper, or the line's one slider |
+| Click an edge or a zone, then press an arrow key | That edge's Stepper, with the edges in pixels, or its slider |
 | Drag a corner | Two Steppers |
 | Snap to a neighbour | Type the neighbour's edge value, which its fieldset shows |
 | Undo and Redo | The same buttons, by Tab and Enter or Space |
@@ -732,6 +762,7 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
 ### 7.2 Roles, names, focus, announcements
 
 - **Frame.** It stays `role="img"` with its description (`CanvasFrame.tsx:58-63`; `zoneSizeSentence`). The description names overlapping zones. A too-small zone is named by the existing live Banner (`LayoutPreview.tsx:108-119`). Zones and handles inside the frame are not focusable, and handles are `aria-hidden`.
+- **Sliders of the arrow keys** (4.20). They are in a group named "Zones on the preview", which takes the focus of a press on the canvas and is no tab stop. Each has `role="slider"`, a name such as "Main zone, bottom edge" or "Zone 2, position from the left", its orientation, and its value in per cent, with the text in the unit of the edge fields. Arrow Up is "more" on a vertical slider, and moves up here, so its number counts from the bottom while its text gives the place from the top, as the fields do. A name holds still during a run, although "Band" becomes "Zone 2" at the first press. The mark is light with a dark line each side, so it shows over any picture; in a contrast theme it takes the theme's colours.
 - **Canvas marks.** The hatch, the overlap mark and the zone labels on the canvas are visual extras only. Their text is in and under each fieldset's size line.
 - **Steppers.** Native `role="spinbutton"` (`Stepper.tsx:84`) with value text such as "12 %" (`:92-94`). Each sits in its zone's named `fieldset`, so "Left (%)" has its own context per zone, as the Playlist select does today (`LayoutZoneFields.tsx:26-29`).
 - **Actions.** An `IconButton` named "Actions for {zone label}", since a label is required (`IconButton.tsx:14`). `MenuItem`s use `disabled` and a short `hint` when they do not apply.
@@ -747,10 +778,11 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - the new edges after a drag, a Fill or a Split, and of both zones after a swap;
   - "The main zone is removed; zone 2 is now the main zone.";
   - "Zone 3 is now the main zone.";
-  - "Undone: {label}." and "Redone: {label}."
+  - "Undone: {label}." and "Redone: {label}.";
+  - at the end of a run of arrow keys, what no slider said (4.20).
 
   It does not speak on every pointer move, or when focus moves into a fieldset.
-- **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card." While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
+- **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge, or click or Tab to it and use the arrow keys. Drag a zone with no room to move onto another to swap them. Or use the Zones card." It fits the three lines the card keeps for it (`layouts.css`). While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
 - **Nothing is shown by colour alone.** A selected zone has a solid outline (the others are dashed) and the word "Selected" in its fieldset.
 - **Motion.** No transitions are added.
 - **Target size.** The Steppers keep 40 px buttons on touch (`controls.css:326-338`).
@@ -853,7 +885,9 @@ Keys are sent with `userEvent.type(locator, '{ArrowUp}')`, never `userEvent.keyb
 - While a save is held, no element in the form has `touch-action: none`. A drag with `userEvent.dragAndDrop` from the main zone's handle leaves `layout-zone-0-bottom` unchanged. Whether the browser provider's drag sends pointer events that capture is unverified pending runtime; if it does not, the e2e test of slice 2 holds the drag, and open question 6 covers the rest.
 - As a Viewer: no handles, no "Selected" and no hint.
 
-Slice 3 adds to it: Fill width and Fill height close a gap, and are disabled when they would change nothing.
+`features/layouts/LayoutArrowKeys.test.tsx` (new, CMS-201): what a click aims at (an edge from both its sides, a corner, the middle one of three columns, a zone with room); the sliders with their names and values; a held key, a run there and back and one over both axes, each as one step; Undo in the middle of a run; a limit; a window that loses the focus; an aim that Undo leaves on the border or without its zone; a drag straight after a press; and the keys left alone in fields, selects, menus and on the page, for a Viewer, while a save is held and while an edge does not read.
+
+Slice 3 adds to `LayoutCanvas.test.tsx`: Fill width and Fill height close a gap, and are disabled when they would change nothing.
 
 Slice 4 adds: the screens Banner, and the default shape follows the first screen that uses the layout.
 
@@ -881,7 +915,7 @@ The 'reload' cases expect `row.read(screen)` to equal `THEIRS`, the name `savedE
 
 ### 8.4 Accessibility scans
 
-- **`pages.a11y`.** No new entry. `/layouts/:id` is already scanned as editor and as Viewer at about 414 px, in both themes (`apps/portal/src/pageScans.test-support.tsx:503`). The main zone is selected at the start, so the editor scan sees its handle.
+- **`pages.a11y`.** No new entry. `/layouts/:id` is already scanned as editor and as Viewer at about 414 px, in both themes (`apps/portal/src/pageScans.test-support.tsx:503`). The main zone is selected at the start, so the editor scan sees its handle, and the sliders of the arrow keys at rest. Since CMS-201 one more scan, in both themes, has a slider in use.
 - **`MID_WIDTH_PAGES` does not change.** The page's arrangement changes from 1100 px only, which `LayoutEditorNarrow.test.tsx` covers, and the list is "one for each layout the portal has" (`:376-389`). Widths between a phone and 1280 px other than 768 are not scanned; that is a known residual, RES-93 (`controls.json:2503-2509`). The RES-100 comment stays at `pageScans.test-support.tsx:500`, where `controls.json:2589` pins it.
 - No dialog is added, so the dialog scan registers do not change.
 - `fieldColumn.tablet.test.tsx:73-87` needs no change and must still pass.
@@ -988,7 +1022,7 @@ Gated by question 1, option (a).
 - **Tests**: unit and component only.
 - **Proves:** a zone that would block a real screen's push is named while editing, with no new read.
 
-**Cut, possible later:** canvas keys; zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
+**Cut, possible later:** zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
 
 ## 10. Risks and things unverified pending runtime
 
@@ -1009,7 +1043,7 @@ Gated by question 1, option (a).
 12. **Undo can restore a playlist deleted in the meantime.** Save then answers 400 at `zones.n.playlistId`, which already goes to the field (`lib/layouts.ts:239-248`).
 13. **Large canvases.** Over 10000 px, 1 bp is more than 1 px (up to 1.64 px at 16384), so not every pixel edge can be hit. This comes with the contract.
 14. **Very wide or thin screens.** On a long strip there are no handles on the short axis, so the fields do that work there. Whether that is enough for operators is unverified.
-15. **A screen-reader pass** of the editor is still open (`stage-b.md:2885`). One is needed before slice 2 ships.
+15. **A screen-reader pass** of the editor is still open (`stage-b.md:2885`), and since CMS-201 it includes the sliders on the canvas (4.20) with NVDA, JAWS and VoiceOver. One is needed before slice 2 ships.
 
 ## 11. Open questions for Michael
 

@@ -291,6 +291,29 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     expect(writes()).toHaveLength(1);
   });
 
+  it('is a step of its own between two presses of an arrow key on the canvas', async () => {
+    const screen = await openEditor();
+    const top = screen.getByTestId('layout-zone-1-top');
+    const nudge = () =>
+      userEvent.type(screen.getByTestId('layout-preview-grip-0-bottom'), '{ArrowDown}');
+    await nudge();
+    await expect.element(top).toHaveValue('85.09');
+    await fillZone(screen, ['Clock 7']);
+    await nudge();
+    await expect.element(top).toHaveValue('85.19');
+
+    const undo = screen.getByTestId('layout-undo');
+    await undo.click();
+    await expect.element(top).toHaveValue('85.09');
+    await expect.element(playlistOf(screen)).toHaveDisplayValue('Clock 7 · Foyer band');
+    await undo.click();
+    await expect.element(playlistOf(screen)).toHaveDisplayValue('Playlist 1');
+    await expect.element(top).toHaveValue('85.09');
+    await undo.click();
+    await expect.element(top).toHaveValue('85');
+    await expect.element(undo).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('leads back to the same playlist when it is undone and redone after a save', async () => {
     const screen = await openEditor();
     await fillZone(screen, ['sunrise.png']);

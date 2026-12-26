@@ -509,6 +509,43 @@ test('a band is resized by dragging the edge it shares with the main zone, and t
   expect((await storedLayout(id)).zones).toMatchObject(presetZones(25));
 });
 
+test('a band is resized by the arrow keys alone, a pixel at a time, and a run of them is one Undo step', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout arrows ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  // The slider comes right after the choice of the shape, by Tab.
+  await page.getByLabel('Preview on').focus();
+  await page.keyboard.press('Tab');
+  const edge = page.getByRole('slider', { name: 'Main zone, bottom edge' });
+  await expect(edge).toBeFocused();
+  await expect(edge).toHaveAttribute('aria-valuetext', '85 %');
+
+  const top = page.getByTestId('layout-zone-1-top');
+  const scrolled = await page.evaluate(() => window.scrollY);
+  for (let at = 0; at < 3; at += 1) await page.keyboard.press('ArrowUp');
+  await expect(edge).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  // Landscape is 1920 × 1080: from line 918 to line 915.
+  await expect(top).toHaveValue('84.72');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(top).toHaveValue('85');
+  await expect(edge).toBeFocused();
+
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(top).toHaveValue('84.07');
+  await saveLayout(page);
+  expect((await storedLayout(id)).zones).toMatchObject([
+    { y: 0, height: 8_407 },
+    { y: 8_407, height: 1_593 },
+  ]);
+});
+
 test('a zone is named and an edge set in the pixels of the shape shown, and both are stored', async () => {
   const page = operator.page;
   const { id } = await operator.api.createLayout({

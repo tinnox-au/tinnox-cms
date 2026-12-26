@@ -1,5 +1,5 @@
 import { LAYOUT_UNITS, type LayoutBox } from '@tinnox/contracts';
-import { useRef, useState, type PointerEvent } from 'react';
+import { useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import {
   canMove,
   dragged,
@@ -9,6 +9,7 @@ import {
   type PerAxis,
 } from '../../lib/layoutGeometry.ts';
 import type { LayoutDraft } from '../../lib/layouts.ts';
+import type { ZoneNudge } from './useZoneNudge.ts';
 
 /**
  * What ends a drag does: release commits, a cancel or a capture lost before release restores,
@@ -66,7 +67,7 @@ interface Point {
  * Where the pointer is on the frame's content box, as a part of its width and height. Measured at
  * every event: the page may scroll, and the preview may take another size or shape, under a drag.
  */
-function pointIn(content: HTMLElement, event: PointerEvent<HTMLElement>): Point {
+function pointIn(content: HTMLElement, event: MouseEvent<HTMLElement>): Point {
   const { left, top, width, height } = content.getBoundingClientRect();
   return {
     x: width > 0 ? (event.clientX - left) / width : 0,
@@ -119,6 +120,8 @@ export interface ZoneDragOptions {
   readonly onRestore: (start: LayoutDraft) => void;
   /** The release of a zone with no room to move over another zone. */
   readonly onSwap: (index: number, other: number) => void;
+  /** What the arrow keys move next (`useZoneNudge`): nothing once a press begins, then what it was on. */
+  readonly onPress: ZoneNudge['press'];
 }
 
 type Press = (event: PointerEvent<HTMLElement>) => void;
@@ -133,7 +136,7 @@ export interface ZoneDrag {
     /** While a swap is on: the zone dragged, and the one a release would swap it with. */
     readonly 'data-swap': 'from' | 'to' | undefined;
     readonly ref: (element: HTMLElement | null) => void;
-    readonly onClick: () => void;
+    readonly onClick: (event: MouseEvent<HTMLElement>) => void;
     readonly onPointerDown: Press;
     readonly onPointerMove: Press;
     readonly onPointerUp: Press;
@@ -141,7 +144,10 @@ export interface ZoneDrag {
     readonly onLostPointerCapture: Press;
   };
   /** The press on a handle of zone `index`, by any pointer; one that does not move selects the zone under it. */
-  readonly handle: (index: number, handle: Exclude<Handle, 'move'>) => Press;
+  readonly handle: (
+    index: number,
+    handle: Exclude<Handle, 'move'>,
+  ) => { readonly onPointerDown: Press; readonly onClick: () => void };
 }
 
 /**
@@ -152,8 +158,8 @@ export interface ZoneDrag {
 export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
   const drag = useRef<Drag | null>(null);
   const zones = useRef(new Map<number, HTMLElement>());
-  /** The last press was on a handle, whose release selects: the click after it goes to the outline that held the capture. */
-  const onHandle = useRef(false);
+  /** The handle of the last press, whose release selects: the click after it may go to any outline or handle there. */
+  const onHandle = useRef<{ readonly index: number; readonly on: Handle } | null>(null);
   /**
    * The zones a swap marks; `to` is the zone itself while a release would swap nothing. Of the
    * object it began on only: a read may take the zone away, and the drag's end with it.
@@ -224,12 +230,19 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
       { tolerance: snapTolerance(current.content.getBoundingClientRect()), min: options.min },
     );
 
+  const pressHandle = () => {
+    if (onHandle.current !== null) options.onPress(onHandle.current);
+  };
+
   const end = (event: PointerEvent<HTMLElement>, kind: 'up' | 'cancel' | 'lost') => {
     const current = ours(event);
     const outcome = settleDrag(current !== null, kind);
     if (current === null || outcome === 'ignore') return;
     drop();
     const { handle } = current;
+    // Not left to the click: none comes when the handle goes with a new selection. A touch has not
+    // given the canvas the focus yet, and its click has.
+    if (kind === 'up' && event.pointerType !== 'touch') pressHandle();
     if (handle === 'swap') {
       if (outcome === 'restore' || !current.moved) return;
       const over = zoneAt(current.start, current.index, pointIn(current.content, event));
@@ -261,6 +274,7 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
     if (active()) return false;
     // Also after a drag whose end never reached a handler.
     drop();
+    options.onPress(null);
     return true;
   };
 
@@ -272,12 +286,18 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
       ref: (element) => {
         if (element !== null) zones.current.set(index, element);
       },
-      onClick: () => {
-        if (!onHandle.current) options.onSelect(index);
+      onClick: (event) => {
+        const content = event.currentTarget.parentElement;
+        if (onHandle.current !== null) pressHandle();
+        else if (content !== null) {
+          options.onSelect(index);
+          const { x, y } = pointIn(content, event);
+          options.onPress({ index, on: { x: x * LAYOUT_UNITS, y: y * LAYOUT_UNITS } });
+        }
       },
       onPointerDown: (event) => {
         if (!fresh()) return;
-        onHandle.current = false;
+        onHandle.current = null;
         // On touch only handles drag, so a touch on a zone still scrolls the page.
         if (event.pointerType === 'touch' || !primary(event)) return;
         options.onSelect(index);
@@ -317,12 +337,15 @@ export function useZoneDrag(options: ZoneDragOptions): ZoneDrag {
         end(event, 'lost');
       },
     }),
-    handle: (index, handle) => (event) => {
-      if (!fresh()) return;
-      onHandle.current = true;
-      if (!primary(event)) return;
-      const zone = zones.current.get(index);
-      if (zone !== undefined) begin(event, index, handle, zone);
-    },
+    handle: (index, handle) => ({
+      onPointerDown: (event) => {
+        if (!fresh()) return;
+        onHandle.current = { index, on: handle };
+        if (!primary(event)) return;
+        const zone = zones.current.get(index);
+        if (zone !== undefined) begin(event, index, handle, zone);
+      },
+      onClick: pressHandle,
+    }),
   };
 }

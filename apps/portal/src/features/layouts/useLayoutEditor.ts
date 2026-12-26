@@ -39,6 +39,7 @@ import { useLayoutEdits, type LayoutEdits, type ZoneActions } from './useLayoutE
 import { useLayoutShape, type LayoutShape } from './useLayoutShape.ts';
 import { useUndoKeys } from './useUndoKeys.ts';
 import type { ZoneDrag } from './useZoneDrag.ts';
+import type { ZoneNudge } from './useZoneNudge.ts';
 
 export interface LayoutEditorOptions {
   readonly initial: LayoutDto;
@@ -112,6 +113,8 @@ export interface LayoutEditorModel
 
   /** The pointer editing of the canvas; undefined while the page takes no edit. */
   readonly pointer: ZoneDrag | undefined;
+  /** The arrow keys on the canvas; undefined with it. */
+  readonly keys: ZoneNudge | undefined;
   readonly zoneActions: ZoneActions;
   /** Null while there is nothing to take back or to do again, or the page takes no edit. */
   readonly undo: (() => void) | null;
@@ -149,7 +152,7 @@ type SentLayout = Submitted<LayoutDto, LayoutDraft, LayoutInput>;
  * (docs/portal-v2/layout-canvas-editor-plan.md, 6.1): the draft and its save, the reread, the
  * checks, the sizes and warnings, Undo and its keys, and where focus goes. A new design replaces
  * the components that call it and keeps this. Every change of the draft is in `useLayoutEdits`,
- * the pointer in `useZoneDrag`, the shape of the preview in `useLayoutShape`; the pure rules (what
+ * the pointer in `useZoneDrag`, the arrow keys in `useZoneNudge`, the shape of the preview in `useLayoutShape`; the pure rules (what
  * changed, what is sent, the plain-words checks) are in `lib/layouts.ts` and
  * `lib/layoutGeometry.ts`; the server stays the authority.
  *
@@ -192,8 +195,8 @@ export function useLayoutEditor({
     screensRead !== null && screensRead.length <= saved.assignedDisplayCount ? screensRead : null;
   // Never saved, as the shape is not: the layout keeps per cent.
   const [edgeUnit, setEdgeUnit] = useState<EdgeUnit>('percent');
-  const pixels: EdgePixels =
-    edgeUnit === 'pixels' && option !== undefined ? contentArea(option.shape) : null;
+  const area = option === undefined ? null : contentArea(option.shape);
+  const pixels: EdgePixels = edgeUnit === 'pixels' ? area : null;
   // What was chosen for a zone and is not a playlist yet: the draft holds only a key for it.
   const [fill] = useState(createLayoutFill);
   const formRef = useRef<HTMLFormElement>(null);
@@ -280,7 +283,7 @@ export function useLayoutEditor({
     });
   };
 
-  const edits = useLayoutEdits({ form, saved, min: least.min, focusLater });
+  const edits = useLayoutEdits({ form, saved, min: least.min, area, focusLater });
   const { errors, labels, drag } = edits;
   const undo = locked ? null : edits.undo;
   const redo = locked ? null : edits.redo;
@@ -371,6 +374,7 @@ export function useLayoutEditor({
     knownNames,
     playlistNames,
     pointer: locked ? undefined : drag,
+    keys: locked ? undefined : edits.keys,
     select: (index) => {
       if (!readOnly) edits.select(index);
     },

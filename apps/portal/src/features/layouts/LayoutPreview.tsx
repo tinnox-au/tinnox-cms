@@ -1,4 +1,4 @@
-import type { LayoutBox } from '@tinnox/contracts';
+import { LAYOUT_UNITS, type LayoutBox } from '@tinnox/contracts';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
@@ -29,6 +29,7 @@ import { useMediaQuery } from '../../shell/useMediaQuery.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import { PlaylistMosaic } from '../shared/index.ts';
 import type { ZoneDrag } from './useZoneDrag.ts';
+import { gripId, type ZoneNudge } from './useZoneNudge.ts';
 import './layouts.css';
 
 function percent(part: number, whole: number): string {
@@ -71,6 +72,8 @@ export interface LayoutPreviewProps {
    * nothing on the canvas then takes a press or carries `touch-action: none`.
    */
   readonly pointer?: ZoneDrag;
+  /** The arrow keys (`useZoneNudge`), absent with `pointer`. */
+  readonly keys?: ZoneNudge;
 }
 
 /** The content box in CSS px, for the handles, kept up to date while the overlay is drawn. */
@@ -92,6 +95,69 @@ function useContentSize() {
     };
   }, []);
   return { size, measure };
+}
+
+/** An edge in the unit of the edge fields. */
+function edgeText(units: number, side: Side, pixels: EdgePixels): string {
+  const sidePx = sidePixels(pixels, side);
+  return sidePx === null ? `${percentText(units)} %` : `${String(pixelsOf(units, sidePx))} px`;
+}
+
+/**
+ * What a keyboard reaches on the preview: a slider for each line between zones, and for each axis
+ * a zone can move on, drawn over the edge or zone it moves and seen while the arrow keys move it.
+ */
+function Grips({
+  keys,
+  boxes,
+  names,
+  pixels,
+}: {
+  readonly keys: ZoneNudge;
+  readonly boxes: readonly (LayoutBox | null)[];
+  readonly names: readonly string[];
+  readonly pixels: EdgePixels;
+}) {
+  return keys.grips.map((grip) => {
+    const { index, part, label, aimed, onFocus } = grip;
+    const box = boxes[index];
+    const spoken = keys.spoken?.[index];
+    if (box === null || box === undefined || spoken === undefined) return null;
+    const [side, what] =
+      part === 'x'
+        ? (['left', 'position from the left'] as const)
+        : part === 'y'
+          ? (['top', 'position from the top'] as const)
+          : ([part, `${part} edge`] as const);
+    const units = edgeOf(spoken, side);
+    const vertical = side === 'top' || side === 'bottom';
+    return (
+      <div
+        key={gripId(grip)}
+        className="tx-layout-preview__grip"
+        role="slider"
+        tabIndex={0}
+        aria-label={`${zoneTitle(label, names[index] ?? '')}, ${what}`}
+        aria-orientation={vertical ? 'vertical' : 'horizontal'}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        // Up is more on a vertical slider, and up here: the way to the bottom counts, the text says where.
+        aria-valuenow={(vertical ? LAYOUT_UNITS - units : units) / 100}
+        aria-valuetext={edgeText(units, side, pixels)}
+        data-grip={gripId(grip)}
+        data-part={part}
+        data-aimed={aimed || undefined}
+        data-testid={`layout-preview-grip-${gripId(grip)}`}
+        onFocus={onFocus}
+        style={cssVars({
+          '--tx-zone-left': percent(box.x, LAYOUT_UNITS),
+          '--tx-zone-top': percent(box.y, LAYOUT_UNITS),
+          '--tx-zone-width': percent(box.width, LAYOUT_UNITS),
+          '--tx-zone-height': percent(box.height, LAYOUT_UNITS),
+        })}
+      />
+    );
+  });
 }
 
 /**
@@ -120,13 +186,7 @@ function ZoneReadout({
     held === null
       ? ''
       : `${held.index === selected ? 'Smallest' : `${titles[held.index] ?? ''}: smallest`} size${held.by === '' ? ', 1 %' : ` on ${held.by}`}`;
-  /** In the unit of the edge fields. */
-  const edge = (side: Side) => {
-    if (box === null) return '–';
-    const sidePx = sidePixels(pixels, side);
-    const units = edgeOf(box, side);
-    return sidePx === null ? `${percentText(units)} %` : `${String(pixelsOf(units, sidePx))} px`;
-  };
+  const edge = (side: Side) => (box === null ? '–' : edgeText(edgeOf(box, side), side, pixels));
   return (
     <div className="tx-layout-preview__readout" data-testid="layout-preview-readout">
       <Truncate className="tx-layout-preview__readout-title">{titles[selected] ?? ''}</Truncate>
@@ -156,8 +216,9 @@ function ZoneReadout({
  * For an editor (plan slice 2) the selected zone is outlined solid,
  * and its handles sit on its inner edges in an overlay over it; a press drags an edge, or the zone
  * where it has room, or onto another to swap the two where it has none; `ZoneReadout` gives its
- * numbers. Nothing in the frame takes focus: the edge
- * fields are the keyboard form of every drag.
+ * numbers. Nothing in the picture takes focus: a press on it gives the focus to the element round
+ * it, whose arrow keys then move what was pressed, and a keyboard reaches the same edges by the
+ * sliders over it (`Grips`; plan 4.20). The edge fields are the form of every drag and arrow key.
  */
 // shortcut: one playlist thumbnail per zone, no playback or 1:1 zoom in the preview.
 export function LayoutPreview({
@@ -178,6 +239,7 @@ export function LayoutPreview({
   editable,
   selected,
   pointer,
+  keys,
 }: LayoutPreviewProps) {
   const titleId = useId();
   const content = useContentSize();
@@ -221,85 +283,102 @@ export function LayoutPreview({
             </Select>
           )}
         </Field>
-        <CanvasFrame
-          shape={shown}
-          size="xl"
-          description={shown === null ? undefined : zoneSizeSentence(shown, boxes, labels)}
-          emptyText="No zone has edges that read yet."
-          testId="layout-preview"
+        <div
+          className="tx-layout-preview__canvas"
+          {...(keys !== undefined && {
+            role: 'group',
+            'aria-label': 'Zones on the preview',
+            tabIndex: -1,
+            'data-testid': 'layout-preview-canvas',
+            ...keys.canvas,
+          })}
         >
-          {area !== null &&
-            sizes.map((size, index) => {
-              if (size === undefined) return null;
-              const { rect } = size;
-              const playlistId = playlistIds[index] ?? '';
-              const name =
-                playlistId === ''
-                  ? 'no playlist chosen'
-                  : (playlistNames.get(playlistId) ?? 'Unknown playlist');
-              const playlist = playlists.find(({ id }) => id === playlistId);
-              return (
-                <div
-                  key={index}
-                  className={cx(
-                    'tx-layout-preview__zone',
-                    pointer !== undefined && 'tx-layout-preview__zone--editing',
-                  )}
-                  data-testid={`layout-preview-zone-${String(index)}`}
-                  data-selected={index === selected || undefined}
-                  // Visual extras: the size line of each fieldset says both in words.
-                  data-small={(editable && size.tooSmall) || undefined}
-                  data-overlaps={(editable && overlapping.has(index)) || undefined}
-                  data-movable={
-                    (pointer !== undefined && every !== null && canMove(every, index)) || undefined
-                  }
-                  {...pointer?.zone(index)}
-                  style={cssVars({
-                    '--tx-zone-left': percent(rect.x - area.x, area.width),
-                    '--tx-zone-top': percent(rect.y - area.y, area.height),
-                    '--tx-zone-width': percent(rect.width, area.width),
-                    '--tx-zone-height': percent(rect.height, area.height),
-                  })}
-                >
-                  {/* A playlist with no media (empty, apps, maps, web pages) leaves the plain outline. */}
-                  {playlist !== undefined && playlist.previewMediaIds.length > 0 && (
-                    <PlaylistMosaic
-                      className="tx-layout-preview__picture"
-                      // One picture: the seams between two would look like the edges of zones.
-                      mediaIds={playlist.previewMediaIds.slice(0, 1)}
-                      kinds={playlist.kinds}
-                    />
-                  )}
-                  <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
-                  {/* In its place in a zone too narrow to show which one it is (layouts.css). */}
-                  <span className="tx-layout-preview__short">
-                    {index === 0 ? 'Main' : String(index + 1)}
-                  </span>
-                </div>
-              );
-            })}
-          {area !== null && pointer !== undefined && selected !== null && (
-            // Over the selected zone, not inside it: a zone clips what it holds.
-            <div className="tx-layout-preview__handles" ref={content.measure} aria-hidden="true">
-              {handles.map(({ handle, hit }) => (
-                <div
-                  key={handle}
-                  className="tx-layout-preview__handle"
-                  data-handle={handle}
-                  data-outside={hit.outside}
-                  data-testid={`layout-preview-handle-${String(selected)}-${handle}`}
-                  onPointerDown={pointer.handle(selected, handle)}
-                  style={cssVars({
-                    '--tx-handle-left': `${String(hit.x)}px`,
-                    '--tx-handle-top': `${String(hit.y)}px`,
-                    '--tx-handle-width': `${String(hit.width)}px`,
-                    '--tx-handle-height': `${String(hit.height)}px`,
-                  })}
-                />
-              ))}
-            </div>
-          )}
-        </CanvasFrame>
+          <CanvasFrame
+            shape={shown}
+            size="xl"
+            description={shown === null ? undefined : zoneSizeSentence(shown, boxes, labels)}
+            emptyText="No zone has edges that read yet."
+            testId="layout-preview"
+            overlay={
+              keys !== undefined && (
+                <Grips keys={keys} boxes={boxes} names={names} pixels={pixels} />
+              )
+            }
+          >
+            {area !== null &&
+              sizes.map((size, index) => {
+                if (size === undefined) return null;
+                const { rect } = size;
+                const playlistId = playlistIds[index] ?? '';
+                const name =
+                  playlistId === ''
+                    ? 'no playlist chosen'
+                    : (playlistNames.get(playlistId) ?? 'Unknown playlist');
+                const playlist = playlists.find(({ id }) => id === playlistId);
+                return (
+                  <div
+                    key={index}
+                    className={cx(
+                      'tx-layout-preview__zone',
+                      pointer !== undefined && 'tx-layout-preview__zone--editing',
+                    )}
+                    data-testid={`layout-preview-zone-${String(index)}`}
+                    data-selected={index === selected || undefined}
+                    // Visual extras: the size line of each fieldset says both in words.
+                    data-small={(editable && size.tooSmall) || undefined}
+                    data-overlaps={(editable && overlapping.has(index)) || undefined}
+                    data-movable={
+                      (pointer !== undefined && every !== null && canMove(every, index)) ||
+                      undefined
+                    }
+                    {...pointer?.zone(index)}
+                    style={cssVars({
+                      '--tx-zone-left': percent(rect.x - area.x, area.width),
+                      '--tx-zone-top': percent(rect.y - area.y, area.height),
+                      '--tx-zone-width': percent(rect.width, area.width),
+                      '--tx-zone-height': percent(rect.height, area.height),
+                    })}
+                  >
+                    {/* A playlist with no media (empty, apps, maps, web pages) leaves the plain outline. */}
+                    {playlist !== undefined && playlist.previewMediaIds.length > 0 && (
+                      <PlaylistMosaic
+                        className="tx-layout-preview__picture"
+                        // One picture: the seams between two would look like the edges of zones.
+                        mediaIds={playlist.previewMediaIds.slice(0, 1)}
+                        kinds={playlist.kinds}
+                      />
+                    )}
+                    <Truncate className="tx-layout-preview__label">{`${zoneTitle(labels[index] ?? '', names[index] ?? '')}: ${name}`}</Truncate>
+                    {/* In its place in a zone too narrow to show which one it is (layouts.css). */}
+                    <span className="tx-layout-preview__short">
+                      {index === 0 ? 'Main' : String(index + 1)}
+                    </span>
+                  </div>
+                );
+              })}
+            {area !== null && pointer !== undefined && selected !== null && (
+              // Over the selected zone, not inside it: a zone clips what it holds.
+              <div className="tx-layout-preview__handles" ref={content.measure} aria-hidden="true">
+                {handles.map(({ handle, hit }) => (
+                  <div
+                    key={handle}
+                    className="tx-layout-preview__handle"
+                    data-handle={handle}
+                    data-outside={hit.outside}
+                    data-testid={`layout-preview-handle-${String(selected)}-${handle}`}
+                    {...pointer.handle(selected, handle)}
+                    style={cssVars({
+                      '--tx-handle-left': `${String(hit.x)}px`,
+                      '--tx-handle-top': `${String(hit.y)}px`,
+                      '--tx-handle-width': `${String(hit.width)}px`,
+                      '--tx-handle-height': `${String(hit.height)}px`,
+                    })}
+                  />
+                ))}
+              </div>
+            )}
+          </CanvasFrame>
+        </div>
         <div className="tx-layout-preview__notes">
           {selected !== null && (
             <ZoneReadout
