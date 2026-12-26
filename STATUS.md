@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 192
+next_id: 193
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -60,6 +60,7 @@ None.
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
 | CMS-190 | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | proposed | - | 26 Dec |
 | CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | proposed | - | 26 Dec |
+| CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | proposed | - | 26 Dec |
 
 ## To do
 
@@ -993,4 +994,7 @@ from: CMS-185
 - 26 Dec: PR 362 is open: the cases, plus two corrections to the route finder from the Opus review of PR 356 (a very long path on a small stack, and memory kept by the closure check). Fable 5.2 has not reviewed PR 356 yet: usage limit.
 
 ### CMS-191
+from: CMS-37
+
+### CMS-192
 from: CMS-37
