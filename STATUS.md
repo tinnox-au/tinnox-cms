@@ -1041,18 +1041,14 @@ from: CMS-37
 
 ### CMS-196
 
-Linux player: update the operating system without a visit (two-copy image, `docs/linux-player-image-update-design.md`, DEC-56), before any card goes to a site nobody visits. Takes over CMS-95, with its RES-105 fix and the web-pages gate.
+Linux player: update the operating system without a visit (two-copy image, `docs/linux-player-image-update-design.md`, DEC-56, pull request 361), before any card goes to a site nobody visits.
 
-- Decisions and what each costs to change later: section 2.1 of the design. Pull request 361, not merged when this card was written.
-- Pieces: section 11 (1 to 11). Bench tests: section 12 (B1 to B18). The layout is final only after a CM5 with 32 GB or more of built-in storage has run it.
-- No residual is accepted: each comes to Michael with its test result before the piece that causes it is merged (section 10).
+- Decisions and what each costs to change later: section 2.1 of the design.
+- All build work, the points of the reviews of 26 Dec included: section 11, pieces 1 to 11. Bench tests: section 12, B1 to B22. The layout is final only after a CM5 with 32 GB or more of built-in storage has run it.
+- Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on web pages at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105, which needs a piece of its own.
+- No residual is accepted: each comes to Michael with its test result before the piece that causes it is merged (section 10). Two are new questions: RES-139, widened by signing every production image with a root (before piece 2), and a dark picture the health check cannot see (before piece 4).
 - The migration for heartbeat version 3 is agreed in principle only.
 - CMS-164 changes the same recipe files: the layout piece starts from its result.
-
-**Notes**
-- 26 Dec: Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on switching web pages on at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105
-- 26 Dec: Review of PR 361 adds build work, 1 of 2: a rollback deadline apart from the judge; one choice of what goes next, a running release's image included; valid target and able to run asked apart; the launcher's protocol read from the image
-- 26 Dec: Review of PR 361 adds build work, 2 of 2: a naming release carries the key set version of its images; an inconclusive result that defers; a direct read back of the slot; bench tests B19 to B21
 
 ### CMS-197
 from: CMS-185
