@@ -116,6 +116,7 @@ export async function renderLayoutEditor({
   role = 'editor',
   pushRows,
   onPlaylistsReread = () => undefined,
+  element,
   wrap = (page) => page,
 }: {
   readonly initial?: LayoutDto;
@@ -124,13 +125,15 @@ export async function renderLayoutEditor({
   /** The push plan's rows; no plan has been read when left out. */
   readonly pushRows?: PushPlanRow[];
   readonly onPlaylistsReread?: () => void;
+  /** In place of the editor on its own: the page that reads what it shows. */
+  readonly element?: ReactNode;
   readonly wrap?: (page: ReactNode) => ReactNode;
 } = {}) {
   const router = createMemoryRouter(
     [
       {
         path: '/layouts/:id',
-        element: (
+        element: element ?? (
           <LayoutEditor
             initial={initial}
             playlists={playlists}

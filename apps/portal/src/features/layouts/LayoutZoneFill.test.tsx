@@ -27,6 +27,7 @@ import {
   T,
   type EditorScreen,
 } from './layoutEditor.test-support.tsx';
+import { LayoutEditorPage } from './LayoutEditorPage.tsx';
 import '../../styles/index.css';
 
 type Replace = (from: StoredVersion, body: PlaylistInput) => Promise<PlaylistDto>;
@@ -427,6 +428,63 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     },
   );
 
+  it('scrolls as a whole in a window too short for its title and its buttons', async () => {
+    await page.viewport(320, 256);
+    const screen = await openEditor();
+    await opener(screen).click();
+    await file(screen, 'sunrise.png').click();
+    const box = dialog(screen).element();
+    expect(getComputedStyle(box).overflowY).toBe('auto');
+    box.scrollTop = box.scrollHeight;
+    expect(confirm(screen).element().getBoundingClientRect().bottom).toBeLessThanOrEqual(256);
+  });
+
+  it('numbers a name that another zone, or a stored playlist, has', async () => {
+    const screen = await openEditor();
+    await fillZone(screen, ['sunrise.png', 'film.mp4']);
+    const [option] = playlistOf(screen).element().querySelectorAll('option:checked');
+    // The band plays the same content; then the main zone's changes, under the same words.
+    await playlistOf(screen, 1).selectOptions((option as HTMLOptionElement).value);
+    await opener(screen).click();
+    await screen.getByTestId('layout-fill-remove-last').click();
+    await file(screen, 'Clock 7').click();
+    await confirm(screen).click();
+    await closed(screen);
+    await expect
+      .element(playlistOf(screen))
+      .toHaveDisplayValue('sunrise.png and 1 more · Foyer band (2)');
+    await expect
+      .element(playlistOf(screen, 1))
+      .toHaveDisplayValue('sunrise.png and 1 more · Foyer band');
+    await save(screen);
+    await isUnsaved(screen, false);
+    await fillZone(screen, ['sunrise.png', 'film.mp4']);
+    await expect
+      .element(playlistOf(screen))
+      .toHaveDisplayValue('sunrise.png and 1 more · Foyer band (3)');
+  });
+
+  it('lists the new playlist once after the save, when the page has read the playlists again', async () => {
+    const screen = await renderLayoutEditor({ element: <LayoutEditorPage /> });
+    await fillZone(screen, ['sunrise.png']);
+    const reads = api.listPlaylists.mock.calls.length;
+    await save(screen);
+    await isUnsaved(screen, false);
+    await vi.waitFor(() => {
+      expect(api.listPlaylists.mock.calls.length).toBeGreaterThan(reads);
+    });
+    const options = () =>
+      [...playlistOf(screen, 1).element().querySelectorAll('option')].filter(
+        ({ text }) => text === 'sunrise.png · Foyer band',
+      );
+    await vi.waitFor(() => {
+      expect(options()).toHaveLength(1);
+    });
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(playlistOf(screen)).toHaveValue(ID(1));
+    expect(options()).toHaveLength(1);
+  });
+
   it('takes no more than a playlist may hold', async () => {
     const screen = await openEditor('editor', {
       limits: { ...DEFAULT_LIMITS, maxPlaylistItems: 2 },
@@ -475,6 +533,7 @@ describe('LayoutEditor: a save that could not make a playlist (CMS-198)', () => 
     await expect
       .element(screen.getByTestId('layout-error-summary'))
       .toMatchTextContent(/film\.mp4: The file was deleted\./);
+    await expect.element(screen.getByTestId('layout-error-summary')).toHaveFocus();
     await expect.element(playlistOf(screen)).toHaveAttribute('aria-invalid', 'true');
     // A layout never gets a playlist that holds nothing.
     expect(api.replaceLayout).not.toHaveBeenCalled();
@@ -546,6 +605,17 @@ describe('LayoutEditor: a save that could not make a playlist (CMS-198)', () => 
     expect(api.createPlaylist).not.toHaveBeenCalled();
     expect(server.layout.name).toBe('Theirs');
     await expect.element(playlistOf(screen)).toHaveDisplayValue('sunrise.png · Foyer band');
+  });
+
+  it('never takes a new playlist that changed for a layout that changed', async () => {
+    api.replacePlaylist.mockRejectedValueOnce(refusal(409, 'stale'));
+    const screen = await openEditor();
+    await fillZone(screen, ['sunrise.png']);
+    await save(screen);
+    await refused(screen, /The new playlist was changed while it was being made/);
+    await expect
+      .element(screen.getByRole('button', { name: 'Load the current version' }))
+      .not.toBeInTheDocument();
   });
 
   it('leaves the new playlist alone once someone else has filled it', async () => {

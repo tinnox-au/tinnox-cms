@@ -218,6 +218,12 @@ describe('createLayoutFill: what a zone shows before Save', () => {
     const fill = createLayoutFill();
     const key = fill.add(chosen('Map', { kind: 'wayfinding', wayfindingApp: wayfindingApp(8) }));
     expect(fill.listed([], draftOf(key))[0]).toMatchObject({ holdsWayfinding: true, kinds: [] });
+    expect(fill.listed([], draftOf(key))[0]?.holdsTouchMap).toBeUndefined();
+    const touch = { idleSeconds: 60, panelDiagonalMm: 1_400, panelLowerEdgeMm: null };
+    const kiosk = fill.add(
+      chosen('Kiosk', { kind: 'wayfinding', wayfindingApp: wayfindingApp(8, { touch }) }),
+    );
+    expect(fill.listed([], draftOf(kiosk))[0]?.holdsTouchMap).toBe(true);
   });
 });
 
@@ -257,8 +263,9 @@ describe('createLayoutFill: making the playlists', () => {
     expect(server.held()).toEqual([['Kept', 'film.mp4']]);
   });
 
-  it('finds the playlist of a create whose answer was lost', async () => {
+  it('finds the playlist of a create whose answer was lost, and no other that is empty', async () => {
     const server = playlistServer();
+    server.create('Lobby loop');
     const fill = createLayoutFill();
     const key = fill.add(chosen('A', SUNRISE));
     server.calls.create.mockImplementationOnce((name) => {
@@ -270,7 +277,7 @@ describe('createLayoutFill: making the playlists', () => {
     });
     await fill.make(input(key), server.calls);
     expect(server.calls.create).toHaveBeenCalledOnce();
-    expect(server.held()).toEqual([['A', 'sunrise.jpg']]);
+    expect(server.held()).toEqual([['Lobby loop'], ['A', 'sunrise.jpg']]);
   });
 
   it('makes it again when the lost create never arrived', async () => {
@@ -388,6 +395,8 @@ describe('createLayoutFill: making the playlists', () => {
       [2, { playlistId: 'film.mp4: It was deleted.' }],
     ]);
     expect(fill.errorsOf(refusal(400, 'validation_failed'), draftOf(bad))).toBeNull();
+    // Another zone with new content of its own is not the one to mend.
+    expect([...(fill.errorsOf(error, draftOf(bad, good))?.zones.keys() ?? [])]).toEqual([0]);
     await fill.make(input(good), server.calls);
     expect(server.calls.create).toHaveBeenCalledOnce();
     expect(server.held()).toEqual([['A', 'sunrise.jpg']]);
@@ -410,6 +419,61 @@ describe('createLayoutFill: making the playlists', () => {
       ['Theirs', 'film.mp4'],
       ['A', 'sunrise.jpg'],
     ]);
+  });
+
+  it.each([
+    ['gave it items and kept its name', (name: string) => chosen(name, FILM).body, 'film.mp4'],
+    ['only named it', () => ({ ...chosen('Theirs', FILM).body, items: [] }), undefined],
+  ])('leaves it alone too when someone else %s', async (_how, theirs, held) => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const key = fill.add(chosen('A', SUNRISE));
+    server.calls.replace.mockRejectedValueOnce(LOST());
+    await failed(fill.make(input(key), server.calls));
+    const [made] = server.stored;
+    if (made === undefined) throw new Error('no playlist was made');
+    const { name } = server.replace(made, theirs(made.name));
+    expect(String(await failed(fill.make(input(key), server.calls)))).toMatch(/was changed/);
+    expect(server.held()).toEqual([[name, ...(held === undefined ? [] : [held])]]);
+  });
+
+  it('has done with a playlist once it is made, whatever becomes of it', async () => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const [a, b] = [fill.add(chosen('A', SUNRISE)), fill.add(chosen('B', FILM))];
+    await fill.make(input(a), server.calls);
+    const [made] = server.stored;
+    if (made === undefined) throw new Error('no playlist was made');
+    server.replace(made, chosen('A, edited', FILM).body);
+    await fill.make(input(a, b), server.calls);
+    expect(server.held()).toEqual([
+      ['A, edited', 'film.mp4'],
+      ['B', 'film.mp4'],
+    ]);
+  });
+
+  it('knows its own content that arrives after another was chosen', async () => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const [a, b] = [fill.add(chosen('A', SUNRISE)), fill.add(chosen('B', FILM))];
+    let late = () => undefined as unknown;
+    server.calls.replace
+      .mockImplementationOnce((from, body) => {
+        late = () => server.replace(from, body);
+        return Promise.reject(LOST());
+      })
+      .mockImplementationOnce((from, body) => {
+        late();
+        return Promise.resolve().then(() => server.replace(from, body));
+      });
+    await failed(fill.make(input(a), server.calls));
+    expect(String(await failed(fill.make(input(b), server.calls)))).toMatch(/was changed/);
+    await fill.make(input(b), server.calls);
+    expect(server.held()).toEqual([
+      ['A', 'sunrise.jpg'],
+      ['B', 'film.mp4'],
+    ]);
+    expect(sentAs(fill, a)).toBe(server.stored[0]?.id);
   });
 
   it('makes another once the new playlist was deleted, and keeps what was made before it', async () => {

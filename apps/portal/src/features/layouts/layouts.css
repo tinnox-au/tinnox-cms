@@ -718,3 +718,15 @@
     flex-basis: 100%;
   }
 }
+
+/* Too short for the title, the footer and a file between them (a page at 400 %): all of it scrolls. */
+@media (max-height: 420px) {
+  .tx-dialog:has(.tx-layout-fill) {
+    overflow-y: auto;
+  }
+
+  .tx-dialog__body:has(.tx-layout-fill) {
+    flex: none;
+    overflow: visible;
+  }
+}
