@@ -42,6 +42,8 @@ interface Aimed extends Aim {
   readonly byGrip: boolean;
   /** The draft it holds for as it is: the one it was taken in or the last press left. */
   readonly draft: LayoutDraft;
+  /** A press has begun: the arrows move nothing, but its slider keeps its place and the focus. */
+  readonly off?: true;
 }
 
 /** Presses close together, whichever way they go: one Undo step, said once at its end. */
@@ -116,7 +118,7 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
   const { draft, boxes, labels, area } = options;
   const [held, setAim] = useState<Aimed | null>(null);
   // Undo, or a read of the layout, may leave a zone or an edge that no press could aim at.
-  const aim =
+  const kept =
     held === null ||
     held.draft === draft ||
     boxes === null ||
@@ -124,7 +126,8 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     canAim(boxes, held, area)
       ? held
       : null;
-  if (aim !== held) setAim(aim);
+  if (kept !== held) setAim(kept);
+  const aim = kept?.off === true ? null : kept;
   const [run, setRun] = useState<Run | null>(null);
   const runs = useRef(0);
   /** Where presses along one axis began: kept over a pause, until something else changes the draft. */
@@ -179,7 +182,7 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     else take(next);
   };
 
-  const grips = boxes === null || area === null ? [] : gripsOf(boxes, aim, area);
+  const grips = boxes === null || area === null ? [] : gripsOf(boxes, kept, area);
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const arrow = ARROWS[event.key];
@@ -258,7 +261,7 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     spoken: on?.spoken ?? boxes,
     press: (at) => {
       if (at === null || boxes === null || area === null) {
-        take(null);
+        take(kept === null ? null : { ...kept, off: true });
         return;
       }
       const { index, on: pressed } = at;

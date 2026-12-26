@@ -450,6 +450,21 @@ describe('LayoutEditor: what the arrow keys move after the layout changes (CMS-2
     await expect.element(grip(screen, '0-bottom')).toHaveAttribute('data-aimed', 'true');
   });
 
+  it('keeps the slider with the focus there, also one named by a click before', async () => {
+    const screen = await editor();
+    await clickAt(screen, 0.5, 0.95);
+    expect(aimedIds(screen)).toEqual(['1-top']);
+    await focusGrip(screen, '1-top');
+    const init = { bubbles: true, pointerId: 7, pointerType: 'touch' };
+    const zone = screen.getByTestId('layout-preview-zone-0').element();
+    zone.dispatchEvent(new PointerEvent('pointerdown', init));
+    zone.dispatchEvent(new PointerEvent('pointercancel', init));
+    await expect.poll(() => aimedIds(screen)).toEqual([]);
+    await expect.element(grip(screen, '1-top')).toHaveFocus();
+    await press('ArrowDown');
+    await expect.element(field(screen, 1, 'top')).toHaveValue('85.09');
+  });
+
   it('is nothing after a press beside every zone', async () => {
     const screen = await editor(GAPPED);
     await focusGrip(screen, '0-right');
