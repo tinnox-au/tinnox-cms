@@ -447,7 +447,7 @@ The API stays the authority.
 | `apps/portal/src/features/layouts/useLayoutShape.ts` | new | CMS-161 | Split from `LayoutEditor.tsx`: the displays read, the chosen shape and the least zone size |
 | `apps/portal/src/features/layouts/LayoutZoneActions.tsx`, `LayoutZoneNotices.tsx`, `LayoutSizeWarnings.tsx` | new | CMS-161 | Split from `LayoutEditor.tsx`: a zone's menu; what the chosen playlists mean together; the zones under 16 px |
 | `apps/portal/src/features/layouts/StepperField.tsx` | new | CMS-161 | One per cent field: its Stepper, and when a visit to it ends |
-| `apps/portal/src/features/layouts/useLayoutEditor.ts` | new | CMS-187 | Split from `LayoutEditor.tsx`: everything the editor does, with none of its look. The draft and its save, the reread, the sizes and warnings, Undo and its keys, focus. It uses `useLayoutEdits`, `useLayoutShape` and `useUndoKeys`. |
+| `apps/portal/src/features/layouts/useLayoutEditor.ts` | new | CMS-187 | Split from `LayoutEditor.tsx`: what the editor does, with none of its look. The draft and its save, the reread, the sizes and warnings, Undo and its keys, focus. It uses `useLayoutEdits`, `useLayoutShape` and `useUndoKeys`. |
 | `apps/portal/src/features/layouts/useEdgeText.ts` | new | CMS-187 | Split from `LayoutZoneFields.tsx`: the text of one edge field, in per cent or pixels |
 | `apps/portal/src/features/layouts/layouts.css` | changed | 1, 2 | The edge-field grid (1). The selected outline, handle overlay, hatch, `touch-action` on handles, `user-select` during a drag (2). Existing tokens only; geometry through `cssVars`. |
 | `apps/portal/src/ui/Stepper.tsx` | changed | 1 | Honour a passed `inputMode` (`:83`). One line. |
@@ -467,9 +467,9 @@ The API stays the authority.
 - `LayoutEditor.tsx` calls `useLayoutEditor`, whose `LayoutEditorModel` lists what a screen shows and what it may call. The model holds no class name, no component and no arrangement of the page.
 - The page keeps its own notices: `onSaved` and `onSaveFailed` tell it when.
 - Focus finds a control by its test id, so a new design keeps the ones the hook's comment lists. It puts `formRef` on the form and `summaryRef` on the error summary.
-- A new canvas gives each zone `pointer.zone(index)`, as a direct child of the box the zones are measured in, and each handle `pointer.handle(index, handle)`. `handleHitBoxes` says which handles there are and where.
+- A new canvas gives each zone `pointer.zone(index)`, as a direct child of the box the zones are measured in, and each handle `pointer.handle(index, handle)`. `handleHitBoxes` says which handles there are and where, from the size of that box, which the canvas measures itself (`useContentSize` in `LayoutPreview.tsx`).
 - A new number field tells `changeEdge` and `changeBand` whether a change is `settled`, and calls `leaveField` when focus leaves it (`StepperField.tsx`), since one visit is one Undo step.
-- Lint holds the import side: the hooks and `lib/layout*.ts` import nothing from `ui/`, no component beside them and no stylesheet (`eslint.config.js`).
+- Lint holds the import side: the hooks and `lib/layout*.ts` import nothing from `ui/`, no component and no stylesheet (`eslint.config.js`).
 
 No new npm dependency is added. Pointer events, pointer capture and `getBoundingClientRect` are enough.
 

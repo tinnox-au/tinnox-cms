@@ -2673,9 +2673,9 @@ const IMPORT_FACETS = [
     ignores: TEST_FILES,
     patterns: [
       {
-        // A component's file starts with a capital; the entry of features/shared exports components.
-        regex: '(^|/)ui/|\\.css$|^\\./[A-Z]|(^|/)shared(/index(\\.[cm]?[jt]s)?)?$',
-        caseSensitive: true,
+        // The entry of features/shared exports components. Two .tsx files give a hook, not a look.
+        regex:
+          '(^|/)ui(/|$)|\\.css(\\?|$)|(^|/)shared(/index(\\.[cm]?[jt]s)?)?$|^(?!.*/(PushContext|AuthenticatedSession)\\.tsx$).*\\.tsx$',
         message:
           'The logic of the layout editor imports no component and no stylesheet (CMS-187): return what a screen shows, or take a callback, and let LayoutEditor.tsx and the components beside it draw it.',
       },

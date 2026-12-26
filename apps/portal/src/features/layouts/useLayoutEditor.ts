@@ -101,7 +101,7 @@ export interface LayoutEditorModel
   /** Both together. */
   readonly playlistNames: ReadonlyMap<string, string>;
 
-  /** The pointer editing of the canvas; undefined while nothing may be dragged. */
+  /** The pointer editing of the canvas; undefined while the page takes no edit. */
   readonly pointer: ZoneDrag | undefined;
   readonly zoneActions: ZoneActions;
   /** Null while there is nothing to take back or to do again, or the page takes no edit. */
@@ -139,7 +139,7 @@ const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
   layoutIsDirty(layout, draft);
 
 /**
- * Everything the layout editor does, with none of its look
+ * What the layout editor does, with none of its look
  * (docs/portal-v2/layout-canvas-editor-plan.md, 6.1): the draft and its save, the reread, the
  * checks, the sizes and warnings, Undo and its keys, and where focus goes. A new design replaces
  * the components that call it and keeps this. Every change of the draft is in `useLayoutEdits`,
