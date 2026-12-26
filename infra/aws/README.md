@@ -446,8 +446,9 @@ image, which is the API's code with the migrations, `infra/deploy/compose.yml` a
 job uses for the API, release and worker images it tests on arm64 (CMS-39), pushes them, and starts the release document
 `tinnox-cms-test-release` on the server with the commit id. On the server, `release.sh`
 of that commit pulls the images, writes the API's settings file, stops the API, runs the
-migrations, starts everything and waits for `/readyz`. If a migration fails the API stays
-stopped until a release succeeds. Its output is in the workflow run and in
+migrations, starts everything, waits for `/readyz` and requires that the media worker can
+confine its parsers. If a migration fails the API stays stopped until a release succeeds. If
+only the worker's check fails, the new release is running and refuses every upload. Its output is in the workflow run and in
 `/var/log/tinnox-release.log`.
 
 The GitHub deployment environment needs three variables, none of them secret:

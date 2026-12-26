@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -85,5 +85,117 @@ ${functionOf('write_api_settings')}write_api_settings
     const check = calls.indexOf('check_licence_holds_switch');
     expect(check).toBeGreaterThan(calls.indexOf('write_api_settings'));
     expect(check).toBeLessThan(calls.indexOf('stop_api'));
+  });
+});
+
+/** The line `main.ts --self-test` prints. */
+const selfTest = (confined: boolean, documents: boolean, failures: string[] = []): string =>
+  JSON.stringify({
+    time: '2026-12-26T10:00:00.000Z',
+    event: confined && documents ? 'selftest_passed' : 'selftest_failed',
+    confined,
+    documents,
+    landlockAbi: 7,
+    failures,
+  });
+
+/** Runs release.sh's own check of the media worker; the nth self-test says the nth line. */
+function checkWorker(documentsEnabled: boolean, lines: string[], container = 'worker-id') {
+  const dir = mkdtempSync(join(tmpdir(), 'release-worker-'));
+  try {
+    lines.forEach((line, n) => {
+      writeFileSync(join(dir, `${String(n + 1)}`), `${line}\n`);
+    });
+    const script = `set -Eeuo pipefail
+log() { echo "log: $1"; }
+fail() { echo "fail: $1"; exit 1; }
+sleep() { :; }
+container_of() { echo "${container}"; }
+docker() {
+  echo "$*" >>"$DIR/calls"
+  local said="$DIR/$(wc -l <"$DIR/calls" | tr -d ' ')"
+  [ -f "$said" ] || return 137
+  cat "$said"
+  grep -q selftest_passed "$said"
+}
+${functionOf('check_media_worker')}check_media_worker
+`;
+    const run = spawnSync('bash', ['-c', script], {
+      encoding: 'utf8',
+      env: {
+        PATH: process.env.PATH,
+        DIR: dir,
+        MEDIA_DOCUMENTS_ENABLED: String(documentsEnabled),
+      },
+    });
+    const calls = existsSync(join(dir, 'calls'))
+      ? readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n')
+      : [];
+    return { status: run.status, said: run.stdout.trim().split('\n'), calls };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe('the release fails when the media worker would refuse every upload', () => {
+  const passed = 'log: the media worker can confine its parsers';
+
+  it('asks the new container for its own self-test, once when it passes', () => {
+    expect(checkWorker(true, [selfTest(true, true)])).toEqual({
+      status: 0,
+      said: [passed],
+      calls: [
+        'exec worker-id node --disable-warning=ExperimentalWarning apps/media-worker/src/main.ts --self-test',
+      ],
+    });
+  });
+
+  it('goes on when only a PDF fails and documents are off, as the worker does', () => {
+    expect(checkWorker(false, [selfTest(true, false)])).toMatchObject({
+      status: 0,
+      said: [passed],
+    });
+  });
+
+  it.each([
+    ['the parsers cannot be confined', false, selfTest(false, false, ['Landlock says "no"'])],
+    ['a PDF cannot be rendered and documents are on', true, selfTest(true, false)],
+    // The worker quotes what a program said; a quoted "confined":true is not the answer.
+    [
+      'a failure quotes a pass',
+      false,
+      selfTest(false, false, ['"confined":true,"documents":true']),
+    ],
+  ])('fails, and prints what did not hold, when %s', (_, documents, line) => {
+    const run = checkWorker(documents, [line, line, line]);
+    expect(run.status).toBe(1);
+    expect(run.calls).toHaveLength(3);
+    expect(run.said[0]).toBe(`log: the media worker's self-test: ${line}`);
+    expect(run.said[1]).toMatch(/^fail: the media worker refuses every upload/);
+  });
+
+  it('tries again, so that one time-out does not fail a release', () => {
+    const run = checkWorker(true, [selfTest(false, false), selfTest(true, true)]);
+    expect(run).toMatchObject({ status: 0, said: [passed] });
+    expect(run.calls).toHaveLength(2);
+  });
+
+  it('fails when the self-test says nothing, or there is no container', () => {
+    expect(checkWorker(false, [])).toMatchObject({
+      status: 1,
+      said: ["log: the media worker's self-test: it said nothing", expect.stringMatching(/^fail:/)],
+    });
+    expect(checkWorker(false, [selfTest(true, true)], '')).toMatchObject({
+      status: 1,
+      said: ['fail: there is no media worker container after the start'],
+      calls: [],
+    });
+  });
+
+  it('is checked after the start, before the release says that it finished', () => {
+    const calls = RELEASE.split('\n');
+    const check = calls.indexOf('check_media_worker');
+    expect(check).toBeGreaterThan(calls.indexOf('wait_until_ready'));
+    expect(check).toBeLessThan(calls.findIndex((line) => line.startsWith("printf '%s %s\\n'")));
   });
 });
