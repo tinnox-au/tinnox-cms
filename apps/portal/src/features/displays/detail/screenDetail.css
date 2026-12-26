@@ -327,6 +327,17 @@
   overflow: hidden;
 }
 
+/* Over the frame, in its shape and size: both in the stage's one cell. */
+.tx-screen-detail-stage > .tx-screen-detail-frame {
+  grid-area: 1 / 1;
+}
+
+.tx-screen-detail-frame--overlay {
+  background: none;
+  box-shadow: none;
+  pointer-events: none;
+}
+
 .tx-screen-detail-frame__content {
   position: absolute;
   inset-block-start: var(--tx-content-top, 0%);

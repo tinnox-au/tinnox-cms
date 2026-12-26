@@ -645,7 +645,7 @@ function moved(
   box: LayoutBox,
   dx: number,
   dy: number,
-  tolerance: PerAxis,
+  { tolerance, grid = GRID }: DragOptions,
 ): readonly LayoutBox[] {
   const offset = (axis: 'x' | 'y', d: number) => {
     const targets = targetsOn(start, axis, (edge) => edge.index !== index);
@@ -657,7 +657,7 @@ function moved(
     const lead = edgeOf(box, SIDES[axis][0]) + d;
     const correction =
       corrections.length === 0
-        ? Math.round(lead / GRID) * GRID - lead
+        ? Math.round(lead / grid) * grid - lead
         : corrections.reduce((a, b) => (Math.abs(b) < Math.abs(a) ? b : a));
     return d + correction;
   };
@@ -668,6 +668,13 @@ function moved(
     const at = boxes[index] ?? box;
     return Math.abs(at.x - box.x - want.x) + Math.abs(at.y - box.y - want.y);
   });
+}
+
+interface DragOptions {
+  readonly tolerance: PerAxis;
+  readonly min: PerAxis;
+  /** What a line rounds to with no target in reach; `GRID` when left out. */
+  readonly grid?: number;
 }
 
 /**
@@ -683,12 +690,13 @@ export function dragged(
   handle: Handle,
   dx: number,
   dy: number,
-  options: { readonly tolerance: PerAxis; readonly min: PerAxis },
+  options: DragOptions,
 ): readonly LayoutBox[] {
+  const { grid = GRID } = options;
   const box = start[index];
   if (box === undefined) return start;
-  if (handle === 'move') return moved(start, index, box, dx, dy, options.tolerance);
-  const sides = [...handle].map((c) => COMPASS[c as keyof typeof COMPASS]);
+  if (handle === 'move') return moved(start, index, box, dx, dy, options);
+  const sides = sidesOf(handle);
   const lines = sides.map((side) => {
     const axis = AXIS[side];
     const other = sides.find((each) => each !== side);
@@ -710,7 +718,7 @@ export function dragged(
     ).filter((at) => at >= lo && at <= hi);
     const at = edgeOf(box, side) + (axis === 'x' ? dx : dy);
     const target =
-      nearestTarget(at, targets, options.tolerance[axis]) ?? Math.round(at / GRID) * GRID;
+      nearestTarget(at, targets, options.tolerance[axis]) ?? Math.round(at / grid) * grid;
     return { side, joined, target };
   });
   const orders = lines.length === 1 ? [lines] : [lines, [...lines].reverse()];
@@ -727,6 +735,149 @@ export function dragged(
         0,
       ),
   );
+}
+
+// The arrow keys on the canvas (4.19).
+
+/** What the arrow keys move: what a drag of `handle` of zone `index` would. */
+export interface Aim {
+  readonly index: number;
+  readonly handle: Handle;
+}
+
+/** What a keyboard reaches on the canvas: an edge of a zone, or the zone itself along one axis. */
+export interface Grip {
+  readonly index: number;
+  readonly part: Side | 'x' | 'y';
+}
+
+/** Half a pixel of `area`: edges nearer than that touch, on this screen. */
+function halfPixel({ width, height }: ContentSize): PerAxis {
+  return {
+    x: Math.floor(LAYOUT_UNITS / width / 2),
+    y: Math.floor(LAYOUT_UNITS / height / 2),
+  };
+}
+
+/** The zone can move on `axis` by more than the hairline typing leaves (33.33 beside 33.34). */
+function hasRoom(
+  boxes: readonly LayoutBox[],
+  index: number,
+  axis: 'x' | 'y',
+  area: ContentSize,
+): boolean {
+  const [back, ahead] = SIDES[axis];
+  return room(boxes, index, back) + room(boxes, index, ahead) > halfPixel(area)[axis];
+}
+
+/** The edges of a zone that lie strictly inside the content area, on `axis`. */
+const innerSides = (box: LayoutBox, axis: 'x' | 'y') =>
+  SIDES[axis].filter((side) => edgeOf(box, side) > 0 && edgeOf(box, side) < LAYOUT_UNITS);
+
+/** The handle that drags the edge `side`. */
+export const handleOf = (side: Side): Handle =>
+  side === 'top' ? 'n' : side === 'bottom' ? 's' : side === 'left' ? 'w' : 'e';
+
+/** The edges `handle` drags; none for a move. */
+const sidesOf = (handle: Handle): readonly Side[] =>
+  handle === 'move' ? [] : [...handle].map((c) => COMPASS[c as keyof typeof COMPASS]);
+
+/**
+ * What the arrow keys move after a press at `at` (in bp) on zone `index`: the zone where it has
+ * room, else its inner edge on each axis, of two the nearer to the press. Null when it has none.
+ */
+export function aimAt(
+  boxes: readonly LayoutBox[],
+  index: number,
+  at: PerAxis,
+  area: ContentSize,
+): Handle | null {
+  const box = boxes[index];
+  if (box === undefined) return null;
+  if (hasRoom(boxes, index, 'x', area) || hasRoom(boxes, index, 'y', area)) return 'move';
+  const nearest = (axis: 'x' | 'y') => {
+    const away = (side: Side) => Math.abs(edgeOf(box, side) - at[axis]);
+    const [first, second] = innerSides(box, axis);
+    return second !== undefined && first !== undefined && away(second) < away(first)
+      ? second
+      : first;
+  };
+  const sides = [nearest('y'), nearest('x')].flatMap((side) => (side === undefined ? [] : [side]));
+  return HANDLES.find((handle) => handle === sides.map(handleOf).join('')) ?? null;
+}
+
+/**
+ * The boxes after one press of an arrow key: what a drag of the aim would do, one pixel of `area`
+ * (`px`, or as many) further than `now` on `axis`, and 1 bp or more. The new line is worked out
+ * from its pixel, never added up, so presses do not drift. `start` is where these presses began:
+ * the edges joined there move, a zone smaller than `min` there may be that small again, a zone met
+ * on the way is not taken along, and back on its pixel `start` itself comes back.
+ */
+export function nudged(
+  start: readonly LayoutBox[],
+  now: readonly LayoutBox[],
+  { index, handle }: Aim,
+  axis: 'x' | 'y',
+  px: number,
+  { area, min }: { readonly area: ContentSize; readonly min: PerAxis },
+): readonly LayoutBox[] {
+  const side = handle === 'move' ? SIDES[axis][0] : sidesOf(handle).find((s) => AXIS[s] === axis);
+  const [from, held] = [start[index], now[index]];
+  if (side === undefined || from === undefined || held === undefined) return now;
+  const sidePx = axis === 'x' ? area.width : area.height;
+  const [began, at] = [edgeOf(from, side), edgeOf(held, side)];
+  const next = unitsFromPixels(pixelsOf(at, sidePx) + px, sidePx);
+  const target = px > 0 ? Math.max(next, at + 1) : Math.min(next, at - 1);
+  if (pixelsOf(target, sidePx) === pixelsOf(began, sidePx)) return start;
+  const by = target - began;
+  return dragged(start, index, handle, axis === 'x' ? by : 0, axis === 'y' ? by : 0, {
+    tolerance: halfPixel(area),
+    min,
+    grid: 1,
+  });
+}
+
+/**
+ * The grips of the canvas, by zone: both axes of a zone with room on them, and one grip for each
+ * line, an inner edge with the edges that touch it. A line is given by the edge of `aim`, which
+ * keeps its grip also on the border or where two lines meet, else by the `selected` zone's, else
+ * by the first zone's.
+ */
+export function gripsOf(
+  boxes: readonly LayoutBox[],
+  selected: number,
+  aim: Aim | null,
+  area: ContentSize,
+): readonly Grip[] {
+  const aimed = (index: number, side: Side) =>
+    aim?.index === index && sidesOf(aim.handle).includes(side);
+  const same = (a: ZoneEdge, b: ZoneEdge) => a.index === b.index && a.side === b.side;
+  const rank = ({ index, side }: ZoneEdge) => (aimed(index, side) ? 0 : index === selected ? 1 : 2);
+  const edges = boxes.flatMap((box, index) =>
+    ALL_SIDES.filter(
+      (side) => aimed(index, side) || innerSides(box, AXIS[side]).includes(side),
+    ).map((side) => ({
+      index,
+      side,
+      line: joinedEdges(boxes, index, side, halfPixel(area)),
+    })),
+  );
+  const lines: (typeof edges)[number][] = [];
+  for (const edge of edges.toSorted((a, b) => rank(a) - rank(b))) {
+    const known = lines.some(
+      (other) =>
+        other.line.some((one) => same(one, edge)) || edge.line.some((one) => same(one, other)),
+    );
+    if (!known || rank(edge) === 0) lines.push(edge);
+  }
+  return boxes.flatMap((_box, index) => [
+    ...(['x', 'y'] as const)
+      .filter((axis) => hasRoom(boxes, index, axis, area))
+      .map((part) => ({ index, part })),
+    ...ALL_SIDES.filter((side) => lines.some((edge) => same(edge, { index, side }))).map(
+      (part) => ({ index, part }),
+    ),
+  ]);
 }
 
 /**

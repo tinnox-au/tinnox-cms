@@ -238,6 +238,23 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
     }
   }
 
+  // The sliders of the layout canvas, which the scans of the page have at rest: one in use.
+  for (const scheme of SCHEMES) {
+    it(`the layout editor with an edge in use (${scheme})`, async () => {
+      await emulateColorScheme(scheme);
+      const screen = await render(
+        <SessionProvider>
+          <SignedIn at={PAGE_SCANS['/layouts/:id'].at} />
+        </SessionProvider>,
+      );
+      const edge = screen.getByRole('slider').first();
+      await expect.element(edge).toBeInTheDocument();
+      (edge.element() as HTMLElement).focus();
+      await expect.element(edge).toHaveAttribute('data-aimed', 'true');
+      await expectAccessible(`page layout editor, edge in use (${scheme})`);
+    });
+  }
+
   // The organisation's licence in each state but active (licence spec section 7): the banner,
   // read by a different role each time, the Licence page with no licence and with an ended and a
   // void one, and the screens count over the limit.

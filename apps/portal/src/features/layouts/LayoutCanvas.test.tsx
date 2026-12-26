@@ -141,7 +141,7 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
     await expect
       .element(screen.getByTestId('layout-preview-hint'))
       .toHaveTextContent(
-        'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card.',
+        'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or click and use the arrow keys, or the Zones card.',
       );
   });
 
@@ -155,7 +155,7 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
       await expect
         .element(hint)
         .toHaveTextContent(
-          'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
+          'Dragging and the arrow keys are paused until every edge has a number, with Right after Left and Bottom after Top.',
         );
       expect(handleIds(screen)).toEqual([]);
     }

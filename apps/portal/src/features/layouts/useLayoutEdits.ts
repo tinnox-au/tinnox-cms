@@ -1,7 +1,13 @@
 import { ABSOLUTE, type LayoutBox, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
 import { useEffect, useState } from 'react';
 import type { DraftSave } from '../../hooks/useDraftSave.ts';
-import { mergeTargets, type PerAxis, type Side } from '../../lib/layoutGeometry.ts';
+import {
+  mergeTargets,
+  type Handle,
+  type NamedArea,
+  type PerAxis,
+  type Side,
+} from '../../lib/layoutGeometry.ts';
 import {
   closed,
   EMPTY_HISTORY,
@@ -35,6 +41,7 @@ import {
   type ZoneEdit,
 } from '../../lib/layouts.ts';
 import { sameBox, useZoneDrag, type ZoneDrag } from './useZoneDrag.ts';
+import { useZoneNudge, type ZoneNudge } from './useZoneNudge.ts';
 
 /** How long a pause in the typing is taken for its end. */
 const TYPING_PAUSE_MS = 700;
@@ -58,10 +65,11 @@ function withBandNews(said: string, before: LayoutDraft, next: LayoutDraft): str
 }
 
 /**
- * The draft with the boxes a drag gives, from the draft at its press: a zone the drag left alone
- * keeps its text, and the same draft comes back when nothing moved.
+ * The draft with the boxes the canvas gives, from the draft they were worked out on: a zone left
+ * alone keeps its text, and the same draft comes back when nothing moved. The preset is left until
+ * `withPresetDerived` finds it again.
  */
-function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): LayoutDraft {
+function withCanvasBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): LayoutDraft {
   const before = allBoxes(start);
   const zones = start.zones.map((zone, index) => {
     const box = boxes[index];
@@ -69,8 +77,16 @@ function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): Layo
   });
   return zones.every((zone, index) => zone === start.zones[index])
     ? start
-    : withPresetDerived({ ...start, bandPercent: null, zones });
+    : { ...start, bandPercent: null, zones };
 }
+
+const withDraggedBoxes = (start: LayoutDraft, boxes: readonly LayoutBox[]): LayoutDraft => {
+  const next = withCanvasBoxes(start, boxes);
+  return next === start ? start : withPresetDerived(next);
+};
+
+const canvasStep = (label: string, handle: Handle): string =>
+  `${label} ${handle === 'move' ? 'moved' : 'resized'}`;
 
 /** The actions of a zone's menu. Each is one Undo step, moves the selection and focus, and is announced. */
 export interface ZoneActions {
@@ -85,8 +101,10 @@ export interface LayoutEditsOptions {
   readonly form: DraftSave<LayoutDraft, LayoutInput, LayoutDto>;
   /** The layout as stored; history belongs to its version (`updatedAt`). */
   readonly saved: LayoutDto;
-  /** The least size a split or a drag leaves a zone. */
+  /** The least size a split, a drag or an arrow key leaves a zone. */
   readonly min: PerAxis;
+  /** The content area of the shape shown, whose pixels are the steps of the arrow keys. */
+  readonly area: NamedArea['area'] | null;
   /** Moves focus to a control by its test id, once the change has rendered. */
   readonly focusLater: (testId: string) => void;
 }
@@ -104,10 +122,12 @@ export interface LayoutEdits {
   readonly select: (index: number) => void;
   /** For the live region; `seq` tells the same words said twice apart. */
   readonly announcement: { readonly text: string; readonly seq: number };
-  /** An edge or the band height was typed a moment ago, and its field has not been left. */
+  /** An edge or the band height was typed, or an arrow key pressed, a moment ago, and the focus is still there. */
   readonly typing: boolean;
   /** The pointer handlers of the canvas; `active()` while a drag is on. */
   readonly drag: ZoneDrag;
+  /** The arrow keys on the canvas. */
+  readonly keys: ZoneNudge;
   readonly changeDetail: (slot: 'name' | 'description', text: string) => void;
   readonly changePlaylist: (index: number, playlistId: string) => void;
   /** One visit to the field is one step, as with an edge; `leaveField` ends it. */
@@ -132,13 +152,19 @@ export interface LayoutEdits {
 
 /**
  * Every change of a layout's draft (docs/portal-v2/layout-canvas-editor-plan.md, 6.3 and 6.4):
- * typed, from a zone's menu, by pointer, and by Undo and Redo. Each keeps the history, the
+ * typed, from a zone's menu, by pointer, by arrow key, and by Undo and Redo. Each keeps the history, the
  * messages, the selection, focus and the announcement in step with the draft. `form.edit`
  * refuses while a save is on its way and for a role that may not change the layout; a typed
  * change, a zone action, Undo and Redo are refused while a drag is on too. A refused change leaves
  * the history, the messages and the announcement as they were.
  */
-export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOptions): LayoutEdits {
+export function useLayoutEdits({
+  form,
+  saved,
+  min,
+  area,
+  focusLater,
+}: LayoutEditsOptions): LayoutEdits {
   const { draft } = form;
   const version = saved.updatedAt;
   const [errors, setErrors] = useState<LayoutErrors>(NO_LAYOUT_ERRORS);
@@ -219,6 +245,39 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     announce(withBandNews(said.join(' '), draft, next));
   };
 
+  const selected = selectedAt === null ? null : Math.min(selectedAt, draft.zones.length - 1);
+
+  const keys = useZoneNudge({
+    draft,
+    boxes: allBoxes(draft),
+    labels,
+    selected,
+    area,
+    min,
+    onSelect: setSelected,
+    onNudge: ({ index, handle }, moved, group) => {
+      const next = withCanvasBoxes(draft, moved);
+      const label = canvasStep(labels[index] ?? '', handle);
+      return edit(next, { label, group }, recheckedEdges) ? next : null;
+    },
+    onRest: ({ aim, group, began, changed, blocked, unsaid }) => {
+      if (steps.open === group) keepHistory(closed(steps));
+      const derived = withPresetDerived(draft);
+      const next = derived !== draft && form.edit(derived) ? derived : draft;
+      const box = allBoxes(next)?.[aim.index];
+      const where =
+        changed && unsaid && box !== undefined
+          ? zoneAnnouncement(zoneLabel(aim.index, next.bandPercent !== null), box)
+          : '';
+      const limit = `The ${aim.handle === 'move' ? 'zone' : 'edge'} cannot go further.`;
+      const said = [withBandNews(where, began, next), blocked ? limit : '']
+        .filter((part) => part !== '')
+        .join(' ');
+      if (said !== '') announce(said);
+      return next;
+    },
+  });
+
   const drag = useZoneDrag({
     draft,
     stored: saved,
@@ -233,14 +292,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       const next = withDraggedBoxes(start, moved);
       if (!form.edit(next)) return;
       const label = zoneLabel(index, start.bandPercent !== null);
-      keepHistory(
-        recorded(
-          steps,
-          zoneEditOf(start),
-          `${label} ${handle === 'move' ? 'moved' : 'resized'}`,
-          null,
-        ),
-      );
+      keepHistory(recorded(steps, zoneEditOf(start), canvasStep(label, handle), null));
       setErrors(recheckedEdges(errors, next));
       const box = moved[index];
       if (box !== undefined) {
@@ -253,6 +305,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       form.edit(withPresetDerived(start));
     },
     onSwap: swap,
+    onPress: keys.press,
   });
 
   const travel = (to: typeof undone, done: 'Undone' | 'Redone') => {
@@ -270,11 +323,12 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     labels,
     errors,
     showErrors: setErrors,
-    selected: selectedAt === null ? null : Math.min(selectedAt, draft.zones.length - 1),
+    selected,
     select: setSelected,
     announcement,
-    typing: typing > 0,
+    typing: typing > 0 || keys.active,
     drag,
+    keys,
     changeDetail: (slot, text) => {
       edit({ ...draft, [slot]: text }, null, (held) => withoutLayoutError(held, slot));
     },

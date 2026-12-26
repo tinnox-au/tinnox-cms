@@ -11,9 +11,12 @@ import { zoneRect } from '@tinnox/domain';
 import {
   dragged,
   fillBox,
+  gripsOf,
   handlesOf,
+  joinedEdges,
   merged,
   mergeTargets,
+  nudged,
   pixelsOf,
   splitBox,
   unitsFromPixels,
@@ -357,6 +360,94 @@ describe('dragged: properties', () => {
         expect(after.map(({ width, height }) => ({ width, height }))).toEqual(
           start.map(({ width, height }) => ({ width, height })),
         );
+      }),
+    );
+  });
+});
+
+const pressArb = fc.record({
+  zone: fc.nat(),
+  handle: fc.constantFrom(...HANDLES),
+  area: fc.record({
+    width: fc.integer({ min: 16, max: 16_384 }),
+    height: fc.integer({ min: 16, max: 16_384 }),
+  }),
+  presses: fc.array(
+    fc.record({
+      axis: fc.constantFrom('x' as const, 'y' as const),
+      px: fc.constantFrom(-10, -1, 1, 10),
+    }),
+    { minLength: 1, maxLength: 12 },
+  ),
+});
+
+describe('nudged: properties', () => {
+  it('any run of presses keeps a valid layout, and each moves on its axis and its way only', () => {
+    fc.assert(
+      fc.property(fc.oneof(tilingArb, crossArb, insetArb), pressArb, (first, run) => {
+        const min = { x: 100, y: 100 };
+        const aim = { index: run.zone % first.length, handle: run.handle };
+        let start: readonly LayoutBox[] = first;
+        let now = start;
+        let last = '';
+        for (const { axis, px } of run.presses) {
+          // As the editor does: a run along the other axis starts from where this one is.
+          if (axis !== last) start = now;
+          last = axis;
+          const next = nudged(start, now, aim, axis, px, { area: run.area, min });
+          expect(issuesOf(next)).toEqual([]);
+          const [before, after] = [now[aim.index]!, next[aim.index]!];
+          const lead = (box: LayoutBox) => {
+            const far = aim.handle.includes(axis === 'x' ? 'e' : 's');
+            return axis === 'x'
+              ? box.x + (far && aim.handle !== 'move' ? box.width : 0)
+              : box.y + (far && aim.handle !== 'move' ? box.height : 0);
+          };
+          expect((lead(after) - lead(before)) * Math.sign(px)).toBeGreaterThanOrEqual(0);
+          now = next;
+        }
+      }),
+      { numRuns: 1000 },
+    );
+  });
+
+  it('a press there and one back is where it was, unless a limit was in the way', () => {
+    fc.assert(
+      fc.property(fc.oneof(tilingArb, crossArb), pressArb, (start, { zone, handle, area }) => {
+        const aim = { index: zone % start.length, handle };
+        const at = { area, min: { x: 100, y: 100 } };
+        for (const axis of ['x', 'y'] as const) {
+          const there = nudged(start, start, aim, axis, 1, at);
+          const back = nudged(start, there, aim, axis, -1, at);
+          const free = nudged(start, start, aim, axis, 10, at);
+          fc.pre(JSON.stringify(free) !== JSON.stringify(there));
+          expect(back).toEqual(start);
+        }
+      }),
+    );
+  });
+
+  it('gives every inner edge of a full tiling exactly one grip', () => {
+    fc.assert(
+      fc.property(fc.oneof(tilingArb, crossArb), fc.nat(), (boxes, pick) => {
+        const area = { width: 1e4, height: 1e4 };
+        const grips = gripsOf(boxes, pick % boxes.length, null, area);
+        for (const [index, box] of boxes.entries()) {
+          for (const side of ['left', 'top', 'right', 'bottom'] as const) {
+            const at = {
+              left: box.x,
+              top: box.y,
+              right: box.x + box.width,
+              bottom: box.y + box.height,
+            }[side];
+            if (at === 0 || at === LAYOUT_UNITS) continue;
+            const line = joinedEdges(boxes, index, side, { x: 0, y: 0 });
+            const on = grips.filter((grip) =>
+              line.some((edge) => edge.index === grip.index && edge.side === grip.part),
+            );
+            expect(on).toHaveLength(1);
+          }
+        }
       }),
     );
   });

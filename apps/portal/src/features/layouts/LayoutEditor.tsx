@@ -315,6 +315,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             editable={!readOnly}
             selected={editor.selected}
             pointer={editor.pointer}
+            keys={editor.keys}
             actions={
               readOnly ? undefined : (
                 <>
