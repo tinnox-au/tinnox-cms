@@ -1010,6 +1010,7 @@ Merged to main with every check that ran passed: Duplicate in a layout's row men
 
 **Notes**
 - 26 Dec: Pull requests 364 to 367 are open for parts 1 to 3, stacked, for review. Part 4 (plan for a Rust trial) waits for Michael.
+- 26 Dec: PRs 364 to 367 are merged (parts 1 to 3), not released. PR 370 is open with the review fixes: a release then fails when the media worker refuses every upload. Merge it before the next release. The Rust trial plan waits for Michael's go.
 
 ### CMS-190
 from: CMS-185
