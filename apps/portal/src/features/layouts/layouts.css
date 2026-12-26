@@ -688,3 +688,13 @@
 .tx-layout-preview__short {
   box-shadow: 0 0 0 2px var(--tx-canvas-fill);
 }
+
+/* ---------- Media or apps for a zone ---------- */
+
+/* What was chosen, on one line however many there are: a choice moves nothing. */
+.tx-layout-fill__chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-inline-size: 0;
+}

@@ -78,6 +78,8 @@ import { DeleteScreensDialog } from './features/displays/list/DeleteScreensDialo
 import { RevokePlayerDialog } from './features/displays/list/ScreensList.tsx';
 import { CreateLayoutDialog } from './features/layouts/CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './features/layouts/DeleteLayoutDialog.tsx';
+import { LayoutZoneFill } from './features/layouts/LayoutZoneFill.tsx';
+import { useZoneFill } from './features/layouts/useZoneFill.ts';
 import { useMediaDelete } from './features/media/detail/useMediaDelete.tsx';
 import { AddMediaDialog } from './features/media/library/AddMediaDialog.tsx';
 import { DeleteMediaDialog } from './features/media/library/DeleteMediaDialog.tsx';
@@ -268,6 +270,29 @@ export function Host({ children }: { readonly children: ReactNode }) {
         </PushContext>
       </ToastProvider>
     </WithSession>
+  );
+}
+
+/** The dialog that fills a zone of a layout, as the layout editor holds it: a button opens it. */
+function ZoneFillOpener() {
+  const fill = useZoneFill({
+    layoutName: 'Foyer band',
+    playlists: [],
+    playlistIds: [ID(1), ID(2)],
+    contentOf: () => null,
+    onUse: noop,
+  });
+  return (
+    <>
+      <Button
+        onClick={() => {
+          fill.open(0);
+        }}
+      >
+        Choose media or apps
+      </Button>
+      <LayoutZoneFill fill={fill} label="Main zone" />
+    </>
   );
 }
 
@@ -1205,6 +1230,33 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <CreateLayoutDialog onReread={noop} open onClose={noop} />
           </Host>
         ),
+      },
+    ],
+  },
+  'features/layouts/LayoutZoneFill.tsx': {
+    scans: [
+      {
+        dialog: 'LayoutZoneFill',
+        name: 'media or apps for a zone dialog',
+        serve: () => {
+          vi.mocked(api.listMedia).mockResolvedValue({
+            items: [media(1, 'image'), media(2, 'video')],
+            storage: { usedBytes: 0, limitBytes: 1_000_000 },
+          });
+          vi.mocked(api.listApps).mockResolvedValue([app(3)]);
+          vi.mocked(api.listTags).mockResolvedValue([]);
+          vi.mocked(api.listFolders).mockResolvedValue([]);
+        },
+        element: () => (
+          <Host>
+            <ZoneFillOpener />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Choose media or apps' }).click();
+          await screen.getByRole('button', { name: /^Add Clock 3/ }).click();
+        },
+        ready: (screen) => screen.getByText('1 item: Clock 3'),
       },
     ],
   },

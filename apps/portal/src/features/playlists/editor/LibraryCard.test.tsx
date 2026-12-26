@@ -44,7 +44,7 @@ function renderCard(
   webPages: LoadResult<WebPageDto[]> | null = null,
   onAdd: (entry: LibraryEntry) => number | null = () => null,
   maps: LoadResult<WayfindingAppDto[]> | null = null,
-  dragSource: { current: DragSource | null } = { current: null },
+  dragSource: { current: DragSource | null } | null = { current: null },
   files: MediaDto[] = [],
 ) {
   listTags.mockResolvedValue([TAG]);
@@ -203,5 +203,34 @@ describe('LibraryCard: maps (CMS-117, step 3.4)', () => {
       )
       .toBeVisible();
     await expect.element(screen.getByTestId('playlist-editor-library-map')).not.toBeInTheDocument();
+  });
+});
+
+describe('LibraryCard: without a sequence to drag to (CMS-198)', () => {
+  it('drags nothing and says nothing of dragging; a press adds', async () => {
+    const onAdd = vi.fn(() => 0);
+    const screen = await renderCard(null, onAdd, null, null, [media(3, 'image')]);
+    const card = screen.getByTestId('playlist-editor-library');
+    await expect
+      .element(screen.getByText('Choose a file or an app to add it at the end.', { exact: true }))
+      .toBeVisible();
+    await expect.element(card).not.toMatchTextContent(/drag/);
+    const file = screen.getByTestId('playlist-editor-library-item');
+    expect(card.element().querySelectorAll('[draggable="true"]')).toHaveLength(0);
+    await file.click();
+    expect(onAdd).toHaveBeenCalledWith({ kind: 'media', media: media(3, 'image') });
+  });
+
+  it('opens the media library in a new tab, so that nothing chosen is lost', async () => {
+    const waiting = [media(4, 'image', { status: 'processing' })];
+    const dialog = await renderCard(null, () => null, null, null, waiting);
+    await expect
+      .element(dialog.getByRole('link', { name: 'media library, in a new tab' }))
+      .toHaveAttribute('target', '_blank');
+    await dialog.unmount();
+    const editor = await renderCard(null, () => null, null, { current: null }, waiting);
+    await expect
+      .element(editor.getByRole('link', { name: 'media library', exact: true }))
+      .not.toHaveAttribute('target');
   });
 });

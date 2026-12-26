@@ -1,6 +1,11 @@
 import { ABSOLUTE, type PlaylistSummaryDto } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
-import { guidanceText, LAYOUT_BAND_HINT, LAYOUT_EMPTY_PLAYLIST } from '../../lib/guidance.ts';
+import {
+  guidanceText,
+  LAYOUT_BAND_HINT,
+  LAYOUT_EMPTY_PLAYLIST,
+  LAYOUT_NEW_PLAYLIST,
+} from '../../lib/guidance.ts';
 import type { Side } from '../../lib/layoutGeometry.ts';
 import {
   edgeMessage,
@@ -12,8 +17,8 @@ import {
   type LayoutZoneDraft,
   type LayoutZoneErrors,
 } from '../../lib/layouts.ts';
-import { TriangleExclamationPoint } from '../../ui/icons.ts';
-import { cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
+import { Images, TriangleExclamationPoint } from '../../ui/icons.ts';
+import { Button, cx, Field, Icon, TextInput, Truncate } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import { StepperField, type StepperFieldProps } from './StepperField.tsx';
 import { useEdgeText } from './useEdgeText.ts';
@@ -45,12 +50,16 @@ export interface LayoutZoneFieldsProps {
   readonly tooSmall: boolean;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
+  /** Media or apps were chosen for the zone, and Save has not made a playlist of them yet. */
+  readonly unsaved: boolean;
   /** A save is running, or the role cannot change the layout: nothing can be changed. */
   readonly disabled: boolean;
   /** The role cannot change the layout: the band's hint states the fact only (SCR-18). */
   readonly readOnly: boolean;
   readonly onName: (name: string) => void;
   readonly onPlaylist: (playlistId: string) => void;
+  /** Opens the choice of media or apps for the zone. */
+  readonly onFill: () => void;
   /** `settled`: no blur will end the visit (`StepperField`). */
   readonly onEdge: (side: Side, text: string, settled: boolean) => void;
   /** Focus left the name or an edge field. */
@@ -131,10 +140,12 @@ export function LayoutZoneFields({
   tooSmall,
   playlists,
   knownNames,
+  unsaved,
   disabled,
   readOnly,
   onName,
   onPlaylist,
+  onFill,
   onEdge,
   onLeave,
   actions,
@@ -195,7 +206,7 @@ export function LayoutZoneFields({
               // One room for both, the more pressing first: the band's hint goes with the first
               // edge typed, and moves no field.
               <span className={cx('tx-layout-zone__under', !readOnly && 'is-kept')}>
-                {band && !empty && guidanceText(LAYOUT_BAND_HINT, !readOnly)}
+                {band && !empty && !unsaved && guidanceText(LAYOUT_BAND_HINT, !readOnly)}
                 {/* Always there for an editor: the words are announced when a choice brings them. */}
                 {(empty || !readOnly) && (
                   <span
@@ -209,6 +220,7 @@ export function LayoutZoneFields({
                         <span>{guidanceText(LAYOUT_EMPTY_PLAYLIST, !readOnly)}</span>
                       </>
                     )}
+                    {unsaved && <span>{LAYOUT_NEW_PLAYLIST}</span>}
                   </span>
                 )}
               </span>
@@ -223,12 +235,26 @@ export function LayoutZoneFields({
               playlists={playlists}
               knownNames={knownNames}
               disabled={disabled}
+              unsaved={unsaved}
               testId={`${testId}-playlist`}
               openTestId={`${testId}-open`}
               onChange={onPlaylist}
             />
           )}
         </Field>
+        {!readOnly && (
+          <div>
+            <Button
+              size="sm"
+              icon={Images}
+              aria-disabled={disabled || undefined}
+              data-testid={`${testId}-fill`}
+              onClick={disabled ? undefined : onFill}
+            >
+              Choose media or apps
+            </Button>
+          </div>
+        )}
         <div className="tx-layout-zone__edges">
           {ZONE_SIDES.map((side) => (
             <EdgeField

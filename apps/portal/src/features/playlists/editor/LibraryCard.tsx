@@ -1,13 +1,6 @@
-import type {
-  AppDto,
-  Limits,
-  MediaListResponse,
-  WayfindingAppDto,
-  WebPageDto,
-} from '@tinnox/contracts';
-import { useId, useMemo, useState, type RefObject } from 'react';
+import type { AppDto, Limits, WayfindingAppDto, WebPageDto } from '@tinnox/contracts';
+import { useId, useMemo, useState, type DragEvent, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
-import type { LoadResult } from '../../../hooks/useLoad.ts';
 import { LIBRARY_ROOT_LABEL } from '../../../lib/folderChoice.ts';
 import { mediaDisplayName } from '../../../lib/mediaName.ts';
 import {
@@ -54,10 +47,12 @@ import {
   Skeleton,
   SkeletonGroup,
   Truncate,
+  VisuallyHidden,
 } from '../../../ui/index.ts';
 import { elementByTestId, MediaThumb, TagFilter, useFolders, useTags } from '../../shared/index.ts';
 import { APP_TYPE_ICONS } from '../../apps/appIcons.ts';
 import { MEDIA_DRAG_TYPE, type DragSource } from './dragSource.ts';
+import type { Library } from './useLibrary.ts';
 import './playlistEditor.css';
 
 type DraftLimits = Pick<
@@ -85,26 +80,20 @@ const WEB_CHOICE = { value: 'web', label: 'Web pages' } as const;
  */
 const MAP_CHOICE = { value: 'wayfinding', label: 'Wayfinding' } as const;
 
+const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' } as const;
+
 const NO_APPS: readonly AppDto[] = [];
 const NO_MAPS: readonly WayfindingAppDto[] = [];
 const NO_WEB_PAGES: readonly WebPageDto[] = [];
 
-export interface LibraryCardProps {
-  readonly media: LoadResult<MediaListResponse>;
-  readonly apps: LoadResult<AppDto[]>;
-  /**
-   * The organisation's web pages (CMS-18), or null while its switch is off: then no web page is
-   * offered and the kind filter has no "Web pages".
-   */
-  readonly webPages: LoadResult<WebPageDto[]> | null;
-  /**
-   * The organisation's Wayfinding apps (CMS-117), or null while its wayfinding is switched off:
-   * then no map is offered and the kind filter has no "Wayfinding".
-   */
-  readonly maps: LoadResult<WayfindingAppDto[]> | null;
+export interface LibraryCardProps extends Library {
   readonly draft: EditorDraft;
   readonly limits: DraftLimits;
-  readonly dragSource: RefObject<DragSource | null>;
+  /**
+   * Null in a dialog, with no sequence to drag to (a zone of a layout): a press adds, and the links
+   * to the media library open a new tab, since leaving would drop what is chosen.
+   */
+  readonly dragSource: RefObject<DragSource | null> | null;
   /** Appends the item to the sequence; returns where it went, or null when refused. */
   readonly onAdd: (entry: LibraryEntry) => number | null;
   /**
@@ -134,6 +123,8 @@ export function LibraryCard({
 }: LibraryCardProps) {
   const tags = useTags('media');
   const folders = useFolders();
+  const elsewhere = dragSource === null ? NEW_TAB : {};
+  const inNewTab = dragSource === null && <VisuallyHidden>, in a new tab</VisuallyHidden>;
   const [filters, setFilters] = useState<LibraryFilters>(NO_LIBRARY_FILTERS);
   const [shown, setShown] = useState(PAGE);
   const hintId = useId();
@@ -193,6 +184,22 @@ export function LibraryCard({
 
   const folderOptions = folders.status === 'ready' ? folders.folders : [];
 
+  const dragProps = (entry: LibraryEntry, id: string, name: string) =>
+    dragSource === null
+      ? undefined
+      : {
+          draggable: !closed,
+          onDragStart: (event: DragEvent) => {
+            dragSource.current = entry;
+            event.dataTransfer.effectAllowed = 'copy';
+            event.dataTransfer.setData(MEDIA_DRAG_TYPE, id);
+            event.dataTransfer.setData('text/plain', name);
+          },
+          onDragEnd: () => {
+            dragSource.current = null;
+          },
+        };
+
   return (
     <Card
       as="section"
@@ -204,7 +211,11 @@ export function LibraryCard({
         id="tx-playlist-editor-library"
         title="Add media or apps"
         size="title"
-        description="Choose a file or an app to add it at the end, or drag it to a place in the sequence."
+        description={
+          dragSource === null
+            ? 'Choose a file or an app to add it at the end.'
+            : 'Choose a file or an app to add it at the end, or drag it to a place in the sequence.'
+        }
         actions={
           <IconButton
             icon={RefreshCw}
@@ -382,8 +393,9 @@ export function LibraryCard({
               icon={Images}
               title="No ready media or apps"
               action={
-                <ButtonLink to="/media" icon={Plus}>
+                <ButtonLink to="/media" icon={Plus} {...elsewhere}>
                   Open the media library
+                  {inNewTab}
                 </ButtonLink>
               }
             >
@@ -439,22 +451,13 @@ export function LibraryCard({
                         <button
                           type="button"
                           className="tx-playlist-editor-media"
-                          draggable={!closed}
+                          {...dragProps(entry, webPage.id, webPage.name)}
                           aria-disabled={closed || undefined}
                           aria-describedby={hintId}
                           data-web-page-id={webPage.id}
                           data-testid="playlist-editor-library-web-page"
                           onClick={() => {
                             if (!closed) onAdd(entry);
-                          }}
-                          onDragStart={(event) => {
-                            dragSource.current = entry;
-                            event.dataTransfer.effectAllowed = 'copy';
-                            event.dataTransfer.setData(MEDIA_DRAG_TYPE, webPage.id);
-                            event.dataTransfer.setData('text/plain', webPage.name);
-                          }}
-                          onDragEnd={() => {
-                            dragSource.current = null;
                           }}
                         >
                           <span className="tx-playlist-editor-media__thumb">
@@ -495,22 +498,13 @@ export function LibraryCard({
                         <button
                           type="button"
                           className="tx-playlist-editor-media"
-                          draggable={!closed}
+                          {...dragProps(entry, wayfindingApp.id, wayfindingApp.name)}
                           aria-disabled={closed || undefined}
                           aria-describedby={hintId}
                           data-wayfinding-app-id={wayfindingApp.id}
                           data-testid="playlist-editor-library-map"
                           onClick={() => {
                             if (!closed) onAdd(entry);
-                          }}
-                          onDragStart={(event) => {
-                            dragSource.current = entry;
-                            event.dataTransfer.effectAllowed = 'copy';
-                            event.dataTransfer.setData(MEDIA_DRAG_TYPE, wayfindingApp.id);
-                            event.dataTransfer.setData('text/plain', wayfindingApp.name);
-                          }}
-                          onDragEnd={() => {
-                            dragSource.current = null;
                           }}
                         >
                           <span className="tx-playlist-editor-media__thumb">
@@ -551,22 +545,13 @@ export function LibraryCard({
                         <button
                           type="button"
                           className="tx-playlist-editor-media"
-                          draggable={!closed}
+                          {...dragProps(entry, app.id, app.name)}
                           aria-disabled={closed || undefined}
                           aria-describedby={hintId}
                           data-app-id={app.id}
                           data-testid="playlist-editor-library-app"
                           onClick={() => {
                             if (!closed) onAdd(entry);
-                          }}
-                          onDragStart={(event) => {
-                            dragSource.current = entry;
-                            event.dataTransfer.effectAllowed = 'copy';
-                            event.dataTransfer.setData(MEDIA_DRAG_TYPE, app.id);
-                            event.dataTransfer.setData('text/plain', app.name);
-                          }}
-                          onDragEnd={() => {
-                            dragSource.current = null;
                           }}
                         >
                           <span className="tx-playlist-editor-media__thumb">
@@ -605,22 +590,13 @@ export function LibraryCard({
                       <button
                         type="button"
                         className="tx-playlist-editor-media"
-                        draggable={!closed}
+                        {...dragProps(entry, item.id, name)}
                         aria-disabled={closed || undefined}
                         aria-describedby={hintId}
                         data-media-id={item.id}
                         data-testid="playlist-editor-library-item"
                         onClick={() => {
                           if (!closed) onAdd(entry);
-                        }}
-                        onDragStart={(event) => {
-                          dragSource.current = entry;
-                          event.dataTransfer.effectAllowed = 'copy';
-                          event.dataTransfer.setData(MEDIA_DRAG_TYPE, item.id);
-                          event.dataTransfer.setData('text/plain', name);
-                        }}
-                        onDragEnd={() => {
-                          dragSource.current = null;
                         }}
                       >
                         <span className="tx-playlist-editor-media__thumb">
@@ -670,7 +646,11 @@ export function LibraryCard({
 
           {notReady !== null && (
             <p className="tx-small tx-muted">
-              {notReady} See the <Link to="/media">media library</Link>.
+              {notReady} See the{' '}
+              <Link to="/media" {...elsewhere}>
+                media library{inNewTab}
+              </Link>
+              .
             </p>
           )}
         </>
