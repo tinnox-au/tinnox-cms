@@ -459,6 +459,37 @@
   background-color: color-mix(in srgb, var(--tx-canvas-mark) 26%, transparent);
   color: var(--tx-zone-ink);
   container-type: size;
+  isolation: isolate;
+}
+
+/*
+ * The playlist's first thumbnail, behind the label and inside the outline, which so keeps the panel
+ * under it whatever the picture shows. The zone takes every press, so a picture starts no drag of
+ * its own. One that fails leaves the zone's own tint.
+ */
+.tx-shared-mosaic.tx-layout-preview__picture {
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  inline-size: auto;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.tx-layout-preview__picture .tx-thumb {
+  background: none;
+}
+
+/* The hatch shows through. */
+.tx-layout-preview__zone[data-small] .tx-layout-preview__picture {
+  opacity: 0.4;
+}
+
+/* An upper zone's picture would veil the label and the edge of the zone under it. */
+.tx-layout-preview__zone[data-overlaps] .tx-layout-preview__picture {
+  visibility: hidden;
 }
 
 /* A cut "Zone 2: Opening hours" would lose the number that tells the zone from the next. */
@@ -479,7 +510,8 @@
 /* A zone too thin for one line of text shows its outline only; the frame's description has its size. */
 @container (max-height: 15px) {
   .tx-layout-preview__label,
-  .tx-layout-preview__short {
+  .tx-layout-preview__short,
+  .tx-shared-mosaic.tx-layout-preview__picture {
     display: none;
   }
 }
@@ -496,6 +528,7 @@
   .tx-layout-preview__zone {
     --tx-zone-ink: CanvasText;
     --tx-canvas-mark: GrayText;
+    --tx-canvas-fill: Canvas;
 
     forced-color-adjust: none;
   }
@@ -609,11 +642,20 @@
 
 .tx-layout-preview__label,
 .tx-layout-preview__short {
+  border-radius: var(--r-xs);
+  /* The panel's own colour, so the words read over any picture. */
+  background: var(--tx-canvas-fill);
   font-size: 12px;
   line-height: 16px;
 }
 
+/* Clear of the outline at both ends. */
 .tx-layout-preview__label {
-  max-inline-size: 100%;
+  max-inline-size: calc(100% - 6px);
   padding-inline: var(--s-2);
+}
+
+/* Room around it that takes none from a zone a few pixels wide. */
+.tx-layout-preview__short {
+  box-shadow: 0 0 0 2px var(--tx-canvas-fill);
 }

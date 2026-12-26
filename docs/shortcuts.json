@@ -344,12 +344,12 @@
     {
       "id": "SH-36",
       "path": "apps/portal/src/features/layouts/LayoutPreview.tsx",
-      "hash": "8a1682152011",
-      "what": "The layout preview draws zone outlines only, with no live content or 1:1 zoom.",
-      "why": "It shows the geometry the editor is changing.",
+      "hash": "cba38618c938",
+      "what": "The layout preview shows one still thumbnail of each zone's playlist, with no playback or 1:1 zoom.",
+      "why": "It shows the geometry the editor is changing, and which content is in which zone. Narrowed from outlines only when Michael asked for the pictures on 2026-12-26 (CMS-183).",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
-      "source": "docs/portal-v2/stage-b.md:2623",
-      "removedBy": "Add live content or zoom if operators ask."
+      "source": "docs/portal-v2/stage-b.md:2625",
+      "removedBy": "Add playback or zoom if operators ask."
     },
     {
       "id": "SH-37",

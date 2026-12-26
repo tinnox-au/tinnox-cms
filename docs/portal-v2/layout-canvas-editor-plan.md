@@ -37,7 +37,7 @@ Each choice, with its reason in a line or two.
 14. **Undo covers the zones and the band text, never the name or the description.** One drag is one step, recorded on release.
 15. **The preview stays in view beside the fields** on a wide, tall enough window (since CMS-173). Elsewhere Details sits beside Preview, and Zones runs across the full width under them (`docs/portal-v2/design-system.md:214`).
 16. **The held-save check finds pointer surfaces by their computed `touch-action: none`.** It does not rely on an attribute the author must remember to add.
-17. **No playlist pictures in zones.** SH-36 stays.
+17. **One playlist picture in each zone, no playback.** The first plan had no pictures. Michael asked for them on 2026-12-26 (CMS-183), so SH-36 is narrowed to what is still not built (4.14).
 18. **This plan has no player test for gapped and inset layouts.** That is open question 5.
 19. **Corrections found while checking.** Client question 12 is at `stage-b.md:2850`. The Stepper sets `inputMode` after the spread props, so a value passed in is lost (`apps/portal/src/ui/Stepper.tsx:81-83`). Slice 1 fixes that in one line.
 
@@ -69,7 +69,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 | Delete | Asks for confirmation | Not observed | No dialog. Undo brings the zone back. | Undo exists from slice 1. |
 | Snapping | Guides | A "Snap to Grid" setting (`:100`) | Always on: to neighbours, otherwise to whole per cent | A gap of a few basis points shows as a black hairline (`player-protocol-v1.md:313`). **Differs from Yodeck: there is no setting.** |
 | Zoom | (not judged) | Minus, percentage, plus (`:93`) | None (SH-36) | The frame fits its column. **Differs from Yodeck.** |
-| Content on the canvas | Live content and a playback preview | Media, apps and text placed on the canvas (`:95-99`) | Outlines and labels only (SH-36, `apps/portal/src/features/layouts/LayoutPreview.tsx:34`) | Playback needs a read per zone. Content placed in a zone needs a contract change (Q7). |
+| Content on the canvas | Live content and a playback preview | Media, apps and text placed on the canvas (`:95-99`) | Outlines, labels and one thumbnail per zone (since CMS-183); no playback (SH-36, `apps/portal/src/features/layouts/LayoutPreview.tsx`) | Playback needs a read per zone. Content placed in a zone needs a contract change (Q7). |
 | Shape | Asks for a resolution | A screen-type popover: Landscape, Portrait, Custom, aspect ratio (`:94`) | "Preview on": Landscape, Portrait or a real screen. By default, a screen that uses the layout. | A layout has no resolution, so nothing is stored. |
 | Checks for each screen | In the publish dialog | Not observed | While editing, for the screens that use the layout | The displays are already loaded (`LayoutPreview.tsx:12`, `:38`), and each carries `assignedLayout` (`packages/contracts/src/display.ts:141`). |
 | Styling and words | (not reused) | (not reused) | DEC-31: our own words and icons (`decisions-2026-11.md:46`) | No reuse |
@@ -93,7 +93,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 **Not planned, by choice.** Each of these is portal-only and is later work:
 - canvas keys;
 - zoom or a 1:1 view, and a taller frame;
-- playlist pictures or playback in zones;
+- playback in zones (a picture per zone came with CMS-183, 4.14);
 - align, distribute and Fill space;
 - multi-select;
 - more presets and a gallery (the create dialog offers one other starting shape since CMS-173: a main zone with two zones beside it);
@@ -128,7 +128,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - **Slice 1 lifts the shape choice and the displays read** out of `LayoutPreview` (`:37-41`) into `LayoutEditor`. `LayoutPreview` then gets them as props. Both the size lines and the least size (5.5) need the shape. No new read is added.
 - **From slice 4, the default shape** is the first screen whose `assignedLayout.id` is this layout, otherwise Landscape. The choice is never saved. A Viewer may still change it (`tests/e2e/11-accessibility.spec.ts:453-457`).
 - The frame keeps its 360 px maximum height (`screenDetail.css:297-299`), and takes less in a low window while the card stays in view.
-- Zones have a faint fill. A part of the screen that no zone covers is said in the frame's description and, as a warning with an icon in a polite status, under the frame: "Part of the screen has no zone and stays black." While an edge is typed the status waits as "Too small" does. Two zones that overlap are both tinted. A zone under 80 px wide shows "Main", "2", "3" or "4".
+- Zones have a faint fill and, since CMS-183, a picture of their playlist (4.14). A part of the screen that no zone covers is said in the frame's description and, as a warning with an icon in a polite status, under the frame: "Part of the screen has no zone and stays black." While an edge is typed the status waits as "Too small" does. Two zones that overlap are both tinted. A zone under 80 px wide shows "Main", "2", "3" or "4".
 - Under the frame a line gives the selected zone's edges, in the unit of the fields, and its pixel size, live during a drag, and says "Smallest size on {label}" at the least size ("Smallest size, 1 %" where no screen sets it), or names another zone that is at its least. It is not a live region: the announcer speaks on release.
 - Each zone is drawn from the pixel rectangle a push gives it (`zoneSizes`, `lib/layouts.ts:331-346`), so it rounds as the player does.
 - **From slice 1, the preview draws each zone whose edges read and leaves the others out.** Every zone keeps its index, so test ids and labels stay in step (`LayoutPreview.tsx:44-45`, `:85-86`). When no zone reads, the frame shows "No zone has edges that read yet." That replaces the band-height text at `:81`. In the preset, an unreadable band height does not blank the canvas, because the zones keep their last valid sizes (6.2, `withBand`).
@@ -276,7 +276,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 ### 4.13 Zoom and snapping
 
-- **No zoom.** Pixel sizes are in the frame's description (`LayoutPreview.tsx:78-80`), under the frame, in each size line and in the warnings. SH-36 stays as it is.
+- **No zoom.** Pixel sizes are in the frame's description (`LayoutPreview.tsx:78-80`), under the frame, in each size line and in the warnings. SH-36 still records it.
 - **Snapping** applies to pointer drags only:
   - The tolerance on each axis is the smaller of 8 screen px and 2 % of that side (200 bp).
   - The targets are 0, 10000, and other zones' edges on that axis that are not moving with the line.
@@ -285,7 +285,16 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 ### 4.14 Live preview
 
-The canvas redraws from the draft on every edit. Zones stay outlines and labels (SH-36).
+The canvas redraws from the draft on every edit.
+
+Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors and Viewers, from the playlists the page has already read (`previewMediaIds`), so there is no new read. There is still no playback and no 1:1 zoom (SH-36).
+
+- **One picture, not the mosaic.** On real screenshots the seams of a mosaic looked like the edges of zones, and a thin band showed strips behind its label. One picture is also one or two media requests per zone instead of up to eight.
+- It is decoration (`aria-hidden`): the frame's description is unchanged. It is not what a screen shows, whose fit and crop differ, and no text says it is.
+- It lies 3 px inside the zone, so the outline keeps the panel under it. The label and the short form have a backing in the panel's colour, or `Canvas` in a contrast theme.
+- In a zone that is too small it is drawn at 40 %, so the hatch shows through. In zones that overlap it is hidden, because the upper picture would veil the label and the edge of the zone underneath.
+- It takes no pointer events, and a drag neither remounts it nor asks for it again.
+- A zone too thin for its label, a zone with no playlist, and a playlist with no media (empty, or only apps, maps or web pages) or that is not in the list show the plain outline. A thumbnail that does not load leaves the zone's own tint.
 
 ### 4.15 Checks for each screen
 
@@ -861,7 +870,7 @@ New tests make their own layouts through `operator.api.createLayout` (`tests/e2e
   - `acceptedBy`, per open question 2.
 
   `stage-b.md:2615` (the entry's `source`) gets the new marker text.
-- **SH-36** (`:345-353`). The comment at `LayoutPreview.tsx:34` stays word for word, and so does the entry.
+- **SH-36** (`:345-353`). The comment at `LayoutPreview.tsx:34` stays word for word, and so does the entry. (Since CMS-183 both say one thumbnail per zone, with no playback or 1:1 zoom.)
 - No new shortcut. The cuts of section 3 are design choices, written in `stage-b.md`. `npm run check:shortcuts` holds both entries.
 - **`docs/portal-v2/design-system.md`, section 8:**
   - slice 1, at `:217`: "The layout editor's edge fields are a grid of at most two columns that stacks one per row when two Steppers do not fit." This is the exception to paired fields.
@@ -938,7 +947,7 @@ Gated by question 1, option (a).
 - **Tests**: unit and component only.
 - **Proves:** a zone that would block a real screen's push is named while editing, with no new read.
 
-**Cut, possible later:** canvas keys; swapping zones by drag; pictures per zone (`PlaylistMosaic`, `apps/portal/src/features/shared/PlaylistMosaic.tsx:31-60`); zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
+**Cut, possible later:** canvas keys; swapping zones by drag; zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
 
 ## 10. Risks and things unverified pending runtime
 
