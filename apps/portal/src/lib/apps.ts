@@ -8,11 +8,13 @@
 import {
   APP_TYPES,
   AppCreateSchema,
+  type TEXT_LOOK_KEYS,
   type ApiErrorDetail,
   type AppContent,
   type AppDto,
   type AppType,
   type DisplayDto,
+  type TextSettings,
 } from '@tinnox/contracts';
 import { sameJson } from '@tinnox/domain';
 import { contrastRatio, parseColour } from './contrast.ts';
@@ -205,6 +207,8 @@ export const APP_FIELD_LABELS: Readonly<Record<string, string>> = {
   rows: 'Rows',
   rowSlots: 'Row slots',
   textSize: 'Text size',
+  textWeight: 'Weight',
+  textAlign: 'Alignment',
   pageSeconds: 'Seconds per page',
   textColour: 'Text colour',
   backgroundColour: 'Background colour',
@@ -375,6 +379,65 @@ export function appErrorsFromApi(details: readonly ApiErrorDetail[]): AppErrors 
         : `The server refused this value: ${message}`;
   }
   return errors;
+}
+
+// ---------------------------------------------------------------------------
+// A text app's look
+
+/** One choice of a text app's look, for its heading and message together (CMS-200). */
+export interface TextLookChoice {
+  readonly key: (typeof TEXT_LOOK_KEYS)[number];
+  readonly hint?: string;
+  /** The option the settings hold no key for: how every text app looked before the choices. */
+  readonly unset: string;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+}
+
+/** The choices in the order of the form. */
+export const TEXT_LOOK: readonly TextLookChoice[] = [
+  {
+    key: 'textSize',
+    hint: 'Auto makes the text as large as fits. The other sizes stay the same however long the text is, and shrink only when it does not fit.',
+    unset: 'auto',
+    options: [
+      { value: 'auto', label: 'Auto' },
+      { value: 'small', label: 'Small' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'large', label: 'Large' },
+    ],
+  },
+  {
+    key: 'textWeight',
+    unset: 'bold',
+    options: [
+      { value: 'bold', label: 'Bold' },
+      { value: 'normal', label: 'Normal' },
+    ],
+  },
+  {
+    key: 'textAlign',
+    unset: 'centre',
+    options: [
+      { value: 'left', label: 'Left' },
+      { value: 'centre', label: 'Centre' },
+      { value: 'right', label: 'Right' },
+    ],
+  },
+];
+
+/** The option a text app has for a choice. */
+export function textLookOf(settings: TextSettings, choice: TextLookChoice): string {
+  return settings[choice.key] ?? choice.unset;
+}
+
+/** The settings with one choice made; the option that is stored as no key takes the key away. */
+export function withTextLook(
+  settings: TextSettings,
+  choice: TextLookChoice,
+  value: string,
+): TextSettings {
+  const { [choice.key]: _before, ...rest } = settings;
+  return value === choice.unset ? rest : { ...rest, [choice.key]: value };
 }
 
 // ---------------------------------------------------------------------------

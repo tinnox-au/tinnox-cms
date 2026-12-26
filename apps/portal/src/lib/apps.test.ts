@@ -2,8 +2,10 @@ import {
   APP_TYPES,
   AppContentSchema,
   DirectorySettingsSchema,
+  TEXT_LOOK_KEYS,
   type AppContent,
   type AppDto,
+  type TextSettings,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -25,8 +27,11 @@ import {
   previewShapes,
   previewZoneNote,
   sameOnceTidied,
+  TEXT_LOOK,
+  textLookOf,
   usedInLabel,
   validateAppDraft,
+  withTextLook,
   type AppDraft,
 } from './apps.ts';
 import { INCOMPLETE_DATE_TIME } from './mediaDetailDraft.ts';
@@ -313,6 +318,67 @@ describe('the app draft', () => {
         { path: 'other', message: 'x' },
       ]),
     ).toEqual(['Foyer loop']);
+  });
+});
+
+describe("a text app's size, weight and alignment (CMS-200)", () => {
+  const settings = {
+    heading: 'Welcome',
+    body: 'Please sign in',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+  };
+  const saved = withContent({ type: 'text', settings });
+  const look = (s: TextSettings) => TEXT_LOOK.map((choice) => textLookOf(s, choice));
+
+  it('reads an app saved before the choices as automatic, bold and centred', () => {
+    expect(look(settings)).toEqual(['auto', 'bold', 'centre']);
+    expect(look({ ...settings, textSize: 'large', textWeight: 'normal', textAlign: 'left' })).toEqual(
+      ['large', 'normal', 'left'],
+    );
+  });
+
+  it('sends a choice, and nothing once the choice is put back', () => {
+    for (const choice of TEXT_LOOK) {
+      for (const { value } of choice.options) {
+        const chosen = withTextLook(settings, choice, value);
+        const draft = edit(saved, { content: { type: 'text', settings: chosen } });
+        expect(textLookOf(chosen, choice)).toBe(value);
+        if (value === choice.unset) {
+          expect(chosen).toEqual(settings);
+          expect(Object.keys(chosen)).toEqual(Object.keys(settings));
+          expect(appIsDirty(draft, saved)).toBe(false);
+        } else {
+          expect(validateAppDraft(draft, saved)).toEqual({
+            ok: true,
+            value: { content: { type: 'text', settings: { ...settings, [choice.key]: value } } },
+          });
+        }
+        // From any other choice, the one before it leaves nothing behind.
+        const back = withTextLook(chosen, choice, choice.unset);
+        expect(appIsDirty(edit(saved, { content: { type: 'text', settings: back } }), saved)).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  it('offers exactly what the contract takes', () => {
+    expect(TEXT_LOOK.map((choice) => choice.key)).toEqual([...TEXT_LOOK_KEYS]);
+    for (const choice of TEXT_LOOK) {
+      expect(choice.options.filter(({ value }) => value === choice.unset)).toHaveLength(1);
+      for (const { value } of choice.options) {
+        const content = { type: 'text', settings: { ...settings, [choice.key]: value } };
+        expect(AppContentSchema.safeParse(content).success, value).toBe(value !== choice.unset);
+      }
+    }
+  });
+
+  it('names each choice in the error summary', () => {
+    const errors = appErrorsFromApi(
+      TEXT_LOOK_KEYS.map((key) => ({ path: `content.settings.${key}`, message: 'not known' })),
+    );
+    expect(appErrorFields(errors).map(appFieldLabel)).toEqual(['Text size', 'Weight', 'Alignment']);
   });
 });
 

@@ -4,6 +4,7 @@ import type {
   CountdownSettings,
   DateSettings,
   QrSettings,
+  TextSettings,
   TickerSettings,
 } from '@tinnox/contracts';
 import { directory } from './directory.ts';
@@ -21,6 +22,11 @@ export interface AppEnv {
   reducedMotion: boolean;
   /** Called when the text starts or stops overflowing (portal preview warning). */
   onOverflow?(overflowing: boolean): void;
+  /**
+   * Portal preview only: whether a text app with a size of its own is drawn smaller than that
+   * size, because the text does not fit at it. Called after every layout of such an app.
+   */
+  onSizeReduced?(reduced: boolean): void;
   /**
    * Portal preview only, for its page buttons and its note on long names: a directory's pages
    * and the rows (from 0) whose name is drawn smaller than the rest or cut. Called after a layout
@@ -59,6 +65,17 @@ export const FONT =
   "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 /** Character heights per second (stage-b.md section 14). */
 const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium: 3, fast: 4.5 };
+/**
+ * A text app's message at each size is the square root of its box's area divided by this, its
+ * heading 1.6 times that. By area, because a size then holds about as much text in a landscape
+ * zone as in a portrait one or a band (measured, CMS-200): small nearly the longest text the app
+ * takes, medium a heading and 100 characters, large a short sentence.
+ */
+const TEXT_SIZE_DIVISORS: Record<NonNullable<TextSettings['textSize']>, number> = {
+  small: 16,
+  medium: 11,
+  large: 8,
+};
 
 /** The root's content box (inside its padding) and the sizes derived from its short side. */
 export interface Box {
@@ -206,18 +223,43 @@ function countdown(root: HTMLElement, s: CountdownSettings, ctx: Ctx): Drawn {
  * Text, and a still ticker: a heading line over a wrapping body, fitted together. The heading
  * wraps only when it cannot fit on one line at a readable size (a 60-character heading on a
  * landscape screen cannot).
+ *
+ * With a size chosen, the text is drawn at it, a long heading wrapped, and shrinks only when it
+ * does not fit: first at spaces, down to the readability floor or the size chosen if that is
+ * smaller, then as any text does (`fitBreakingWords`).
  */
-function textBlock(root: HTMLElement, heading: string, body: string): Drawn {
+function textBlock(
+  root: HTMLElement,
+  { heading, body, textSize }: Pick<TextSettings, 'heading' | 'body' | 'textSize'>,
+  env?: AppEnv,
+): Drawn {
   const box = stage(root);
   const block = div({ width: '100%' });
   const head = div({}, heading);
   if (heading !== '') {
-    // The heading is at most 1.6 times the body size.
-    if (body !== '') setStyles(head, { 'font-size': '1.6em', 'margin-bottom': '0.15em' });
+    // The heading is at most 1.6 times the body size; at a size chosen, with or without a body.
+    if (body !== '' || textSize !== undefined) head.style.setProperty('font-size', '1.6em');
+    if (body !== '') head.style.setProperty('margin-bottom', '0.15em');
     block.append(head);
   }
   if (body !== '') block.append(div({ 'white-space': 'pre-line' }, body));
   box.append(block);
+  if (textSize !== undefined) {
+    return {
+      layout(b) {
+        const chosen = Math.sqrt(b.width * b.height) / TEXT_SIZE_DIVISORS[textSize];
+        const overflowing = fitBreakingWords(block, box, {
+          max: chosen,
+          min: Math.min(b.min, chosen),
+          last: Math.min(b.last, chosen),
+        });
+        // A tenth of a pixel for the rounding of a size written to CSS and read back.
+        const drawn = parseFloat(block.style.getPropertyValue('font-size'));
+        env?.onSizeReduced?.(drawn < chosen - 0.1);
+        return overflowing;
+      },
+    };
+  }
   const share = body === '' ? 0.8 : 0.5;
   return {
     layout(b) {
@@ -231,8 +273,15 @@ function textBlock(root: HTMLElement, heading: string, body: string): Drawn {
   };
 }
 
+/** The Text app: its block, with the weight and the side it has instead of bold and centred. */
+function textApp(root: HTMLElement, s: TextSettings, ctx: Ctx): Drawn {
+  if (s.textWeight === 'normal') root.style.setProperty('font-weight', '400');
+  if (s.textAlign !== undefined) root.style.setProperty('text-align', s.textAlign);
+  return textBlock(root, s, ctx.env);
+}
+
 function ticker(root: HTMLElement, s: TickerSettings, ctx: Ctx): Drawn {
-  if (ctx.env.reducedMotion) return textBlock(root, '', s.text);
+  if (ctx.env.reducedMotion) return textBlock(root, { heading: '', body: s.text });
   // The band spans the whole root, so the text runs edge to edge, centred vertically.
   const band = div({
     position: 'absolute',
@@ -349,7 +398,7 @@ function build(root: HTMLElement, content: AppContent, ctx: Ctx): Drawn {
     case 'qr':
       return qr(root, content.settings);
     case 'text':
-      return textBlock(root, content.settings.heading, content.settings.body);
+      return textApp(root, content.settings, ctx);
     case 'directory':
       return directory(root, content.settings, ctx);
   }
