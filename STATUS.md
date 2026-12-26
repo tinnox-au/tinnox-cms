@@ -1023,6 +1023,9 @@ from: CMS-37
 ### CMS-192
 from: CMS-37
 
+**Notes**
+- 26 Dec: 26 Dec: due before the production environment stack, which makes the data disk; the database stack comes after it. Check both key ids afterwards.
+
 ### CMS-193
 from: CMS-37
 
