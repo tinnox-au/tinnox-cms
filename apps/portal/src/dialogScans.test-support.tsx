@@ -278,6 +278,7 @@ function ZoneFillOpener() {
   const fill = useZoneFill({
     layoutName: 'Foyer band',
     playlists: [],
+    stored: [],
     playlistIds: [ID(1), ID(2)],
     contentOf: () => null,
     onUse: noop,

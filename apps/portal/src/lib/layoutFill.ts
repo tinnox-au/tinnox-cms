@@ -169,15 +169,15 @@ export function createLayoutFill() {
     open.id ??= (await calls.create(unfinished)).id;
     const current = await calls.read(open.id);
     // The answer was lost, and it did go through, perhaps late: it is the playlist of what it
-    // holds. This content first, which may have been chosen again since, unchanged.
-    const went = [fill, ...open.sent].find((one) => !editorIsDirty(one.draft, current));
-    if (went !== undefined) {
-      went.storedAs = current.id;
+    // holds. So it is of an equal choice, for an Undo that leads back to that one.
+    const went = [fill, ...open.sent].filter((one) => !editorIsDirty(one.draft, current));
+    if (went.length > 0) {
+      for (const one of went) one.storedAs = current.id;
       open = null;
-      if (went !== fill) await makeOne(fill, calls);
+      if (!went.includes(fill)) await makeOne(fill, calls);
       return;
     }
-    if (current.name !== unfinished || current.items.length > 0) {
+    if (editorIsDirty({ ...NOTHING_CHOSEN, name: unfinished }, current)) {
       open = null;
       throw CHANGED('The new playlist was changed');
     }
@@ -205,25 +205,26 @@ export function createLayoutFill() {
             zones: draft.zones.map((zone) => ({ ...zone, playlistId: idOf(zone.playlistId) })),
           },
     /**
-     * The playlists `read`, and after them what `draft` (`withIds`) holds that `read` does not. The
-     * one being made is left out while the draft waits for it, unless a zone holds it: it would be
-     * there twice.
+     * The playlists `read`, and after them what `draft` (`withIds`) holds that they do not. Without
+     * the one this page has not filled, and, unless a zone holds it, without the one whose answer
+     * was lost while an entry of the same name stands for it: it would be there twice.
      */
     listed: (
       read: readonly PortalPlaylistSummary[],
       draft: LayoutDraft,
     ): readonly PortalPlaylistSummary[] => {
       const used = new Set(draft.zones.map((zone) => zone.playlistId));
+      const waiting = new Set([...used].flatMap((id) => unmade(id)?.draft.name ?? []));
+      const others = read.filter(
+        (one) =>
+          one.name !== unfinished &&
+          (used.has(one.id) || one.id !== open?.id || !waiting.has(one.name)),
+      );
       const own = [...fills].flatMap(([key, { summary }]) => {
         const id = idOf(key);
-        return used.has(id) && !read.some((one) => one.id === id) ? [{ ...summary, id }] : [];
+        return used.has(id) && !others.some((one) => one.id === id) ? [{ ...summary, id }] : [];
       });
-      if (own.length === 0) return read;
-      const waits = open !== null && own.some(({ id }) => unmade(id) !== null);
-      const others = waits
-        ? read.filter((one) => used.has(one.id) || (one.id !== open?.id && one.name !== unfinished))
-        : read;
-      return [...others, ...own];
+      return others.length === read.length && own.length === 0 ? read : [...others, ...own];
     },
     /** Whether `value` holds a content with no playlist yet. */
     isDue: (value: LayoutInput): boolean => due(value).length > 0,

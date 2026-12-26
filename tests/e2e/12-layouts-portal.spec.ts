@@ -556,8 +556,12 @@ test('apps chosen for a zone become a playlist with Save, and the playlist it ha
   await page.goto(`${PORTAL_URL}/layouts/${id}`);
   await page.getByTestId('layout-zone-0-fill').click();
   const dialog = page.getByTestId('layout-fill-dialog');
-  await dialog.getByRole('button', { name: `Add ZZ layout ticker ${runId}` }).click();
-  await dialog.getByRole('button', { name: `Add ZZ layout clock ${runId}` }).click();
+  // The search first: a library with many files shows its apps only after them.
+  const search = dialog.getByRole('searchbox', { name: 'Search media and apps' });
+  for (const app of [`ZZ layout ticker ${runId}`, `ZZ layout clock ${runId}`]) {
+    await search.fill(app);
+    await dialog.getByRole('button', { name: `Add ${app}` }).click();
+  }
   await page.getByTestId('layout-fill-use').click();
   await expect(dialog).toBeHidden();
   // Nothing is stored before Save, so an Undo or a page left makes no playlist.

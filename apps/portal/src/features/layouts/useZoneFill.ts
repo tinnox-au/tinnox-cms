@@ -19,6 +19,8 @@ export interface ZoneFillOptions {
   readonly layoutName: string;
   /** Every playlist the selects offer, those of the zones' own content included. */
   readonly playlists: readonly PortalPlaylistSummary[];
+  /** The playlists that are stored, as they were read last. */
+  readonly stored: readonly PortalPlaylistSummary[];
   /** By zone: the playlist it holds, or the key of its content. */
   readonly playlistIds: readonly string[];
   /** What was chosen for a zone, while no playlist is made of it. */
@@ -53,6 +55,7 @@ export interface ZoneFill {
 export function useZoneFill({
   layoutName,
   playlists,
+  stored,
   playlistIds,
   contentOf,
   onUse,
@@ -100,10 +103,14 @@ export function useZoneFill({
     },
     use: () => {
       if (!at.opened || draft.items.length === 0) return;
-      // The zone's own content of before gives way, so its name is free: unless another zone holds it.
-      const replaced = contentOf(at.zone) === null ? undefined : playlistIds[at.zone];
+      // The zone's own content of before gives way, so its name is free: unless another zone holds
+      // it, or a playlist was made of it and only the answer was lost.
+      const before = contentOf(at.zone);
+      const replaced = before === null ? undefined : playlistIds[at.zone];
       const kept = playlistIds.filter((id, zone) => zone !== at.zone && id === replaced).length > 0;
-      const taken = playlists.filter(({ id }) => kept || id !== replaced).map(({ name }) => name);
+      const taken = [...stored, ...playlists.filter(({ id }) => kept || id !== replaced)].map(
+        ({ name }) => name,
+      );
       const named = { ...draft, name: zoneContentName(draft.items, layoutName, taken) };
       const checked = validateEditorDraft(named, limits);
       if (!checked.ok) {
@@ -112,6 +119,8 @@ export function useZoneFill({
         return;
       }
       setAt({ ...at, opened: false });
+      // The same again is the same content: a playlist may have been made of it already.
+      if (JSON.stringify(before?.body.items) === JSON.stringify(checked.value.items)) return;
       onUse(at.zone, { draft: named, body: checked.value });
     },
   };

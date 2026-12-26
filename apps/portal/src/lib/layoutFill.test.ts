@@ -95,6 +95,9 @@ function playlistServer() {
     const next: PlaylistDto = {
       ...before,
       name: body.name,
+      description: body.description ?? null,
+      transition: body.transition ?? before.transition,
+      shuffle: body.shuffle ?? before.shuffle,
       items: body.items.map((item, position) => {
         if (!('mediaId' in item)) throw new Error('these tests store files only');
         const file = item.mediaId === SUNRISE.id ? SUNRISE : FILM;
@@ -340,6 +343,37 @@ describe('createLayoutFill: making the playlists', () => {
     }
   });
 
+  it('leads each of two equal choices to the one playlist, so that Undo makes no other', async () => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const [before, again] = [fill.add(chosen('A', SUNRISE)), fill.add(chosen('A', SUNRISE))];
+    server.calls.replace.mockImplementationOnce((from, body) => {
+      server.replace(from, body);
+      return Promise.reject(LOST());
+    });
+    await failed(fill.make(input(before), server.calls));
+    await fill.make(input(again), server.calls);
+    await fill.make(input(before), server.calls);
+    expect(server.held()).toEqual([['A', 'sunrise.jpg']]);
+    expect(sentAs(fill, before)).toBe(sentAs(fill, again));
+  });
+
+  it('never offers the playlist it has not filled, and names it right once it has', async () => {
+    const server = playlistServer();
+    const fill = createLayoutFill();
+    const key = fill.add(chosen('A', SUNRISE));
+    server.calls.replace.mockRejectedValueOnce(refusal(400, 'validation_failed'));
+    await failed(fill.make(input(key), server.calls));
+    const read = await server.calls.list();
+    expect(read).toHaveLength(1);
+    expect(fill.listed(read, draftOf(ID(1)))).toEqual([]);
+    await fill.make(input(key), server.calls);
+    // The list of before the save is still the one that was read.
+    expect(fill.listed(read, fill.withIds(draftOf(key)))).toMatchObject([
+      { id: server.stored[0]?.id, name: 'A', itemCount: 1 },
+    ]);
+  });
+
   it('lists a playlist that is not confirmed once, as the content the zone holds', async () => {
     const server = playlistServer();
     const fill = createLayoutFill();
@@ -363,6 +397,8 @@ describe('createLayoutFill: making the playlists', () => {
     const other = fill.add(chosen('B', FILM));
     const both = fill.listed(await server.calls.list(), draftOf(other, stored));
     expect(both.map(({ id }) => id)).toEqual([stored, other]);
+    // Content of another name does not stand for it.
+    expect(fill.listed(await server.calls.list(), draftOf(other))).toHaveLength(2);
     // Once no zone waits for it, it is a playlist like any other.
     expect(fill.listed(await server.calls.list(), draftOf(ID(1)))).toHaveLength(1);
   });
@@ -428,6 +464,11 @@ describe('createLayoutFill: making the playlists', () => {
 
   it.each([
     ['gave it items and kept its name', (name: string) => chosen(name, FILM).body, 'film.mp4'],
+    [
+      'only described it',
+      (name: string) => ({ ...chosen(name, FILM).body, items: [], description: 'For the foyer' }),
+      undefined,
+    ],
     ['only named it', () => ({ ...chosen('Theirs', FILM).body, items: [] }), undefined],
   ])('leaves it alone too when someone else %s', async (_how, theirs, held) => {
     const server = playlistServer();

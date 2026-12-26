@@ -485,6 +485,49 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     expect(options()).toHaveLength(1);
   });
 
+  it('changes nothing when the same content is used again', async () => {
+    const screen = await openEditor();
+    await fillZone(screen, ['sunrise.png', 'film.mp4']);
+    const key = playlistOf(screen).element().querySelector('option:checked');
+    await opener(screen).click();
+    await screen.getByTestId('layout-fill-remove-last').click();
+    await file(screen, 'film.mp4').click();
+    await confirm(screen).click();
+    await closed(screen);
+    await expect.element(playlistOf(screen)).toHaveValue((key as HTMLOptionElement).value);
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(playlistOf(screen)).toHaveValue(ID(1));
+  });
+
+  it('tells content that was changed after a lost answer from the playlist that was made', async () => {
+    api.replacePlaylist.mockImplementationOnce((from, body) => {
+      replace(from, body);
+      return Promise.reject(LOST());
+    });
+    const screen = await renderLayoutEditor({ element: <LayoutEditorPage /> });
+    await fillZone(screen, ['sunrise.png', 'film.mp4']);
+    const reads = api.listPlaylists.mock.calls.length;
+    await save(screen);
+    await vi.waitFor(() => {
+      expect(api.listPlaylists.mock.calls.length).toBeGreaterThan(reads);
+    });
+    await opener(screen).click();
+    await screen.getByTestId('layout-fill-remove-last').click();
+    await file(screen, 'Clock 7').click();
+    await confirm(screen).click();
+    await closed(screen);
+    await expect
+      .element(playlistOf(screen))
+      .toHaveDisplayValue('sunrise.png and 1 more · Foyer band (2)');
+    const names = [...playlistOf(screen, 1).element().querySelectorAll('option')]
+      .map(({ text }) => text)
+      .filter((text) => text.startsWith('sunrise'));
+    expect(names).toEqual([
+      'sunrise.png and 1 more · Foyer band',
+      'sunrise.png and 1 more · Foyer band (2)',
+    ]);
+  });
+
   it('takes no more than a playlist may hold', async () => {
     const screen = await openEditor('editor', {
       limits: { ...DEFAULT_LIMITS, maxPlaylistItems: 2 },

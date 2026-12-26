@@ -126,6 +126,7 @@ export function LayoutEditor({
   const fill = useZoneFill({
     layoutName: editor.title,
     playlists,
+    stored: playlistsRead,
     playlistIds: draft.zones.map((zone) => zone.playlistId),
     contentOf: editor.contentOf,
     onUse: editor.changeContent,
