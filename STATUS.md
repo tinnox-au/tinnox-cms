@@ -17,7 +17,6 @@ reviewed: never
 
 | Id | Decision | With | Since |
 |---|---|---|---|
-| CMS-100 | Open sign-up: decide whether Stripe may hold billing data outside Australia (a named exception to DEC-13); needed before any Stripe code | - | 16 Dec |
 | CMS-101 | Open sign-up: decide how a self-serve customer orders a TINNOX player; it gates the day the product opens | - | 16 Dec |
 
 ## Waiting on others
@@ -40,7 +39,6 @@ None.
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
-| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
@@ -90,11 +88,9 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-198 | Layout editor: fill a zone with media or an app without leaving the editor | Michael 26 Dec | - | 26 Dec |
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
-| CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
-| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | - | 26 Dec |
+| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
@@ -106,11 +102,14 @@ None.
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
+| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | #371 | 26 Dec |
+| CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | #373 | 26 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
 | CMS-188 | 26 Dec | Layouts: duplicate a layout from the list | #360 |
 | CMS-187 | 26 Dec | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
@@ -197,6 +196,7 @@ None.
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the…: Node 24 LTS, official arm64 binaries pinned by checksum, not… | Michael, 7 Dec |
 | CMS-57 | Device Wi-Fi: Ethernet by default at sites; for a Wi-Fi site a per-device WPA2-only line in tinnox-setup.txt; automatic SAE recovery only if installers get it… | Michael, 8 Dec |
 | CMS-74 | Revise CMS-57: Yes: Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure on… | Michael, 8 Dec |
+| CMS-100 | Open sign-up: Yes: a named exception to DEC-13 for billing data held by Stripe outside Australia, stated in the privacy statement; a customer who cannot… | Michael, 26 Dec |
 
 ## Cards
 
@@ -440,20 +440,6 @@ from: CMS-20
 
 ### CMS-99
 from: CMS-20
-
-### CMS-100
-from: CMS-20
-
-Stripe keeps billing data outside Australia: business name, ABN, billing contact, address and card details. DEC-13 says customer data stays in Australia and names no payment provider. Design: docs/self-serve-signup-and-billing-design.md section 7.11 and decision 12.
-
-**Options**
-- a) Yes: a named exception to DEC-13 for billing data held by Stripe, stated in the privacy statement; a customer who cannot accept it pays by invoice
-- b) No Stripe: invoices only
-
-**Recommend** a)
-
-**Notes**
-- 16 Dec: Michael, 16 Dec: "I accept other decisions for now" covered the design's recommendation (a); marked accepted for now, not final
 
 ### CMS-101
 from: CMS-20
@@ -1076,3 +1062,19 @@ from: CMS-185
 **Notes**
 - 26 Dec: PR 369 is open with all three fixes, waiting for CI and review. Not checked: a kiosk on a real device. Fable's review of PR 356 is still open and should read PR 369 as well.
 - 26 Dec: An Opus 5.6 agent reviewed PR 369 in place of Fable (Michael: 'if it's non security critical, we can skip Fable'). It found two faults, both fixed with tests in PR 369. Still open: Michael's review, a kiosk on a real device.
+
+### CMS-198
+
+**Evidence**
+Merged on Michael's word after an independent review found no faults, with every CI check of the pull request green; not tried in Safari, Firefox or with a real screen reader
+
+### CMS-199
+
+**Notes**
+- 26 Dec: Version 8 base and the browser player's part built on claude/schedule-event-dates-e154d5 (local, no PR). For Michael, asked in that session: two migrations; what version 8 carries; a setting to hold it back in production; Linux screens learn it last. None of these is written yet.
+
+### CMS-200
+
+**Notes**
+- 26 Dec: Editor, drawing and API part built, tested and reviewed on claude/text-app-styling-820fad (local, no PR). Left: the version 8 part, after the CMS-199 branch may be merged in, then a player try and the PR. For Michael: a switch that keeps version 8 off until all players read it?
+- 26 Dec: Michael said yes to one switch for version 8, shared with CMS-199 and off in production at first; CMS-199 builds it. CMS-200 waits until the first CMS-199 pull request is on main, then merges main and adds its version 8 part.
