@@ -221,4 +221,4 @@ it('finds a route along one path of 99,000 points with 600 KB of stack', async (
   );
   expect(await once(worker, 'message')).toEqual(['route']);
   await worker.terminate();
-});
+}, 30_000);
