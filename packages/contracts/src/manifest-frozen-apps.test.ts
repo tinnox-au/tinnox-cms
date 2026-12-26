@@ -513,7 +513,11 @@ describe('the app item of manifest versions 3 to 6', () => {
 
 /** A text app as versions 3 to 7 were released with it, and the choices it gained since (CMS-200). */
 const TEXT = { type: 'text', settings: { heading: 'Welcome', body: 'Please sign in', ...STYLE } };
-const CHOICES: Record<string, string>[] = [{ textSize: 'large' }, { textWeight: 'normal' }, { textAlign: 'left' }];
+const CHOICES: Record<string, string>[] = [
+  { textSize: 'large' },
+  { textWeight: 'normal' },
+  { textAlign: 'left' },
+];
 const styled = (choice: Record<string, string>): unknown => ({
   ...TEXT,
   settings: { ...TEXT.settings, ...choice },
@@ -525,9 +529,10 @@ describe('a text app with a size, weight or side (CMS-200)', () => {
     expect(StoredManifestSchema.safeParse(manifest(version, TEXT)).success).toBe(true);
     for (const choice of CHOICES) {
       expect(AppContentSchema.safeParse(styled(choice)).success, JSON.stringify(choice)).toBe(true);
-      expect(parseManifest(manifest(version, styled(choice))), JSON.stringify(choice)).toMatchObject(
-        { ok: false, reason: 'malformed' },
-      );
+      expect(
+        parseManifest(manifest(version, styled(choice))),
+        JSON.stringify(choice),
+      ).toMatchObject({ ok: false, reason: 'malformed' });
       expect(StoredManifestSchema.safeParse(manifest(version, styled(choice))).success).toBe(false);
     }
   });
