@@ -136,9 +136,59 @@ ffmpeg([
   '-shortest',
   '/out/h264-with-audio.mp4',
 ]);
+// Supported, with a track of every other kind an MP4 may carry: ffprobe refuses a whole file when
+// it may not open the decoder of one of its tracks (PROBE_DECODERS, apps/media-worker/src/video.ts).
+// Every sound ffmpeg can write into an MP4, subtitles, a time code and a cover picture; then the
+// sounds of old cameras and of Flash, which only its QuickTime writer takes.
+await sharp({ create: { width: 300, height: 300, channels: 3, background: '#336699' } })
+  .png()
+  .toFile(join(out, 'cover.png'));
+writeFileSync(join(out, 'subtitles.srt'), '1\n00:00:00,000 --> 00:00:01,500\nHello\n');
+const withSounds = (sounds, before, after) => [
+  ...source,
+  ...tone,
+  ...before,
+  ...['-map', '0', ...sounds.flatMap(() => ['-map', '1'])],
+  ...['-c:v:0', 'libx264', '-pix_fmt:v:0', 'yuv420p', '-strict', '-2', '-t', '2'],
+  ...sounds.flatMap((sound, index) => [`-c:a:${index}`, sound]),
+  ...after,
+];
+ffmpeg(
+  withSounds(
+    [
+      ...['aac', 'libmp3lame', 'mp2', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'libvorbis'],
+      ...['dca', 'truehd', 'pcm_s16be', 'pcm_s16le', 'pcm_s24be', 'pcm_s24le', 'pcm_s32be'],
+      ...['pcm_s32le', 'pcm_f32be', 'pcm_f32le', 'pcm_f64be', 'pcm_f64le'],
+    ],
+    ['-i', '/out/subtitles.srt', '-i', '/out/cover.png'],
+    [
+      ...['-map', '2', '-c:s', 'mov_text', '-map', '3', '-c:v:1', 'copy'],
+      ...['-disposition:v:1', 'attached_pic', '-ar', '48000', '-ac', '2'],
+      ...['-timecode', '00:00:00:00', '/out/h264-every-track.mp4'],
+    ],
+  ),
+);
+ffmpeg(
+  withSounds(
+    [
+      ...['pcm_alaw', 'pcm_mulaw', 'pcm_s8', 'pcm_u8', 'adpcm_ima_qt', 'adpcm_ima_wav'],
+      ...['adpcm_ms', 'nellymoser'],
+    ],
+    [],
+    ['-ar', '8000', '-ac', '1', '-f', 'mov', '-brand', 'isom', '/out/h264-old-sounds.mp4'],
+  ),
+);
+// A supported video track and an HEVC one: refused for its codec only where ffprobe may not open
+// the HEVC decoder, otherwise for having two video tracks.
+ffmpeg([
+  ...source,
+  ...['-map', '0', '-map', '0', '-pix_fmt', 'yuv420p', '-c:v:0', 'libx264', '-c:v:1', 'libx265'],
+  ...['-tag:v:1', 'hvc1', '/out/h264-then-hevc.mp4'],
+]);
 // Unsupported codecs in an MP4 container.
 ffmpeg([...source, '-c:v', 'libx265', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '/out/hevc.mp4']);
 ffmpeg([...source, '-c:v', 'libvpx-vp9', '-b:v', '200k', '/out/vp9.mp4']);
+ffmpeg([...source, '-c:v', 'libsvtav1', '-preset', '12', '/out/av1.mp4']);
 // H.264 but 4:4:4 chroma, which browsers do not reliably decode.
 ffmpeg([...source, '-c:v', 'libx264', '-pix_fmt', 'yuv444p', '/out/h264-yuv444.mp4']);
 // H.264 in a Matroska container with a misleading name.
