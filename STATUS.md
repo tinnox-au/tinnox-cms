@@ -39,7 +39,6 @@ None.
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
-| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
@@ -93,6 +92,7 @@ None.
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
 | CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
+| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
@@ -1062,3 +1062,8 @@ from: CMS-185
 **Notes**
 - 26 Dec: PR 369 is open with all three fixes, waiting for CI and review. Not checked: a kiosk on a real device. Fable's review of PR 356 is still open and should read PR 369 as well.
 - 26 Dec: An Opus 5.6 agent reviewed PR 369 in place of Fable (Michael: 'if it's non security critical, we can skip Fable'). It found two faults, both fixed with tests in PR 369. Still open: Michael's review, a kiosk on a real device.
+
+### CMS-200
+
+**Notes**
+- 26 Dec: Editor, drawing and API part built, tested and reviewed on claude/text-app-styling-820fad (local, no PR). Left: the version 8 part, after the CMS-199 branch may be merged in, then a player try and the PR. For Michael: a switch that keeps version 8 off until all players read it?
