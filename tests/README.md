@@ -199,9 +199,10 @@ refuses a worker container started without it. Locally, put `MEDIA_DOCUMENTS_ENA
 root `.env` and run `npm run infra:up`: `npm run dev` and `npm run start:built` run `infra:up` too,
 and they start the worker again from the `.env`, so a switch given only on the command line
 (`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`) lasts until the next of them. Compose's default
-stays off. The End-to-end workflow sets it for every job. With
-documents on, a worker whose confinement self-test fails refuses every job, so global set-up also
-requires the worker's `selftest_passed` log line and names the self-test's failure otherwise.
+stays off. The End-to-end workflow sets it for every job. A worker whose confinement self-test
+fails refuses every job, documents on or off, so global set-up also requires the worker's
+`selftest_passed` log line and names the self-test's failure otherwise. On Docker Desktop it always
+fails with the compose file's worker, whose job folder is shared from the host.
 
 Web pages on screens (CMS-18, step 8; `docs/portal-v2/stage-c-web-pages.md` section 9.8) added
 `e2e/23-web-pages-portal.spec.ts` (an Editor adds a web page with a fallback image on Media > Web

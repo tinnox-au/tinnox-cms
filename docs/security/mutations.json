@@ -4260,27 +4260,73 @@
       "digest": "86e73b678ed6b89283829f9c54c1d0b4910f1976e0c05aadc71638ef3df4b457"
     },
     {
-      "id": "documents-on-runs-unconfined",
-      "change": "With documents switched on, a worker that cannot confine its parsers inspects files unconfined instead of refusing every job (a mixed mode)",
+      "id": "cannot-confine-does-not-refuse",
+      "change": "A worker that cannot confine its parsers goes on to its jobs, with documents on or off, instead of refusing every one",
       "edits": [
         {
           "file": "apps/media-worker/src/selftest.ts",
-          "find": "  if (documents) return test.confined && test.documents ? 'confined' : 'refusing';",
-          "replace": "  if (documents) return test.confined && test.documents ? 'confined' : 'unconfined';"
+          "find": "  if (!test.confined) return 'refusing';",
+          "replace": "  if (!test.confined) return 'confined';"
         }
       ],
       "tests": [
         {
           "file": "apps/media-worker/src/worker.process.test.ts",
-          "title": "[B8] refuses every job, an image as well as a PDF, and starts no child for either"
+          "title": "[B8] refuses every job and starts no child for any, and logs why, with documents on or off (on: %s)"
+        },
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] refuses every job, and names the job folder, when a confined child cannot read a file there"
         },
         {
           "file": "apps/media-worker/src/selftest.test.ts",
-          "title": "[B8] never runs a job unconfined while documents are on"
+          "title": "[B8] refuses every job when the parsers cannot be confined, documents on or off"
+        },
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] tests itself again while it refuses, and takes jobs only once the self-test passes"
         }
       ],
-      "failedOn": "2026-12-10",
-      "digest": "650216ad4074bfb28975ced4da28b029fbcd27807592f35a0e9e0720d489a9df"
+      "failedOn": "2026-12-26",
+      "digest": "04f7e2db8483e98728ebc0db7bc4c2057fcd464c371a571c3e372f2569b95a32"
+    },
+    {
+      "id": "selftest-input-outside-the-job-folder",
+      "change": "The self-test reads its input from its own folder, so it passes where a confined child cannot read the job folder and every upload then fails as damaged",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/selftest.ts",
+          "find": "  const input = haveOutbox ? outboxFile('input') : join(scratch, 'input');",
+          "replace": "  const input = join(scratch, 'input');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] refuses every job, and names the job folder, when a confined child cannot read a file there"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "f4dc76724e01e42e88189e80a763590f43955c34fc70cda6677e7e086f8b9683"
+    },
+    {
+      "id": "job-child-started-past-the-helper",
+      "change": "A job's child is started directly, not through tinnox-confine, so its parsers run unconfined though the self-test passed",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/worker.ts",
+          "find": "runChild(confined(helper, childProgram(job)), input.fd,",
+          "replace": "runChild({ file: process.execPath, args: childProgram(job).slice(1) }, input.fd,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] starts every job’s child through the confinement helper"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "8f7711ea1972387eed815b5335320b65a070b575541e09d2a638e8d638a6a13b"
     },
     {
       "id": "web-frame-top-navigation-allowed",

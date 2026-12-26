@@ -1,8 +1,9 @@
-// The worker's loop on a host that cannot confine (this test's own: there is no tinnox-confine
-// here), with real children (CMS-17, docs/portal-v2/stage-c-documents.md section 5.2, "No mixed
-// mode"). With documents off it inspects images as before, each in a child, and refuses a PDF
-// unrendered. With documents on it refuses every job, images included. The confined worker is
-// proven where Landlock exists: tests/integration/media-worker-documents.test.ts.
+// The worker's loop with real children (CMS-17, docs/portal-v2/stage-c-documents.md section 5.2,
+// "No mixed mode"). This test's host has no tinnox-confine and may have no Landlock, so a script
+// stands in for the helper: it answers the self-test as a host that confines does, and starts the
+// job's program without confining it. A worker whose helper is missing, or whose job folder a
+// confined child cannot read, refuses every job, images included, documents on or off. The real
+// helper is proven where Landlock exists: tests/integration/media-worker-documents.test.ts.
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync,
@@ -22,7 +23,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { MediaJobResultSchema, type MediaJobResult } from '@tinnox/contracts';
 import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
-import { canaryPdf } from './selftest.ts';
+import { canaryPdf, JOB_FOLDER_UNREADABLE } from './selftest.ts';
 import { createWorker } from './worker.ts';
 
 const limits = {
@@ -38,10 +39,55 @@ const limits = {
 
 interface Run {
   readonly jobsDir: string;
+  /** Where the worker looks for tinnox-confine. */
+  readonly helper: string;
   readonly events: { event: string; fields: Record<string, unknown> }[];
   job(bytes: Buffer, over?: Partial<typeof limits>): string;
   verdict(jobId: string): Promise<MediaJobResult>;
   stop(): Promise<void>;
+}
+
+/**
+ * Stands in for tinnox-confine, for this file only. The self-test's probe gets the answers of a
+ * host that confines (EACCES 13 from Landlock, EPERM 1 from the filter), and of one that does not
+ * for the bare control, which must also really remove its file. `unreadable` answers as Docker
+ * Desktop does for a file in a folder shared from the host: a confined child may not open it.
+ * Every program started through it is written to `<path>.log`, a line each.
+ */
+function standInHelper(path: string, unreadable: boolean): void {
+  const lines = [
+    '#!/bin/sh',
+    'while [ $# -gt 0 ]; do',
+    '  case "$1" in',
+    '    --) shift; echo "$*" >>"$0.log"; STAND_IN_CONFINED=1 exec "$@" ;;',
+    '    --probe) shift; break ;;',
+    '  esac',
+    '  shift',
+    'done',
+    'for action in "$@"; do',
+    '  value=0',
+    '  if [ -z "$STAND_IN_CONFINED" ]; then',
+    '    case "$action" in',
+    '      unlink:*) rm "${action#unlink:}" ;;',
+    '      extra-descriptors | environment) value=1 ;;',
+    '    esac',
+    '  else',
+    '    case "$action" in',
+    `      read:*/.selftest-*-input) value=${unreadable ? '13' : '0'} ;;`,
+    '      read:*/input) value=0 ;;',
+    '      read:* | list:* | write:* | create:* | mkdir:* | unlink:*) value=13 ;;',
+    '      extra-descriptors | environment) value=0 ;;',
+    '      no-new-privs) value=1 ;;',
+    '      seccomp-mode) value=2 ;;',
+    '      landlock-abi) value=8 ;;',
+    '      *) value=1 ;;',
+    '    esac',
+    '  fi',
+    '  echo "$action $value"',
+    'done',
+  ];
+  writeFileSync(path, `${lines.join('\n')}\n`);
+  chmodSync(path, 0o755);
 }
 
 const runs: Run[] = [];
@@ -55,7 +101,13 @@ afterEach(async () => {
 function start(
   documents: boolean,
   prepare: (run: Run) => void = () => undefined,
-  options: { aliveIntervalMs?: number; onEvent?: (event: string) => void } = {},
+  options: {
+    aliveIntervalMs?: number;
+    retestIntervalMs?: number;
+    onEvent?: (event: string) => void;
+    /** What stands at the helper's path; by default a stand-in that confines nothing. */
+    helper?: 'stand-in' | 'missing' | 'job-folder-unreadable' | 'hangs';
+  } = {},
 ): Run {
   const jobsDir = mkdtempSync(join(tmpdir(), 'tinnox-worker-'));
   const inbox = join(jobsDir, 'inbox');
@@ -67,8 +119,10 @@ function start(
   const stopping = new AbortController();
   let order = 0;
   let running: Promise<void> = Promise.resolve();
+  const helper = join(jobsDir, 'tinnox-confine-stand-in');
   const run: Run = {
     jobsDir,
+    helper,
     events,
     job: (bytes, over = {}) => {
       const jobId = randomUUID();
@@ -95,15 +149,24 @@ function start(
     },
   };
   prepare(run);
+  if (options.helper === 'hangs') {
+    writeFileSync(helper, '#!/bin/sh\necho started >>"$0.log"\nexec sleep 2\n');
+    chmodSync(helper, 0o755);
+  } else if (options.helper !== 'missing') {
+    standInHelper(helper, options.helper === 'job-folder-unreadable');
+  }
   const worker = createWorker({
     jobsDir,
     documents,
-    helper: join(jobsDir, 'no-tinnox-confine-here'),
+    helper,
     log: (event, fields = {}) => {
       events.push({ event, fields });
       options.onEvent?.(event);
     },
     ...(options.aliveIntervalMs === undefined ? {} : { aliveIntervalMs: options.aliveIntervalMs }),
+    ...(options.retestIntervalMs === undefined
+      ? {}
+      : { retestIntervalMs: options.retestIntervalMs }),
   });
   running = worker.run(stopping.signal);
   runs.push(run);
@@ -115,8 +178,11 @@ const png = (): Promise<Buffer> =>
     .png()
     .toBuffer();
 
-describe('a worker that cannot confine, with documents off', () => {
-  it('says so, and inspects an image in a child as before', async () => {
+// Each worker first runs its self-test, which starts two children of its own.
+const slow = { timeout: 40_000 };
+
+describe('a worker whose self-test passes, with documents off', slow, () => {
+  it('inspects an image in a child', async () => {
     const run = start(false);
     const jobId = run.job(await png());
     expect(await run.verdict(jobId)).toMatchObject({
@@ -130,13 +196,20 @@ describe('a worker that cannot confine, with documents off', () => {
       readFileSync(join(run.jobsDir, 'outbox', `${jobId}.thumb.jpg`)),
     ).metadata();
     expect(thumb).toMatchObject({ format: 'jpeg', width: 480, height: 240 });
-    expect(run.events.find((e) => e.event === 'selftest_failed')?.fields).toMatchObject({
-      confined: false,
-      failures: ['the confinement helper is not installed'],
+    expect(run.events.find((e) => e.event === 'worker_mode')?.fields).toEqual({
+      confinement: 'confined',
+      documents: false,
     });
-    expect(run.events.find((e) => e.event === 'worker_mode')?.fields).toMatchObject({
-      confinement: 'unconfined',
-    });
+  });
+
+  it('[B8] starts every job’s child through the confinement helper', async () => {
+    const run = start(false);
+    const jobs = [run.job(await png()), run.job(canaryPdf()), run.job(Buffer.from('text'))];
+    for (const jobId of jobs) await run.verdict(jobId);
+    const started = readFileSync(join(run.jobsDir, 'tinnox-confine-stand-in.log'), 'utf8');
+    for (const jobId of jobs) {
+      expect(started.split('\n').filter((line) => line.includes(jobId))).toHaveLength(1);
+    }
   });
 
   it('refuses a PDF as unsupported and renders nothing', async () => {
@@ -237,27 +310,109 @@ describe('a worker that cannot confine, with documents off', () => {
   });
 });
 
-describe('a worker that cannot confine, with documents on', () => {
-  it('[B8] refuses every job, an image as well as a PDF, and starts no child for either', async () => {
-    const run = start(true);
-    const image = run.job(await png());
-    const pdf = run.job(canaryPdf());
-    for (const jobId of [image, pdf]) {
-      expect(await run.verdict(jobId)).toEqual({
-        schemaVersion: 1,
-        jobId,
-        outcome: 'rejected',
-        errorCode: 'inspection_failed',
-        errorDetail:
-          'The media worker cannot confine its parsers on this server, so it inspects no file.',
+describe('a worker that cannot confine its parsers', slow, () => {
+  it.each([true, false])(
+    '[B8] refuses every job and starts no child for any, and logs why, with documents on or off (on: %s)',
+    async (documents) => {
+      const run = start(documents, () => undefined, { helper: 'missing' });
+      const image = run.job(await png());
+      const pdf = run.job(canaryPdf());
+      for (const jobId of [image, pdf]) {
+        expect(await run.verdict(jobId)).toEqual({
+          schemaVersion: 1,
+          jobId,
+          outcome: 'rejected',
+          errorCode: 'inspection_unavailable',
+          errorDetail: null,
+        });
+      }
+      const failures = ['the confinement helper is not installed'];
+      expect(run.events.find((e) => e.event === 'selftest_failed')?.fields).toMatchObject({
+        confined: false,
+        failures,
       });
-    }
+      expect(run.events.find((e) => e.event === 'worker_mode')?.fields).toEqual({
+        confinement: 'refusing',
+        documents,
+        effect:
+          'every upload is refused as inspection_unavailable until the self-test passes; it runs again every minute',
+        failures,
+      });
+      // A verdict is written just before its line in the log.
+      await expect
+        .poll(() =>
+          run.events.filter((e) => e.event === 'job_rejected').map((e) => e.fields['jobId']),
+        )
+        .toEqual([image, pdf]);
+      for (const { event, fields } of run.events) {
+        if (event === 'job_rejected') expect(fields).toMatchObject({ reason: 'not_confined' });
+      }
+      // No attempt was started: there is no marker, no thumbnail and no page.
+      expect(readdirSync(join(run.jobsDir, 'outbox')).sort()).toEqual(
+        ['.worker-alive', `${image}.json`, `${pdf}.json`].sort(),
+      );
+    },
+  );
+
+  it('[B8] refuses every job, and names the job folder, when a confined child cannot read a file there', async () => {
+    // Docker Desktop: the self-test's own folder can be read confined, the folder shared from
+    // the Mac cannot, and every file came back as damaged ("corrupt").
+    const run = start(false, () => undefined, { helper: 'job-folder-unreadable' });
+    const jobId = run.job(await png());
+    expect(await run.verdict(jobId)).toMatchObject({ errorCode: 'inspection_unavailable' });
     expect(run.events.find((e) => e.event === 'worker_mode')?.fields).toMatchObject({
       confinement: 'refusing',
+      failures: [
+        `confined: read:.selftest-${process.pid}-input gave 13, not 0`,
+        JOB_FOLDER_UNREADABLE,
+      ],
     });
-    // No attempt was started: there is no marker, no thumbnail and no page.
     expect(readdirSync(join(run.jobsDir, 'outbox')).sort()).toEqual(
-      ['.worker-alive', `${image}.json`, `${pdf}.json`].sort(),
+      ['.worker-alive', `${jobId}.json`].sort(),
     );
+  });
+
+  it('[B8] tests itself again while it refuses, and takes jobs only once the self-test passes', async () => {
+    const run = start(false, () => undefined, { helper: 'missing', retestIntervalMs: 20 });
+    const modes = () =>
+      run.events.filter((e) => e.event === 'worker_mode').map((e) => e.fields['confinement']);
+    // Several tests later it still refuses, and has logged the unchanged result once.
+    for (let n = 0; n < 3; n += 1) {
+      expect(await run.verdict(run.job(await png()))).toMatchObject({
+        errorCode: 'inspection_unavailable',
+      });
+    }
+    expect(modes()).toEqual(['refusing']);
+    standInHelper(run.helper, false);
+    await expect.poll(modes, { timeout: 15_000 }).toEqual(['refusing', 'confined']);
+    expect(await run.verdict(run.job(await png()))).toMatchObject({ outcome: 'accepted' });
+  });
+
+  it('names the system error when the self-test itself fails, a full disk say, and never a path', async () => {
+    const run = start(false, ({ jobsDir }) => chmodSync(join(jobsDir, 'outbox'), 0o555));
+    await expect
+      .poll(() => run.events.find((e) => e.event === 'worker_mode')?.fields['failures'])
+      .toEqual(['the self-test itself failed: EACCES']);
+    chmodSync(join(run.jobsDir, 'outbox'), 0o1777);
+  });
+
+  it('shows that it is alive while the self-test hangs, and starts no second one once stopped', async () => {
+    // Without the file the API stops waiting for the worker, and the container turns unhealthy.
+    const run = start(false, () => undefined, { helper: 'hangs', aliveIntervalMs: 20 });
+    await expect
+      .poll(() => existsSync(join(run.jobsDir, 'outbox', '.worker-alive')), { timeout: 1_500 })
+      .toBe(true);
+    expect(run.events.map((e) => e.event)).toEqual(['worker_started']);
+    await run.stop();
+    const started = readFileSync(`${run.helper}.log`, 'utf8').trim().split('\n');
+    expect(started).toHaveLength(1);
+  });
+
+  it('waits for the job folder before it judges it', async () => {
+    const run = start(false, ({ jobsDir }) => rmSync(join(jobsDir, 'outbox'), { recursive: true }));
+    await expect.poll(() => run.events.map((e) => e.event)).toContain('waiting_for_job_folder');
+    expect(run.events.map((e) => e.event)).not.toContain('worker_mode');
+    mkdirSync(join(run.jobsDir, 'outbox'));
+    expect(await run.verdict(run.job(await png()))).toMatchObject({ outcome: 'accepted' });
   });
 });

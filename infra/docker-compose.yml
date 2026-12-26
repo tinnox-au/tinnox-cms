@@ -120,11 +120,13 @@ services:
       # Paths inside the container. No credentials of any kind are passed to this service.
       MEDIA_JOBS_DIR: /jobs
       NODE_ENV: production
-      # PDF documents (CMS-17): "true" only where the worker's self-test has passed. With it on,
-      # a worker that cannot confine its parsers refuses every job (apps/media-worker/src/main.ts).
+      # PDF documents (CMS-17): "true" only where the worker's self-test has passed. On or off, a
+      # worker that cannot confine its parsers refuses every job (apps/media-worker/src/worker.ts).
       MEDIA_DOCUMENTS_ENABLED: ${MEDIA_DOCUMENTS_ENABLED:-false}
     volumes:
       # API writes inbox/<jobId> and inbox/<jobId>.json; the worker writes outbox/<jobId>.json.
+      # Docker Desktop shares this folder in a way a confined child cannot read, so there the
+      # worker refuses every upload and its log says so (stage-c-documents.md section 5.4).
       - ../data/jobs:/jobs:rw
     healthcheck:
       # The loop touches this file every 5 s; no network is involved.
