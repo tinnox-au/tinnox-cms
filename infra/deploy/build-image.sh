@@ -7,8 +7,10 @@
 # scripts/image-check.sh) builds the API, release and worker images it tests with it, so
 # what CI tests is built by the same recipe as what ships: same Dockerfile, same target, same
 # arguments, on the same architecture (arm64). The same recipe, not the same bytes: Deploy
-# builds again. The base images, the lockfile and the RDS bundle are pinned; the Alpine
-# packages that the pinned ffmpeg pulls in are not, and may differ between the two builds.
+# builds again. The base images, the lockfile, the RDS bundle and the worker's ffmpeg and poppler
+# are pinned; the worker's other Alpine packages (its base image's own, which are upgraded, the
+# libraries of ffmpeg and poppler, and the tools that build poppler) are not, and may differ
+# between the two builds.
 #
 # The web image needs API_PUBLIC_ORIGIN in the environment: the player's build carries it.
 set -euo pipefail

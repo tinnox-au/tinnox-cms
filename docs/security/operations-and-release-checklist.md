@@ -335,9 +335,13 @@ Routine, at least monthly, and whenever an advisory arrives:
 3. Update one group at a time with exact versions. Read the changelog for anything touching authentication, sessions, parsing, multipart upload, image or video handling, the database driver or the web framework.
 4. Review the lockfile diff: new transitive packages, changed registries or integrity hashes, new install scripts.
 5. Run `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:integration`, `npm run build`, `npm run test:e2e`, `npm run audit`, `npm run scan:secrets`. All must pass; do not weaken a test to pass an upgrade.
-6. Container images (PostgreSQL, Keycloak, gitleaks, the media-worker base image including ffprobe, and the poppler release the worker's Dockerfile builds, https://poppler.freedesktop.org, which Dependabot does not see): check for new patch releases on the same schedule; change the tag and its digest in one commit (`docker buildx imagetools inspect <image>:<tag>` prints the digest; `npm run check:docs` refuses an image pinned by tag only); re-run `npm run verify:oidc` after a Keycloak change (import format and token claims can change) and the integration tests after a PostgreSQL change.
+6. Container images (PostgreSQL, Keycloak, gitleaks, the media-worker base image including ffprobe, and the poppler release the worker's Dockerfile builds, https://poppler.freedesktop.org, which Dependabot does not see, and grype in `scripts/image-scan.sh`): check for new patch releases on the same schedule; change the tag and its digest in one commit (`docker buildx imagetools inspect <image>:<tag>` prints the digest; `npm run check:docs` refuses an image pinned by tag only); re-run `npm run verify:oidc` after a Keycloak change (import format and token claims can change) and the integration tests after a PostgreSQL change.
 7. Node.js: stay on a supported release line within `engines`; CI uses Node 22.
 8. Merge through a reviewed pull request with CI green.
+
+When the weekly `.github/workflows/worker-scan.yml` is red, `scripts/image-scan.sh` names the flaw and the version that fixes it. For poppler, change the version and checksum in `apps/media-worker/Dockerfile`; when Debian has a fix the script does not know, find the first release of poppler with it and add it to the script's list (Debian may be first: the scan then stays red until poppler releases its fix). For Node, change the base image's digest; for an npm package, the lockfile. An Alpine package's fix is taken by every new build, so it is red only while Alpine has not published the build its own list names. The scan also prints what has no fix to take, which fails nothing: poppler's flaws that Debian has not fixed (look in poppler's release notes for those), the packages' without a fix, and the number of ffmpeg's that only a later release fixes (Alpine 3.24 has none later than 8.1.4).
+
+The scan builds the image anew and does not look at the one a server runs. That image keeps the Alpine packages of the day it was built, and Deploy does not build a commit's image twice, so a server gets Alpine's fixes with the release of a new commit.
 
 Urgent path: for an actively exploited vulnerability in a run-time dependency, do steps 3 to 5 for that package alone the same day, or apply a mitigation (disable the affected feature) and record it.
 
@@ -347,7 +351,7 @@ Open exceptions (keep current):
 |---|---|---|---|---|---|
 | Host Node 23.10 is outside the supported engine ranges of eslint 10 and vitest 5 | Development machine | Low | CI uses Node 22 | _to be named_ | _to be set_ |
 
-Not in place: a software bill of materials, licence checks, image scanning. Add these before external release (checklist items 7 and 12). In place since December 2026: automated update pull requests (Dependabot, `.github/dependabot.yml`) and static analysis (Semantic SAST, a job of `.github/workflows/ci.yml`; control matrix S20.1 to S20.6).
+Not in place: a software bill of materials, licence checks, scanning of the deployed images (the media worker's is scanned when it is built for the check, above; the other three are not). Add these before external release (checklist items 7 and 12). In place since December 2026: automated update pull requests (Dependabot, `.github/dependabot.yml`) and static analysis (Semantic SAST, a job of `.github/workflows/ci.yml`; control matrix S20.1 to S20.6).
 
 ## 7. Membership operations
 

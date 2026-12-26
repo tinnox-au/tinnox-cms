@@ -417,6 +417,8 @@ failing case: replay the seed printed above the finding before you call it flaky
 
 `npm run check:controls` fails when a control proven by a CI step (`"ci-step"` in `docs/security/controls.json`) names a command no step of `ci.yml` runs on every pull request: the step is gone or renamed, or it, or its job, has an `if:` or `continue-on-error`. The tie is the command, so a step's name can change freely; a name that carries a control id (`[B1.1]`) must run that control's command.
 
+`.github/workflows/worker-scan.yml` runs on a change to the media worker and every week, and is required by nothing: `scripts/image-scan.sh` (grype) looks for known flaws in the worker's image, and CodeQL reads `apps/media-worker/confine/confine.c`. The scan first requires that it still finds the known flaws of two old versions of poppler.
+
 `scripts/lib/playwright-configs.test.ts` fails when a Playwright config is run by no step that runs on every pull request: a step or job under an `if:`, a workflow dispatched by hand or only scheduled, and a `--list` run do not count (CHK-8).
 
 ### Review dates
