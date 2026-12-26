@@ -2666,6 +2666,22 @@ const IMPORT_FACETS = [
     ],
   },
   {
+    // CMS-187: what the layout editor does is apart from its look, so a new design replaces the
+    // components and keeps the hooks and the rules. Not seen: words, or a class name in a string.
+    only: ['apps/portal'],
+    files: ['apps/portal/src/features/layouts/use*.ts', 'apps/portal/src/lib/layout*.ts'],
+    ignores: TEST_FILES,
+    patterns: [
+      {
+        // A component's file starts with a capital; the entry of features/shared exports components.
+        regex: '(^|/)ui/|\\.css$|^\\./[A-Z]|(^|/)shared(/index(\\.[cm]?[jt]s)?)?$',
+        caseSensitive: true,
+        message:
+          'The logic of the layout editor imports no component and no stylesheet (CMS-187): return what a screen shows, or take a callback, and let LayoutEditor.tsx and the components beside it draw it.',
+      },
+    ],
+  },
+  {
     // The driver of a touch session (KIOSK_SESSION_FILES).
     only: ['apps/player-web'],
     files: [KIOSK_DRIVER],
