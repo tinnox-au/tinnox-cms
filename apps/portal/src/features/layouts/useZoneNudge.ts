@@ -193,12 +193,13 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     event.preventDefault();
     const [axis, way] = arrow;
     if (!movesOn(now, axis)) return;
-    const moving = now.axis === undefined ? now : { ...now, axis };
-    if (grip !== undefined && moving.axis !== undefined && moving.axis !== grip.part) {
-      // A zone has a slider for each axis: the one that says this move.
-      const id = gripId({ index: now.index, part: axis });
-      event.currentTarget.querySelector<HTMLElement>(`[data-grip="${id}"]`)?.focus();
+    // A zone has a slider for each axis it has room on: the one that says this move.
+    const other = grips.find((one) => one.index === now.index && one.part === axis);
+    const hop = other !== undefined && grip !== undefined && other !== grip ? other : null;
+    if (hop !== null) {
+      event.currentTarget.querySelector<HTMLElement>(`[data-grip="${gripId(hop)}"]`)?.focus();
     }
+    const moving = hop === null ? now : { ...now, axis };
     const from = base.current;
     const start = from?.axis === axis && from.last === draft ? from.start : boxes;
     const px = way * (event.shiftKey ? LARGE_STEP : 1);

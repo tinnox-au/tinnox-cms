@@ -224,6 +224,27 @@ describe('LayoutEditor: the canvas by keyboard alone (CMS-201)', () => {
     await expect.element(field(screen, 1, 'left')).toHaveValue('30');
   });
 
+  it('goes to a zone’s other slider for an arrow along it, where the zone has one', async () => {
+    const inset = await editor(layoutOf(box(0, 0, 5000, 10_000), box(6000, 1000, 3000, 5000)));
+    await focusGrip(inset, '1-x');
+    await press('ArrowRight');
+    await press('ArrowDown');
+    await expect.element(grip(inset, '1-y')).toHaveFocus();
+    await expect.element(field(inset, 1, 'left')).toHaveValue('60.05');
+    await expect.element(field(inset, 1, 'top')).toHaveValue('10.09');
+    await undo(inset).click();
+    await expect.element(field(inset, 1, 'left')).toHaveValue('60');
+    await expect.element(field(inset, 1, 'top')).toHaveValue('10');
+    await inset.unmount();
+
+    const screen = await editor(GAPPED);
+    await focusGrip(screen, '1-y');
+    const before = gripIds(screen);
+    await press('ArrowRight');
+    await expect.element(grip(screen, '1-y')).toHaveFocus();
+    expect(gripIds(screen)).toEqual(before);
+  });
+
   it('keeps the focus, the name and the slider when the first press ends the preset', async () => {
     const screen = await editor();
     await clickAt(screen, 0.5, 0.95);
@@ -403,7 +424,7 @@ describe('LayoutEditor: what the arrow keys move after the layout changes (CMS-2
     await press('z', { ctrlKey: true });
     await expect.element(screen.getByTestId('layout-zone-2')).not.toBeInTheDocument();
     expect(await press('ArrowUp')).toBe(false);
-    await expect.element(said(screen)).not.toHaveTextContent('The edge cannot go further.');
+    await expect.element(said(screen)).not.toMatchTextContent(/cannot go further/);
   });
 
   it('keeps the slider of a zone whose last room a press took', async () => {
