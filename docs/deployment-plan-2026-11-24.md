@@ -14,7 +14,9 @@ pricing calculator before committing.
 | --- | --- | --- |
 | Data location | Australia only | DEC-13, decided by the client |
 | Provider and region | AWS Sydney (`ap-southeast-2`); Melbourne (`ap-southeast-4`) for backup copies later | Proposed in DEC-13; taken as the working choice here |
-| AWS account | Stage 0 runs in the existing account "Tinnox Production", beside an unrelated server | Decided (Michael, 25 Nov), against the recommendation of a new member account; see section 3.4 |
+| AWS account, stage 0 | The existing account "Tinnox Production", beside an unrelated server | Decided (Michael, 25 Nov), against the recommendation of a new member account; see section 3.4 |
+| AWS account, production | A new account of its own, from the first pilot customer on | Decided (Michael, 26 Dec); section 9 |
+| Host names, encryption key, sign-in address, retention, play records | See section 9 | Decided (Michael, 26 Dec), DEC-55 |
 | Media delivery | Direct from Sydney, no CDN | Michael, 24 Nov |
 | Identity provider | Amazon Cognito in Sydney, after a short trial; Keycloak on the host if the trial fails | Michael accepted the recommendation, 24 Nov |
 | E-mail | Amazon SES Sydney, when alerts are switched on | Michael accepted the recommendation, 24 Nov |
@@ -40,9 +42,10 @@ changes first.
 | 1. Pilot | Before the first external customer | A few supervised customers | Stage 0 plus Melbourne backups, monitoring, e-mail and the security gates | About A$255 at 25 players (cost study, option A) |
 | 2. Production | Before an uptime promise | Paying customers | Two API copies in two data centres, database with failover | About A$620 to A$870 at 25 to 100 players (cost study, option C) |
 
-Stage 0 is not thrown away. It grows into stage 1: the same account, network, database,
-pipeline and sign-in, with the missing parts added. When production exists, the stage 0 server
-becomes the staging environment that every release passes through first.
+Stage 0 is not thrown away: it becomes the staging environment that every release passes
+through first. Stage 1 is built beside it from the same templates and pipeline, with the
+missing parts added, in an AWS account of its own (Michael, 26 Dec; section 9). Until that day
+this section said that stage 0 would grow into stage 1 in the same account, against section 3.3.
 
 ## 3. Stage 0: internal test environment
 
@@ -88,6 +91,7 @@ Beside the instance:
 | Portal and player bundles | Production builds | The same builds | Yes |
 | Media worker | The production image, one copy | The same | Yes |
 | Database | RDS PostgreSQL 17, one zone, smallest size | RDS PostgreSQL 17, two zones, larger | Yes; only size and failover differ |
+| Encryption of the database and data disk | AWS's default key | A key of our own (section 9) | Partly: the templates have no setting for it yet |
 | Database backups | Automatic, 7 days, restore to any minute | The same, plus copies in Melbourne | Yes, without Melbourne |
 | Media storage | Disk first, then a private S3 bucket | Private S3 bucket | Yes from the second month |
 | Sign-in | Cognito, MFA required | The same | Yes |
@@ -143,9 +147,10 @@ repository is public (section 8).
 
 Stage 0 runs in the existing account "Tinnox Production" (Michael, 25 Nov), which also runs
 an unrelated server. The recommendation was a member account of its own: it keeps the CMS
-apart from whatever else TINNOX runs and gives it its own bill, and it costs nothing. That
-stays the recommendation for staging and production. In the shared account the CMS has its
-own network, roles and key, and its resources carry the tag `project` = `tinnox-cms`.
+apart from whatever else TINNOX runs and gives it its own bill, and it costs nothing.
+Production gets one (Michael, 26 Dec; section 9); staging stays here. In the shared account the
+CMS has its own network, roles and key, and its resources carry the tag `project` =
+`tinnox-cms`.
 
 The account was a _project_ of AWS's sign-up experience of September 2026: AWS managed the
 organisation and its policies. On 25 November Michael activated "advanced features", which
@@ -240,7 +245,11 @@ Second month:
 - The support-access feature (DEC-17).
 - The 16-item pre-customer checklist in `docs/security/operations-and-release-checklist.md`,
   including the independent penetration test.
-- Retention periods agreed and a purge path built for audit rows and departed customers.
+- The retention period for audit rows agreed, with the lawyer's answer, and the deletion of a
+  departed customer built. Deleting old audit rows may be built later (Michael, 26 Dec;
+  section 9).
+- The choices of section 9 in place: the account, the encryption key, the sign-in address, the
+  database's disk limit and its low-space warning, and the check of the domain's registration.
 - A load test at the 500-screen target and a 24-hour soak.
 - The ruleset on `main` (CMS-26) and end-to-end tests as a required check.
 - The repository private, on the GitHub Team plan (section 8).
@@ -294,8 +303,12 @@ Layout, decided (Michael, 25 Nov):
 | Hostname | Use |
 | --- | --- |
 | `app.test.tinnox-one.com.au`, `player.test.tinnox-one.com.au` | Stage 0, later the staging environment |
-| `map.test.tinnox-one.com.au` | The public wayfinding map page of the test environment (`docs/wayfinding-plan.md` section 6.6, decision W10); the production name is still open |
+| `map.test.tinnox-one.com.au` | The public wayfinding map page of the test environment (`docs/wayfinding-plan.md` section 6.6, decision W10) |
+| `player-releases.test.tinnox-one.com.au` | The file host that test devices download releases from |
 | `app.tinnox-one.com.au`, `player.tinnox-one.com.au` | Production |
+| `map.tinnox-one.com.au` | Production: the public map page, printed in QR codes (Michael, 26 Dec; section 9) |
+| `player-releases.tinnox-one.com.au` | Production: the file host built into every Linux device image (Michael, 26 Dec; section 9) |
+| `auth.tinnox-one.com.au` | Production: the sign-in pages (Michael, 26 Dec; section 9) |
 | `tinnox-one.com.au`, `www.tinnox-one.com.au` | No application. A redirect to the company website for now, a product page later |
 
 The portal does not go on the bare domain: a cookie or a script on the bare domain can reach
@@ -362,3 +375,82 @@ the image itself untested.
 
 - The AWS account exists and has an organisation; people sign in through Google (Michael,
   24 Nov).
+
+## 9. Choices that are hard to change after launch
+
+Michael answered these on 26 December 2026, each from written options with a recommendation
+and the cost of changing later. The words in quotation marks are the option chosen. The
+register row is DEC-55. Opus 5.6 checked the recommendations against the code and templates.
+Fable 5.2 could not (its usage limit); its check is outstanding, and a recommendation it
+disagrees with goes back to Michael.
+
+### 9.1 What is decided
+
+| Topic | Decided | What changing it later costs |
+| --- | --- | --- |
+| Domain and host names | "Yes, check holder first". `tinnox-one.com.au` is kept for good. `map.` and `player-releases.` are final beside `app.` and `player.` (25 Nov). Before the first printed code or production device image, Michael checks that the company is the registered holder, that automatic renewal is on and that the transfer lock is on | The old name must stay alive. **`map.`:** for as long as any sign hangs. The part of the address after `#` survives a redirect, but neither the edge nor the API serves a second map name today (`apps/api/src/routes/map.ts`), so it is a small build job. **`player-releases.` and `app.`:** built into each device image; the server behind the name can move by DNS, but a new name needs a new image on every device. **`player.`:** every browser screen is paired again (section 8.1) |
+| AWS account | "Its own new account", from the first pilot customer on. The test environment stays. The release signing key may stay in the existing account, as long as that account is never closed | The database, media and secrets are copied with an outage, and e-mail sending is approved again. A Cognito pool cannot be moved: it stays behind, or everyone sets up their sign-in again, and each person's row must be linked to the new identity by a tool that does not exist |
+| Encryption key | "Our own key" for the database and the server's data disk, apart from the key that protects the secrets, with a 30-day wait before deletion. US$1 a month at first, US$3 after two yearly rotations | The key of a running database cannot be changed. A new database is built from a copy, with an outage, and then brought back under the template by hand. Under the default key, automatic backups cannot be copied to another account |
+| Sign-in address | "auth.tinnox-one.com.au", tried on the test environment first and in place before the first person outside TINNOX signs in. Sign-in traffic passes through AWS's worldwide network; accounts and passwords stay in Sydney | Cheap until the first company sign-in (SSO), Google sign-in or passkey. After that, each of them is set up again |
+| A customer who leaves for good | "90 + 90, started by staff": 90 days locked, a notice, at least 90 more days, or sooner on written request. A TINNOX person starts the deletion and switches the public maps off in the same step. No contract promises it until the tool exists and the lawyer has read the wording | Deleted data cannot be recovered, and a promise in a contract is hard to take back |
+| Audit records | "Keep all until lawyer answers": nothing deleted, no write-once storage switched on | Deleted rows are gone. Write-once storage in its strict mode cannot be shortened |
+| Daily play totals | "25 months for everyone"; which plan may see how much is decided later. Play records and quarter-hour totals stay at 93 days | Deleted totals cannot be rebuilt once the records are gone |
+| Play records table | "Later, at 100 million rows": about 250 ordinary screens, or about 31 screens with four zones running all day | Small while the table is small; see 9.2 |
+
+Already right in the templates and not asked again: people sign in with their e-mail address,
+upper and lower case are the same, and the pool does not require an e-mail attribute (DEC-44).
+Cognito fixes these three when the pool is created. The authenticator app, passkeys and Google
+sign-in can be added later. That covers what CMS-107 needs from the pool.
+
+Fixed when the environment is created, with no real choice to make: its short name is
+`production`, which the signing stack already uses, and its network range must differ from
+stage 0's `10.64.0.0/16` so that the two can be joined later, for example `10.65.0.0/16`.
+
+### 9.2 The play records figure
+
+- **402 million rows at 1,000 screens is right as arithmetic.** One zone with 10-second items for
+  12 hours a day gives 4,320 records a day; times 93 days and 1,000 screens is 401.8 million. It
+  is derived, not measured. Four zones for 24 hours give 8 times as many.
+- **The disk is larger than the design says.** With the report index and the totals tables the
+  estimate is 200 to 270 GB at 1,000 screens, not 108 GB. At 250 screens it is about 50 to 68 GB,
+  and `MaxStorageGiB` defaults to 50, so the disk would fill before 100 million rows.
+- **Partitioning later works.** Tried on 26 December 2026 on PostgreSQL 17 with a simplified copy of
+  the table holding 2 million rows: a check constraint validated and a unique index built while
+  the table stays in use, then the old table attached as the first partition in one transaction
+  of about 30 ms. Inserts, the totals trigger and row-level security were in place afterwards.
+  The migration runner refuses `CREATE INDEX CONCURRENTLY`, so the index needs a step of its own,
+  and `tinnox_app` cannot create partitions, so a scheduled job must.
+
+### 9.3 Questions for the lawyer
+
+These wait for legal advice. This plan takes no position on them.
+
+1. Does the Privacy Act bind TINNOX, and in which role for the customers' data (Q20)?
+2. What are the shortest and longest periods for audit records, support-access records, billing and
+   licence records? Is there a basis for the proposed 24 months and 7 years (DEC-18)?
+3. What may a contract and the privacy statement promise about deletion, and how do they describe
+   backups? Final and manual database snapshots do not expire by themselves.
+4. How long may the name of a removed member be kept? The row and the name stay today.
+5. Must a published picture be removable when a person in it asks? No role can delete a publication
+   today.
+6. How long may the keyed address fingerprint of a failed map link be kept
+   (`docs/wayfinding-privacy-draft.md` section 4)?
+
+### 9.4 Work that follows, for Michael to agree
+
+Nothing here is started or on the board.
+
+| # | Work | Needed before |
+| --- | --- | --- |
+| 1 | The production account: people's access, `infra/aws/account.yml` first (the action record starts only then), the region policy to name Melbourne, the image and deploy stack, and a deploy workflow that can release to a second environment (it is written for `test` only) | The production environment is created |
+| 2 | An encryption key setting in `infra/aws/database.yml` and for the data disk in `infra/aws/environment.yml` | The production database is created |
+| 3 | The sign-in address: a trial on the test pool, then the setting in `infra/aws/identity.yml`, a certificate in AWS's US East region and an address record on the bare domain | The first person outside TINNOX signs in |
+| 4 | Production's own numbers: the database's disk limit and a low-space warning, the days of backups, and the days of server logs (30 today; DEC-18 proposes 90) | The first external customer |
+| 5 | Daily play totals kept 25 months: a migration, because one age covers both totals tables today, and a setting that may exceed 366 days. The report still shows at most 93 days until it is extended | About 90 days after the first customer's first play |
+| 6 | The tool that deletes a departed customer: a design first | The first external customer |
+
+For the Linux player's own plan, not listed as work here: the production file host's stack goes in
+the production account; the production signing key can stay where it is; no production device image
+exists, since CI builds images for the test address only; and a device trusts only the certificate
+authorities built into its image, so a later certificate for `app.` or `player-releases.` must
+come from one of those.
