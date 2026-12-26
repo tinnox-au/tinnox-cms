@@ -1,0 +1,115 @@
+# What the media worker is built from, beyond this repository's TypeScript (CMS-189): known flaws
+# in the image's programs (scripts/image-scan.sh, grype), and CodeQL on tinnox-confine, the C
+# helper that confines each upload's parsers. On a change to the worker, on main, and every week:
+# a flaw becomes known without a change here.
+#
+# The image is built for the scan, with Alpine's fixes of that day. A green run says that a new
+# build would have no known flaw, not that the image a server runs has none: that one keeps the
+# packages of the day it was released.
+#
+# Neither job is required for a merge or by Deploy's guard. Making one required is Michael's
+# decision; a required check must run on every pull request, so its `paths` would go.
+name: Media worker scans
+
+on:
+  pull_request:
+    paths:
+      - 'apps/media-worker/**'
+      - 'packages/contracts/**'
+      - 'package-lock.json'
+      - 'infra/deploy/build-image.sh'
+      - 'scripts/image-scan.sh'
+      - '.github/workflows/worker-scan.yml'
+  push:
+    branches: [main]
+    # The same list: scripts/lib/workflow-yaml.ts reads no anchors.
+    paths:
+      - 'apps/media-worker/**'
+      - 'packages/contracts/**'
+      - 'package-lock.json'
+      - 'infra/deploy/build-image.sh'
+      - 'scripts/image-scan.sh'
+      - '.github/workflows/worker-scan.yml'
+  # Mondays at 06:37 in Sydney during daylight saving, after the Semantic SAST discovery run.
+  schedule:
+    - cron: '37 19 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: worker-scan-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: Media worker image scan (grype)
+    # arm64 and built with Deploy's own command, as in the shipped-image job of ci.yml.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: infra/deploy/build-image.sh media-worker tinnox-cms-media-worker:scan
+      - run: scripts/image-scan.sh tinnox-cms-media-worker:scan
+
+  codeql-c:
+    name: CodeQL (C, tinnox-confine)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # On a pull request CodeQL would report only what its changed lines cause.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
+    permissions:
+      contents: read
+      # Uploads the results to code scanning, under their own category.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The headers the helper is really built with (musl and the kernel's, pinned in the
+      # Dockerfile); the runner's own are too old to name every call it refuses.
+      - name: Take the headers from the Dockerfile's build stage
+        run: |
+          docker build --target confine --tag confine-headers --file apps/media-worker/Dockerfile .
+          docker create --name confine-headers confine-headers
+          docker cp confine-headers:/usr/include "$RUNNER_TEMP/include"
+          docker rm confine-headers
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: c-cpp
+          build-mode: manual
+          queries: security-extended
+          # One rule is left out (Michael, 2026-12-26). It reports a path that comes from the
+          # command line, and every path tinnox-confine opens does: that is its interface. Only
+          # the worker writes that command line (apps/media-worker/src/confine.ts and
+          # selftest.ts), and nothing of an upload is in it. If that changes, take this out.
+          config: |
+            query-filters:
+              - exclude:
+                  id: cpp/path-injection
+      - name: Compile tinnox-confine for CodeQL
+        run: |
+          gcc -O2 -Wall -Wextra -Werror -nostdinc -isystem "$(gcc -print-file-name=include)" \
+            -isystem "$RUNNER_TEMP/include" -c -o "$RUNNER_TEMP/confine.o" \
+            apps/media-worker/confine/confine.c
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /sast/confine
+          output: sarif
+      - name: Keep the SARIF file
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-confine-sarif-${{ github.run_attempt }}
+          path: sarif/
+          if-no-files-found: warn
+          retention-days: 14
+      # CodeQL reports and does not fail. One small file has no baseline: any result fails.
+      - name: Fail on any result
+        run: |
+          jq -r '.runs[].results[] | "\(.ruleId) line \(.locations[0].physicalLocation.region.startLine): \(.message.text)"' sarif/cpp.sarif
+          jq -e '([.runs[].tool.extensions[]?.rules[]?] | length) > 0 and ([.runs[].results[]] | length) == 0' sarif/cpp.sarif

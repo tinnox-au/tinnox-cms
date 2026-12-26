@@ -84,7 +84,10 @@ FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81
 # fc-cache builds the font cache into the image: the root is read-only at run time, and a job's
 # parsers can write nowhere. The font folders get a time in whole seconds first: an image layer
 # keeps no nanoseconds, and fontconfig discards a cache whose folder time differs by any.
-RUN apk add --no-cache 'ffmpeg=8.1.4-r0' \
+# The base image's own packages (OpenSSL, zlib, BusyBox) are brought up to Alpine's fixes first:
+# the pinned digest keeps them as old as the day the image was made. The pins below still hold.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache 'ffmpeg=8.1.4-r0' \
       fontconfig freetype lcms2 libjpeg-turbo libpng libstdc++ openjpeg zlib \
       'poppler-data=0.4.12-r0' \
       'font-liberation=2.1.5-r2' 'font-wqy-zenhei=0.9.46-r0' \
