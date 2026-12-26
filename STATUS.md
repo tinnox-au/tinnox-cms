@@ -55,7 +55,6 @@ None.
 | CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
-| CMS-186 | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | proposed | - | 26 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
 | CMS-190 | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | proposed | - | 26 Dec |
 
@@ -109,6 +108,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-187 | 26 Dec | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
+| CMS-186 | 26 Dec | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | #358 |
 | CMS-184 | 26 Dec | Layout editor: swap two zones by dragging, and from a zone's menu | #357 |
 | CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
 | CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
@@ -987,6 +987,9 @@ from: CMS-114
 
 **Notes**
 - 26 Dec: The work is in pull request 358, open for review. It goes to In review once Michael agrees the card. The play batch saves less, about a fifth.
+
+**Evidence**
+Merged on Michael's word, with every CI check of the pull request green; measured on a laptop, not on RDS
 
 ### CMS-187
 
