@@ -95,12 +95,12 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-183 | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | Michael 26 Dec | #354 | 26 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
 | CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
 | CMS-174 | 26 Dec | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | #351 |
 | CMS-178 | 25 Dec | Portal: a notice 10 minutes before the 8-hour session limit, so unsaved changes can be saved in time | #349 |
@@ -945,3 +945,8 @@ from: CMS-174
 - The empty space around the map
 - The long directory: 54 of the invented centre's 119 rows are single parking bays, 16 are lifts and stairs
 - Pictures: docs/evidence/wayfinding-names-in-shops-portrait.png and -landscape.png; what was fixed: plan section 14.56
+
+### CMS-183
+
+**Evidence**
+Merged 26 Dec with CI green. Tried on a local stack with real pictures, Editor and Viewer. Not on production, which is not deployed yet (CMS-37).
