@@ -95,13 +95,13 @@ None.
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-98 | Open sign-up: design merged with Michael's decisions (docs/self-serve-signup-and-billing-design.md) | Michael 16 Dec | #199 | 16 Dec |
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
-| CMS-184 | Layout editor: swap two zones by dragging, and from a zone's menu | Michael 26 Dec | #357 | 26 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-184 | 26 Dec | Layout editor: swap two zones by dragging, and from a zone's menu | #357 |
 | CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
 | CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
 | CMS-174 | 26 Dec | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | #351 |
@@ -952,6 +952,11 @@ from: CMS-174
 
 **Evidence**
 Merged 26 Dec with CI green. Tried on a local stack with real pictures, Editor and Viewer. Not on production, which is not deployed yet (CMS-37).
+
+### CMS-184
+
+**Evidence**
+Merged 26 Dec with CI green. Tried by drag on a local stack with real pictures. Not on production, which is not deployed yet (CMS-37).
 
 ### CMS-185
 from: CMS-114
