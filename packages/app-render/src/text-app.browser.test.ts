@@ -117,31 +117,50 @@ function outside(drawing: Drawing): DOMRect[] {
 const at = ([width, height]: Shape) => `${String(width)} x ${String(height)}`;
 
 describe('a text app with none of the choices', () => {
-  it.each(SHAPES)('is bold, centred and as large as fits in %i x %i, as before them', async (...shape) => {
-    const drawing = await draw(PLAIN, shape);
-    for (const el of [drawing.heading, drawing.message]) {
-      expect(getComputedStyle(el).fontWeight).toBe('700');
-      expect(getComputedStyle(el).textAlign).toBe('center');
-    }
-    // The heading is on one line, 1.6 times the message; the two fill the zone one way or the other.
-    expect(lines(drawing.heading)).toHaveLength(1);
-    expect(drawing.headingSize / drawing.messageSize).toBeCloseTo(1.6, 2);
-    expect(drawing.overflowing).toBe(false);
-    expect(drawing.reduced).toBeUndefined();
-  });
+  it.each(SHAPES)(
+    'is bold, centred and as large as fits in %i x %i, as before them',
+    async (...shape) => {
+      const drawing = await draw(PLAIN, shape);
+      for (const el of [drawing.heading, drawing.message]) {
+        expect(getComputedStyle(el).fontWeight).toBe('700');
+        expect(getComputedStyle(el).textAlign).toBe('center');
+      }
+      // The heading is on one line, 1.6 times the message; the two fill the zone one way or the other.
+      expect(lines(drawing.heading)).toHaveLength(1);
+      expect(drawing.headingSize / drawing.messageSize).toBeCloseTo(1.6, 2);
+      expect(drawing.overflowing).toBe(false);
+      expect(drawing.reduced).toBeUndefined();
+    },
+  );
 });
 
 describe('the size of a text app', () => {
   // Worked out by hand: the zone less 4% of its short side on each edge, the square root of that
-  // area, and a 16th, 11th and 8th of it.
+  // area, and divided by 18, 12.5 and 9.
   it.each([
-    [[1920, 1080], [84.4, 122.7, 168.8]],
-    [[1080, 1920], [84.4, 122.7, 168.8]],
-    [[1080, 1080], [62.1, 90.4, 124.3]],
-    [[1920, 540], [60.3, 87.7, 120.6]],
+    [
+      [1920, 1080],
+      [75.0, 108.0, 150.0],
+    ],
+    [
+      [1080, 1920],
+      [75.0, 108.0, 150.0],
+    ],
+    [
+      [1080, 1080],
+      [55.2, 79.5, 110.4],
+    ],
+    [
+      [1920, 540],
+      [53.6, 77.2, 107.3],
+    ],
   ] as const)('is the same share of the zone %j whatever the text', async (shape, sizes) => {
     for (const [i, textSize] of SIZES.entries()) {
-      for (const settings of [PLAIN, { ...PLAIN, heading: '' }, { ...PLAIN, body: 'Ask at reception' }]) {
+      for (const settings of [
+        PLAIN,
+        { ...PLAIN, heading: '' },
+        { ...PLAIN, body: 'Ask at reception' },
+      ]) {
         const drawing = await draw({ ...settings, textSize }, shape);
         expect(drawing.messageSize, textSize).toBeCloseTo(sizes[i] ?? 0, 0);
         expect(drawing.reduced, textSize).toBe(false);
@@ -202,10 +221,23 @@ describe('text too long for the size chosen', () => {
     }
   });
 
+  it('keeps an ordinary word whole, smaller than the size chosen, and says so', async () => {
+    const settings: TextSettings = { ...PLAIN, heading: '', body: 'Congratulations' };
+    for (const shape of [
+      [1080, 1920],
+      [300, 1080],
+    ] as const) {
+      const drawing = await draw({ ...settings, textSize: 'large' }, shape);
+      expect(lines(drawing.message), at(shape)).toHaveLength(1);
+      expect(outside(drawing), at(shape)).toEqual([]);
+      expect(drawing.reduced, at(shape)).toBe(true);
+    }
+  });
+
   it('says it no longer shrinks once the zone has room', async () => {
     const said: boolean[] = [];
-    const settings: TextSettings = { ...PLAIN, heading: 'Reception', body: '', textSize: 'large' };
-    const drawing = await draw(settings, [200, 1000], {
+    const settings: TextSettings = { ...PLAIN, heading: 'Hello', body: '', textSize: 'large' };
+    const drawing = await draw(settings, [160, 1000], {
       onSizeReduced: (value) => said.push(value),
     });
     expect(said.at(-1)).toBe(true);
@@ -270,7 +302,7 @@ describe('what the choices leave alone', () => {
       await draw(settings, [1920, 1080]),
       await draw(settings, [1920, 1080], { reducedMotion: true }),
     ];
-    expect(still.root.outerHTML).toBe(moving.root.outerHTML);
+    expect(still.root.isEqualNode(moving.root)).toBe(true);
     for (const { root, message } of [moving, still]) {
       expect(root.getAnimations({ subtree: true })).toEqual([]);
       expect(getComputedStyle(message).color).toBe('rgb(16, 32, 48)');

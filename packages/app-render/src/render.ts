@@ -68,13 +68,13 @@ const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium
 /**
  * A text app's message at each size is the square root of its box's area divided by this, its
  * heading 1.6 times that. By area, because a size then holds about as much text in a landscape
- * zone as in a portrait one or a band (measured, CMS-200): small nearly the longest text the app
- * takes, medium a heading and 100 characters, large a short sentence.
+ * zone as in a portrait one or a band: small the longest text the app takes, medium a heading and
+ * 100 characters, large a short sentence (measured in DejaVu Sans, the wide font of a Pi; CMS-200).
  */
 const TEXT_SIZE_DIVISORS: Record<NonNullable<TextSettings['textSize']>, number> = {
-  small: 16,
-  medium: 11,
-  large: 8,
+  small: 18,
+  medium: 12.5,
+  large: 9,
 };
 
 /** The root's content box (inside its padding) and the sizes derived from its short side. */
@@ -225,8 +225,9 @@ function countdown(root: HTMLElement, s: CountdownSettings, ctx: Ctx): Drawn {
  * landscape screen cannot).
  *
  * With a size chosen, the text is drawn at it, a long heading wrapped, and shrinks only when it
- * does not fit: first at spaces, down to the readability floor or the size chosen if that is
- * smaller, then as any text does (`fitBreakingWords`).
+ * does not fit. It shrinks as far as the last resort before a word is broken, so that no ordinary
+ * word is broken at the size chosen without the portal saying anything. Under the readability
+ * floor, or under the size chosen if that is smaller, it is reported as overflowing.
  */
 function textBlock(
   root: HTMLElement,
@@ -248,15 +249,17 @@ function textBlock(
     return {
       layout(b) {
         const chosen = Math.sqrt(b.width * b.height) / TEXT_SIZE_DIVISORS[textSize];
-        const overflowing = fitBreakingWords(block, box, {
-          max: chosen,
-          min: Math.min(b.min, chosen),
-          last: Math.min(b.last, chosen),
-        });
+        const sizes = { max: chosen, min: Math.min(b.last, chosen) };
+        block.style.setProperty('overflow-wrap', 'normal');
+        let cut = fitText(block, box, sizes);
+        if (cut) {
+          block.style.setProperty('overflow-wrap', 'anywhere');
+          cut = fitText(block, box, sizes);
+        }
         // A tenth of a pixel for the rounding of a size written to CSS and read back.
-        const drawn = parseFloat(block.style.getPropertyValue('font-size'));
-        env?.onSizeReduced?.(drawn < chosen - 0.1);
-        return overflowing;
+        const drawn = parseFloat(block.style.getPropertyValue('font-size')) + 0.1;
+        env?.onSizeReduced?.(drawn < chosen);
+        return cut || drawn < Math.min(b.min, chosen);
       },
     };
   }

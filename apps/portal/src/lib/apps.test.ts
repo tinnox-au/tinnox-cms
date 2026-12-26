@@ -16,6 +16,7 @@ import {
   appErrorsFromApi,
   appFieldLabel,
   appIsDirty,
+  appPreviewShapes,
   contrastGuidance,
   contrastWarning,
   countdownPassed,
@@ -27,6 +28,7 @@ import {
   previewShapes,
   previewZoneNote,
   sameOnceTidied,
+  sizeReducedGuidance,
   TEXT_LOOK,
   textLookOf,
   usedInLabel,
@@ -34,6 +36,7 @@ import {
   withTextLook,
   type AppDraft,
 } from './apps.ts';
+import { guidanceText } from './guidance.ts';
 import { INCOMPLETE_DATE_TIME } from './mediaDetailDraft.ts';
 import { app, ID } from './mediaLibrary.test-support.ts';
 
@@ -333,9 +336,9 @@ describe("a text app's size, weight and alignment (CMS-200)", () => {
 
   it('reads an app saved before the choices as automatic, bold and centred', () => {
     expect(look(settings)).toEqual(['auto', 'bold', 'centre']);
-    expect(look({ ...settings, textSize: 'large', textWeight: 'normal', textAlign: 'left' })).toEqual(
-      ['large', 'normal', 'left'],
-    );
+    expect(
+      look({ ...settings, textSize: 'large', textWeight: 'normal', textAlign: 'left' }),
+    ).toEqual(['large', 'normal', 'left']);
   });
 
   it('sends a choice, and nothing once the choice is put back', () => {
@@ -430,6 +433,33 @@ describe('style and preview', () => {
       'Foyer · 3840 × 480',
     ]);
     expect(shapes[3]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
+  });
+
+  it('offers an app two strips as well, before the screens (CMS-200)', () => {
+    const shapes = appPreviewShapes([
+      { id: ID(3), name: 'Foyer', canvas: { width: 3840, height: 480 }, contentRect: null },
+    ]);
+    expect(shapes.map((shape) => shape.label)).toEqual([
+      'Landscape 1920 × 1080',
+      'Portrait 1080 × 1920',
+      'Square 1080 × 1080',
+      'Wide strip 1920 × 162',
+      'Tall strip 480 × 1080',
+      'Foyer · 3840 × 480',
+    ]);
+    expect(shapes[3]?.shape.canvas).toEqual({ width: 1920, height: 162 });
+  });
+
+  it('names the size that does not fit, and a smaller one only where there is one (CMS-200)', () => {
+    expect(guidanceText(sizeReducedGuidance('large'), true)).toBe(
+      'The text is too long for Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
+    );
+    expect(guidanceText(sizeReducedGuidance('small'), true)).toBe(
+      'The text is too long for Small on this screen shape, so it is shown smaller. Shorten the text or preview another shape.',
+    );
+    expect(guidanceText(sizeReducedGuidance('small'), false)).toBe(
+      'The text is too long for Small on this screen shape, so it is shown smaller. Preview another shape to compare.',
+    );
   });
 });
 

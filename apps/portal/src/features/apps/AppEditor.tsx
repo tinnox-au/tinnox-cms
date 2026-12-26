@@ -26,6 +26,7 @@ import {
   appErrorsFromApi,
   appFieldLabel,
   appIsDirty,
+  appPreviewShapes,
   contrastWarning,
   countdownPassed,
   dateFormatLabel,
@@ -33,9 +34,12 @@ import {
   isTimeBased,
   previewZoneNote,
   NO_APP_ERRORS,
-  previewShapes,
+  sizeReducedGuidance,
+  TEXT_LOOK,
+  textLookOf,
   usedInLabel,
   validateAppDraft,
+  withTextLook,
   type AppDraft,
   type AppErrors,
 } from '../../lib/apps.ts';
@@ -173,6 +177,7 @@ export function AppEditor({ initial }: AppEditorProps) {
   /** Counts the versions loaded after a 409 `stale`: the table's Undo goes with the draft. */
   const [loads, setLoads] = useState(0);
   const [overflow, setOverflow] = useState(false);
+  const [sizeReduced, setSizeReduced] = useState(false);
   const [shapeValue, setShapeValue] = useState('landscape');
   const [deleting, setDeleting] = useState<AppDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -186,7 +191,7 @@ export function AppEditor({ initial }: AppEditorProps) {
   }
 
   const displays = useLoad(loadDisplays);
-  const shapes = previewShapes(displays.state.status === 'ready' ? displays.state.data : []);
+  const shapes = appPreviewShapes(displays.state.status === 'ready' ? displays.state.data : []);
   const shape = shapes.find((option) => option.value === shapeValue) ?? shapes[0];
 
   // A directory's pages and long names on the shape shown, as the preview last laid them out:
@@ -778,6 +783,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                   key={shape.value}
                   content={shown}
                   onOverflow={onOverflow}
+                  onSizeReduced={setSizeReduced}
                   onDirectoryLayout={onDirectoryLayout}
                   page={shown.type === 'directory' ? shownPage : undefined}
                 />
@@ -858,6 +864,17 @@ export function AppEditor({ initial }: AppEditorProps) {
                 </Banner>
               </div>
             )}
+            {/* The renderer speaks of a text app with a size of its own only; the warning above says more. */}
+            {sizeReduced &&
+              !overflow &&
+              shown.type === 'text' &&
+              shown.settings.textSize !== undefined && (
+                <div data-testid="app-editor-size-reduced">
+                  <Banner tone="info" live="polite">
+                    {guidanceText(sizeReducedGuidance(shown.settings.textSize), !readOnly)}
+                  </Banner>
+                </div>
+              )}
             <Facts className="tx-app-editor-facts">
               <Fact label="Type" testId="app-editor-fact-type">
                 {APP_TYPE_LABELS[content.type]}
@@ -958,6 +975,34 @@ export function AppEditor({ initial }: AppEditorProps) {
               </FormSection>
 
               <FormSection title="Style" layout="rows">
+                {content.type === 'text' &&
+                  TEXT_LOOK.map((choice) => {
+                    const label = appFieldLabel(choice.key);
+                    return (
+                      <Field
+                        key={choice.key}
+                        className={fieldClass(choice.key)}
+                        label={label}
+                        hint={choice.hint}
+                        error={errors[choice.key]}
+                      >
+                        {(control) => (
+                          <div id={control.id}>
+                            <Segmented
+                              label={label}
+                              disabled={locked}
+                              value={textLookOf(content.settings, choice)}
+                              options={choice.options}
+                              onChange={(value) => {
+                                const settings = withTextLook(content.settings, choice, value);
+                                if (!locked) setContent(choice.key, { type: 'text', settings });
+                              }}
+                            />
+                          </div>
+                        )}
+                      </Field>
+                    );
+                  })}
                 {colour('textColour', 'Text colour', content.settings.textColour)}
                 {colour('backgroundColour', 'Background colour', content.settings.backgroundColour)}
                 {contrastNote('app-editor-contrast', contrast)}

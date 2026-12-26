@@ -397,7 +397,7 @@ export interface TextLookChoice {
 export const TEXT_LOOK: readonly TextLookChoice[] = [
   {
     key: 'textSize',
-    hint: 'Auto makes the text as large as fits. The other sizes stay the same however long the text is, and shrink only when it does not fit.',
+    hint: 'Auto picks the size from the text. A size you choose stays the same, and shrinks only when the text does not fit.',
     unset: 'auto',
     options: [
       { value: 'auto', label: 'Auto' },
@@ -438,6 +438,19 @@ export function withTextLook(
 ): TextSettings {
   const { [choice.key]: _before, ...rest } = settings;
   return value === choice.unset ? rest : { ...rest, [choice.key]: value };
+}
+
+/** The notice under the preview when a text app is drawn smaller than the size chosen for it. */
+export function sizeReducedGuidance(size: NonNullable<TextSettings['textSize']>): Guided {
+  const label = TEXT_LOOK[0]?.options.find((option) => option.value === size)?.label ?? size;
+  return {
+    fact: `The text is too long for ${label} on this screen shape, so it is shown smaller.`,
+    action:
+      size === 'small'
+        ? 'Shorten the text or preview another shape.'
+        : 'Choose a smaller size, shorten the text or preview another shape.',
+    otherwise: 'Preview another shape to compare.',
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -512,6 +525,23 @@ export function previewShapes(
       label: screenShapeLabel(display),
       shape: shapeOfDisplay(display),
     })),
+  ];
+}
+
+/**
+ * The app editor's "Preview on" choices: those of `previewShapes` with a wide and a tall strip,
+ * the zones of a layout in which the least text fits (CMS-200).
+ */
+export function appPreviewShapes(
+  displays: Parameters<typeof previewShapes>[0],
+): readonly PreviewShapeOption[] {
+  const shapes = previewShapes(displays);
+  const screens = shapes.length - displays.length;
+  return [
+    ...shapes.slice(0, screens),
+    { value: 'wide-strip', label: 'Wide strip 1920 × 162', shape: whole(1920, 162) },
+    { value: 'tall-strip', label: 'Tall strip 480 × 1080', shape: whole(480, 1080) },
+    ...shapes.slice(screens),
   ];
 }
 

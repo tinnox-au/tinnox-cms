@@ -8,6 +8,8 @@ export interface AppPreviewProps {
   readonly content: AppContent;
   /** Told when the text starts or stops overflowing the box. */
   readonly onOverflow?: (overflowing: boolean) => void;
+  /** Told after each layout of a text app with a size of its own: whether it is drawn smaller. */
+  readonly onSizeReduced?: (reduced: boolean) => void;
   /** A directory's pages and the rows drawn smaller or cut, after each layout that changed them. */
   readonly onDirectoryLayout?: (fit: DirectoryFit) => void;
   /** A paged directory's page to show (from 0), in place of the clock's. */
@@ -21,15 +23,21 @@ export interface AppPreviewProps {
  * no screen's site to take one from. The view is disposed on every change and on unmount; the
  * page is set again on each new view.
  */
-export function AppPreview({ content, onOverflow, onDirectoryLayout, page }: AppPreviewProps) {
+export function AppPreview({
+  content,
+  onOverflow,
+  onSizeReduced,
+  onDirectoryLayout,
+  page,
+}: AppPreviewProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<AppView | null>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   // Kept in refs, so a new callback or page from the parent does not draw the app again.
-  const latest = useRef({ onOverflow, onDirectoryLayout, page });
+  const latest = useRef({ onOverflow, onSizeReduced, onDirectoryLayout, page });
   useEffect(() => {
-    latest.current = { onOverflow, onDirectoryLayout, page };
-  }, [onOverflow, onDirectoryLayout, page]);
+    latest.current = { onOverflow, onSizeReduced, onDirectoryLayout, page };
+  }, [onOverflow, onSizeReduced, onDirectoryLayout, page]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -39,6 +47,7 @@ export function AppPreview({ content, onOverflow, onDirectoryLayout, page }: App
       timeZone: null,
       reducedMotion,
       onOverflow: (overflowing) => latest.current.onOverflow?.(overflowing),
+      onSizeReduced: (reduced) => latest.current.onSizeReduced?.(reduced),
       onDirectoryLayout: (fit) => latest.current.onDirectoryLayout?.(fit),
     });
     const shown = latest.current.page;
