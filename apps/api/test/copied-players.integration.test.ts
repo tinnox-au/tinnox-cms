@@ -361,7 +361,7 @@ describe('copied players in the heartbeat (RES-137)', () => {
     expect((await stored(s.id)).copies_first_seen_at).not.toBeNull();
   });
 
-  it('writes no run for a registration revoked meanwhile, whether the report is accepted or ignored', async () => {
+  it('[B26.9] writes no run for a registration revoked meanwhile, whether the report is accepted or ignored', async () => {
     for (const [name, seq, accepted] of [
       ['Revoked, accepted', 100, true],
       ['Revoked, ignored', 1, false],
@@ -389,6 +389,8 @@ describe('copied players in the heartbeat (RES-137)', () => {
       expect(await answered.json(), name).toMatchObject({ accepted });
       expect(await stored(s.id), name).toEqual(before);
       expect(episodeLines(s.id), name).toEqual([]);
+      // Nor is the tenth return logged: it was not stored.
+      expect(returnsLogged(s), name).toHaveLength(9);
     }
   });
 

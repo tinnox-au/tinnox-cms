@@ -758,7 +758,7 @@
       "what": "A revocation that commits while the copy episodes job claims an episode can still let that claim through.",
       "why": "The copies were seen while the player was still registered, so the row is true; the cost is one stray audit row and one e-mail to TINNOX staff, and no customer is told.",
       "acceptedBy": "Michael, 2026-12-18 (\"Approve all\"), with section 6.4 of the design",
-      "source": "docs/licence-copied-players-design.md:321",
+      "source": "docs/licence-copied-players-design.md:323",
       "removedBy": "Lock the registration row in the claim, if a stray e-mail ever matters."
     }
   ],

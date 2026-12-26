@@ -6651,6 +6651,25 @@
       "digest": "fe9c069a41d7e391784244d830393c7fa792d2a7c6eb18d554946b2c7565996c"
     },
     {
+      "id": "copies-return-logged-unstored",
+      "change": "A return is logged although its registration was revoked meanwhile and nothing was stored",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "runStored &&\n              countedReturn(runStateOf(row), runs) &&",
+          "replace": "countedReturn(runStateOf(row), runs) &&"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copied-players.integration.test.ts",
+          "title": "[B26.9] writes no run for a registration revoked meanwhile, whether the report is accepted or ignored"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "e2eaca8f21e4bbf9d6b8879aab7b4896f33350da6197fd6f05d646f6c7240304"
+    },
+    {
       "id": "copies-kept-across-a-pairing",
       "change": "A new registration goes on with the runs and the episode of the player it replaced",
       "edits": [
