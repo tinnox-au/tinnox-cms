@@ -274,7 +274,7 @@ describe('the chain from 0004 to the newest migration', () => {
     for (const { id, display_id: displayId, manifest } of stored) {
       // seed-0030's is held by the next test, with its map row.
       if (id === WAYFINDING_SCREEN.publication) continue;
-      const written =
+      const written: unknown =
         id === DATED_PUBLICATION ? datedManifest() : JSON.parse(manifestOf(id, displayId));
       expect(manifest, `publication ${id}`).toEqual(written);
     }
