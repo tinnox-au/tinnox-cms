@@ -5,7 +5,7 @@ import {
   CountdownSettingsSchema,
   DateSettingsSchema,
   QrSettingsSchema,
-  TextSettingsSchema,
+  TextSettingsV3Schema,
   TickerSettingsSchema,
 } from './app.ts';
 import {
@@ -17,6 +17,7 @@ import {
   RotationSchema,
   type Rotation,
 } from './canvas.ts';
+import { DirectorySettingsSchema } from './directory.ts';
 import { WorkingHoursSchema, type WorkingHours } from './display.ts';
 import {
   AppIdSchema,
@@ -201,9 +202,9 @@ const manifestAppItemFields = {
 /**
  * A built-in app in the play list. Carries a copy of the app's content, not a
  * reference, so the player needs nothing else. No `assetId` on purpose: an app
- * is not media and never gets a download URL. Its content is every app type of today
+ * is not media and never gets a download URL. Its content is every app of today
  * (`AppContentSchema`), so it is the item of the newest version only; versions 3 to 6 have
- * `ManifestAppItemV3Schema`.
+ * `ManifestAppItemV3Schema` and version 7 `ManifestAppItemV7Schema`.
  */
 export const ManifestAppItemSchema = z
   .object({ ...manifestAppItemFields, content: AppContentSchema })
@@ -215,7 +216,8 @@ export type ManifestAppItem = z.infer<typeof ManifestAppItemSchema>;
  * with. Frozen, and written out so that a type added to `AppContentSchema` does not reach a
  * version whose released players refuse it as `malformed`; a new type is a new manifest
  * version. Held by manifest-frozen-apps.test.ts. The settings schemas are shared with
- * `AppContentSchema`: a change to one of those six is a change to these versions.
+ * `AppContentSchema`, but for the text app's (`TextSettingsV3Schema`): a change to one of the
+ * other five is a change to these versions.
  */
 export const ManifestAppContentV3Schema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('clock'), settings: ClockSettingsSchema }).strict(),
@@ -223,7 +225,7 @@ export const ManifestAppContentV3Schema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('countdown'), settings: CountdownSettingsSchema }).strict(),
   z.object({ type: z.literal('ticker'), settings: TickerSettingsSchema }).strict(),
   z.object({ type: z.literal('qr'), settings: QrSettingsSchema }).strict(),
-  z.object({ type: z.literal('text'), settings: TextSettingsSchema }).strict(),
+  z.object({ type: z.literal('text'), settings: TextSettingsV3Schema }).strict(),
 ]);
 
 /** The app item of versions 3 to 6, and of a player's stored record. Frozen. */
@@ -231,6 +233,18 @@ export const ManifestAppItemV3Schema = z
   .object({ ...manifestAppItemFields, content: ManifestAppContentV3Schema })
   .strict();
 export type ManifestAppItemV3 = z.infer<typeof ManifestAppItemV3Schema>;
+
+/** What an app item of version 7 shows: those six and the directory (CMS-142). Frozen with it. */
+export const ManifestAppContentV7Schema = z.discriminatedUnion('type', [
+  ...ManifestAppContentV3Schema.options,
+  z.object({ type: z.literal('directory'), settings: DirectorySettingsSchema }).strict(),
+]);
+
+/** The app item of version 7. Frozen. */
+export const ManifestAppItemV7Schema = z
+  .object({ ...manifestAppItemFields, content: ManifestAppContentV7Schema })
+  .strict();
+export type ManifestAppItemV7 = z.infer<typeof ManifestAppItemV7Schema>;
 
 export const ManifestItemV3Schema = z.union([ManifestAssetV2Schema, ManifestAppItemV3Schema]);
 export type ManifestItemV3 = z.infer<typeof ManifestItemV3Schema>;
@@ -517,7 +531,7 @@ export type ManifestV6 = z.infer<typeof ManifestV6Schema>;
 
 export const ManifestItemV7Schema = z.union([
   ManifestAssetV2Schema,
-  ManifestAppItemSchema,
+  ManifestAppItemV7Schema,
   ManifestWebItemSchema,
   ManifestWayfindingItemSchema,
 ]);
@@ -542,8 +556,11 @@ export const ManifestV7Schema = manifestV2Object
   .superRefine(checkManifestV6Body);
 export type ManifestV7 = z.infer<typeof ManifestV7Schema>;
 
+/** An app item of any version. The older items are listed: the newest one takes more than they do. */
+type AnyAppItem = ManifestAppItemV3 | ManifestAppItemV7 | ManifestAppItem;
+
 export type ManifestItem =
-  ManifestAssetV1 | ManifestAssetV2 | ManifestAppItem | ManifestWebItem | ManifestWayfindingItem;
+  ManifestAssetV1 | ManifestAssetV2 | AnyAppItem | ManifestWebItem | ManifestWayfindingItem;
 
 /**
  * True for an image or video item, false for an app or a web item. A positive test, so an item
@@ -554,7 +571,7 @@ export function isMediaItem(item: ManifestItem): item is ManifestAssetV1 | Manif
 }
 
 /** True for a built-in app item. */
-export function isAppItem(item: ManifestItem): item is ManifestAppItem {
+export function isAppItem(item: ManifestItem): item is AnyAppItem {
   return item.kind === 'app';
 }
 

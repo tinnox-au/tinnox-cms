@@ -131,7 +131,7 @@ describe('the app draft', () => {
     const blank = edit(text, {
       content: {
         type: 'text',
-        settings: { ...defaultContent('text', NOW).settings, heading: '', body: '' },
+        settings: { heading: '', body: '', textColour: '#ffffff', backgroundColour: '#000000' },
       },
     });
     expect(validateAppDraft(blank, text)).toMatchObject({

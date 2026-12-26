@@ -422,6 +422,41 @@ describe('built-in apps', () => {
     });
   });
 
+  it('takes a size, weight and side for a Text app, each absent as before the choices (CMS-200)', () => {
+    const look = { textSize: 'large', textWeight: 'normal', textAlign: 'right' };
+    expect(TextSettingsSchema.parse({ ...SETTINGS.text, ...look })).toEqual({
+      ...SETTINGS.text,
+      ...look,
+    });
+    for (const [key, values] of [
+      ['textSize', ['small', 'medium', 'large']],
+      ['textWeight', ['normal']],
+      ['textAlign', ['left', 'right']],
+    ] as const) {
+      for (const value of values) {
+        expect(ok(TextSettingsSchema, { ...SETTINGS.text, [key]: value }), value).toBe(true);
+      }
+    }
+    // Nothing is filled in, so a row saved before the choices is read back as it was written.
+    expect(TextSettingsSchema.parse(SETTINGS.text)).toEqual(SETTINGS.text);
+    // Automatic, bold and centred are the absent key and nothing else: a look has one form.
+    for (const [key, value] of [
+      ['textSize', 'auto'],
+      ['textSize', 48],
+      ['textWeight', 'bold'],
+      ['textWeight', 700],
+      ['textAlign', 'centre'],
+      ['textAlign', 'center'],
+      ['textAlign', null],
+      // JSON has none: kept in an object, it would read as a choice and be lost on the way.
+      ['textAlign', undefined],
+    ] as const) {
+      expect(ok(TextSettingsSchema, { ...SETTINGS.text, [key]: value }), String(value)).toBe(false);
+    }
+    // The other types take none of them.
+    expect(ok(ClockSettingsSchema, { ...SETTINGS.clock, textAlign: 'left' })).toBe(false);
+  });
+
   it('refuses a type with the settings of another', () => {
     expect(ok(AppContentSchema, { type: 'date', settings: SETTINGS.clock })).toBe(false);
     expect(ok(AppContentSchema, { type: 'weather', settings: SETTINGS.clock })).toBe(false);

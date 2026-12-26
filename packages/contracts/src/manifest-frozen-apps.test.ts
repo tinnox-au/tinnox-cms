@@ -8,8 +8,10 @@ import {
   APP_TYPES,
   AppContentSchema,
   ManifestAppContentV3Schema,
+  ManifestAppContentV7Schema,
   ManifestAppItemSchema,
   ManifestAppItemV3Schema,
+  ManifestAppItemV7Schema,
   ManifestItemV3Schema,
   ManifestItemV6Schema,
   ManifestItemV7Schema,
@@ -127,7 +129,6 @@ describe('the app item of manifest versions 3 to 6', () => {
       expect(items.options).toContain(ManifestAppItemV3Schema);
       expect(items.options).not.toContain(ManifestAppItemSchema);
     }
-    expect(ManifestItemV7Schema.options).toContain(ManifestAppItemSchema);
   });
 
   it('has the settings those versions were released with', () => {
@@ -510,7 +511,227 @@ describe('the app item of manifest versions 3 to 6', () => {
   });
 });
 
+/** A text app as versions 3 to 7 were released with it, and the choices it gained since (CMS-200). */
+const TEXT = { type: 'text', settings: { heading: 'Welcome', body: 'Please sign in', ...STYLE } };
+const CHOICES: Record<string, string>[] = [{ textSize: 'large' }, { textWeight: 'normal' }, { textAlign: 'left' }];
+const styled = (choice: Record<string, string>): unknown => ({
+  ...TEXT,
+  settings: { ...TEXT.settings, ...choice },
+});
+
+describe('a text app with a size, weight or side (CMS-200)', () => {
+  it.each([3, 4, 5, 6, 7])('is refused by version %i, which takes one without', (version) => {
+    expect(ManifestSchema.safeParse(manifest(version, TEXT)).success).toBe(true);
+    expect(StoredManifestSchema.safeParse(manifest(version, TEXT)).success).toBe(true);
+    for (const choice of CHOICES) {
+      expect(AppContentSchema.safeParse(styled(choice)).success, JSON.stringify(choice)).toBe(true);
+      expect(parseManifest(manifest(version, styled(choice))), JSON.stringify(choice)).toMatchObject(
+        { ok: false, reason: 'malformed' },
+      );
+      expect(StoredManifestSchema.safeParse(manifest(version, styled(choice))).success).toBe(false);
+    }
+  });
+});
+
 describe('the app item of manifest version 7', () => {
+  it('takes the seven types it was released with, by the frozen item (decision Q7 a)', () => {
+    // Written out, as for versions 3 to 6: an eighth type is a new manifest version.
+    expect(ManifestAppContentV7Schema.options.map((arm) => arm.shape.type.value)).toEqual([
+      'clock',
+      'date',
+      'countdown',
+      'ticker',
+      'qr',
+      'text',
+      'directory',
+    ]);
+    // Six arms are the very schemas of versions 3 to 6, whose settings the snapshot above holds.
+    ManifestAppContentV3Schema.options.forEach((arm, at) => {
+      expect(ManifestAppContentV7Schema.options[at]).toBe(arm);
+    });
+    expect(ManifestItemV7Schema.options).toContain(ManifestAppItemV7Schema);
+    expect(ManifestItemV7Schema.options).not.toContain(ManifestAppItemSchema);
+  });
+
+  it('has the directory settings that version was released with', () => {
+    // Shared with `AppContentSchema`: a change here is a change to version 7.
+    expect(z.toJSONSchema(ManifestAppContentV7Schema.options[6])).toMatchInlineSnapshot(`
+      {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "settings": {
+            "additionalProperties": false,
+            "properties": {
+              "backgroundColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+              "columns": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "header": {
+                      "allOf": [
+                        {
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                        },
+                        {
+                          "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                        },
+                        {
+                          "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                        },
+                      ],
+                      "maxLength": 40,
+                      "type": "string",
+                    },
+                    "kind": {
+                      "enum": [
+                        "text",
+                        "arrow",
+                      ],
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "kind",
+                    "header",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 3,
+                "type": "array",
+              },
+              "headerRowColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+              "headerTextColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+              "pageSeconds": {
+                "maximum": 60,
+                "minimum": 5,
+                "type": "integer",
+              },
+              "rowSlots": {
+                "anyOf": [
+                  {
+                    "const": "auto",
+                    "type": "string",
+                  },
+                  {
+                    "maximum": 40,
+                    "minimum": 5,
+                    "type": "integer",
+                  },
+                ],
+              },
+              "rowStripeColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+              "rows": {
+                "items": {
+                  "items": {
+                    "allOf": [
+                      {
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                      },
+                      {
+                        "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                      },
+                      {
+                        "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                      },
+                    ],
+                    "maxLength": 80,
+                    "type": "string",
+                  },
+                  "type": "array",
+                },
+                "maxItems": 100,
+                "type": "array",
+              },
+              "sort": {
+                "enum": [
+                  "manual",
+                  "a-z",
+                  "level",
+                ],
+                "type": "string",
+              },
+              "textColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+              "textSize": {
+                "enum": [
+                  "auto",
+                  "small",
+                  "medium",
+                  "large",
+                ],
+                "type": "string",
+              },
+              "title": {
+                "allOf": [
+                  {
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*$",
+                  },
+                  {
+                    "pattern": "^[^\\u061c\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+                  },
+                  {
+                    "pattern": "^(?:[^\\ud800-\\udfff]|[\\ud800-\\udbff][\\udc00-\\udfff])*$",
+                  },
+                ],
+                "maxLength": 80,
+                "type": "string",
+              },
+              "titleBarColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+              "titleTextColour": {
+                "pattern": "^#[0-9a-f]{6}$",
+                "type": "string",
+              },
+            },
+            "required": [
+              "title",
+              "columns",
+              "rows",
+              "sort",
+              "textColour",
+              "backgroundColour",
+              "titleBarColour",
+              "titleTextColour",
+              "headerRowColour",
+              "headerTextColour",
+              "rowStripeColour",
+              "rowSlots",
+              "textSize",
+              "pageSeconds",
+            ],
+            "type": "object",
+          },
+          "type": {
+            "const": "directory",
+            "type": "string",
+          },
+        },
+        "required": [
+          "type",
+          "settings",
+        ],
+        "type": "object",
+      }
+    `);
+  });
+
   it('takes a directory, which is a built-in app (decision Q7 a)', () => {
     expect(APP_TYPES).toContain('directory');
     expect(AppContentSchema.safeParse(DIRECTORY).success).toBe(true);
