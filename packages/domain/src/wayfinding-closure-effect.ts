@@ -49,11 +49,12 @@ function vehicleHeights(graph: WayfindingGraphV2): number[] {
 /**
  * The most steps that are asked about: about a second's work. A walk of the network from a start
  * takes a step for each path and place, for every profile and every height of vehicle, in and
- * out, with and without the closures; finding the doors of the places takes two for each place
- * with each path. An ordinary map is far below it (a shopping centre: a thousand of each, and a
- * few clearances); only one with hundreds of entrances among thousands of paths, with hundreds of
- * clearances that all differ, or with thousands of places and of paths, is above, and the answer
- * for it is null, "cannot say", which the member may confirm: a hazard can be closed on any map.
+ * out, with and without the closures, and one for each path beside each place; finding the doors
+ * of the places takes two for each place with each path. An ordinary map is far below it (a
+ * shopping centre: a thousand of each, and a few clearances); only one with hundreds of entrances
+ * among thousands of paths, with hundreds of clearances that all differ, or with thousands of
+ * places and of paths, is above, and the answer for it is null, "cannot say", which the member
+ * may confirm: a hazard can be closed on any map.
  */
 export const WAYFINDING_CLOSURE_EFFECT_WORK = 60_000_000;
 
@@ -116,7 +117,10 @@ export function wayfindingClosureEffect(
   const work = walks * (paths + places) + 2 * places * paths;
   if (starts.length === 0 || work > WAYFINDING_CLOSURE_EFFECT_WORK) return null;
   const doors = wayfindingDoorsV2(graph);
-  if (doors === null) return null;
+  // In and out, with and without the closures: every path beside every place, each time.
+  if (doors === null || work + 4 * profiles * doors.kept > WAYFINDING_CLOSURE_EFFECT_WORK) {
+    return null;
+  }
   const from = starts.map((start) => start.ref);
   const out = exits.map((exit) => exit.ref);
   const isExit = new Set(exits.map((exit) => exit.index));

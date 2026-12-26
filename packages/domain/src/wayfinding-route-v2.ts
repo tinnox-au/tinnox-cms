@@ -449,7 +449,11 @@ function distanceToPath(graph: WayfindingGraphV2, edge: number, here: Xy, fits: 
   return least;
 }
 
-/** The point of path `edge` at `distance`, how far the path is: on the first segment as near. */
+/**
+ * The point of path `edge` at `distance`, how far the path is: on the first segment as near. It
+ * keeps the path's distance, not the segment's, which may be a tie further: two paths are
+ * compared by how far each is.
+ */
 function hitAt(
   graph: WayfindingGraphV2,
   edge: number,
@@ -461,8 +465,9 @@ function hitAt(
   for (let segment = 0; ; segment += 1) {
     const [a, b] = [item(xy, segment), item(xy, segment + 1)];
     if (!fits(edge, a, b)) continue;
-    const hit = nearestOnSegment(here, a, b);
-    if (hit.distance <= distance + SAME_DISTANCE_M) return { edge, segment, ...hit };
+    const nearest = nearestOnSegment(here, a, b);
+    if (nearest.distance > distance + SAME_DISTANCE_M) continue;
+    return { edge, segment, t: nearest.t, distance };
   }
 }
 
@@ -517,12 +522,15 @@ function nearestOf(
   hits: readonly Hit[],
   take: (edge: number) => boolean,
 ): Hit | null {
-  const admitted = hits.filter(({ edge }) => take(edge));
-  const least = admitted.reduce((so, { distance }) => Math.min(so, distance), Infinity);
+  let least = Infinity;
+  for (const { edge, distance } of hits) if (distance < least && take(edge)) least = distance;
   const key = ({ edge }: Hit) => item(graph.edges, edge).key;
-  return admitted
-    .filter(({ distance }) => distance <= least + SAME_DISTANCE_M)
-    .reduce<Hit | null>((a, b) => (a === null || key(b) < key(a) ? b : a), null);
+  let first: Hit | null = null;
+  for (const hit of hits) {
+    if (hit.distance > least + SAME_DISTANCE_M || !take(hit.edge)) continue;
+    if (first === null || key(hit) < key(first)) first = hit;
+  }
+  return first;
 }
 
 const everyPath = () => true;
@@ -1265,6 +1273,8 @@ function assemble(
 export interface WayfindingDoorsV2 {
   readonly graph: WayfindingGraphV2;
   readonly paths: readonly (readonly Hit[])[];
+  /** How many paths that is: `wayfindingReachV2` looks through them all for each question. */
+  readonly kept: number;
 }
 
 /** The most points of paths measured, and the most paths kept, to find the doors of a map. */
@@ -1286,7 +1296,7 @@ export function wayfindingDoorsV2(graph: WayfindingGraphV2): WayfindingDoorsV2 |
     if (work.left < 0 || kept > DOORS_WORK.kept) return null;
     paths.push(near);
   }
-  return { graph, paths };
+  return { graph, paths, kept };
 }
 
 /** What `wayfindingReachV2` is asked: `findWayfindingRouteV2`'s question, for many places at once. */

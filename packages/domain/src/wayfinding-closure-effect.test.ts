@@ -447,6 +447,31 @@ describe('what a closure cuts off', () => {
     30_000,
   );
 
+  it('says it cannot say for many heights of bar where many paths are beside every place', () => {
+    // Each of 302 ways of travelling looks four times at the 300 paths beside each of 400 places.
+    const graph = buildWayfindingGraphV2(
+      checkedForTest(
+        mapV2({
+          levels: [levelV2('g', 0, box(-10, -10, 20, 20))],
+          places: Array.from({ length: 400 }, (_, n) =>
+            placeV2(`p${n}`, 'g', n === 0 ? 'entrance' : 'room', `Room ${n}`, [1, 0.5]),
+          ),
+          paths: Array.from({ length: 300 }, (_, n) =>
+            pathV2(
+              'g',
+              [
+                [0, n / 300],
+                [2, n / 300],
+              ],
+              { ref: `w${n}`, modes: 'both', max_height_m: 1.6 + n / 100 },
+            ),
+          ),
+        }),
+      ),
+    );
+    expect(wayfindingClosureEffect(graph, [], { paths: ['w0'] })).toBeNull();
+  });
+
   it('says it cannot say for a map of very many heights of bar: each is a vehicle to ask about', () => {
     // 3,000 driveways from three gates. Under one height of bar they are four ways of travelling
     // to ask about; under a bar each of its own height, three thousand.

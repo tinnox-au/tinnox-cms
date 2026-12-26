@@ -632,7 +632,8 @@ describe('[B29.2] what a map keeps from one visit to the next', () => {
 
   it('is what it kept before: no place a visitor chose, however the visit ends', async () => {
     // Every Map, Set and WeakMap the engine makes from its first line on, with what is put in it:
-    // a store that outlives a visit is among them, wherever in the engine it is.
+    // a store of those kinds that outlives a visit is among them, wherever in the engine it is.
+    // An array or a plain variable of a module would not be seen here.
     const stores: unknown[][] = [];
     const store = () => stores[stores.push([]) - 1] ?? [];
     vi.stubGlobal(
