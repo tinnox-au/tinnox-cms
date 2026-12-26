@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 190
+next_id: 191
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -58,6 +58,7 @@ None.
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 | CMS-186 | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | proposed | - | 26 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
+| CMS-190 | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | proposed | - | 26 Dec |
 
 ## To do
 
@@ -971,3 +972,6 @@ from: CMS-114
 
 **Notes**
 - 26 Dec: The work is in pull request 358, open for review. It goes to In review once Michael agrees the card. The play batch saves less, about a fifth.
+
+### CMS-190
+from: CMS-185
