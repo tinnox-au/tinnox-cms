@@ -2943,8 +2943,8 @@
           "title": "[S19] with type information"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "63758161e91d898378d72189ded0daf25dbf3f8405c2cfb624fa49d559e39b68"
+      "failedOn": "2026-12-26",
+      "digest": "e175c53b9406b3b35121dae965f4843f2042bb4cd21a3699127bbcca2a3ccbc5"
     },
     {
       "id": "release-signature-always-verifies",
@@ -3895,8 +3895,8 @@
           "title": "[B21] answers another organisation’s and another display’s publication exactly as one never issued"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "d05352ef90a017701b26f8c7d2ec58b1ed76fc2d17f7780bbb8bf3564c402388"
+      "failedOn": "2026-12-26",
+      "digest": "a77dbb3d20f34fd658d1717b4a0dbe15c2f553e92672671492537a7752999a78"
     },
     {
       "id": "play-batch-body-limit-off",
