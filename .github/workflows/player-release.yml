@@ -25,7 +25,7 @@ on:
   workflow_dispatch:
     inputs:
       sequence:
-        description: The release's sequence, above every release published for production
+        description: The release's sequence, above every release signed for production, a rehearsal's included
         required: true
         type: string
       min-sequence:
