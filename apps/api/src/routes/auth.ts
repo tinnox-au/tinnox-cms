@@ -509,7 +509,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       csrfToken: session.csrfToken,
       expiresAt: session.expiresAt,
       limits: ctx.config.limits,
-      features: { webPages, wayfinding, directory: ctx.config.directoryAppsEnabled },
+      features: {
+        webPages,
+        wayfinding,
+        directory: ctx.config.directoryAppsEnabled,
+        manifestV8: ctx.config.manifestV8Enabled,
+      },
       licence,
     };
   });

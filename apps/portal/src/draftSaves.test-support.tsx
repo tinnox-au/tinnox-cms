@@ -2678,7 +2678,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       element: () => (
         <AuthenticatedProvider
           session={sessionFor('owner', {
-            features: { webPages: false, wayfinding: true, directory: true },
+            features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
           })}
         >
           <WayfindingPlacesPage />

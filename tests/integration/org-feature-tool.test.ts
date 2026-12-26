@@ -101,6 +101,7 @@ describe('org-feature set web-pages', () => {
       webPages: false,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     const refused = await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() });
     expect(refused.status).toBe(409);
@@ -135,11 +136,13 @@ describe('org-feature set web-pages', () => {
       webPages: true,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     expect(await featuresOf(other)).toEqual({
       webPages: false,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     const created = await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() });
     expect(created.status).toBe(201);
@@ -198,6 +201,7 @@ describe('org-feature set web-pages', () => {
       webPages: false,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     expect(
       (await owner.fetch('/api/web-pages', { method: 'POST', json: webPageBody() })).status,
@@ -259,6 +263,7 @@ describe('org-feature set wayfinding (CMS-116, W16)', () => {
       webPages: false,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     expect((await newMap(owner)).status).toBe(409);
 
@@ -274,11 +279,13 @@ describe('org-feature set wayfinding (CMS-116, W16)', () => {
       webPages: false,
       wayfinding: true,
       directory: false,
+      manifestV8: false,
     });
     expect(await featuresOf(neighbour)).toEqual({
       webPages: false,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     expect((await newMap(owner)).status).toBe(201);
 
@@ -295,6 +302,7 @@ describe('org-feature set wayfinding (CMS-116, W16)', () => {
       webPages: false,
       wayfinding: false,
       directory: false,
+      manifestV8: false,
     });
     // Web pages were not touched.
     expect(await flagOf(org)).toBe(false);
