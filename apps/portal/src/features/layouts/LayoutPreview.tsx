@@ -1,15 +1,13 @@
 import type { LayoutBox } from '@tinnox/contracts';
-import { effectiveContentRect } from '@tinnox/domain';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import type { PreviewShapeOption } from '../../lib/apps.ts';
 import { guidanceText, LAYOUT_CANVAS_HINT, LAYOUT_CANVAS_PAUSED } from '../../lib/guidance.ts';
 import {
-  atLeastSize,
   canMove,
   edgeOf,
-  handleHitBox,
-  handlesOf,
+  handleHitBoxes,
+  leastSizeHeld,
   overlapsOf,
   percentText,
   pixelsOf,
@@ -17,9 +15,9 @@ import {
   type Side,
 } from '../../lib/layoutGeometry.ts';
 import {
+  contentArea,
   sidePixels,
   ZONE_GAP_NOTE,
-  zoneSizes,
   zoneSizeSentence,
   zoneTitle,
   type EdgePixels,
@@ -40,6 +38,8 @@ function percent(part: number, whole: number): string {
 export interface LayoutPreviewProps {
   /** One per zone (`draftBoxes`): its box, or null while its edges do not read. */
   readonly boxes: readonly (LayoutBox | null)[];
+  /** By zone: its size on `option`; undefined while its edges do not read. */
+  readonly sizes: readonly (ZoneSize | undefined)[];
   /** By zone (`zoneLabel`). */
   readonly labels: readonly string[];
   /** By zone: the name the team gave it, '' for none. */
@@ -110,25 +110,16 @@ function ZoneReadout({
   readonly selected: number;
   readonly boxes: readonly (LayoutBox | null)[];
   readonly titles: readonly string[];
-  readonly size: ZoneSize | null;
+  readonly size: ZoneSize | undefined;
   readonly pixels: EdgePixels;
   readonly least: ReturnType<typeof leastSize>;
 }) {
   const box = boxes[selected] ?? null;
-  const smallestOf = (index: number) => {
-    const each = boxes[index] ?? null;
-    return each === null ? null : atLeastSize(each, least);
-  };
-  // The selected zone, or else another that holds a line where it is.
-  const held =
-    smallestOf(selected) === null
-      ? boxes.findIndex((_box, index) => smallestOf(index) !== null)
-      : selected;
-  const reason = smallestOf(held);
+  const held = leastSizeHeld(boxes, selected, least);
   const smallest =
-    reason === null
+    held === null
       ? ''
-      : `${held === selected ? 'Smallest' : `${titles[held] ?? ''}: smallest`} size${reason === '' ? ', 1 %' : ` on ${reason}`}`;
+      : `${held.index === selected ? 'Smallest' : `${titles[held.index] ?? ''}: smallest`} size${held.by === '' ? ', 1 %' : ` on ${held.by}`}`;
   /** In the unit of the edge fields. */
   const edge = (side: Side) => {
     if (box === null) return '–';
@@ -144,7 +135,9 @@ function ZoneReadout({
       <span>{`Top ${edge('top')}`}</span>
       <span>{`Bottom ${edge('bottom')}`}</span>
       <span className="tx-layout-preview__readout-size">
-        {size === null ? '– px' : `${String(size.rect.width)} × ${String(size.rect.height)} px`}
+        {size === undefined
+          ? '– px'
+          : `${String(size.rect.width)} × ${String(size.rect.height)} px`}
       </span>
       <Truncate className="tx-layout-preview__readout-smallest">{smallest}</Truncate>
     </div>
@@ -169,6 +162,7 @@ function ZoneReadout({
 // shortcut: one playlist thumbnail per zone, no playback or 1:1 zoom in the preview.
 export function LayoutPreview({
   boxes,
+  sizes,
   labels,
   names,
   playlistIds,
@@ -189,39 +183,16 @@ export function LayoutPreview({
   const content = useContentSize();
   const shape = option?.shape ?? null;
   const shown = boxes.some((box) => box !== null) ? shape : null;
-  const area =
-    shown === null
-      ? null
-      : effectiveContentRect(shown.canvas, shown.contentRectOutOfBounds ? null : shown.contentRect);
-  const sizes = boxes.map((box) =>
-    shown === null || box === null ? null : (zoneSizes(shown, [box])[0] ?? null),
-  );
+  const area = shown === null ? null : contentArea(shown);
   const overlapping = new Set([...overlapsOf(boxes)].flat());
   // Drags wait until every edge reads.
   const every = boxes.every((box) => box !== null) ? boxes : null;
   const measured = content.size;
-  // A finger drags handles only, so nothing needs to be kept free on the zone for it.
   const coarse = useMediaQuery('(pointer: coarse)');
   const handles =
     pointer === undefined || every === null || selected === null || measured === null
       ? []
-      : handlesOf(every, selected, measured).flatMap((handle, _at, shown) => {
-          const box = every[selected];
-          return box === undefined
-            ? []
-            : [
-                {
-                  handle,
-                  hit: handleHitBox(
-                    box,
-                    handle,
-                    measured,
-                    shown,
-                    !coarse && canMove(every, selected),
-                  ),
-                },
-              ];
-        });
+      : handleHitBoxes(every, selected, measured, coarse);
   const hints = [
     { text: guidanceText(LAYOUT_CANVAS_HINT, editable), now: every !== null },
     { text: guidanceText(LAYOUT_CANVAS_PAUSED, editable), now: every === null },
@@ -259,7 +230,7 @@ export function LayoutPreview({
         >
           {area !== null &&
             sizes.map((size, index) => {
-              if (size === null) return null;
+              if (size === undefined) return null;
               const { rect } = size;
               const playlistId = playlistIds[index] ?? '';
               const name =
@@ -335,7 +306,7 @@ export function LayoutPreview({
               selected={selected}
               boxes={boxes}
               titles={labels.map((label, index) => zoneTitle(label, names[index] ?? ''))}
-              size={sizes[selected] ?? null}
+              size={sizes[selected]}
               pixels={pixels}
               least={least}
             />

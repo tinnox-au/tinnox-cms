@@ -35,6 +35,7 @@ import {
   splitBox,
   unitsFromPercentText,
   unitsFromPixels,
+  type leastSize,
   type NamedArea,
   type PerAxis,
   type Side,
@@ -735,6 +736,48 @@ export function layoutErrorEntries(
     entries.push({ id: 'form', text: `Layout: ${errors.form}`, target: null });
   }
   return entries;
+}
+
+// ---------------------------------------------------------------------------
+// The actions of a zone
+
+/** Why an action of a zone cannot run now, in words for its menu; undefined when it can. */
+export interface ZoneActionHints {
+  /** Split into columns, and into rows. */
+  readonly columns: string | undefined;
+  readonly rows: string | undefined;
+  /** Fill the width, and the height. */
+  readonly width: string | undefined;
+  readonly height: string | undefined;
+  /** Swap and remove. */
+  readonly other: string | undefined;
+}
+
+export function zoneActionHints(
+  draft: LayoutDraft,
+  index: number,
+  least: ReturnType<typeof leastSize>,
+): ZoneActionHints {
+  const full = draft.zones.length >= ABSOLUTE.maxLayoutZones;
+  const other = allBoxes(draft) === null ? 'Edges do not read' : undefined;
+  const split = (into: 'columns' | 'rows'): string | undefined => {
+    if (full) return `Up to ${String(ABSOLUTE.maxLayoutZones)} zones`;
+    if (other !== undefined) return other;
+    if (splitZone(draft, index, into, least.min) !== null) return undefined;
+    return `Too small on ${into === 'columns' ? least.by.x : least.by.y}`;
+  };
+  const fill = (axis: 'x' | 'y'): string | undefined => {
+    if (other !== undefined) return other;
+    if (fillZone(draft, index, axis) !== null) return undefined;
+    return axis === 'x' ? 'No gap on either side' : 'No gap above or below';
+  };
+  return {
+    columns: split('columns'),
+    rows: split('rows'),
+    width: fill('x'),
+    height: fill('y'),
+    other,
+  };
 }
 
 // ---------------------------------------------------------------------------
