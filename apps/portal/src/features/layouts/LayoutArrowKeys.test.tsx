@@ -465,6 +465,16 @@ describe('LayoutEditor: what the arrow keys move after the layout changes (CMS-2
     await expect.element(field(screen, 1, 'top')).toHaveValue('85.09');
   });
 
+  it('is marked alone for a zone, not also its right edge', async () => {
+    const screen = await editor(layoutOf(box(0, 0, 5000, 5000), box(5000, 0, 5000, 10_000)));
+    await focusGrip(screen, '0-y');
+    await expect.element(grip(screen, '0-right')).toBeInTheDocument();
+    expect(aimedIds(screen)).toEqual(['0-y']);
+    await clickAt(screen, 0.25, 0.25);
+    await expect.element(screen.getByTestId('layout-preview-canvas')).toHaveFocus();
+    expect(aimedIds(screen)).toEqual(['0-y']);
+  });
+
   it('is nothing after a press beside every zone', async () => {
     const screen = await editor(GAPPED);
     await focusGrip(screen, '0-right');

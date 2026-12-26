@@ -248,7 +248,10 @@ export function useZoneNudge(options: ZoneNudgeOptions): ZoneNudge {
     grips: grips.map((grip) => {
       const { index, part } = grip;
       const handle = part === 'x' || part === 'y' ? 'move' : handleOf(part);
-      const aimed = aim?.index === index && aim.handle.includes(handle);
+      // A corner holds the letters of its two edges; so does 'move' hold that of the right one.
+      const aimed =
+        aim?.index === index &&
+        (aim.handle === 'move' ? handle === 'move' : aim.handle.includes(handle));
       return {
         ...grip,
         aimed,
