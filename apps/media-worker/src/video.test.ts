@@ -41,10 +41,10 @@ describe('judgeProbeFailure', () => {
     `[${decoder} @ 0xffff8d2a4e10] Codec (${decoder}) not on whitelist 'h264,aac'\n`;
 
   it.each([
-    ['hevc', 'codec hevc'],
-    ['vp9', 'codec vp9'],
+    ['hevc', 'a track uses codec hevc'],
+    ['vp9', 'a track uses codec vp9'],
     // The decoder ffprobe picks for AV1 is a library with a name of its own.
-    ['libdav1d', 'codec av1'],
+    ['libdav1d', 'a track uses codec av1'],
   ])('[B8] calls a %s stream an unsupported codec, not a damaged file', (decoder, detail) => {
     expect(judgeProbeFailure(refused(decoder))).toEqual({
       ok: false,
@@ -64,7 +64,7 @@ describe('judgeProbeFailure', () => {
     expect(verdict).toEqual({
       ok: false,
       code: 'unsupported_codec',
-      detail: 'codec ?b?x??b?? rm -rf ?',
+      detail: 'a track uses codec ?b?x??b?? rm -rf ?',
     });
   });
 });

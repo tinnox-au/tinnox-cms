@@ -52,14 +52,20 @@ interface Run {
  * host that confines (EACCES 13 from Landlock, EPERM 1 from the filter), and of one that does not
  * for the bare control, which must also really remove its file. `unreadable` answers as Docker
  * Desktop does for a file in a folder shared from the host: a confined child may not open it.
+ * `fails-once` fails the first thing it is asked, as a time-out would, and so the first self-test.
+ * `parsers-fail` confines its probe, and ends every other program: a broken image library.
  * Every program started through it is written to `<path>.log`, a line each.
  */
-function standInHelper(path: string, unreadable: boolean): void {
+type StandIn = 'confines' | 'job-folder-unreadable' | 'fails-once' | 'parsers-fail';
+function standInHelper(path: string, kind: StandIn = 'confines'): void {
   const lines = [
     '#!/bin/sh',
+    ...(kind === 'fails-once' ? ['[ -e "$0.failed" ] || { : >"$0.failed"; exit 1; }'] : []),
     'while [ $# -gt 0 ]; do',
     '  case "$1" in',
-    '    --) shift; echo "$*" >>"$0.log"; STAND_IN_CONFINED=1 exec "$@" ;;',
+    '    --) shift; echo "$*" >>"$0.log"',
+    ...(kind === 'parsers-fail' ? ['      [ "$1" = "$0" ] || exit 1'] : []),
+    '      STAND_IN_CONFINED=1 exec "$@" ;;',
     '    --probe) shift; break ;;',
     '  esac',
     '  shift',
@@ -73,7 +79,7 @@ function standInHelper(path: string, unreadable: boolean): void {
     '    esac',
     '  else',
     '    case "$action" in',
-    `      read:*/.selftest-*-input) value=${unreadable ? '13' : '0'} ;;`,
+    `      read:*/.selftest-*-input) value=${kind === 'job-folder-unreadable' ? '13' : '0'} ;;`,
     '      read:*/input) value=0 ;;',
     '      read:* | list:* | write:* | create:* | mkdir:* | unlink:*) value=13 ;;',
     '      extra-descriptors | environment) value=0 ;;',
@@ -100,13 +106,13 @@ afterEach(async () => {
 
 function start(
   documents: boolean,
-  prepare: (run: Run) => void = () => undefined,
+  prepare: (run: Run) => unknown = () => undefined,
   options: {
     aliveIntervalMs?: number;
     retestIntervalMs?: number;
     onEvent?: (event: string) => void;
     /** What stands at the helper's path; by default a stand-in that confines nothing. */
-    helper?: 'stand-in' | 'missing' | 'job-folder-unreadable' | 'hangs';
+    helper?: StandIn | 'missing' | 'hangs';
   } = {},
 ): Run {
   const jobsDir = mkdtempSync(join(tmpdir(), 'tinnox-worker-'));
@@ -153,7 +159,7 @@ function start(
     writeFileSync(helper, '#!/bin/sh\necho started >>"$0.log"\nexec sleep 2\n');
     chmodSync(helper, 0o755);
   } else if (options.helper !== 'missing') {
-    standInHelper(helper, options.helper === 'job-folder-unreadable');
+    standInHelper(helper, options.helper);
   }
   const worker = createWorker({
     jobsDir,
@@ -383,9 +389,30 @@ describe('a worker that cannot confine its parsers', slow, () => {
       });
     }
     expect(modes()).toEqual(['refusing']);
-    standInHelper(run.helper, false);
+    standInHelper(run.helper);
     await expect.poll(modes, { timeout: 15_000 }).toEqual(['refusing', 'confined']);
     expect(await run.verdict(run.job(await png()))).toMatchObject({ outcome: 'accepted' });
+  });
+
+  it('[B8] tests itself a second time before it refuses the uploads that wait', async () => {
+    const image = await png();
+    let waiting = '';
+    const run = start(false, (r) => (waiting = r.job(image)), { helper: 'fails-once' });
+    expect(await run.verdict(waiting)).toMatchObject({ outcome: 'accepted' });
+    expect(
+      run.events.filter((e) => e.event === 'worker_mode').map((e) => e.fields['confinement']),
+    ).toEqual(['refusing', 'confined']);
+  });
+
+  it('[B8] refuses every job when its image library does not work confined, documents off too', async () => {
+    const run = start(false, () => undefined, { helper: 'parsers-fail' });
+    expect(await run.verdict(run.job(await png()))).toMatchObject({
+      errorCode: 'inspection_unavailable',
+    });
+    expect(run.events.find((e) => e.event === 'worker_mode')?.fields).toMatchObject({
+      confinement: 'refusing',
+      failures: [expect.stringMatching(/^the image canary: /)],
+    });
   });
 
   it('names the system error when the self-test itself fails, a full disk say, and never a path', async () => {
