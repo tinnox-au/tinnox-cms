@@ -96,7 +96,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - playback in zones (a picture per zone came with CMS-183, 4.14);
 - align, distribute and Fill space;
 - multi-select;
-- more presets and a gallery (the create dialog offers one other starting shape since CMS-173: a main zone with two zones beside it);
+- more presets and a gallery (the create dialog offers eight starting shapes since CMS-202, `lib/startingShapes.ts`);
 - adding a zone into a gap;
 - handles on the canvas border;
 - a setting that turns snapping off.
@@ -236,7 +236,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 
 ### 4.10 The preset
 
-- The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shape, a main zone 70 % wide with two zones stacked beside it (`besideZones`), is not a preset, so the editor shows no Band height field for it (CMS-173).
+- The one preset is a main zone and a band along the bottom, 5 to 50 % (`lib/layouts.ts:29-44`). The create dialog makes it by default; its other starting shapes (`lib/startingShapes.ts`; CMS-173, CMS-202) are not presets, so the editor shows no Band height field for them. The one exception is two halves, one above the other: those zones are a band of 50 %, so the editor and the list call the bottom half "Band".
 - **The preset is worked out from the zones.** This happens after a drag, after a menu action, after Undo or Redo, and when focus leaves an edge field. `bandPercent` then becomes `String(bandPercentOf(boxes))`, or null when the zones are not the preset.
 - It is never worked out while someone types in an edge field. The first edge keystroke sets `bandPercent` to null at once. So the Band height field never jumps in above the field being typed in.
 - What follows:
@@ -967,7 +967,7 @@ Gated by question 1, option (a).
 - **Tests**: unit and component only.
 - **Proves:** a zone that would block a real screen's push is named while editing, with no new read.
 
-**Cut, possible later:** canvas keys; zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
+**Cut, possible later:** canvas keys; zoom; a taller frame; more presets (more starting shapes came with CMS-202); align; adding a zone into a gap; handles on the border.
 
 ## 10. Risks and things unverified pending runtime
 
