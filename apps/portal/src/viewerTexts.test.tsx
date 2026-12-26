@@ -21,10 +21,14 @@ import { ID, media } from './lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
 import {
+  COMING_LICENCE,
   endingSoonFrom,
+  HELD_LICENCE,
   LOCKED_LICENCE,
+  OVER_LIMIT_LICENCE,
   sessionFor,
   TRYOUT_LICENCE,
+  WARNED_LICENCE,
 } from './session/session.test-support.tsx';
 import './styles/index.css';
 
@@ -91,6 +95,7 @@ function serveNothing(): void {
       total: 0,
       paired: 0,
       bySummary: {
+        held: 0,
         unpaired: 0,
         nothing_published: 0,
         awaiting_player: 0,
@@ -343,12 +348,33 @@ describe('the Viewer reads the licence banner and the Licence page (licence spec
     {
       state: 'locked',
       licence: () => LOCKED_LICENCE,
-      says: /^Your licence ended on 30 June 2028\. Screens keep playing\. Nothing can be changed until it is renewed\.$/,
+      says: /^Your licence ended on 30 June 2028\. Screens keep playing for now\. Nothing can be changed until it is renewed\.$/,
     },
     {
       state: 'ending soon',
       licence: () => endingSoonFrom(Date.now()),
-      says: /^Your licence ends on \d{1,2} [A-Z][a-z]+ \d{4}\. After that, screens keep playing, but nothing can be changed until it is renewed\.$/,
+      says: /^Your licence ends on \d{1,2} [A-Z][a-z]+ \d{4}\. After that, nothing can be changed until it is renewed, and screens keep playing for at least 30 days after we e-mail that it has ended\.$/,
+    },
+    // The e-mail phase's rows (docs/licence-email-phase-design.md section 15; decision 22).
+    {
+      state: 'warned of the hold',
+      licence: () => WARNED_LICENCE,
+      says: /^Your licence ended on 30 June 2028\. Screens keep playing until 31 July 2028; from 1 August 2028 they show a holding screen\. Nothing can be changed until it is renewed\.$/,
+    },
+    {
+      state: 'held',
+      licence: () => HELD_LICENCE,
+      says: /^Your licence ended on 30 June 2028\. Your screens show a holding screen until it is renewed\. Nothing can be changed until then\.$/,
+    },
+    {
+      state: 'screens parked',
+      licence: () => OVER_LIMIT_LICENCE,
+      says: /^17 screens are parked: 37 are connected and this organisation has 20 screen licences\. They keep playing what they have but get nothing new, and each shows a holding screen 30 days after we e-mail that it is parked\.$/,
+    },
+    {
+      state: 'fewer screens coming',
+      licence: () => COMING_LICENCE,
+      says: /^From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected\. If nothing changes, the 5 screens added last will be parked from that day\. The Screens page shows which\.$/,
     },
   ] as const;
 

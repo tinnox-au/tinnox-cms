@@ -5,6 +5,7 @@ const count = z.number().int().nonnegative();
 
 /** One counter per delivery summary; the compiler keeps this in step with `DELIVERY_SUMMARIES`. */
 const bySummaryShape = {
+  held: count,
   unpaired: count,
   nothing_published: count,
   awaiting_player: count,

@@ -1,14 +1,14 @@
 /**
  * Accessibility scans of the screens outside the route table (adoption plan section 4.5, item 3):
  * the sign-in, session-check and error screens of shell/Screens.tsx, the page RequirePermission
- * shows to a role a route does not open, and the alert confirmation page in each of its states,
- * each in light and dark. The routed pages are scanned by tests/e2e/11-accessibility.spec.ts
+ * shows to a role a route does not open, and the alert and licence contact confirmation pages in
+ * each of their states, each in light and dark. The routed pages are scanned by tests/e2e/11-accessibility.spec.ts
  * (1280 x 900, against the real stack) and by pages.a11y.test.tsx (the frame's phone width); the
  * rule set, allow-list and verdict are the same (a11y.test-support.ts). The screens carry the
  * portal's own stylesheet, so contrast is measured on the real colours. They are scanned at the
  * frame's width, which the first test below measures.
  */
-import { ALERT_CONFIRM_TTL_DAYS } from '@tinnox/contracts';
+import { ALERT_CONFIRM_TTL_DAYS, LICENCE_CONFIRM_LINK_DAYS } from '@tinnox/contracts';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,7 @@ import { ApiRequestError } from './api/client.ts';
 import { DIALOG_SCAN_NAMES } from './dialogScans.test-support.tsx';
 import { DIALOG_STATE_SCAN_NAMES } from './dialogStateScans.test-support.tsx';
 import { AlertConfirmPage } from './features/alerts/AlertConfirmPage.tsx';
+import { LicenceConfirmPage } from './features/licence/LicenceConfirmPage.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
@@ -40,10 +41,11 @@ import { UnsavedWorkContext } from './shell/UnsavedWork.ts';
 import * as ShellScreens from './shell/Screens.tsx';
 import './styles/index.css';
 
-const { confirmAlertRecipient } = vi.hoisted(() => ({
+const { confirmAlertRecipient, confirmLicenceContact } = vi.hoisted(() => ({
   confirmAlertRecipient: vi.fn<(token: string) => Promise<void>>(),
+  confirmLicenceContact: vi.fn<(token: string) => Promise<void>>(),
 }));
-vi.mock('./api/index.ts', () => ({ api: { confirmAlertRecipient } }));
+vi.mock('./api/index.ts', () => ({ api: { confirmAlertRecipient, confirmLicenceContact } }));
 
 const {
   LoadingScreen,
@@ -127,9 +129,23 @@ function alertConfirm(answer: () => Promise<void>): ReactElement {
   return <AlertConfirmPage />;
 }
 
-/** The alert confirmation page sends only on a press of its button (CMS-134). */
+/** The licence contact confirmation page opened from a link, with the API's answer to its post. */
+function licenceConfirm(answer: () => Promise<void>): ReactElement {
+  confirmLicenceContact.mockImplementation(answer);
+  window.history.replaceState(null, '', `${window.location.pathname}#${TOKEN}`);
+  return <LicenceConfirmPage />;
+}
+
+/** Both confirmation pages send only on a press of their button (CMS-134). */
 const pressConfirm = (screen: Screen) =>
   screen.getByRole('button', { name: 'Confirm this address' }).click();
+
+const notValid = new ApiRequestError({
+  status: 404,
+  code: 'not_found',
+  message: 'This link is not valid any more.',
+  fromApi: true,
+});
 
 const networkError = new ApiRequestError({
   status: 0,
@@ -289,6 +305,43 @@ const SCANS = {
       element: () => alertConfirm(() => Promise.reject(networkError)),
       act: pressConfirm,
       ready: (screen) => screen.getByText('Turning on alerts could not be confirmed'),
+    },
+  ],
+  LicenceConfirmPage: [
+    {
+      name: 'licence contact confirmation, before the press',
+      element: () => licenceConfirm(() => Promise.resolve()),
+      ready: (screen) => screen.getByRole('button', { name: 'Confirm this address' }),
+    },
+    {
+      name: 'licence contact confirmation, confirming',
+      element: () => licenceConfirm(() => new Promise<void>(() => undefined)),
+      act: async (screen) => {
+        await pressConfirm(screen);
+        await expect
+          .element(screen.getByRole('button', { name: 'Confirm this address' }))
+          .toHaveAttribute('aria-busy', 'true');
+      },
+      ready: (screen) => screen.getByRole('button', { name: 'Confirm this address' }),
+    },
+    {
+      name: 'licence contact confirmation, confirmed',
+      element: () => licenceConfirm(() => Promise.resolve()),
+      act: pressConfirm,
+      ready: (screen) => screen.getByText('Address confirmed'),
+    },
+    {
+      name: 'licence contact confirmation, not valid',
+      element: () => licenceConfirm(() => Promise.reject(notValid)),
+      act: pressConfirm,
+      ready: (screen) =>
+        screen.getByText(new RegExp(`within ${String(LICENCE_CONFIRM_LINK_DAYS)}`)),
+    },
+    {
+      name: 'licence contact confirmation, failed',
+      element: () => licenceConfirm(() => Promise.reject(networkError)),
+      act: pressConfirm,
+      ready: (screen) => screen.getByText('Turning on licence notices could not be confirmed'),
     },
   ],
 } satisfies { readonly [K in ScannedScreen]: readonly [Scan, ...Scan[]] };

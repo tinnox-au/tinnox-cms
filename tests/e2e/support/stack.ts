@@ -7,7 +7,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
 import { RUNTIME_ENV_NAMES } from '@tinnox/api/test-support/runtime-env';
 import {
@@ -173,12 +173,15 @@ const API_SETTINGS_FROM_DOTENV = [
  * The e2e API's whole configuration (EAX-09): the fixed values, the names above from the root
  * .env, and every other name the API reads (RUNTIME_ENV_NAMES) empty, so that the API, which
  * reads the root .env itself (runtimeEnv in apps/api/src/config.ts), fills in none of them.
+ * `extra` is a spec's own fixed values (startApi).
  */
-export function e2eApiEnvironment(): Record<string, string> {
+export function e2eApiEnvironment(
+  extra: Readonly<Record<string, string>> = {},
+): Record<string, string> {
   return allowListedEnv(
     {
       names: RUNTIME_ENV_NAMES,
-      fixed: fixedApiSettings(),
+      fixed: { ...fixedApiSettings(), ...extra },
       fromSource: API_SETTINGS_FROM_DOTENV,
     },
     parseEnv(readFileSync(join(repoRoot, '.env'), 'utf8')),
@@ -244,9 +247,18 @@ export async function assertLoopbackStack(apiEnv = e2eApiEnvironment()): Promise
  * environment: global-setup.ts loaded the whole root .env into it for the database set-up,
  * administrator credentials included, and the API refuses to start with one in its environment
  * (D5 of the poteto pyramid plan). Fails if something already listens on its port.
+ *
+ * A spec that simulates the clock (30-licence-hold.spec.ts) starts it with `offsetMs`, how far the
+ * API's own clock is from the real one (support/simulated-clock.mjs), and with fixed `settings`
+ * beside the stack's own. Such a spec stops it and calls startApi() again when it is done.
  */
-export async function startApi(): Promise<void> {
-  const apiEnv = e2eApiEnvironment();
+export async function startApi(
+  options: {
+    readonly offsetMs?: number;
+    readonly settings?: Readonly<Record<string, string>>;
+  } = {},
+): Promise<void> {
+  const apiEnv = e2eApiEnvironment(options.settings);
   await assertLoopbackStack(apiEnv);
   mkdirSync(runDir, { recursive: true });
   if (await apiListening()) {
@@ -255,7 +267,13 @@ export async function startApi(): Promise<void> {
     );
   }
   const out = openSync(apiLog, 'a');
-  const child = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], {
+  const clock: string[] = [];
+  if (options.offsetMs !== undefined) {
+    const preload = pathToFileURL(join(repoRoot, 'tests', 'e2e', 'support', 'simulated-clock.mjs'));
+    preload.searchParams.set('offsetMs', String(options.offsetMs));
+    clock.push('--import', preload.href);
+  }
+  const child = spawn(process.execPath, [...clock, '--import', 'tsx', 'src/main.ts'], {
     cwd: join(repoRoot, 'apps', 'api'),
     detached: true,
     stdio: ['ignore', out, out],

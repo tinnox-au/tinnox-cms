@@ -2,7 +2,8 @@ import type { WayfindingMapDto } from '@tinnox/contracts';
 import { api } from '../../api/index.ts';
 import { deletedWords } from '../../lib/writeFailure.ts';
 import { linkCount } from '../../lib/wayfinding.ts';
-import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { screensKeepNote } from '../../lib/wayfindingApps.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 import { useConfirmedAction } from './useConfirmedAction.ts';
@@ -31,6 +32,7 @@ export function DeleteMapDialog({
   rowFocus,
   onReread,
 }: DeleteMapDialogProps) {
+  const { held } = useSession().licence;
   const returnFocus = useRowFocusReturn(map !== null, map === null ? [] : [map.id], rowFocus);
   const { shown, busy, failure, confirm } = useConfirmedAction(map, {
     run: (target) => api.deleteWayfindingMap(target.id),
@@ -65,7 +67,7 @@ export function DeleteMapDialog({
         codes down.
       </p>
       <p data-testid="wayfinding-delete-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it, and a push to it is
+        {screensKeepNote(held)} A screen that shows this map goes on showing it, and a push to it is
         refused, until the screen is given other content. A Wayfinding app of this map cannot be
         changed until it names another published map.
       </p>

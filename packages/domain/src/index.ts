@@ -12,6 +12,8 @@ export * from './permissions.ts';
 export * from './viewer-wording.ts';
 export * from './licence.ts';
 export * from './licence-keys.ts';
+export * from './licence-notices.ts';
+export * from './holding.ts';
 export * from './wayfinding-graph-v2.ts';
 export * from './wayfinding-imdf.ts';
 export * from './wayfinding-route-v2.ts';

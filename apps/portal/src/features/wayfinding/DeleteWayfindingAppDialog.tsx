@@ -2,8 +2,9 @@ import type { WayfindingAppDto } from '@tinnox/contracts';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { inUsePlaylistNames } from '../../lib/apps.ts';
-import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { deletedWords } from '../../lib/writeFailure.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import {
   InUseLicenceNote,
@@ -37,6 +38,7 @@ export function DeleteWayfindingAppDialog({
   rowFocus,
   onReread,
 }: DeleteWayfindingAppDialogProps) {
+  const { held } = useSession().licence;
   const returnFocus = useRowFocusReturn(app !== null, app === null ? [] : [app.id], rowFocus);
   const { shown, busy, failure, confirm } = useConfirmedAction(app, {
     run: (target) => api.deleteWayfindingApp(target.id),
@@ -62,7 +64,7 @@ export function DeleteWayfindingAppDialog({
     >
       <p>
         The Wayfinding app is removed for good; its map and links are not changed.{' '}
-        {SCREENS_KEEP_NOTE}
+        {screensKeepNote(held)}
       </p>
       <WriteErrorNotice
         failure={failure}

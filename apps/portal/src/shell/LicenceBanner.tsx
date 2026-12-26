@@ -9,9 +9,17 @@ import { normalisePath } from './nav.ts';
 export const LICENCE_PATH = '/licence';
 
 /**
+ * The two pages whose own notices say that screens are parked or will be: the banner leaves
+ * those two rows out there, so the same thing never shows twice (decision 22, point 1).
+ */
+const PAGES_WITH_PARKING_NOTICES: ReadonlySet<string> = new Set([LICENCE_PATH, '/screens']);
+
+/**
  * The licence banner at the top of every page, under its header (docs/licence-phase-1-build-spec.md
- * section 7): a try-out, a locked organisation, or one whose licence ends within 60 days. Nothing
- * while the organisation is active and not ending soon. Read from the session, which is read
+ * section 7; the one banner table, docs/licence-email-phase-design.md section 15): a try-out, a
+ * trial, a locked organisation, warned of its hold or held, one whose licence ends soon, or one
+ * with screens parked or fewer screens coming. Nothing while the organisation is active and none
+ * of these applies. Read from the session, which is read
  * again after a licence refusal, so it shows as soon as the API refuses for the licence. It is
  * part of the page, not an announcement: the refused action's own notice says why it failed.
  *
@@ -23,9 +31,9 @@ export const LICENCE_PATH = '/licence';
  */
 export function LicenceBanner() {
   const session = useSession();
-  const { pathname } = useLocation();
+  const path = normalisePath(useLocation().pathname);
   // Compared with the session's activeUntil, which the API worked out by its own clock.
-  const view = licenceBanner(session.licence, Date.now());
+  const view = licenceBanner(session.licence, Date.now(), !PAGES_WITH_PARKING_NOTICES.has(path));
   if (view === null) return null;
   const { line, ask } = view.words;
   return (
@@ -34,7 +42,7 @@ export function LicenceBanner() {
         tone={view.tone}
         title={view.title}
         actions={
-          normalisePath(pathname) === LICENCE_PATH ? undefined : (
+          path === LICENCE_PATH ? undefined : (
             <ButtonLink size="sm" to={LICENCE_PATH} data-testid="licence-banner-view">
               View licence
             </ButtonLink>

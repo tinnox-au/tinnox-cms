@@ -3,10 +3,14 @@
  * apps/api/src/licence.ts): read through the API as each role, from rows the migrator arranges
  * inside the organisation, under the API's clock. The state is worked out over every row, the
  * list holds the newest 50, the screens in use come from sec.screens_in_use, and nothing of
- * another organisation or of the staff columns reaches the answer.
+ * another organisation or of the staff columns reaches the answer. Owners and Admins, and no
+ * other role, also get the licence contacts and the notices sent (docs/licence-email-phase-
+ * design.md section 6.6; decision 22, points 2 and 4).
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  LICENCE_CONTACTS_MAX,
+  LICENCE_NOTICES_LISTED_MAX,
   LICENCE_SUMMARY_MAX,
   ROLES,
   SessionResponseSchema,
@@ -90,6 +94,85 @@ async function arrange(org: TestOrg, licences: readonly Arranged[]): Promise<voi
   });
 }
 
+/**
+ * Arranging only: licence contacts as TINNOX's staff tool records them, confirmed or not, and,
+ * with `link`, one confirmation link out (its hash, expiry and count), as the notice job leaves
+ * it. Written as the migrator inside the organisation.
+ */
+async function arrangeContacts(
+  org: TestOrg,
+  contacts: readonly { email: string; confirmed: boolean; link?: boolean }[],
+): Promise<void> {
+  await asMigratorIn(org.orgId, async (client) => {
+    for (const c of contacts) {
+      const { rows } = await client.query<{ id: string }>(
+        'INSERT INTO licence_contact (org_id, email, confirmed_at) VALUES ($1, $2, $3) RETURNING id',
+        [org.orgId, c.email, c.confirmed ? new Date() : null],
+      );
+      if (c.link === true) {
+        await client.query(
+          `UPDATE licence_contact
+           SET confirm_token_hash = $2, confirm_expires_at = $3, confirm_links = confirm_links + 1
+           WHERE id = $1`,
+          [rows[0]?.id, randomBytes(32), new Date(Date.now() + 14 * DAY)],
+        );
+      }
+    }
+  });
+}
+
+/** The hex and base64 forms of each contact's link hash, and its expiry: never in a session. */
+async function contactColumns(org: TestOrg): Promise<string[]> {
+  const found: string[] = [];
+  await asMigratorIn(org.orgId, async (client) => {
+    const { rows } = await client.query<{ hash: Buffer | null; expires: Date | null }>(
+      'SELECT confirm_token_hash AS hash, confirm_expires_at AS expires FROM licence_contact WHERE org_id = $1',
+      [org.orgId],
+    );
+    for (const row of rows) {
+      if (row.hash !== null) found.push(row.hash.toString('hex'), row.hash.toString('base64'));
+      if (row.expires !== null) found.push(row.expires.toISOString());
+    }
+  });
+  expect(found.length).toBeGreaterThan(0);
+  return found;
+}
+
+/**
+ * Arranging only: a licence_notice row as the notice job leaves it, first tried at `about` (an
+ * hour before it was handed over, unless given), handed over at `sentAt` or not yet (null), a
+ * `parked` row closed at once with `closed`. Written as the migrator inside the organisation.
+ */
+async function arrangeNotice(
+  org: TestOrg,
+  n: {
+    kind: string;
+    sentAt: Date | null;
+    displayId?: string | undefined;
+    about?: Date;
+    closed?: boolean;
+  },
+): Promise<void> {
+  const about = n.about ?? new Date((n.sentAt ?? new Date()).getTime() - 60 * MINUTE);
+  await asMigratorIn(org.orgId, (client) =>
+    client.query(
+      `INSERT INTO licence_notice
+         (org_id, kind, display_id, about, first_attempt_at, last_attempt_at, attempts, sent_at,
+          recipients, closed_at)
+       VALUES ($1, $2, $3, $4, $4, $4, 1, $5, $6, $7)`,
+      [
+        org.orgId,
+        n.kind,
+        n.displayId ?? null,
+        about,
+        n.sentAt,
+        n.sentAt === null ? null : 2,
+        n.closed === true ? n.sentAt : null,
+      ],
+    ),
+  );
+}
+
 async function sessionText(operator: Operator): Promise<string> {
   const response = await operator.fetch('/api/session');
   expect(response.status).toBe(200);
@@ -133,6 +216,11 @@ describe('GET /api/session: the licence summary', () => {
       activeUntil: null,
       lockedSince: null,
       trial: false,
+      holdFrom: null,
+      held: false,
+      // The Owner reads them (decision 22), none recorded here.
+      contacts: [],
+      notices: [],
       licences: [],
     });
   });
@@ -150,6 +238,11 @@ describe('GET /api/session: the licence summary', () => {
       activeUntil: null,
       lockedSince: iso(ended.endsAt),
       trial: false,
+      holdFrom: null,
+      held: false,
+      // The Owner reads them (decision 22), none recorded here.
+      contacts: [],
+      notices: [],
       licences: [
         {
           number: upcoming.number,
@@ -202,6 +295,11 @@ describe('GET /api/session: the licence summary', () => {
         activeUntil: null,
         lockedSince: iso(only.endsAt),
         trial: false,
+        holdFrom: null,
+        held: false,
+        // The Owner reads them (decision 22), none recorded here.
+        contacts: [],
+        notices: [],
         licences: [
           {
             number: only.number,
@@ -263,16 +361,110 @@ describe('GET /api/session: the licence summary', () => {
     expect(summary.licences.every((item) => item.status === 'void')).toBe(true);
   });
 
-  it('gives every role the same licence field', async () => {
+  it('[B26.8] gives Owners and Admins the licence contacts and notices sent, and Editors and Viewers neither key, by role name', async () => {
     const org = await createOrg('Licence summary, roles');
-    const fields: LicenceSummary[] = [];
+    await arrangeContacts(org, [{ email: 'licences@example.com', confirmed: true }]);
+    await arrangeNotice(org, { kind: 'ending_60', sentAt: new Date(Date.now() - DAY) });
+    const fields = new Map<string, LicenceSummary>();
     for (const role of ROLES) {
       const member = role === 'owner' ? org : await addMember(org, role);
-      fields.push(await licenceOf(await signIn(t, member)));
+      fields.set(role, await licenceOf(await signIn(t, member)));
     }
-    expect(fields).toHaveLength(4);
-    for (const field of fields) expect(field).toEqual(fields[0]);
-    expect(fields[0]?.state).toBe('active');
+    expect([...fields.keys()].sort()).toEqual(['admin', 'editor', 'owner', 'viewer']);
+    // item 3 (18 Dec): Owners and Admins, who deal with TINNOX; decision 22, point 4.
+    for (const role of ['owner', 'admin']) {
+      expect(fields.get(role)?.contacts, role).toEqual([
+        { email: 'licences@example.com', confirmed: true },
+      ]);
+      expect(
+        fields.get(role)?.notices?.map((n) => n.kind),
+        role,
+      ).toEqual(['ending_60']);
+    }
+    for (const role of ['editor', 'viewer']) {
+      const field = fields.get(role) ?? {};
+      expect(Object.keys(field), role).not.toContain('contacts');
+      expect(Object.keys(field), role).not.toContain('notices');
+    }
+    // The rest of the field is the same for every role.
+    const rest = (field: LicenceSummary | undefined) => {
+      const { contacts: _c, notices: _n, ...others } = field ?? ({} as LicenceSummary);
+      return others;
+    };
+    for (const role of ROLES)
+      expect(rest(fields.get(role)), role).toEqual(rest(fields.get('owner')));
+    expect(fields.get('owner')?.state).toBe('active');
+  });
+
+  it("[B26.8] lists only the notices handed over to the contacts, one line per e-mail, newest first, at most 50, and never staff's daily list", async () => {
+    const org = await createOrg('Licence summary, notices sent');
+    const operator = await signIn(t, org);
+    const now = Date.now();
+    const at = (daysAgo: number) => new Date(now - daysAgo * DAY);
+    const [a, b, c] = [
+      await createDisplay(operator, org, 'Notices A'),
+      await createDisplay(operator, org, 'Notices B'),
+      await createDisplay(operator, org, 'Notices C'),
+    ];
+    // One parked e-mail naming two screens (one row each, one sent_at), and a later one naming one.
+    await arrangeNotice(org, { kind: 'parked', sentAt: at(10), displayId: a?.id });
+    await arrangeNotice(org, { kind: 'parked', sentAt: at(10), displayId: b?.id });
+    await arrangeNotice(org, { kind: 'parked', sentAt: at(9), displayId: c?.id, closed: true });
+    // Staff's daily list, and a notice tried but never handed over: neither is listed.
+    await arrangeNotice(org, { kind: 'unreachable', sentAt: at(8) });
+    await arrangeNotice(org, { kind: 'ended', sentAt: null, about: at(7) });
+    await arrangeNotice(org, { kind: 'drop', sentAt: at(11) });
+    // Two e-mails of one kind handed over in the same millisecond stay two lines: only a parked
+    // e-mail's rows are one e-mail.
+    await arrangeNotice(org, { kind: 'drop', sentAt: at(12), about: at(13) });
+    await arrangeNotice(org, { kind: 'drop', sentAt: at(12), about: at(14) });
+    const summary = await licenceOf(operator);
+    expect(summary.notices).toEqual([
+      { kind: 'parked', sentAt: at(9).toISOString(), screens: 1 },
+      { kind: 'parked', sentAt: at(10).toISOString(), screens: 2 },
+      { kind: 'drop', sentAt: at(11).toISOString(), screens: 1 },
+      { kind: 'drop', sentAt: at(12).toISOString(), screens: 1 },
+      { kind: 'drop', sentAt: at(12).toISOString(), screens: 1 },
+    ]);
+
+    // The newest 50 e-mails, of more.
+    for (let i = 0; i < LICENCE_NOTICES_LISTED_MAX; i += 1) {
+      await arrangeNotice(org, { kind: 'renewed', sentAt: new Date(now - (i + 1) * MINUTE) });
+    }
+    const capped = (await licenceOf(operator)).notices ?? [];
+    expect(capped).toHaveLength(LICENCE_NOTICES_LISTED_MAX);
+    expect(capped.every((n) => n.kind === 'renewed')).toBe(true);
+    expect(capped[0]?.sentAt).toBe(new Date(now - MINUTE).toISOString());
+    const times = capped.map((n) => Date.parse(n.sentAt));
+    expect(times).toEqual([...times].sort((x, y) => y - x));
+  });
+
+  it('[B26.8] lists every contact with whether it confirmed, ordered by address, and an empty list for none', async () => {
+    const org = await createOrg('Licence summary, contacts');
+    const owner = await signIn(t, org);
+    expect(await licenceOf(owner)).toMatchObject({ contacts: [], notices: [] });
+    await arrangeContacts(org, [
+      { email: 'zed@example.com', confirmed: false, link: true },
+      { email: 'amy@example.com', confirmed: true },
+    ]);
+    expect((await licenceOf(owner)).contacts).toEqual([
+      { email: 'amy@example.com', confirmed: true },
+      { email: 'zed@example.com', confirmed: false },
+    ]);
+
+    // The staff tool holds the five, not the database: a sixth row written by hand still gives
+    // a session the strict schema takes, with the first five by address.
+    await arrangeContacts(
+      org,
+      ['bea', 'cal', 'dee', 'eve'].map((name) => ({
+        email: `${name}@example.com`,
+        confirmed: false,
+      })),
+    );
+    expect((await licenceOf(owner)).contacts?.map((c) => c.email)).toEqual(
+      ['amy', 'bea', 'cal', 'dee', 'eve'].map((name) => `${name}@example.com`),
+    );
+    expect(LICENCE_CONTACTS_MAX).toBe(5);
   });
 
   it('[B26.5] carries no staff column: exactly the keys of the contract', async () => {
@@ -285,19 +477,56 @@ describe('GET /api/session: the licence summary', () => {
         createdBy: 'sam.hidden',
       }),
     ]);
-    const text = await sessionText(await signIn(t, org));
-    for (const hidden of ['hardware_included', 'REQ-HIDDEN-4471', 'sam.hidden']) {
+    const operator = await signIn(t, org);
+    const display = await createDisplay(operator, org, 'Hidden display 7731');
+    // A contact with a link out (its hash, expiry and count) and one confirmed; a sent parked
+    // notice (its screen, its instant, recipients and attempts), and staff's daily list.
+    await arrangeContacts(org, [
+      { email: 'linked@example.com', confirmed: false, link: true },
+      { email: 'done@example.com', confirmed: true },
+    ]);
+    const about = new Date(now - 3 * DAY);
+    await arrangeNotice(org, {
+      kind: 'parked',
+      sentAt: new Date(now - 2 * DAY),
+      displayId: display?.id,
+      about,
+    });
+    await arrangeNotice(org, { kind: 'unreachable', sentAt: new Date(now - DAY) });
+    const text = await sessionText(operator);
+    const hiddenToken = await contactColumns(org);
+    for (const hidden of [
+      'hardware_included',
+      'REQ-HIDDEN-4471',
+      'sam.hidden',
+      display?.id ?? 'no display',
+      about.toISOString(),
+      'unreachable',
+      ...hiddenToken,
+    ]) {
       expect(text).not.toContain(hidden);
     }
     const summary = (JSON.parse(text) as { licence: LicenceSummary }).licence;
     expect(Object.keys(summary).sort()).toEqual([
       'activeUntil',
+      'contacts',
+      'held',
+      'holdFrom',
       'licences',
       'lockedSince',
+      'notices',
       'screens',
       'state',
       'trial',
     ]);
+    expect(summary.contacts).toHaveLength(2);
+    for (const contact of summary.contacts ?? []) {
+      expect(Object.keys(contact).sort()).toEqual(['confirmed', 'email']);
+    }
+    expect(summary.notices).toHaveLength(1);
+    for (const notice of summary.notices ?? []) {
+      expect(Object.keys(notice).sort()).toEqual(['kind', 'screens', 'sentAt']);
+    }
     expect(Object.keys(summary.screens).sort()).toEqual(['drop', 'inUse', 'limit']);
     expect(summary.licences).toHaveLength(1);
     for (const item of summary.licences) {

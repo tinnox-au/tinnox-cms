@@ -5,14 +5,15 @@
  * the API (apps/api/test/support.ts) and is re-exported here.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import pg from 'pg';
-import type { Operator, PairedPlayer, TestApp } from '@tinnox/api/test-support';
+import { asMigratorIn, createOrg, fixtureLicenceNumber } from '@tinnox/api/test-support';
+import type { Operator, PairedPlayer, TestApp, TestOrg } from '@tinnox/api/test-support';
 import { unjudgedSql } from '@tinnox/db/testing';
 import {
   DEVELOPMENT_COMPOSE_FILE,
@@ -183,6 +184,89 @@ export function lastConfirmationToken(t: TestApp): string {
   return match[1];
 }
 
+/** A licence contact that has been sent a confirmation link: its id and the link's token. */
+export interface LinkedLicenceContact {
+  readonly id: string;
+  readonly token: string;
+}
+
+/**
+ * Arranging only: a licence contact with one confirmation link out, as its two writers leave it
+ * (docs/licence-email-phase-design.md sections 3.1 and 3.2): TINNOX's staff tool records the
+ * address, unconfirmed, and the notice job stores the hash and expiry of the link it sends,
+ * counted in the same statement. Written as the migrator inside the organisation. The link
+ * expires at `expiresAt`: 14 days from now unless a test says otherwise.
+ */
+export async function licenceContactWithLink(
+  org: TestOrg,
+  email: string,
+  expiresAt: Date = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+): Promise<LinkedLicenceContact> {
+  const token = randomBytes(32).toString('base64url');
+  let id = '';
+  await asMigratorIn(org.orgId, async (migrator) => {
+    const added = await migrator.query<{ id: string }>(
+      'INSERT INTO licence_contact (org_id, email) VALUES ($1, $2) RETURNING id',
+      [org.orgId, email],
+    );
+    id = added.rows[0]?.id ?? '';
+    await migrator.query(
+      `UPDATE licence_contact
+       SET confirm_token_hash = $2, confirm_expires_at = $3, confirm_links = confirm_links + 1
+       WHERE id = $1`,
+      [id, createHash('sha256').update(token).digest(), expiresAt],
+    );
+  });
+  return { id, token };
+}
+
+/**
+ * Arranging only: a licence contact as TINNOX's staff tool records it, with no link, and already
+ * confirmed at `confirmedAt` when one is given. Written as the migrator inside the organisation.
+ */
+export async function licenceContact(
+  org: TestOrg,
+  email: string,
+  confirmedAt: Date | null = null,
+): Promise<string> {
+  let id = '';
+  await asMigratorIn(org.orgId, async (migrator) => {
+    const added = await migrator.query<{ id: string }>(
+      'INSERT INTO licence_contact (org_id, email, confirmed_at) VALUES ($1, $2, $3) RETURNING id',
+      [org.orgId, email, confirmedAt],
+    );
+    id = added.rows[0]?.id ?? '';
+  });
+  return id;
+}
+
+/**
+ * Arranging only: an organisation whose one licence, of 30 days, ended at `endedAt`, so it has
+ * been locked since then. Written as the migrator, like createOrg's own fixture licence.
+ */
+export async function lockedOrg(name: string, endedAt: Date): Promise<TestOrg> {
+  const org = await createOrg(name, { tryOut: true });
+  await asMigratorIn(org.orgId, (migrator) =>
+    migrator.query(
+      `INSERT INTO licence_grant
+         (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
+       VALUES ($1, $2, 'custom', 5, $3::timestamptz - interval '30 days', $3, 'staff_exception',
+               'api-test-fixture', 'api-test')`,
+      [org.orgId, fixtureLicenceNumber(), endedAt],
+    ),
+  );
+  return org;
+}
+
+/** Posts a licence contact's confirmation token as the address's owner does: with no session. */
+export function confirmLicenceContact(t: TestApp, token: string): Promise<Response> {
+  return fetch(`${t.url}/api/licence-contacts/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token }),
+  });
+}
+
 /**
  * The worker service of a compose file (from the repository root), as Docker Compose renders
  * it (renderedWorkerService of scripts/lib/worker-runtime-check.ts, which says why when Compose
@@ -286,6 +370,41 @@ export function runApiEntryPoint(
     child.once('close', (code) => {
       clearTimeout(timer);
       resolve({ code, output });
+    });
+  });
+}
+
+/**
+ * Runs the real API (`src/main.ts`) as runApiEntryPoint does, until its output holds every one of
+ * `lines`, then asks it to shut down, and resolves with its exit code and output. Rejects if a
+ * line is still missing after 20 s, or if it exits before that. The shutdown has 20 s of its own.
+ */
+export function runApiUntil(
+  lines: readonly string[],
+  env: Record<string, string>,
+): Promise<{ code: number | null; output: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], {
+      cwd: join(repoRoot, 'apps', 'api'),
+      env: { PATH: process.env['PATH'] ?? '', ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    let seen = false;
+    const read = (chunk: Buffer): void => {
+      output += chunk.toString('utf8');
+      if (seen || !lines.every((line) => output.includes(line))) return;
+      seen = true;
+      timer.refresh();
+      child.kill('SIGTERM');
+    };
+    child.stdout.on('data', read);
+    child.stderr.on('data', read);
+    const timer = setTimeout(() => child.kill('SIGKILL'), 20_000);
+    child.once('close', (code) => {
+      clearTimeout(timer);
+      if (seen) resolve({ code, output });
+      else reject(new Error(`the API ended before it logged every line:\n${output}`));
     });
   });
 }

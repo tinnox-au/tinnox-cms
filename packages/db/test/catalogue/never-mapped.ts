@@ -50,6 +50,10 @@ const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
 const LICENCE_STAFF_ONLY =
   "No route can trip it: only TINNOX's staff licence commands (scripts/lib/provision.ts) write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on nine of its columns (the reason since 0029) and no other right (grants.json). The tool trips none of them either: its insert skips a conflicting row (ON CONFLICT DO NOTHING), then answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. A second trial that is not void (licence_grant_one_trial, 0029) is skipped the same way, so nothing is written and nothing is raised: the tool refuses it inside the organisation before the insert (also unless the organisation is in try-out), and when a concurrent run commits its trial between that check and the insert, the insert writes nothing and the tool looks the trial up and answers the same refusal (the organisation already has a trial), after the request reference (a repeat) and before it draws another number (docs/licence-trials-design.md section 4.5; tests/integration/provision-member.test.ts, two runs at once). When the tool answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_CONTACT_STAFF_ONLY =
+  "No route can trip it: only TINNOX's staff commands (licence-contact, and --contact of org-create and licence-grant) add or remove a contact (0035; docs/licence-email-phase-design.md section 3.1), through replaceContacts (scripts/lib/provision.ts), whose insert skips an address the organisation already has (ON CONFLICT (org_id, email) DO NOTHING) after refusing one given twice. tinnox_app holds SELECT and UPDATE of the four confirmation columns, which the key does not read, and no INSERT (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_NOTICE_JOB =
+  "No request can trip it, and no user would see it: only the licence notice job (apps/api/src/licence-notices.ts; docs/licence-email-phase-design.md section 5.2) writes licence_notice (0035), and it has no caller to answer. The job decides what is due from the organisation's existing rows and runs under its own session lock (licence_notices), and its claim inserts with ON CONFLICT DO NOTHING, then adds an attempt only to that notice's own row while it is unsent and open; so a notice already claimed, or a second open row for a parked screen, writes nothing and is not raised. A violation that did reach it would fail that organisation's claim, which commits nothing and sends nothing: a bug, logged with its error.";
 const EMERGENCY_MESSAGE =
   'Points at an emergency message with the organisation in the key. The trigger (apps/api/src/routes/emergency.ts) inserts targets only for the message it has just inserted in the same transaction, and the heartbeat (apps/api/src/player-emergency.ts) names only a message it has just read under row-level security. Messages are never deleted: tinnox_app holds no DELETE on emergency_message (grants.json).';
 const EMERGENCY_TRIGGER =
@@ -227,6 +231,22 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   licence_grant_pkey: GENERATED_ID,
   // Licence trials (0029): one trial that is not void per organisation.
   licence_grant_one_trial: LICENCE_STAFF_ONLY,
+
+  // Licence contacts and notices (0035), written by the staff tool and the notice job (E3-E5).
+  licence_contact_guard:
+    "Refuses a change of a licence contact's id, organisation or address; a confirmed_at that is set a second time, cleared, set with no link out or set at or after the link's expiry; a change of the link (confirm_token_hash, confirm_expires_at) that is neither a new hash with confirm_links one higher in the same statement nor both cleared in the statement that confirms, with confirm_links as it was; and a change of confirm_links with no new link (0035). tinnox_app holds no UPDATE on id, org_id or email (grants.json), so that branch is beyond its grant; the confirmation route (apps/api/src/routes/licence-contacts.ts; docs/licence-email-phase-design.md section 3.2) sets confirmed_at and clears the link in one statement WHERE confirmed_at IS NULL and the link has not expired by the API host's clock, the time it writes, and the notice job (apps/api/src/licence-notices.ts) stores each link's hash and expiry and adds one to confirm_links in one statement WHERE the contact is unconfirmed, has had fewer than three links and its last has expired, so neither reaches a refusal. The staff tool (scripts/lib/provision.ts) adds and removes rows and updates none. When one of them answers a violation by name, the name moves to CONSTRAINTS.",
+  licence_contact_org_email_key: LICENCE_CONTACT_STAFF_ONLY,
+  licence_contact_org_id_fkey: ORG_ONLY,
+  licence_contact_pkey: GENERATED_ID,
+  licence_contact_token_key: RANDOM,
+  licence_notice_display_fk:
+    "Points at a display with the organisation in the key. Only the licence notice job (apps/api/src/licence-notices.ts) writes licence_notice, and it names a screen only in a 'parked' row, for a screen it has just read as parked in that organisation under row-level security. Displays are never deleted: a deleted screen keeps its row (deleted_at, 0017), and tinnox_app holds no DELETE on display (grants.json).",
+  licence_notice_once: LICENCE_NOTICE_JOB,
+  licence_notice_open_parked: LICENCE_NOTICE_JOB,
+  licence_notice_org_id_fkey: ORG_ONLY,
+  licence_notice_pkey: GENERATED_ID,
+  licence_notice_guard:
+    "Refuses a change of what a licence notice is about or of its first attempt, fewer attempts, an earlier last_attempt_at, and a second setting of sent_at, recipients or closed_at (0035). No route writes licence_notice. tinnox_app holds UPDATE on last_attempt_at, attempts, sent_at, recipients and closed_at alone (grants.json), and the notice job (apps/api/src/licence-notices.ts; docs/licence-email-phase-design.md section 5.2) adds an attempt only WHERE the last one is at least a day before the run's time of the API host's clock, which it writes, and sets sent_at with recipients WHERE sent_at IS NULL and closed_at WHERE closed_at IS NULL, so it never reaches a set value.",
 
   // Emergency messages (0020).
   display_delivery_reported_emergency_fk: EMERGENCY_HEARTBEAT,

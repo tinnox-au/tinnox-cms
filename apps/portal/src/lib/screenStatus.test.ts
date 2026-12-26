@@ -36,6 +36,7 @@ function view(change: Partial<DeliveryStatusView> = {}): DeliveryStatusView {
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    holdFrom: null,
     playerSoftware: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,
@@ -78,6 +79,7 @@ describe('screen status', () => {
       ]),
     );
     expect(labels).toEqual({
+      held: 'Holding screen',
       unpaired: 'Not paired',
       nothing_published: 'Nothing pushed',
       awaiting_player: 'Waiting for player',
@@ -133,6 +135,7 @@ describe('screen status', () => {
         'Updating',
         'Not reporting',
         'Error',
+        'Holding screen',
         'Waiting for player',
         'Nothing pushed',
         'Not paired',
@@ -233,6 +236,7 @@ describe('screen status', () => {
       'in_sync',
       'in_sync',
       'pending',
+      'attention',
       'attention',
       'attention',
       'pending',

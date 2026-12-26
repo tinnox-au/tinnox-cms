@@ -22,7 +22,7 @@ Owning the software means TINNOX controls the roadmap, hosting, pricing, custome
 5. **Offline is normal.** Players keep playing through outages and recover from power loss without a person present.
 6. **Customers are isolated; support is explicit and audited.** No cross-customer visibility. TINNOX staff work on device health under the contract. They see content and account data only with a customer grant, or through an audited break-glass path (section 7.6).
 7. **Original design.** TINNOX branding and an original interface. Yodeck is a reference for workflow expectations only.
-8. **A lapse never blanks a screen.** Non-payment or an expired term locks publishing, never playback (section 20).
+8. **A lapse never blanks a screen without warning.** Non-payment or an expired term locks publishing at once, and playback only after a warning (section 20).
 
 ## 3. Personas and scenarios
 
@@ -97,7 +97,7 @@ Interactive kiosks and touch, live video and streams, synchronised playback acro
 | SupportSession | operator, customer, SupportGrant (or break-glass), reason, started, ended, actions count | One operator's working session under a grant |
 | AuditEvent | actor (user, operator under a grant, operator in device-operations scope, device, controller, system), customer, action, object, before and after summary, IP, time | Retained 24 months, searchable, for every customer. Support-session, grant and break-glass records are also kept 7 years in write-once storage (PROPOSED, `research/round2/R2-support-access-models.md`; ASSUMPTION A13; approval in Q-T6) |
 | Entitlement | customer, plan (essential, professional, managed), term start, term end, billing cycle, included until, price book, currency (AUD), tax (GST), quotas (licensed display seats, storage, users, API, playback-log retention) | One entitlement service answers every feature check (section 20) |
-| LicenceState | display, state (`demo`, `included`, `active`, `grace`, `suspended`, `expired`), licence end, changed at, reason, actor | Explicit state machine; a lapse locks publishing, never playback (section 20) |
+| LicenceState | display, state (`demo`, `included`, `active`, `grace`, `suspended`, `expired`), licence end, changed at, reason, actor | Explicit state machine; a lapse locks publishing at once, and playback only after a warning (section 20) |
 | Alert | customer, display, type (offline, update failed, storage low, delivery error, temperature high), opened, resolved, notified to | Recipients may include verified external addresses (section 13) |
 | UpdateChannel and Release | channel (stable, pilot), platform, version, package hash, signature, rollout percentage, pinned displays | Section 14 |
 
@@ -139,7 +139,7 @@ Each workflow lists the goal, prerequisites, steps, inputs and validation, and r
 
 ### 6.8 Publish
 - "Unpublished changes" indicator at playlist, layout, schedule and display level. Publish shows the affected displays and a diff summary, requires confirmation, creates an immutable publication version, and moves each affected display to `pending`. The customer can republish any previous version.
-- Publish is locked, with a clear message, while the display's LicenceState is `suspended` or `expired`. Playback continues (section 20).
+- Publish is locked, with a clear message, while the display's LicenceState is `suspended` or `expired`. Playback continues until the holding screen of section 20.
 - REFERENCE: Yodeck separates Save from Push to Screens; the push button turns orange after changes and only affected screens download (VERIFIED_FULL_PAGE, help centre, AV5 rows 1 and 2). TINNOX CMS keeps an explicit publish step because it gives a natural audit point and avoids half-edited content reaching an LED wall, and adds versioning and rollback.
 
 ### 6.9 Watch delivery and playback
@@ -480,9 +480,9 @@ Each display has a LicenceState: `demo` → `included` → `active` → `grace` 
 | `suspended` | After grace | Publishing, uploads and new users locked; portal read-only; TINNOX monitoring alerts off; **the player or card keeps playing the last publication** |
 | `expired` | After 90 days suspended | The player keeps the last publication or a customer-chosen holding slate; data kept a further 90 days with written notice before deletion |
 
-Phase 1 of the licences (DEC-50, `licence-phase-1-build-spec.md`) replaces these per-display states, for release 1, by three states per organisation, worked out from licences TINNOX staff write and the server's clock and never stored: try-out (no licence has counted yet), active (one counts now) and locked (one has counted, none counts now). Try-out and locked are read-only ("look and remove"): every change is refused, publishing, uploads, pairing and new users included; looking, removing, signing a member out and clearing an emergency message still work, and so does sending one within DEC-51's limit (Emergency severity only, at most 60 minutes, at most 3 in 24 hours). While an active organisation has more screens in use than licences, the screens it added last are parked: they keep playing and take no new publication (DEC-51, `licence-parked-screens-design.md`). There is no grace state in phase 1, and `demo` is a reason a licence was written, not a state of a display. A trial (DEC-52, `licence-trials-design.md`) is a licence of 7 or 30 days and 1 to 5 screens that TINNOX staff grant once to an organisation in try-out: the organisation is active while it counts and locked when it ends with no licence after it. The rule below holds: a lapse locks publishing, never playback. Warning e-mails, a grace period and the holding slate after a lapse come with the e-mail phase and its own decision, which rewrites this section.
+Phase 1 of the licences (DEC-50, `licence-phase-1-build-spec.md`) replaces these per-display states, for release 1, by three states per organisation, worked out from licences TINNOX staff write and the server's clock and never stored: try-out (no licence has counted yet), active (one counts now) and locked (one has counted, none counts now). Try-out and locked are read-only ("look and remove"): every change is refused, publishing, uploads, pairing and new users included; looking, removing, signing a member out and clearing an emergency message still work, and so does sending one within DEC-51's limit (Emergency severity only, at most 60 minutes, at most 3 in 24 hours). While an active organisation has more screens in use than licences, the screens it added last are parked: they keep playing and take no new publication (DEC-51, `licence-parked-screens-design.md`). There is no grace state in phase 1, and `demo` is a reason a licence was written, not a state of a display. A trial (DEC-52, `licence-trials-design.md`) is a licence of 7 or 30 days and 1 to 5 screens that TINNOX staff grant once to an organisation in try-out: the organisation is active while it counts and locked when it ends with no licence after it. Added 2026-12-23: the warning e-mails and the holding screen after a lapse are built by the e-mail phase (`licence-email-phase-design.md`) and are not yet live; it has no grace state.
 
-A lapse locks publishing, never playback. Nothing is ever shown on the public screen because of a licence state. REFERENCE: Yodeck flashes a red image on customers' screens after 5 days of failed payment and leaves only one screen active after 2 weeks (VERIFIED_FULL_PAGE, R6). TINNOX CMS does not do this on public LED signage.
+A lapse locks publishing at once, and playback only after a warning (2026-12-23, `licence-email-phase-design.md`). The only thing a licence state shows on a public screen is a neutral holding screen, with no word about money and no organisation name, from 30 full days after TINNOX's e-mail to a confirmed licence contact; no notice, no hold. The hold and the warning e-mails are built by the e-mail phase and not yet live: until then, and in production before the mail provider review (RES-114), nothing is shown on a public screen because of a licence state. REFERENCE: Yodeck flashes a red image on customers' screens after 5 days of failed payment and leaves only one screen active after 2 weeks (VERIFIED_FULL_PAGE, R6). TINNOX CMS does not do this on public LED signage.
 
 ### 20.5 Disabled, not deleted
 
@@ -493,6 +493,8 @@ A lapse locks publishing, never playback. Nothing is ever shown on the public sc
 ### 20.6 Quotas
 
 Screen licences per organisation (DEC-50): licences add up, pairing a screen uses one, a claim no player has collected counts, a new player for a screen that already uses a licence is free, and a new screen beyond the licences is refused with a message naming the screens connected and the licences owned; storage pooled per customer; users on Essential; API rate limits and token count; playback-log retention by plan; egress metered per customer per month for reporting, even when not enforced, because egress is the main hosting cost driver (R3).
+
+Added 2026-12-23: the warning e-mails about fewer screens and the holding screen of a parked screen are built by the e-mail phase (`licence-email-phase-design.md` sections 4.2 and 6.10) and are not yet live.
 
 ### 20.7 Billing export and contracts
 

@@ -68,6 +68,11 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { expect } from 'vitest';
 import { runDisplayAlerts, type DisplayAlertDeps, type DisplayAlertResult } from '../src/alerts.ts';
+import {
+  runLicenceNotices,
+  type LicenceNoticeDeps,
+  type LicenceNoticeResult,
+} from '../src/licence-notices.ts';
 import { buildApp } from '../src/app.ts';
 import { IdentityProviderError, type IdentityProvider } from '../src/auth/oidc.ts';
 import { ROUTE_PERMISSIONS } from '../src/auth/permissions.ts';
@@ -480,8 +485,8 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /**
  * A licence number, TNX-XXXX-XXXX in Crockford Base32, from node:crypto. licence_grant_number_key
  * is unique across the whole database and every test creates organisations, so the number is
- * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/provision.ts, which
- * the API's tests may not import.)
+ * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/licence-records.ts,
+ * which the API's tests may not import.)
  */
 export function fixtureLicenceNumber(): string {
   const characters = Array.from(randomBytes(8), (byte) => CROCKFORD.charAt(byte & 31)).join('');
@@ -1589,6 +1594,32 @@ export function checkAlerts(
     playerUpdateAlertEmails: overrides.playerUpdateAlertEmails ?? t.config.playerUpdateAlertEmails,
     logger: overrides.logger ?? { error: () => undefined },
     shouldStop: overrides.shouldStop,
+  });
+}
+
+/**
+ * Runs the licence notice job once (src/licence-notices.ts), at the app's clock unless given
+ * another, sending through `ctx.mail` unless given another, to a mail server it can sign in to
+ * unless given another check, with holds on and logging nowhere.
+ * Its clock stands still at the run's start unless given another, so sent_at is that start.
+ */
+export function checkLicenceNotices(
+  t: TestApp,
+  overrides: Partial<Omit<LicenceNoticeDeps, 'db' | 'portalOrigin'>> = {},
+): Promise<LicenceNoticeResult> {
+  const now = overrides.now ?? t.ctx.now();
+  return runLicenceNotices({
+    db: t.ctx.db,
+    now,
+    clock: () => now,
+    mail: t.ctx.mail,
+    verifyMail: () => Promise.resolve(),
+    portalOrigin: t.config.portalOrigin,
+    staffEmails: t.config.licenceStaffEmails,
+    production: false,
+    holdsOff: false,
+    logger: { error: () => undefined },
+    ...overrides,
   });
 }
 

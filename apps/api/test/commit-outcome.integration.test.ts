@@ -1239,6 +1239,44 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     },
     audits: ['alert_recipient.confirm:success'],
   },
+  // Public, as the alert confirmation above (docs/licence-email-phase-design.md section 3.2). The
+  // staff tool adds contacts and the notice job stores links; arranged here as they leave them, an
+  // unconfirmed contact with one counted link out.
+  'POST /api/licence-contacts/confirm': {
+    through: 'changePreOrg',
+    arrange: async () => {
+      const token = randomBytes(32).toString('base64url');
+      let id = '';
+      await asMigratorIn(org.orgId, async (client) => {
+        const added = await client.query<{ id: string }>(
+          'INSERT INTO licence_contact (org_id, email) VALUES ($1, $2) RETURNING id',
+          [org.orgId, `contact-${randomUUID()}@example.com`],
+        );
+        id = added.rows[0]?.id ?? '';
+        await client.query(
+          `UPDATE licence_contact
+           SET confirm_token_hash = $2, confirm_expires_at = now() + interval '14 days',
+               confirm_links = confirm_links + 1
+           WHERE id = $1`,
+          [id, sha256(token)],
+        );
+      });
+      const confirm = (): Promise<Response> =>
+        fetch(`${t.url}/api/licence-contacts/confirm`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+      return {
+        send: confirm,
+        state: () => rowOf('licence_contact', id),
+        afterUnknown: async () => {
+          await expectError(await confirm(), 'not_found');
+        },
+      };
+    },
+    audits: ['org.licence_contact_confirm:success'],
+  },
 
   'POST /player/pairing': {
     through: 'changePreOrg',
@@ -2045,6 +2083,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     'GET /api/auth/callback': 303,
     'POST /api/auth/logout': 200,
     'POST /api/alert-recipients/confirm': 204,
+    'POST /api/licence-contacts/confirm': 204,
     'POST /api/emergency-messages/:id/clear': 200,
     'POST /api/wayfinding/maps/:id/publish': 200,
     'POST /api/wayfinding/maps/:id/withdraw': 200,

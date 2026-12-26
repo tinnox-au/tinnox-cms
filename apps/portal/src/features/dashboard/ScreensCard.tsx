@@ -115,8 +115,9 @@ interface AttentionCardProps {
 }
 
 /**
- * The screens whose player reports an error or has stopped reporting, with their status,
- * and the way to the whole screens list.
+ * The screens whose player reports an error or has stopped reporting, or that show the holding
+ * screen while their player reports, in that order, with their status, and the way to the whole
+ * screens list.
  */
 export function AttentionCard({ displays, statuses, onRetry }: AttentionCardProps) {
   return (

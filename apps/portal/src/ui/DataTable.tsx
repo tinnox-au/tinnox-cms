@@ -85,6 +85,7 @@ export interface DataTableProps<T> {
   readonly footer?: ReactNode;
   /** 64 px rows (default) or 48 px. */
   readonly density?: 'default' | 'compact';
+  readonly testId?: string;
   /** `data-testid` for each body row. */
   readonly rowTestId?: (row: T) => string;
   /**
@@ -267,6 +268,7 @@ export function DataTable<T>({
   empty,
   footer,
   density = 'default',
+  testId,
   rowTestId,
   narrowRowNote,
   className,
@@ -301,7 +303,7 @@ export function DataTable<T>({
     column.priority === undefined || column.priority === 1 ? undefined : column.priority;
 
   return (
-    <div className={cx('tx-table-card', className)}>
+    <div className={cx('tx-table-card', className)} data-testid={testId}>
       <div
         ref={scrollRef}
         className="tx-table-scroll"

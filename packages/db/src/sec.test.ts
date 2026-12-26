@@ -4,6 +4,7 @@
  * `sessionRevokeUnaudited` (the CX-01 residual). The type cases are checked by
  * `npm run typecheck`, which reads this file: an unused @ts-expect-error is an error there.
  */
+import { randomUUID } from 'node:crypto';
 import type { AuditAction } from '@tinnox/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
@@ -19,7 +20,7 @@ import {
   type PreOrgTx,
   type StandaloneAuditEvent,
 } from './index.ts';
-import { auditScoped, withoutOrg, type Pool, databaseOn } from './testing.ts';
+import { auditScoped, databaseOn, testOrgId, withOrg, withoutOrg, type Pool } from './testing.ts';
 import * as members from './members.ts';
 import * as sec from './sec.ts';
 
@@ -295,6 +296,29 @@ describe('sessionRevokeUnaudited (CX-01 residual)', () => {
   });
 });
 
+describe('screensInUse', () => {
+  /** screensInUse on a connection that answers its statement with `rows`. */
+  const counted = (rows: readonly unknown[]): Promise<number> => {
+    const client = {
+      on: () => undefined,
+      removeListener: () => undefined,
+      query: (sql: string) =>
+        Promise.resolve({ rows: sql.includes('sec.screens_in_use') ? rows : [] }),
+      release: () => undefined,
+    };
+    const pool = { connect: () => Promise.resolve(client) } as unknown as Pool;
+    return withOrg(pool, testOrgId(randomUUID()), (tx) => sec.screensInUse(tx, null));
+  };
+
+  // The screen limit is judged on this count: read as 0, a missing one would let a claim past it.
+  it('throws when the database answers no count or no row, never "none in use"', async () => {
+    await expect(counted([{ in_use: 3 }])).resolves.toBe(3);
+    const missing = 'sec.screens_in_use returned no count';
+    await expect(counted([{ in_use: null }])).rejects.toThrow(missing);
+    await expect(counted([])).rejects.toThrow(missing);
+  });
+});
+
 // The first parameter of a function, or 'none' for an export that is not a function.
 type Handle<F> = F extends (handle: infer H, ...rest: never[]) => unknown ? H : 'none';
 // The exports of M whose first parameter is exactly H.
@@ -351,6 +375,7 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       | 'mediaProcessingJobs'
       | 'displayAlertOrgs'
       | 'alertRecipientByTokenHash'
+      | 'licenceContactByTokenHash'
       | 'playerUpdateTarget'
       | 'wayfindingLinkByTokenHash'
     >();
@@ -447,6 +472,7 @@ describe('the organisation a lookup names is an OrgId (AG-2.3)', () => {
     >().toEqualTypeOf<OrgId>();
     expectTypeOf<Resolved<typeof sec.displayAlertOrgs>>().toEqualTypeOf<OrgId[]>();
     expectTypeOf<Resolved<typeof sec.alertRecipientByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
+    expectTypeOf<Resolved<typeof sec.licenceContactByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
     expectTypeOf<Resolved<typeof sec.wayfindingLinkByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
   });
 

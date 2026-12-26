@@ -8,7 +8,7 @@
  *   (step 4) names it to the screens it targets.
  * - Every time is the database's: the start is the row's `created_at`, the expiry is written as
  *   `now()` plus the chosen minutes in the same statement, the clear as `now()`, and "active" is
- *   read as `cleared_at IS NULL AND now() < expires_at`. No JavaScript time is written or compared.
+ *   read as `cleared_at IS NULL AND now() < expires_at`. Only the licence is judged by `ctx.now()`.
  * - Every trigger and clear writes its audit row on its own transaction (D3: every attempt). A
  *   trigger refused by the hourly limit commits its row as the value of its change, as a refused
  *   publish does. An unknown screen or message answers 404 and writes none. The audit rows never
@@ -53,6 +53,8 @@ import { HttpError, notFound, parseInput } from '../errors.ts';
 import {
   readEmergencyMailTarget,
   sendEmergencyMail,
+  sendEmergencyStaffMail,
+  type EmergencyLimitFacts,
   type EmergencyMailTarget,
 } from '../emergency-mail.ts';
 import {
@@ -144,6 +146,11 @@ interface Sent {
   readonly made: boolean;
   /** Who to e-mail after the commit; empty for a replay, which sends nothing. */
   readonly mail: EmergencyMailTarget;
+  /**
+   * Why this request's message was sent under the licence's limits, for the staff e-mail after
+   * the commit; null for a message the limits did not apply to, and for a replay.
+   */
+  readonly limited: EmergencyLimitFacts | null;
 }
 
 /**
@@ -389,7 +396,7 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
           const detail = await loadDetail(tx, ctx, previousId);
           if (detail === null) throw new Error('a message found by its key was not read');
           return {
-            value: accept({ detail, made: false, mail: NO_MAIL }),
+            value: accept({ detail, made: false, mail: NO_MAIL, limited: null }),
             audit: unaudited('idempotent_replay'),
           };
         }
@@ -409,14 +416,14 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
         // The licence's limits, after the screens were found (404 first) and with no lock on the
         // licence (RES-136): try-out and locked restrict every message, an active organisation a
         // message that reaches a parked screen.
-        const restriction = emergencyRestrictionOf(await readParking(tx, ctx.now()), body.target);
-        const restricted = (
-          limits: EmergencyRestriction,
-          why: 'shape' | 'count',
-          retryAfterSeconds?: number,
-          sent?: number,
+        const parking = await readParking(tx, ctx.now());
+        const restriction = emergencyRestrictionOf(parking, body.target);
+        // A decision, not a throw, so its audit row commits; thrown after the commit.
+        const denied = (
+          reason: 'licence_restricted' | 'rate_limited',
+          error: HttpError,
         ): Change<Decision<Sent>> => ({
-          value: refuse(licenceRestricted(limits, why, retryAfterSeconds, sent)),
+          value: refuse(error),
           audit: {
             actorType: 'operator',
             actorId: session.membershipId,
@@ -424,14 +431,14 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
             objectType: 'emergency_message',
             objectId: null,
             result: 'denied',
-            detail: { reason: 'licence_restricted' },
+            detail: { reason },
           },
         });
         if (
           restriction !== null &&
           !restrictedMessageAllowed(body.severity, body.durationMinutes)
         ) {
-          return restricted(restriction, 'shape');
+          return denied('licence_restricted', licenceRestricted(restriction, 'shape'));
         }
 
         let retryAfterSeconds = 3600;
@@ -453,25 +460,15 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
               return sent.rows[0]?.n ?? 0;
             },
             max: EMERGENCY_TRIGGERS_PER_HOUR,
-            // A decision, not a throw, so its audit row commits; thrown after the commit.
-            whenFull: () => ({
-              value: refuse(
+            whenFull: () =>
+              denied(
+                'rate_limited',
                 new HttpError(
                   'rate_limited',
                   `This organisation has sent ${String(EMERGENCY_TRIGGERS_PER_HOUR)} emergency messages in the last hour. Try again later.`,
                   { headers: { 'retry-after': String(retryAfterSeconds) } },
                 ),
               ),
-              audit: {
-                actorType: 'operator',
-                actorId: session.membershipId,
-                action: 'emergency.trigger',
-                objectType: 'emergency_message',
-                objectId: null,
-                result: 'denied',
-                detail: { reason: 'rate_limited' },
-              },
-            }),
           },
           async () => {
             // Under the trigger lock, so two restricted messages sent together cannot both be
@@ -479,7 +476,10 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
             if (restriction !== null) {
               const today = await restrictedSentToday(tx, restriction);
               if (today.n >= LICENCE_RESTRICTED_EMERGENCY.perDay) {
-                return restricted(restriction, 'count', today.retryAfterSeconds, today.n);
+                return denied(
+                  'licence_restricted',
+                  licenceRestricted(restriction, 'count', today.retryAfterSeconds, today.n),
+                );
               }
             }
             // The expiry is the database's clock plus the chosen minutes, beside created_at's
@@ -516,11 +516,26 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
             }
             const detail = await loadDetail(tx, ctx, message.id);
             if (detail === null) throw new Error('the message just sent was not read');
+            const screens = displayIds === null ? message.screens : displayIds.length;
             return {
               value: accept({
                 detail,
                 made: true,
                 mail: await readEmergencyMailTarget(tx, ctx.mail),
+                // Kept in memory for the staff e-mail: nothing about it is written or audited.
+                limited:
+                  restriction === null
+                    ? null
+                    : {
+                        why:
+                          restriction.kind === 'parked'
+                            ? 'parked'
+                            : parking.state.state === 'tryout'
+                              ? 'tryout'
+                              : 'locked',
+                        screens,
+                        durationMinutes: body.durationMinutes,
+                      },
               }),
               audit: {
                 actorType: 'operator',
@@ -532,7 +547,7 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
                 detail: {
                   severity: body.severity,
                   scope: body.target.scope,
-                  screens: displayIds === null ? message.screens : displayIds.length,
+                  screens,
                   expiresAt: iso(message.expires_at),
                 },
               },
@@ -551,6 +566,17 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
           decision.value.detail,
           decision.value.mail,
         );
+        // Staff are told of a message sent under the licence's limits: a call of its own, so
+        // neither e-mail can stop the other, tried once and never failing the request.
+        if (decision.value.limited !== null) {
+          void sendEmergencyStaffMail(
+            { mail: ctx.mail, staffEmails: ctx.config.licenceStaffEmails, log: request.log },
+            session.orgId,
+            decision.value.mail.orgName,
+            decision.value.detail,
+            decision.value.limited,
+          );
+        }
       }
       return decision.value.detail;
     },

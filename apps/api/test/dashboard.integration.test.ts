@@ -99,6 +99,7 @@ describe('dashboard numbers, status of every display, audit filters', () => {
         total: 0,
         paired: 0,
         bySummary: {
+          held: 0,
           unpaired: 0,
           nothing_published: 0,
           awaiting_player: 0,
@@ -229,6 +230,7 @@ describe('dashboard numbers, status of every display, audit filters', () => {
       total: 7,
       paired: 6,
       bySummary: {
+        held: 0,
         unpaired: 1,
         nothing_published: 1,
         awaiting_player: 1,
@@ -271,6 +273,7 @@ describe('dashboard numbers, status of every display, audit filters', () => {
     t.advanceClock((t.config.limits.heartbeatStaleAfterSeconds + 1) * 1000);
     try {
       expect((await overview(operator)).displays.bySummary).toEqual({
+        held: 0,
         unpaired: 1,
         nothing_published: 1,
         awaiting_player: 1,

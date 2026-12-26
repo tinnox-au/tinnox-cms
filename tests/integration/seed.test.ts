@@ -16,7 +16,10 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { LicenceGrantAuditDetailSchema } from '@tinnox/contracts';
+import {
+  LicenceContactSetAuditDetailSchema,
+  LicenceGrantAuditDetailSchema,
+} from '@tinnox/contracts';
 import { connectMigrator, runMigrations } from '@tinnox/db/migrate';
 import { licenceStateOf } from '@tinnox/domain';
 import pg from 'pg';
@@ -105,12 +108,14 @@ interface SeededRows {
   readonly members: number;
   readonly audits: number;
   readonly licences: number;
+  readonly contacts: number;
 }
 
 /**
  * Counts the seed's rows as the superuser, who bypasses row-level security. The audit rows are
  * every row of this database's audit_event, scoped or not: the seed's organisations write none
- * (development_seed, kept as built at step 20); only its licences do, and nothing else writes here.
+ * (development_seed, kept as built at step 20); only its licences and their contacts do, and nothing
+ * else writes here.
  */
 async function seededRows(): Promise<SeededRows> {
   const client = new pg.Client({ connectionString: superuserUrl(SEED_DB).toString() });
@@ -121,10 +126,11 @@ async function seededRows(): Promise<SeededRows> {
               (SELECT count(*)::int FROM site WHERE org_id = ANY($1)) AS sites,
               (SELECT count(*)::int FROM membership WHERE org_id = ANY($1)) AS members,
               (SELECT count(*)::int FROM audit_event) AS audits,
-              (SELECT count(*)::int FROM licence_grant WHERE org_id = ANY($1)) AS licences`,
+              (SELECT count(*)::int FROM licence_grant WHERE org_id = ANY($1)) AS licences,
+              (SELECT count(*)::int FROM licence_contact WHERE org_id = ANY($1)) AS contacts`,
       [[PRIMARY_ORG, SECOND_ORG]],
     );
-    return rows[0] ?? { orgs: -1, sites: -1, members: -1, audits: -1, licences: -1 };
+    return rows[0] ?? { orgs: -1, sites: -1, members: -1, audits: -1, licences: -1, contacts: -1 };
   } finally {
     await client.end();
   }
@@ -149,6 +155,25 @@ async function seededMembers(): Promise<SeededMember[]> {
       [[PRIMARY_ORG, SECOND_ORG]],
     );
     return rows.sort(bySubject);
+  } finally {
+    await client.end();
+  }
+}
+
+/** Every licence contact of the seeded organisations: its address and when it was confirmed. */
+async function seededContacts(): Promise<[string, string, Date | null][]> {
+  const client = new pg.Client({ connectionString: superuserUrl(SEED_DB).toString() });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{
+      org_id: string;
+      email: string;
+      confirmed_at: Date | null;
+    }>(
+      'SELECT org_id, email, confirmed_at FROM licence_contact WHERE org_id = ANY($1) ORDER BY org_id, email',
+      [[PRIMARY_ORG, SECOND_ORG]],
+    );
+    return rows.map((row) => [row.org_id, row.email, row.confirmed_at]);
   } finally {
     await client.end();
   }
@@ -193,7 +218,7 @@ async function seededAudits(): Promise<SeededAudit[]> {
   await client.connect();
   try {
     const { rows } = await client.query<SeededAudit>(
-      'SELECT org_id, action, object_id, detail FROM audit_event ORDER BY org_id',
+      'SELECT org_id, action, object_id, detail FROM audit_event ORDER BY org_id, action',
     );
     return rows;
   } finally {
@@ -253,6 +278,7 @@ describe('scripts/seed.ts', () => {
       members: 0,
       audits: 0,
       licences: 0,
+      contacts: 0,
     });
   });
 
@@ -266,7 +292,7 @@ describe('scripts/seed.ts', () => {
     expect(first.stdout).toMatch(/Licence TNX-[0-9A-Z]{4}-[0-9A-Z]{4} written\./);
     expect(first.stdout).toMatch(/State: active, limit 1000 screens/);
     expect(first.stdout).toMatch(/State: active, limit 100 screens/);
-    const expected = { orgs: 2, sites: 2, members: 5, audits: 2, licences: 2 };
+    const expected = { orgs: 2, sites: 2, members: 5, audits: 4, licences: 2, contacts: 2 };
     expect(await seededRows()).toEqual(expected);
     const written = await seededLicences();
 
@@ -310,12 +336,14 @@ describe('scripts/seed.ts', () => {
     // Exactly one org.licence_grant audit row per organisation after two runs, in the closed shape.
     const audits = await seededAudits();
     expect(audits.map((row) => [row.org_id, row.action, row.object_id])).toEqual([
+      [PRIMARY_ORG, 'org.licence_contact_set', PRIMARY_ORG],
       [PRIMARY_ORG, 'org.licence_grant', PRIMARY_ORG],
+      [SECOND_ORG, 'org.licence_contact_set', SECOND_ORG],
       [SECOND_ORG, 'org.licence_grant', SECOND_ORG],
     ]);
-    for (const [index, audit] of audits.entries()) {
-      const licence = written[index];
-      const detail = LicenceGrantAuditDetailSchema.parse(audit.detail);
+    for (const [index, licence] of written.entries()) {
+      const audit = audits[index * 2 + 1];
+      const detail = LicenceGrantAuditDetailSchema.parse(audit?.detail);
       expect(detail).toMatchObject({
         licenceNumber: licence?.licence_number,
         screens: licence?.screens,
@@ -324,7 +352,19 @@ describe('scripts/seed.ts', () => {
         requestRef: licence?.request_ref,
         executedBy: 'dev-seed',
       });
+      // Its licence contact: one row of counts, no address, the seed's request reference.
+      expect(LicenceContactSetAuditDetailSchema.parse(audits[index * 2]?.detail)).toEqual({
+        before: 0,
+        after: 1,
+        requestRef: licence.request_ref,
+        confirmedWith: licence.request_ref,
+        executedBy: 'dev-seed',
+      });
     }
+    expect(await seededContacts()).toEqual([
+      [PRIMARY_ORG, 'licence.contact@example.com', null],
+      [SECOND_ORG, 'licence.contact.second@example.com', null],
+    ]);
 
     // Each subject landed in its organisation with its role.
     expect(await seededMembers()).toEqual(
@@ -370,7 +410,7 @@ describe('scripts/seed.ts', () => {
     const endedAt = ended[0]?.ends_at.getTime() ?? 0;
     expect(endedAt).toBeGreaterThan(primary.starts_at.getTime());
     expect(endedAt).toBeLessThan(primary.ends_at.getTime());
-    const rows = { orgs: 2, sites: 2, members: 5, audits: 3, licences: 2 };
+    const rows = { orgs: 2, sites: 2, members: 5, audits: 5, licences: 2, contacts: 2 };
     expect(await seededRows()).toEqual(rows);
 
     // The seed runs to the end, leaves that licence as it is and changes nothing.
@@ -391,5 +431,45 @@ describe('scripts/seed.ts', () => {
       /request reference seed-second already has licence TNX-[0-9A-Z]{4}-[0-9A-Z]{4} \(custom, 99 screens, .*\), which differs from this command; nothing was written/,
     );
     expect(await seededRows()).toEqual(rows);
+  });
+
+  it('gives a database seeded before licence contacts existed its contacts, once', async () => {
+    // The case above left the second licence differing: put it back as the seed wrote it.
+    await inSeedDatabase('UPDATE licence_grant SET screens = 100 WHERE org_id = $1', [SECOND_ORG]);
+    // Such a database holds the licence (licence-grant's repeat writes no contacts) and no contact.
+    await inSeedDatabase('DELETE FROM licence_contact WHERE org_id = ANY($1)', [
+      [PRIMARY_ORG, SECOND_ORG],
+    ]);
+    const before = (await seededRows()).audits;
+    const again = await seed(migratorUrl().toString(), seededSubjects);
+    expect(again).toMatchObject({ code: 0, stderr: '' });
+    expect(await seededContacts()).toEqual([
+      [PRIMARY_ORG, 'licence.contact@example.com', null],
+      [SECOND_ORG, 'licence.contact.second@example.com', null],
+    ]);
+    // One org.licence_contact_set row for each organisation, and a run after it writes nothing.
+    expect((await seededRows()).audits).toBe(before + 2);
+    const third = await seed(migratorUrl().toString(), seededSubjects);
+    expect(third).toMatchObject({ code: 0, stderr: '' });
+    expect((await seededRows()).audits).toBe(before + 2);
+  });
+
+  it('keeps a licence contact a developer set by hand, and writes nothing for it', async () => {
+    // A developer's own test mailbox in place of the seed's address (licence-contact --set).
+    await inSeedDatabase('DELETE FROM licence_contact WHERE org_id = $1', [PRIMARY_ORG]);
+    await inSeedDatabase('INSERT INTO licence_contact (org_id, email) VALUES ($1, $2)', [
+      PRIMARY_ORG,
+      'dev.mailbox@example.com',
+    ]);
+    const before = await seededRows();
+    const again = await seed(migratorUrl().toString(), seededSubjects);
+    expect(again).toMatchObject({ code: 0, stderr: '' });
+    // The licence's repeat was given no --contact, so it says nothing about the contacts.
+    expect(again.stdout).not.toMatch(/licence contacts were not changed/);
+    expect(await seededContacts()).toEqual([
+      [PRIMARY_ORG, 'dev.mailbox@example.com', null],
+      [SECOND_ORG, 'licence.contact.second@example.com', null],
+    ]);
+    expect(await seededRows()).toEqual(before);
   });
 });

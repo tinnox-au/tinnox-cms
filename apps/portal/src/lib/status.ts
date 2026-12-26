@@ -34,6 +34,13 @@ interface SummaryText {
 }
 
 const SUMMARY_TEXT: { readonly [K in DeliverySummary]: SummaryText } = {
+  // E6's words, final with item 45 (decision 23). The screen's page gives "Holding screen since
+  // ⟨date⟩" (docs/licence-email-phase-design.md section 6.6).
+  held: {
+    headline: 'Holding screen',
+    tone: 'warn',
+    explanation: 'TINNOX sends this screen a holding screen instead of its content.',
+  },
   unpaired: {
     headline: 'No player paired',
     tone: 'neutral',

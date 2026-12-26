@@ -430,6 +430,44 @@ describe('PLAYER_UPDATE_ALERT_EMAILS (design 14.4)', () => {
   });
 });
 
+describe('LICENCE_STAFF_EMAILS (licence e-mail design section 4.3)', () => {
+  it('is empty when unset, and reads a comma separated list', () => {
+    expect(loadConfig(development).licenceStaffEmails).toEqual([]);
+    expect(
+      loadConfig({ ...development, LICENCE_STAFF_EMAILS: 'a@tinnox.example, b@tinnox.example,' })
+        .licenceStaffEmails,
+    ).toEqual(['a@tinnox.example', 'b@tinnox.example']);
+    expect(RUNTIME_ENV_NAMES).toContain('LICENCE_STAFF_EMAILS');
+  });
+
+  it('refuses an entry that is not an address, without printing it, and more than 20', () => {
+    const found = problems({ ...development, LICENCE_STAFF_EMAILS: 'a@tinnox.example,nope' });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('LICENCE_STAFF_EMAILS');
+    expect(found.join(' ')).not.toContain('nope');
+    const list = (n: number) =>
+      Array.from({ length: n }, (_, i) => `s${String(i)}@tinnox.example`).join(',');
+    expect(
+      loadConfig({ ...development, LICENCE_STAFF_EMAILS: list(20) }).licenceStaffEmails,
+    ).toHaveLength(20);
+    expect(problems({ ...development, LICENCE_STAFF_EMAILS: list(21) }).join(' ')).toContain(
+      'LICENCE_STAFF_EMAILS',
+    );
+  });
+});
+
+describe('LICENCE_HOLDS_OFF (licence e-mail design section 6.9)', () => {
+  it('[B26.8] is off unless set to exactly "true", and read by the API', () => {
+    expect(loadConfig(development).licenceHoldsOff).toBe(false);
+    expect(loadConfig({ ...development, LICENCE_HOLDS_OFF: 'false' }).licenceHoldsOff).toBe(false);
+    expect(loadConfig({ ...development, LICENCE_HOLDS_OFF: 'true' }).licenceHoldsOff).toBe(true);
+    expect(problems({ ...development, LICENCE_HOLDS_OFF: 'yes' }).join(' ')).toContain(
+      'LICENCE_HOLDS_OFF',
+    );
+    expect(RUNTIME_ENV_NAMES).toContain('LICENCE_HOLDS_OFF');
+  });
+});
+
 describe('MEDIA_DOCUMENTS_ENABLED (CMS-17)', () => {
   it('is off unless set to exactly "true", and read by the API', () => {
     expect(loadConfig(development).mediaDocumentsEnabled).toBe(false);

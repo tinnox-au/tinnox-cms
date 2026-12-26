@@ -12,11 +12,18 @@ import {
   type Rect,
 } from '@tinnox/contracts';
 import type { OrgReadTx } from '@tinnox/db';
-import { buildDeliveryStatusView, type ReportedState } from '@tinnox/domain';
+import {
+  buildDeliveryStatusView,
+  holdDayOf,
+  holdOfDay,
+  type LicenceGrant,
+  type NoticeRecord,
+  type ReportedState,
+} from '@tinnox/domain';
 import { z } from 'zod';
 import type { AppContext } from './context.ts';
 import { bigintToNumber, iso, isoOrNull } from './db-helpers.ts';
-import { readParking, type Parking } from './licence.ts';
+import { readLicencesAndParking, type Parking } from './licence.ts';
 
 export function contentRectOf(row: {
   content_x: number | null;
@@ -114,7 +121,8 @@ type StatusRow = DeliveryRow & {
  * last report is older than that history is kept. At most `ABSOLUTE.maxListItems` displays are returned.
  * Each view also says whether the display is parked, and from when a coming drop of the
  * organisation's limit will park it (readParking; docs/licence-parked-screens-design.md sections
- * 3.7 and 3.10).
+ * 3.7 and 3.10), and whether it is held and its hold day (readHolds;
+ * docs/licence-email-phase-design.md section 6.6).
  */
 export async function loadStatusViews(
   tx: OrgReadTx,
@@ -143,7 +151,8 @@ export async function loadStatusViews(
     [displayId, ABSOLUTE.maxListItems],
   );
   const now = ctx.now();
-  const parking = await readParking(tx, now);
+  const { grants, parking } = await readLicencesAndParking(tx, now);
+  const holdOfDisplay = await readHolds(tx, grants, parking, now, ctx.config.licenceHoldsOff);
   return rows.map((row) =>
     buildDeliveryStatusView({
       displayId: row.display_id,
@@ -157,9 +166,64 @@ export async function loadStatusViews(
       staleAfterSeconds: ctx.config.limits.heartbeatStaleAfterSeconds,
       parked: parking.parked.has(row.display_id),
       parkedFrom: parkedFromOf(parking, row.display_id),
+      // A screen with nothing published is never held (section 6.1).
+      ...(row.desired_publication_id === null ? NOT_HELD : holdOfDisplay(row.display_id)),
       reportedVersion: row.reported_version,
     }),
   );
+}
+
+const NOT_HELD = { held: false, holdFrom: null } as const;
+
+/**
+ * Whether each screen of the organisation of `tx` is held at `now`, and its hold day, as its
+ * status view says them (docs/licence-email-phase-design.md section 6.6), by the rule of the
+ * manifest route (holdDayOf, holdOfDay; section 6.1): held under rule A, or under rule B while it
+ * is parked now (`parking`, read from the same licences, `grants`). The hold day is given once the
+ * screen is held, and for a parked screen once its `parked` e-mail was handed over. The notices
+ * are read only when a rule can apply: the organisation is locked, or a screen is parked; then one
+ * statement reads the `ended` notices handed over and the open `parked` rows handed over of the
+ * screens parked now. With `holdsOff` (LICENCE_HOLDS_OFF, section 6.9) nothing is read or held.
+ */
+async function readHolds(
+  tx: OrgReadTx,
+  grants: readonly LicenceGrant[],
+  parking: Parking,
+  now: Date,
+  holdsOff: boolean,
+): Promise<(displayId: string) => { held: boolean; holdFrom: string | null }> {
+  if (holdsOff || (parking.state.state !== 'locked' && parking.parked.size === 0)) {
+    return () => NOT_HELD;
+  }
+  const { rows } = await tx.query<{
+    kind: 'ended' | 'parked';
+    about: Date;
+    display_id: string | null;
+    sent_at: Date;
+  }>(
+    `SELECT kind, about, display_id, sent_at FROM licence_notice
+     WHERE org_id = app_org_id() AND sent_at IS NOT NULL
+       AND (kind = 'ended'
+            OR (kind = 'parked' AND closed_at IS NULL AND display_id = ANY($1::uuid[])))`,
+    [[...parking.parked]],
+  );
+  const notices = rows.map((row): NoticeRecord => ({
+    kind: row.kind,
+    about: row.about.getTime(),
+    displayId: row.display_id,
+    sentAt: row.sent_at.getTime(),
+    closedAt: null,
+  }));
+  const at = now.getTime();
+  return (displayId) => {
+    const facts = { grants, notices, displayId, holdsOff };
+    const parkedNow = parking.parked.has(displayId);
+    const day = holdDayOf(facts, at);
+    const hold = holdOfDay(day, at);
+    const held = hold === 'held' || (hold === 'held_while_parked' && parkedNow);
+    const told = held || (day?.rule === 'parked' && parkedNow);
+    return { held, holdFrom: day !== null && told ? iso(new Date(day.from)) : null };
+  };
 }
 
 /** When `displayId` will be parked if nothing changes, as the status view says it, or null. */

@@ -294,7 +294,10 @@ export async function storedTotals(orgId: string, displayId: string): Promise<St
 }
 
 /** Runs `read` as the migrator under the organisation's row-level security. */
-async function asMigrator<T>(orgId: string, read: (client: pg.Client) => Promise<T>): Promise<T> {
+export async function asMigrator<T>(
+  orgId: string,
+  read: (client: pg.Client) => Promise<T>,
+): Promise<T> {
   const client = new pg.Client({ connectionString: e2eUrls().migrator });
   await client.connect();
   try {

@@ -1,4 +1,11 @@
-import { PARKED_TEXT, parkedFromText } from '../../../lib/licence.ts';
+import {
+  HELD_TEXT,
+  holdingSinceText,
+  isHeldView,
+  PARKED_HELD_TEXT,
+  PARKED_TEXT,
+  parkedFromText,
+} from '../../../lib/licence.ts';
 import { ScreenLicencePills } from '../../shared/ScreenLicencePills.tsx';
 import type { DeliveryStatusView } from '@tinnox/contracts';
 import { formatTimestamp } from '../../../lib/format.ts';
@@ -38,9 +45,17 @@ export function StatusHeadline({ view, fetchedAt }: StatusHeadlineProps) {
         <ScreenLicencePills view={view} describe={false} testId="screen-detail-licence-pills" />
       </p>
       <p className="tx-screen-detail-headline__text">{status.explanation}</p>
+      {view.holdFrom !== null && isHeldView(view) && (
+        // The day the hold started (design section 6.6), and, beside a status that says something
+        // else, what the Held badge means: the badge here carries no sentence of its own.
+        <p className="tx-screen-detail-headline__text" data-testid="screen-detail-held">
+          {holdingSinceText(view.holdFrom)}
+          {view.summary === 'held' ? '' : ` ${HELD_TEXT}`}
+        </p>
+      )}
       {view.parked && (
         <p className="tx-screen-detail-headline__text" data-testid="screen-detail-parked">
-          {PARKED_TEXT}
+          {isHeldView(view) ? PARKED_HELD_TEXT : PARKED_TEXT}
         </p>
       )}
       {!view.parked && view.parkedFrom !== null && (

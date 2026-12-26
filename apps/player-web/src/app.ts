@@ -779,6 +779,7 @@ export class PlayerApp {
         digest: sha256Hex,
         probe: (asset, url) => probeAsset(asset, url),
         inUse: () => playback.inUse(),
+        repaired: new Set(),
         manifestVersion: this.#platform.manifestVersion,
         clock: systemClock,
         sleep,

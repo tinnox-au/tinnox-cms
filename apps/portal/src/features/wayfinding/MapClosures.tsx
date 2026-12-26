@@ -2,7 +2,7 @@ import type { SiteDto, WayfindingClosureDto, WayfindingMapDto } from '@tinnox/co
 import { useCallback, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { CLOSURE_SCREENS_NOTE, guidanceText, MAP_NO_CLOSURES } from '../../lib/guidance.ts';
+import { closureScreensNote, guidanceText, MAP_NO_CLOSURES } from '../../lib/guidance.ts';
 import {
   CLOSURE_PHONES_NOTE,
   CLOSURES_WHILE_READ_ONLY,
@@ -56,7 +56,8 @@ const calledOff = ({ clearedAt, startsAt }: WayfindingClosureDto): boolean =>
  */
 export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
   const toast = useToast();
-  const on = useSession().features.wayfinding;
+  const { features, licence } = useSession();
+  const on = features.wayfinding;
   // Ending a closure and adding one are never refused for a licence (MIXED_KEY_REMOVALS:
   // 'POST /api/wayfinding/closures/:id/clear' and 'POST /api/wayfinding/maps/:id/closures'), so
   // both are offered while the organisation is read-only, and that is said.
@@ -291,7 +292,7 @@ export function MapClosures({ map, sites, onReread }: MapClosuresProps) {
           />
         ))}
       <p className="tx-wf-card-note" data-testid="wayfinding-closures-note">
-        {CLOSURE_PHONES_NOTE} {guidanceText(CLOSURE_SCREENS_NOTE, canEnd)}
+        {CLOSURE_PHONES_NOTE} {guidanceText(closureScreensNote(licence.held), canEnd)}
       </p>
       <AddClosureDialog
         map={adding ? map : null}

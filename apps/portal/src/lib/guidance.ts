@@ -8,6 +8,7 @@
  * Pure, no DOM.
  */
 import { ABSOLUTE, type MediaKind } from '@tinnox/contracts';
+import { parkedHoldSentence } from './screenStatusPush.ts';
 
 /** One text, worded for the role that can act and for the one that cannot. */
 export interface Guided {
@@ -426,6 +427,32 @@ const askTinnoxForALicence = (then: string): Guided => ({
   otherwise: `${LICENCE_MANAGERS} can ask TINNOX for a licence.`,
 });
 
+/**
+ * The ask of the warned and held rows (section 15; decision 22, point 2): renewing, or after a
+ * trial a licence, brings the screens back.
+ */
+const askTinnoxToComeBack = (trial: boolean): Guided =>
+  trial
+    ? {
+        fact: '',
+        action:
+          'Ask TINNOX for a licence. When a licence starts, every screen it covers comes back within minutes.',
+        otherwise: `${LICENCE_MANAGERS} can ask TINNOX for a licence.`,
+      }
+    : {
+        fact: '',
+        action:
+          'Ask TINNOX to renew it. Renewing brings back every screen the licence covers within minutes.',
+        otherwise: `${LICENCE_MANAGERS} can ask TINNOX to renew it.`,
+      };
+
+/** The ask of the parked and fewer-screens rows (section 15). */
+const ASK_FOR_MORE_LICENCES: Guided = {
+  fact: '',
+  action: 'Ask TINNOX for more licences, or disconnect screens you no longer need.',
+  otherwise: `${LICENCE_MANAGERS} can ask TINNOX for more licences.`,
+};
+
 /** The sentence of a licence on file that starts later, or nothing. */
 const startsOn = (sentence: string, starts: string | null): string =>
   starts === null ? '' : ` ${sentence} ${starts}.`;
@@ -441,10 +468,14 @@ export const licenceBannerWords = {
     },
     ask: starts === null ? askTinnox('switch it on') : null,
   }),
-  /** `lastDay` is null only if the summary names no end (it always does when locked). */
+  /**
+   * `lastDay` is null only if the summary names no end (it always does when locked). "for now"
+   * here and on the trial-ended row: the e-mail phase's build (docs/licence-email-phase-design.md
+   * section 15).
+   */
   locked: (lastDay: string | null, starts: string | null): LicenceBannerWords => ({
     line: {
-      fact: `${lastDay === null ? 'Your licence has ended.' : `Your licence ended on ${lastDay}.`} Screens keep playing. Nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
+      fact: `${lastDay === null ? 'Your licence has ended.' : `Your licence ended on ${lastDay}.`} Screens keep playing for now. Nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
     },
     ask: starts === null ? askTinnox('renew it') : null,
   }),
@@ -461,13 +492,17 @@ export const licenceBannerWords = {
   /** Locked after a trial alone (section 3.7): the locked row with the trial's words. */
   trialEnded: (lastDay: string | null, starts: string | null): LicenceBannerWords => ({
     line: {
-      fact: `${lastDay === null ? 'Your trial has ended.' : `Your trial ended on ${lastDay}.`} Screens keep playing. Nothing can be changed until a licence starts.${startsOn('The next licence starts on', starts)}`,
+      fact: `${lastDay === null ? 'Your trial has ended.' : `Your trial ended on ${lastDay}.`} Screens keep playing for now. Nothing can be changed until a licence starts.${startsOn('The next licence starts on', starts)}`,
     },
     ask: starts === null ? askTinnoxForALicence('') : null,
   }),
+  /**
+   * The ending row's words of the one banner table (section 15, changed by the e-mail phase);
+   * with a licence on file that starts after the end, its first day and no step.
+   */
   ending: (lastDay: string, starts: string | null): LicenceBannerWords => ({
     line: {
-      fact: `Your licence ends on ${lastDay}. After that, screens keep playing, but nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
+      fact: `Your licence ends on ${lastDay}. After that, nothing can be changed until it is renewed, and screens keep playing for at least 30 days after we e-mail that it has ended.${startsOn('The next licence starts on', starts)}`,
     },
     ask:
       starts === null
@@ -477,6 +512,55 @@ export const licenceBannerWords = {
             otherwise: `${LICENCE_MANAGERS} can ask TINNOX to renew it.`,
           }
         : null,
+  }),
+  /**
+   * Locked, the `ended` e-mail handed over, before the hold day (section 15; decision 22, point
+   * 2): `lastPlaying` is the day before the hold day `holdDay`. After a trial alone (`trial`), the
+   * locked row's trial words. With a licence on file that starts after the hold day, its first
+   * day and no step, as the locked row.
+   */
+  warned: (
+    trial: boolean,
+    lastDay: string,
+    lastPlaying: string,
+    holdDay: string,
+    starts: string | null,
+  ): LicenceBannerWords => ({
+    line: {
+      fact: `Your ${trial ? 'trial' : 'licence'} ended on ${lastDay}. Screens keep playing until ${lastPlaying}; from ${holdDay} they show a holding screen. Nothing can be changed until ${trial ? 'a licence starts' : 'it is renewed'}.${startsOn('The next licence starts on', starts)}`,
+    },
+    ask: starts === null ? askTinnoxToComeBack(trial) : null,
+  }),
+  /** Locked and past the hold day, holds on (section 15; decision 22, point 2): as `warned`. */
+  held: (trial: boolean, lastDay: string, starts: string | null): LicenceBannerWords => ({
+    line: {
+      fact: `Your ${trial ? 'trial' : 'licence'} ended on ${lastDay}. Your screens show a holding screen until ${trial ? 'a licence starts' : 'it is renewed'}. Nothing can be changed until then.${startsOn('The next licence starts on', starts)}`,
+    },
+    ask: starts === null ? askTinnoxToComeBack(trial) : null,
+  }),
+  /**
+   * Active and over the limit: the table's row 8 without its held count, which the Screens page
+   * gives (decision 22, point 1). `parked` and `inUse` are written counts, `licences` "20 screen
+   * licences". The one-screen form is this build's, final with item 45 (decision 23).
+   */
+  parked: (parked: string, one: boolean, inUse: string, licences: string): LicenceBannerWords => ({
+    line: {
+      fact: one
+        ? `1 screen is parked: ${inUse} are connected and this organisation has ${licences}. It keeps playing what it has but gets nothing new, and shows a holding screen 30 days after we e-mail that it is parked.`
+        : `${parked} screens are parked: ${inUse} are connected and this organisation has ${licences}. They keep playing what they have but get nothing new, and each shows a holding screen 30 days after we e-mail that it is parked.`,
+    },
+    ask: ASK_FOR_MORE_LICENCES,
+  }),
+  /**
+   * From 14 days before a drop that parks screens, while none is parked (the parked row comes
+   * first): the table's row 9. `parked` is "the 3 screens added last", or "the screen added last"
+   * (the one-screen form is this build's, final with item 45, decision 23).
+   */
+  coming: (day: string, licences: string, inUse: string, parked: string): LicenceBannerWords => ({
+    line: {
+      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, ${parked} will be parked from that day. The Screens page shows which.`,
+    },
+    ask: ASK_FOR_MORE_LICENCES,
   }),
 } as const;
 
@@ -500,10 +584,31 @@ const askTinnoxForLicences = (to: string): Guided => ({
 });
 
 export const parkingWords = {
-  /** Over the limit now: "25 screens are connected and this organisation has 20 screen licences." */
-  over: (inUse: string, licences: string, parked: string, one: boolean): ParkingWords => ({
+  /**
+   * Over the limit now: "25 screens are connected and this organisation has 20 screen licences."
+   * Then when a parked screen shows the holding screen, and `held`, how many do now, or nothing
+   * (decision 22, point 1). One parked screen that is held reads `overOneHeld` instead.
+   */
+  over: (
+    inUse: string,
+    licences: string,
+    parked: string,
+    one: boolean,
+    held: string,
+  ): ParkingWords => ({
     line: {
-      fact: `${inUse} screens are connected and this organisation has ${licences}. ${parked}: ${one ? 'it keeps playing what it has, and nothing new can be pushed to it' : 'they keep playing what they have, and nothing new can be pushed to them'}. No other screen can be paired.`,
+      fact: `${inUse} screens are connected and this organisation has ${licences}. ${parked}: ${one ? 'it keeps playing what it has, and nothing new can be pushed to it' : 'they keep playing what they have, and nothing new can be pushed to them'}. ${parkedHoldSentence(one)}${held} No other screen can be paired.`,
+      action: 'Disconnect screens that are no longer used to unpark the others.',
+    },
+    ask: askTinnoxForLicences('for more licences'),
+  }),
+  /**
+   * Over the limit by one screen, which shows the holding screen now (decision 23, 5a): no "keeps
+   * playing" and no 30 days, which are no longer true of it.
+   */
+  overOneHeld: (inUse: string, licences: string): ParkingWords => ({
+    line: {
+      fact: `${inUse} screens are connected and this organisation has ${licences}. The screen added last is parked: nothing new can be pushed to it, and it shows a holding screen now. No other screen can be paired.`,
       action: 'Disconnect screens that are no longer used to unpark the others.',
     },
     ask: askTinnoxForLicences('for more licences'),
@@ -523,7 +628,8 @@ export const parkingWords = {
     which: string,
   ): ParkingWords => ({
     line: {
-      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, ${parked} will be parked${which}. ${one ? 'It will keep playing what it has, but nothing new can be pushed to it' : 'They will keep playing what they have, but nothing new can be pushed to them'}.`,
+      // The hold sentence added (decision 22, point 1).
+      fact: `From ${day} this organisation will have ${licences}, and ${inUse} screens are connected. If nothing changes, ${parked} will be parked${which}. ${one ? 'It will keep playing what it has, but nothing new can be pushed to it' : 'They will keep playing what they have, but nothing new can be pushed to them'}. ${parkedHoldSentence(one)}`,
       action: 'Disconnect screens that are no longer used before then to keep the others live.',
     },
     ask: askTinnoxForLicences('to keep more licences'),
@@ -588,13 +694,25 @@ export const MAP_NO_CLOSURES: Guided = {
 };
 
 /**
- * What a closure does not reach (step 5.2): screens hold the map of their last push and are told
- * of no closure. The sign is asked of those who can close.
+ * Said directly before a sentence of what screens go on showing while the organisation is held
+ * (the session's `held`), when they show the holding screen instead (Michael, 25 December 2026).
  */
-export const CLOSURE_SCREENS_NOTE: Guided = {
+export const SCREENS_ON_HOLD =
+  'Your screens are on hold now. What follows is about what they show when the hold ends.';
+
+const CLOSURE_SCREENS_NOTE = {
   fact: 'Screens and kiosks do not know about closures: they go on showing the map as it was last pushed. A touch kiosk can still send people this way, and the walking times on screens without touch may be wrong too.',
   action: 'Put a sign where the way is closed.',
-};
+} satisfies Guided;
+
+/**
+ * What a closure does not reach (step 5.2): screens hold the map of their last push and are told
+ * of no closure. The sign is asked of those who can close. `held` is the session's.
+ */
+export const closureScreensNote = (held: boolean): Guided =>
+  held
+    ? { ...CLOSURE_SCREENS_NOTE, fact: `${SCREENS_ON_HOLD} ${CLOSURE_SCREENS_NOTE.fact}` }
+    : CLOSURE_SCREENS_NOTE;
 
 /** Under a link's address, in the code dialog: who may stop the link (`map.link`, remove). */
 export const LINK_ADDRESS_KEY: Guided = {

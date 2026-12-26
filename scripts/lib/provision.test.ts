@@ -5,27 +5,29 @@ import { withOrg, testOrgId, type Pool } from '@tinnox/db/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { keycloakDirectory } from './idp.ts';
 import { LICENCE_NUMBER_PATTERN, LicenceGrantAuditDetailSchema } from '@tinnox/contracts';
-import { endOfSydneyDay, startOfSydneyDay, type LicenceGrant } from '@tinnox/domain';
+import { endOfSydneyDay, startOfSydneyDay, sydneyDateOf, type LicenceGrant } from '@tinnox/domain';
 import {
-  LICENCE_TERM_MAX_MS,
-  OUTCOME_UNKNOWN,
-  PROVISION_COMMANDS,
   READ_ONLY_PROVISION_COMMANDS,
   RefusedError,
   UsageError,
-  drawLicenceNumber,
-  licencePeriod,
   USAGE,
   parseInvocation,
-  plannedEnd,
-  provisionStatement,
   reference,
-  reportEnd,
   staffId,
-  sydneyDateOf,
+} from './provision-args.ts';
+import {
+  LICENCE_TERM_MAX_MS,
+  licencePeriod,
+  plannedEnd,
   trialLatestEnd,
-  trialNotes,
   trialPeriod,
+} from './licence-terms.ts';
+import { drawLicenceNumber, trialNotes } from './licence-records.ts';
+import {
+  OUTCOME_UNKNOWN,
+  PROVISION_COMMANDS,
+  provisionStatement,
+  reportEnd,
   type Result,
 } from './provision.ts';
 
@@ -99,6 +101,7 @@ describe('provision-member arguments', () => {
         requestRef: 'REQ-1',
         executedBy: 'sam',
         licence: 'try-out',
+        contacts: null,
       },
     });
     expect(
@@ -135,9 +138,25 @@ describe('provision-member arguments', () => {
       requestRef: 'REQ-4',
       executedBy: 'sam',
       approvedBy: 'lee',
+      usedRecently: [],
       mode: 'promote',
       membershipId: MEMBER,
     });
+    const used = (...ids: string[]) => [
+      'restore-owner',
+      ...approval,
+      '--promote',
+      MEMBER,
+      ...ids.flatMap((id) => ['--used-recently', id]),
+    ];
+    // One person named twice is one person.
+    expect(parseInvocation(used(INVITE, MEMBER, INVITE)).args).toMatchObject({
+      mode: 'promote',
+      usedRecently: [INVITE, MEMBER],
+    });
+    expect(usage(used('alex'))).toBe('--used-recently must be a lower-case UUID');
+    expect(usage([...used(), '--used-recently'])).toMatch(/--used-recently <value>/);
+    expect(USAGE).toContain('[--used-recently <membershipId> ...]');
     expect(
       parseInvocation([
         'restore-owner',
@@ -146,8 +165,18 @@ describe('provision-member arguments', () => {
         'kim=Kim Sample',
         '--replaces',
         MEMBER,
+        '--replaces',
+        INVITE,
       ]).args,
-    ).toMatchObject({ mode: 'successor', successor: { username: 'kim', name: 'Kim Sample' } });
+    ).toEqual({
+      requestRef: 'REQ-4',
+      executedBy: 'sam',
+      approvedBy: 'lee',
+      usedRecently: [],
+      mode: 'successor',
+      successor: { username: 'kim', name: 'Kim Sample' },
+      replaces: [MEMBER, INVITE],
+    });
   });
 
   it('refuses a staff id that is not a plain id', () => {
@@ -167,7 +196,15 @@ describe('provision-member arguments', () => {
       usage([...base.slice(0, -1), '--request-ref', 'REQ-1', '--confirmed-with', 'a b']),
     ).toMatch(/--confirmed-with/);
     const fulfil = ['fulfil', INVITE, '--username', 'alex', '--executed-by', 'sam'];
-    expect(usage([...fulfil, '--confirmed-with', 'alex@example.com'])).toMatch(/--confirmed-with/);
+    expect(usage([...base, 'PO#17'])).toBe(
+      '--request-ref must be the quote, order or ticket number, up to 64 letters, digits and . _ : / - (no spaces, no @); not a web address',
+    );
+    expect(usage([...fulfil, '--confirmed-with', 'alex@example.com'])).toBe(
+      '--confirmed-with must be the ticket or reply number, up to 64 letters, digits and . _ : / - (no spaces, no @); not a web address',
+    );
+    expect(USAGE).toContain(
+      'References: a quote, order, ticket or reply number, 1 to 64 letters, digits and . _ : / - ; not a web address.',
+    );
   });
 
   it('takes exactly the references and the staff ids that a licence audit row allows', () => {
@@ -257,6 +294,39 @@ describe('provision-member arguments', () => {
     expect(
       usage(['restore-owner', ...approval, '--promote', MEMBER, '--successor', 'kim=Kim']),
     ).toMatch(/either --promote/);
+    const successor = ['restore-owner', ...approval, '--successor', 'kim=Kim'];
+    expect(usage([...successor, '--replaces', MEMBER, '--replaces', 'kim'])).toMatch(
+      /--replaces must be a lower-case UUID/,
+    );
+    expect(usage([...successor, '--replaces', MEMBER, '--replaces', MEMBER])).toBe(
+      `--replaces names ${MEMBER} twice`,
+    );
+  });
+
+  it('takes UTC or a name with a slash as the time zone, never a short name or an Etc/ name', () => {
+    const org = ['org-create', '--org-name', 'Org', ...OWNER, '--try-out', '--timezone'];
+    for (const zone of ['UTC', 'Australia/Lord_Howe', 'America/Argentina/Buenos_Aires']) {
+      expect(parseInvocation([...org, zone]).args).toMatchObject({ timezone: zone });
+    }
+    // Each is a zone Intl knows, hours from what an Australian reads in it, or UTC's other names.
+    for (const zone of ['EST', 'CST', 'ACT', 'Etc/GMT+10', 'etc/gmt+10', 'Etc/UTC', 'GMT', 'utc']) {
+      expect(() => new Intl.DateTimeFormat('en-AU', { timeZone: zone }), zone).not.toThrow();
+      expect(usage([...org, zone]), zone).toBe(
+        '--timezone must be UTC or a name from the IANA time zone list, such as Australia/Sydney or Australia/Brisbane; many towns are not on it. Short names and Etc/ names are refused: EST, for example, is 5 hours behind UTC',
+      );
+    }
+    for (const zone of [
+      'Mars/Olympus',
+      'Australia/Cairns',
+      'Australia/',
+      '/Sydney',
+      'Australia/Sydney ',
+      '',
+    ]) {
+      expect(usage([...org, zone]), zone).toMatch(
+        /^--timezone must be UTC or a name from the IANA time zone list/,
+      );
+    }
   });
 
   it('takes the name of the first site from --site-name', () => {
@@ -399,7 +469,10 @@ describe('what the CLI reports for how a command ended (step 27)', () => {
     const failed = terminal();
     const failure = Promise.reject<Result>(new Error('connect ECONNREFUSED'));
     expect(reportEnd(await settle(failure), failed)).toBe(1);
-    expect(failed.err).toEqual(['connect ECONNREFUSED']);
+    expect(failed.err).toEqual([
+      'connect ECONNREFUSED',
+      'Nothing was written. Running it again is safe.',
+    ]);
   });
 
   it('unknown: says so with exit 1, never as a refusal or a failure that invites a second run', async () => {
@@ -424,7 +497,7 @@ describe('what the CLI reports for how a command ended (step 27)', () => {
     expect(reportEnd(ended, t)).toBe(1);
     expect(t.err).toEqual([OUTCOME_UNKNOWN]);
     expect(OUTCOME_UNKNOWN).toBe(
-      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant and licence-end may be run again unchanged (a repeat that finds its change made writes nothing)',
+      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end and licence-contact may be run again unchanged (a repeat that finds its change made writes nothing)',
     );
     // The lines of a command that may not have been applied are not printed as done.
     expect(t.out).toEqual([]);
@@ -465,6 +538,8 @@ const LICENCE = [
   '--reason',
   'pilot',
 ];
+/** The licence contact every licence is recorded with (licence e-mail design section 3.1). */
+const CONTACT = ['--contact', 'licences@example.com', '--confirmed-with', 'T-9'];
 const END = [
   'licence-end',
   '--org',
@@ -520,6 +595,7 @@ describe('the licence commands: arguments', () => {
         reason: 'contract',
         requestRef: 'Q-2027-001',
         executedBy: 'sam',
+        contacts: null,
       },
     });
     expect(parseInvocation([...GRANT, '--from', '2027-07-01']).args).toMatchObject({
@@ -584,11 +660,12 @@ describe('the licence commands: arguments', () => {
       ['set-name', '--username', 'alex', '--name', 'Alex Example', ...by],
       ['mfa-reset', '--username', 'alex', ...by],
       ['restore-owner', '--promote', MEMBER, '--approved-by', 'lee', ...by],
+      CONTACT_SET,
     ]) {
       expect(parseInvocation(argv).command).toBe(argv[0]);
       for (const ref of ['alex@example.com', 'REQ 1']) {
         expect(usage(withValue(argv, '--request-ref', ref)), argv[0]).toMatch(
-          /--request-ref must be a reference/,
+          /--request-ref must be the quote, order or ticket number/,
         );
       }
     }
@@ -616,17 +693,17 @@ describe('the licence commands: arguments', () => {
     expect(parseInvocation([...ORG_CREATE, '--try-out']).args).toMatchObject({
       licence: 'try-out',
     });
-    expect(parseInvocation([...ORG_CREATE, ...LICENCE, '--from', '2027-02-01']).args).toMatchObject(
-      {
-        licence: {
-          plan: 'essential',
-          screens: 5,
-          from: '2027-02-01',
-          until: '2027-12-31',
-          reason: 'pilot',
-        },
+    expect(
+      parseInvocation([...ORG_CREATE, ...LICENCE, ...CONTACT, '--from', '2027-02-01']).args,
+    ).toMatchObject({
+      licence: {
+        plan: 'essential',
+        screens: 5,
+        from: '2027-02-01',
+        until: '2027-12-31',
+        reason: 'pilot',
       },
-    );
+    });
     expect(usage(ORG_CREATE)).toMatch(/give --try-out .* or its first licence/);
     expect(usage([...ORG_CREATE, '--try-out', ...LICENCE])).toMatch(/not more than one/);
     // Any one licence option is the licence form: the rest are then required.
@@ -762,6 +839,7 @@ describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () =>
       trial: 30,
       requestRef: 'Q-2027-001',
       executedBy: 'sam',
+      contacts: null,
     });
     expect(parseInvocation(withValue(TRIAL_GRANT, '--trial', '7')).args).toMatchObject({
       trial: 7,
@@ -774,6 +852,7 @@ describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () =>
       'essential',
       '--screens',
       '2',
+      ...CONTACT,
     ]);
     expect(created.command === 'org-create' && created.args.licence).toEqual({
       plan: 'essential',
@@ -824,9 +903,214 @@ describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () =>
     expect(usage(ORG_CREATE)).toMatch(/--try-out .*a trial \(--trial 7\|30/);
   });
 
+  it('says in the usage when a licence without --from starts during a trial', () => {
+    expect(USAGE.replace(/\n/g, ' ')).toContain(
+      "--from starts at its first instant (without --from, now, or the day after a running trial's last day; never before today)",
+    );
+  });
+
   it('names --trial in the usage', () => {
     expect(USAGE).toMatch(/--trial 7\|30/);
     expect(USAGE).toMatch(/1 to 5 screens, one per\norganisation, only while it is in try-out/);
+  });
+});
+
+/** licence-contact with a list of two. */
+const CONTACT_SET = [
+  'licence-contact',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--set',
+  'Ops@Example.com,billing@example.com',
+  '--request-ref',
+  'Q-2027-003',
+  '--confirmed-with',
+  'T-9',
+  '--executed-by',
+  'sam',
+];
+
+describe('licence contacts: arguments (docs/licence-email-phase-design.md section 3.1)', () => {
+  it('licence-contact takes the list as alert addresses are taken: trimmed and lower-cased', () => {
+    expect(parseInvocation(CONTACT_SET)).toEqual({
+      command: 'licence-contact',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        emails: ['ops@example.com', 'billing@example.com'],
+        removedOnRequest: false,
+        requestRef: 'Q-2027-003',
+        confirmedWith: 'T-9',
+        executedBy: 'sam',
+      },
+    });
+    expect(
+      parseInvocation(withValue(CONTACT_SET, '--set', ' ops@example.com ')).args,
+    ).toMatchObject({ emails: ['ops@example.com'] });
+  });
+
+  it('takes 1 to 5 addresses, and none only with --removed-on-request, which takes none', () => {
+    const five = ['a', 'b', 'c', 'd', 'e'].map((n) => `${n}@example.com`);
+    expect(parseInvocation(withValue(CONTACT_SET, '--set', five.join(','))).args).toMatchObject({
+      emails: five,
+    });
+    expect(usage(withValue(CONTACT_SET, '--set', [...five, 'f@example.com'].join(',')))).toBe(
+      '--set names 6 addresses: an organisation has 1 to 5 licence contacts',
+    );
+    expect(usage(withValue(CONTACT_SET, '--set', ''))).toMatch(
+      /^--set names no address: .* --set "" --removed-on-request$/,
+    );
+    expect(
+      parseInvocation([...withValue(CONTACT_SET, '--set', ''), '--removed-on-request']).args,
+    ).toMatchObject({ emails: [], removedOnRequest: true });
+    expect(usage([...CONTACT_SET, '--removed-on-request'])).toBe(
+      '--removed-on-request goes only with --set "": it removes the last licence contact',
+    );
+  });
+
+  it('refuses an address an alert address could not be, and one address twice', () => {
+    for (const bad of [
+      'not-an-address',
+      'Ops <ops@example.com>',
+      'ops@example.com;billing@example.com',
+      '"ops"@example.com',
+      'ops@example.com,',
+      'a@b',
+    ]) {
+      expect(usage(withValue(CONTACT_SET, '--set', bad)), bad).toMatch(/^--set, address \d: /);
+    }
+    expect(usage(withValue(CONTACT_SET, '--set', 'ops@example.com,OPS@example.com'))).toBe(
+      '--set names one address twice (compared in lower case)',
+    );
+  });
+
+  it('refuses an address that carries an invisible character or starts or ends with a stray one, as a pasted address can', () => {
+    const UNSEEN =
+      'the contact address has a character in it that cannot be seen. Type the address again by hand instead of pasting it';
+    const ENDS =
+      'the contact address must start with a letter, a digit or _ and end with a letter or a digit. Type it without the full stop, or without the quotes or other marks around it';
+    const PLAIN = 'the contact address must be a plain address like name@example.com';
+    const refused = (characters: string) =>
+      `TINNOX does not accept these characters in an address: ${characters}. Check the address against the request, or ask the customer for another one.`;
+    for (const [bad, why] of [
+      ['ops@example.com\u200b', UNSEEN],
+      ['o\u00adps@example.com', UNSEEN],
+      ['\u2060ops@example.com', UNSEEN],
+      ['ops\u3164@example.com', UNSEEN],
+      ['\ufe0fops@example.com', UNSEEN],
+      ['ops@example.com.', ENDS],
+      ["'ops@example.com'", ENDS],
+      ['"ops@example.com"', ENDS],
+      ['\u201cops@example.com', ENDS],
+      ["'ops@example.com", ENDS],
+      ['<ops@example.com>', refused('< >')],
+      ['(ops@example.com)', refused('( )')],
+      ...[...'$`;|&<>(){}\\"!'].map(
+        (character) => [`r${character}d@example.com`, refused(character)] as const,
+      ),
+      ['$ops@example.com', refused('$')],
+      // Each character once, in the order they stand in.
+      ['r&d!&x@exa$mple.com', refused('& ! $')],
+      // Wrong in another way, with such a character or without one.
+      ['ops:x@example.com', PLAIN],
+      ['r&d:x@example.com', PLAIN],
+      ['r&d', 'work e-mail address must look like name@example.com'],
+      ['r&d @example.com', 'work e-mail address must look like name@example.com'],
+      // The words of the invite's own check stay.
+      ['Ops <ops@example.com>', 'work e-mail address must look like name@example.com'],
+      ['ops@example.com;pat@example.com', 'work e-mail address must look like name@example.com'],
+      ['<ops', 'work e-mail address must look like name@example.com'],
+      ['ops\u202e@example.com', 'work e-mail address must not contain text-direction characters'],
+      ['ops\u0007@example.com', 'work e-mail address must not contain control characters'],
+    ] as const) {
+      expect(
+        usage(withValue(CONTACT_SET, '--set', `billing@example.com,${bad}`)),
+        JSON.stringify(bad),
+      ).toBe(`--set, address 2: ${why}`);
+    }
+    // Letters of any script stay as they are taken now; the second ends in a combining vowel sign.
+    for (const taken of [
+      'josé@bücher.example',
+      'ops@example.இந்தியா',
+      '_ops@example.com',
+      '1@example.com',
+    ]) {
+      expect(parseInvocation(withValue(CONTACT_SET, '--set', taken)).args).toMatchObject({
+        emails: [taken],
+      });
+    }
+  });
+
+  it('refuses every missing option of licence-contact', () => {
+    for (const option of [
+      '--org',
+      '--org-name',
+      '--set',
+      '--request-ref',
+      '--confirmed-with',
+      '--executed-by',
+    ]) {
+      expect(usage(without(CONTACT_SET, option)), option).toBe(`${option} is required`);
+    }
+    expect(usage(withValue(CONTACT_SET, '--confirmed-with', 'ops@example.com'))).toMatch(
+      /--confirmed-with must be the ticket or reply number/,
+    );
+  });
+
+  it('licence-grant takes --contact, repeated or as a comma list, with --confirmed-with', () => {
+    expect(parseInvocation([...GRANT, ...CONTACT]).args).toMatchObject({
+      contacts: { emails: ['licences@example.com'], confirmedWith: 'T-9' },
+    });
+    expect(
+      parseInvocation([
+        ...GRANT,
+        '--contact',
+        'a@example.com,b@example.com',
+        '--contact',
+        'C@example.com',
+        '--confirmed-with',
+        'T-9',
+      ]).args,
+    ).toMatchObject({
+      contacts: { emails: ['a@example.com', 'b@example.com', 'c@example.com'] },
+    });
+    expect(usage([...GRANT, '--contact', 'licences@example.com'])).toBe(
+      '--confirmed-with is required',
+    );
+    expect(
+      usage([...GRANT, ...withValue(CONTACT, '--confirmed-with', 'licences@example.com')]),
+    ).toMatch(/--confirmed-with must be the ticket or reply number/);
+    expect(usage([...GRANT, '--confirmed-with', 'T-9'])).toBe(
+      '--confirmed-with goes with --contact, which names the licence contacts',
+    );
+    expect(usage([...GRANT, '--contact', '', '--confirmed-with', 'T-9'])).toBe(
+      '--contact must name an address',
+    );
+    expect(
+      usage([...GRANT, '--contact', 'a@example.com,a@example.com', '--confirmed-with', 'T-9']),
+    ).toBe('--contact names one address twice (compared in lower case)');
+  });
+
+  it('org-create needs --contact with a licence or a trial, and takes none with --try-out', () => {
+    expect(usage([...ORG_CREATE, ...LICENCE])).toBe(
+      '--contact and --confirmed-with are required with a licence or a trial: every licence leaves at least one licence contact',
+    );
+    expect(usage([...ORG_CREATE, '--trial', '7', '--plan', 'essential', '--screens', '2'])).toBe(
+      '--contact and --confirmed-with are required with a licence or a trial: every licence leaves at least one licence contact',
+    );
+    expect(usage([...ORG_CREATE, '--try-out', ...CONTACT])).toMatch(
+      /^--try-out takes no --contact/,
+    );
+    expect(parseInvocation([...ORG_CREATE, ...LICENCE, ...CONTACT]).args).toMatchObject({
+      contacts: { emails: ['licences@example.com'], confirmedWith: 'T-9' },
+    });
+  });
+
+  it('names licence-contact and --removed-on-request in the usage', () => {
+    expect(USAGE).toMatch(/licence-contact --org <id> --org-name <name> --set <address>/);
+    expect(USAGE).toMatch(/--set "" --removed-on-request/);
   });
 });
 
@@ -1263,8 +1547,13 @@ describe('the commands that only read', () => {
     expect(PROVISION_COMMANDS['org-create'].audits).toEqual([
       'membership.create',
       'org.licence_grant',
+      'org.licence_contact_set',
     ]);
-    expect(PROVISION_COMMANDS['licence-grant'].audits).toEqual(['org.licence_grant']);
+    expect(PROVISION_COMMANDS['licence-grant'].audits).toEqual([
+      'org.licence_grant',
+      'org.licence_contact_set',
+    ]);
+    expect(PROVISION_COMMANDS['licence-contact'].audits).toEqual(['org.licence_contact_set']);
     expect(PROVISION_COMMANDS['licence-end'].audits).toEqual(['org.licence_end']);
   });
 });

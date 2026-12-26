@@ -12,7 +12,7 @@
     "09-review-round-2.spec.ts": 23,
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
-    "11-accessibility.spec.ts": 108,
+    "11-accessibility.spec.ts": 110,
     "12-layouts-portal.spec.ts": 13,
     "13-layouts-player.spec.ts": 11,
     "14-roles.spec.ts": 7,
@@ -30,17 +30,18 @@
     "26-wayfinding-portal.spec.ts": 5,
     "27-wayfinding-journey.spec.ts": 8,
     "28-wayfinding-screen.spec.ts": 5,
-    "29-wayfinding-kiosk.spec.ts": 4
+    "29-wayfinding-kiosk.spec.ts": 4,
+    "30-licence-hold.spec.ts": 7
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 13212,
+    "unit": 13567,
     "process": 33,
-    "component (chromium)": 3439,
-    "integration": 2340,
-    "api-integration": 769
+    "component (chromium)": 3548,
+    "integration": 2475,
+    "api-integration": 1041
   }
 }

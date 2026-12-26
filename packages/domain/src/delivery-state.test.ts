@@ -10,6 +10,8 @@ import {
   offlineDue,
   reduceHeartbeat,
   type StatusViewInput,
+  isVersion8Uuid,
+  withoutHoldingIds,
 } from './delivery-state.ts';
 import { ID, heartbeat } from './fixtures.test-support.ts';
 
@@ -373,6 +375,8 @@ describe('buildDeliveryStatusView', () => {
     staleAfterSeconds: 60,
     parked: false,
     parkedFrom: null,
+    held: false,
+    holdFrom: null,
     reportedVersion: null,
   };
   const summary = (overrides: Partial<StatusViewInput>) =>
@@ -440,6 +444,34 @@ describe('buildDeliveryStatusView', () => {
     expect(soon).toMatchObject({ parked: false, parkedFrom: '2026-11-28T13:00:00.000Z' });
   });
 
+  it('decides held after unpaired, never-reported and stale, whatever the player reports', () => {
+    const since = '2028-07-31T14:00:00.000Z';
+    const error = { ...base.reported, playerState: 'error' as const };
+    for (const over of [
+      {},
+      { parked: true },
+      { reported: error },
+    ] satisfies Partial<StatusViewInput>[]) {
+      const view = summary({ ...over, held: true, holdFrom: since });
+      expect(DeliveryStatusViewSchema.safeParse(view).success).toBe(true);
+      expect(view).toMatchObject({ summary: 'held', holdFrom: since });
+    }
+    // A held screen with no player, a player that never reported, or one that stopped reporting
+    // reads as such, and keeps its hold day.
+    for (const [over, expected] of [
+      [{ activeRegistrationId: null }, 'unpaired'],
+      [{ reported: EMPTY_REPORTED_STATE }, 'awaiting_player'],
+      [{ now: at('2026-11-14T00:20:00.000Z') }, 'stale'],
+    ] satisfies [Partial<StatusViewInput>, string][]) {
+      const view = summary({ ...over, held: true, holdFrom: since });
+      expect(view).toMatchObject({ summary: expected, holdFrom: since });
+    }
+    // A parked screen told of its hold day keeps its own summary until then.
+    const told = summary({ parked: true, holdFrom: since });
+    expect(told).toMatchObject({ summary: 'in_sync', parked: true, holdFrom: since });
+    expect(summary({})).toMatchObject({ summary: 'in_sync', holdFrom: null });
+  });
+
   it('reports in_sync only for a fresh playing report of the desired publication', () => {
     const view = summary({});
     expect(DeliveryStatusViewSchema.safeParse(view).success).toBe(true);
@@ -499,5 +531,93 @@ describe('buildDeliveryStatusView', () => {
       lastHeartbeatAt: null,
       stale: true,
     });
+  });
+});
+
+describe('withoutHoldingIds (docs/licence-email-phase-design.md section 6.5)', () => {
+  const HOLDING = '5c0e2b1a-9d3f-8a41-b2c3-0123456789ab';
+  const error = (publicationId: string | null): Heartbeat['errors'][number] => ({
+    code: 'network_error',
+    message: 'x',
+    at: '2028-08-01T00:00:00.000Z',
+    publicationId,
+    assetId: null,
+  });
+  const state = (report: Parameters<typeof heartbeat>[0]) => {
+    const reduced = reduceHeartbeat(EMPTY_REPORTED_STATE, {
+      registrationId: ID.regA,
+      report: heartbeat(report),
+      receivedAt: new Date('2028-08-01T00:00:00.000Z'),
+    });
+    return reduced.state;
+  };
+
+  it('stores a holding id as none wherever it is named, with the item index', () => {
+    const named = state({
+      downloadedPublicationId: HOLDING,
+      activePublicationId: HOLDING,
+      activeItemIndex: 0,
+      playerState: 'playing',
+      staging: { publicationId: HOLDING, phase: 'downloading', assetsDone: 0, assetsTotal: 1 },
+      errors: [error(HOLDING)],
+    });
+    const stored = withoutHoldingIds(named, new Set([HOLDING]));
+    expect(stored).toEqual({
+      ...named,
+      downloadedPublicationId: null,
+      activePublicationId: null,
+      activeItemIndex: null,
+      staging: null,
+      errors: [error(null)],
+    });
+  });
+
+  it('changes nothing of a report that names publications only', () => {
+    const named = state({
+      downloadedPublicationId: ID.pubB,
+      activePublicationId: ID.pubB,
+      activeItemIndex: 2,
+      playerState: 'playing',
+      staging: { publicationId: ID.pubB, phase: 'downloading', assetsDone: 0, assetsTotal: 1 },
+      errors: [error(ID.pubB)],
+    });
+    expect(withoutHoldingIds(named, new Set([HOLDING]))).toEqual(named);
+  });
+
+  it('stores two different holding ids as none in one report', () => {
+    const OTHER = '0f1e2d3c-4b5a-8968-9786-a5b4c3d2e1f0';
+    const named = state({
+      downloadedPublicationId: OTHER,
+      activePublicationId: HOLDING,
+      activeItemIndex: 0,
+      playerState: 'playing',
+      staging: { publicationId: ID.pubB, phase: 'downloading', assetsDone: 0, assetsTotal: 1 },
+      errors: [error(OTHER), error(ID.pubB)],
+    });
+    expect(withoutHoldingIds(named, new Set([HOLDING, OTHER]))).toEqual({
+      ...named,
+      downloadedPublicationId: null,
+      activePublicationId: null,
+      activeItemIndex: null,
+      errors: [error(null), error(ID.pubB)],
+    });
+  });
+});
+
+describe('isVersion8Uuid (docs/licence-email-phase-design.md section 6.5)', () => {
+  it('takes the version nibble and the variant, in either case', () => {
+    expect(isVersion8Uuid('5c0e2b1a-9d3f-8a41-b2c3-0123456789ab')).toBe(true);
+    expect(isVersion8Uuid('5C0E2B1A-9D3F-8A41-B2C3-0123456789AB')).toBe(true);
+    for (const id of [
+      '00000000-0000-0000-0000-000000000000', // nil
+      '5c0e2b1a-9d3f-1a41-b2c3-0123456789ab', // version 1
+      '5c0e2b1a-9d3f-4a41-b2c3-0123456789ab', // version 4
+      '5c0e2b1a-9d3f-7a41-b2c3-0123456789ab', // version 7
+      '5c0e2b1a-9d3f-8a41-c2c3-0123456789ab', // version 8, variant 110
+      '5c0e2b1a-9d3f-8a41-72c3-0123456789ab', // version 8, variant 0
+      'ffffffff-ffff-ffff-ffff-ffffffffffff', // max
+    ]) {
+      expect(isVersion8Uuid(id), id).toBe(false);
+    }
   });
 });

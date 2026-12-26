@@ -1,8 +1,9 @@
 /**
  * TINNOX's membership and licence provisioning (docs/portal-v2/stage-c.md section 8.2;
  * docs/licence-phase-1-build-spec.md section 5): one exported function per `provision-member`
- * command, and the argument parser the CLI (scripts/provision-member.ts) uses. TINNOX staff run
- * it from a controlled host, never from the API's host or container.
+ * command. What staff type is parsed in ./provision-args.ts, the rules of a licence's dates are
+ * in ./licence-terms.ts, and its rows and the report on them in ./licence-records.ts. TINNOX staff
+ * run it from a controlled host, never from the API's host or container.
  *
  * Every command:
  * - runs only as tinnox_migrator: it takes the MigratorPool that connectMigrator
@@ -15,38 +16,25 @@
  *   PROVISION_COMMANDS. licence-list only reads: its row states no action, and it writes nothing;
  * - reads across organisations only inside asDefiner (@tinnox/db/migrate), which runs its work
  *   between SET LOCAL ROLE tinnox_definer and RESET ROLE: a member or invite, or, for the licence
- *   commands, the one organization row they name. It writes membership, member_invite and
- *   licence_grant as the migrator with app.org_id taken from a row, never from an argument (the
- *   three tables force row-level security on their owner). Exception: pending's expiry and its
- *   audit rows, which run as the definer, in one statement;
+ *   commands, the one organization row they name. It writes membership, member_invite,
+ *   licence_grant and licence_contact as the migrator with app.org_id taken from a row, never from
+ *   an argument (the four tables force row-level security on their owner). Exception: pending's
+ *   expiry and its audit rows, which run as the definer, in one statement;
  * - except pending, takes the organisation's membership lock (lockOrgMembership) before it
  *   touches membership or member_invite, as the API's member changes do. The licence commands
  *   touch neither.
  * Output goes to the staff terminal only; only pending prints people's names and e-mail
- * addresses. The licence commands print the organisation's name and its licences; set-name,
- * mfa-reset and restore-owner print its name too.
+ * addresses. The licence commands print the organisation's name, and all but licence-contact its
+ * licences; a change of the licence contacts is printed as counts, never as addresses. set-name,
+ * mfa-reset and restore-owner print the organisation's name too.
  */
-import { randomBytes } from 'node:crypto';
-import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 import {
-  ABSOLUTE,
   COMMAND_CHARACTERS,
-  LICENCE_NUMBER_PATTERN,
-  LICENCE_PLANS,
-  LICENCE_REASONS,
-  LICENCE_SCREENS_MAX,
-  LICENCE_TERM_MAX_DAYS,
-  LICENCE_TRIAL_DAYS,
-  LICENCE_TRIAL_SCREENS_MAX,
-  LicencePlanSchema,
-  LicenceReasonSchema,
-  MemberNameSchema,
+  LICENCE_CONTACTS_MAX,
+  LICENCE_CONTACTS_MIN,
   RoleSchema,
   inviteReference,
-  labelSchema,
   type AuditEventOf,
-  type LicencePlan,
-  type LicenceReason,
   type Role,
 } from '@tinnox/contracts';
 import {
@@ -72,641 +60,56 @@ import {
   newOrgId,
   type MigratorPool,
 } from '@tinnox/db/migrate';
-import {
-  ROLE_LABELS,
-  counts,
-  endOfSydneyDay,
-  grantableRoles,
-  lastSydneyDayOf,
-  licenceStateOf,
-  licenceStatusOf,
-  limitDropsOf,
-  startOfSydneyDay,
-  type LicenceGrant,
-} from '@tinnox/domain';
+import { ROLE_LABELS, grantableRoles, licenceStateOf, sydneyDateOf } from '@tinnox/domain';
 import type { IdpAccount, IdpDirectory } from './idp.ts';
+import {
+  RefusedError,
+  type Command,
+  type CommandArgs,
+  type ContactsGiven,
+  type FulfilArgs,
+  type Invocation,
+  type InvocationOf,
+  type LicenceContactArgs,
+  type LicenceEndArgs,
+  type LicenceGrantArgs,
+  type LicenceListArgs,
+  type MfaResetArgs,
+  type NamedOrg,
+  type OrgCreateArgs,
+  type PendingArgs,
+  type ProvisionCommand,
+  type ReadOnlyCommand,
+  type RestoreOwnerArgs,
+  type SetNameArgs,
+} from './provision-args.ts';
+import { iso, periodNamed, plannedEnd, trialPeriod, type RunningTrial } from './licence-terms.ts';
+import {
+  LICENCE_COLUMNS,
+  databaseNow,
+  describeLicence,
+  drawLicenceNumber,
+  first,
+  grantOf,
+  insertLicence,
+  licenceOfRequest,
+  licenceReport,
+  licenceRows,
+  newLicence,
+  printable,
+  runningTrial,
+  secondTrial,
+  trialNotes,
+  trialOf,
+  type LicenceNumberDraw,
+  type LicenceRow,
+  type NewLicence,
+} from './licence-records.ts';
 
-/** A wrong invocation. Nothing was read or written; the CLI prints the usage and exits 2. */
-export class UsageError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UsageError';
-  }
-}
-
-/** A refusal. Nothing was written (the transaction rolled back); the CLI exits 1. */
-export class RefusedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'RefusedError';
-  }
-}
-
-/**
- * The reasons staff give with --reason: every reason but `trial`, which only --trial gives, so
- * every trial gets the trial's rules (docs/licence-trials-design.md section 3.8).
- */
-const STAFF_REASONS = LICENCE_REASONS.filter((reason) => reason !== 'trial');
-
-export const USAGE = `Usage: npm run provision -- <command> [options]
-  org-create --org-name <name> --timezone <IANA zone> [--site-name <name>]
-             --owner <username>=<name> [--owner <username>=<name>] --request-ref <ref> --executed-by <staff>
-             (--try-out | --plan <plan> --screens <n> --until <date> [--from <date>] --reason <reason>
-              | --trial 7|30 --plan <plan> --screens <n>)
-  licence-grant --org <id> --org-name <name> --plan <plan> --screens <n>
-                (--until <date> [--from <date>] --reason <reason> | --trial 7|30)
-                --request-ref <ref> --executed-by <staff>
-  licence-end --org <id> --org-name <name> --licence <licence number> (--until <date> | --now | --void)
-              --request-ref <ref> --executed-by <staff>
-  licence-list --org <id>
-  pending --executed-by <staff>
-  fulfil <inviteId> --username <username> --confirmed-with <ref> --executed-by <staff>
-  set-name (--membership <id> | --username <username>) --name <name> --request-ref <ref> --executed-by <staff>
-  mfa-reset --username <username> --request-ref <ref> --executed-by <staff> [--confirmed-with <ref>]
-  restore-owner --request-ref <ref> --executed-by <staff> --approved-by <other staff>
-                (--promote <membershipId> | --successor <username>=<name> --replaces <membershipId>)
-Staff ids: a-z, 0-9, ".", "_", "-" (2 to 40). References: no "@" or space (1 to 64).
-Licences: --plan ${LICENCE_PLANS.join(', ')}; --reason ${STAFF_REASONS.join(', ')}; --screens 1 to ${String(LICENCE_SCREENS_MAX)}.
-A date is YYYY-MM-DD, a day in Sydney time: --from starts at its first instant (without --from,
-now, or the day after a running trial's last day; never before today), --until ends after its
-last. --trial ${LICENCE_TRIAL_DAYS.join(' or ')} grants a trial: from now to the end of the 7th or
-30th Sydney day after today, 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, one per
-organisation, only while it is in try-out. --org is the organisation's id, and
---org-name its name exactly as stored. A licence number looks like TNX-7K3M-9QWZ.`;
-
-// ---------------------------------------------------------------- arguments
-
-export interface Person {
-  readonly username: string;
-  readonly name: string;
-}
-/**
- * A licence as staff give it (spec 4.1 and 4.4). The dates are Sydney calendar days, YYYY-MM-DD:
- * `until` is the last day it counts (inclusive); `from` the first, or null for "from now".
- */
-export interface LicenceTerms {
-  readonly plan: LicencePlan;
-  readonly screens: number;
-  readonly from: string | null;
-  readonly until: string;
-  readonly reason: LicenceReason;
-}
-/** The lengths of a trial staff may grant, in Sydney days after the day it starts. */
-export type TrialDays = (typeof LICENCE_TRIAL_DAYS)[number];
-/**
- * A trial as staff give it (docs/licence-trials-design.md section 3.8): it starts now, its reason is
- * `trial`, and its last day follows from `trial`, so it has no --from, --until or --reason.
- */
-export interface TrialTerms {
-  readonly plan: LicencePlan;
-  readonly screens: number;
-  readonly trial: TrialDays;
-}
-export interface OrgCreateArgs {
-  readonly orgName: string;
-  readonly timezone: string;
-  readonly siteName: string;
-  readonly owners: readonly Person[];
-  readonly requestRef: string;
-  readonly executedBy: string;
-  /** The first licence, a trial, or 'try-out' for none: one of the three is always named (approval 13). */
-  readonly licence: LicenceTerms | TrialTerms | 'try-out';
-}
-/** The organisation a licence command names twice: by id, and by its name exactly as stored. */
-export interface NamedOrg {
-  readonly orgId: string;
-  readonly orgName: string;
-}
-export type LicenceGrantArgs = NamedOrg &
-  (LicenceTerms | TrialTerms) & { readonly requestRef: string; readonly executedBy: string };
-/** The new end: the end of a Sydney day, now, or the licence's start (void). */
-export type LicenceEnd =
-  | { readonly how: 'until'; readonly until: string }
-  | { readonly how: 'now' }
-  | { readonly how: 'void' };
-export type LicenceEndArgs = NamedOrg & {
-  readonly licenceNumber: string;
-  readonly end: LicenceEnd;
-  readonly requestRef: string;
-  readonly executedBy: string;
-};
-export interface LicenceListArgs {
-  readonly orgId: string;
-}
-export interface PendingArgs {
-  readonly executedBy: string;
-}
-export interface FulfilArgs {
-  readonly inviteId: string;
-  readonly username: string;
-  readonly confirmedWith: string;
-  readonly executedBy: string;
-}
-export interface SetNameArgs {
-  readonly target: { readonly membershipId: string } | { readonly username: string };
-  readonly name: string;
-  readonly requestRef: string;
-  readonly executedBy: string;
-}
-export interface MfaResetArgs {
-  readonly username: string;
-  readonly requestRef: string;
-  readonly executedBy: string;
-  readonly confirmedWith: string | null;
-}
-interface Approval {
-  readonly requestRef: string;
-  readonly executedBy: string;
-  readonly approvedBy: string;
-}
-export type RestoreOwnerArgs = Approval &
-  (
-    | { readonly mode: 'promote'; readonly membershipId: string }
-    | { readonly mode: 'successor'; readonly successor: Person; readonly replaces: string }
-  );
-
-/** The arguments of each command, as parseInvocation gives them. */
-interface CommandArgs {
-  readonly 'org-create': OrgCreateArgs;
-  readonly 'licence-grant': LicenceGrantArgs;
-  readonly 'licence-end': LicenceEndArgs;
-  readonly 'licence-list': LicenceListArgs;
-  readonly pending: PendingArgs;
-  readonly fulfil: FulfilArgs;
-  readonly 'set-name': SetNameArgs;
-  readonly 'mfa-reset': MfaResetArgs;
-  readonly 'restore-owner': RestoreOwnerArgs;
-}
-interface InvocationOf<C extends Command> {
-  readonly command: C;
-  readonly args: CommandArgs[C];
-}
-export type Invocation = { readonly [C in Command]: InvocationOf<C> }[Command];
-
-const COMMANDS = [
-  'org-create',
-  'licence-grant',
-  'licence-end',
-  'licence-list',
-  'pending',
-  'fulfil',
-  'set-name',
-  'mfa-reset',
-  'restore-owner',
-] as const;
-type Command = (typeof COMMANDS)[number];
-export type ProvisionCommand = Command;
-
-/**
- * The commands that only read: they write nothing, so they write no audit row, and their row of
- * PROVISION_COMMANDS states no action (licence-list: Michael's approval of 16 December 2026,
- * docs/licence-phase-1-build-spec.md section 10, item 9). Every other command states at least one.
- */
-export const READ_ONLY_PROVISION_COMMANDS = ['licence-list'] as const;
-type ReadOnlyCommand = (typeof READ_ONLY_PROVISION_COMMANDS)[number];
-
-const text = { type: 'string' } as const;
-const flag = { type: 'boolean' } as const;
-const LICENCE_OPTIONS = {
-  plan: text,
-  screens: text,
-  until: text,
-  from: text,
-  reason: text,
-  trial: text,
-} as const;
-const OPTIONS: { readonly [C in Command]: ParseArgsOptionsConfig } = {
-  'org-create': {
-    'org-name': text,
-    timezone: text,
-    'site-name': text,
-    owner: { type: 'string', multiple: true },
-    'request-ref': text,
-    'executed-by': text,
-    'try-out': flag,
-    ...LICENCE_OPTIONS,
-  },
-  'licence-grant': {
-    org: text,
-    'org-name': text,
-    ...LICENCE_OPTIONS,
-    'request-ref': text,
-    'executed-by': text,
-  },
-  'licence-end': {
-    org: text,
-    'org-name': text,
-    licence: text,
-    until: text,
-    now: flag,
-    void: flag,
-    'request-ref': text,
-    'executed-by': text,
-  },
-  'licence-list': { org: text },
-  pending: { 'executed-by': text },
-  fulfil: { username: text, 'confirmed-with': text, 'executed-by': text },
-  'set-name': {
-    membership: text,
-    username: text,
-    name: text,
-    'request-ref': text,
-    'executed-by': text,
-  },
-  'mfa-reset': { username: text, 'request-ref': text, 'executed-by': text, 'confirmed-with': text },
-  'restore-owner': {
-    'request-ref': text,
-    'executed-by': text,
-    'approved-by': text,
-    promote: text,
-    successor: text,
-    replaces: text,
-  },
-};
-type Values = Readonly<Record<string, string | boolean | (string | boolean)[] | undefined>>;
-
-/** Typed, not proven: one person could type two ids (T14). */
-const STAFF_ID = /^[a-z][a-z0-9._-]{1,39}$/;
-/** No "@" and no space, so no e-mail address or name reaches audit_event.detail. */
-const REFERENCE = /^[A-Za-z0-9._:/-]{1,64}$/;
-const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/**
- * An identity-provider username. Never written to the database or the audit log. Against a
- * Cognito user pool the username is the person's e-mail address (scripts/lib/idp.ts), so the
- * second form takes any address in printable ASCII: an invite may carry "o'brien@firm.example",
- * which the first form refuses. No space, no control character and no "=", which separates the
- * username from the name in --owner and --successor.
- */
-const USERNAME =
-  /^(?:[A-Za-z0-9][A-Za-z0-9._@+-]{0,254}|[\x21-\x3c\x3e\x3f\x41-\x7e]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)$/;
-const OrgNameSchema = labelSchema(ABSOLUTE.maxNameLength, 'organisation name');
-const SiteNameSchema = labelSchema(ABSOLUTE.maxNameLength, 'site name');
-
-function matching(pattern: RegExp, what: string) {
-  return (value: string, option: string): string => {
-    if (!pattern.test(value)) throw new UsageError(`${option} must be ${what}`);
-    return value;
-  };
-}
-export const staffId = matching(STAFF_ID, 'a staff id: a-z first, then a-z, 0-9, ".", "_", "-"');
-export const reference = matching(REFERENCE, 'a reference without "@" or spaces, up to 64');
-export const lowerUuid = matching(LOWER_UUID, 'a lower-case UUID');
-const username = matching(USERNAME, 'an identity-provider username');
-
-/** A member's display name, as the API checks it (MemberNameSchema): trimmed, 1 to 120. */
-export function memberName(value: string, option: string): string {
-  const parsed = MemberNameSchema.safeParse(value);
-  if (!parsed.success) throw new UsageError(`${option}: ${parsed.error.issues[0]?.message}`);
-  return parsed.data;
-}
-
-function label(schema: typeof OrgNameSchema, value: string, option: string): string {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new UsageError(`${option}: ${parsed.error.issues[0]?.message}`);
-  return parsed.data;
-}
-
-function timeZone(value: string): string {
-  let known = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+)*$/.test(value) && value.length <= 64;
-  try {
-    if (known) new Intl.DateTimeFormat('en-AU', { timeZone: value });
-  } catch {
-    known = false;
-  }
-  if (!known) throw new UsageError('--timezone must be an IANA time zone such as Australia/Sydney');
-  return value;
-}
-
-/** `<username>=<name>`, split at the first "=". */
-function person(value: string, option: string): Person {
-  const at = value.indexOf('=');
-  if (at < 0) throw new UsageError(`${option} must look like <username>=<name>`);
-  return {
-    username: username(value.slice(0, at), option),
-    name: memberName(value.slice(at + 1), option),
-  };
-}
-
-export const licenceNumber = matching(
-  LICENCE_NUMBER_PATTERN,
-  'a licence number such as TNX-7K3M-9QWZ (capital letters)',
-);
-
-/** A count of screens in plain digits, 1 to LICENCE_SCREENS_MAX: no sign, point, exponent or space. */
-export function screenCount(value: string, option: string): number {
-  if (!/^[1-9][0-9]{0,4}$/.test(value) || Number(value) > LICENCE_SCREENS_MAX) {
-    throw new UsageError(
-      `${option} must be a whole number from 1 to ${String(LICENCE_SCREENS_MAX)}, written in digits`,
-    );
-  }
-  return Number(value);
-}
-
-/** A staff date: YYYY-MM-DD, a real calendar day, read as that day in Sydney (spec 4.4). */
-export function staffDate(value: string, option: string): string {
-  try {
-    startOfSydneyDay(value);
-  } catch {
-    throw new UsageError(`${option} must be a real calendar day written YYYY-MM-DD`);
-  }
-  return value;
-}
-
-function closed<T extends string>(
-  schema: { safeParse(value: unknown): { success: true; data: T } | { success: false } },
-  list: readonly T[],
-  value: string,
-  option: string,
-): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new UsageError(`${option} must be one of ${list.join(', ')}`);
-  return parsed.data;
-}
-
-/** --org-name of a licence command: compared with the stored name exactly, so taken as typed. */
-function storedName(value: string, option: string): string {
-  if (value === '') throw new UsageError(`${option} must be the organisation's name`);
-  return value;
-}
-
-function licenceTerms(values: Values): LicenceTerms {
-  const from = optional(values, 'from');
-  return {
-    plan: closed(LicencePlanSchema, LICENCE_PLANS, required(values, 'plan'), '--plan'),
-    screens: screenCount(required(values, 'screens'), '--screens'),
-    from: from === undefined ? null : staffDate(from, '--from'),
-    until: staffDate(required(values, 'until'), '--until'),
-    reason: staffReason(required(values, 'reason')),
-  };
-}
-
-function staffReason(value: string): LicenceReason {
-  if (value === 'trial') {
-    throw new UsageError(
-      "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
-    );
-  }
-  return closed(LicenceReasonSchema, STAFF_REASONS, value, '--reason');
-}
-
-/**
- * A trial's terms (docs/licence-trials-design.md section 3.8): --trial 7 or 30 with --plan and
- * --screens, 1 to LICENCE_TRIAL_SCREENS_MAX, and none of --until, --from and --reason, which the
- * trial's own rules take the place of.
- */
-function trialTerms(values: Values, days: string): TrialTerms {
-  const beside = (['until', 'from', 'reason'] as const).filter((o) => values[o] !== undefined);
-  if (beside.length > 0) {
-    throw new UsageError(
-      `--trial takes no ${beside.map((o) => `--${o}`).join(', ')}: a trial starts now, its reason is trial, and its last day follows from the number`,
-    );
-  }
-  const trial = LICENCE_TRIAL_DAYS.find((d) => String(d) === days);
-  if (trial === undefined) {
-    throw new UsageError(`--trial must be ${LICENCE_TRIAL_DAYS.join(' or ')} (days)`);
-  }
-  const screens = screenCount(required(values, 'screens'), '--screens');
-  if (screens > LICENCE_TRIAL_SCREENS_MAX) {
-    throw new UsageError(
-      `a trial gives 1 to ${String(LICENCE_TRIAL_SCREENS_MAX)} screens, not ${String(screens)}: a larger evaluation is a licence with --reason pilot`,
-    );
-  }
-  return {
-    plan: closed(LicencePlanSchema, LICENCE_PLANS, required(values, 'plan'), '--plan'),
-    screens,
-    trial,
-  };
-}
-
-/** licence-grant's terms: a trial (--trial) or a licence. */
-function grantTerms(values: Values): LicenceTerms | TrialTerms {
-  const days = optional(values, 'trial');
-  return days === undefined ? licenceTerms(values) : trialTerms(values, days);
-}
-
-/**
- * org-create's licence: exactly one of --try-out, a trial (--trial) and the licence options
- * (approval 13), so an organisation is never a try-out, or a trial, by oversight.
- */
-function firstLicence(values: Values): LicenceTerms | TrialTerms | 'try-out' {
-  const tryOut = values['try-out'] === true;
-  const given = Object.keys(LICENCE_OPTIONS).some((option) => values[option] !== undefined);
-  if (tryOut && given) {
-    throw new UsageError(
-      'give either --try-out, a trial (--trial, --plan, --screens) or the first licence (--plan, --screens, --until, [--from], --reason), not more than one',
-    );
-  }
-  if (!tryOut && !given) {
-    throw new UsageError(
-      'give --try-out for an organisation with no licence yet, a trial (--trial 7|30, --plan, --screens), or its first licence: --plan, --screens, --until, [--from], --reason',
-    );
-  }
-  return tryOut ? 'try-out' : grantTerms(values);
-}
-
-function newEnd(values: Values): LicenceEnd {
-  const until = optional(values, 'until');
-  const now = values['now'] === true;
-  const voided = values['void'] === true;
-  if ([until !== undefined, now, voided].filter(Boolean).length !== 1) {
-    throw new UsageError('give exactly one of --until <date>, --now or --void');
-  }
-  if (until !== undefined) return { how: 'until', until: staffDate(until, '--until') };
-  return now ? { how: 'now' } : { how: 'void' };
-}
-
-function namedOrg(values: Values): NamedOrg {
-  return {
-    orgId: lowerUuid(required(values, 'org'), '--org'),
-    orgName: storedName(required(values, 'org-name'), '--org-name'),
-  };
-}
-
-function optional(values: Values, option: string): string | undefined {
-  const value = values[option];
-  return typeof value === 'string' ? value : undefined;
-}
-
-function required(values: Values, option: string): string {
-  const value = optional(values, option);
-  if (value === undefined) throw new UsageError(`--${option} is required`);
-  return value;
-}
-
-/** Parses `provision-member` arguments (after the script name). Throws UsageError. */
-export function parseInvocation(argv: readonly string[]): Invocation {
-  const command = argv[0];
-  if (command === undefined || !(COMMANDS as readonly string[]).includes(command)) {
-    throw new UsageError(
-      command === undefined ? 'name a command' : `unknown command ${JSON.stringify(command)}`,
-    );
-  }
-  const options = OPTIONS[command as Command];
-  let values: Values;
-  let positionals: string[];
-  try {
-    const parsed = parseArgs({
-      args: [...argv],
-      options,
-      strict: true,
-      allowPositionals: true,
-      tokens: true,
-    });
-    values = parsed.values;
-    positionals = parsed.positionals;
-    // parseArgs keeps the last of a repeated option: which one staff meant is not ours to guess.
-    const seen = new Set<string>();
-    for (const token of parsed.tokens) {
-      if (token.kind !== 'option' || options[token.name]?.multiple === true) continue;
-      if (seen.has(token.name)) throw new UsageError(`--${token.name} is given more than once`);
-      seen.add(token.name);
-    }
-  } catch (error) {
-    if (error instanceof UsageError) throw error;
-    throw new UsageError(error instanceof Error ? error.message : String(error));
-  }
-  const expected = command === 'fulfil' ? 2 : 1;
-  if (positionals.length !== expected) {
-    throw new UsageError(
-      command === 'fulfil' ? 'fulfil takes one invite id' : `${command} takes no positional value`,
-    );
-  }
-  // The one command with no staff id: it changes nothing, and so records nothing.
-  if (command === 'licence-list') {
-    return {
-      command: 'licence-list',
-      args: { orgId: lowerUuid(required(values, 'org'), '--org') },
-    };
-  }
-  const executedBy = staffId(required(values, 'executed-by'), '--executed-by');
-
-  switch (command as Exclude<Command, 'licence-list'>) {
-    case 'licence-grant':
-      return {
-        command: 'licence-grant',
-        args: {
-          ...namedOrg(values),
-          ...grantTerms(values),
-          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
-          executedBy,
-        },
-      };
-    case 'licence-end':
-      return {
-        command: 'licence-end',
-        args: {
-          ...namedOrg(values),
-          licenceNumber: licenceNumber(required(values, 'licence'), '--licence'),
-          end: newEnd(values),
-          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
-          executedBy,
-        },
-      };
-    case 'org-create': {
-      const raw = values['owner'];
-      const owners = (Array.isArray(raw) ? raw : []).map((v) => person(String(v), '--owner'));
-      if (owners.length < 1 || owners.length > 2) {
-        throw new UsageError('name one or two --owner <username>=<name>');
-      }
-      const distinct = (key: keyof Person) =>
-        new Set(owners.map((o) => o[key].toLowerCase())).size === owners.length;
-      if (!distinct('username')) throw new UsageError('the two owners need different usernames');
-      if (!distinct('name')) throw new UsageError('the two owners need different names');
-      return {
-        command: 'org-create',
-        args: {
-          orgName: label(OrgNameSchema, required(values, 'org-name'), '--org-name'),
-          timezone: timeZone(required(values, 'timezone')),
-          siteName: label(
-            SiteNameSchema,
-            optional(values, 'site-name') ?? 'Main site',
-            '--site-name',
-          ),
-          owners,
-          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
-          executedBy,
-          licence: firstLicence(values),
-        },
-      };
-    }
-    case 'pending':
-      return { command: 'pending', args: { executedBy } };
-    case 'fulfil':
-      return {
-        command: 'fulfil',
-        args: {
-          inviteId: lowerUuid(positionals[1] ?? '', 'the invite id'),
-          username: username(required(values, 'username'), '--username'),
-          confirmedWith: reference(required(values, 'confirmed-with'), '--confirmed-with'),
-          executedBy,
-        },
-      };
-    case 'set-name': {
-      const membership = optional(values, 'membership');
-      const user = optional(values, 'username');
-      if ((membership === undefined) === (user === undefined)) {
-        throw new UsageError('name the member with exactly one of --membership or --username');
-      }
-      return {
-        command: 'set-name',
-        args: {
-          target:
-            membership !== undefined
-              ? { membershipId: lowerUuid(membership, '--membership') }
-              : { username: username(user ?? '', '--username') },
-          name: memberName(required(values, 'name'), '--name'),
-          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
-          executedBy,
-        },
-      };
-    }
-    case 'mfa-reset': {
-      const confirmedWith = optional(values, 'confirmed-with');
-      return {
-        command: 'mfa-reset',
-        args: {
-          username: username(required(values, 'username'), '--username'),
-          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
-          executedBy,
-          confirmedWith:
-            confirmedWith === undefined ? null : reference(confirmedWith, '--confirmed-with'),
-        },
-      };
-    }
-    case 'restore-owner': {
-      const approvedBy = staffId(required(values, 'approved-by'), '--approved-by');
-      if (approvedBy === executedBy) {
-        throw new UsageError('--approved-by must name a second person, not --executed-by');
-      }
-      const approval = {
-        requestRef: reference(required(values, 'request-ref'), '--request-ref'),
-        executedBy,
-        approvedBy,
-      };
-      const promote = optional(values, 'promote');
-      const successor = optional(values, 'successor');
-      const replaces = optional(values, 'replaces');
-      if (promote !== undefined && successor === undefined && replaces === undefined) {
-        return {
-          command: 'restore-owner',
-          args: { ...approval, mode: 'promote', membershipId: lowerUuid(promote, '--promote') },
-        };
-      }
-      if (promote === undefined && successor !== undefined && replaces !== undefined) {
-        return {
-          command: 'restore-owner',
-          args: {
-            ...approval,
-            mode: 'successor',
-            successor: person(successor, '--successor'),
-            replaces: lowerUuid(replaces, '--replaces'),
-          },
-        };
-      }
-      throw new UsageError('name either --promote, or both --successor and --replaces');
-    }
-  }
-}
+// Taken from here by the tools beside this one and their tests.
+export { RefusedError, UsageError, lowerUuid, reference, staffId } from './provision-args.ts';
+export type { LicenceGrantArgs } from './provision-args.ts';
+export { sydneyDateOf };
 
 // ----------------------------------------------------------------- commands
 
@@ -726,12 +129,6 @@ async function subjectOf(idp: IdpDirectory, name: string): Promise<string> {
   const account = await idp.findByUsername(name);
   if (account === null) throw new RefusedError('no identity-provider account has this username');
   return account.subject;
-}
-
-function first<R>(rows: readonly R[]): R {
-  const row = rows[0];
-  if (row === undefined) throw new Error('the statement returned no row');
-  return row;
 }
 
 function parseRole(value: string): Role | null {
@@ -777,7 +174,8 @@ export type ProvisionAuditAction =
   | 'membership.remove'
   | 'membership.mfa_reset'
   | 'org.licence_grant'
-  | 'org.licence_end';
+  | 'org.licence_end'
+  | 'org.licence_contact_set';
 
 /** What a command says about one change; `systemEvent` adds the actor (system) and the result. */
 type ProvisionAudit = {
@@ -795,371 +193,7 @@ function systemEvent(event: ProvisionAudit): AuditInput {
   return { actorType: 'system', actorId: null, result: 'success', ...event };
 }
 
-// eslint-disable-next-line no-control-regex -- removing control characters is the purpose of this pattern
-const UNPRINTABLE = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-/** Customer text on a staff terminal: no control or text-direction characters. */
-const printable = (value: string): string => value.replace(UNPRINTABLE, '?');
-
 // ------------------------------------------------------------------ licences
-
-/** The longest term of one licence in milliseconds: LICENCE_TERM_MAX_DAYS days of 24 hours. */
-export const LICENCE_TERM_MAX_MS = LICENCE_TERM_MAX_DAYS * 86_400_000;
-
-/**
- * The Crockford Base32 alphabet of a licence number (spec 4.3): the digits and the capital
- * letters without I, L, O and U, 32 characters in all.
- */
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-
-/** Draws one licence number. Injectable, so a test can force a collision. */
-export type LicenceNumberDraw = () => string;
-
-/**
- * A fresh licence number, `TNX-XXXX-XXXX`: eight characters from eight bytes of node:crypto's
- * random source, each byte's low five bits naming one of the 32 characters. 256 is a multiple
- * of 32, so every character is equally likely (no modulo bias). About 40 bits: enough for
- * uniqueness, which the database holds (licence_grant_number_key); the number is not a secret.
- */
-export function drawLicenceNumber(random: (size: number) => Uint8Array = randomBytes): string {
-  const characters = Array.from(random(8), (byte) => CROCKFORD.charAt(byte & 31)).join('');
-  return `TNX-${characters.slice(0, 4)}-${characters.slice(4)}`;
-}
-
-/** How many numbers one licence draws before the command gives up. */
-const LICENCE_NUMBER_DRAWS = 5;
-
-const iso = (at: number): string => new Date(at).toISOString();
-
-/** The Sydney calendar day of the instant `at`, YYYY-MM-DD. */
-export function sydneyDateOf(at: number): string {
-  return lastSydneyDayOf(at + 1);
-}
-
-/** Where a licence starts and ends, in epoch milliseconds. */
-export interface LicencePeriod {
-  readonly startsAt: number;
-  readonly endsAt: number;
-}
-
-/**
- * A trial that counts now (docs/licence-trials-design.md section 3.6): a licence granted without
- * --from starts at its end, so the customer keeps the rest of the trial and the cover runs on.
- */
-export interface RunningTrial {
-  readonly licenceNumber: string;
-  readonly screens: number;
-  readonly endsAt: number;
-  /** The organisation's other licences. */
-  readonly others: readonly LicenceGrant[];
-}
-
-/**
- * The period the dates name, before it is judged: a repeat is compared on this. Without --from it
- * starts at `start`: now, or the end of the trial that counts now.
- */
-function periodNamed(terms: Pick<LicenceTerms, 'from' | 'until'>, start: number): LicencePeriod {
-  return {
-    startsAt: terms.from === null ? start : startOfSydneyDay(terms.from),
-    endsAt: endOfSydneyDay(terms.until),
-  };
-}
-
-function refuseTerm(startsAt: number, endsAt: number): void {
-  // In milliseconds, as the database's licence_grant_term_max compares two instants: a term
-  // that crosses a change of Sydney's clocks is an hour longer or shorter than its calendar days.
-  if (endsAt - startsAt > LICENCE_TERM_MAX_MS) {
-    throw new RefusedError(
-      `the licence would run from ${iso(startsAt)} to ${iso(endsAt)}, more than ${String(LICENCE_TERM_MAX_DAYS)} days of 24 hours; nothing was written`,
-    );
-  }
-}
-
-/** The Sydney calendar day `days` after the Sydney day of `at`, YYYY-MM-DD. */
-function sydneyDayAfter(at: number, days: number): string {
-  const [year, month, day] = sydneyDateOf(at).split('-').map(Number);
-  return new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, (day ?? 0) + days))
-    .toISOString()
-    .slice(0, 10);
-}
-
-/** The longest trial, in Sydney days after its first day: also how far its end may move. */
-const TRIAL_DAYS_MAX = Math.max(...LICENCE_TRIAL_DAYS);
-
-/**
- * The latest end of a trial that starts at `startsAt` (docs/licence-trials-design.md section 3.3):
- * the end of the 30th Sydney day after its first day. No trial is longer, extended or not.
- */
-export function trialLatestEnd(startsAt: number): number {
-  return endOfSydneyDay(sydneyDayAfter(startsAt, TRIAL_DAYS_MAX));
-}
-
-/**
- * The period of a trial granted at the database's `now` (docs/licence-trials-design.md section
- * 3.3): from now to the end of the 7th or 30th Sydney day after today, so the customer has every
- * day in full and the rest of today besides. Within licence_grant_trial_term's 32 days of 24
- * hours (0029), across a change of Sydney's clocks too.
- */
-export function trialPeriod(days: TrialDays, now: number): LicencePeriod {
-  return { startsAt: now, endsAt: endOfSydneyDay(sydneyDayAfter(now, days)) };
-}
-
-/**
- * The period of a new licence at the database's `now` (spec 4.4): from the first instant of
- * --from in Sydney, or from now, to the first instant of the day after --until. Without --from
- * while `trial` counts, it starts when that trial ends instead (docs/licence-trials-design.md
- * section 3.6), and the refusals below judge that start. Refuses a --from before today in Sydney
- * (the history must read as it happened, spec 4.1), an end at or before the start (a licence that
- * never counts is made with licence-end --void), and a term over LICENCE_TERM_MAX_DAYS days of 24
- * hours.
- */
-export function licencePeriod(
-  terms: Pick<LicenceTerms, 'from' | 'until'>,
-  now: number,
-  trial?: RunningTrial,
-): LicencePeriod {
-  if (terms.from !== null && endOfSydneyDay(terms.from) <= now) {
-    throw new RefusedError(
-      `--from ${terms.from} is before today in Sydney (${sydneyDateOf(now)}): a licence starts today or later, so its history reads as it happened; nothing was written`,
-    );
-  }
-  const period = periodNamed(terms, trial?.endsAt ?? now);
-  if (period.endsAt <= period.startsAt) {
-    const moved =
-      terms.from === null && trial !== undefined
-        ? `: without --from it starts when trial ${trial.licenceNumber} ends`
-        : '';
-    throw new RefusedError(
-      `--until ${terms.until} ends the licence at or before its start (${iso(period.startsAt)})${moved}; nothing was written. To undo a licence that has not started, use licence-end --void`,
-    );
-  }
-  refuseTerm(period.startsAt, period.endsAt);
-  return period;
-}
-
-/** What licence-end does: set the end, or nothing because it is already so. */
-export type PlannedEnd =
-  | { readonly change: true; readonly endsAt: number }
-  | { readonly change: false; readonly why: string };
-
-/**
- * The new end of a licence at the database's `now` (spec section 5), or why nothing changes.
- * Refuses, before anything is written: a void licence, which is never changed again; --void for a
- * licence that has started (its start at or before `now`: a licence that counted is ended, never
- * undone, so a used trial cannot be voided back into try-out, docs/licence-trials-design.md
- * section 3.5); --now for a licence that has not started (it must never count: --void); --until
- * for a licence that has already ended (a renewal is a new licence, spec 3.5 item 12, so the
- * history reads as it happened), or for an end at or before its start (--void) or before now
- * (--now); and a term over the bound.
- */
-export function plannedEnd(
-  licence: LicencePeriod & { readonly trial?: boolean },
-  end: LicenceEnd,
-  now: number,
-): PlannedEnd {
-  const { startsAt, endsAt } = licence;
-  const isVoid = endsAt <= startsAt;
-  if (end.how === 'void') {
-    if (isVoid) return { change: false, why: 'is already void: it never counted' };
-    if (startsAt <= now) {
-      throw new RefusedError(
-        `the licence has started (it started ${iso(startsAt)}): only a licence that never counted may be voided; ${endsAt <= now ? `it ended at ${iso(endsAt)}` : 'end it with --now'}`,
-      );
-    }
-    return { change: true, endsAt: startsAt };
-  }
-  if (isVoid) {
-    throw new RefusedError(
-      'the licence is void: it never counted, and a void licence is never changed again. Grant a new licence instead',
-    );
-  }
-  if (end.how === 'now') {
-    if (startsAt >= now) {
-      throw new RefusedError(
-        `the licence has not started (it starts ${iso(startsAt)}), so it cannot end now: use --void, so it never counts`,
-      );
-    }
-    if (endsAt <= now) return { change: false, why: `already ended at ${iso(endsAt)}` };
-    return { change: true, endsAt: now };
-  }
-  const target = endOfSydneyDay(end.until);
-  if (target === endsAt) {
-    return {
-      change: false,
-      why: `already ends at ${iso(endsAt)} (last day ${end.until}, Sydney)`,
-    };
-  }
-  if (endsAt <= now) {
-    throw new RefusedError(
-      `the licence ended at ${iso(endsAt)}: an ended licence is not given a new end, so its history reads as it happened. Grant a new licence for the new period`,
-    );
-  }
-  if (target <= startsAt) {
-    throw new RefusedError(
-      `--until ${end.until} would end the licence at or before its start (${iso(startsAt)}): ${startsAt <= now ? 'use --now to end it now' : 'use --void, so it never counts'}`,
-    );
-  }
-  if (target <= now) {
-    throw new RefusedError(
-      `--until ${end.until} would end the licence before now (${iso(now)}): use --now to end it now`,
-    );
-  }
-  // A trial's last day moves up to the 30th day after its first, and no further: more is a
-  // licence (docs/licence-trials-design.md section 3.3).
-  if (licence.trial === true && target > trialLatestEnd(startsAt)) {
-    throw new RefusedError(
-      `--until ${end.until} is past a trial's longest: its last day can be ${lastSydneyDayOf(trialLatestEnd(startsAt))} (Sydney) at the latest, the ${String(TRIAL_DAYS_MAX)}th day after its first; nothing was written. More than that is a licence`,
-    );
-  }
-  refuseTerm(startsAt, target);
-  return { change: true, endsAt: target };
-}
-
-/** One licence of the organisation, as the tool reads it inside the organisation. */
-interface LicenceRow {
-  readonly licence_number: string;
-  readonly plan: string;
-  readonly screens: number;
-  readonly starts_at: Date;
-  readonly ends_at: Date;
-  readonly reason: string;
-}
-
-const LICENCE_COLUMNS = 'licence_number, plan, screens, starts_at, ends_at, reason';
-
-/** The database's clock, to the millisecond: the instants this tool writes carry no finer part. */
-async function databaseNow(tx: OrgTx): Promise<number> {
-  return first(
-    (await tx.query<{ now: Date }>("SELECT date_trunc('milliseconds', now()) AS now")).rows,
-  ).now.getTime();
-}
-
-/** The licence of the organisation recorded under this request reference, if any. */
-async function licenceOfRequest(tx: OrgTx, requestRef: string): Promise<LicenceRow | undefined> {
-  return (
-    await tx.query<LicenceRow>(
-      `SELECT ${LICENCE_COLUMNS} FROM licence_grant
-       WHERE org_id = app_org_id() AND request_ref = $1`,
-      [requestRef],
-    )
-  ).rows[0];
-}
-
-/** The organisation's licences, in the order the report prints them. */
-async function licenceRows(tx: OrgTx): Promise<LicenceRow[]> {
-  return (
-    await tx.query<LicenceRow>(
-      `SELECT ${LICENCE_COLUMNS} FROM licence_grant
-       WHERE org_id = app_org_id() ORDER BY starts_at, licence_number`,
-    )
-  ).rows;
-}
-
-/** A licence row as the state rules read it. */
-const grantOf = (row: LicenceRow): LicenceGrant => ({
-  screens: row.screens,
-  startsAt: row.starts_at.getTime(),
-  endsAt: row.ends_at.getTime(),
-  trial: row.reason === 'trial',
-});
-
-/**
- * The organisation's trial that is not void, if any: the row licence_grant_one_trial (0029)
- * allows one of, by that index's own predicate, so what the index refuses is what this finds.
- */
-async function trialOf(tx: OrgTx): Promise<LicenceRow | undefined> {
-  return (
-    await tx.query<LicenceRow>(
-      `SELECT ${LICENCE_COLUMNS} FROM licence_grant
-       WHERE org_id = app_org_id() AND reason = 'trial' AND ends_at > starts_at`,
-    )
-  ).rows[0];
-}
-
-/** One trial per organisation, ended or not (docs/licence-trials-design.md section 3.5). */
-function secondTrial(trial: LicenceRow): RefusedError {
-  return new RefusedError(
-    `the organisation already has a trial, licence ${describeLicence(trial)}: an organisation has one trial, ended or not; nothing was written. A further evaluation is a licence with --reason pilot`,
-  );
-}
-
-interface NewLicence extends LicencePeriod {
-  readonly plan: LicencePlan;
-  readonly screens: number;
-  readonly reason: LicenceReason;
-  readonly requestRef: string;
-  readonly executedBy: string;
-}
-
-/**
- * The licence a command writes at the database's `now`: a trial's own period and reason, or the
- * licence's, which without --from starts at the end of `running`, the trial that counts now.
- */
-function newLicence(
-  terms: LicenceTerms | TrialTerms,
-  now: number,
-  running: RunningTrial | undefined,
-  by: { readonly requestRef: string; readonly executedBy: string },
-): NewLicence {
-  return {
-    ...('trial' in terms ? trialPeriod(terms.trial, now) : licencePeriod(terms, now, running)),
-    plan: terms.plan,
-    screens: terms.screens,
-    reason: 'trial' in terms ? 'trial' : terms.reason,
-    requestRef: by.requestRef,
-    executedBy: by.executedBy,
-  };
-}
-
-/**
- * Inserts one licence in the organisation of `tx`, under a fresh number. One statement that
- * skips a conflicting row instead of failing (a failed statement would end the transaction): when
- * it inserts nothing, a concurrent run committed a row after this run looked, or the number is
- * taken. In this order: the organisation already has a licence under this request reference,
- * which is returned (a repeat); a trial meets the organisation's trial that is not void
- * (licence_grant_one_trial, 0029), which is refused as the check before the insert refuses it,
- * never as a fault; else another number is drawn, LICENCE_NUMBER_DRAWS times at most. The clause
- * names no target, so each of the three is skipped, not raised.
- */
-async function insertLicence(
-  tx: OrgTx,
-  licence: NewLicence,
-  draw: LicenceNumberDraw,
-): Promise<{ readonly inserted: string } | { readonly existing: LicenceRow }> {
-  for (let attempt = 0; attempt < LICENCE_NUMBER_DRAWS; attempt += 1) {
-    const number = draw();
-    if (!LICENCE_NUMBER_PATTERN.test(number)) {
-      throw new Error(
-        `the licence number draw gave ${JSON.stringify(number)}, not a licence number`,
-      );
-    }
-    const inserted = await tx.query(
-      `INSERT INTO licence_grant
-         (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
-       VALUES (app_org_id(), $1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8)
-       ON CONFLICT DO NOTHING`,
-      [
-        number,
-        licence.plan,
-        licence.screens,
-        iso(licence.startsAt),
-        iso(licence.endsAt),
-        licence.reason,
-        licence.requestRef,
-        licence.executedBy,
-      ],
-    );
-    if (inserted.rowCount === 1) return { inserted: number };
-    const existing = await licenceOfRequest(tx, licence.requestRef);
-    if (existing !== undefined) return { existing };
-    if (licence.reason === 'trial') {
-      const trial = await trialOf(tx);
-      if (trial !== undefined) throw secondTrial(trial);
-    }
-  }
-  throw new Error(
-    `no free licence number after ${String(LICENCE_NUMBER_DRAWS)} draws; nothing was written. Run the command again`,
-  );
-}
 
 function grantEvent(orgId: string, number: string, licence: NewLicence): AuditInput {
   return systemEvent({
@@ -1177,159 +211,6 @@ function grantEvent(orgId: string, number: string, licence: NewLicence): AuditIn
       executedBy: licence.executedBy,
     },
   });
-}
-
-const plural = (count: number, one: string): string =>
-  `${String(count)} ${one}${count === 1 ? '' : 's'}`;
-
-function describeLicence(row: LicenceRow): string {
-  return `${row.licence_number} (${row.plan}, ${plural(row.screens, 'screen')}, ${iso(row.starts_at.getTime())} to ${iso(row.ends_at.getTime())}, reason ${row.reason})`;
-}
-
-/** `value` as one word of a POSIX shell command line. */
-const shellWord = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
-
-type Organisation = { readonly id: string; readonly name: string };
-
-/**
- * How to end the trial `running`, which `licence` runs into: the day before the licence starts, or
- * now when it counts already, so no day before the licence is left without one. When the licence
- * ends before the trial and no other counts then, a warning comes first. `lead` begins the line
- * above the command. The command has no `npm run`: on AWS staff start it another way.
- */
-function endOfTrial(
-  licence: LicencePeriod,
-  running: RunningTrial,
-  org: Organisation,
-  now: number,
-  lead = '',
-): string[] {
-  const [when, end] =
-    licence.startsAt > now
-      ? ['the day before the licence starts', `--until ${lastSydneyDayOf(licence.startsAt)}`]
-      : ['now', '--now'];
-  const locks =
-    licence.endsAt < running.endsAt &&
-    !running.others.some((other) => counts(other, licence.endsAt));
-  return [
-    ...(locks
-      ? [
-          `Ending the trial early leaves the organisation locked after the licence's last day, ${lastSydneyDayOf(licence.endsAt)} (Sydney): the trial would have run until ${lastSydneyDayOf(running.endsAt)}.`,
-        ]
-      : []),
-    `${lead}To end the trial ${when}, run this the way you ran this command:`,
-    `  licence-end --org ${org.id} --org-name ${shellWord(printable(org.name))} --licence ${running.licenceNumber} ${end} --request-ref <ref> --executed-by <staff>`,
-  ];
-}
-
-/**
- * What licence-grant says of a licence written while the trial `running` counts
- * (docs/licence-trials-design.md section 3.6): that it starts when the trial ends, with its first
- * day, or, when it starts earlier, that the two add up until the earlier of their last days, with
- * the command that ends the trial (endOfTrial). Nothing when no trial counts or the licence starts
- * later.
- */
-export function trialNotes(
-  licence: Pick<NewLicence, 'startsAt' | 'endsAt' | 'screens'>,
-  running: RunningTrial | undefined,
-  org: Organisation,
-  now: number,
-): string[] {
-  if (running === undefined || licence.startsAt > running.endsAt) return [];
-  const last = lastSydneyDayOf(running.endsAt);
-  if (licence.startsAt === running.endsAt) {
-    return [
-      `The licence starts when trial ${running.licenceNumber} ends: the trial's last day is ${last} and the licence's first day is ${sydneyDateOf(licence.startsAt)} (Sydney).`,
-    ];
-  }
-  const until =
-    licence.endsAt < running.endsAt
-      ? `the licence's last day, ${lastSydneyDayOf(licence.endsAt)}`
-      : `the trial's last day, ${last}`;
-  return endOfTrial(
-    licence,
-    running,
-    org,
-    now,
-    `The licence and trial ${running.licenceNumber} add up from ${sydneyDateOf(licence.startsAt)} until ${until} (Sydney): this licence's ${plural(licence.screens, 'screen')} and the trial's ${String(running.screens)}. `,
-  );
-}
-
-/**
- * What staff read after every licence change and for licence-list (spec section 5): the
- * organisation, each of its licences with its Sydney days and its instants in UTC, its state
- * from licenceStateOf at the database's clock, a warning when more screens are connected than the
- * limit (saying, while active, how many of those added last are parked), and a warning when a
- * coming start or end of a licence would park more screens than now, one line for each, with its
- * Sydney day (limitDropsOf; docs/licence-parked-screens-design.md section 3.10). Connected screens are
- * live player registrations, which the migrator reads: no new grant, and no screen is named.
- * Every read is inside the organisation, under row-level security.
- */
-async function licenceReport(
-  tx: OrgTx,
-  org: { readonly id: string; readonly name: string },
-): Promise<string[]> {
-  const now = await databaseNow(tx);
-  const rows = await licenceRows(tx);
-  const connected = first(
-    (
-      await tx.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM player_registration
-         WHERE org_id = app_org_id() AND revoked_at IS NULL`,
-      )
-    ).rows,
-  ).n;
-  const grants = rows.map(grantOf);
-  const state = licenceStateOf(grants, now);
-  const lines = [
-    `Organisation ${JSON.stringify(printable(org.name))} (${org.id}): ${plural(rows.length, 'licence')}.`,
-  ];
-  for (const [index, row] of rows.entries()) {
-    const grant = grants[index] ?? { screens: row.screens, startsAt: 0, endsAt: 0, trial: false };
-    const status = licenceStatusOf(grant, now);
-    const days =
-      status === 'void'
-        ? 'never counted'
-        : `first day ${sydneyDateOf(grant.startsAt)}, last day ${lastSydneyDayOf(grant.endsAt)} (Sydney)`;
-    lines.push(
-      `  ${row.licence_number}  ${row.plan}${row.reason === 'trial' ? '  trial' : ''}  ${plural(row.screens, 'screen')}  ${status}  ${days}  ${iso(grant.startsAt)} to ${iso(grant.endsAt)} (UTC)`,
-    );
-  }
-  if (state.state === 'active' && state.activeUntil !== null) {
-    lines.push(
-      `State: active, limit ${plural(state.limit, 'screen')}, active until ${iso(state.activeUntil)} (last day ${lastSydneyDayOf(state.activeUntil)}, Sydney).`,
-    );
-  } else if (state.state === 'locked' && state.lockedSince !== null) {
-    lines.push(
-      `State: locked since ${iso(state.lockedSince)} (last day ${lastSydneyDayOf(state.lockedSince)}, Sydney), limit 0 screens.`,
-    );
-  } else {
-    lines.push('State: try-out (no licence has counted yet), limit 0 screens.');
-  }
-  lines.push(`Screens connected: ${String(connected)}.`);
-  if (connected > state.limit) {
-    // While active, the screens over the limit are parked: the ones added last
-    // (docs/licence-parked-screens-design.md section 3.10). In try-out or locked nothing is.
-    const parked =
-      state.state === 'active' ? `: ${addedLast(connected - state.limit, 'is', 'are')} parked` : '';
-    lines.push(
-      `WARNING: ${plural(connected, 'screen')} connected, more than the limit of ${String(state.limit)}${parked}.`,
-    );
-  }
-  // Every coming drop of the limit that would park more screens, at any distance (shared
-  // decision 3: staff's tool warns whenever a change leaves the customer over the limit, now or
-  // later), so a change that causes a later drop shows even while an earlier one is pending.
-  for (const drop of limitDropsOf(grants, now, connected)) {
-    lines.push(
-      `WARNING: from ${sydneyDateOf(drop.at)} (Sydney) the limit will be ${plural(drop.limit, 'screen')} and ${String(connected)} are connected: ${addedLast(connected - drop.limit, 'will be', 'will be')} parked then, unless screens are disconnected or another licence is granted.`,
-    );
-  }
-  return lines;
-}
-
-/** "the one added last is" or "the 5 added last are", for the warning lines. */
-function addedLast(count: number, one: string, many: string): string {
-  return count === 1 ? `the one added last ${one}` : `the ${String(count)} added last ${many}`;
 }
 
 /**
@@ -1358,6 +239,130 @@ async function namedOrganisation(pool: MigratorPool, pre: PreOrgTx, args: NamedO
   return org;
 }
 
+// ---------------------------------------------------------- licence contacts
+
+/** What one run did to the organisation's licence contacts: counts only, never an address. */
+interface ContactChange {
+  readonly before: number;
+  readonly after: number;
+  readonly added: number;
+  readonly removed: number;
+}
+
+/** The organisation's licence contact addresses, read inside it. */
+async function contactEmails(tx: OrgTx): Promise<string[]> {
+  return (
+    await tx.query<{ email: string }>(
+      'SELECT email FROM licence_contact WHERE org_id = app_org_id() ORDER BY email',
+    )
+  ).rows.map((row) => row.email);
+}
+
+const sameAddresses = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((email) => b.includes(email));
+
+/**
+ * Replaces the organisation's licence contacts with `emails` (design section 3.1), inside the
+ * organisation as the migrator, under row-level security. An address that stays keeps its row, so
+ * its confirmation and its links are untouched (licence_contact_guard of 0035 never lets an
+ * address change); a removed address's row is deleted; a new one is inserted unconfirmed, with no
+ * link. Null when the list already is `emails`: nothing is written.
+ *
+ * First it locks the organisation's row FOR NO KEY UPDATE, so a second run on the same
+ * organisation waits until the first commits and then reads its list (under READ COMMITTED each
+ * statement sees what committed before it), and two runs can never leave more than five. The lock
+ * does not conflict with the FOR KEY SHARE a foreign-key insert takes on the row, so the API's
+ * writes never wait; only another staff run that writes the row (a contact write, org-feature)
+ * does. It is not a lock over the licence rows (RES-145).
+ */
+async function replaceContacts(
+  tx: OrgTx,
+  emails: readonly string[],
+): Promise<ContactChange | null> {
+  if (emails.length > LICENCE_CONTACTS_MAX) {
+    throw new RefusedError(
+      `an organisation has at most ${String(LICENCE_CONTACTS_MAX)} licence contacts; nothing was written`,
+    );
+  }
+  if (new Set(emails).size !== emails.length) {
+    throw new RefusedError('a licence contact is given twice; nothing was written');
+  }
+  const locked = await tx.query(
+    'SELECT id FROM organization WHERE id = app_org_id() FOR NO KEY UPDATE',
+  );
+  if (locked.rowCount !== 1) {
+    throw new RefusedError(
+      'the organisation was not found inside its own transaction, so its licence contacts were not locked; nothing was written',
+    );
+  }
+  const before = await contactEmails(tx);
+  if (sameAddresses(before, emails)) return null;
+  const removed = await tx.query(
+    'DELETE FROM licence_contact WHERE org_id = app_org_id() AND email <> ALL($1::text[])',
+    [emails],
+  );
+  // The rows of addresses that stay meet licence_contact_org_email_key and are left as they are.
+  const added = await tx.query(
+    `INSERT INTO licence_contact (org_id, email)
+     SELECT app_org_id(), email FROM unnest($1::text[]) AS given (email)
+     ON CONFLICT (org_id, email) DO NOTHING`,
+    [emails],
+  );
+  return {
+    before: before.length,
+    after: emails.length,
+    added: added.rowCount ?? 0,
+    removed: removed.rowCount ?? 0,
+  };
+}
+
+/** The org.licence_contact_set row of a change (design section 5.4): counts, never an address. */
+function contactEvent(
+  orgId: string,
+  change: ContactChange,
+  by: { readonly requestRef: string; readonly confirmedWith: string; readonly executedBy: string },
+): AuditInput {
+  return systemEvent({
+    action: 'org.licence_contact_set',
+    objectType: 'organization',
+    objectId: orgId,
+    detail: {
+      before: change.before,
+      after: change.after,
+      requestRef: by.requestRef,
+      confirmedWith: by.confirmedWith,
+      executedBy: by.executedBy,
+    },
+  });
+}
+
+function describeContactChange(change: ContactChange): string {
+  const kept = change.after - change.added;
+  return `Licence contacts: ${String(change.before)} before, ${String(change.after)} now (${String(kept)} kept as they were, ${String(change.added)} added unconfirmed, ${String(change.removed)} removed).`;
+}
+
+/**
+ * Every path that creates a licence leaves at least one licence contact (design section 3.1,
+ * DECIDED): contacts given with a licence are LICENCE_CONTACTS_MIN or more.
+ */
+function refuseNoContacts(given: ContactsGiven | null): void {
+  if (given !== null && given.emails.length < LICENCE_CONTACTS_MIN) {
+    throw new RefusedError(
+      'a licence is recorded with at least one licence contact: --contact names none; nothing was written',
+    );
+  }
+}
+
+/** A zone's date and time at `at`, as a person reads a clock. */
+function wallClock(timeZone: string, at: number): string {
+  return new Intl.DateTimeFormat('en-AU', {
+    timeZone,
+    dateStyle: 'full',
+    timeStyle: 'short',
+    hourCycle: 'h23',
+  }).format(at);
+}
+
 export interface OrgCreateResult extends Result {
   readonly orgId: OrgId;
   readonly siteId: string;
@@ -1370,19 +375,29 @@ export interface OrgCreateResult extends Result {
 /**
  * A new customer: the organisation, its site, one or two Owners and, unless it is a try-out, its
  * first licence or its trial, all in one transaction with their audit rows. A new organisation is
- * in try-out and has no trial, so its trial needs none of licence-grant's checks.
+ * in try-out and has no trial, so its trial needs none of licence-grant's checks. `say` prints the
+ * new id before anything is written: after a lost COMMIT staff have nothing else to look it up by.
  */
 export async function orgCreate(
   pool: MigratorPool,
   idp: IdpDirectory,
   args: OrgCreateArgs,
-  draw: LicenceNumberDraw = drawLicenceNumber,
+  say: (line: string) => void = console.log,
 ): Promise<OrgCreateResult> {
+  if (args.licence !== 'try-out' && args.contacts === null) {
+    throw new RefusedError(
+      'a licence or a trial is recorded with at least one licence contact: give --contact and --confirmed-with; nothing was written',
+    );
+  }
+  refuseNoContacts(args.contacts);
   const subjects: string[] = [];
   for (const owner of args.owners)
     subjects.push((await enabledAccount(idp, owner.username)).subject);
   // The one organisation id that no lookup returns: this command creates the organisation (D25).
   const orgId = newOrgId();
+  say(
+    `New organisation id: ${orgId}. If this command ends without saying that the organisation was created, that it was refused or that nothing was written, run \`licence-list --org ${orgId}\` before you run it again. The answer "no organisation has this id" means that nothing was created.`,
+  );
   return changeOrgAsMigrator(pool, orgId, provisionStatement('org-create'), async (tx) => {
     await lockOrgMembership(tx);
     const taken = await asDefiner(pool, tx, (definer) =>
@@ -1394,10 +409,9 @@ export async function orgCreate(
       );
     }
     // Judged before anything is written; the instants are the database's (spec 3.5, item 8).
+    const now = await databaseNow(tx);
     const licence =
-      args.licence === 'try-out'
-        ? null
-        : newLicence(args.licence, await databaseNow(tx), undefined, args);
+      args.licence === 'try-out' ? null : newLicence(args.licence, now, undefined, args);
     await tx.query('INSERT INTO organization (id, name) VALUES (app_org_id(), $1)', [args.orgName]);
     // display.site_id is NOT NULL and no route creates sites.
     const site = first(
@@ -1441,11 +455,17 @@ export async function orgCreate(
     }
     let licenceNumber: string | null = null;
     if (licence !== null) {
-      const written = await insertLicence(tx, licence, draw);
+      const written = await insertLicence(tx, licence, drawLicenceNumber);
       // The organisation is new: no licence of it can hold this request reference.
       if (!('inserted' in written)) throw new Error('a new organisation already had a licence');
       licenceNumber = written.inserted;
       created.push(grantEvent(orgId, licenceNumber, licence));
+    }
+    // In the same change as the licence: both commit, or neither (design section 3.1).
+    const contacts =
+      args.contacts === null ? null : await replaceContacts(tx, args.contacts.emails);
+    if (contacts !== null && args.contacts !== null) {
+      created.push(contactEvent(orgId, contacts, { ...args, ...args.contacts }));
     }
     return {
       value: {
@@ -1455,10 +475,13 @@ export async function orgCreate(
         licenceNumber,
         lines: [
           `Organisation ${orgId} created with site ${site.id}.`,
+          // A wrong zone looks right on every page; its time does not.
+          `Time zone ${args.timezone}: the time there is now ${wallClock(args.timezone, now)}.`,
           ...ownerIds.map((id, index) => `Owner ${index + 1}: membership ${id}`),
           licenceNumber === null
             ? 'A try-out: no licence was written.'
             : `Licence ${licenceNumber} written.`,
+          ...(contacts === null ? [] : [describeContactChange(contacts)]),
           ...(await licenceReport(tx, { id: orgId, name: args.orgName })),
         ],
       },
@@ -1523,7 +546,10 @@ export async function grantLicence(
       // The organisation's own id, from its row: never the argument (D25).
       const tx = await enterOrg(org.org_id);
       const now = await databaseNow(tx);
-      const report = () => licenceReport(tx, { id: args.orgId, name: org.name });
+      const report = (trialSaid = false) =>
+        licenceReport(tx, { id: args.orgId, name: org.name }, { trialSaid });
+      const contactsOnFile = (given: ContactsGiven) =>
+        `The licence contacts are already these ${String(given.emails.length)}; this run wrote nothing about them.`;
 
       // A repeat (the same request reference) writes nothing. It is the same licence when what
       // this command names is what was written. With no --from the start was the earlier run's
@@ -1552,6 +578,13 @@ export async function grantLicence(
             written: false,
             lines: [
               `Licence ${earlier.licence_number} was already written for request reference ${args.requestRef}; nothing changed.`,
+              ...(args.contacts === null
+                ? []
+                : [
+                    sameAddresses(await contactEmails(tx), args.contacts.emails)
+                      ? contactsOnFile(args.contacts)
+                      : 'The licence contacts were not changed: use licence-contact to change them.',
+                  ]),
               ...(await report()),
             ],
           },
@@ -1561,12 +594,12 @@ export async function grantLicence(
 
       const earlier = await licenceOfRequest(tx, args.requestRef);
       if (earlier !== undefined) return repeat(earlier);
-      const trial = await trialOf(tx);
       let running: RunningTrial | undefined;
       if ('trial' in args) {
+        const trial = await trialOf(tx);
         // Judged inside the organisation, before anything is written (design section 4.5). No
-        // lock is held (RES-145): a trial another run commits after this look meets
-        // licence_grant_one_trial, which insertLicence answers with the same refusal.
+        // lock over the licence rows is held (RES-145): a trial another run commits after this
+        // look meets licence_grant_one_trial, which insertLicence answers with the same refusal.
         if (trial !== undefined) throw secondTrial(trial);
         const { state } = licenceStateOf((await licenceRows(tx)).map(grantOf), now);
         if (state !== 'tryout') {
@@ -1574,30 +607,47 @@ export async function grantLicence(
             `the organisation is not in try-out (${state === 'active' ? 'a licence counts now' : 'its licence has ended'}): a trial is only for an organisation no licence has counted for yet; nothing was written. A further evaluation is a licence with --reason pilot`,
           );
         }
-      } else if (trial !== undefined && counts(grantOf(trial), now)) {
-        running = {
-          licenceNumber: trial.licence_number,
-          screens: trial.screens,
-          endsAt: trial.ends_at.getTime(),
-          others: (await licenceRows(tx))
-            .filter((row) => row.licence_number !== trial.licence_number)
-            .map(grantOf),
-        };
+      } else {
+        running = runningTrial(await licenceRows(tx), now);
       }
       const licence = newLicence(args, now, running, args);
+      // Judged after the licence's own refusals: never a licence that leaves the organisation
+      // without a licence contact (design section 3.1). Without --contact this read takes no lock
+      // (RES-145): a removal on request committed at the same moment can leave the licence with no
+      // contact, which fails safe (no new notices; an announced hold still starts; it is listed).
+      refuseNoContacts(args.contacts);
+      if (args.contacts === null && (await contactEmails(tx)).length === 0) {
+        throw new RefusedError(
+          'the organisation has no licence contact, and a licence is never recorded without one: give --contact and --confirmed-with; nothing was written',
+        );
+      }
       const written = await insertLicence(tx, licence, draw);
       if ('existing' in written) return repeat(written.existing);
+      // In the same change as the licence: both commit, or neither (design section 3.1).
+      const contacts =
+        args.contacts === null ? null : await replaceContacts(tx, args.contacts.emails);
+      const notes = trialNotes(licence, running, { id: args.orgId, name: org.name }, now);
       return {
         value: {
           licenceNumber: written.inserted,
           written: true,
           lines: [
             `Licence ${written.inserted} written.`,
-            ...trialNotes(licence, running, { id: args.orgId, name: org.name }, now),
-            ...(await report()),
+            ...(contacts !== null
+              ? [describeContactChange(contacts)]
+              : args.contacts !== null
+                ? [contactsOnFile(args.contacts)]
+                : []),
+            ...notes,
+            ...(await report(notes.length > 1)),
           ],
         },
-        audit: grantEvent(args.orgId, written.inserted, licence),
+        audit: [
+          grantEvent(args.orgId, written.inserted, licence),
+          ...(contacts === null || args.contacts === null
+            ? []
+            : [contactEvent(args.orgId, contacts, { ...args, ...args.contacts })]),
+        ],
       };
     },
   );
@@ -1693,6 +743,68 @@ export async function licenceEnd(
   );
 }
 
+export interface LicenceContactResult extends Result {
+  /** False when the list already was the one given, and nothing was written. */
+  readonly written: boolean;
+}
+
+/**
+ * Replaces the organisation's licence contacts (design section 3.1): one to five addresses, or
+ * none with --removed-on-request, with one org.licence_contact_set row of counts. A run that finds
+ * the list already so writes nothing, as licence-grant's repeat, so it is safe to run again. The
+ * organisation is read as every licence command reads it (namedOrganisation), and the contacts
+ * inside it, as the migrator under row-level security.
+ */
+export async function licenceContact(
+  pool: MigratorPool,
+  _idp: IdpDirectory,
+  args: LicenceContactArgs,
+): Promise<LicenceContactResult> {
+  if (args.emails.length === 0 && !args.removedOnRequest) {
+    throw new RefusedError(
+      'an organisation keeps at least one licence contact unless the customer asked to remove the last (--removed-on-request); nothing was written',
+    );
+  }
+  return changePreOrg<LicenceContactResult>(
+    pool,
+    provisionStatement('licence-contact'),
+    async (pre, enterOrg) => {
+      const org = await namedOrganisation(pool, pre, args);
+      const tx = await enterOrg(org.org_id);
+      const change = await replaceContacts(tx, args.emails);
+      const heading = `Organisation ${JSON.stringify(printable(org.name))} (${args.orgId}):`;
+      if (change === null) {
+        return {
+          value: {
+            written: false,
+            lines: [
+              args.emails.length === 0
+                ? `${heading} it already has no licence contact; nothing changed.`
+                : `${heading} its licence contacts are already these ${String(args.emails.length)}; nothing changed.`,
+            ],
+          },
+          audit: unaudited('nothing_changed'),
+        };
+      }
+      return {
+        value: {
+          written: true,
+          lines: [
+            heading,
+            describeContactChange(change),
+            ...(change.after === 0
+              ? [
+                  'The organisation has no licence contact now: it gets no new licence notices; a hold already announced still starts on its day; where the daily staff e-mail is switched on, it names this customer once a licence has started, until a contact is recorded.',
+                ]
+              : []),
+          ],
+        },
+        audit: contactEvent(args.orgId, change, args),
+      };
+    },
+  );
+}
+
 /**
  * Prints an organisation's licences and state (spec section 5). Reads only: it writes nothing,
  * so no audit row (approval 9). It reads as every licence command does: the organization row as
@@ -1759,8 +871,8 @@ export async function pending(
     // rows span every organisation (its 0013 UPDATE (status) on member_invite, its INSERT on
     // audit_event). No membership lock: only member_invite rows change, and an invite a
     // concurrent fulfil or cancel holds FOR UPDATE is skipped by the READ COMMITTED re-check.
-    // The one statement in the TypeScript tree that inserts into audit_event outside sec.ts (D25):
-    // the statement below is named, whole, in RAW_AUDIT_INSERTS of eslint.config.js, so a change to it is a
+    // One of the few statements that insert into audit_event outside sec.ts (D25): the statement
+    // below is named, whole, in RAW_AUDIT_INSERTS of eslint.config.js, so a change to it is a
     // change to that entry, and its row has the shape AuditEventShapes gives invite.cancel.
     // So this change returns no event (changePreOrg would write the rows a second time): it
     // returns the statement's own result, below.
@@ -2183,15 +1295,52 @@ export async function mfaReset(
 
 export interface RestoreOwnerResult extends Result {
   readonly ownerId: string;
-  /** The replaced Owner (successor path only). */
-  readonly removedId: string | null;
+  /** Everyone replaced (successor path only). */
+  readonly removedIds: readonly string[];
   readonly sessionsEnded: number;
   readonly invitesCancelled: number;
 }
 
 /**
+ * Refuses unless `usedRecently` names exactly those of `members` who signed in within the last 7
+ * days, with a line for each it leaves out and each it should not name. The organisation's activity
+ * history tells: a session's own row is deleted about a day after it ends.
+ */
+async function refuseRecentSignIn<M extends { readonly id: string }>(
+  tx: OrgTx,
+  members: readonly M[],
+  usedRecently: readonly string[],
+  line: (member: M, day: string) => string,
+): Promise<void> {
+  const { rows } = await tx.query<{ id: string; day: string }>(
+    `SELECT actor_id AS id,
+            to_char(max(occurred_at) AT TIME ZONE 'Australia/Sydney', 'FMDD FMMonth YYYY') AS day
+     FROM audit_event
+     WHERE org_id = app_org_id() AND category = 'auth' AND action = 'auth.login'
+       AND result = 'success' AND actor_id = ANY($1) AND occurred_at > now() - interval '7 days'
+     GROUP BY actor_id`,
+    [members.map((member) => member.id)],
+  );
+  const days = new Map(rows.map(({ id, day }) => [id, day]));
+  const problems = [
+    ...members.flatMap((member) => {
+      const day = days.get(member.id);
+      return day === undefined || usedRecently.includes(member.id) ? [] : [line(member, day)];
+    }),
+    ...usedRecently
+      .filter((id) => !days.has(id))
+      .map(
+        (id) =>
+          `--used-recently names ${id}, but the command does not stop for that id: it is not somebody this command checks, or they did not sign in within the last 7 days. Nothing was written. Run the command again without --used-recently for this id.`,
+      ),
+  ];
+  if (problems.length > 0) throw new RefusedError(problems.join('\n'));
+}
+
+/**
  * Lost-owner break-glass, on a written request approved by a second staff member: promote an
- * active member who has signed in, or put a successor in place of the only active member.
+ * active member who has signed in, or, when everyone is gone, put a successor in place of every
+ * active member. Staff name each of them, so nobody they did not name is removed.
  */
 export async function restoreOwner(
   pool: MigratorPool,
@@ -2202,6 +1351,7 @@ export async function restoreOwner(
     requestRef: args.requestRef,
     executedBy: args.executedBy,
     approvedBy: args.approvedBy,
+    ...(args.usedRecently.length > 0 ? { usedRecently: args.usedRecently } : {}),
   };
   const statement = provisionStatement('restore-owner');
   if (args.mode === 'promote') {
@@ -2229,7 +1379,11 @@ export async function restoreOwner(
           )
         ).rows,
       );
-      if (target.removed) throw new RefusedError('the member was removed; use --successor');
+      if (target.removed) {
+        throw new RefusedError(
+          'the member was removed. A removed member comes back only through an invite that an active Owner or Admin asks for (`fulfil`); --successor takes an account that was never a member of any organisation',
+        );
+      }
       if (!target.signed_in) {
         throw new RefusedError('only someone who has signed in at least once can be made an Owner');
       }
@@ -2237,6 +1391,19 @@ export async function restoreOwner(
       // The audit row names the role the member had, from the closed list.
       const from = parseRole(target.role);
       if (from === null) throw new RefusedError('the member has a role this tool does not know');
+      // The row locks wait for a sign-in under way, which holds its member's row until its commit.
+      const owners = await tx.query<{ id: string }>(
+        `SELECT id FROM membership
+         WHERE org_id = app_org_id() AND role = 'owner' AND removed_at IS NULL
+         ORDER BY created_at, id FOR NO KEY UPDATE`,
+      );
+      await refuseRecentSignIn(
+        tx,
+        owners.rows,
+        args.usedRecently,
+        ({ id }, day) =>
+          `Owner ${id} last signed in to TINNOX on ${day}. Nothing was written. Ask that Owner first: while a licence or a trial counts, they can make this person an Owner on the Users page. If that Owner is really gone, run the command again with --used-recently ${id}.`,
+      );
       await tx.query(
         "UPDATE membership SET role = 'owner' WHERE id = $1 AND org_id = app_org_id()",
         [args.membershipId],
@@ -2244,7 +1411,7 @@ export async function restoreOwner(
       return {
         value: {
           ownerId: args.membershipId,
-          removedId: null,
+          removedIds: [],
           sessionsEnded: 0,
           invitesCancelled: 0,
           lines: [
@@ -2276,7 +1443,7 @@ export async function restoreOwner(
       old: (
         await definer.query<{ org_id: string }>(
           'SELECT org_id FROM public.membership WHERE id = $1',
-          [replaces],
+          [replaces[0]],
         )
       ).rows[0],
       taken:
@@ -2286,7 +1453,9 @@ export async function restoreOwner(
           ])
         ).rows.length > 0,
     }));
-    if (found.old === undefined) throw new RefusedError('no membership has the --replaces id');
+    if (found.old === undefined) {
+      throw new RefusedError('no membership has the first --replaces id; nothing was written');
+    }
     if (found.taken) {
       throw new RefusedError(
         'the successor account already has a membership, removed or not (one organisation per person)',
@@ -2297,15 +1466,33 @@ export async function restoreOwner(
     const active = (
       await tx.query<{ id: string; role: string }>(
         `SELECT id, role FROM membership WHERE org_id = app_org_id() AND removed_at IS NULL
-         FOR NO KEY UPDATE`,
+         ORDER BY created_at, id FOR NO KEY UPDATE`,
       )
     ).rows;
-    if (active.length !== 1 || active[0]?.id !== replaces || active[0].role !== 'owner') {
+    const names = new Set(replaces);
+    const hit = active.filter((member) => names.has(member.id)).length;
+    if (hit !== active.length || hit !== names.size) {
+      const more = names.size - hit;
       throw new RefusedError(
-        '--replaces must be the active Owner and the only active member; otherwise use --promote',
+        `--replaces must name every active member of one organisation and nobody else: the organisation of the first id has ${active.length} active member${active.length === 1 ? '' : 's'}, and you named ${hit} of them${more === 0 ? '' : ` and ${more} more id(s)`}; nothing was written. If someone is still there, do not replace anybody: if that person is an Owner, no new Owner is needed, and another member who has signed in can be made an Owner with --promote`,
       );
     }
-    // First, so the last-owner trigger finds an Owner when the old one is removed.
+    const gone = active.map(({ id, role }) => {
+      // The audit row names the role the member had, from the closed list.
+      const previousRole = parseRole(role);
+      if (previousRole === null) {
+        throw new RefusedError('a member has a role this tool does not know');
+      }
+      return { id, previousRole };
+    });
+    await refuseRecentSignIn(
+      tx,
+      gone,
+      args.usedRecently,
+      ({ id, previousRole }, day) =>
+        `Membership ${id} (${ROLE_LABELS[previousRole]}) last signed in to TINNOX on ${day}. Nothing was written. Check with that person first; if they are really gone, run the command again with --used-recently ${id}.`,
+    );
+    // First, so the last-owner trigger finds an Owner when the old ones are removed.
     const { id: ownerId } = first(
       (
         await named(
@@ -2317,33 +1504,41 @@ export async function restoreOwner(
         )
       ).rows,
     );
-    await tx.query(
-      'UPDATE membership SET removed_at = now() WHERE id = $1 AND org_id = app_org_id()',
-      [replaces],
-    );
-    const cancelled = await tx.query<{ id: string; role: string }>(
-      `UPDATE member_invite SET status = 'cancelled'
-       WHERE org_id = app_org_id() AND invited_by = $1 AND status = 'pending'
-       RETURNING id, role`,
-      [replaces],
-    );
-    const sessionsEnded = await asDefiner(pool, tx, () => sessionRevokeMembership(tx, replaces));
+    const removed = [];
+    for (const { id, previousRole } of gone) {
+      await tx.query(
+        'UPDATE membership SET removed_at = now() WHERE id = $1 AND org_id = app_org_id()',
+        [id],
+      );
+      const { rows: invites } = await tx.query<{ id: string; role: string }>(
+        `UPDATE member_invite SET status = 'cancelled'
+         WHERE org_id = app_org_id() AND invited_by = $1 AND status = 'pending'
+         RETURNING id, role`,
+        [id],
+      );
+      const sessionsEnded = await asDefiner(pool, tx, () => sessionRevokeMembership(tx, id));
+      removed.push({ id, previousRole, invites, sessionsEnded });
+    }
+    const cancelled = removed.flatMap((member) => member.invites);
     return {
       value: {
         ownerId,
-        removedId: replaces,
-        sessionsEnded,
-        invitesCancelled: cancelled.rows.length,
+        removedIds: removed.map((member) => member.id),
+        sessionsEnded: removed.reduce((sum, member) => sum + member.sessionsEnded, 0),
+        invitesCancelled: cancelled.length,
         lines: [
           `Organisation ${await organisationOf(tx)}:`,
-          `Owner membership ${ownerId} created; membership ${replaces} removed (${sessionsEnded} session(s) ended, ${cancelled.rows.length} invite(s) cancelled).`,
-          "Disable the old Owner's identity-provider account.",
+          `Owner membership ${ownerId} created.`,
+          ...removed.map(
+            (member) =>
+              `Membership ${member.id} (${ROLE_LABELS[member.previousRole]}) removed: ${member.sessionsEnded} session(s) ended, ${member.invites.length} invite(s) cancelled.`,
+          ),
+          'Disable the identity-provider account of everyone removed.',
         ],
       },
-      // In the order they were written before the wrapper wrote them: each cancelled invite,
-      // the new Owner, the removed one.
+      // Each cancelled invite, the new Owner, then everyone removed.
       audit: [
-        ...cancelled.rows.map((invite) =>
+        ...cancelled.map((invite) =>
           systemEvent({
             action: 'invite.cancel',
             objectType: 'invite',
@@ -2367,18 +1562,20 @@ export async function restoreOwner(
             ...approval,
           },
         }),
-        systemEvent({
-          action: 'membership.remove',
-          objectType: 'membership',
-          objectId: replaces,
-          detail: {
-            previousRole: 'owner',
-            sessionsEnded,
-            invitesCancelled: cancelled.rows.length,
-            reason: 'owner_recovery',
-            ...approval,
-          },
-        }),
+        ...removed.map((member) =>
+          systemEvent({
+            action: 'membership.remove',
+            objectType: 'membership',
+            objectId: member.id,
+            detail: {
+              previousRole: member.previousRole,
+              sessionsEnded: member.sessionsEnded,
+              invitesCancelled: member.invites.length,
+              reason: 'owner_recovery',
+              ...approval,
+            },
+          }),
+        ),
       ],
     };
   });
@@ -2392,9 +1589,16 @@ export async function restoreOwner(
  * READ_ONLY_PROVISION_COMMANDS states no action, and the type allows that to it alone.
  */
 export const PROVISION_COMMANDS = {
-  'org-create': { run: orgCreate, audits: ['membership.create', 'org.licence_grant'] },
-  'licence-grant': { run: licenceGrant, audits: ['org.licence_grant'] },
+  'org-create': {
+    run: orgCreate,
+    audits: ['membership.create', 'org.licence_grant', 'org.licence_contact_set'],
+  },
+  'licence-grant': {
+    run: licenceGrant,
+    audits: ['org.licence_grant', 'org.licence_contact_set'],
+  },
   'licence-end': { run: licenceEnd, audits: ['org.licence_end'] },
+  'licence-contact': { run: licenceContact, audits: ['org.licence_contact_set'] },
   // Reads only (READ_ONLY_PROVISION_COMMANDS): no action, and nothing written.
   'licence-list': { run: licenceList, audits: [] },
   // The one audit row no helper writes: the expiry and its rows are one statement (see pending).
@@ -2471,11 +1675,11 @@ export interface StaffTerminal {
 
 /**
  * What a run that did not confirm tells staff: the command may or may not have been applied.
- * licence-grant and licence-end may be run again as they were: a repeat that finds its change
- * made writes nothing.
+ * licence-grant, licence-end and licence-contact may be run again as they were: a repeat that
+ * finds its change made writes nothing.
  */
 export const OUTCOME_UNKNOWN =
-  'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant and licence-end may be run again unchanged (a repeat that finds its change made writes nothing)';
+  'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end and licence-contact may be run again unchanged (a repeat that finds its change made writes nothing)';
 
 /**
  * Prints how a command ended and returns the exit code: 0 done, 1 refused, failed or unknown.
@@ -2490,7 +1694,10 @@ export function reportEnd(ended: TxEnd<Result>, terminal: StaffTerminal): 0 | 1 
       return 0;
     case 'rolled_back':
       if (ended.error instanceof RefusedError) terminal.error(`refused: ${ended.error.message}`);
-      else terminal.error(ended.error instanceof Error ? ended.error.message : ended.error);
+      else {
+        terminal.error(ended.error instanceof Error ? ended.error.message : ended.error);
+        terminal.error('Nothing was written. Running it again is safe.');
+      }
       return 1;
     case 'unknown':
       terminal.error(OUTCOME_UNKNOWN);

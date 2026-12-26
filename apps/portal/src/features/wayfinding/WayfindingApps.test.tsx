@@ -6,17 +6,29 @@
  * version. The maps are INVENTED (wayfinding.test-support.ts): the hidden plant room of the yard
  * must never be offered, named or shown.
  */
-import type { PushPlanResponse, Role, WayfindingAppDto, WayfindingMapDto } from '@tinnox/contracts';
+import type {
+  LicenceSummary,
+  PushPlanResponse,
+  Role,
+  WayfindingAppDto,
+  WayfindingMapDto,
+} from '@tinnox/contracts';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { PushContext, type PushContextValue } from '../push/PushContext.tsx';
-import { sessionFor } from '../../session/session.test-support.tsx';
+import {
+  ACTIVE_LICENCE,
+  HELD_LICENCE,
+  LOCKED_LICENCE,
+  sessionFor,
+  WARNED_LICENCE,
+} from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { WayfindingMapPage } from './WayfindingMapPage.tsx';
 import { WayfindingMapsPage } from './WayfindingMapsPage.tsx';
@@ -120,10 +132,19 @@ const pushValue = (): PushContextValue => ({
   refreshPending: () => undefined,
 });
 
-function frame(role: Role, on: boolean, element: ReactNode, at: string) {
+function frame(
+  role: Role,
+  on: boolean,
+  element: ReactNode,
+  at: string,
+  licence: LicenceSummary = ACTIVE_LICENCE,
+) {
   return (
     <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
+      session={sessionFor(role, {
+        features: { webPages: false, wayfinding: on, directory: true },
+        licence,
+      })}
     >
       <ToastProvider>
         <PushContext value={pushValue()}>
@@ -142,10 +163,10 @@ function frame(role: Role, on: boolean, element: ReactNode, at: string) {
   );
 }
 
-const openList = (role: Role, on = true) =>
-  render(frame(role, on, <WayfindingMapsPage />, '/apps/wayfinding'));
-const openMap = (role: Role, on = true) =>
-  render(frame(role, on, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`));
+const openList = (role: Role, on = true, licence?: LicenceSummary) =>
+  render(frame(role, on, <WayfindingMapsPage />, '/apps/wayfinding', licence));
+const openMap = (role: Role, on = true, licence?: LicenceSummary) =>
+  render(frame(role, on, <WayfindingMapPage />, `/apps/wayfinding/${MAP.id}`, licence));
 
 const shows = async (locator: Locator, text: string) => {
   await expect.poll(() => locator.query()?.textContent ?? '').toContain(text);
@@ -625,6 +646,80 @@ describe('the wording of a withdrawal, a deletion and a revocation', () => {
       dialog.getByTestId('wayfinding-revoke-screens'),
       'keeps the dead code, and a push to it is refused, until its Wayfinding app names another link or none.',
     );
+  });
+});
+
+// While every screen shows the holding screen, "Screens keep showing…" is true only of what
+// follows the hold (Michael, 25 December 2026).
+describe('the wording about screens while the organisation is on hold', () => {
+  const KEEP = 'Screens keep showing what their last push gave them until they are pushed again.';
+  const ON_HOLD =
+    'Your screens are on hold now. What follows is about what they show when the hold ends.';
+  const fromMenu = async (
+    screen: Awaited<ReturnType<typeof openMap>>,
+    of: string,
+    item: string,
+  ) => {
+    await screen.getByRole('button', { name: `Actions for ${of}` }).click();
+    await screen.getByRole('menuitem', { name: item }).click();
+  };
+  const PLACES = [
+    {
+      where: 'the notice of older screens, to a Viewer',
+      open: async (licence: LicenceSummary) => {
+        api.getWayfindingMapScreens.mockResolvedValue({
+          current: 1,
+          older: 1,
+          olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+        });
+        return (await openMap('viewer', true, licence)).getByTestId('wayfinding-older-screens');
+      },
+    },
+    {
+      where: 'the withdrawal of a map',
+      open: async (licence: LicenceSummary) => {
+        const screen = await openMap('owner', true, licence);
+        await screen.getByTestId('wayfinding-version-withdraw').click();
+        return screen.getByTestId('wayfinding-withdraw-screens');
+      },
+    },
+    {
+      where: 'the deletion of a map',
+      open: async (licence: LicenceSummary) => {
+        const screen = await openMap('owner', true, licence);
+        await screen.getByTestId('wayfinding-delete').click();
+        return screen.getByTestId('wayfinding-delete-screens');
+      },
+    },
+    {
+      where: 'the revocation of a link',
+      open: async (licence: LicenceSummary) => {
+        const screen = await openMap('owner', true, licence);
+        await fromMenu(screen, 'Main entrance sign', 'Revoke');
+        return screen.getByTestId('wayfinding-revoke-screens');
+      },
+    },
+    {
+      where: 'the deletion of a Wayfinding app',
+      open: async (licence: LicenceSummary) => {
+        const screen = await openList('editor', true, licence);
+        await fromMenu(screen, FOYER.name, 'Delete');
+        return screen.getByTestId('wayfinding-app-delete-dialog');
+      },
+    },
+  ];
+
+  it.each(PLACES)('$where: says first that the screens are on hold', async ({ open }) => {
+    await shows(await open(HELD_LICENCE), `${ON_HOLD} ${KEEP}`);
+  });
+
+  it.each(PLACES)('$where: says nothing of a hold before one starts', async ({ open }) => {
+    for (const licence of [ACTIVE_LICENCE, LOCKED_LICENCE, WARNED_LICENCE]) {
+      const place = await open(licence);
+      await shows(place, KEEP);
+      expect(place.query()?.textContent).not.toContain('on hold');
+      await cleanup();
+    }
   });
 });
 

@@ -20,7 +20,7 @@ import {
   NO_PUBLISHED_MAPS,
   PANEL_HINT,
   publishedMaps,
-  SCREENS_KEEP_NOTE,
+  screensKeepNote,
   screenDescription,
   type ScreenWords,
   toggleCategory,
@@ -31,6 +31,7 @@ import {
   type AppErrors,
   type WayfindingAppDraft,
 } from '../../lib/wayfindingApps.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { RefreshCw } from '../../ui/icons.ts';
 import {
   Banner,
@@ -328,6 +329,7 @@ function ChosenMap({
   onReadAgain,
   mapField,
 }: ChosenMapProps) {
+  const { held } = useSession().licence;
   const part = usePublicPart(map.id, versionId, readSeq);
   const loadLinks = useCallback(
     (signal: AbortSignal) => {
@@ -507,7 +509,7 @@ function ChosenMap({
               ? 'The links could not be read. Try again below: until they are read the code cannot be changed.'
               : links.status === 'ready' && links.refreshError !== null
                 ? 'The links could not be read again, so these are the links read before. Try again below.'
-                : `A link of this map: the screen draws its code, which a phone scans to open the map. ${SCREENS_KEEP_NOTE}`
+                : `A link of this map: the screen draws its code, which a phone scans to open the map. ${screensKeepNote(held)}`
           }
         >
           {(control) => (
