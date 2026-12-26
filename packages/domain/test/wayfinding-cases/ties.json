@@ -1,0 +1,434 @@
+{
+  "about": "On floor 0 two corridors run 100 m east, 10 m apart: a-north and b-south. The Desk is midway between their west ends, joined to them by link-north and link-south. The Kiosk is 60 m east, exactly between the two corridors, 5 m from each. Floors 1 and 2 have a corridor each, hall-1 and hall-2, 40 m east from above the Desk. Stairs: a-low from floor 0 to 1 and through from 0 by 1 to 2, both at the Desk; b-high from 1 to 2 at the east end. The Terrace is on floor 2 at the east end.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "f0",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "f1",
+            "ordinal": 1,
+            "name": "Level 1",
+            "short_name": "L1",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "f2",
+            "ordinal": 2,
+            "name": "Level 2",
+            "short_name": "L2",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -30] },
+          "properties": {
+            "ref": "desk",
+            "level": "f0",
+            "kind": "information",
+            "name": "Desk",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0006231, -30] },
+          "properties": {
+            "ref": "kiosk",
+            "level": "f0",
+            "kind": "kiosk",
+            "name": "Kiosk",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0004154, -30] },
+          "properties": {
+            "ref": "terrace",
+            "level": "f2",
+            "kind": "cafe",
+            "name": "Terrace",
+            "code": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30.000045],
+              [135.0010384, -30.000045]
+            ]
+          },
+          "properties": {
+            "ref": "b-south",
+            "level": "f0",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -29.999955],
+              [135.0010384, -29.999955]
+            ]
+          },
+          "properties": {
+            "ref": "a-north",
+            "level": "f0",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30.000045],
+              [135, -30]
+            ]
+          },
+          "properties": {
+            "ref": "link-south",
+            "level": "f0",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135, -29.999955]
+            ]
+          },
+          "properties": {
+            "ref": "link-north",
+            "level": "f0",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "hall-1",
+            "level": "f1",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "hall-2",
+            "level": "f2",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "connectors": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135, -30],
+              [135, -30]
+            ]
+          },
+          "properties": {
+            "ref": "a-low",
+            "kind": "stairs",
+            "name": null,
+            "levels": ["f0", "f1"],
+            "modes": "walk",
+            "step_free": false,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "b-high",
+            "kind": "stairs",
+            "name": null,
+            "levels": ["f1", "f2"],
+            "modes": "walk",
+            "step_free": false,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135, -30],
+              [135, -30],
+              [135, -30]
+            ]
+          },
+          "properties": {
+            "ref": "through",
+            "kind": "stairs",
+            "name": null,
+            "levels": ["f0", "f1", "f2"],
+            "modes": "walk",
+            "step_free": false,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "a place as near two paths is put on the one whose reference comes first",
+      "question": {
+        "from": { "kind": "place", "ref": "desk" },
+        "to": { "kind": "place", "ref": "kiosk" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["link-north", "a-north"],
+        "rides": [],
+        "lengthM": 65,
+        "timeS": 54.17,
+        "startOffPathM": 0,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -29.999955],
+            [135.0006231, -29.999955]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "and on the other when that one is closed",
+      "question": {
+        "from": { "kind": "place", "ref": "desk" },
+        "to": { "kind": "place", "ref": "kiosk" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["a-north"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["link-south", "b-south"],
+        "rides": [],
+        "lengthM": 65,
+        "timeS": 54.17,
+        "startOffPathM": 0,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -30.000045],
+            [135.0006231, -30.000045]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "of two ways as quick, the one with fewer rides",
+      "question": {
+        "from": { "kind": "place", "ref": "desk" },
+        "to": { "kind": "place", "ref": "terrace" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["hall-2"],
+        "rides": ["through"],
+        "lengthM": 40,
+        "timeS": 63.33,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -30]
+          ],
+          [
+            [135, -30],
+            [135.0004154, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "and the two rides when that one is closed",
+      "question": {
+        "from": { "kind": "place", "ref": "desk" },
+        "to": { "kind": "place", "ref": "terrace" },
+        "profile": { "kind": "walk" },
+        "closed": { "connectors": ["through"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["hall-1"],
+        "rides": ["a-low", "b-high"],
+        "lengthM": 40,
+        "timeS": 63.33,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -30]
+          ],
+          [
+            [135, -30],
+            [135.0004154, -30]
+          ],
+          [
+            [135.0004154, -30],
+            [135.0004154, -30]
+          ]
+        ]
+      }
+    }
+  ]
+}

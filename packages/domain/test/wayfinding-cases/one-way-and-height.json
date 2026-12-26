@@ -1,0 +1,533 @@
+{
+  "about": "A yard. The bridge road runs 100 m east under a bridge 3.5 m high. The ring road leaves its west end, goes 60 m north, 100 m east and 60 m south to its east end: 220 m, 4.5 m high, one-way for vehicles that way round. The haul road, for vehicles only, runs 30 m south from the west end. The turnstile path, for walkers, leads 60 m further east from the east end, one-way for everyone. The Gate is 5 m west of the west end, the Dock 5 m south of the east end, the Exit 5 m past the turnstile path.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0005396],
+                [135.0018692, -30.0005396],
+                [135.0018692, -29.9992805],
+                [134.9997923, -29.9992805],
+                [134.9997923, -30.0005396]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "yard",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": true,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [134.9999481, -30] },
+          "properties": {
+            "ref": "gate",
+            "level": "yard",
+            "kind": "gate",
+            "name": "Gate",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0010384, -30.000045] },
+          "properties": {
+            "ref": "dock",
+            "level": "yard",
+            "kind": "dock",
+            "name": "Dock",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0017134, -30] },
+          "properties": {
+            "ref": "exit",
+            "level": "yard",
+            "kind": "gate",
+            "name": "Exit",
+            "code": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0010384, -30]
+            ]
+          },
+          "properties": {
+            "ref": "bridge",
+            "level": "yard",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": 3.5,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135, -29.9994604],
+              [135.0010384, -29.9994604],
+              [135.0010384, -30]
+            ]
+          },
+          "properties": {
+            "ref": "ring",
+            "level": "yard",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "vehicles",
+            "max_height_m": 4.5,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135, -30.0002698]
+            ]
+          },
+          "properties": {
+            "ref": "haul",
+            "level": "yard",
+            "name": null,
+            "modes": "vehicle",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0010384, -30],
+              [135.0016615, -30]
+            ]
+          },
+          "properties": {
+            "ref": "turnstile",
+            "level": "yard",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "all",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "connectors": { "type": "FeatureCollection", "features": [] }
+  },
+  "cases": [
+    {
+      "name": "a truck lower than the bridge",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["bridge"],
+        "rides": [],
+        "lengthM": 100,
+        "timeS": 24,
+        "startOffPathM": 5,
+        "endOffPathM": 5,
+        "lowestClearanceM": 3.5,
+        "lines": [
+          [
+            [135, -30],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a truck exactly as high as the bridge goes round",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle", "heightM": 3.5 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["ring"],
+        "rides": [],
+        "lengthM": 220,
+        "timeS": 52.8,
+        "startOffPathM": 5,
+        "endOffPathM": 5,
+        "lowestClearanceM": 4.5,
+        "lines": [
+          [
+            [135, -30],
+            [135, -29.9994604],
+            [135.0010384, -29.9994604],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a truck too high for both roads",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle", "heightM": 4.5 }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": "to", "nearestPathM": 100 }
+    },
+    {
+      "name": "a truck too high for the bridge may not go back round the one-way road",
+      "question": {
+        "from": { "kind": "place", "ref": "dock" },
+        "to": { "kind": "place", "ref": "gate" },
+        "profile": { "kind": "vehicle", "heightM": 3.5 }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
+    },
+    {
+      "name": "a truck lower than the bridge comes back under it",
+      "question": {
+        "from": { "kind": "place", "ref": "dock" },
+        "to": { "kind": "place", "ref": "gate" },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["bridge"],
+        "rides": [],
+        "lengthM": 100,
+        "timeS": 24,
+        "startOffPathM": 5,
+        "endOffPathM": 5,
+        "lowestClearanceM": 3.5,
+        "lines": [
+          [
+            [135.0010384, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a truck on the one-way road goes on round it, to a point just behind",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0008308, "lat": -29.9994604 },
+        "to": { "kind": "position", "level": "yard", "lon": 135.0002077, "lat": -29.9994604 },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["ring", "bridge", "ring"],
+        "rides": [],
+        "lengthM": 260,
+        "timeS": 62.4,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": 3.5,
+        "lines": [
+          [
+            [135.0008308, -29.9994604],
+            [135.0010384, -29.9994604],
+            [135.0010384, -30],
+            [135, -30],
+            [135, -29.9994604],
+            [135.0002077, -29.9994604]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a walker there turns back",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0008308, "lat": -29.9994604 },
+        "to": { "kind": "position", "level": "yard", "lon": 135.0002077, "lat": -29.9994604 },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["ring"],
+        "rides": [],
+        "lengthM": 60,
+        "timeS": 50,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0008308, -29.9994604],
+            [135.0002077, -29.9994604]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a walker may go against a road that is one-way for vehicles",
+      "question": {
+        "from": { "kind": "place", "ref": "dock" },
+        "to": { "kind": "place", "ref": "gate" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["bridge"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["ring"],
+        "rides": [],
+        "lengthM": 220,
+        "timeS": 183.33,
+        "startOffPathM": 5,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0010384, -30],
+            [135.0010384, -29.9994604],
+            [135, -29.9994604],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "out through the turnstile",
+      "question": {
+        "from": { "kind": "place", "ref": "dock" },
+        "to": { "kind": "place", "ref": "exit" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["turnstile"],
+        "rides": [],
+        "lengthM": 60,
+        "timeS": 50,
+        "startOffPathM": 5,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0010384, -30],
+            [135.0016615, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "never in through it",
+      "question": {
+        "from": { "kind": "place", "ref": "exit" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
+    },
+    {
+      "name": "a truck to a place on a path for walkers",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "exit" },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": "to", "nearestPathM": 65 }
+    },
+    {
+      "name": "a truck of no height is not guessed at",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle", "heightM": 0 }
+      },
+      "answer": {
+        "kind": "none",
+        "reason": "invalid_vehicle_height",
+        "end": null,
+        "nearestPathM": null
+      }
+    },
+    {
+      "name": "a truck whose height is not given",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle" }
+      },
+      "answer": {
+        "kind": "none",
+        "reason": "invalid_vehicle_height",
+        "end": null,
+        "nearestPathM": null
+      }
+    },
+    {
+      "name": "a profile there is none of is not taken for walking",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "bicycle" }
+      },
+      "answer": { "kind": "none", "reason": "invalid_profile", "end": null, "nearestPathM": null }
+    },
+    {
+      "name": "a truck from beside the road for vehicles",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0001038, "lat": -30.0001799 },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["haul", "bridge"],
+        "rides": [],
+        "lengthM": 120,
+        "timeS": 28.8,
+        "startOffPathM": 10,
+        "endOffPathM": 5,
+        "lowestClearanceM": 3.5,
+        "lines": [
+          [
+            [135, -30.0001799],
+            [135, -30],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a walker there is put on the nearest path for walkers",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0001038, "lat": -30.0001799 },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["bridge"],
+        "rides": [],
+        "lengthM": 90,
+        "timeS": 75,
+        "startOffPathM": 20,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0001038, -30],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a walker beside a closed path is put on the nearest open one",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0002077, "lat": -30.000045 },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["bridge"] }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["ring"],
+        "rides": [],
+        "lengthM": 220,
+        "timeS": 183.33,
+        "startOffPathM": 20.62,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -29.9994604],
+            [135.0010384, -29.9994604],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "from a position over 30 m from every path",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0003115, "lat": -30.0003597 },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "off_map", "end": "from", "nearestPathM": 40 }
+    },
+    {
+      "name": "unless the phone says it may be that far out",
+      "question": {
+        "from": {
+          "kind": "position",
+          "level": "yard",
+          "lon": 135.0003115,
+          "lat": -30.0003597,
+          "accuracyM": 45
+        },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["bridge"],
+        "rides": [],
+        "lengthM": 70,
+        "timeS": 58.33,
+        "startOffPathM": 40,
+        "endOffPathM": 5,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0003115, -30],
+            [135.0010384, -30]
+          ]
+        ]
+      }
+    }
+  ]
+}

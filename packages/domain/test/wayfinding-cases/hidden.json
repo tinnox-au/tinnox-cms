@@ -1,0 +1,395 @@
+{
+  "about": "A staff passage, hidden, runs 60 m east. The Lobby is 4 m west of its west end and the Café 4 m east of its east end. The public way goes round, from the one end to the other: 40 m north, 60 m east, 40 m south. The Vault, hidden too, is 1 m from the middle of the passage. Below is a hidden cellar with a corridor under the passage, reached by a hidden lift at the east end; the Store is at its west end.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0008308, -30.0001799],
+                [135.0008308, -29.9994604],
+                [134.9997923, -29.9994604],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "g",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0008308, -30.0001799],
+                [135.0008308, -29.9994604],
+                [134.9997923, -29.9994604],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "cellar",
+            "ordinal": -1,
+            "name": "Level -1",
+            "short_name": "L-1",
+            "building": null,
+            "outdoor": false,
+            "audience": "hidden"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [134.9999585, -30] },
+          "properties": {
+            "ref": "lobby",
+            "level": "g",
+            "kind": "entrance",
+            "name": "Lobby",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0006646, -30] },
+          "properties": {
+            "ref": "cafe",
+            "level": "g",
+            "kind": "cafe",
+            "name": "Café",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0003115, -30.000009] },
+          "properties": {
+            "ref": "vault",
+            "level": "g",
+            "kind": "room",
+            "name": "Vault",
+            "code": null,
+            "audience": "hidden"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -30] },
+          "properties": {
+            "ref": "store",
+            "level": "cellar",
+            "kind": "room",
+            "name": "Store",
+            "code": null,
+            "audience": "hidden"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0006231, -30]
+            ]
+          },
+          "properties": {
+            "ref": "staff",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "hidden"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135, -29.9996403],
+              [135.0006231, -29.9996403],
+              [135.0006231, -30]
+            ]
+          },
+          "properties": {
+            "ref": "round",
+            "level": "g",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0006231, -30]
+            ]
+          },
+          "properties": {
+            "ref": "below",
+            "level": "cellar",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "hidden"
+          }
+        }
+      ]
+    },
+    "connectors": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0006231, -30],
+              [135.0006231, -30]
+            ]
+          },
+          "properties": {
+            "ref": "service-lift",
+            "kind": "lift",
+            "name": null,
+            "levels": ["cellar", "g"],
+            "modes": "walk",
+            "step_free": true,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "hidden"
+          }
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "the public goes round",
+      "question": {
+        "from": { "kind": "place", "ref": "lobby" },
+        "to": { "kind": "place", "ref": "cafe" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["round"],
+        "rides": [],
+        "lengthM": 140,
+        "timeS": 116.67,
+        "startOffPathM": 4,
+        "endOffPathM": 4,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -29.9996403],
+            [135.0006231, -29.9996403],
+            [135.0006231, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "the organisation’s own view goes through",
+      "question": {
+        "from": { "kind": "place", "ref": "lobby" },
+        "to": { "kind": "place", "ref": "cafe" },
+        "profile": { "kind": "walk" },
+        "audience": "all"
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["staff"],
+        "rides": [],
+        "lengthM": 60,
+        "timeS": 50,
+        "startOffPathM": 4,
+        "endOffPathM": 4,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0006231, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a hidden place",
+      "question": {
+        "from": { "kind": "place", "ref": "lobby" },
+        "to": { "kind": "place", "ref": "vault" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "unknown_place", "end": "to", "nearestPathM": null }
+    },
+    {
+      "name": "gets the answer of a place that never was",
+      "question": {
+        "from": { "kind": "place", "ref": "lobby" },
+        "to": { "kind": "place", "ref": "nowhere" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "unknown_place", "end": "to", "nearestPathM": null }
+    },
+    {
+      "name": "from a hidden place",
+      "question": {
+        "from": { "kind": "place", "ref": "vault" },
+        "to": { "kind": "place", "ref": "lobby" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "unknown_place", "end": "from", "nearestPathM": null }
+    },
+    {
+      "name": "the hidden place, for the organisation",
+      "question": {
+        "from": { "kind": "place", "ref": "lobby" },
+        "to": { "kind": "place", "ref": "vault" },
+        "profile": { "kind": "walk" },
+        "audience": "all"
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["staff"],
+        "rides": [],
+        "lengthM": 30,
+        "timeS": 25,
+        "startOffPathM": 4,
+        "endOffPathM": 1,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0003115, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "an audience there is none of sees what the public sees",
+      "question": {
+        "from": { "kind": "place", "ref": "lobby" },
+        "to": { "kind": "place", "ref": "vault" },
+        "profile": { "kind": "walk" },
+        "audience": "staff"
+      },
+      "answer": { "kind": "none", "reason": "unknown_place", "end": "to", "nearestPathM": null }
+    },
+    {
+      "name": "a position beside the hidden passage is put on the public way",
+      "question": {
+        "from": { "kind": "position", "level": "g", "lon": 135.0002077, "lat": -29.999955 },
+        "to": { "kind": "place", "ref": "cafe" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["round"],
+        "rides": [],
+        "lengthM": 135,
+        "timeS": 112.5,
+        "startOffPathM": 20,
+        "endOffPathM": 4,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -29.999955],
+            [135, -29.9996403],
+            [135.0006231, -29.9996403],
+            [135.0006231, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a position on the hidden level",
+      "question": {
+        "from": { "kind": "position", "level": "cellar", "lon": 135.0001038, "lat": -30 },
+        "to": { "kind": "place", "ref": "cafe" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "unknown_level", "end": "from", "nearestPathM": null }
+    },
+    {
+      "name": "gets the answer of a level that never was",
+      "question": {
+        "from": { "kind": "position", "level": "attic", "lon": 135.0001038, "lat": -30 },
+        "to": { "kind": "place", "ref": "cafe" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "unknown_level", "end": "from", "nearestPathM": null }
+    },
+    {
+      "name": "by the hidden lift, for the organisation",
+      "question": {
+        "from": { "kind": "place", "ref": "cafe" },
+        "to": { "kind": "place", "ref": "store" },
+        "profile": { "kind": "step_free" },
+        "audience": "all"
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["below"],
+        "rides": ["service-lift"],
+        "lengthM": 60,
+        "timeS": 86,
+        "startOffPathM": 4,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0006231, -30],
+            [135.0006231, -30]
+          ],
+          [
+            [135.0006231, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    }
+  ]
+}
