@@ -983,3 +983,6 @@ Merged to main with every check that ran passed: the editor's save flow, warning
 
 ### CMS-190
 from: CMS-185
+
+**Notes**
+- 26 Dec: PR 362 is open: the cases, plus two corrections to the route finder from the Opus review of PR 356 (a very long path on a small stack, and memory kept by the closure check). Fable 5.2 has not reviewed PR 356 yet: usage limit.
