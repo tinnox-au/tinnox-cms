@@ -1042,6 +1042,9 @@ from: CMS-37
 ### CMS-194
 from: CMS-37
 
+**Notes**
+- 26 Dec: 93 days limits a report's length, not its age. In the same release, the report, both exports and the portal refuse or mark a period older than what is kept. Test a Melbourne day and a daylight-saving change.
+
 ### CMS-195
 from: CMS-37
 
