@@ -107,12 +107,44 @@ def ask_pin(terminal, serial):
         termios.tcsetattr(fd, termios.TCSAFLUSH, new)
         terminal.write(f"PIN of YubiKey {serial}: ")
         terminal.flush()
-        pin = terminal.readline()
+        pin = read_line(fd)
     finally:
         termios.tcsetattr(fd, termios.TCSAFLUSH, old)
         terminal.write("\n")
         terminal.flush()
-    return pin.rstrip("\r\n")
+    return pin
+
+
+def read_line(fd):
+    """One line typed on the terminal, without its end (what was typed, when the input ends).
+
+    Never waits in a read. Python runs a signal's handler between its own steps, not inside a
+    read: a stop signal that came just before a read of the terminal began would leave the read
+    waiting for a key, and echo off for good. So the wait is on the terminal and on a pipe that
+    every signal writes a byte to (signal.set_wakeup_fd), and the handler runs as the loop goes
+    round, before the next wait.
+    """
+    import select
+
+    wake, woken = os.pipe()
+    os.set_blocking(woken, False)
+    earlier = signal.set_wakeup_fd(woken)
+    line = b""
+    try:
+        while not line.endswith(b"\n"):
+            ready, _, _ = select.select([fd, wake], [], [])
+            if wake in ready:
+                os.read(wake, 64)
+                continue
+            chunk = os.read(fd, 64)
+            if not chunk:
+                break
+            line += chunk
+    finally:
+        signal.set_wakeup_fd(earlier)
+        os.close(wake)
+        os.close(woken)
+    return line.decode("utf-8").rstrip("\r\n")
 
 
 def stop(signum, frame):

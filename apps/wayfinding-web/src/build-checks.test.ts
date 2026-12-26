@@ -17,7 +17,6 @@ import {
   assertNoInlineScript,
   assertNoMapFile,
   assertPolicyMeta,
-  DEFAULT_DEV_MAP_DIR,
   DEVELOPER_TEXT_MARKERS,
   FOREIGN_TABLE_MARKERS,
   HEADER_POLICY,
@@ -26,7 +25,6 @@ import {
   mapFileFor,
   resolveDevApiOrigin,
   POLICY,
-  resolveDevMapDir,
   resolveDevSiteDir,
   SECURITY_HEADERS,
   wayfindingPlugin,
@@ -229,7 +227,7 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
     ]);
   });
 
-  it('forwards exactly /map/v1/* to the API, compressed, and no other host forwards it', () => {
+  it('[B27.8] forwards exactly /map/v1/* to the API, compressed, and no other host forwards it', () => {
     expect(site.filter((line) => line.includes('reverse_proxy'))).toEqual([
       '\t\treverse_proxy api:4000',
     ]);
@@ -262,9 +260,11 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
   });
 
   // Every line Caddy writes goes to CloudWatch; a 502's error line would otherwise hold the
-  // visitor's address, their own network's X-Forwarded-For, and a signed media URL's sig.
-  // Tried against Caddy 2.11.9 (the plan's record of step 2.6).
-  it('takes the visitor’s address, the headers and a signature out of every line', () => {
+  // visitor's address, their own network's X-Forwarded-For, a signed media URL's sig, and the
+  // code and state of a sign-in's callback. Those two are named here, not in
+  // REDACTED_QUERY_PARAMS, which the API's log filter reads too.
+  // Tried against Caddy 2.11.9 (the plan's record of step 2.6; code and state on 2026-12-24).
+  it('[B27.8] takes the visitor’s address, the headers and a signature out of every line', () => {
     const global = caddyBlock(DEPLOYED_CADDYFILE, '');
     const start = global.indexOf('\tlog default {');
     const filter = [
@@ -277,7 +277,9 @@ describe('the deployed edge of the map host (infra/deploy/Caddyfile)', () => {
       '\t\t\t\trequest>client_ip delete',
       '\t\t\t\trequest>headers delete',
       '\t\t\t\trequest>uri query {',
-      ...REDACTED_QUERY_PARAMS.map((name) => `\t\t\t\t\treplace ${name} REDACTED`),
+      ...[...REDACTED_QUERY_PARAMS, 'code', 'state'].map(
+        (name) => `\t\t\t\t\treplace ${name} REDACTED`,
+      ),
       '\t\t\t\t}',
       '\t\t\t}',
       '\t\t}',
@@ -358,19 +360,22 @@ describe('the development Caddy edge serves site.json as the Vite servers do', (
     expect(handle).toContain('uri strip_prefix /map');
     expect(handle).toContain('header Cache-Control "no-store"');
     expect(handle).toContain('header Content-Type "application/json"');
-    // The name is not taken from the request; the headers are the one block for every response.
-    expect(CADDYFILE).toContain(
-      '@mapfile path /map/roads.geojson /map/places.geojson /map/areas.geojson',
-    );
+    // The name is not taken from the request, and it is the only map file the edge serves.
+    expect(CADDYFILE).toContain('path /map/site.json');
+    expect(CADDYFILE.match(/\{\$WAYFINDING_DEV_[A-Z_]+\}/g)?.sort()).toEqual([
+      '{$WAYFINDING_DEV_HOST}',
+      '{$WAYFINDING_DEV_SITE_DIR}',
+      '{$WAYFINDING_DEV_SITE_DIR}',
+    ]);
+    expect(CADDYFILE).not.toContain('geojson');
+    expect(CADDYFILE).not.toContain('WAYFINDING_DEV_MAP_DIR');
   });
 });
 
 describe('the dev and preview map files', () => {
-  it('serves exactly the three file names, and the one format 2 name, under /map/', () => {
+  it('serves exactly the one name under /map/', () => {
+    expect(mapFileFor('/map/site.json')).toEqual({ status: 200, name: 'site.json' });
     expect(mapFileFor('/map/site.json?x=1')).toEqual({ status: 200, name: 'site.json' });
-    expect(mapFileFor('/map/roads.geojson')).toEqual({ status: 200, name: 'roads.geojson' });
-    expect(mapFileFor('/map/places.geojson?x=1')).toEqual({ status: 200, name: 'places.geojson' });
-    expect(mapFileFor('/map/areas.geojson')).toEqual({ status: 200, name: 'areas.geojson' });
   });
 
   it.each([
@@ -379,6 +384,9 @@ describe('the dev and preview map files', () => {
     '/map/../package.json',
     '/map/..%2fpackage.json',
     '/map/%2e%2e/vite.config.ts',
+    '/map/roads.geojson',
+    '/map/places.geojson',
+    '/map/areas.geojson?x=1',
     '/map/roads.geojson/',
     '/map//roads.geojson',
     '/map/sub/roads.geojson',
@@ -436,17 +444,6 @@ describe('the dev and preview map files', () => {
     expect(mapFileFor('/mapping')).toBeNull();
     expect(mapFileFor(undefined)).toBeNull();
   });
-
-  it('takes WAYFINDING_DEV_MAP_DIR only as an absolute directory, else the synthetic map', () => {
-    expect(resolveDevMapDir(undefined)).toBe(DEFAULT_DEV_MAP_DIR);
-    expect(resolveDevMapDir('')).toBe(DEFAULT_DEV_MAP_DIR);
-    expect(DEFAULT_DEV_MAP_DIR.endsWith(join('wayfinding-web', 'dev-map'))).toBe(true);
-    expect(() => resolveDevMapDir('dev-map')).toThrow(/absolute/);
-    expect(() => resolveDevMapDir(join(DEFAULT_DEV_MAP_DIR, 'roads.geojson'))).toThrow(
-      /not a directory/,
-    );
-    expect(resolveDevMapDir(DEFAULT_DEV_MAP_DIR)).toBe(DEFAULT_DEV_MAP_DIR);
-  });
 });
 
 describe('the format 2 map file of the dev and preview servers and of Caddy', () => {
@@ -479,13 +476,10 @@ describe('the format 2 map file of the dev and preview servers and of Caddy', ()
     expect(() => resolveDevSiteDir(odd)).toThrow(/not a regular file/);
   });
 
-  it('never repeats what a variable holds in an error: the map directory either', () => {
+  it('never repeats what the variable holds in an error', () => {
     for (const call of [
       () => resolveDevSiteDir(join(dir, 'private-yard')),
       () => resolveDevSiteDir('private-yard'),
-      () => resolveDevMapDir(join(dir, 'private-yard')),
-      () => resolveDevMapDir('private-yard'),
-      () => resolveDevMapDir(join(dir, 'site.json')),
     ]) {
       let message = '';
       try {
@@ -493,7 +487,7 @@ describe('the format 2 map file of the dev and preview servers and of Caddy', ()
       } catch (error) {
         message = String(error);
       }
-      expect(message).toMatch(/WAYFINDING_DEV_(SITE|MAP)_DIR/);
+      expect(message).toContain('WAYFINDING_DEV_SITE_DIR');
       expect(message).not.toContain('private-yard');
       expect(message).not.toContain(dir);
     }
@@ -501,23 +495,19 @@ describe('the format 2 map file of the dev and preview servers and of Caddy', ()
 });
 
 describe('the map file middleware', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'wayfinding-map-'));
-  writeFileSync(join(dir, 'roads.geojson'), '{"roads":true}');
-  writeFileSync(join(dir, 'secret.txt'), 'not for the page');
-  // The format 2 map is the file site.json of one directory, served only under its pinned name;
-  // a link is refused like the others.
+  // The map is the file site.json of one directory, served only under its pinned name; a link
+  // is refused.
   const siteDir = mkdtempSync(join(tmpdir(), 'wayfinding-site-dir-'));
   writeFileSync(join(siteDir, 'site.json'), '{"format":2}');
   writeFileSync(join(siteDir, 'other.json'), '{"other":true}');
+  writeFileSync(join(siteDir, 'roads.geojson'), '{"roads":true}');
+  writeFileSync(join(siteDir, 'secret.txt'), 'not for the page');
   const linkedDir = mkdtempSync(join(tmpdir(), 'wayfinding-site-linked-'));
   symlinkSync(join(siteDir, 'other.json'), join(linkedDir, 'site.json'));
   afterAll(() => {
     rmSync(siteDir, { recursive: true, force: true });
     rmSync(linkedDir, { recursive: true, force: true });
   });
-  // A link under a map file's name, to a file outside the three.
-  symlinkSync(join(dir, 'secret.txt'), join(dir, 'areas.geojson'));
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   interface Reply {
     status: number;
@@ -542,7 +532,7 @@ describe('the map file middleware', () => {
   /** The middleware the plugin adds to `vite dev`. */
   function middleware(site: string | null = siteDir): Middleware {
     const added: Middleware[] = [];
-    const plugin = wayfindingPlugin({ mapDir: dir, siteDir: site }) as unknown as ServerHook;
+    const plugin = wayfindingPlugin({ siteDir: site }) as unknown as ServerHook;
     plugin.configureServer({ middlewares: { use: (m) => added.push(m) } });
     const [first] = added;
     if (first === undefined) throw new Error('the plugin added no middleware');
@@ -575,26 +565,17 @@ describe('the map file middleware', () => {
     });
   }
 
-  it('serves a map file with no-store and the security headers', async () => {
-    const reply = await request('/map/roads.geojson');
-    expect(reply).toMatchObject({ status: 200, body: '{"roads":true}' });
-    if ('next' in reply) throw new Error('expected an answer');
-    expect(reply.headers['cache-control']).toBe('no-store');
-    expect(reply.headers['content-type']).toBe('application/geo+json');
-    expect(reply.headers['content-security-policy']).toBe(HEADER_POLICY);
-    expect(reply.headers['x-content-type-options']).toBe('nosniff');
-    expect(reply.headers['permissions-policy']).toBe(
-      'geolocation=(self), camera=(), microphone=()',
-    );
-  });
-
-  it('serves the site.json of the site directory as /map/site.json, with the same headers', async () => {
+  it('serves the site.json of the site directory as /map/site.json, with no-store and the security headers', async () => {
     const reply = await request('/map/site.json');
     expect(reply).toMatchObject({ status: 200, body: '{"format":2}' });
     if ('next' in reply) throw new Error('expected an answer');
     expect(reply.headers['content-type']).toBe('application/json');
     expect(reply.headers['cache-control']).toBe('no-store');
     expect(reply.headers['content-security-policy']).toBe(HEADER_POLICY);
+    expect(reply.headers['x-content-type-options']).toBe('nosniff');
+    expect(reply.headers['permissions-policy']).toBe(
+      'geolocation=(self), camera=(), microphone=()',
+    );
     expect(await request('/map/site.json', 'HEAD')).toMatchObject({ status: 200, body: '' });
     // No other file beside it is served.
     expect(await request('/map/other.json')).toMatchObject({ status: 404 });
@@ -603,7 +584,10 @@ describe('the map file middleware', () => {
   it('answers 404 for /map/site.json when no directory is named, or the file is a link or gone', async () => {
     expect(await request('/map/site.json', 'GET', null)).toMatchObject({ status: 404 });
     // The start-up check refuses a link; the read refuses it too, with no gap between the two.
-    expect(await request('/map/site.json', 'GET', linkedDir)).toMatchObject({ status: 404 });
+    expect(await request('/map/site.json', 'GET', linkedDir)).toMatchObject({
+      status: 404,
+      body: 'Not found\n',
+    });
     expect(await request('/map/site.json', 'GET', join(siteDir, 'gone'))).toMatchObject({
       status: 404,
     });
@@ -633,20 +617,16 @@ describe('the map file middleware', () => {
     expect(await request('/map/secret.txt')).toMatchObject({ status: 404, headers: lowerCase });
   });
 
-  it('answers 404 for a map file that is a symbolic link', async () => {
-    expect(readFileSync(join(dir, 'areas.geojson'), 'utf8')).toBe('not for the page');
-    expect(await request('/map/areas.geojson')).toMatchObject({ status: 404, body: 'Not found\n' });
-  });
-
-  it('answers 404 for a missing map file and for any other name in the directory', async () => {
+  it('answers 404 for any other name in the directory, the three old file names too', async () => {
+    expect(await request('/map/roads.geojson')).toMatchObject({ status: 404 });
     expect(await request('/map/places.geojson')).toMatchObject({ status: 404 });
     expect(await request('/map/secret.txt')).toMatchObject({ status: 404 });
     expect(await request('/map/..%2fsecret.txt')).toMatchObject({ status: 404 });
   });
 
   it('refuses anything but GET and HEAD, and passes other paths on', async () => {
-    expect(await request('/map/roads.geojson', 'POST')).toMatchObject({ status: 405 });
-    expect(await request('/map/roads.geojson', 'HEAD')).toMatchObject({ status: 200, body: '' });
+    expect(await request('/map/site.json', 'POST')).toMatchObject({ status: 405 });
+    expect(await request('/map/site.json', 'HEAD')).toMatchObject({ status: 200, body: '' });
     expect(await request('/index.html')).toHaveProperty('next');
   });
 });

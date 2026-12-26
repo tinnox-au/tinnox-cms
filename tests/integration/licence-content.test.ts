@@ -93,15 +93,28 @@ async function moveLicences(org: TestOrg, to: 'void' | 'end'): Promise<void> {
 }
 
 /** Arranging only: one more licence from `from` to `to`, SQL intervals from the database's now(). */
-async function addLicence(org: TestOrg, from: string, to: string): Promise<void> {
+async function addLicence(
+  org: TestOrg,
+  from: string,
+  to: string,
+  reason: 'contract' | 'trial' = 'contract',
+): Promise<void> {
   await asMigratorIn(org.orgId, (client) =>
     client.query(
       `INSERT INTO licence_grant
          (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
           created_by)
-       VALUES ($1, $2, 'professional', 10, now() + $3::interval, now() + $4::interval,
-               'contract', $5, 'api-test')`,
-      [org.orgId, fixtureLicenceNumber(), from, to, `content-${randomUUID()}`],
+       VALUES ($1, $2, 'professional', $7, now() + $3::interval, now() + $4::interval,
+               $6, $5, 'api-test')`,
+      [
+        org.orgId,
+        fixtureLicenceNumber(),
+        from,
+        to,
+        `content-${randomUUID()}`,
+        reason,
+        reason === 'trial' ? 5 : 10,
+      ],
     ),
   );
 }
@@ -257,6 +270,26 @@ describe('the licence at an upload (licence spec 6.3)', () => {
     ]);
     expect(await rowsOf(org)).toEqual({ media: 0, publications: 0 });
     expect(await inbox()).toEqual(kept);
+  });
+
+  it("refuses with the trial's sentence an upload whose trial ends by the API clock while its body streams", async () => {
+    const org = await createOrg('Licence upload, trial passes its end', { tryOut: true });
+    await addLicence(org, '-1 day', '1 hour', 'trial');
+    const owner = await signIn(t, org);
+    const held = holds.hold(isRoleCheck);
+    const uploading = uploadBytes(owner, await pngBytes());
+    await reachedBefore(held, uploading, 'the upload');
+    t.advanceClock(TWO_HOURS);
+    try {
+      held.release();
+      // docs/licence-trials-design.md section 3.7, written out.
+      expect((await expectError(await uploading, 'licence_required')).message).toBe(
+        "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
+      );
+    } finally {
+      t.advanceClock(-TWO_HOURS);
+    }
+    expect(await rowsOf(org)).toEqual({ media: 0, publications: 0 });
   });
 });
 

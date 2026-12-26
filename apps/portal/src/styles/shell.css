@@ -42,13 +42,13 @@
 }
 
 /*
- * The reload notice (NewBuildNotice): a strip at the top of the column that stays in view while
- * the page scrolls, above the sticky page header. Its height is published as --tx-notice-h on
- * the column (0 when there is no notice), and the header, the wizard's side column and its
- * scroll margin start below it. The strip is opaque, since the banner's own fill is translucent
+ * The notices of the end of the session and of a newer portal (NoticeStrip): a strip at the top of
+ * the column that stays in view while the page scrolls, above the sticky page header. Its height is published as --tx-notice-h on
+ * the root element (0px when there is no notice), and the header, the wizard's side column and
+ * the page's scroll padding start below it. The strip is opaque, since the banner's own fill is translucent
  * and the page scrolls beneath it.
  */
-.tx-new-build {
+.tx-notice-strip {
   position: sticky;
   inset-block-start: 0;
   z-index: calc(var(--z-sticky) + 1);
@@ -60,9 +60,17 @@
   overflow-y: auto;
 }
 
-.tx-new-build > .tx-banner {
+.tx-notice-strip:empty {
+  display: none;
+}
+
+.tx-notice-strip > .tx-banner {
   max-inline-size: var(--content-max);
   margin-inline: auto;
+}
+
+.tx-notice-strip > .tx-banner + .tx-banner {
+  margin-block-start: var(--s-2);
 }
 
 /* A thin line at the top while the next page's code is loading. Shown only if it takes time. */
@@ -388,15 +396,16 @@
 
 /* ---------- Navigation drawer (under 900 px) ---------- */
 
+/* Its surface runs under a notch on the left; the sidebar in it starts beside the notch. */
 .tx-drawer {
   position: fixed;
   inset: 0 auto 0 0;
-  inline-size: min(304px, calc(100vw - 56px));
+  inline-size: calc(min(304px, 100vw - 56px) + env(safe-area-inset-left, 0px));
   max-inline-size: none;
   block-size: 100dvh;
   max-block-size: none;
   margin: 0;
-  padding: 0;
+  padding: 0 0 0 env(safe-area-inset-left, 0px);
   border: 0;
   overflow: hidden;
   background: var(--bg);
@@ -466,6 +475,36 @@ html:has(.tx-drawer[open]) {
 }
 
 /* ---------- Page header ---------- */
+
+/*
+ * What scrolls into view, a control that takes the keyboard focus above all, stops below the parts
+ * that stick to the top: the notice strip and the page header, as tall as they are drawn
+ * (shell/publishHeight.ts; the header has two lines on a phone), and the room of a focus ring.
+ */
+html {
+  --tx-covered-h: calc(var(--tx-notice-h, 0px) + var(--tx-page-header-h, 0px) + var(--s-2));
+
+  scroll-padding-block-start: var(--tx-covered-h);
+}
+
+/* And above a toast (toast.css): 48 px at least, over its 24 px. */
+html:has(.tx-toast) {
+  scroll-padding-block-end: 96px;
+}
+
+/*
+ * The parts that stick are in the covered room themselves, and focus on one of their controls
+ * must not scroll the page. The header's take the room back (not the items of its menus, which
+ * scroll in a box of their own), so a notice that a press on Save brings into view still stops
+ * below it. The sidebar and the strip scroll by themselves, so there the page gives it up.
+ */
+.tx-page-header :is(a, button):not([role^='menuitem']) {
+  scroll-margin-block-start: calc(-1 * var(--tx-covered-h));
+}
+
+html:has(:is(.tx-sidebar, .tx-notice-strip) :focus) {
+  scroll-padding-block-start: 0;
+}
 
 /*
  * Sticky and frosted (`.tx-glass`). Unscrolled it reads as part of the page; a hairline
@@ -648,6 +687,22 @@ html:has(.tx-drawer[open]) {
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__heading {
     min-block-size: 62px;
     align-content: start;
+  }
+}
+
+/*
+ * A small and short window (a phone on its side, 200 % zoom on a laptop): the header has two lines
+ * and would cover a third of it, so it scrolls away with the page. `relative` keeps its place in
+ * the stack.
+ */
+@media (max-width: 759px) and (max-height: 480px) {
+  html {
+    --tx-covered-h: calc(var(--tx-notice-h, 0px) + var(--s-2));
+  }
+
+  .tx-page-header {
+    position: relative;
+    inset-block-start: 0;
   }
 }
 
@@ -924,6 +979,54 @@ html:has(.tx-drawer[open]) {
 .tx-screen__action {
   justify-self: stretch;
   margin-block-start: var(--s-2);
+}
+
+/* "Trouble signing in?": a quiet link-coloured line that opens its two answers in place. */
+.tx-screen__help {
+  justify-self: stretch;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.tx-screen__help-summary {
+  display: inline-block;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-xs);
+  color: var(--link);
+  list-style: none;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    color: var(--link-hover);
+    text-decoration: underline;
+  }
+}
+
+.tx-screen__help-list {
+  display: grid;
+  gap: var(--s-1);
+  margin: var(--s-3) 0 0;
+  padding-block-start: var(--s-4);
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+
+  & dt {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  & dd {
+    margin: 0;
+    color: var(--ink-2);
+    text-wrap: pretty;
+  }
+
+  & dd + dt {
+    margin-block-start: var(--s-3);
+  }
 }
 
 .tx-screen__note {

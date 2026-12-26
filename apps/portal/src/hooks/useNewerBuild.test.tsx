@@ -131,6 +131,38 @@ describe('useNewerBuild (EAX-10)', () => {
     }
   });
 
+  it('looks for an unreadable answer after the computer set its clock back', async () => {
+    let now = Date.parse('2026-11-30T09:00:00.000Z');
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const server = fakeServer(OLD);
+      let suspect: () => void = () => undefined;
+      const source: BuildSource = {
+        own: OLD,
+        load: server.load,
+        onSuspect: (listener) => {
+          suspect = listener;
+          return () => undefined;
+        },
+      };
+      // A beat far longer than the test: only the failures can bring a look.
+      await renderHook(() => useNewerBuild(source, 60 * 60 * 1000));
+      const mounted = server.load.mock.calls.length;
+      suspect();
+      expect(server.load).toHaveBeenCalledTimes(mounted + 1);
+      // The clock was an hour fast at that look, and is corrected.
+      now -= 3_600_000;
+      suspect();
+      expect(server.load).toHaveBeenCalledTimes(mounted + 2);
+      // The minute counts again from the corrected time.
+      now += SUSPECT_LOOK_GAP_MS - 1;
+      suspect();
+      expect(server.load).toHaveBeenCalledTimes(mounted + 2);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('stops listening for failures when it goes away', async () => {
     const server = fakeServer(OLD);
     const stop = vi.fn();

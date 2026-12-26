@@ -1,5 +1,6 @@
 import type { PlanPublicationResult } from './manifest.ts';
 import { markPlanned } from './planned.ts';
+import { touchWithWebIssues } from './playlist.ts';
 import { planSources, type PlanPlaylist } from './sources.ts';
 import type { PublicationDraft, PublicationValidator } from './types.ts';
 
@@ -74,10 +75,11 @@ export function planSchedulePublication(input: SchedulePlanInput): PlanPublicati
     },
   };
   // Each playlist already passed on its own and the total was checked above; the route
-  // judges the combined draft all the same.
-  const total = input.route.validate(combined);
-  if (total.length > 0) {
-    return { ok: false, issues: total.map((issue) => ({ ...issue, path: 'schedule' })) };
+  // judges the combined draft all the same. A map with touch on in one playlist and a web page
+  // in another meet only here.
+  const issues = [...touchWithWebIssues(combined.items), ...input.route.validate(combined)];
+  if (issues.length > 0) {
+    return { ok: false, issues: issues.map((issue) => ({ ...issue, path: 'schedule' })) };
   }
   return { ok: true, draft: markPlanned(combined) };
 }

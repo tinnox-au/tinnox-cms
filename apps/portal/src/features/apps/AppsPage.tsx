@@ -1,21 +1,22 @@
-import { APP_TYPES, type AppDto, type AppType } from '@tinnox/contracts';
+import type { AppDto, AppType } from '@tinnox/contracts';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { APPS_EMPTY, guidanceText } from '../../lib/guidance.ts';
+import { APPS_EMPTY } from '../../lib/guidance.ts';
 import {
   APP_SORT_ACCESSORS,
   APP_TYPE_LABELS,
   DEFAULT_APP_SORT,
   filterAppList,
+  offeredAppTypes,
   usedInLabel,
 } from '../../lib/apps.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { modifiedLabel } from '../../lib/playlistsList.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useSession } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { Blocks, Ellipsis, Plus, RefreshCw, SearchX, SquarePen, Trash } from '../../ui/icons.ts';
+import { Blocks, Ellipsis, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -32,7 +33,7 @@ import {
   useToast,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, rowByTestId } from '../shared/index.ts';
+import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
 import { WayfindingWayIn } from '../wayfinding/WayfindingWayIn.tsx';
 import { APP_TYPE_ICONS } from './appIcons.ts';
 import { CreateAppDialog } from './CreateAppDialog.tsx';
@@ -65,6 +66,9 @@ export function AppsPage() {
   const loading = state.status === 'loading';
   const refreshing = refreshFrom !== null && refreshFrom === state;
   const apps = ready ? state.data : NO_APPS;
+  // With the switch off, Directory stays in the filter while a stored one is listed.
+  const directoryOn = useSession().features.directory;
+  const types = offeredAppTypes(directoryOn || apps.some((a) => a.content.type === 'directory'));
   const filtered = query.trim() !== '' || type !== null;
   const rows = useMemo(
     () => sortRows(filterAppList(apps, query, type), sort, APP_SORT_ACCESSORS),
@@ -78,6 +82,8 @@ export function AppsPage() {
   const clearFilters = () => {
     setQuery('');
     setType(null);
+    // The button that calls this goes with the filters.
+    elementByTestId('apps-search')()?.focus();
   };
 
   const now = new Date();
@@ -146,9 +152,7 @@ export function AppsPage() {
         />
       )}
     >
-      <MenuItem icon={SquarePen} to={`/apps/${app.id}`}>
-        Edit
-      </MenuItem>
+      <EditMenuItem to={`/apps/${app.id}`} />
       <MenuSeparator />
       <MenuItem
         icon={Trash}
@@ -230,7 +234,7 @@ export function AppsPage() {
             title="No apps yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {guidanceText(APPS_EMPTY, canCreate)}
+            <Guidance text={APPS_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}
@@ -255,12 +259,12 @@ export function AppsPage() {
               aria-label="Type"
               value={type ?? ''}
               onChange={(event) => {
-                setType(APP_TYPES.find((option) => option === event.target.value) ?? null);
+                setType(types.find((option) => option === event.target.value) ?? null);
               }}
               data-testid="apps-type"
             >
               <option value="">All types</option>
-              {APP_TYPES.map((option) => (
+              {types.map((option) => (
                 <option key={option} value={option}>
                   {APP_TYPE_LABELS[option]}
                 </option>

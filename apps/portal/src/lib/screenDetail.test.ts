@@ -48,7 +48,9 @@ type Item = PlaylistMediaItemDto;
 
 function firstMedia(content: ReturnType<typeof assignedContent>) {
   const first = content.first;
-  return first === null || 'app' in first || 'webPage' in first ? null : first;
+  return first === null || 'app' in first || 'webPage' in first || 'wayfindingApp' in first
+    ? null
+    : first;
 }
 function item(
   position: number,
@@ -336,6 +338,34 @@ describe('assigned content', () => {
     expect(previewStateOf(true, content)).toBe('ready');
   });
 
+  it('names a map as the first item and counts it among the apps', () => {
+    const map = {
+      id: ID_APP_ITEM,
+      name: 'Foyer map',
+      description: null,
+      mapId: ID_APP_ITEM,
+      hereRef: 'entrance',
+      facingDegrees: 0,
+      categories: [],
+      linkId: null,
+      touch: null,
+      usageCount: 1,
+      createdAt: CLOCK.createdAt,
+      updatedAt: CLOCK.updatedAt,
+    };
+    const content = assignedContent(
+      playlist([
+        { id: ID_APP_ITEM, position: 0, appId: map.id, durationMs: 30_000, wayfindingApp: map },
+        item(1, M1, 'image'),
+      ]),
+      'contain',
+    );
+    expect(content.loopMs).toBe(40_000);
+    expect(content.kinds).toEqual(['image', 'app']);
+    expect(content.first).toEqual({ wayfindingApp: map, name: 'Foyer map' });
+    expect(previewStateOf(true, content)).toBe('ready');
+  });
+
   it('says what the preview shows, and never calls the object a display', () => {
     const ready = assignedContent(playlist([item(0, M1, 'image')]), 'contain');
     expect(previewStateOf(false, 'loading')).toBe('nothing_assigned');
@@ -404,7 +434,7 @@ describe('assigned content', () => {
 
   it('says that the preview of a layout shows its main zone', () => {
     expect(previewCaption('ready', 'Loop', 'a.png', null, 'Foyer band')).toBe(
-      '“a.png”, the first item of “Loop”. This is the main zone of the layout “Foyer band”.',
+      '“a.png”, the first item of “Loop”. This is the main zone of the layout “Foyer band”, not the whole screen. The other zones are not drawn here; the layout’s page shows them all.',
     );
     expect(previewCaption('nothing_assigned', null, null, null, 'Foyer band')).not.toMatch(
       /main zone/,

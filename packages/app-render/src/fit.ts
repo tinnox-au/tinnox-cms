@@ -1,3 +1,6 @@
+/** The package's line height: a line of text is this many times its size. */
+export const LINE_HEIGHT = 1.15;
+
 /** Largest font size in [min, max] for which `fits` holds (10 halvings), or `min` when none does. */
 export function searchFontSize(fits: (px: number) => boolean, min: number, max: number): number {
   if (max <= min || fits(max)) return Math.max(min, max);

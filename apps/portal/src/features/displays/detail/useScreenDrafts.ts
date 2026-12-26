@@ -24,6 +24,8 @@ import {
   type CanvasFields,
 } from '../../../lib/screenDetailCanvas.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
+import { tagDeltaBetween } from '../../../lib/tagColours.ts';
+import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
@@ -89,11 +91,12 @@ export interface ScreenDraftsOptions {
   /** The server accepted a pairing code for the screen. */
   readonly onPaired: (claim: PairingClaimResponse) => void;
   /**
-   * Reads the screen and its status again, after a save whose answer was lost (SCR-11): the page
-   * then shows what the server holds, and the form keeps its draft.
+   * Reads the screen and its status again, after a save whose answer was lost (SCR-11) and once a
+   * section that opened read-only may be changed: the page then shows what the server holds, and
+   * the form keeps its draft.
    */
   readonly onReread: () => void;
-  /** What the role may not change, decided per section when the page opened. */
+  /** What the member may not change, per section (`useCanOnceGiven`). */
   readonly readOnly: {
     readonly details: boolean;
     readonly canvas: boolean;
@@ -151,6 +154,7 @@ export function useScreenDrafts({
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
   const push = usePush();
+  const refreshSession = useRefreshSession();
   const name = display.name;
 
   const details = useDraftSave({
@@ -208,9 +212,14 @@ export function useScreenDrafts({
     draftOf: tagsOf,
     isDirty: tagsDirty,
     readOnly: readOnly.tags,
+    // The tags put on and taken off, never the whole set: a tag someone else changed since the
+    // draft's version stays as they left it.
     save: ({ base, editedFrom, draft }: Submitted<DisplayDto, readonly string[], void>) =>
       sendChanges(
-        patchOf({ tagIds: editedFrom.tagIds }, { tagIds: [...draft] }),
+        patchOf(
+          { tagChanges: { add: [], remove: [] } },
+          { tagChanges: tagDeltaBetween(editedFrom.tagIds, draft) },
+        ),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -236,7 +245,7 @@ export function useScreenDrafts({
     }: Submitted<DisplayDto, WorkingHoursDraft, WorkingHours | null>) =>
       sendChanges(
         patchOf({ workingHours: editedFrom.workingHours }, { workingHours: value }),
-        (patch) => api.patchDisplay(base.id, patch),
+        (patch) => api.patchWorkingHours(editedFrom, patch),
         base,
       ),
     onSavedAnywhere: push.refresh,
@@ -300,8 +309,13 @@ export function useScreenDrafts({
     readOnly: readOnly.pairing,
     guard: 'pending',
     save: ({ value }: Submitted<string, string, string>) => api.claimPairing(display.id, value),
+    // The session's licence counts the screens in use.
+    onSavedAnywhere: refreshSession,
     onSaved: onPaired,
-    reread: onReread,
+    reread: () => {
+      onReread();
+      refreshSession();
+    },
   });
 
   return {

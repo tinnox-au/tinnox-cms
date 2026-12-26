@@ -15,6 +15,7 @@ import {
   findWayfindingRouteV2,
   type WayfindingEndV2,
   type WayfindingProfileV2,
+  type WayfindingRouteLegV2,
   type WayfindingRouteRequestV2,
   type WayfindingRouteV2,
 } from './wayfinding-route-v2.ts';
@@ -33,6 +34,7 @@ import {
   CONNECTOR_V2,
   levelV2,
   mapV2,
+  PATH_V2,
   pathV2,
   PLACE_V2,
   placeV2,
@@ -216,6 +218,55 @@ describe('describeWayfindingRouteV2 on the building fixture', () => {
       leg: 0,
     });
     expect(steps[0]?.point).toEqual(steps[0]?.line[0]);
+  });
+
+  it('counts a stretch too short to say in the step before it: out of a lift and round a corner', () => {
+    // Up the lift at (20, 0), then 0.6 m to a corner and 20 m north: the 0.6 m has no sentence.
+    const levels = [
+      levelV2('f0', 0, box(-10, -10, 40, 40), { name: 'Floor 0' }),
+      levelV2('f1', 1, box(-10, -10, 40, 40), { name: 'Floor 1' }),
+    ];
+    const graph = graphOf(
+      mapV2({
+        levels,
+        places: [
+          placeV2('a', 'f0', 'room', 'Room A', [0, 1]),
+          placeV2('b', 'f1', 'room', 'Room B', [21.6, 20]),
+        ],
+        paths: [
+          pathV2('f0', [
+            [0, 0],
+            [20, 0],
+          ]),
+          pathV2('f1', [
+            [20, 0],
+            [20.6, 0],
+          ]),
+          pathV2('f1', [
+            [20.6, 0],
+            [20.6, 20],
+          ]),
+        ],
+        connectors: [
+          connectorV2('lift', 'lift', [
+            ['f0', [20, 0]],
+            ['f1', [20, 0]],
+          ]),
+        ],
+      }),
+    );
+    const route = routeOn(graph, { from: place('a'), to: place('b'), profile: WALK });
+    const steps = describeWayfindingRouteV2(route, graph);
+    expect(textsOf(steps)).toEqual([
+      'From Room A on Floor 0, go to the path, then turn left and walk about 20 metres to the lift.',
+      'Take the lift up to Floor 1.',
+      'Turn left and walk about 20 metres to Room B.',
+      'Your destination, Room B, is on your right.',
+    ]);
+    const up = steps[1];
+    expect(up?.distanceM).toBeCloseTo(0.6, 2);
+    expect(up?.line).toHaveLength(3);
+    expect(steps.reduce((sum, step) => sum + step.distanceM, 0)).toBeCloseTo(route.lengthM, 6);
   });
 
   it('covers the route: distances add up and every point is on it, for every pair of places', () => {
@@ -821,6 +872,66 @@ describe('describeWayfindingRouteV2: landmarks (M1)', () => {
       ],
     );
     expect(textsOf(steps)[1]).toBe('Turn left at Cafe A and walk about 30 metres to End Room.');
+  });
+
+  it('takes two places as far east as west of the turn as equally near, whatever the float noise', () => {
+    // The offsets are exact in the format's 7 decimals; the distances in metres differ in their
+    // last digits. Seen by the property "turning the map changes no step", once in 30,000 cases.
+    const [lon, lat] = at(...J);
+    const beside = (ref: string, name: string, units: number): WayfindingPlaceV2 => ({
+      ...placeV2(ref, 'f', 'cafe', name, J),
+      geometry: { type: 'Point', coordinates: [Math.round(lon * 1e7 + units) / 1e7, lat] },
+    });
+    for (let units = 20; units <= 200; units += 1) {
+      for (const side of [units, -units]) {
+        const steps = turnSteps(
+          90,
+          [-90],
+          [beside('b-cafe', 'Cafe B', -side), beside('a-cafe', 'Cafe A', side)],
+        );
+        expect(textsOf(steps)[1], `${side} units`).toBe(
+          'Turn left at Cafe A and walk about 30 metres to End Room.',
+        );
+      }
+    }
+  });
+
+  it('takes the nearer place, though the reference of the farther comes first', () => {
+    const cafes = [
+      placeV2('a-cafe', 'f', 'cafe', 'Cafe A', [50, -2.9]),
+      placeV2('b-cafe', 'f', 'cafe', 'Cafe B', [50, 2.5]),
+    ];
+    for (const places of [cafes, cafes.toReversed()]) {
+      expect(textsOf(turnSteps(90, [-90], places))[1]).toBe(
+        'Turn left at Cafe B and walk about 30 metres to End Room.',
+      );
+    }
+  });
+
+  it('names a place midway between the turn and another junction, whatever the float noise', () => {
+    // A second junction K south of J and a cafe exactly between them: as far from one as from the
+    // other in the format's 7 decimals, while the two distances in metres differ in their last
+    // digits. The cafe is not nearer to K, so the turn at J names it.
+    const [lon, lat] = at(...J);
+    const south = (units: number): [number, number] => [lon, Math.round(lat * 1e7 - units) / 1e7];
+    for (let units = 50; units <= 220; units += 1) {
+      const k = south(2 * units);
+      const map = turnMap(90, [], [placeV2('cafe', 'f', 'cafe', 'Cafe', J)]);
+      const cafe = map.places.features.at(-1);
+      if (cafe === undefined) throw new Error('no cafe');
+      cafe.geometry = { type: 'Point', coordinates: south(units) };
+      const pathFrom = (ref: string, to: Metres): WayfindingPathV2 => {
+        const path = pathV2('f', [J, to], { ref });
+        path.geometry.coordinates[0] = k;
+        return path;
+      };
+      const link = pathV2('f', [J, J], { ref: 'link' });
+      link.geometry.coordinates[1] = k;
+      map.paths.features.push(link, pathFrom('on', [50, -30]), pathFrom('off', [80, -10]));
+      expect(textsOf(stepsOn(graphOf(map), AB))[1], `${String(units)} units`).toBe(
+        'Turn left at Cafe and walk about 30 metres to End Room.',
+      );
+    }
   });
 
   it('names a hidden place for the organisation, never for the public', () => {
@@ -1937,6 +2048,13 @@ describe('describeWayfindingRouteV2: text', () => {
     expect(said(1049)).toBe('about 1 kilometre');
     expect(said(2345)).toBe('about 2.3 kilometres');
     expect(wayfindingSpokenDistanceV2(41).metres).toBe(40);
+    // The number is the one said, a whole number of metres: never 16100.000000000002.
+    expect(wayfindingSpokenDistanceV2(16_050).metres).toBe(16_100);
+    for (let metres = 0; metres <= 20_000; metres += 12.5) {
+      expect(Number.isInteger(wayfindingSpokenDistanceV2(metres).metres), String(metres)).toBe(
+        true,
+      );
+    }
     expect(() => wayfindingSpokenDistanceV2(Number.NaN)).toThrow(RangeError);
   });
 
@@ -2025,6 +2143,235 @@ describe('describeWayfindingRouteV2: refusals (L3, L5)', () => {
     refuses({ ...drive, lowestClearanceM: 3 });
     refuses({ ...route, profile: 'vehicle', vehicleHeightM: 2, lowestClearanceM: null });
   });
+
+  // Each guard on its own, told by what it says: a guard taken out fails its line here, and no
+  // other guard can stand in for it.
+  it('says which part does not match, guard by guard', () => {
+    const said: string[] = [];
+    const says = (doctored: unknown, what: string, graph: WayfindingGraphV2 = fixture) => {
+      said.push(what);
+      expect(() => describeWayfindingRouteV2(doctored as WayfindingRouteV2, graph), what).toThrow(
+        `Directions: the route does not match the graph (${what}).`,
+      );
+    };
+    const legs = (change: (leg: WayfindingRouteLegV2, n: number) => object) => ({
+      ...route,
+      legs: route.legs.map(change),
+    });
+    const [first] = route.legs;
+    if (first === undefined) throw new Error('the route has a leg');
+
+    says({ ...route, changes: [] }, 'legs and changes');
+    says({ ...route, vehicleHeightM: 2 }, 'the profile and the vehicle height');
+    const drive = routeOn(fixture, {
+      from: place(PLACE_V2.gate),
+      to: place(PLACE_V2.basementParking),
+      profile: car(2),
+    });
+    says({ ...drive, vehicleHeightM: -1 }, 'the vehicle height');
+    says(
+      legs((leg) => ({
+        ...leg,
+        pieces: leg.pieces.map((piece) => ({ ...piece, name: 'Elsewhere' })),
+      })),
+      `path ${String(first.pieces[0]?.path)}`,
+    );
+    says(
+      { ...route, start: { ...route.start, offPathM: route.start.offPathM + 1 } },
+      'the distance of an end off the path',
+    );
+
+    // The pieces of the first leg meet a hair beside the junction; the leg's own line is moved.
+    const [joint] = first.pieces[0]?.coordinates.slice(-1) ?? [];
+    if (joint === undefined || first.pieces.length < 2) throw new Error('two pieces on the leg');
+    const beside: [number, number] = [joint[0] + 1e-6, joint[1]];
+    says(
+      legs((leg, n) =>
+        n > 0
+          ? leg
+          : {
+              ...leg,
+              pieces: leg.pieces.map((piece, k) => ({
+                ...piece,
+                coordinates:
+                  k === 0
+                    ? [...piece.coordinates.slice(0, -1), beside]
+                    : k === 1
+                      ? [beside, ...piece.coordinates.slice(1)]
+                      : piece.coordinates,
+              })),
+            },
+      ),
+      'a piece that ends off a junction',
+    );
+    says(
+      legs((leg, n) =>
+        n > 0
+          ? leg
+          : { ...leg, coordinates: leg.coordinates.map((point, k) => (k === 1 ? beside : point)) },
+      ),
+      "a leg's line",
+    );
+    says(
+      {
+        ...legs((leg) => ({ ...leg, lengthM: leg.lengthM + 5 })),
+        lengthM: route.lengthM + 5 * route.legs.length,
+      },
+      "a leg's length",
+    );
+
+    // On foot the way up is the stairs: no step-free route takes them, and they do not reach
+    // the basement.
+    const onFoot = routeOn(fixture, {
+      from: place(PLACE_V2.reception),
+      to: place(PLACE_V2.room),
+      profile: WALK,
+    });
+    expect(onFoot.changes.map((change) => change.ref)).toEqual([CONNECTOR_V2.stairs]);
+    says({ ...onFoot, profile: 'step_free' }, `connector ${CONNECTOR_V2.stairs} for this profile`);
+    says(
+      { ...onFoot, changes: onFoot.changes.map((change) => ({ ...change, to: basement })) },
+      `connector ${CONNECTOR_V2.stairs} does not serve level ${String(basement.index)}`,
+    );
+
+    // What the organisation may route through, the public is never told of: a hidden path, a
+    // hidden connector, a hidden place.
+    const asPublic = (map: WayfindingMapV2, to: string, what: string) => {
+      const graph = graphOf(map);
+      const found = routeOn(graph, {
+        from: place(PLACE_V2.reception),
+        to: place(to),
+        profile: STEP_FREE,
+        audience: 'all',
+      });
+      says({ ...found, audience: 'public' }, what, graph);
+    };
+    asPublic(wayfindingV2Fixture(), PLACE_V2.plant, 'a hidden path on a public route');
+    const liftHidden = wayfindingV2Fixture();
+    for (const connector of liftHidden.connectors.features) {
+      if (connector.properties.ref === CONNECTOR_V2.lift) connector.properties.audience = 'hidden';
+    }
+    asPublic(liftHidden, PLACE_V2.room, 'a hidden connector on a public route');
+    const storeHidden = wayfindingV2Fixture();
+    storeHidden.places.features.push(
+      placeV2('store', 'g', 'room', 'Store Room', [12, -3], { audience: 'hidden' }),
+    );
+    asPublic(storeHidden, 'store', 'a hidden place on a public route');
+    // A hidden level: everything on it is hidden too, and the lift still stops there.
+    const floorHidden = wayfindingV2Fixture();
+    for (const { properties } of floorHidden.levels.features) {
+      if (properties.ref === 'l1') properties.audience = 'hidden';
+    }
+    for (const layer of [floorHidden.areas, floorHidden.places, floorHidden.paths]) {
+      for (const { properties } of layer.features) {
+        if (properties.level === 'l1') properties.audience = 'hidden';
+      }
+    }
+    asPublic(floorHidden, PLACE_V2.room, 'a hidden level on a public route');
+
+    // A level, its building, and the ends.
+    says(
+      legs((leg, n) => (n > 0 ? leg : { ...leg, level: { ...leg.level, name: 'Another' } })),
+      `level ${String(first.level.index)}`,
+    );
+    says(
+      legs((leg, n) => (n > 0 ? leg : { ...leg, level: { ...leg.level, buildingName: 'Annex' } })),
+      `the building of level ${first.level.ref}`,
+    );
+    says({ ...route, start: { ...route.start, point: beside } }, 'an end of the route');
+    const { place: asked } = route.end;
+    if (asked === null) throw new Error('the route ends at a place');
+    says(
+      { ...route, end: { ...route.end, place: { ...asked, name: 'Elsewhere' } } },
+      `place ${asked.ref}`,
+    );
+    says({ ...route, lengthM: route.lengthM + 5 }, "the route's length");
+
+    // A piece: on a path of another floor (one with no name, as its own has none), and one that
+    // starts a hair from where the piece before it ended.
+    says(
+      legs((leg, n) =>
+        n > 0
+          ? leg
+          : {
+              ...leg,
+              pieces: leg.pieces.map((piece, k) =>
+                k > 0 ? piece : { ...piece, path: PATH_V2.firstLiftToHall },
+              ),
+            },
+      ),
+      `path ${String(PATH_V2.firstLiftToHall)} on another level`,
+    );
+    says(
+      legs((leg, n) =>
+        n > 0
+          ? leg
+          : {
+              ...leg,
+              pieces: leg.pieces.map((piece, k) =>
+                k === 1
+                  ? { ...piece, coordinates: [beside, ...piece.coordinates.slice(1)] }
+                  : piece,
+              ),
+            },
+      ),
+      'pieces that do not meet',
+    );
+
+    // A change: its connector's name, its ordinals, and a vehicle's clearances.
+    const [change] = route.changes;
+    if (change === undefined) throw new Error('the route changes level');
+    says(
+      { ...route, changes: route.changes.map((c) => ({ ...c, name: 'Somewhere Else' })) },
+      `connector ${String(change.connector)}`,
+    );
+    says(
+      { ...route, changes: route.changes.map((c) => ({ ...c, ordinalChange: -c.ordinalChange })) },
+      'change 0',
+    );
+    says({ ...drive, lowestClearanceM: 3 }, 'the lowest clearance');
+    // The car of 2 m drove under 2.1 m: said to be 4 m high, it never fitted.
+    expect(drive.lowestClearanceM).toBe(2.1);
+    says({ ...drive, vehicleHeightM: 4 }, 'a clearance no higher than the vehicle');
+
+    // A walking route over a path with steps, said to be step-free: the path refuses it before
+    // the stairs do.
+    const steps = wayfindingV2Fixture();
+    const toStairs = steps.paths.features[PATH_V2.groundHallToStairs];
+    if (toStairs === undefined) throw new Error('the fixture has the path');
+    toStairs.properties.step_free = false;
+    const stepsGraph = graphOf(steps);
+    const overSteps = routeOn(stepsGraph, {
+      from: place(PLACE_V2.reception),
+      to: place(PLACE_V2.room),
+      profile: WALK,
+    });
+    says(
+      { ...overSteps, profile: 'step_free' },
+      `path ${String(PATH_V2.groundHallToStairs)} for this profile`,
+      stepsGraph,
+    );
+
+    // Every guard of the source has its line above: a new `mismatch(...)` with none fails here.
+    const source = readFileSync(new URL('./wayfinding-directions-v2.ts', import.meta.url), 'utf8');
+    const guards = [...source.matchAll(/throw mismatch\(\s*(['"`])(.*?)\1/g)].map(
+      (m) => m[2] ?? '',
+    );
+    expect(guards.length).toBeGreaterThanOrEqual(26);
+    for (const guard of guards) {
+      // What the source writes with `${...}` stands for any text.
+      const shape = new RegExp(
+        `^${guard
+          .split(/\$\{[^}]*\}/)
+          .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.+')}$`,
+      );
+      expect(
+        said.some((what) => shape.test(what)),
+        guard,
+      ).toBe(true);
+    }
+  });
 });
 
 describe('describeWayfindingRouteV2: cost (M4)', () => {
@@ -2051,11 +2398,18 @@ describe('describeWayfindingRouteV2: cost (M4)', () => {
     });
     const graph = graphOf(map);
     const route = routeOn(graph, AB);
-    const started = performance.now();
+    // The time this process worked, never the wall clock, which counts what else the machine
+    // does (wayfinding-route-v2.limits.test.ts says what that cost once).
+    const worked = () => {
+      const { user, system } = process.cpuUsage();
+      return (user + system) / 1000;
+    };
+    const started = worked();
     const steps = describeWayfindingRouteV2(route, graph);
-    const took = performance.now() - started;
+    const took = worked() - started;
     expect(steps.length).toBeGreaterThan(9000);
     // About 30 ms on a laptop; the quadratic version this replaces took 1.7 s.
     expect(took).toBeLessThan(1000);
-  });
+    // The budget above is of work done; the test's own limit is the clock's, so it is wide.
+  }, 30_000);
 });

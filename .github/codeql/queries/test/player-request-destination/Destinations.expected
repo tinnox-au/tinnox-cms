@@ -1,0 +1,6 @@
+| apps/player-supervisor/src/fetcher/forward.ts:5:38:5:53 | new URL(address) | from relay.ts:17 |
+| apps/player-supervisor/src/fetcher/relay.ts:23:65:23:80 | new URL(address) | from relay.ts:17 |
+| apps/player-supervisor/src/update/helper.ts:4:53:4:65 | new URL(host) | from hint.ts:9 |
+| apps/player-supervisor/src/update/helper.ts:4:53:4:65 | new URL(host) | from hint.ts:10 |
+| apps/player-supervisor/src/update/hint.ts:15:17:15:53 | urlUnde ... json']) | from hint.ts:9 |
+| apps/player-supervisor/src/update/hint.ts:15:17:15:53 | urlUnde ... json']) | from hint.ts:10 |

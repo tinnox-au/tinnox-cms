@@ -22,6 +22,7 @@ import {
   type PushPlanResponse,
   type PushPlanRow,
   type Transition,
+  type WayfindingAppDto,
   type WebPageDto,
   type PlaylistDto,
 } from '@tinnox/contracts';
@@ -36,6 +37,7 @@ import { webPageHost } from './webPages.ts';
 import {
   appendApp,
   appendMedia,
+  appendWayfindingApp,
   appendWebPage,
   DEFAULT_IMAGE_SECONDS,
   draftFromPlaylist,
@@ -298,15 +300,17 @@ export type AddResult =
   | { readonly ok: true; readonly draft: EditorDraft; readonly index: number }
   | { readonly ok: false; readonly reason: 'full' | 'not_ready' | 'shuffled' };
 
-/** What the library offers to add: a ready media item, an app or a web page. */
+/** What the library offers to add: a ready media item, an app, a web page or a map. */
 export type LibraryEntry =
   | { readonly kind: 'media'; readonly media: MediaDto }
   | { readonly kind: 'app'; readonly app: AppDto }
-  | { readonly kind: 'web'; readonly webPage: WebPageDto };
+  | { readonly kind: 'web'; readonly webPage: WebPageDto }
+  | { readonly kind: 'wayfinding'; readonly wayfindingApp: WayfindingAppDto };
 
 export function entryName(entry: LibraryEntry): string {
   if (entry.kind === 'app') return entry.app.name;
   if (entry.kind === 'web') return entry.webPage.name;
+  if (entry.kind === 'wayfinding') return entry.wayfindingApp.name;
   return mediaDisplayName(entry.media);
 }
 
@@ -335,9 +339,11 @@ export function addEntry(
       ? appendApp(draft, entry.app, key)
       : entry.kind === 'web'
         ? appendWebPage(draft, entry.webPage, key)
-        : updateItem(appendMedia(draft, entry.media, key), key, {
-            durationText: initialDurationText(entry.media),
-          });
+        : entry.kind === 'wayfinding'
+          ? appendWayfindingApp(draft, entry.wayfindingApp, key)
+          : updateItem(appendMedia(draft, entry.media, key), key, {
+              durationText: initialDurationText(entry.media),
+            });
   const index =
     slot === undefined || !Number.isInteger(slot) ? end : Math.min(end, Math.max(0, slot));
   const moved = moveItem(appended, end, index - end);
@@ -554,7 +560,7 @@ export function withCurrentMedia(
   item: DraftItem,
   mediaById: ReadonlyMap<string, MediaDto>,
 ): DraftItem {
-  if (item.source === 'app' || item.source === 'web') return item;
+  if (item.source === 'app' || item.source === 'web' || item.source === 'wayfinding') return item;
   const current = mediaById.get(item.media.id);
   return current === undefined || current === item.media ? item : { ...item, media: current };
 }
@@ -580,7 +586,7 @@ export function keptAnnouncement(name: string, position: number): string {
 // ---------------------------------------------------------------------------
 // The library
 
-export type KindFilter = 'all' | MediaKind | 'app' | 'web';
+export type KindFilter = 'all' | MediaKind | 'app' | 'web' | 'wayfinding';
 
 /** Folder filter values that are not folder ids. */
 export const ALL_FOLDERS = 'all';
@@ -676,6 +682,22 @@ export function filterWebPages(
 export function webPageMetaLabel(webPage: Pick<WebPageDto, 'url'>): string {
   return `Web page · ${webPageHost(webPage.url)}`;
 }
+
+/**
+ * The Wayfinding apps that pass the search and filters, as `filterWebPages` judges web pages:
+ * "All" lists them only when no folder or tag filter is on; "Wayfinding" ignores those filters.
+ */
+export function filterWayfindingApps(
+  maps: readonly WayfindingAppDto[],
+  filters: LibraryFilters,
+): readonly WayfindingAppDto[] {
+  if (filters.kind !== 'all' && filters.kind !== 'wayfinding') return [];
+  if (filters.kind === 'all' && mediaOnlyFilters(filters)) return [];
+  return maps.filter((map) => matchesSearch([map.name], filters.query));
+}
+
+/** The line under the name of a Wayfinding app, on its card in the library and in the sequence. */
+export const WAYFINDING_META_LABEL = 'Wayfinding app';
 
 /** The line under an app card's name: its type. */
 export function appMetaLabel(app: Pick<AppDto, 'content'>): string {
@@ -782,7 +804,7 @@ export function pushSummary(rows: readonly PushPlanRow[]): string {
     );
   }
   if (blocked > 0) parts.push(`${blocked} ${blocked === 1 ? 'is' : 'are'} blocked.`);
-  // A parked screen's content is fine: more screens are connected than licensed
+  // Parked, not blocked by its content: more screens are connected than licensed
   // (docs/licence-parked-screens-design.md section 3.9).
   if (parked > 0) parts.push(`${parked} ${parked === 1 ? 'is' : 'are'} parked.`);
   if (waiting === 0 && blocked === 0 && parked === 0) {

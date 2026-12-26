@@ -156,6 +156,18 @@ describe('describeActivity', () => {
     ).toBe(
       'Wayfinding map published in place of the version before, confirmed as public and safe to follow',
     );
+    expect(
+      text({
+        action: 'wayfinding.publish',
+        detail: {
+          versionId: ID(2),
+          replacedVersionId: ID(1),
+          confirmation: 'public_and_safe_1',
+          publicBytes: 900,
+          closuresReopened: 2,
+        },
+      }).text,
+    ).toMatch(/; it may open again what was closed for a time$/);
     const stale = text({
       action: 'wayfinding.publish',
       result: 'denied',
@@ -177,6 +189,39 @@ describe('describeActivity', () => {
     expect(link({ action: 'wayfinding.link_revoke', detail: { mapId: MAP } })).toBe(
       'Wayfinding map link revoked',
     );
+    const closure = (change: Partial<AuditEventDto>) =>
+      describeActivity(event({ objectType: 'wayfinding_closure', objectId: ID(6), ...change }))
+        .text;
+    const counts = { mapId: MAP, paths: 2, connectors: 1 };
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, confirmed: true, cutOff: { walk: 0, stepFree: 2, vehicle: 0 } },
+      }),
+    ).toBe(
+      'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed as cutting places off',
+    );
+    // The effect could not be worked out: the member confirmed that, not a list of places.
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, confirmed: true, cutOff: null },
+      }),
+    ).toBe(
+      'Part of a wayfinding map closed: 1 lift, stairs or door and 2 paths, confirmed without knowing what it cuts off',
+    );
+    expect(
+      closure({
+        action: 'wayfinding.closure_add',
+        detail: { ...counts, connectors: 0, confirmed: false },
+      }),
+    ).toBe('Part of a wayfinding map closed: 2 paths');
+    expect(
+      closure({ action: 'wayfinding.closure_clear', detail: { ...counts, inForce: true } }),
+    ).toBe('Wayfinding map closure ended early: 1 lift, stairs or door and 2 paths');
+    expect(
+      closure({ action: 'wayfinding.closure_clear', detail: { ...counts, inForce: false } }),
+    ).toBe('Wayfinding map closure called off before it began: 1 lift, stairs or door and 2 paths');
     // No map has a name or a page in the activity: the rows hold ids only.
     expect(text({ action: 'wayfinding.map_create', detail: { siteId: null } }).subject).toBeNull();
   });
@@ -713,6 +758,121 @@ describe('describeActivity', () => {
     );
     // Never claims delivery: the row is written before any e-mail goes out.
     expect(alert('display.offline_alert', null).text).not.toMatch(/sent/i);
+  });
+
+  it('says when TINNOX removed every licence contact, so nobody gets the licence notices', () => {
+    const contacts = (before: number, after: number) =>
+      describeActivity(
+        event({
+          action: 'org.licence_contact_set',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: {
+            before,
+            after,
+            requestRef: 'REQ-1',
+            confirmedWith: 'T-1',
+            executedBy: 'staff.a',
+          },
+        }),
+      ).text;
+    expect(contacts(1, 2)).toBe('Licence contacts changed by TINNOX');
+    expect(contacts(2, 0)).toBe('All licence contacts removed by TINNOX');
+  });
+
+  it('words a licence notice by its step, and never by the days of its kind', () => {
+    const notice = (detail: Record<string, unknown>) =>
+      describeActivity(
+        event({
+          action: 'org.licence_notice',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: { kind: 'ending_7', about: '2026-12-28T00:00:00.000Z', attempt: 1, ...detail },
+        }),
+      ).text;
+    expect(notice({ step: 'attempt' })).toBe('Licence notice due: sending recorded');
+    expect(notice({ step: 'sent', recipients: 2 })).toBe(
+      'Licence notice sent to 2 licence contacts',
+    );
+    expect(notice({ step: 'sent', recipients: 1 })).toBe(
+      'Licence notice sent to 1 licence contact',
+    );
+    expect(notice({ kind: 'parked', displayId: ID(9), step: 'closed' })).toBe(
+      'Parked-screen notice closed: screen no longer parked',
+    );
+    expect(notice({ step: 'other' })).toBe('Licence notice recorded');
+    // A "sent" row always counts at least one contact; without one, the fallback.
+    expect(notice({ step: 'sent' })).toBe('Licence notice recorded');
+    expect(notice({ step: 'sent', recipients: 0 })).toBe('Licence notice recorded');
+    expect(notice({ step: 'attempt' })).not.toMatch(/\d+ days?/);
+  });
+
+  it("words staff's daily list record for TINNOX, with no number and no related screen", () => {
+    const listed = (detail: Record<string, unknown>) =>
+      describeActivity(
+        event({
+          action: 'org.licence_notice',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: { kind: 'unreachable', about: '2026-12-27T13:00:00.000Z', attempt: 1, ...detail },
+        }),
+      );
+    expect(listed({ step: 'attempt' }).text).toBe('Licence notices to check: listed for TINNOX');
+    expect(listed({ step: 'sent' }).text).toBe('Licence notices to check: list sent to TINNOX');
+    // A row written with the staff-address count still reads as the list, never as a notice
+    // sent to the organisation's contacts.
+    for (const recipients of [1, 2, 20]) {
+      const sent = listed({ step: 'sent', recipients }).text;
+      expect(sent).toBe('Licence notices to check: list sent to TINNOX');
+      expect(sent).not.toMatch(/Licence notice sent to \d+ licence contacts?/);
+      expect(sent).not.toMatch(/\d/);
+    }
+    expect(listed({ step: 'attempt' }).related).toBeNull();
+    expect(listed({ step: 'sent' }).related).toBeNull();
+    expect(listed({ step: 'other' }).text).toBe('Licence notice recorded');
+  });
+
+  it('names a parked screen as related at each step of its notice, and nothing for an organisation notice', () => {
+    const related = (detail: Record<string, unknown>) =>
+      describeActivity(
+        event({
+          action: 'org.licence_notice',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: { about: '2026-12-28T00:00:00.000Z', attempt: 1, ...detail },
+        }),
+      );
+    for (const step of ['attempt', 'sent', 'closed']) {
+      const parked = related({ kind: 'parked', displayId: SCREEN, step, recipients: 1 });
+      expect(parked.related, step).toEqual({ kind: 'display', id: SCREEN });
+      expect(parked.subject, step).toBeNull();
+    }
+    expect(related({ kind: 'ended', step: 'attempt' }).related).toBeNull();
+  });
+
+  it('says a licence contact was confirmed from its link, and words a failed confirmation', () => {
+    const confirmed = (result: 'success' | 'failure') =>
+      describeActivity(
+        event({
+          action: 'org.licence_contact_confirm',
+          actorType: 'anonymous',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          result,
+          detail: { contactId: ID(8) },
+        }),
+      ).text;
+    expect(confirmed('success')).toBe('Licence contact confirmed from its link');
+    expect(confirmed('failure')).toBe('Licence contact confirmation failed');
   });
 
   it('says which kind of tag was created or deleted', () => {

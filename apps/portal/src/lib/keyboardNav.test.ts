@@ -32,18 +32,8 @@ describe('moveIndex', () => {
     expect(moveIndex(-1, 3, 'previous')).toBe(2);
   });
 
-  it('steps over disabled items in the direction of travel', () => {
-    const disabled = (index: number) => index === 1 || index === 3;
-    expect(moveIndex(0, 4, 'next', disabled)).toBe(2);
-    expect(moveIndex(2, 4, 'next', disabled)).toBe(0);
-    expect(moveIndex(2, 4, 'previous', disabled)).toBe(0);
-    expect(moveIndex(0, 4, 'last', disabled)).toBe(2);
-    expect(moveIndex(2, 4, 'first', (index) => index === 0)).toBe(1);
-  });
-
   it('answers -1 when there is nothing to land on', () => {
     expect(moveIndex(0, 0, 'next')).toBe(-1);
-    expect(moveIndex(0, 2, 'next', () => true)).toBe(-1);
   });
 });
 
@@ -67,8 +57,7 @@ describe('typeaheadMatch', () => {
     expect(typeaheadMatch(LABELS, 'de', 0)).toBe(4);
   });
 
-  it('ignores disabled items and answers -1 for no match', () => {
-    expect(typeaheadMatch(LABELS, 'a', -1, (index) => index === 1)).toBe(2);
+  it('answers -1 for no match', () => {
     expect(typeaheadMatch(LABELS, 'z', 0)).toBe(-1);
     expect(typeaheadMatch(LABELS, '', 0)).toBe(-1);
     expect(typeaheadMatch([], 'a', 0)).toBe(-1);

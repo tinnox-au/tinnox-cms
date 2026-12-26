@@ -6,6 +6,7 @@ import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ALIVE_PATH } from '@tinnox/player-state/alive-route';
 import { assetStoreName } from '@tinnox/player-state/asset-routes';
 import {
   CONTRACT_ORG_A as ORG,
@@ -515,7 +516,10 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
 
   describe("the image's features at the start (design 17.4 and 17.6)", () => {
     /** A supervisor under the launcher's settings, with an image directory of its own. */
-    async function startUnderLauncher(extra: Record<string, string> = {}) {
+    async function startUnderLauncher(
+      extra: Record<string, string> = {},
+      options: { preload?: string } = {},
+    ) {
       const release = await mkdtemp(join(dir, 'release-'));
       await mkdir(join(release, 'bundle'));
       await writeFile(join(release, 'bundle', 'index.html'), '<!doctype html>');
@@ -526,23 +530,26 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       await mkdir(join(image, 'trust'));
       const port = await freePort();
       const run = () =>
-        start({
-          TINNOX_SUPERVISOR_DATA_DIR: data,
-          TINNOX_SUPERVISOR_BUNDLE_DIR: join(release, 'bundle'),
-          TINNOX_SUPERVISOR_PORT: String(port),
-          TINNOX_RELEASE_ID: 'factory',
-          TINNOX_UPDATE_DIR: update,
-          TINNOX_UPDATE_RELEASES_DIR: update,
-          TINNOX_UPDATE_TRUST_DIR: join(image, 'trust'),
-          TINNOX_UPDATE_PRODUCT: 'player-device-linux',
-          TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
-          TINNOX_UPDATE_JUDGE: 'none',
-          TINNOX_UPDATE_REPAIR: '0',
-          TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
-          TINNOX_UPDATE_TEST_LIMITS: '0',
-          ...extra,
-        });
-      return { run, image, updateLog: join(data, DEFAULT_LOG_DIR_NAME, 'update.log') };
+        start(
+          {
+            TINNOX_SUPERVISOR_DATA_DIR: data,
+            TINNOX_SUPERVISOR_BUNDLE_DIR: join(release, 'bundle'),
+            TINNOX_SUPERVISOR_PORT: String(port),
+            TINNOX_RELEASE_ID: 'factory',
+            TINNOX_UPDATE_DIR: update,
+            TINNOX_UPDATE_RELEASES_DIR: update,
+            TINNOX_UPDATE_TRUST_DIR: join(image, 'trust'),
+            TINNOX_UPDATE_PRODUCT: 'player-device-linux',
+            TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
+            TINNOX_UPDATE_JUDGE: 'none',
+            TINNOX_UPDATE_REPAIR: '0',
+            TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+            TINNOX_UPDATE_TEST_LIMITS: '0',
+            ...extra,
+          },
+          options,
+        );
+      return { run, port, image, updateLog: join(data, DEFAULT_LOG_DIR_NAME, 'update.log') };
     }
     /** Runs to the watchdog's start and stops; the `update_image_features` lines of the journal. */
     async function featuresLine(run: () => Promise<Started>): Promise<unknown[]> {
@@ -597,6 +604,41 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       expect(logged).toHaveLength(1);
       expect(logged[0]).toContain('"fault":"malformed"');
     });
+
+    it.each([
+      ['a touch image', 'touch-1\n', 1],
+      ['an ordinary image', 'fetcher-1\n', 0],
+    ])(
+      'gives the watchdog what the page says of itself, and heeds it on a touch image only: %s',
+      async (_name, features, restarts) => {
+        const { run, port, image } = await startUnderLauncher(
+          {},
+          { preload: './covered-signal.test-support.ts' },
+        );
+        await writeFile(join(image, 'image-features'), features, OWN_0644);
+        const supervisor = await run();
+        await supervisor.waitFor('watchdog_started');
+        for (const visible of [null, true, false, false]) {
+          // 10 seconds of the process's clock (the preload).
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          const answer = await request(port, {
+            method: 'POST',
+            target: ALIVE_PATH,
+            headers: [...sameOriginHeaders(port), ['Content-Type', 'application/json']],
+            body: JSON.stringify({
+              state: 'playing',
+              ...(visible !== null && { page: { visible, focused: false, touchPoints: 10 } }),
+            }),
+          });
+          expect(answer.status).toBe(200);
+        }
+        supervisor.kill('SIGTERM');
+        expect(await supervisor.exited).toEqual({ code: 0, signal: null });
+        expect(
+          supervisor.lines.filter((line) => line.includes('"event":"watchdog_covered"')),
+        ).toHaveLength(restarts);
+      },
+    );
   });
 
   it('refuses to start on any address but the loopback one', async () => {

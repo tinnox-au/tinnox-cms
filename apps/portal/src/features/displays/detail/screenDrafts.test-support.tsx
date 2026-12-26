@@ -11,6 +11,7 @@ export function WithScreenDrafts({
   display,
   readOnly,
   onChanged = () => undefined,
+  onReread = () => undefined,
   children,
 }: {
   /** What the drafts start from and are saved against. */
@@ -18,6 +19,8 @@ export function WithScreenDrafts({
   /** The role may change none of the forms. */
   readonly readOnly: boolean;
   readonly onChanged?: (display: DisplayDto) => void;
+  /** Reads the screen again, as the page does after a lost answer or to load the current version. */
+  readonly onReread?: () => void;
   readonly children: (drafts: ScreenDrafts) => ReactNode;
 }) {
   const drafts = useScreenDrafts({
@@ -25,7 +28,7 @@ export function WithScreenDrafts({
     onChanged,
     onTagsStale: () => undefined,
     onPaired: () => undefined,
-    onReread: () => undefined,
+    onReread,
     readOnly: {
       details: readOnly,
       canvas: readOnly,

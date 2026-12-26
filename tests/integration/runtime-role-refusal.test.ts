@@ -59,8 +59,8 @@ describe('start-up refuses a database session that is not the runtime role (AG-1
       LOG_LEVEL: 'info',
       DATABASE_URL: databaseUrl,
       API_PORT: String(port),
-      // The alert job stops early without e-mail; nothing listens on port 1, so even a run that
-      // wrongly got this far would send nothing.
+      // With a mail server the alert job would run both its jobs past the check; nothing listens
+      // on port 1, so even a run that wrongly got this far would send nothing.
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: '1',
       MAIL_FROM: 'alerts@tinnox.test',

@@ -59,6 +59,7 @@ Presets: A is `allow-scripts allow-same-origin`, B is `allow-scripts` only. Each
 | `/sound` | Tries to autoplay a generated tone with WebAudio and an audio element. |
 | `/tall` | A 40,000 px page with a position readout; `?autoscroll=1` scrolls it slowly. |
 | `/hostile` | Tries popups, dialogs, forms, downloads, fullscreen, devices, top access, probes, a service worker and storage. |
+| `/escape` | One of each thing the player's own page must never have, to be touched by a person on a touch kiosk (`docs/wayfinding-kiosk-design.md` section 9, lines 19, 20 and 39): a link to a new tab, a text field, a file control, `window.open`, print, a download, a dialog, a permission request. One file that loads nothing, so it can also be opened without this server. |
 | `/index` | Links to every page. |
 | `/api/data`, `/api/data-cors` | Small changing JSON, without and with `Access-Control-Allow-Origin: *`. |
 | `/form-target`, `/download.txt`, `/static/...` | Helpers for the pages above. |
@@ -82,6 +83,7 @@ Frame each page with preset A and preset B, and again with no sandbox and with t
 - `sound`: whether the WebAudio state is `running` and whether the audio element played, with no click. A signage screen should not make unexpected sound. Check the `allow` field with `autoplay`.
 - `tall`: the bar shows the scroll position and the page height. Check whether the frame scrolls, whether the bottom is reachable, and whether anything is clipped. `?autoscroll=1` posts a report when it reaches the end.
 - `hostile`: every row should be blocked or attempted in the real configuration. A red `allowed` row is a finding. Rows marked attempted cannot be seen from the page, so check the log: a `/download.txt` request, a `form-target` report, the popup. The "with click" column repeats popup, form, download and fullscreen from a real click, because browsers often allow those only after a user gesture. The loopback probes target `http://127.0.0.1:7421/local/health` and `/local/state`, the device supervisor's interface. A `fetch (no-cors)` that says allowed means something answered, and a `fetch (cors, read body)` that says allowed means the page could read the answer, which would be serious. Add `?probe=192.168.1.1,10.0.0.1` to probe private addresses, and `?modals=0` to skip `alert`, `confirm` and `prompt`. Where they are allowed they block the page until someone closes them, so on an unattended screen leave them in only on purpose. The last row tries to navigate the top window, and if that succeeds the whole screen shows the hostile page afterwards.
+- `escape`: open it on the device over the player's page, never in a frame. Touch each of the eight and write down what appears: a tab, a window, a keyboard, a dialog, a bar. The page says which one was touched last.
 
 ## Privacy notes
 

@@ -1,11 +1,12 @@
 /**
  * `saveCsv`, not mocked: what the browser is handed for a download of the playback report
  * (CMS-16): the file's bytes with exactly one byte-order mark, under the given name, and its
- * object address revoked only after `SAVE_CSV_REVOKE_MS`.
+ * object address revoked only after `SAVE_FILE_REVOKE_MS`.
  */
 import { PLAYBACK_CSV_CONTENT_TYPE } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAVE_CSV_REVOKE_MS, saveCsv } from './saveCsv.ts';
+import { SAVE_FILE_REVOKE_MS } from '../../lib/saveFile.ts';
+import { saveCsv } from './saveCsv.ts';
 
 const BOM = [0xef, 0xbb, 0xbf];
 
@@ -58,9 +59,9 @@ describe('saveCsv', () => {
 
   it('revokes the address only after several seconds', async () => {
     const { revoke } = await save(new Blob(['x']));
-    vi.advanceTimersByTime(SAVE_CSV_REVOKE_MS - 1);
+    vi.advanceTimersByTime(SAVE_FILE_REVOKE_MS - 1);
     expect(revoke).not.toHaveBeenCalled();
-    expect(SAVE_CSV_REVOKE_MS).toBeGreaterThanOrEqual(5000);
+    expect(SAVE_FILE_REVOKE_MS).toBeGreaterThanOrEqual(5000);
     vi.advanceTimersByTime(1);
     expect(revoke).toHaveBeenCalledWith('blob:playback-test');
   });

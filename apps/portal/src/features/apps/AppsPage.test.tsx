@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { app } from '../../lib/mediaLibrary.test-support.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
+import { SQUARE_A_TO_G } from './directoryFixtures.ts';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor, WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { AppsPage } from './AppsPage.tsx';
 
@@ -84,5 +86,53 @@ describe('AppsPage', () => {
     await expect.element(dialog).not.toBeVisible();
     await expect.element(actions).toHaveFocus();
     expect(deleteApp).not.toHaveBeenCalled();
+  });
+
+  const renderSwitched = (directory: boolean, items: AppDto[]) => {
+    listApps.mockResolvedValue(items);
+    return render(
+      <AuthenticatedProvider
+        session={sessionFor('admin', {
+          features: { webPages: false, wayfinding: false, directory },
+        })}
+      >
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/apps']}>
+            <AppsPage />
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthenticatedProvider>,
+    );
+  };
+
+  it.each([true, false])(
+    'offers Directory in the type filter and the create dialog only while the switch is on (%s)',
+    async (on) => {
+      const screen = await renderSwitched(on, [ONE]);
+      const filter = screen.getByTestId('apps-type');
+      await expect.element(filter.getByRole('option', { name: 'Clock' })).toBeInTheDocument();
+      expect(filter.getByRole('option', { name: 'Directory' }).query() !== null).toBe(on);
+
+      await screen.getByTestId('apps-create').click();
+      await expect.element(screen.getByTestId('apps-create-type-clock')).toBeVisible();
+      expect(screen.getByTestId('apps-create-type-directory').query() !== null).toBe(on);
+    },
+  );
+
+  it('with the switch off, still filters by Directory while a stored one is listed, and never offers it to create', async () => {
+    const stored = app(4, {
+      name: 'Level 2 directory',
+      content: { type: 'directory', settings: SQUARE_A_TO_G },
+    });
+    const screen = await renderSwitched(false, [ONE, stored]);
+    const filter = screen.getByTestId('apps-type');
+    await expect.element(filter.getByRole('option', { name: 'Directory' })).toBeInTheDocument();
+    await userEvent.selectOptions(filter, 'directory');
+    await expect.element(screen.getByText('Level 2 directory')).toBeVisible();
+    await expect.element(screen.getByText('Clock 1')).not.toBeInTheDocument();
+
+    await screen.getByTestId('apps-create').click();
+    await expect.element(screen.getByTestId('apps-create-type-clock')).toBeVisible();
+    expect(screen.getByTestId('apps-create-type-directory').query()).toBeNull();
   });
 });

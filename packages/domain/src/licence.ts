@@ -12,8 +12,8 @@ import {
  * One licence, as far as the state needs it. It counts in the half-open period
  * `[startsAt, endsAt)`; a licence whose `endsAt` is not after its `startsAt` is void: it never
  * counted and has never started (spec 4.1). Every function here throws a RangeError when an instant
- * is not a finite number or `screens` is not a whole number from 1 to LICENCE_SCREENS_MAX, so a
- * badly mapped row is refused rather than read as a limit.
+ * is not a finite number, `screens` is not a whole number from 1 to LICENCE_SCREENS_MAX or `trial`
+ * is not a boolean, so a badly mapped row is refused rather than read as a limit.
  */
 export interface LicenceGrant {
   readonly screens: number;
@@ -21,6 +21,11 @@ export interface LicenceGrant {
   readonly startsAt: number;
   /** Epoch milliseconds. */
   readonly endsAt: number;
+  /**
+   * The licence's reason is `trial` (docs/licence-trials-design.md section 4.3). The state rules
+   * do not read it: a trial counts as any licence does. Only `trialCoverOf` does.
+   */
+  readonly trial: boolean;
 }
 
 export interface LicenceStateResult {
@@ -50,6 +55,9 @@ function assertGrant(grant: LicenceGrant): void {
   }
   assertInstant(grant.startsAt, 'startsAt');
   assertInstant(grant.endsAt, 'endsAt');
+  if (typeof grant.trial !== 'boolean') {
+    throw new RangeError(`trial must be a boolean, got ${String(grant.trial)}`);
+  }
 }
 
 function voidAt(grant: LicenceGrant): boolean {
@@ -113,6 +121,22 @@ export function licenceStateOf(grants: readonly LicenceGrant[], now: number): Li
 }
 
 /**
+ * Whether the organisation's cover at `now` is a trial's alone (docs/licence-trials-design.md
+ * section 4.3): true when it is active and every licence that counts now is a trial, or locked and
+ * every licence that has started is a trial; false in a try-out. A trial and a licence that count
+ * at once add up, as any two licences do, so then it is false. The order of `grants` does not
+ * matter.
+ */
+export function trialCoverOf(grants: readonly LicenceGrant[], now: number): boolean {
+  const { state } = licenceStateOf(grants, now);
+  if (state === 'tryout') return false;
+  const covering = grants.filter((grant) =>
+    state === 'active' ? countsAt(grant, now) : startedAt(grant, now),
+  );
+  return covering.every((grant) => grant.trial);
+}
+
+/**
  * The first instant from `now` at which no licence counts. Each step moves to the latest end
  * among the licences that count at the current instant, which is after it because the periods are
  * half-open; a step that does not advance throws rather than loop for ever. A renewal that starts
@@ -133,8 +157,8 @@ function endOfCover(grants: readonly LicenceGrant[], now: number): number {
  * Every coming drop of the screen limit that would park more screens than any moment before it
  * from `now` (docs/licence-parked-screens-design.md section 3.10), if staff write nothing more
  * and `inUse` screens stay in use, in time order: each instant after `now` at which a licence
- * starts or ends and the sum of the licences that count from it leaves more screens over than
- * were over at `now` and at every earlier drop, with the limit from then. A screen is parked from
+ * ends and the sum of the licences that count from it leaves more screens over than were over at
+ * `now` and at every earlier drop, with the limit from then. A screen is parked from
  * the first drop whose limit it is past. Empty when the organisation is not active at `now`, and
  * the walk stops where cover runs out: a drop to no licence at all is the lock, which
  * `activeUntil` announces, and nothing after a lock is counted. The order of `grants` does not
@@ -155,16 +179,13 @@ export function limitDropsOf(
   const limitNow = limitAt(now);
   if (limitNow === 0) return [];
   let parked = Math.max(0, inUse - limitNow);
-  const changes = [
-    ...new Set(
-      grants
-        .filter((grant) => !voidAt(grant))
-        .flatMap((grant) => [grant.startsAt, grant.endsAt])
-        .filter((t) => t > now),
-    ),
-  ].sort((x, y) => x - y);
+  // Only an end can lower the limit. A void licence's end, or an instant listed twice, adds no drop.
+  const ends = grants
+    .map((grant) => grant.endsAt)
+    .filter((t) => t > now)
+    .sort((x, y) => x - y);
   const drops: { readonly at: number; readonly limit: number }[] = [];
-  for (const at of changes) {
+  for (const at of ends) {
     const limit = limitAt(at);
     if (limit === 0) break;
     if (inUse - limit > parked) {
@@ -192,6 +213,29 @@ export function licenceStatusOf(grant: LicenceGrant, now: number): LicenceStatus
   if (grant.startsAt > now) return 'upcoming';
   if (countsAt(grant, now)) return 'current';
   return 'ended';
+}
+
+/**
+ * `limitDropsOf` without its stop at a day with no licence, for the staff tool alone: it also
+ * finds a smaller licence that starts after such days, or while the organisation is locked or in
+ * try-out now. The customer's pages and e-mails do not announce that one (DEC-51): staff do.
+ * Nothing is parked while no licence counts, so the instant a gap begins is no drop.
+ */
+export function limitDropsAcrossGaps(
+  grants: readonly LicenceGrant[],
+  now: number,
+  inUse: number,
+): readonly { readonly at: number; readonly limit: number }[] {
+  const drops: { readonly at: number; readonly limit: number }[] = [];
+  const changes = grants.flatMap((grant) => [grant.startsAt, grant.endsAt]).filter((t) => t > now);
+  let parked = 0;
+  for (const at of [now, ...changes.sort((x, y) => x - y)]) {
+    const { limit } = licenceStateOf(grants, at);
+    if (limit === 0 || inUse - limit <= parked) continue;
+    parked = inUse - limit;
+    if (at > now) drops.push({ at, limit });
+  }
+  return drops;
 }
 
 /** Staff dates mean that day in Sydney time (spec 4.4). */
@@ -236,21 +280,20 @@ function sydneyParts(epochMs: number): {
   };
 }
 
-/** Sydney's offset from UTC at `epochMs`, in milliseconds (+10 h or +11 h). */
+/** Sydney's offset from UTC at `epochMs`, a whole second, in milliseconds (+10 h or +11 h). */
 function sydneyOffset(epochMs: number): number {
-  const whole = Math.floor(epochMs / 1000) * 1000;
-  const p = sydneyParts(whole);
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - whole;
+  const p = sydneyParts(epochMs);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - epochMs;
 }
 
 /**
- * The instant of 00:00 in Sydney on the calendar day `year`-`month`-`day` (Date.UTC's overflow
- * rules, so day 32 is the 1st of the next month). Sydney changes its clocks at 02:00 and 03:00,
- * never at midnight, so 00:00 always exists once; the second step corrects a first guess made
- * with the offset of the wrong side of a change.
+ * The instant of `hour`:00 in Sydney on the calendar day `year`-`month`-`day` (Date.UTC's
+ * overflow rules, so day 32 is the 1st of the next month). Sydney changes its clocks at 02:00 and
+ * 03:00, so 00:00, 01:00 and 04:00 to 23:00 always exist once; the second step corrects a first
+ * guess made with the offset of the wrong side of a change.
  */
-function sydneyMidnight(year: number, month: number, day: number): number {
-  const wall = Date.UTC(year, month - 1, day);
+function sydneyWall(year: number, month: number, day: number, hour = 0): number {
+  const wall = Date.UTC(year, month - 1, day, hour);
   const guess = wall - sydneyOffset(wall);
   return wall - sydneyOffset(guess);
 }
@@ -266,7 +309,34 @@ function parseDate(isoDate: string): { year: number; month: number; day: number 
 /** The instant of 00:00 on `isoDate` (YYYY-MM-DD) in Sydney. Throws a RangeError on anything but a real date. */
 export function startOfSydneyDay(isoDate: string): number {
   const { year, month, day } = parseDate(isoDate);
-  return sydneyMidnight(year, month, day);
+  return sydneyWall(year, month, day);
+}
+
+/**
+ * The instant of `hour`:00 on `isoDate` (YYYY-MM-DD) in Sydney, with `isoDate` moved by
+ * `addDays` calendar days first: 09:00 on the day a notice is due (docs/licence-email-phase-
+ * design.md section 4.1), 05:00 on a hold day (section 6.1). `hour` is 0, 1 or 4 to 23, the hours
+ * Sydney's clock changes never skip or repeat. Throws a RangeError on anything else.
+ */
+export function sydneyHourOn(isoDate: string, hour: number, addDays = 0): number {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || hour === 2 || hour === 3) {
+    throw new RangeError(`hour must be 0, 1 or 4 to 23, got ${String(hour)}`);
+  }
+  if (!Number.isInteger(addDays)) {
+    throw new RangeError(`addDays must be a whole number, got ${String(addDays)}`);
+  }
+  const { year, month, day } = parseDate(isoDate);
+  return sydneyWall(year, month, day + addDays, hour);
+}
+
+/** The calendar date (YYYY-MM-DD) in Sydney of the instant `epochMs` itself. */
+export function sydneyDateOf(epochMs: number): string {
+  if (!Number.isFinite(epochMs)) {
+    throw new RangeError(`expected an instant, got ${String(epochMs)}`);
+  }
+  const p = sydneyParts(epochMs);
+  const pad = (value: number, width: number) => String(value).padStart(width, '0');
+  return `${pad(p.year, 4)}-${pad(p.month, 2)}-${pad(p.day, 2)}`;
 }
 
 /**
@@ -275,7 +345,7 @@ export function startOfSydneyDay(isoDate: string): number {
  */
 export function endOfSydneyDay(isoDate: string): number {
   const { year, month, day } = parseDate(isoDate);
-  return sydneyMidnight(year, month, day + 1);
+  return sydneyWall(year, month, day + 1);
 }
 
 /**
@@ -284,7 +354,5 @@ export function endOfSydneyDay(isoDate: string): number {
  */
 export function lastSydneyDayOf(endsAt: number): string {
   if (!Number.isFinite(endsAt)) throw new RangeError(`expected an instant, got ${String(endsAt)}`);
-  const p = sydneyParts(endsAt - 1);
-  const pad = (value: number, width: number) => String(value).padStart(width, '0');
-  return `${pad(p.year, 4)}-${pad(p.month, 2)}-${pad(p.day, 2)}`;
+  return sydneyDateOf(endsAt - 1);
 }

@@ -165,8 +165,8 @@
 
 .tx-screen-wizard__title {
   margin: 0;
-  /* The editor header is --header-h (88 px) plus its 1 px hairline. */
-  scroll-margin-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 1px + var(--s-4));
+  /* On top of the page's own scroll padding below the header (shell.css). */
+  scroll-margin-block-start: var(--s-2);
 }
 
 .tx-screen-wizard__title:focus {

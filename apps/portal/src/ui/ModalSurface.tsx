@@ -167,6 +167,10 @@ export function ModalSurface({
   };
 
   const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
+    // Only this element's own cancel is Escape. A file field's is sent when its picker is closed
+    // with Cancel, and it bubbles; a window among this one's children has its own, which React
+    // hands up the component tree. Neither is touched here (nor its close, in `onNativeClose`).
+    if (event.target !== event.currentTarget) return;
     // Escape. The parent owns `open`, so the element is not allowed to close itself.
     event.preventDefault();
     requestClose();
@@ -182,7 +186,10 @@ export function ModalSurface({
     keepTabInside(event);
   };
 
-  const onNativeClose = () => {
+  const onNativeClose = (event: SyntheticEvent<HTMLDialogElement>) => {
+    // Only this element's own close. A window among this one's children has its own, and React
+    // hands that up the component tree, though the event does not bubble in the browser.
+    if (event.target !== event.currentTarget) return;
     // The close event arrives after the fact. One caused by this component is expected;
     // any other means the browser closed the element itself (a second Escape in Chromium),
     // and the parent has to hear about it.
@@ -204,7 +211,9 @@ export function ModalSurface({
   };
 
   const onClick = (event: MouseEvent<HTMLDialogElement>) => {
-    if (pressedBackdrop.current && isOnBackdrop(event)) requestClose();
+    // `detail` counts the presses made in a row: the second press of a double click on the control
+    // that opened the modal lands on the backdrop, and must not close it again at once.
+    if (pressedBackdrop.current && event.detail < 2 && isOnBackdrop(event)) requestClose();
     pressedBackdrop.current = false;
   };
 

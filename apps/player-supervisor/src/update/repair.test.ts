@@ -4,7 +4,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { KEYSET_PROBE_MAX, RETRY_FIRST_MS, type AttemptReport } from './download.ts';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
 import { NO_IMAGE_FEATURES } from './image-features.ts';
@@ -187,13 +187,15 @@ describe('repair mode', () => {
       ['update_repair_next', { sequence: 12, outcome: 'refused' }],
       ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
     ];
-    await vi.waitFor(() => expect(repairEvents(seen)).toEqual(onePass));
+    await clock.untilHeld();
+    expect(repairEvents(seen)).toEqual(onePass);
     expect(REPAIR_RETRY_MS).toBe(6 * 60 * 60_000);
     clock.advance(REPAIR_RETRY_MS - 1);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(repairEvents(seen)).toEqual(onePass);
     clock.advance(1);
-    await vi.waitFor(() => expect(repairEvents(seen)).toEqual([...onePass, ...onePass]));
+    await clock.untilHeld();
+    expect(repairEvents(seen)).toEqual([...onePass, ...onePass]);
     // A stop ends the wait: nothing is asked for.
     await repair.stop();
     expect(await repair.done).toBe(false);
@@ -296,11 +298,10 @@ describe('repair mode: every hold is tried again', () => {
     await rm(join(device.updateDir, 'marks.json'));
     const clock = new VirtualClock({ holdSleeps: true });
     const { repair, seen } = repairOf(device, host, { clock });
-    await vi.waitFor(() =>
-      expect(repairEvents(seen)).toEqual([
-        ['update_repair_held', { reason: 'no_target', retryInMs: REPAIR_RETRY_MS }],
-      ]),
-    );
+    await clock.untilHeld();
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_held', { reason: 'no_target', retryInMs: REPAIR_RETRY_MS }],
+    ]);
     // They read by the next round.
     await damagedCurrent(device);
     clock.advance(REPAIR_RETRY_MS);
@@ -325,12 +326,14 @@ describe('repair mode: every hold is tried again', () => {
         await writeRequest(dir, request);
       },
     });
-    await vi.waitFor(() =>
-      expect(repairEvents(seen).slice(1)).toEqual([
-        ['update_repair_failed', { error: 'Error' }],
-        ['update_repair_held', { reason: 'failed', retryInMs: REPAIR_RETRY_MS }],
-      ]),
-    );
+    // The round fetches and stages the release over real files and requests, which take what the
+    // machine takes (vi.waitFor's 1 s did not, on a busy CI runner on 13 Dec). Its end is the
+    // hold: the first sleep. Every event is named if it is another one, such as a retry.
+    await clock.untilHeld();
+    expect(repairEvents(seen).slice(1), seen.map((r) => r.event).join(', ')).toEqual([
+      ['update_repair_failed', { error: 'Error' }],
+      ['update_repair_held', { reason: 'failed', retryInMs: REPAIR_RETRY_MS }],
+    ]);
     expect(await requested(device)).toEqual({ kind: 'none' });
     const requests = host.fileRequests().length;
     clock.advance(REPAIR_RETRY_MS);

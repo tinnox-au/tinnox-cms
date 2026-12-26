@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { checkSite } from './site.ts';
-import { devMap, devMapText, shoppingCentre, shoppingCentreDocument } from './site.test-support.ts';
+import { shoppingCentre, shoppingCentreDocument } from './site.test-support.ts';
 
 /** A shallow-enough copy of the shopping centre document to change. */
 function document(): Record<string, { features: { properties: Record<string, unknown> }[] }> {
@@ -69,41 +69,5 @@ describe('checking a format 2 map', () => {
     }
     const result = checkSite({ kind: 'v2', document: hidden });
     expect(result.ok).toBe(false);
-  });
-});
-
-describe('checking the three files of format 1', () => {
-  const files = () => ({
-    kind: 'v1' as const,
-    roads: JSON.parse(devMapText('roads')) as unknown,
-    places: JSON.parse(devMapText('places')) as unknown,
-    areas: JSON.parse(devMapText('areas')) as unknown,
-  });
-
-  it('converts the development map and checks it as format 2: one outdoor level, no hidden feature', () => {
-    const result = checkSite(files());
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const map = result.checked.map;
-    expect(
-      map.levels.features.map(({ properties }) => [properties.name, properties.outdoor]),
-    ).toEqual([['Ground', true]]);
-    expect(map.places.features).toHaveLength(devMap().places.features.length);
-    expect(map.paths.features).toHaveLength(devMap().roads.features.length);
-    // Roads are for vehicles: nothing to walk on.
-    expect(map.paths.features.every(({ properties }) => properties.modes === 'vehicle')).toBe(true);
-  });
-
-  it("shows the format 1 checker's own faults for a file that is not a map", () => {
-    const result = checkSite({ ...files(), roads: { type: 'Nope' } });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.faults[0]).toMatch(/^not_feature_collection · roads\.geojson: /);
-  });
-
-  it('keeps the warnings of both checkers, as lines', () => {
-    const result = checkSite(files());
-    expect(Array.isArray(result.warnings)).toBe(true);
-    for (const line of result.warnings) expect(typeof line).toBe('string');
   });
 });

@@ -1,13 +1,13 @@
 /**
- * The version check of the three whole-document PUTs (playlist, schedule, layout; D24, adoption
- * plan step 41c). Each PUT replaces the document's child rows as a set, so a save from a stale
+ * The version check of the whole-document PUTs (playlist, schedule, layout) and of an app's content
+ * (D24, adoption plan step 41c). Each replaces a whole set of rows, so a save from a stale
  * tab would silently drop another person's whole edit: the request names the version its edit
  * started from (`expectedUpdatedAt`), and the save goes ahead only while the row still has it.
  */
 import { sql, type OrgTx, type SqlFragment } from '@tinnox/db';
 import { HttpError } from './errors.ts';
 
-export type WholeDocument = 'playlist' | 'schedule' | 'layout';
+export type WholeDocument = 'playlist' | 'schedule' | 'layout' | 'app';
 
 /**
  * Whether the row's version is `$2`, at millisecond precision. PostgreSQL keeps `updated_at` in
@@ -35,12 +35,15 @@ const LOCK_AT_VERSION: Readonly<Record<WholeDocument, SqlFragment>> = {
              WHERE id = $1 AND org_id = app_org_id() FOR UPDATE`,
   layout: sql`SELECT ${SAME_VERSION} AS current FROM layout
            WHERE id = $1 AND org_id = app_org_id() FOR UPDATE`,
+  app: sql`SELECT ${SAME_VERSION} AS current FROM app
+        WHERE id = $1 AND org_id = app_org_id() FOR UPDATE`,
 };
 
 const THIS: Readonly<Record<WholeDocument, string>> = {
   playlist: 'This playlist',
   schedule: 'This schedule',
   layout: 'This layout',
+  app: 'This app',
 };
 
 /**

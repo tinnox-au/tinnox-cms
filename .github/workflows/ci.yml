@@ -43,7 +43,7 @@ jobs:
           # merge-base on a pull request or branch push, and main's first-parent history on main.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -74,6 +74,11 @@ jobs:
       # the quality job and allows merge commits or squash merges only. A fast-forward or rebase
       # merge would put a branch's own migration revisions on main's first-parent history (CHK-1).
       - run: npm run check:migrations
+      # A pull request leaves STATUS.md as main had it at the merge-base of HEAD and origin/main
+      # (scripts/check-board.ts, CMS-135): the status CLI changes the board with commits straight
+      # to main, so a branch's copy can only put an older board back when it merges. On main it
+      # passes.
+      - run: npm run check:board
       - run: npm run typecheck
       - run: npm run build
       # Fails on high or critical advisories, apart from the dated development-only exceptions in
@@ -89,7 +94,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -107,7 +112,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -179,7 +184,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -239,7 +244,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -292,7 +297,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -304,6 +309,57 @@ jobs:
       - run: docker compose --env-file .env -f infra/docker-compose.yml up -d --wait postgres keycloak mailpit
       - run: scripts/image-check.sh
 
+  # Semantic SAST (SAST plan step 7, controls S20.1 to S20.6). CodeQL reads the TypeScript and
+  # JavaScript as they are (build-mode none) and runs the queries of .github/codeql/targeted.yml:
+  # CodeQL's for request data traced across modules into SQL text, a file path or a request's
+  # destination, and TINNOX's own (.github/codeql/queries) for the flows those do not see.
+  # check:sast holds the results against the expiring baseline, docs/security/sast-baseline.json:
+  # it fails on a result with no current entry, an entry past its date or matching nothing, a
+  # CodeQL error or warning, a rule that did not run, or no SARIF file. Then each TINNOX query runs
+  # on its planted flows, so a query that stops seeing its flow, after a CodeQL update say, fails
+  # instead of reading as no finding. The weekly discovery run is .github/workflows/sast.yml.
+  # Deploy's guard requires this job green on main (scripts/lib/deploy-guard.ts, REQUIRED_JOBS).
+  sast:
+    name: Semantic SAST
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Uploads the results to code scanning, under their own category.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: init
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config-file: ./.github/codeql/targeted.yml
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /sast/targeted
+          output: sarif
+      # The run's SARIF file: each rule that ran and each result with its data flow.
+      - name: Keep the SARIF file
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-sarif-${{ github.run_attempt }}
+          path: sarif/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check:sast -- sarif/javascript.sarif
+      - env:
+          CODEQL: ${{ steps.init.outputs.codeql-path }}
+        run: '"$CODEQL" test run .github/codeql/queries/test'
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-24.04
@@ -313,7 +369,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
       # Uses the pinned gitleaks container image directly (no marketplace action, no licence key).

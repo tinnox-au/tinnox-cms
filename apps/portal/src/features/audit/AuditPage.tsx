@@ -49,6 +49,7 @@ import {
   StatusPill,
   Truncate,
 } from '../../ui/index.ts';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { AuditDetailDialog } from './AuditDetailDialog.tsx';
 import { AuditPlainObject, AuditTargetLine } from './AuditObject.tsx';
 import { RESULT_ICONS } from './resultIcons.ts';
@@ -370,6 +371,8 @@ export function AuditPage() {
   const filtered = isAuditFiltered(filter);
   const clearFilters = () => {
     setFilter({ category: null, result: null });
+    // The button that calls this goes with the filters.
+    elementByTestId('audit-search')()?.focus();
   };
 
   const filters = (
@@ -492,6 +495,8 @@ export function AuditPage() {
                   <Button
                     onClick={() => {
                       setQuery('');
+                      // This button goes with the empty state.
+                      elementByTestId('audit-search')()?.focus();
                     }}
                   >
                     Clear search

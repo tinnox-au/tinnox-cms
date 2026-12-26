@@ -1,4 +1,4 @@
-import type { WayfindingMap } from '@tinnox/contracts';
+import type { WayfindingMapV2 } from '@tinnox/contracts';
 import { CheckedWayfindingMap, findWayfindingRouteV2 } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
@@ -34,7 +34,7 @@ function run(events: readonly SessionEvent[], from: SessionState = INITIAL_SESSI
 }
 
 /** A checked map and the events that name its places. */
-function world(map: WayfindingMap | CheckedWayfindingMap) {
+function world(map: WayfindingMapV2 | CheckedWayfindingMap) {
   const checked = CheckedWayfindingMap.is(map) ? map : checkedOf(map);
   return {
     checked,
@@ -50,7 +50,7 @@ function world(map: WayfindingMap | CheckedWayfindingMap) {
   };
 }
 
-// A map of roads (format 1) opens on the vehicle, which needs a height under any low road.
+// A map of roads alone opens on the vehicle, which needs a height under any low road.
 const HEIGHT: SessionEvent = { type: 'height_set', heightM: 3.5 };
 const GPS: SessionEvent = { type: 'start_chosen', start: { kind: 'gps' } };
 const track: SessionEvent = { type: 'tracking_requested' };
@@ -468,7 +468,7 @@ describe('the lowest clearance on the route', () => {
     expect(next.routeLength).not.toBe(first.routeLength);
     // A destination short of the low road has no clearance line.
     const west = world(
-      mapOf(low.roads.features, [...low.places.features, place('Mid Gate', 'gate', at(50, 5))]),
+      mapOf(low.paths.features, [...low.places.features, place('Mid Gate', 'gate', at(50, 5))]),
     );
     const plain = run([west.load, HEIGHT, GPS, west.to('Mid Gate'), track, fix(10, 0)]);
     expect(viewSession(plain, 0).statusDetail).toBeNull();
@@ -522,7 +522,7 @@ describe('the quality of the position', () => {
     expect(view.status).toBe('Route to East Dock');
     expect(view.statusDetail).toBe('From Kiosk. Waiting for a more precise position.');
     expect(view.positionAlert).toBe(
-      'Your position is too rough (± 3,000 m) to route from. On an iPhone: Settings > Privacy & Security > Location Services > Safari Websites, turn on Precise Location, then reload this page.',
+      'Your position is too rough (± 3,000 m) to route from. Turn on precise location for this browser in your phone’s settings (on an iPhone: Settings > Privacy & Security > Location Services > Safari Websites > Precise Location), then reload this page.',
     );
     expect(view.marker).toMatchObject({ accuracyM: 3_000 });
     // With no kiosk there is nothing to route from.
@@ -596,7 +596,7 @@ describe('the quality of the position', () => {
     expect(weak.positionDetail).toBe('Accuracy 31 m · last fix 0 s ago');
   });
 
-  it('says plainly what to do when permission is denied, and how on an iPhone', () => {
+  it('says plainly what to do when permission is denied, on any phone, and where on an iPhone', () => {
     const map = world(KIOSK_LINE());
     const state = run([
       map.load,
@@ -609,9 +609,9 @@ describe('the quality of the position', () => {
     ]);
     expect(state.tracking).toBe('denied');
     const view = viewSession(state, 0);
-    expect(view.positionAlert).toMatch(/Location is blocked for this page/);
-    expect(view.positionAlert).toMatch(/Precise Location on/);
-    expect(view.positionAlert).toMatch(/Safari Websites/);
+    expect(view.positionAlert).toBe(
+      'Location is blocked for this page. Allow it for this browser in your phone’s settings (on an iPhone: Settings > Privacy & Security > Location Services > Safari Websites), then reload this page and tap “Show my position” again.',
+    );
     expect(view.marker).toBeNull();
     // The position is gone, so the route goes back to the kiosk start.
     expect(state.plan).toMatchObject({ kind: 'route', from: 'kiosk' });
@@ -622,7 +622,7 @@ describe('the quality of the position', () => {
   it('explains that location needs a secure page, or is missing from the browser', () => {
     expect(
       viewSession(run([track, { type: 'position_failed', reason: 'insecure' }]), 0).positionAlert,
-    ).toMatch(/https:\/\//);
+    ).toBe('Location only works on a secure page. Open the link that starts with https://.');
     expect(
       viewSession(run([track, { type: 'position_failed', reason: 'unsupported' }]), 0)
         .positionAlert,
@@ -657,11 +657,9 @@ describe('the wake lock', () => {
   it.each([
     ['held', 'The screen stays on while this page is open.'],
     ['released', 'The screen may turn off. Tap “Show my position” to keep it on.'],
-    ['refused', 'The screen may turn off. Tap “Show my position” to keep it on.'],
-    [
-      'unsupported',
-      'This browser cannot keep the screen on. Set Auto-Lock to Never while testing.',
-    ],
+    // Refused once (a low battery does that), it would be refused again: no advice to tap.
+    ['refused', 'The screen may turn off: this phone did not let the page keep it on.'],
+    ['unsupported', 'The screen may turn off: this browser cannot keep it on.'],
     ['off', null],
   ] as const)('%s: %s', (state, note) => {
     const tracked = run([track, { type: 'wake_lock_changed', state }]);

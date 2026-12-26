@@ -225,7 +225,7 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     icon: 'account',
   },
   'alert_recipient.confirm': {
-    done: 'Alert address confirmed by its owner',
+    done: 'Alert address confirmed from its link',
     attempt: 'Alert address confirmation',
     icon: 'account',
   },
@@ -285,6 +285,17 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Revoking a wayfinding map link',
     icon: 'other',
   },
+  // Step 5.2: what is closed and what that cuts off, as counts; never which path or place.
+  'wayfinding.closure_add': {
+    done: 'Part of a wayfinding map closed',
+    attempt: 'Closing part of a wayfinding map',
+    icon: 'other',
+  },
+  'wayfinding.closure_clear': {
+    done: 'Wayfinding map closure ended',
+    attempt: 'Ending a wayfinding map closure',
+    icon: 'other',
+  },
   // CMS-18: TINNOX's staff tool switches a feature (web pages) on or off for the organisation.
   'org.feature_set': {
     done: 'TINNOX switched a feature on or off for the organisation',
@@ -300,6 +311,30 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
   'org.licence_end': {
     done: 'Licence end changed by TINNOX',
     attempt: 'Changing a licence end',
+    icon: 'security',
+  },
+  // The e-mail phase: TINNOX staff record who receives the licence notices.
+  'org.licence_contact_set': {
+    done: 'Licence contacts changed by TINNOX',
+    attempt: 'Changing the licence contacts',
+    icon: 'security',
+  },
+  'org.licence_contact_confirm': {
+    done: 'Licence contact confirmed from its link',
+    attempt: 'Licence contact confirmation',
+    icon: 'security',
+  },
+  'org.licence_contact_confirm_issued': {
+    done: 'Licence contact confirmation link issued',
+    attempt: 'Issuing a licence contact confirmation link',
+    icon: 'security',
+  },
+  // The licence notice job's rows (Michael, 2026-12-21): the words follow detail.step below; this
+  // is the fallback. Never the days of the notice's kind: a caught-up notice's e-mail gives the
+  // real number, which can differ.
+  'org.licence_notice': {
+    done: 'Licence notice recorded',
+    attempt: 'Recording a licence notice',
     icon: 'security',
   },
   'security.csrf_rejected': {
@@ -468,6 +503,19 @@ function fallbackText(event: AuditEventDto): string {
   return text;
 }
 
+/** What a closure closes, in counts: "2 paths and 1 lift, stairs or door"; null when it says neither. */
+function closedParts(event: AuditEventDto): string | null {
+  const count = (key: string, one: string, many: string): string[] => {
+    const n = countOf(detailValue(event, key));
+    return n === null || n === 0 ? [] : [`${String(n)} ${n === 1 ? one : many}`];
+  };
+  const words = [
+    ...count('connectors', 'lift, stairs or door', 'lifts, stairs or doors'),
+    ...count('paths', 'path', 'paths'),
+  ];
+  return words.length === 0 ? null : words.join(' and ');
+}
+
 /** The screen an event is about when the event's own object is something else. */
 function displayOf(event: AuditEventDto): ActivityRef | null {
   return (
@@ -562,6 +610,34 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
         done = done.replace(' for screen', ' (no confirmed address received it) for screen');
       }
       break;
+    case 'org.licence_contact_set':
+      // The list emptied (removed on request): nobody gets the licence notices now.
+      if (detailValue(event, 'after') === 0) done = 'All licence contacts removed by TINNOX';
+      break;
+    case 'org.licence_notice': {
+      // Written before any e-mail goes out ('attempt'), when the mail provider took it ('sent'),
+      // and when a parked screen's notice closes ('closed').
+      const step = detailValue(event, 'step');
+      const recipients = detailValue(event, 'recipients');
+      // Staff's daily list record (2026-12-21, E5b point 8): true for every reason it is written,
+      // so it names no fault and no consequence, and it shows no number.
+      if (detailValue(event, 'kind') === 'unreachable') {
+        if (step === 'attempt') done = 'Licence notices to check: listed for TINNOX';
+        else if (step === 'sent') done = 'Licence notices to check: list sent to TINNOX';
+      } else if (step === 'attempt') done = 'Licence notice due: sending recorded';
+      else if (step === 'closed') done = 'Parked-screen notice closed: screen no longer parked';
+      else if (
+        step === 'sent' &&
+        typeof recipients === 'number' &&
+        Number.isInteger(recipients) &&
+        recipients >= 1
+      )
+        done = `Licence notice sent to ${String(recipients)} licence ${recipients === 1 ? 'contact' : 'contacts'}`;
+      // A parked screen's notice names its screen under the sentence, as "Screen: <name>"; never as
+      // the subject, which would add ": <name>" to a decided sentence.
+      related = displayOf(event);
+      break;
+    }
     case 'pairing.complete':
       subject = displayOf(event);
       break;
@@ -655,7 +731,33 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
             ? 'Wayfinding map published, confirmed as public and safe to follow'
             : 'Wayfinding map published in place of the version before, confirmed as public and safe to follow';
       }
+      // Step 5.2: closures of what the version lacks or draws differently, which the member was told and accepted.
+      if ((countOf(detailValue(event, 'closuresReopened')) ?? 0) > 0) {
+        done += '; it may open again what was closed for a time';
+      }
       break;
+    case 'wayfinding.closure_add': {
+      const parts = closedParts(event);
+      if (parts !== null) done = `Part of a wayfinding map closed: ${parts}`;
+      // The member was told that places can no longer be reached, and closed anyway (T29).
+      // Or that nobody could work out what it cuts off: its counts are then null.
+      if (detailValue(event, 'confirmed') === true) {
+        done +=
+          detailValue(event, 'cutOff') === null
+            ? ', confirmed without knowing what it cuts off'
+            : ', confirmed as cutting places off';
+      }
+      break;
+    }
+    case 'wayfinding.closure_clear': {
+      const parts = closedParts(event);
+      done =
+        detailValue(event, 'inForce') === false
+          ? 'Wayfinding map closure called off before it began'
+          : 'Wayfinding map closure ended early';
+      if (parts !== null) done += `: ${parts}`;
+      break;
+    }
     case 'wayfinding.link_create':
       if (detailValue(event, 'hasStart') === true) done += ' with a starting place';
       break;
@@ -720,6 +822,8 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'org.feature_set':
     case 'org.licence_grant':
     case 'org.licence_end':
+    case 'org.licence_contact_confirm':
+    case 'org.licence_contact_confirm_issued':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':

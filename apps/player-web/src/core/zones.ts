@@ -1,4 +1,4 @@
-import { manifestItemFiles, manifestZones, type Manifest, type Rect } from '@tinnox/contracts';
+import { manifestItemDownloads, manifestZones, type Manifest, type Rect } from '@tinnox/contracts';
 import type { Presenter } from './playback.ts';
 
 /** A zone's presenter as the zone set uses it: DomPresenter, or a fake in tests. */
@@ -142,8 +142,8 @@ export class ZoneSet {
   }
 
   /**
-   * Hashes zones 1 and up show or may still pick: what is on screen, and every media item of
-   * their adopted views. A zone plays its adopted view until the main zone adopts the next
+   * Hashes zones 1 and up show or may still pick: what is on screen, and every file of their
+   * adopted views (media, fallback images, maps). A zone plays its adopted view until the main zone adopts the next
    * publication, which can be a whole video after that publication was activated.
    */
   inUse(): ReadonlySet<string> {
@@ -151,7 +151,7 @@ export class ZoneSet {
     for (const zone of this.#zones.values()) for (const sha of zone.presenter.inUse()) set.add(sha);
     for (const view of this.#views.slice(1)) {
       for (const item of view.assets)
-        for (const file of manifestItemFiles(item)) set.add(file.sha256);
+        for (const file of manifestItemDownloads(item)) set.add(file.sha256);
     }
     return set;
   }

@@ -147,7 +147,12 @@ describe("the watchdog's start grace", () => {
           TINNOX_UPDATE_HEALTHY_WITHIN_MS: '500000',
         }),
       );
-      expect(longer).toEqual({ ...LADDER_SETTINGS, startGraceMs: 520_000 });
+      expect(longer).toEqual({
+        ...LADDER_SETTINGS,
+        startGraceMs: 520_000,
+        // A page that a visitor covers does not fail the trial either.
+        coveredHoldMs: 520_000,
+      });
     }
   });
 });

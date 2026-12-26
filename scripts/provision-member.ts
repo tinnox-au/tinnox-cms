@@ -7,7 +7,8 @@
 // identity-provider client that can only read accounts. For a Cognito user pool instead the
 // short-lived AWS credentials of the person who runs it (AWS_ACCESS_KEY_ID,
 // AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN), which need cognito-idp:AdminGetUser on the pool; a
-// username is then the person's e-mail address. Exit 0 done, 1 refused or failed, 2 usage error.
+// username is then the person's e-mail address. Exit 0 done, 1 refused, failed or outcome
+// unknown, 2 usage error.
 import { settle } from '@tinnox/db';
 import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
 import { loadEnv, requireEnv } from './lib/env.ts';
@@ -17,14 +18,8 @@ import {
   keycloakDirectory,
   type IdpDirectory,
 } from './lib/idp.ts';
-import {
-  USAGE,
-  UsageError,
-  parseInvocation,
-  reportEnd,
-  runInvocation,
-  type Invocation,
-} from './lib/provision.ts';
+import { USAGE, UsageError, parseInvocation, type Invocation } from './lib/provision-args.ts';
+import { reportEnd, runInvocation } from './lib/provision.ts';
 
 // Read before the repository's .env is loaded: AWS credentials belong to the person's shell
 // and expire; a pair written into .env would be a stored key. Never printed.
@@ -93,6 +88,7 @@ async function main(argv: readonly string[]): Promise<number> {
   } catch (error) {
     // Before any command ran: a missing setting, or a login that connectMigrator refused.
     console.error(error instanceof Error ? error.message : error);
+    console.error('Nothing was written.');
     return 1;
   } finally {
     await pool?.end().catch(() => undefined);

@@ -15,6 +15,7 @@ import {
   deleteRetryItems,
   mergeDeleteRetry,
 } from '../../../lib/playlistsListActions.ts';
+import { useReadOnlyOrganisation } from '../../../session/AuthenticatedSession.tsx';
 import { Banner, Button, ButtonLink, Dialog, useToast } from '../../../ui/index.ts';
 import { CalendarDays, LayoutTemplate, Monitor } from '../../../ui/icons.ts';
 import { InUseLicenceNote, useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
@@ -43,7 +44,9 @@ interface Progress {
  * per playlist, one after another, and every refusal listed with the server's reason and
  * error code. A playlist that a screen has assigned, or that a schedule or a layout uses, is
  * refused by the server (`playlist_in_use`); the dialog then says which screens, schedules or
- * layouts and what to do. "Try again" repeats only the ones that failed for another reason, and is not offered
+ * layouts and what to do. One playlist a screen uses says so before the request too: what to do
+ * first or, while the organisation is read-only and nobody can, what can be deleted
+ * (InUseLicenceNote). "Try again" repeats only the ones that failed for another reason, and is not offered
  * when every failure is such a refusal: it could only be refused again.
  */
 export function DeletePlaylistsDialog({
@@ -53,6 +56,7 @@ export function DeletePlaylistsDialog({
   rowFocus,
 }: DeletePlaylistsDialogProps) {
   const toast = useToast();
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   const open = targets !== null;
   const returnFocus = useRowFocusReturn(
     open,
@@ -207,10 +211,15 @@ export function DeletePlaylistsDialog({
                 : `${assigned.length} of these ${assigned.length === 1 ? 'is' : 'are'} assigned to screens`
             }
           >
-            A playlist cannot be deleted while a screen has it assigned.{' '}
-            {single !== undefined
-              ? 'Assign other content there first, or this delete will be refused.'
-              : 'Those will be refused and stay as they are; the others will be deleted.'}
+            <p>
+              A playlist cannot be deleted while a screen has it assigned.
+              {single === undefined &&
+                ' Those will be refused and stay as they are; the others will be deleted.'}
+              {single !== undefined &&
+                !readOnlyOrganisation &&
+                ' Assign other content there first, or this delete will be refused.'}
+            </p>
+            {single !== undefined && <InUseLicenceNote />}
           </Banner>
         )}
         {attempted && (

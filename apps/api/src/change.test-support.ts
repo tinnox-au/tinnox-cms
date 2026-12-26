@@ -107,6 +107,7 @@ export const COUNTING_LICENCE: LicenceRow = Object.freeze({
   starts_at: new Date('2026-01-01T00:00:00.000Z'),
   ends_at: new Date('2028-01-01T00:00:00.000Z'),
   created_at: new Date('2026-01-01T00:00:00.000Z'),
+  reason: 'contract',
 });
 
 /** Whether `text` is the read-only gate's read of the organisation's licences. */

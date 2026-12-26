@@ -183,7 +183,10 @@ describe('publishing', () => {
     // The settings are a copy: changing the app leaves the publication as it was.
     await alice.fetch(`/api/apps/${app.id}`, {
       method: 'PATCH',
-      json: { content: { type: 'clock', settings: { ...CLOCK.settings, hourCycle: '12' } } },
+      json: {
+        content: { type: 'clock', settings: { ...CLOCK.settings, hourCycle: '12' } },
+        expectedUpdatedAt: app.updatedAt,
+      },
     });
     const player = await pairPlayer(t, alice, display.id);
     const served = await fetch(`${t.url}/player/manifest`, { headers: player.headers });

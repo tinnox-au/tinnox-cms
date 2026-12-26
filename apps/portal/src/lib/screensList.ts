@@ -154,7 +154,9 @@ export const SCREEN_STATUS_FILTER_LABELS: { readonly [K in ScreenStatusFilter]: 
 export const SCREEN_STATUS_FILTER_HINTS: { readonly [K in ScreenStatusFilter]: string } = {
   in_sync: 'The player recently reported that it plays what was pushed, or is standing by.',
   updating: 'Updating, Waiting for player or Nothing pushed.',
-  attention: 'Error or Not reporting.',
+  // "Holding screen" added because a held screen is in this chip (decision 22, point 3; final
+  // with item 45, decision 23).
+  attention: 'Error, Not reporting or Holding screen.',
   unpaired: 'No player holds a credential for the screen.',
 };
 
@@ -246,12 +248,13 @@ export function parseListView(param: string | null): ScreenListView {
 const STATUS_RANK: { readonly [K in ScreenStatusKind]: number } = {
   error: 0,
   not_reporting: 1,
-  updating: 2,
-  waiting_for_player: 3,
-  nothing_pushed: 4,
-  standing_by: 5,
-  in_sync: 6,
-  not_paired: 7,
+  holding: 2,
+  updating: 3,
+  waiting_for_player: 4,
+  nothing_pushed: 5,
+  standing_by: 6,
+  in_sync: 7,
+  not_paired: 8,
 };
 
 export const SCREEN_SORT_ACCESSORS: SortAccessors<ScreenRow> = {
@@ -292,8 +295,8 @@ export function pushMarkerFor(row: Pick<ScreenRow, 'display' | 'push'>): PushSta
     assigned.kind === planned.kind &&
     idKey(assigned.id) === idKey(planned.id);
   if (!planIsAboutIt) return null;
-  // A parked screen's Status column carries the Parked badge already, and its content is fine:
-  // no "Blocked" marker here (docs/licence-parked-screens-design.md section 3.9).
+  // A parked screen's Status column carries the Parked badge already, and it is not its content
+  // that stops a push: no "Blocked" marker here (docs/licence-parked-screens-design.md section 3.9).
   if (isParkedPlanRow(push)) return null;
   return showsPushMarker(push.state) ? push.state : null;
 }

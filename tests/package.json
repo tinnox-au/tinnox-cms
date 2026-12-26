@@ -8,8 +8,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
-    "@playwright/test": "1.65.1",
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
     "@tinnox/api": "*",
     "@tinnox/app-render": "*",
     "@tinnox/contracts": "*",
@@ -18,7 +18,7 @@
     "@tinnox/player-web": "*",
     "@tinnox/portal": "*",
     "@types/pg": "8.23.1",
-    "axe-core": "4.14.0",
+    "axe-core": "4.14.1",
     "esbuild": "0.28.2",
     "otplib": "13.6.0",
     "pg": "8.23.1"

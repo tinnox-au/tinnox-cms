@@ -240,9 +240,15 @@ Any failure in steps 1 to 8 leaves `activeVersion` untouched, so the previous
 publication keeps playing. The failure is added to the error list with its code
 (`download_failed`, `size_mismatch`, `integrity_mismatch`, `quota_exceeded`,
 `storage_error`, `unsupported_media`, `decode_failed`, …). After `quota_exceeded` the
-staging record is dropped and what only it needed is removed, to give the space back;
+staging record is dropped and what only it needed is removed, to give the space back
+(during a hold the old files go instead, and what the update has stays for its next try);
 after other failures the staging record is kept as `failed`, so verified assets are
-reused by the next attempt.
+reused by the next attempt. During a hold a `storage_error` removes the old files too,
+unless the supervisor could not be reached or answered 503. A call that times out, or a
+supervisor that restarts between two parts of a download, does remove them; they are
+downloaded again if the old content returns first. Also during a hold, a file that was
+stored before the attempt and does not open or decode is removed, so the next attempt
+downloads it: once for each file until a publication becomes active or the page restarts.
 
 If the server answers 404 to the media URL request or to a media download, the player
 asks for the manifest straight away and, if a newer publication exists, moves to it
@@ -256,7 +262,9 @@ one whole item to another.
 **Garbage collection** deletes a cached asset only when it is referenced by neither the
 active version nor the staging version and is not on screen or being prepared. It runs
 after a successful activation and again when the renderer has switched versions. If the
-state cannot be read, nothing is deleted.
+state cannot be read, nothing is deleted. While a holding manifest is active ("Screen
+paused") nothing is deleted either, unless an update cannot be stored, so the screen's own
+content is back without a download (`docs/player-protocol-v1.md` section 5).
 
 ### Clock and time rules (manifest v2)
 
@@ -474,7 +482,7 @@ reports version 1 as too old), and shows no emergency messages while on version 
 `400` does this; a timeout, a 5xx, a 429 or a reply that is not a version 2 reply keep
 version 2.
 
-Since `player-web/0.10.0` the player sends heartbeat version 3, version 2 and `run`
+Since `player-web/0.13.0` the player sends heartbeat version 3, version 2 and `run`
 (copied players, `docs/licence-copied-players-design.md` section 6). The run is a random id the
 page draws once leadership is won, before its first heartbeat, and keeps in memory only: it is
 never stored, logged, shown in diagnostics or sent on another route, so every page start, a
@@ -485,8 +493,8 @@ says so once per version in the console and in diagnostics, and asks in version 
 hour. Emergency messages stay on in version 2. The Linux device's page is the same code, so the
 supervisor does not change.
 
-**Release order.** The API with heartbeat version 3 is deployed before 0.10.0 is served or
-released, then the `player-web` release, then a device release. Until then a 0.10.0 player
+**Release order.** The API with heartbeat version 3 is deployed before 0.13.0 is served or
+released, then the `player-web` release, then a device release. Until then a 0.13.0 player
 reports in version 2 and nothing else changes.
 
 ### Emergency messages
@@ -612,7 +620,8 @@ clearing the site's data in the browser).
 ### Local reset
 
 Available in the diagnostics panel (two clicks: arm, then confirm) and on the
-unregistered screen. It:
+unregistered screen (two presses at least a second apart, the second within ten seconds of the
+first). It:
 
 1. stops all loops and clears the screen;
 2. if registered, calls `DELETE /player/registration` once (3 s limit) so the server
@@ -744,6 +753,39 @@ A Chrome-tab player that shows web pages should run in a Chrome profile of its o
 signed in: a shown page can frame other sites, which would open with that profile's sessions
 (a residual of the design note, section 5.5).
 
+### Maps and directories (manifest v7, wayfinding step 3.3)
+
+A wayfinding item draws a map of the Wayfinding app (CMS-117; `docs/wayfinding-plan.md`
+sections 6.5 and 14.22), and a Directory app is a built-in app that only version 7 carries
+(CMS-142).
+
+**Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
+(`PLAYER_MANIFEST_VERSION`), the device player since 0.11.0, whose supervisor writes stored-state
+level 3 (`DEVICE_STORED_MANIFEST_VERSION` is 7). The device player of 0.10.0 took version 6: its
+supervisor read level 3 and still wrote level 2, so version 7 was reported as
+`manifest_unsupported_version`. A device takes 0.11.0 only after it has run 0.10.0.
+
+**The map is a file of the publication** (`manifestItemDownloads` of `@tinnox/contracts`: a
+media item's file, a web item's fallback image and a wayfinding item's map, typed
+`application/json`). It is asked for, downloaded, checked for size and SHA-256, kept, counted in
+the room an update needs and collected exactly as a media file is (`core/staging.ts`). Its probe
+is not a decode: the stored document is read back, checked again and parsed as JSON, and one that
+does not parse is `decode_failed` and removed.
+
+**Drawing** (`core/maps.ts`, `MapScreens`; `ui/presenter.ts`). The stored document is read whole
+into memory (`PlayerAssetStore.getBytes`, never a blob: on the device a blob of 16 MiB read
+from a response failed with Chromium's profile in RAM, `infra/player-image/README.md` 17.5),
+its size and SHA-256 checked again, parsed, and worked out with `prepareWayfindingScreenV2`
+once per map and item settings for the session, whichever zone shows it; the last eight are
+kept. `renderWayfinding` draws it at each turn. A map that cannot be read or shown draws "This
+map cannot be shown." for the item's time, as a stand-in (`ShownItem.substitute`), so it writes
+no play record; a map drawn writes one by its app. Working out the invented shopping centre
+(119 directory rows) took 10 to 12 ms in Chromium on a Mac, 30 ms the first time; the Pi 5 is
+not measured.
+
+**The code** is drawn as a QR code; the player never opens it, and the link's token in it is in
+no log line, heartbeat, play record or error message.
+
 ### Content-Security-Policy
 
 Set by a `<meta>` tag in `index.html`:
@@ -820,9 +862,18 @@ fakes for the state store, the asset store, the API and the presenter, plus
 - time rules (`core/time-rules.test.ts`, fixed instants in Australia/Melbourne): a
   daylight-saving day, `24:00`, a closed day, a window edge, fail-open on a clock behind
   the publication and on an unknown zone;
-- manifest v2 to v6 accepted in sync, version 7 refused, and version 6 refused by a player
-  whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.9.0 the device platform
-  takes version 6, `platform/local-transport.test.ts`); a refused manifest's
+- maps (`core/maps.test.ts`, `core/staging.test.ts`, `core/sync.test.ts`,
+  `ui/wayfinding-presenter.browser.test.ts`): a map downloaded by the media routes, checked and
+  kept; refused for another hash, a short or broken download, more bytes than the manifest says,
+  and a document that is not JSON; counted in the room an update needs; removed with its
+  publication; drawn with the network gone; prepared once; the plain state for a document that
+  cannot be shown; a Directory app with and without a map beside it, in one playlist and in
+  two zones; the device of the first level 3 release refusing version 7. `makeMap`,
+  `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
+  (`core/maps.test-support.ts`);
+- manifest v2 to v7 accepted in sync, version 8 refused, and version 6 refused by a player
+  whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.11.0 the device platform
+  takes version 7, `platform/local-transport.test.ts`); a refused manifest's
   publication is remembered, so a heartbeat hint for it does not wake the loop; a stored
   v1 record and a stored v4 record load from IndexedDB. Test data: `makeManifest` in
   `core/fakes.test-support.ts` builds v1, `makeManifestV2` builds v2, `makeManifestV3`

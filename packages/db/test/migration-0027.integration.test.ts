@@ -493,7 +493,23 @@ describe('grants', () => {
         ...columns('UPDATE', ['revoked_at', 'revoked_by']),
       ].sort(),
     );
-    expect(await held('wayfinding_closure', 'tinnox_app')).toEqual(['SELECT']);
+    // SELECT is 0027's; the two writes came with the closure routes (0034).
+    expect(await held('wayfinding_closure', 'tinnox_app')).toEqual(
+      [
+        'SELECT',
+        ...columns('INSERT', [
+          'org_id',
+          'map_id',
+          'path_refs',
+          'connector_refs',
+          'reason',
+          'starts_at',
+          'ends_at',
+          'created_by',
+        ]),
+        ...columns('UPDATE', ['cleared_at', 'cleared_by']),
+      ].sort(),
+    );
     expect(await held('wayfinding_link_day', 'tinnox_app')).toEqual(
       [
         'SELECT',
@@ -1253,7 +1269,7 @@ describe('the rules of a document', () => {
     expect(await violation({ document: Buffer.from(' {"a":1}\n') })).toBeNull();
   });
 
-  it('has no key twice in any object, at any depth (threat T27)', async () => {
+  it('has no key twice in any object, at any depth (threat T28)', async () => {
     for (const document of [
       '{"a":1,"a":2}',
       '{"a":{"b":1,"b":2}}',
@@ -1677,7 +1693,7 @@ describe('a closure', () => {
   const violation = (c: ClosureRow) => pgViolation(insertClosure(a, mapId, c));
   const ref = (n: number): string => `p-${String(n)}`;
 
-  it('is read by the runtime role and written by no route yet: no insert, no change', async () => {
+  it('is read by the runtime role, which changes nothing of it but the clearing pair (0034)', async () => {
     const id = await newClosure(a, mapId, { pathRefs: ['p-1', 'p-2'], connectorRefs: ['lift-a'] });
     expect(
       await asApp(
@@ -1700,14 +1716,7 @@ describe('a closure', () => {
         in_force: true,
       },
     ]);
-    await denied(
-      `INSERT INTO wayfinding_closure
-         (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
-       VALUES (app_org_id(), $1, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $2)`,
-      [mapId, a.owner],
-    );
     for (const change of [
-      'cleared_at = now(), cleared_by = created_by',
       "ends_at = now() + interval '1 year'",
       "reason = 'event'",
       "path_refs = '{p-9}'",
@@ -2173,7 +2182,7 @@ describe('the address a link answers at', () => {
     expect(none.rows).toEqual([]);
   });
 
-  it('answers no address that does not answer now, each with no row at all (threat T24)', async () => {
+  it('answers no address that does not answer now, each with no row at all (threat T25)', async () => {
     // A token that was never issued.
     expect(await lookup(newToken())).toBeNull();
 

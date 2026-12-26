@@ -169,7 +169,7 @@ describe('the bundles', () => {
     const run = (variant: string, product = IMAGE_PRODUCT) =>
       spawnSync(
         process.execPath,
-        [file, trust, factory.dir, product, ORIGIN, variant, 'n', IMAGE_NODE_VERSION],
+        [file, trust, factory.dir, product, ORIGIN, variant, IMAGE_NODE_VERSION],
         { env: {}, encoding: 'utf8' },
       );
     const passed = run('field');

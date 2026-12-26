@@ -3,7 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
-import { guidanceText, PICKER_NO_SCREENS } from '../../lib/guidance.ts';
+import { PICKER_NO_SCREENS } from '../../lib/guidance.ts';
 import { assignedContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
@@ -25,11 +25,13 @@ import {
   SearchField,
   SkeletonGroup,
 } from '../../ui/index.ts';
+import { Guidance } from './Guidance.tsx';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { ScreenStatusPill } from './ScreenStatusPill.tsx';
 import { TagFilter } from './TagFilter.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
+import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
 import { useTags } from './useTags.ts';
 import { PICKER_WORDS } from './pickerWords.ts';
@@ -272,7 +274,7 @@ export function ScreenPickerDialog({
               ) : undefined
             }
           >
-            {guidanceText(PICKER_NO_SCREENS, canAddScreen)}
+            <Guidance text={PICKER_NO_SCREENS} permission="screen.setup" />
           </EmptyState>
         )}
         {state.status === 'ready' && displays.length > 0 && (
@@ -364,6 +366,8 @@ export function ScreenPickerDialog({
                     onClick={() => {
                       setQuery('');
                       setTagIds(new Set());
+                      // This button goes with the empty state.
+                      elementByTestId(`${testId}-search`)()?.focus();
                     }}
                   >
                     {tagFilter ? 'Clear filters' : 'Clear search'}

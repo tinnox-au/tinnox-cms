@@ -24,11 +24,12 @@ const names = KNOWN_IMAGE_FEATURES.map(({ name }) => name);
 const needable = names.filter((name) => !isImageOnlyFeature(name));
 
 describe('the known image features', () => {
-  it('are the three names of section 17.3 and the two web features, each a feature name, sorted by byte value', () => {
+  it('are the three names of section 17.3, touch and the two web features, each a feature name, sorted by byte value', () => {
     expect(names).toEqual([
       'chromium-unthrottled-1',
       'display-mode-1',
       'fetcher-1',
+      'touch-1',
       'web-frame-1',
       'web-window-1',
     ]);
@@ -60,6 +61,7 @@ describe('the known image features', () => {
       ['chromium-unthrottled-1', true],
       ['display-mode-1', true],
       ['fetcher-1', false],
+      ['touch-1', false],
       ['web-frame-1', false],
       ['web-window-1', false],
     ]);
@@ -126,7 +128,7 @@ describe('needsProblem', () => {
 
   it('refuses a well-formed name that is not known, naming the known ones', () => {
     expect(needsProblem(['fetcher-2'])).toBe(
-      '"fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1, web-frame-1, web-window-1; scripts/player-release/features.ts)',
+      '"fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1, touch-1, web-frame-1, web-window-1; scripts/player-release/features.ts)',
     );
     expect(needsProblem(['fetcher-1', 'feather-1'])).toMatch(/^"feather-1" is not a known/);
   });
@@ -178,9 +180,10 @@ describe('declaredNeeds', () => {
 // (DEC-47). Since the image batch of CMS-18 step 5 both names are known, so that an image may list
 // them and the image check takes them, and marked `imageOnly`: `build` and `sign` keep refusing
 // them in a release's needs, for that reason and no longer because nobody knows them.
-describe('the web features of an image', () => {
+// `touch-1` (CMS-118) is a third such name, for the same reason.
+describe('the features only an image lists', () => {
   it('are never names a release may need', () => {
-    for (const name of ['web-window-1', 'web-frame-1']) {
+    for (const name of ['web-window-1', 'web-frame-1', 'touch-1']) {
       expect(isImageFeatureName(name), name).toBe(true);
       expect(needsProblem([name]), name).not.toBeNull();
       expect(declaredNeeds(['fetcher-1', name]).ok, name).toBe(false);
@@ -188,7 +191,7 @@ describe('the web features of an image', () => {
   });
 
   it('are names an image may list, refused in a need because only an image lists them', () => {
-    for (const name of ['web-window-1', 'web-frame-1']) {
+    for (const name of ['web-window-1', 'web-frame-1', 'touch-1']) {
       expect(isKnownImageFeature(name), name).toBe(true);
       expect(isImageOnlyFeature(name), name).toBe(true);
       expect(isReservedImageFeature(name), name).toBe(false);

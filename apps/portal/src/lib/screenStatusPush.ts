@@ -16,6 +16,8 @@ export interface PushStatePresentation {
   readonly detail: string;
 }
 
+const CHANGES_FACT = 'What is assigned differs from what this screen was last given.';
+
 const PRESENTATIONS: { readonly [K in PushState]: Omit<PushStatePresentation, 'state'> } = {
   nothing_assigned: {
     tone: 'neutral',
@@ -31,7 +33,7 @@ const PRESENTATIONS: { readonly [K in PushState]: Omit<PushStatePresentation, 's
   changes: {
     tone: 'warn',
     label: 'Changes waiting',
-    detail: 'What is assigned differs from what this screen was last given. A push sends it.',
+    detail: `${CHANGES_FACT} A push sends it.`,
   },
   up_to_date: {
     tone: 'neutral',
@@ -63,13 +65,32 @@ export const PUSH_STATE_PRESENTATIONS: readonly PushStatePresentation[] =
  * needs no import of the licence module.
  */
 export const PARKED_LABEL = 'Parked';
-export const PARKED_TEXT =
-  'Keeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.';
+
+/**
+ * When a parked screen shows the holding screen: the one banner table's sentence for its parked
+ * row (docs/licence-email-phase-design.md section 15), for one screen or for several. It replaces
+ * "keeps playing what it has", which stops being true once the holding screen starts (decision
+ * 22, point 1). The one-screen form is this build's, final with item 45 (decision 23).
+ */
+export function parkedHoldSentence(one: boolean): string {
+  return `${one ? 'It shows' : 'Each shows'} a holding screen 30 days after we e-mail that it is parked.`;
+}
+
+/** The hold sentence in place of "Keeps playing what it has." (decision 22, point 1). */
+export const PARKED_TEXT = `${parkedHoldSentence(true)} Nothing new can be pushed to it while more screens are connected than licensed.`;
+
+/**
+ * PARKED_TEXT once the screen shows the holding screen (decision 23, 5c): without the hold
+ * sentence, which after "Holding screen since ⟨date⟩." could read as 30 more days.
+ */
+export const PARKED_HELD_TEXT =
+  'Nothing new can be pushed to it while more screens are connected than licensed.';
 
 /**
  * A plan row the push plan blocks only because its screen is parked (`screen_parked` alone,
- * section 3.3): nothing is wrong with its content, so it reads "Parked", never "Blocked". A
- * parked screen whose content has problems of its own as well stays blocked.
+ * section 3.3): no fix of its content would let it be pushed, so it reads "Parked", never
+ * "Blocked". That does not say its content is fine: the server reports `screen_parked` in the
+ * place of whatever the content check found. A row with any other issue stays blocked.
  */
 export function isParkedPlanRow(row: Pick<PushPlanRow, 'state' | 'issues'>): boolean {
   return (
@@ -88,13 +109,22 @@ export const PARKED_PUSH_PRESENTATION: PushStatePresentation = {
   state: 'blocked',
   tone: 'warn',
   label: PARKED_LABEL,
-  detail:
-    'Nothing is wrong with the assigned content: it can be pushed to this screen once the screen is no longer parked.',
+  detail: 'Nothing new can be pushed to this screen while it is parked.',
 };
 
-/** A plan row's wording: "Parked" for a parked row, else its state's. */
-export function presentPushRow(row: Pick<PushPlanRow, 'state' | 'issues'>): PushStatePresentation {
-  return isParkedPlanRow(row) ? PARKED_PUSH_PRESENTATION : presentPushState(row.state);
+/**
+ * A plan row's wording: "Parked" for a parked row, else its state's. While the organisation is
+ * read-only nobody can push, so changes waiting are said without the push that would send them.
+ */
+export function presentPushRow(
+  row: Pick<PushPlanRow, 'state' | 'issues'>,
+  readOnlyOrganisation = false,
+): PushStatePresentation {
+  if (isParkedPlanRow(row)) return PARKED_PUSH_PRESENTATION;
+  const presentation = presentPushState(row.state);
+  return readOnlyOrganisation && row.state === 'changes'
+    ? { ...presentation, detail: CHANGES_FACT }
+    : presentation;
 }
 
 // ---------------------------------------------------------------------------
@@ -103,13 +133,18 @@ export function presentPushRow(row: Pick<PushPlanRow, 'state' | 'issues'>): Push
 /**
  * The portal's own plain reason for a publish code whose server sentence may name what an
  * operator cannot see (CMS-18 section 4.2 and 4.3: the organisation's switch, the route's
- * capability, the one-zone rule). Every other code keeps the server's sentence.
+ * capability, the one-zone rule; the same two for a map, CMS-117; the directory switch, CMS-142).
+ * Every other code keeps the server's sentence.
  */
 const PLAIN_REASONS: Partial<Record<PushIssue['code'], string>> = {
   web_pages_not_enabled:
     'Web pages cannot be shown on this screen yet: they are not switched on for this organisation, or this screen cannot show them.',
   web_in_more_than_one_zone:
     'Web pages can play in one zone of a layout only, and more than one zone of this layout holds web pages.',
+  wayfinding_not_enabled:
+    'Maps cannot be shown on this screen yet: wayfinding is not switched on for this organisation, or this screen cannot show maps.',
+  directory_not_enabled:
+    'Directories cannot be shown on screens yet: they will be switched on once the players are updated.',
 };
 
 /** The sentence shown for an issue: the portal's plain reason where it has one, else the server's. */

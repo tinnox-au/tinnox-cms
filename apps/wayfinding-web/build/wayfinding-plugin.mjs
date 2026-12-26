@@ -6,14 +6,8 @@ import { fileURLToPath } from 'node:url';
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The synthetic site the page loads in `vite dev` and `vite preview` when nothing else is named. */
-export const DEFAULT_DEV_MAP_DIR = join(APP_DIR, 'dev-map');
-
-/** The three files of a format 1 map, by their fixed names. */
-export const MAP_FILE_NAMES = Object.freeze(['roads.geojson', 'places.geojson', 'areas.geojson']);
-
 /**
- * The one more name served under /map/: a format 2 map, one file. It is served from this name
+ * The one name served under /map/: the map, one file. It is served from this name
  * inside the directory WAYFINDING_DEV_SITE_DIR names (resolveDevSiteDir), never from a path in a
  * request, and is a 404 when that is not set. infra/dev/Caddyfile.wayfinding serves it the same
  * way from the same variable.
@@ -21,8 +15,8 @@ export const MAP_FILE_NAMES = Object.freeze(['roads.geojson', 'places.geojson', 
 export const SITE_FILE_NAME = 'site.json';
 
 // Matched against the raw request path, before any decoding, so `%2e%2e` or `%2f` cannot name
-// another file: anything that is not exactly one of these three paths is refused.
-const MAP_PATH = /^\/map\/(?:(roads|places|areas)\.geojson|(site)\.json)$/;
+// another file: anything that is not exactly this path is refused.
+const MAP_PATH = '/map/site.json';
 
 /**
  * The page's Content-Security-Policy, word for word. index.html carries it in a <meta> element
@@ -53,22 +47,16 @@ export const SECURITY_HEADERS = Object.freeze({
   'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
 });
 
-/**
- * The directory the dev and preview servers serve /map/* from: WAYFINDING_DEV_MAP_DIR when it is
- * set, which must be an absolute path to a directory, and otherwise the synthetic dev-map/.
- */
-export function resolveDevMapDir(value) {
-  if (value === undefined || value === '') return DEFAULT_DEV_MAP_DIR;
-  if (!isAbsolute(value)) {
-    throw new Error('WAYFINDING_DEV_MAP_DIR must be an absolute path');
-  }
+/** `value` when it is an absolute path to a directory; else an error that names the variable. */
+function absoluteDirectory(value, variable) {
+  if (!isAbsolute(value)) throw new Error(`${variable} must be an absolute path`);
   let isDirectory;
   try {
     isDirectory = statSync(value).isDirectory();
   } catch {
     isDirectory = false;
   }
-  if (!isDirectory) throw new Error('WAYFINDING_DEV_MAP_DIR is not a directory');
+  if (!isDirectory) throw new Error(`${variable} is not a directory`);
   return value;
 }
 
@@ -76,22 +64,13 @@ export function resolveDevMapDir(value) {
  * The directory the dev and preview servers serve /map/site.json from (the file `site.json` in
  * it): WAYFINDING_DEV_SITE_DIR when it is set, which must be an absolute path to a directory with
  * a regular file called site.json in it, not a symbolic link; and otherwise none (then
- * /map/site.json is a 404 and the page falls back to the three format 1 files). Checked here, at
+ * /map/site.json is a 404 and the page has no map). Checked here, at
  * start-up, so a link is refused with a clear error and not by a 404 on every request. The
  * messages name the variable and never repeat what it holds.
  */
 export function resolveDevSiteDir(value) {
   if (value === undefined || value === '') return null;
-  if (!isAbsolute(value)) {
-    throw new Error('WAYFINDING_DEV_SITE_DIR must be an absolute path');
-  }
-  let isDirectory;
-  try {
-    isDirectory = statSync(value).isDirectory();
-  } catch {
-    isDirectory = false;
-  }
-  if (!isDirectory) throw new Error('WAYFINDING_DEV_SITE_DIR is not a directory');
+  absoluteDirectory(value, 'WAYFINDING_DEV_SITE_DIR');
   let entry;
   try {
     entry = lstatSync(join(value, SITE_FILE_NAME));
@@ -152,7 +131,7 @@ export function devApiProxy(origin) {
 
 /**
  * What the /map/* handler answers for a raw request path, or null when the path is not under
- * /map/ (the server then goes on as usual). The file name comes from MAP_FILE_NAMES, never from
+ * /map/ (the server then goes on as usual). The file name is SITE_FILE_NAME, never taken from
  * the request.
  */
 export function mapFileFor(rawUrl) {
@@ -161,30 +140,28 @@ export function mapFileFor(rawUrl) {
   // The public route of the API: the page's POST of a link's token. Left to the server, which
   // forwards it to WAYFINDING_DEV_API when that is set (vite.config.ts) and answers 404 otherwise.
   if (path.startsWith(`${API_PREFIX}/`)) return null;
-  const match = MAP_PATH.exec(path);
-  if (match === null) return { status: 404 };
-  if (match[2] !== undefined) return { status: 200, name: SITE_FILE_NAME };
-  const name = MAP_FILE_NAMES.find((file) => file === `${match[1]}.geojson`);
-  return name === undefined ? { status: 404 } : { status: 200, name };
+  return path === MAP_PATH ? { status: 200, name: SITE_FILE_NAME } : { status: 404 };
 }
 
-/** The most a served map file may be: the largest format 2 document (the page's own limit). */
+/** The most a served map file may be: the largest map document (the page's own limit). */
 export const MAX_SERVED_BYTES = 8 * 1024 * 1024;
 
 /**
- * The bytes of a map file, or null when it is missing, is not a regular file, or is larger than
- * MAX_SERVED_BYTES. The file is opened without following a link (O_NOFOLLOW) and without blocking (O_NONBLOCK, so a named pipe under a map name cannot hang a request, and is refused as not a regular file), and what is checked
- * (`fstat`) and read is that open file, so nothing can be put in its place between the check and
- * the read: a symbolic link, which could point at any file this user can read, is refused.
- * Only the file itself is looked at: a map directory that is a link, or is under one, is
- * followed, since the person who starts the server names it.
+ * The bytes of a file the servers serve (a map file, a logo), or null when it is missing, is not
+ * a regular file, or is larger than `maxBytes`. The file is opened without following a link
+ * (O_NOFOLLOW) and without blocking (O_NONBLOCK, so a named pipe under a map name cannot hang a
+ * request, and is refused as not a regular file), and what is checked (`fstat`) and read is that
+ * open file, so nothing can be put in its place between the check and the read: a symbolic link,
+ * which could point at any file this user can read, is refused. Only the file itself is looked
+ * at: a directory that is a link, or is under one, is followed, since the person who starts the
+ * server names it.
  */
-async function readMapFile(path) {
+export async function readRegularFile(path, maxBytes) {
   let handle;
   try {
     handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const info = await handle.stat();
-    if (!info.isFile() || info.size > MAX_SERVED_BYTES) return null;
+    if (!info.isFile() || info.size > maxBytes) return null;
     return await handle.readFile();
   } catch {
     return null;
@@ -196,9 +173,9 @@ async function readMapFile(path) {
 /**
  * A connect middleware that sets SECURITY_HEADERS on every response of the server, the ones the
  * server answers itself included (the page, its scripts, MapLibre's worker, a 404), and serves
- * the three map files of `dir`, and `site.json` of `siteDir` as /map/site.json, with Cache-Control: no-store.
+ * `site.json` of `siteDir` as /map/site.json, with Cache-Control: no-store.
  */
-function wayfindingMiddleware(dir, siteDir) {
+function wayfindingMiddleware(siteDir) {
   return (req, res, next) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const answer = mapFileFor(req.url);
@@ -212,33 +189,18 @@ function wayfindingMiddleware(dir, siteDir) {
       res.setHeader('Content-Type', type);
       res.end(body);
     };
+    const notFound = () => send(404, 'text/plain; charset=utf-8', 'Not found\n');
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       send(405, 'text/plain; charset=utf-8', 'Method not allowed\n');
       return;
     }
-    if (answer.status !== 200) {
-      send(404, 'text/plain; charset=utf-8', 'Not found\n');
+    if (answer.status !== 200 || siteDir === null) {
+      notFound();
       return;
     }
-    const isSite = answer.name === SITE_FILE_NAME;
-    const path = isSite
-      ? siteDir === null
-        ? null
-        : join(siteDir, SITE_FILE_NAME)
-      : join(dir, answer.name);
-    if (path === null) {
-      send(404, 'text/plain; charset=utf-8', 'Not found\n');
-      return;
-    }
-    void readMapFile(path).then((bytes) => {
-      if (bytes === null) send(404, 'text/plain; charset=utf-8', 'Not found\n');
-      else {
-        send(
-          200,
-          isSite ? 'application/json' : 'application/geo+json',
-          req.method === 'HEAD' ? '' : bytes,
-        );
-      }
+    void readRegularFile(join(siteDir, answer.name), MAX_SERVED_BYTES).then((bytes) => {
+      if (bytes === null) notFound();
+      else send(200, 'application/json', req.method === 'HEAD' ? '' : bytes);
     });
   };
 }
@@ -427,7 +389,7 @@ function listFiles(dir, root = dir) {
  * `developerText`: true for `vite dev` and the files build, false for the public build
  * (vite.config.ts), which closeBundle then checks for developer text.
  */
-export function wayfindingPlugin({ mapDir, siteDir = null, developerText = false }) {
+export function wayfindingPlugin({ siteDir = null, developerText = false }) {
   let outDir = join(APP_DIR, 'dist');
   let isBuild = false;
   return {
@@ -439,10 +401,10 @@ export function wayfindingPlugin({ mapDir, siteDir = null, developerText = false
     // Added before Vite's own middlewares, so the headers are on every response and /map/* never
     // reaches Vite's static file serving.
     configureServer(server) {
-      server.middlewares.use(wayfindingMiddleware(mapDir, siteDir));
+      server.middlewares.use(wayfindingMiddleware(siteDir));
     },
     configurePreviewServer(server) {
-      server.middlewares.use(wayfindingMiddleware(mapDir, siteDir));
+      server.middlewares.use(wayfindingMiddleware(siteDir));
     },
     transformIndexHtml: {
       // Before Vite's own changes: in `vite dev` it puts its client script first in <head>, so

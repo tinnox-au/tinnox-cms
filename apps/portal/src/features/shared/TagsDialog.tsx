@@ -1,6 +1,6 @@
 import type { TagDto, TagScope } from '@tinnox/contracts';
 import { useState } from 'react';
-import { isRoleRefusal } from '../../api/client.ts';
+import { isRefusedForAll } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
@@ -114,6 +114,10 @@ export function TagsDialog({
 }: TagsDialogProps) {
   const toast = useToast();
   const subject = useOpening(open);
+  // Decided as the dialog opens: a refusal by the licence takes the key away, and must not take
+  // its own message, the typed name or the focus with it. A page's fields also open up later
+  // (useCanOnceGiven); a dialog is opened again.
+  const canCreate = useAtOpening(subject, allowCreate);
   /** How far the run on its way has got, for the footer. */
   const [progress, setProgress] = useState({ finished: 0, total: 0 });
   const scope = tags.scope;
@@ -188,7 +192,7 @@ export function TagsDialog({
   // A tag created in the list is turned on for every item when it answers.
   const newTag = useNewTag(tags, {
     subject,
-    readOnly: !allowCreate,
+    readOnly: !canCreate,
     onCreated: (tag: TagDto) => {
       const now = form.draft;
       form.edit({
@@ -213,12 +217,12 @@ export function TagsDialog({
     form.submit({ jobs: edited, earlier: null });
   };
 
-  // A refusal by role is the same for every item and every retry: only Close is left.
-  const roleRefused =
-    failed !== null && failed.outcome.failed.some((failure) => isRoleRefusal(failure.error));
+  // Every item and every retry would be refused the same way: only Close is left.
+  const refusedForAll =
+    failed !== null && failed.outcome.failed.some((failure) => isRefusedForAll(failure.error));
 
   const retry = () => {
-    if (failed === null || roleRefused || locked) return;
+    if (failed === null || refusedForAll || locked) return;
     form.submit({
       jobs: failed.outcome.failed.map((failure) => failure.item),
       earlier: failed.outcome,
@@ -251,7 +255,7 @@ export function TagsDialog({
         showFailed ? (
           <>
             <Button onClick={onClose}>Close</Button>
-            {!roleRefused && (
+            {!refusedForAll && (
               <Button variant="primary" onClick={retry} data-testid={`${testId}-retry`}>
                 Try again
               </Button>
@@ -305,7 +309,7 @@ export function TagsDialog({
                 changes: toggleTagChange(tagCoverage(tagLists, tag.id), changes, tag.id),
               });
             }}
-            create={allowCreate ? newTag : undefined}
+            create={canCreate ? newTag : undefined}
             disabled={form.locked}
             someHint={`on some of the selected ${noun}s`}
             testId={`${testId}-checklist`}

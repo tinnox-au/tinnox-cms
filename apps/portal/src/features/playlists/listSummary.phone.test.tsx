@@ -112,7 +112,7 @@ afterEach(async () => {
 
 describe("a list's summary line on a phone", () => {
   for (const { path, row, facts } of [
-    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · Not assigned' },
+    { path: '/playlists', row: 'Playlist 8', facts: '2 items · 0:20 · No direct screens' },
     {
       path: '/schedules',
       row: 'Schedule 1',
@@ -141,6 +141,8 @@ describe("a list's summary line on a phone", () => {
         await expect
           .poll(() => Math.min(...drawn()), { message: `the summary line is drawn ${at}` })
           .toBeGreaterThan(0);
+        // The column that comes back at a wider width takes its room from the facts.
+        await new Promise((resolve) => setTimeout(resolve, 100));
         expect(cutOff(), `how far a fact is cut ${at}`).toBeLessThanOrEqual(0);
       }
 
@@ -150,4 +152,16 @@ describe("a list's summary line on a phone", () => {
         .toBe(0);
     });
   }
+
+  it('/playlists: a fact wider than its cell is cut inside it, not drawn past it', async () => {
+    await setPageWidth(375);
+    const screen = await open('/playlists');
+    await expect.element(screen.getByText('Playlist 8')).toBeInTheDocument();
+    await expect.poll(() => Math.min(...drawn())).toBeGreaterThan(0);
+    const { line, cell } = summaries()[0]!;
+    const fact = line.querySelector('.tx-list-summary__fact')!;
+    fact.textContent = 'A fact that is wider than any phone '.repeat(3);
+    expect(fact.scrollWidth).toBeGreaterThan(fact.clientWidth);
+    expect(box(line).right).toBeLessThanOrEqual(box(cell).right);
+  });
 });

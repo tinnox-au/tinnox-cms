@@ -266,7 +266,8 @@ async function publish(
   for (const [position, item] of items.entries()) {
     // No playlist row for a web item here: the check reads the publication's manifest, which
     // names the web page by id only. publishedWebPage writes a web page's rows as the API does.
-    if (item.kind === 'web') continue;
+    // The same for a map.
+    if (item.kind === 'web' || item.kind === 'wayfinding') continue;
     const media = item.kind !== 'app';
     await c.query(
       'INSERT INTO playlist_item (org_id, playlist_id, position, media_id, app_id, duration_ms, fit) VALUES ($1, $2, $3, $4, $5, $6, $7)',
@@ -312,6 +313,24 @@ async function publish(
     ],
   );
   for (const [position, item] of items.entries()) {
+    if (item.kind === 'wayfinding') {
+      // The map's row, as the push writes it (migration 0030). Its guard takes it only while the
+      // stored manifest still names the version with the document's own size and hash, so a
+      // copy edited there gets none.
+      const stored = (edit(manifest) as Manifest).assets[position];
+      const same =
+        stored?.kind === 'wayfinding' &&
+        stored.map.assetId === item.map.assetId &&
+        stored.map.bytes === item.map.bytes &&
+        stored.map.sha256 === item.map.sha256;
+      if (same) {
+        await c.query(
+          'INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id) VALUES ($1, $2, $3, $4)',
+          [publicationId, position, org.orgId, item.map.assetId],
+        );
+      }
+      continue;
+    }
     if (item.kind === 'app' || item.kind === 'web') continue;
     await c.query(
       'INSERT INTO publication_asset (publication_id, position, org_id, media_id) VALUES ($1, $2, $3, $4)',
@@ -559,11 +578,43 @@ const clock = (c: pg.Client, org: Org): Promise<ResolvedItem> =>
     8_000,
   );
 
+/** A published map version of `org`, as a resolved item of a draft. */
+async function publishedMap(c: pg.Client, org: Org): Promise<ResolvedItem> {
+  await c.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
+  const map = await c.query<{ id: string }>(
+    `INSERT INTO wayfinding_map (org_id, name, public_title)
+     VALUES ($1, 'Showroom map', 'Showroom') RETURNING id`,
+    [org.orgId],
+  );
+  const version = await c.query<{ id: string; bytes: number; sha256: string }>(
+    `INSERT INTO wayfinding_map_version
+       (org_id, map_id, document, checker_version, warning_codes, imported_by,
+        public_document, published_by, published_at, publish_confirmation)
+     VALUES ($1, $2, convert_to('{"format":2,"hidden":true}', 'UTF8'), 1, '{}', $3,
+             convert_to('{"format":2}', 'UTF8'), $3, now(), 'public_and_safe_1')
+     RETURNING id, public_bytes AS bytes, encode(public_sha256, 'hex') AS sha256`,
+    [org.orgId, map.rows[0]?.id, org.membershipId],
+  );
+  const stored = version.rows[0];
+  if (stored === undefined) throw new Error('the map version was not stored');
+  return {
+    kind: 'wayfinding',
+    appId: randomUUID(),
+    durationMs: 60_000,
+    map: { assetId: stored.id, bytes: stored.bytes, sha256: stored.sha256 },
+    hereRef: 'front-door',
+    facingDegrees: 0,
+    categories: [],
+    code: null,
+  };
+}
+
 /**
  * One case per manifest schemaVersion of the contracts (CU-01). The image sits after an app and,
  * in versions 4 and 5, in the second playlist or zone, so the script must read the whole flat
  * list of `assets` and tell apps from media there. In version 6 it is also a web item's fallback,
- * which the script must check as a file of its own.
+ * which the script must check as a file of its own. In version 7 a map sits between them: it has
+ * no file, and the script holds its size and hash to the restored map document.
  */
 const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
   1: {
@@ -630,6 +681,13 @@ const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
         },
         image,
       ],
+      shape: {},
+    }),
+  },
+  7: {
+    what: 'a map between an app and the image',
+    draft: async (c, org, image) => ({
+      items: [await clock(c, org), await publishedMap(c, org), image],
       shape: {},
     }),
   },
@@ -750,6 +808,45 @@ describe('[B13] backup and restore check: every manifest schemaVersion of the co
       RUN_TIMEOUT_MS,
     );
   }
+});
+
+describe('[B13] backup and restore check: a map on a screen (manifest version 7)', () => {
+  it(
+    'counts a published map and passes when the restored document is the bytes its manifest froze',
+    async () => {
+      await publishedVersion(7);
+      const run = runCheck();
+      expect(run.output).toContain(
+        'map items: 1; maps whose restored document is not the bytes its manifest froze: 0; publication_map_asset rows without a map version: 0',
+      );
+      expect(run.output).toContain('RESULT: restore verified');
+      expect(run.status, run.output).toBe(0);
+    },
+    RUN_TIMEOUT_MS,
+  );
+
+  it.each([
+    ['hash', (map: { sha256: string }) => ({ ...map, sha256: '0'.repeat(64) })],
+    ['size', (map: { bytes: number }) => ({ ...map, bytes: map.bytes + 1 })],
+    ['version', (map: object) => ({ ...map, assetId: randomUUID() })],
+  ] as const)(
+    'fails when the %s a manifest froze for a map is not the restored document’s',
+    async (_what, change) => {
+      await publishedVersion(7, (manifest) => ({
+        ...manifest,
+        assets: manifest.assets.map((item) =>
+          item.kind === 'wayfinding' ? { ...item, map: change(item.map) } : item,
+        ),
+      }));
+      const run = runCheck();
+      expect(run.output).toContain(
+        'map items: 1; maps whose restored document is not the bytes its manifest froze: 1;',
+      );
+      expect(run.output).toContain('RESULT: FAILED');
+      expect(run.status, run.output).toBe(1);
+    },
+    RUN_TIMEOUT_MS,
+  );
 });
 
 /**

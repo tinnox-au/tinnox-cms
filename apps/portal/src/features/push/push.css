@@ -178,6 +178,11 @@
   color: var(--danger);
 }
 
+/* Parked: the warning tone of its badge, never the danger of blocked content. */
+.tx-push-row[data-parked] .tx-push-row__lead {
+  color: var(--warn);
+}
+
 .tx-push-row[data-state='up_to_date'] .tx-push-row__lead {
   color: var(--ok);
 }
@@ -258,6 +263,11 @@
   line-height: 18px;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+.tx-push-row[data-parked] .tx-push-row__issues {
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 
 .tx-push-row--skeleton .tx-push-row__main {

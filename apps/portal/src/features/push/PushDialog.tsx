@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
-import { guidanceText, PUSH_NO_SCREENS } from '../../lib/guidance.ts';
+import { PUSH_NO_SCREENS } from '../../lib/guidance.ts';
 import {
   CONTENT_KIND_LABEL,
   contentHref,
@@ -74,7 +74,9 @@ import {
   Send,
   type IconComponent,
 } from '../../ui/icons.ts';
+import { Guidance } from '../shared/Guidance.tsx';
 import { PushStatePill } from '../shared/PushStatePill.tsx';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import './push.css';
 
 export interface PushDialogProps {
@@ -361,7 +363,7 @@ export function PushDialog({
                     ) : undefined
                   }
                 >
-                  {guidanceText(PUSH_NO_SCREENS, canAddScreen)}
+                  <Guidance text={PUSH_NO_SCREENS} permission="screen.setup" />
                 </EmptyState>
               </div>
             ) : (
@@ -427,6 +429,8 @@ export function PushDialog({
                       <Button
                         onClick={() => {
                           setQuery('');
+                          // This button goes with the empty state.
+                          elementByTestId('push-search')()?.focus();
                         }}
                       >
                         Clear search
@@ -647,6 +651,7 @@ function PushRow({
       className="tx-push-row"
       data-testid={`push-row-${row.display.id}`}
       data-state={row.state}
+      data-parked={group.id === 'parked' || undefined}
       data-outcome={result?.outcome}
     >
       {group.id === 'waiting' ? (

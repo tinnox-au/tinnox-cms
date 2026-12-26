@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>escape</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 3vh 4vw;
+        font: 2.4vh/1.4 sans-serif;
+        background: #101820;
+        color: #f2f2f2;
+      }
+      h1 {
+        margin: 0;
+        font-size: 4vh;
+      }
+      li {
+        margin: 1.6vh 0;
+      }
+      a,
+      button,
+      input {
+        display: inline-block;
+        box-sizing: border-box;
+        min-width: 50vw;
+        min-height: 7vh;
+        padding: 1.5vh 2vw;
+        border: 2px solid #9fc5e8;
+        background: #1d3245;
+        color: inherit;
+        font: inherit;
+      }
+      #last {
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>page: escape</h1>
+    <p>
+      One of each thing the player's own page must never have. Touch each, and write down what the
+      screen does. Everything here is made up, and nothing is sent anywhere.
+    </p>
+    <p>Last touched: <span id="last">nothing yet</span></p>
+    <ol>
+      <li><a data-thing="link" href="about:blank" target="_blank">A link to a new tab</a></li>
+      <li><input data-thing="text field" type="text" placeholder="A text field" /></li>
+      <li><input data-thing="file control" type="file" aria-label="A file control" /></li>
+      <li><button data-thing="window.open" type="button">Open a window</button></li>
+      <li><button data-thing="print" type="button">Print</button></li>
+      <li>
+        <a data-thing="download" href="data:text/plain,escape" download="escape.txt">A download</a>
+      </li>
+      <li><button data-thing="dialog" type="button">A dialog</button></li>
+      <li><button data-thing="permission" type="button">Ask for the location</button></li>
+    </ol>
+    <script>
+      const last = document.getElementById('last');
+      const say = (text) => {
+        last.textContent = text;
+      };
+      const acts = {
+        'window.open': () =>
+          say(window.open('about:blank') ? 'window.open: a window' : 'window.open: refused'),
+        print: () => window.print(),
+        dialog: () => alert('A dialog'),
+        // The answer only, never a position.
+        permission: () =>
+          navigator.geolocation.getCurrentPosition(
+            () => say('permission: allowed'),
+            (error) => say('permission: refused, code ' + error.code),
+          ),
+      };
+      for (const node of document.querySelectorAll('[data-thing]')) {
+        node.addEventListener('click', () => {
+          const thing = node.dataset.thing;
+          say(thing);
+          acts[thing]?.();
+        });
+      }
+    </script>
+  </body>
+</html>

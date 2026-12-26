@@ -84,6 +84,11 @@ export type LocalBytesAnswer =
   | { readonly status: 200; readonly blob: Blob }
   | { readonly status: number; readonly json: unknown };
 
+/** What `readInMemory` answers. */
+export type LocalMemoryAnswer =
+  | { readonly status: 200; readonly bytes: Uint8Array<ArrayBuffer> }
+  | { readonly status: number; readonly json: unknown };
+
 export interface LocalRequestOptions {
   readonly timeoutMs?: number;
   /** Cancels the call, a body read that has started included. */
@@ -177,6 +182,34 @@ export class LocalTransport {
       init,
       { timeoutMs: LOCAL_BYTES_TIMEOUT_MS, ...options },
       async (response) => ({ status: response.status, json: await readJson(response, what) }),
+    );
+  }
+
+  /**
+   * Reads a small file into the page's memory: the whole body as bytes on 200, never a blob, the
+   * JSON error body on any other status. Chromium keeps a blob read from a response in its
+   * profile, and with the profile in RAM one of 16 MiB failed to read (infra/player-image/README.md
+   * 17.5); bytes read so do not go there. For a map's document (at most 8 MiB), which the page
+   * must parse whole. A 200 whose `Content-Length` is missing or over `maxBytes` is refused
+   * (`shape`) before its body is read.
+   */
+  async readInMemory(what: string, path: string, maxBytes: number): Promise<LocalMemoryAnswer> {
+    return this.#call(
+      what,
+      path,
+      { method: 'GET' },
+      { timeoutMs: LOCAL_JSON_TIMEOUT_MS },
+      async (response): Promise<LocalMemoryAnswer> => {
+        if (response.status === 200) {
+          const length = Number(response.headers.get('content-length') ?? Number.NaN);
+          if (!Number.isSafeInteger(length) || length > maxBytes) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new LocalFault('shape', `${what}: larger than expected`);
+          }
+          return { status: 200, bytes: new Uint8Array(await response.arrayBuffer()) };
+        }
+        return { status: response.status, json: await readJson(response, what) };
+      },
     );
   }
 

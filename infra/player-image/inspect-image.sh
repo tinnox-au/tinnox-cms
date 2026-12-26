@@ -175,9 +175,8 @@ echo
 # The updates of step 15 (README.md section 19). /opt/tinnox as the image file holds it goes to
 # the directory build.sh named: build.sh runs the image check on it, the device's own readers of
 # the roots, the key set and the factory release, and adds its lines below this inspection. Here:
-# the build switch, the factory release's manifest against BUILD-INFO, and the data partition as
-# the launcher wants it for a rename that survives a power cut (ext4 with a journal, ordered
-# data, barriers).
+# the factory release's manifest against BUILD-INFO, and the data partition as the launcher wants
+# it for a rename that survives a power cut (ext4 with a journal, ordered data, barriers).
 echo "== updates"
 mkdir "$extract"
 debugfs -R "rdump /opt/tinnox $extract" "$root" > /dev/null 2>&1
@@ -205,8 +204,6 @@ else
 fi
 st=$(debugfs -R "stat /opt/tinnox/image-features" "$root" 2>/dev/null)
 echo "image features file mode: $(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1), owner $(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)"
-# The switch that lets a field image trust a development root (README.md 19.4, RES-110).
-echo "build switch trust_development_root: $(printf "%s\n" "$info" | sed -n "s/^trust_development_root: //p" | head -n 1)"
 manifest_sum=$(debugfs -R "cat /opt/tinnox/factory/release.json" "$root" 2>/dev/null | sed -n 2p | tr -d "\n" | sha256sum | cut -d" " -f1)
 if printf "%s\n" "$info" | grep -qE "^release: sequence [0-9]+, manifest $manifest_sum\$"; then
   echo "factory manifest in BUILD-INFO: yes"
@@ -453,6 +450,9 @@ for f in /usr/lib/systemd/system/tinnox-firewall-sets.service /etc/systemd/syste
   if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
 done
 echo "user tinnox-web: $(debugfs -R "cat /etc/passwd" "$root" 2>/dev/null | awk -F: "\$1 == \"tinnox-web\" { print \"uid \" \$3 \", gid \" \$4 \", home \" \$6 \", shell \" \$7 }" | grep . || echo none)"
+# An image without window mode (web_window: n, a touch image) has none of these files. With its
+# unit there, a file that is missing ends the inspection.
+if debugfs -R "stat /usr/lib/systemd/system/tinnox-web.service" "$root" 2>/dev/null | grep -q "^Inode:"; then
 debugfs -R "cat /usr/lib/systemd/system/tinnox-web.service" "$root" 2>/dev/null |
   grep -E "^(User|BindsTo|KillSignal|KillMode|TimeoutStopSec|SuccessExitStatus|OOMPolicy|TemporaryFileSystem|PrivateTmp|PrivateIPC|RemoveIPC|IPAddressDeny|SocketBindDeny|RestrictAddressFamilies|MemoryMax|CPUQuota|TasksMax|OOMScoreAdjust|PrivateDevices|ProtectSystem|InaccessiblePaths|ProtectProc|BindReadOnlyPaths|StartLimitIntervalSec|ExecStart[A-Za-z]*|ExecStopPost|Environment)=" |
   sed "s|^|tinnox-web.service: |"
@@ -467,6 +467,9 @@ debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-we
 debugfs -R "cat /usr/share/tinnox/web/policy/tinnox-web.json" "$root" 2>/dev/null | python3 "$here/inspect-policy.py" |
   grep -E "^(Chromium policy|policy (URLBlocklist|URLAllowlist|VideoCaptureAllowed|AudioCaptureAllowed|ScreenCaptureAllowed|DefaultWebUsbGuardSetting|DefaultWebHidGuardSetting|DefaultSerialGuardSetting|DefaultWebBluetoothGuardSetting))" |
   sed "s|^|web window, |" || echo "web window, Chromium policy: none"
+else
+  echo "web window, Chromium policy: none"
+fi
 echo "labwc rule for the restricted socket: $(debugfs -R "cat /usr/share/tinnox/labwc/rc.xml" "$root" 2>/dev/null | grep -F "sandboxEngine=" | sed "s/^[[:space:]]*//" | grep . || echo none)"
 masks=$(mktemp -d)
 debugfs -R "rdump /etc/systemd/system $masks" "$root" > /dev/null 2>&1

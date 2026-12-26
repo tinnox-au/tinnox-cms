@@ -3,8 +3,9 @@
  * the real staff tool (`scripts/provision-member.ts`) against the run's database, and the second
  * organisation's Owner reads the result in the portal, signed in through Keycloak.
  *
- * 1. Staff void the seeded licence (`licence-end --void`, found with `licence-list`), so the
- *    organisation is a try-out: the banner says so, the Screens page counts 0 of 0, adding a
+ * 1. The seeded licence (found with `licence-list`) is voided by the test itself
+ *    (support/licence.ts: the tool voids only a licence that has not started), so the
+ *    organisation is a try-out: the banner says so, the Screens page counts none, adding a
  *    screen, uploading and pushing are not offered, and reading still works.
  * 2. Staff grant 2 screens until a day more than 60 days ahead (no ending-soon banner): after a
  *    reload the banner is gone and the Screens page reads "0 of 2 in use"; two players pair
@@ -16,20 +17,19 @@
  * organisation (20-emergency-journey pairs one to its "other org" screen), so the counts start at
  * 0; 21-playback-report-journey's screen there has no player and counts nothing.
  *
- * The run's database is rebuilt from the seed by global set-up, and this spec runs last; still,
+ * The run's database is rebuilt from the seed by global set-up, and 30-licence-hold runs after this
+ * spec in the same organisation:
  * `afterAll` puts the organisation back as the seed made it (a licence of 100 screens until the
  * seed's last day) and deletes the screens it added, which cuts off their players, whatever
  * happened above. The void and ended licences and their audit rows stay: a licence is never
- * deleted, and nothing reads them but this spec and the Licence page. Spec 20's player stays
- * disconnected: its browser closed with that spec, and no spec runs after this one.
+ * deleted, and nothing reads them but this spec and the Licence page (30-licence-hold voids what is
+ * left itself). Spec 20's player stays disconnected: its browser closed with that spec.
  */
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import type { LicenceSummary } from '@tinnox/contracts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
-import { e2eUrls } from './support/database.ts';
+import { staffTool, voidStartedLicence } from './support/licence.ts';
 import { expectPhase, openPlayer, pairingCode } from './support/player.ts';
 import {
   createScreenInWizard,
@@ -38,7 +38,7 @@ import {
   pairInWizard,
   watchCspViolations,
 } from './support/portal.ts';
-import { PORTAL_URL, repoRoot } from './support/stack.ts';
+import { PORTAL_URL } from './support/stack.ts';
 import { SECOND_ORG_ID } from './support/web-fixtures.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -66,33 +66,6 @@ let licencesChanged = false;
 let seededNumbers: string[] = [];
 /** The 2-screen licence of the second test. */
 let twoScreenNumber = '';
-
-/**
- * Runs one command of TINNOX's staff tool, as staff do from a controlled host, against the run's
- * own database (as support/web-fixtures.ts runs scripts/org-feature.ts). The licence commands read
- * no identity provider. Returns what it printed; a refusal or a failure throws with its message.
- */
-function staffTool(args: readonly string[]): string {
-  try {
-    return execFileSync(
-      process.execPath,
-      ['--import', 'tsx', join(repoRoot, 'scripts', 'provision-member.ts'), ...args],
-      {
-        cwd: repoRoot,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        // The run's own database, never the development one the root .env names.
-        env: { ...process.env, DATABASE_MIGRATOR_URL: e2eUrls().migrator },
-      },
-    );
-  } catch (error) {
-    const failed = error as { status?: number | null; stdout?: string; stderr?: string };
-    throw new Error(
-      `provision-member ${args[0] ?? ''} exited ${String(failed.status)}: ${failed.stderr ?? ''}${failed.stdout ?? ''}`,
-      { cause: error },
-    );
-  }
-}
 
 /** The organisation's licence summary, as the portal reads it from the session now. */
 async function sessionLicence(): Promise<LicenceSummary> {
@@ -150,8 +123,8 @@ test.beforeAll(async ({ browser }) => {
   expect(session.organization?.id, 'the Owner of the second organisation').toBe(SECOND_ORG_ID);
   // Earlier specs leave players connected here (20-emergency-journey pairs its "other org"
   // screen and only closes the browser): disconnect them while the organisation is still active,
-  // so every count below starts at 0. A disconnection is allowed in every state, and nothing runs
-  // after this spec (one worker, files in name order); global set-up reseeds on the next run.
+  // so every count below starts at 0. A disconnection is allowed in every state, and nothing after
+  // this spec needs those players (one worker, files in name order).
   const listed = await owner.api.get('/api/displays');
   expect(listed.status(), await listed.text()).toBe(200);
   const { items } = (await listed.json()) as { items: { id: string; player: unknown }[] };
@@ -214,23 +187,9 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   ].map((match) => match[1] ?? '');
   expect(seededNumbers.length, `the seed's licence counts now:\n${listed}`).toBeGreaterThan(0);
   licencesChanged = true;
-  for (const number of seededNumbers) {
-    const voided = staffTool([
-      'licence-end',
-      '--org',
-      SECOND_ORG_ID,
-      '--org-name',
-      ORG_NAME,
-      '--licence',
-      number,
-      '--void',
-      '--request-ref',
-      `e2e-25-tryout-${runId}`,
-      '--executed-by',
-      STAFF,
-    ]);
-    expect(voided).toContain(`Licence ${number} now ends at`);
-  }
+  // The staff tool voids only a licence that has not started (shared decision 2), and the seed's
+  // has, so the test moves it itself (support/licence.ts).
+  for (const number of seededNumbers) await voidStartedLicence(SECOND_ORG_ID, number);
   const tryout = await sessionLicence();
   expect(tryout.state).toBe('tryout');
   expect(tryout.screens).toEqual({ limit: 0, inUse: 0, drop: null });
@@ -241,7 +200,7 @@ test('staff make the second organisation a try-out: its Owner reads the banner, 
   const banner = page.getByTestId('licence-banner');
   await expect(banner).toContainText('Try-out');
   await expect(page.getByTestId('licence-banner-text')).toHaveText(TRYOUT_TEXT);
-  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 0 of 0 in use.');
+  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: none now.');
   await expectScreensListKnown(page);
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Add screen' })).toHaveCount(0);
@@ -394,10 +353,10 @@ test('staff end the licence now: the Owner reads the locked banner with its last
   await expect(pageHeading(page, 'Screens')).toBeVisible();
   await expect(page.getByTestId('licence-banner')).toContainText('Licence ended');
   await expect(page.getByTestId('licence-banner-text')).toHaveText(
-    `Your licence ended on ${lastDay}. Screens keep playing. Nothing can be changed until it is renewed. Ask TINNOX to renew it.`,
+    `Your licence ended on ${lastDay}. Screens keep playing for now. Nothing can be changed until it is renewed. Ask TINNOX to renew it.`,
   );
-  // The two players stay connected; no licence counts now.
-  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: 2 of 0 in use.');
+  // No licence counts now; the two players stay connected, as the Licence page counts below.
+  await expect(page.getByTestId('screens-licences')).toHaveText('Screen licences: none now.');
   await expectScreensListKnown(page);
   await expect(page.getByTestId('screens-add')).toHaveCount(0);
   await expect(page.getByTestId('push-button')).toHaveCount(0);
@@ -409,6 +368,7 @@ test('staff end the licence now: the Owner reads the locked banner with its last
   await page.goto(`${PORTAL_URL}/licence`);
   await expect(pageHeading(page, 'Licence')).toBeVisible();
   await expect(page.getByTestId('licence-state')).toContainText('Locked');
+  await expect(page.getByTestId('licence-screens')).toHaveText('2 in use');
   await expect(page.getByTestId('licence-state-line')).toHaveText(
     `No licence counts now: the last one ended on ${lastDay}. The organisation is read-only.`,
   );

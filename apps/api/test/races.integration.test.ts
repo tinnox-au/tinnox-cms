@@ -9,7 +9,7 @@
  * sleeps for a guessed time, and a loser that ends without having waited fails the test at
  * once, with a message, instead of passing on luck.
  *
- * Five groups:
+ * Six groups:
  *
  *  1. One race per constraint a route maps to an answer (CONSTRAINTS of @tinnox/db, step 26).
  *     For each, the request that maps the constraint is the loser, and the test pins who
@@ -34,14 +34,23 @@
  *     both orders: the request that comes second waits, and then either answers 404 or the
  *     delete undoes what the first one did to the screen's player. No constraint and no guard
  *     is raised. The describe's comment says why the alert check has no race there.
- *  5. Two saves of one playlist, schedule or layout from the same version (D24, step 41c): the
- *     second waits for the first one's row lock and answers 409 stale, in both orders; one
- *     person's two saves in a row go through; the version is compared at millisecond precision.
+ *  5. Two saves of one playlist, schedule, layout or app from the same version (D24, step 41c): the
+ *     second waits for the first one's row lock and answers 409 stale, in both orders; one person's
+ *     two in a row go through; versions compare by the millisecond. The same for a screen's working
+ *     hours; for a Wayfinding app's categories both changes stay. A layout's save and deletion.
+ *  6. A push of a Wayfinding app, and an edit of one, against each change to what they read: a
+ *     publish of its map (one that keeps the screen's place and one that hides it), a withdrawal
+ *     and a deletion of the map, and a revocation of its link, in both orders
+ *     (docs/wayfinding-plan.md sections 14.19 and 14.20). The describe's comment says which
+ *     locks decide, and why an edit and a revocation do not meet.
+ *  7. A closure of a map's paths (step 5.2) against a publish and a deletion of the map and
+ *     against another closure, also at the ceiling, and two that end one closure.
  *
  * Rule 2 (AGENTS.md): two of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
  */
 import { randomUUID } from 'node:crypto';
+import { ROUTES } from '@tinnox/contracts';
 import { CONSTRAINTS, type ConstraintName } from '@tinnox/db';
 import type { Pool, PoolClient } from '@tinnox/db/testing';
 import pg from 'pg';
@@ -49,7 +58,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
   appItem,
+  asMigratorIn,
   assignPlaylist,
+  AT_AUDIT,
   CLOCK,
   createApp,
   createDisplay,
@@ -57,36 +68,38 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingApp,
   expectError,
   faultHarness,
   imageItem,
+  importWayfindingVersion,
   layoutZones,
   pairPlayer,
+  publishedWayfindingMap,
   push,
+  racer,
   reachedBefore,
   readyImage,
   replaceDocument,
   scheduleEvent,
   signIn,
   startTestApp,
+  switchWayfinding,
   switchWebPages,
   versionOf,
-  waitForLockWaiters,
-  withoutWaitingFor,
+  wayfindingClosureBody,
+  wayfindingTestMap,
   webPageBody,
+  withoutWaitingFor,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
-  type StatementMatcher,
+  type PublishedWayfindingMap,
   type TestApp,
   type TestOrg,
 } from './support.ts';
 
 const HERE = 'apps/api/test/races.integration.test.ts';
-
-/** The audit row of a change: the last statement before its COMMIT. */
-const AT_AUDIT: StatementMatcher = (text) =>
-  /^\s*INSERT INTO audit_event \(org_id/.test(text) || text.includes('sec.audit_unscoped(');
 
 const faults = faultHarness();
 let t: TestApp;
@@ -97,6 +110,7 @@ let otherOrg: TestOrg;
 let otherOwner: Operator;
 /** The test's own statements, never wrapped. */
 let sql: Pool;
+const race = racer(faults, () => sql);
 let admin: pg.Client;
 
 function need(name: string): string {
@@ -169,57 +183,6 @@ async function answered(response: Response): Promise<Answered> {
   }
   const body = (await response.json()) as { error: { code: AnsweredErrorCode; message: string } };
   return { error: body.error.code, message: body.error.message };
-}
-
-interface Raced {
-  readonly won: Response;
-  readonly lost: Response;
-  /** The winner's backend, whose locks the loser waited for. */
-  readonly winnerPid: number;
-}
-
-/**
- * Races two requests: `winner` is stopped before its COMMIT (the first COMMIT after a statement
- * `wrote` matches; its audit row unless given), `loser` is sent, and once the server shows a
- * backend waiting for a lock of the winner's backend, `meanwhile` runs and the winner commits.
- * Fails at once when the winner answers before its COMMIT, or the loser ends without waiting.
- */
-async function race(
-  winner: () => Promise<Response>,
-  loser: () => Promise<Response>,
-  options: {
-    readonly wrote?: StatementMatcher;
-    /** Only a wait for this kind of lock counts ('advisory' for a key lock). */
-    readonly locktype?: string;
-    /** Runs while the winner holds its locks and the loser waits. */
-    readonly meanwhile?: (winnerPid: number) => Promise<void>;
-  } = {},
-): Promise<Raced> {
-  const wrote = options.wrote ?? AT_AUDIT;
-  let written = false;
-  const held = faults.hold((text) => {
-    if (typeof wrote === 'function' ? wrote(text) : wrote.test(text)) written = true;
-    return written && text === 'COMMIT';
-  });
-  const winning = winner();
-  const winnerPid = await reachedBefore(held, winning, 'the winner');
-  const losing = loser();
-  try {
-    await waitForLockWaiters(
-      sql,
-      winnerPid,
-      1,
-      'the loser never waited for a lock the winner holds',
-      {
-        waiter: losing,
-        ...(options.locktype === undefined ? {} : { locktype: options.locktype }),
-      },
-    );
-    await options.meanwhile?.(winnerPid);
-  } finally {
-    held.release();
-  }
-  return { won: await winning, lost: await losing, winnerPid };
 }
 
 /** One row of the constraint table: a pair of requests, and what must come of it. */
@@ -882,10 +845,16 @@ const RACED_ELSEWHERE_OR_NOT: { readonly [Name in ConstraintName]?: string } = {
 };
 
 beforeAll(async () => {
-  // Web pages on (CMS-18), for the two races of a web page's fallback image.
-  t = await startTestApp({ WEB_PAGES_ENABLED: 'true' }, 1000, { wrapPool: faults.wrapPool });
+  // Web pages on (CMS-18), for the two races of a web page's fallback image; a map host and
+  // wayfinding on (CMS-117), for the races of a map on a screen.
+  t = await startTestApp(
+    { WEB_PAGES_ENABLED: 'true', MAP_ORIGIN: 'https://map.tinnox.example' },
+    1000,
+    { wrapPool: faults.wrapPool },
+  );
   org = await createOrg('Races', { displayName: 'Rae Racer' });
   await switchWebPages(org, true);
+  await switchWayfinding(org, true);
   owner = await signIn(t, org);
   otherOrg = await createOrg('Races, the bystander', { displayName: 'Bea Bystander' });
   otherOwner = await signIn(t, otherOrg);
@@ -1922,16 +1891,16 @@ describe('a screen deleted while something else happens to it (CMS-41, migration
 
 /**
  * Two saves of one whole document (D24, adoption plan step 41c; section 4.2's "two saves of one
- * playlist, schedule or layout"). Each PUT replaces the document's child rows as a set, so the
- * second of two people saving from the same version must be told, not silently replace the
- * first one's edit. Both name the version they started from (`expectedUpdatedAt`); the first holds
- * the document's row lock until its COMMIT, the second is seen waiting for that lock, then reads
+ * playlist, schedule or layout"). Each PUT replaces the document's child rows as a set, and an
+ * app's PATCH its content, so the second of two people saving from the same version must be told,
+ * not silently replace the first one's edit. Both name the version they started from
+ * (`expectedUpdatedAt`); the first holds the document's row lock until its COMMIT, the second is seen waiting for that lock, then reads
  * the version the first wrote and answers 409 stale: one change, one audit row, the stored
  * document the first one's, and no constraint has to refuse anything. Then one person's two
  * saves in a row, the second naming the version the first answered, and the precision of the
  * comparison on a stored version with microseconds.
  */
-describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => {
+describe('two saves of one playlist, schedule, layout or app (D24, step 41c)', () => {
   /** The two people of a race, each with a save of their own. */
   const PEOPLE = ['Ann', 'Ben'] as const;
   type Person = 0 | 1;
@@ -1939,13 +1908,15 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
   interface Arranged {
     readonly id: string;
     readonly path: string;
+    /** PUT, but for an app, whose PATCH sends its content whole. */
+    readonly method?: 'PATCH';
     /** The version both people opened. */
     readonly version: string;
     /** The save of `person`, without its version. */
     body(person: Person): Record<string, unknown>;
   }
   interface WholeDocument {
-    readonly kind: 'playlist' | 'schedule' | 'layout';
+    readonly kind: 'playlist' | 'schedule' | 'layout' | 'app';
     arrange(): Promise<Arranged>;
     /** What tells the two saves apart in the stored document: its name and its child rows. */
     shown(dto: Record<string, unknown>): unknown;
@@ -2015,6 +1986,26 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
         zones: (dto['zones'] as { height: number }[]).map((zone) => zone.height),
       }),
     },
+    {
+      kind: 'app',
+      arrange: async () => {
+        const app = await createApp(owner, CLOCK, 'Saved twice clock');
+        return {
+          id: app.id,
+          path: `/api/apps/${app.id}`,
+          method: 'PATCH',
+          version: app.updatedAt,
+          body: (person) => ({
+            name: `${PEOPLE[person]}’s clock`,
+            content: {
+              type: 'clock',
+              settings: { ...CLOCK.settings, hourCycle: person === 0 ? '12' : '24' },
+            },
+          }),
+        };
+      },
+      shown: (dto) => ({ name: dto['name'], content: dto['content'] }),
+    },
   ];
 
   /** The stored version of storeVersionWithMicroseconds, as the API answers it: cut to .123. */
@@ -2042,7 +2033,10 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
   }
 
   const save = (doc: Arranged, person: Person, version: string) => (): Promise<Response> =>
-    send(owner, 'PUT', doc.path, { ...doc.body(person), expectedUpdatedAt: version });
+    send(owner, doc.method ?? 'PUT', doc.path, {
+      ...doc.body(person),
+      expectedUpdatedAt: version,
+    });
   const stored = async (path: string): Promise<Record<string, unknown>> =>
     (await (await owner.fetch(path)).json()) as Record<string, unknown>;
   const STALE = (kind: WholeDocument['kind']): Answered => ({
@@ -2124,5 +2118,482 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
         status: 200,
       });
     });
+  });
+});
+
+/**
+ * Two saves of one set that is a field of its row (D24): each person changes another part of what
+ * both opened, and the second waits for the first one's row lock.
+ */
+describe('two saves of one set, each from what both people opened (D24)', () => {
+  it('a screen’s working hours: the second answers 409 stale and writes nothing, its audit row included', async () => {
+    const { id } = await createDisplay(owner, org, 'Hours saved at once');
+    const path = `/api/displays/${id}`;
+    const day = { start: '09:00', end: '17:00' };
+    const weekdays = [day, day, day, day, day, null, null];
+    const weekend = [null, null, null, null, null, day, day];
+    const save = (workingHours: unknown) => () =>
+      send(owner, 'PATCH', path, { workingHours, expectedWorkingHours: null });
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(save(weekdays), save(weekend));
+    expect(won.status).toBe(200);
+    expect(await answered(lost)).toEqual({
+      error: 'stale',
+      message:
+        'These working hours were saved after the version this change was made on. Load the current version and make again any change they do not show.',
+    });
+    expect(await auditRowsAfter(mark)).toEqual(['display.update:success']);
+    expect(await (await owner.fetch(path)).json()).toMatchObject({ workingHours: weekdays });
+  });
+
+  it('the categories of a Wayfinding app: both people’s stay', async () => {
+    const map = await publishedWayfindingMap(owner, 'Categories saved at once');
+    const { id } = await createWayfindingApp(owner, map, { categories: ['food'] });
+    const path = `/api/wayfinding/apps/${id}`;
+    const add = (category: string) => () =>
+      send(owner, 'PATCH', path, { categoryChanges: { add: [category], remove: [] } });
+    const { won, lost } = await race(add('health'), add('services'));
+    expect([won.status, lost.status]).toEqual([200, 200]);
+    expect(await (await owner.fetch(path)).json()).toMatchObject({
+      categories: ['food', 'health', 'services'],
+    });
+  });
+});
+
+describe('a save of a layout against its deletion', () => {
+  /** A layout of two zones, a save that gives it three, and its deletion. */
+  async function savedAndDeleted() {
+    const main = await createPlaylist(owner, 'Main of a layout saved and deleted');
+    const band = await createPlaylist(owner, 'Band of a layout saved and deleted');
+    const layout = await createLayout(owner, 'Two zones, then three', layoutZones(main, band));
+    const path = `/api/layouts/${layout.id}`;
+    const zones = [0, 1, 2].map((n) => ({
+      playlistId: n === 0 ? main : band,
+      x: n * 3000,
+      y: 0,
+      width: 3000,
+      height: 10_000,
+    }));
+    return {
+      id: layout.id,
+      save: () =>
+        send(owner, 'PUT', path, {
+          name: 'Three zones',
+          zones,
+          expectedUpdatedAt: layout.updatedAt,
+        }),
+      remove: () => send(owner, 'DELETE', path),
+    };
+  }
+
+  it('the save first: the deletion waits, and records the three zones it deleted, not the two it would have found', async () => {
+    const layout = await savedAndDeleted();
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(layout.save, layout.remove);
+    expect([won.status, lost.status]).toEqual([200, 204]);
+    const rows = await administrator<{ action: string; zones: number }>(
+      `SELECT action, (detail->>'zoneCount')::int AS zones
+         FROM public.audit_event WHERE id > $1::bigint ORDER BY id`,
+      [mark],
+    );
+    expect(rows).toEqual([
+      { action: 'layout.update', zones: 3 },
+      { action: 'layout.delete', zones: 3 },
+    ]);
+    expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(0);
+  });
+
+  it('the deletion first: the save waits, then answers 404 and writes nothing', async () => {
+    const layout = await savedAndDeleted();
+    const mark = await newestAuditRow();
+    const { won, lost } = await race(layout.remove, layout.save);
+    expect(won.status).toBe(204);
+    expect(await answered(lost)).toEqual({
+      error: 'not_found',
+      message: 'The layout was not found.',
+    });
+    expect(await auditRowsAfter(mark)).toEqual(['layout.delete:success']);
+    expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(0);
+  });
+});
+
+/**
+ * A Wayfinding app names a map, a place and a link, none of them by a foreign key (0030): a push
+ * and a save of the app each read them again, under locks (docs/wayfinding-plan.md sections 14.19
+ * and 14.20). Here each meets every change to what it read, in both orders.
+ *
+ *  - The push (`loadWayfindingAppRecords`) holds the map and the link FOR SHARE until it commits.
+ *    A change that comes second waits, and the publication holds what was published, and a link
+ *    that was live, when it committed. A change that is committing makes the push wait, and the
+ *    push then pins the version published now, or is refused.
+ *  - The save (`requireFit`) holds the map FOR SHARE and reads the link without a lock, so a save
+ *    and a revocation never wait for each other: whichever commits first, the app is saved with a
+ *    revoked link, which its next push refuses.
+ */
+describe('a map on a screen, against a change to its map or its link (CMS-117)', () => {
+  interface MapScreen {
+    readonly displayId: string;
+    readonly appId: string;
+    readonly mapId: string;
+    /** The version published when the races start. */
+    readonly versionId: string;
+    /** A version imported and not published yet, which the `publish` changes publish. */
+    readonly nextId: string;
+    readonly linkId: string;
+    readonly token: string;
+  }
+
+  /** A screen, not pushed yet, whose playlist holds a Wayfinding app standing at `desk`. */
+  async function mapScreen(name: string, hideDesk: boolean): Promise<MapScreen> {
+    const map = await publishedWayfindingMap(owner, name);
+    const next = wayfindingTestMap() as unknown as {
+      places: { features: { properties: { ref: string; audience: string } }[] };
+    };
+    for (const { properties } of next.places.features) {
+      if (hideDesk && properties.ref === 'desk') properties.audience = 'hidden';
+    }
+    const nextId = await importWayfindingVersion(owner, map.mapId, next);
+    const app = await createWayfindingApp(owner, map, { name, hereRef: 'desk' });
+    const display = await createDisplay(owner, org, name);
+    await assignPlaylist(
+      owner,
+      display.id,
+      await createPlaylist(owner, `${name} loop`, [appItem(app.id, 60)]),
+    );
+    return { ...map, nextId, appId: app.id, displayId: display.id };
+  }
+
+  /** What the push refused the screen for, or null when it published. */
+  async function pushAnswer(response: Response): Promise<string | null> {
+    expect(response.status).toBe(200);
+    const { results } = (await response.json()) as {
+      results: { outcome: string; issues: { code: string }[] }[];
+    };
+    expect(results).toHaveLength(1);
+    const [result] = results;
+    if (result?.outcome === 'published') return null;
+    expect(result?.outcome).toBe('rejected');
+    expect(result?.issues).toHaveLength(1);
+    return result?.issues[0]?.code ?? 'no code';
+  }
+
+  /** Every map the screen's publications hold: the version of the row, and the item's code. */
+  const pinned = (displayId: string): Promise<{ version: string; code: string | null }[]> =>
+    administrator(
+      `SELECT a.map_version_id AS version, p.manifest->'assets'->a.position->>'code' AS code
+         FROM public.publication p
+         JOIN public.publication_map_asset a ON a.publication_id = p.id
+        WHERE p.display_id = $1 ORDER BY p.created_at, a.position`,
+      [displayId],
+    );
+  const codeOf = (s: MapScreen): string => `https://map.tinnox.example/#t=${s.token}`;
+
+  const saved = async (appId: string): Promise<string | undefined> =>
+    (await administrator<{ name: string }>('SELECT name FROM public.app WHERE id = $1', [appId]))[0]
+      ?.name;
+  const save = (s: MapScreen) => (): Promise<Response> =>
+    send(owner, 'PATCH', `/api/wayfinding/apps/${s.appId}`, { name: 'Saved' });
+
+  interface MapChange {
+    readonly what: string;
+    readonly hideDesk?: boolean;
+    send(s: MapScreen): Promise<Response>;
+    readonly status: number;
+    readonly audit: string;
+    /** What a push that comes second is refused for; null when it pins the new version. */
+    readonly pushRefused: string | null;
+    /** The field a save that comes second is refused at; null when it is saved. */
+    readonly saveRefused: { readonly path: string; readonly message: string } | null;
+  }
+  const publishNext = (s: MapScreen): Promise<Response> =>
+    send(owner, 'POST', `/api/wayfinding/maps/${s.mapId}/publish`, {
+      versionId: s.nextId,
+      replacesVersionId: s.versionId,
+      confirmation: 'public_and_safe_1',
+    });
+  const NO_MAP = { path: 'mapId', message: 'Choose one of your maps that is published.' };
+
+  const MAP_CHANGES: readonly MapChange[] = [
+    {
+      what: 'a publish of a new version of its map',
+      send: publishNext,
+      status: 200,
+      audit: 'wayfinding.publish:success',
+      pushRefused: null,
+      saveRefused: null,
+    },
+    {
+      what: 'a publish that hides the place it stands at',
+      hideDesk: true,
+      send: publishNext,
+      status: 200,
+      audit: 'wayfinding.publish:success',
+      pushRefused: 'wayfinding_place_hidden',
+      saveRefused: {
+        path: 'hereRef',
+        message: 'Choose a place visitors can see on the published map.',
+      },
+    },
+    {
+      what: 'a withdrawal of its map',
+      send: (s) =>
+        send(owner, 'POST', `/api/wayfinding/maps/${s.mapId}/withdraw`, { versionId: s.versionId }),
+      status: 200,
+      audit: 'wayfinding.withdraw:success',
+      pushRefused: 'wayfinding_map_unavailable',
+      saveRefused: NO_MAP,
+    },
+    {
+      what: 'a deletion of its map',
+      send: (s) => send(owner, 'DELETE', `/api/wayfinding/maps/${s.mapId}`),
+      status: 204,
+      audit: 'wayfinding.map_delete:success',
+      pushRefused: 'wayfinding_map_unavailable',
+      saveRefused: NO_MAP,
+    },
+  ];
+  const REVOCATION: MapChange = {
+    what: 'a revocation of its link',
+    send: (s) => send(owner, 'POST', `/api/wayfinding/links/${s.linkId}/revoke`, {}),
+    status: 200,
+    audit: 'wayfinding.link_revoke:success',
+    pushRefused: 'wayfinding_link_unavailable',
+    // A save that comes after it has committed; one that meets it is saved (below).
+    saveRefused: { path: 'linkId', message: 'Choose a link of this map that is not revoked.' },
+  };
+
+  describe.each([...MAP_CHANGES, REVOCATION])('[B28.1] a push against $what', (change) => {
+    it('that comes second: the change waits for the push, whose publication holds what was published and live when it committed', async () => {
+      const s = await mapScreen('Pushed first', change.hideDesk === true);
+      const mark = await newestAuditRow();
+      const { won, lost } = await race(
+        () => push(owner, [s.displayId]),
+        () => change.send(s),
+      );
+      expect(await pushAnswer(won)).toBeNull();
+      expect(lost.status).toBe(change.status);
+      expect(faults.databaseErrors()).toEqual([]);
+      expect(await pinned(s.displayId)).toEqual([{ version: s.versionId, code: codeOf(s) }]);
+      expect(await auditRowsAfter(mark)).toEqual(['publication.create:success', change.audit]);
+      // The screen keeps its last push; the next one is judged by what holds now.
+      expect(await pushAnswer(await push(owner, [s.displayId]))).toBe(change.pushRefused);
+    });
+
+    it('that is committing: the push waits for it, and pins the version published now or is refused', async () => {
+      const s = await mapScreen('Pushed second', change.hideDesk === true);
+      const mark = await newestAuditRow();
+      const { won, lost } = await race(
+        () => change.send(s),
+        () => push(owner, [s.displayId]),
+      );
+      expect(won.status).toBe(change.status);
+      expect(await pushAnswer(lost)).toBe(change.pushRefused);
+      // The push's own locks and checks decided: PostgreSQL refused nothing.
+      expect(faults.databaseErrors()).toEqual([]);
+      expect(await pinned(s.displayId)).toEqual(
+        change.pushRefused === null ? [{ version: s.nextId, code: codeOf(s) }] : [],
+      );
+      expect(await publicationsOf(s.displayId)).toBe(change.pushRefused === null ? 1 : 0);
+      expect(await auditRowsAfter(mark)).toEqual([
+        change.audit,
+        `publication.create:${change.pushRefused === null ? 'success' : 'failure'}`,
+      ]);
+    });
+  });
+
+  describe.each(MAP_CHANGES)('[B28.2] an edit of the app against $what', (change) => {
+    it('that comes second: the change waits for the edit, and the app’s next push is judged by the change', async () => {
+      const s = await mapScreen('Saved first', change.hideDesk === true);
+      const mark = await newestAuditRow();
+      const { won, lost } = await race(save(s), () => change.send(s));
+      expect(won.status).toBe(200);
+      expect(lost.status).toBe(change.status);
+      expect(faults.databaseErrors()).toEqual([]);
+      expect(await saved(s.appId)).toBe('Saved');
+      expect(await auditRowsAfter(mark)).toEqual(['app.update:success', change.audit]);
+      expect(await pushAnswer(await push(owner, [s.displayId]))).toBe(change.pushRefused);
+    });
+
+    it('that is committing: the edit waits for it, and is judged against the map as it is now', async () => {
+      const s = await mapScreen('Saved second', change.hideDesk === true);
+      const mark = await newestAuditRow();
+      const { won, lost } = await race(() => change.send(s), save(s));
+      expect(won.status).toBe(change.status);
+      if (change.saveRefused === null) expect(lost.status).toBe(200);
+      else {
+        expect(await expectError(lost, 'validation_failed')).toMatchObject({
+          details: [change.saveRefused],
+        });
+      }
+      expect(faults.databaseErrors()).toEqual([]);
+      expect(await saved(s.appId)).toBe(change.saveRefused === null ? 'Saved' : 'Saved second');
+      expect(await auditRowsAfter(mark)).toEqual([
+        change.audit,
+        ...(change.saveRefused === null ? ['app.update:success'] : []),
+      ]);
+    });
+  });
+
+  describe('an edit of the app against a revocation of its link', () => {
+    /** Runs `second` to its end while `first` is stopped before its COMMIT. */
+    async function unhindered(
+      first: () => Promise<Response>,
+      second: () => Promise<Response>,
+    ): Promise<{ first: Response; second: Response }> {
+      let written = false;
+      const held = faults.hold((text) => {
+        if (AT_AUDIT(text)) written = true;
+        return written && text === 'COMMIT';
+      });
+      const holding = first();
+      const pid = await reachedBefore(held, holding, 'the first');
+      try {
+        const answer = await withoutWaitingFor(sql, pid, second(), 'the second waited');
+        held.release();
+        return { first: await holding, second: answer };
+      } finally {
+        held.release();
+      }
+    }
+
+    it.each([
+      ['the edit first', true],
+      ['the revocation first', false],
+    ])(
+      '%s: neither waits, the app is saved, and its next push and its next edit are refused',
+      async (_order, editFirst) => {
+        const s = await mapScreen('Link revoked meanwhile', false);
+        const revoking = (): Promise<Response> => REVOCATION.send(s);
+        const answers = editFirst
+          ? await unhindered(save(s), revoking)
+          : await unhindered(revoking, save(s));
+        expect([answers.first.status, answers.second.status]).toEqual([200, 200]);
+        expect(faults.databaseErrors()).toEqual([]);
+        expect(await saved(s.appId)).toBe('Saved');
+        expect(await pushAnswer(await push(owner, [s.displayId]))).toBe(REVOCATION.pushRefused);
+        expect(await publicationsOf(s.displayId)).toBe(0);
+        expect(await expectError(await save(s)(), 'validation_failed')).toMatchObject({
+          details: [REVOCATION.saveRefused],
+        });
+      },
+    );
+  });
+});
+
+describe('a closure of a wayfinding map against another change (step 5.2)', () => {
+  const add = (
+    map: PublishedWayfindingMap,
+    changes: Readonly<Record<string, unknown>> = {},
+  ): Promise<Response> =>
+    send(
+      owner,
+      'POST',
+      ROUTES.wayfindingMapClosures(map.mapId),
+      wayfindingClosureBody(map.versionId, changes),
+    );
+  const publishNext = (
+    map: PublishedWayfindingMap,
+    versionId: string,
+    more: object = {},
+  ): Promise<Response> =>
+    send(owner, 'POST', ROUTES.wayfindingMapPublish(map.mapId), {
+      versionId,
+      replacesVersionId: map.versionId,
+      confirmation: 'public_and_safe_1',
+      ...more,
+    });
+  const closuresOf = async (map: PublishedWayfindingMap): Promise<number> =>
+    (
+      await administrator<{ n: number }>(
+        'SELECT count(*)::int AS n FROM public.wayfinding_closure WHERE map_id = $1',
+        [map.mapId],
+      )
+    )[0]?.n ?? 0;
+
+  it('[B27.9] a publish that is committing: the closure waits, and is refused as stale', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed while published');
+    const next = await importWayfindingVersion(owner, map.mapId);
+    const { won, lost } = await race(
+      () => publishNext(map, next),
+      () => add(map),
+    );
+    expect(won.status).toBe(200);
+    await expectError(lost, 'stale');
+    expect(await closuresOf(map)).toBe(0);
+  });
+
+  it('[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused', async () => {
+    const map = await publishedWayfindingMap(owner, 'Published while closed');
+    // What it closes is on this version too: only the member who publishes does not know of it.
+    const next = await importWayfindingVersion(owner, map.mapId);
+    const { won, lost } = await race(
+      () => add(map),
+      () => publishNext(map, next, { closuresSeen: [] }),
+    );
+    expect(won.status).toBe(201);
+    const closure = (await won.json()) as { id: string };
+    expect((await expectError(lost, 'conflict')).details).toMatchObject([{ path: 'closuresSeen' }]);
+    // Shown it, the member publishes: the way stays closed, so there is nothing to accept.
+    const again = await publishNext(map, next, { closuresSeen: [closure.id] });
+    expect(again.status).toBe(200);
+  });
+
+  it('a deletion of the map that is committing: the closure waits, and answers 404', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed while deleted');
+    const { won, lost } = await race(
+      () => send(owner, 'DELETE', ROUTES.wayfindingMap(map.mapId)),
+      () => add(map),
+    );
+    expect(won.status).toBe(204);
+    await expectError(lost, 'not_found');
+    expect(await closuresOf(map)).toBe(0);
+  });
+
+  it('another closure of the same time that is committing: the second is judged with it, so it is stale', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed twice');
+    const { won, lost } = await race(
+      () => add(map),
+      () => add(map, { reason: 'event' }),
+      { locktype: 'advisory' },
+    );
+    expect(won.status).toBe(201);
+    await expectError(lost, 'stale');
+    expect(await closuresOf(map)).toBe(1);
+  });
+
+  it('two that would each be the last allowed: one is added, the other finds the map full', async () => {
+    const map = await publishedWayfindingMap(owner, 'Closed fifty times');
+    const inHours = (from: number) => ({
+      startsAt: new Date(Date.now() + from * 3_600_000).toISOString(),
+      endsAt: new Date(Date.now() + (from + 1) * 3_600_000).toISOString(),
+    });
+    await asMigratorIn(org.orgId, async (client) => {
+      await client.query(
+        `INSERT INTO wayfinding_closure
+           (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
+         SELECT $1, $2, '{corridor}', '{}', 'works', now() + interval '20 days',
+                now() + interval '21 days', $3 FROM generate_series(1, 49)`,
+        [org.orgId, map.mapId, org.membershipId],
+      );
+    });
+    const { won, lost } = await race(
+      () => add(map, inHours(1)),
+      () => add(map, inHours(5)),
+      { locktype: 'advisory' },
+    );
+    expect(won.status).toBe(201);
+    expect((await expectError(lost, 'conflict')).message).toContain('50 closures');
+    expect(await closuresOf(map)).toBe(50);
+  });
+
+  it('two that end the same closure: one ends it, the other answers 404, one audit row', async () => {
+    const map = await publishedWayfindingMap(owner, 'Ended twice');
+    const id = await created(add(map));
+    const mark = await newestAuditRow();
+    const end = (): Promise<Response> => send(owner, 'POST', ROUTES.wayfindingClosureClear(id));
+    const { won, lost } = await race(end, end);
+    expect(won.status).toBe(200);
+    await expectError(lost, 'not_found');
+    expect(await auditRowsAfter(mark)).toEqual(['wayfinding.closure_clear:success']);
   });
 });

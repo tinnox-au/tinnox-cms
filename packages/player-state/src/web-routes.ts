@@ -1,7 +1,7 @@
 // The web window's interface (CMS-18; docs/portal-v2/stage-c-web-pages.md, section 3.2): the
 // device player asks the supervisor to prepare, show and hide one web page in a second browser
 // under its own user (window mode), and reads which of the two web features the device's image
-// has (section 3.5). Every route is behind every refusal of the supervisor's guard (the local
+// has (section 3.5), and whether it is a touch image (CMS-118). Every route is behind every refusal of the supervisor's guard (the local
 // header, the Host, Origin and Sec-Fetch-Site checks, no preflight), so a page in a frame cannot
 // call them. The supervisor builds its routes from this table and the device player its client,
 // as for the state interface. The handlers, the lease and the request file are the supervisor's
@@ -34,6 +34,14 @@ export const WEB_IMAGE_FEATURES = ['web-window-1', 'web-frame-1'] as const;
 export type WebImageFeature = (typeof WEB_IMAGE_FEATURES)[number];
 
 /**
+ * The image feature of a touch kiosk (CMS-118; docs/wayfinding-kiosk-design.md, section 13.2): the
+ * image has the lockdown a page that takes touches needs. Like the two above it is never in a
+ * release's `imageFeatures`. The page takes a visitor's touches on a device only when the status
+ * says true; no answer means no touch.
+ */
+export const TOUCH_IMAGE_FEATURE = 'touch-1';
+
+/**
  * The web window's state, as root's service writes it from the unit's state (one word in a
  * root-owned file; nothing the web browser's user writes is read):
  * - `none`: no window, nothing asked;
@@ -62,14 +70,21 @@ export const WEB_READY_LIMIT_MS = 15_000;
  */
 const TicketSchema = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 
-/** The status of the web window and the image's two features. */
+/** The status of the web window, and what the page asks of the image. */
 export const WebStatusResponseSchema = z
   .object({
     state: z.enum(WEB_WINDOW_STATES),
     /** The preparation the state is of; null with `none`. */
     ticket: TicketSchema.nullable(),
     /** Whether the device's image has each feature: the page chooses its mode by these. */
-    features: z.object({ 'web-window-1': z.boolean(), 'web-frame-1': z.boolean() }).strict(),
+    features: z
+      .object({
+        'web-window-1': z.boolean(),
+        'web-frame-1': z.boolean(),
+        /** Absent from a supervisor older than the page: no touch, and the web features still count. */
+        [TOUCH_IMAGE_FEATURE]: z.boolean().optional(),
+      })
+      .strict(),
   })
   .strict()
   .refine((status) => (status.state === 'none') === (status.ticket === null), {

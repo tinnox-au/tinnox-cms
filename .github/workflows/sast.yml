@@ -1,0 +1,52 @@
+# Semantic SAST's discovery run (SAST plan Phase 0 step 1). Once a week on main, and when run by
+# hand, CodeQL reads the TypeScript and JavaScript sources as they are (build-mode none) and runs
+# the whole security-extended suite (.github/codeql/discovery.yml), for triage. Its results are
+# code scanning alerts in the Security tab, under their own category, and each run's SARIF file,
+# kept 14 days. It blocks nothing.
+#
+# The targeted queries, CodeQL's and TINNOX's own, run on every pull request and push to main in
+# the Semantic SAST job of .github/workflows/ci.yml (SAST plan step 7), held against the expiring
+# baseline and with their tests. Deploy's guard requires that job green on main; the two upload
+# under separate categories, so neither closes the other's alerts.
+name: Semantic SAST discovery
+
+on:
+  # Mondays at 06:17 in Sydney during daylight saving (19:17 UTC on Sundays; 05:17 in winter),
+  # off the top of the hour, when GitHub delays scheduled runs the most.
+  schedule:
+    - cron: '17 19 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL discovery (report-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Uploads the results to code scanning.
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config-file: ./.github/codeql/discovery.yml
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /sast/discovery
+          output: sarif
+      - name: Keep the SARIF file
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-discovery-sarif-${{ github.run_attempt }}
+          path: sarif/
+          if-no-files-found: warn
+          retention-days: 14

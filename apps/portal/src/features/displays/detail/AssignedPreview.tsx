@@ -13,6 +13,7 @@ import {
   ImageOff,
   ListPlus,
   ListVideo,
+  MapPinned,
   TriangleExclamationPoint,
   type IconComponent,
 } from '../../../ui/icons.ts';
@@ -92,6 +93,11 @@ export function AssignedPreview({ display, assigned }: AssignedPreviewProps) {
             // A web page is loaded live by the screen; the portal draws no picture of it.
             <span className="tx-screen-detail-frame__mark">
               <Icon icon={Globe} size={28} />
+            </span>
+          ) : 'wayfindingApp' in first ? (
+            // A map is drawn by the screen; the portal draws no picture of it.
+            <span className="tx-screen-detail-frame__mark">
+              <Icon icon={MapPinned} size={28} />
             </span>
           ) : (
             <MediaThumb media={first.media} size="fill" fit={first.fit} noBadge />

@@ -141,6 +141,8 @@ const statusView = (o: Record<string, unknown> = {}) => ({
   summary: 'unpaired',
   parked: false,
   parkedFrom: null,
+  holdFrom: null,
+  playerSoftware: null,
   asOf: NOW,
   ...o,
 });
@@ -865,6 +867,33 @@ describe('displays', () => {
     expect(list(withoutFrom)).toBe(false);
   });
 
+  it('says of each display whether it is held, and its hold day (e-mail phase, section 6.6)', () => {
+    const list = (view: Record<string, unknown>) =>
+      ok(DeliveryStatusListResponseSchema, { items: [view] });
+    expect(DELIVERY_SUMMARIES).toContain('held');
+    expect(list(statusView({ summary: 'held', holdFrom: NOW }))).toBe(true);
+    expect(list(statusView({ parked: true, holdFrom: NOW }))).toBe(true);
+    expect(list(statusView({ holdFrom: '1 August' }))).toBe(false);
+    const { holdFrom: _from, ...withoutFrom } = statusView();
+    expect(list(withoutFrom)).toBe(false);
+  });
+
+  it('says which player reported, in a closed form and with nothing of the string it sent', () => {
+    const view = (playerSoftware: unknown) =>
+      ok(DeliveryStatusListResponseSchema, { items: [statusView({ playerSoftware })] });
+    expect(view({ kind: 'browser', version: '0.9.0' })).toBe(true);
+    expect(view({ kind: 'device', version: '0.10.0', release: 13 })).toBe(true);
+    expect(view({ kind: 'device', version: '0.10.0', release: null })).toBe(true);
+    expect(view({ kind: 'unknown' })).toBe(true);
+    expect(view({ kind: 'unknown', version: '<b>' })).toBe(false);
+    expect(view({ kind: 'browser', version: '0.9.0 <b>' })).toBe(false);
+    expect(view({ kind: 'browser', version: '0.9.0', release: 13 })).toBe(false);
+    expect(view({ kind: 'device', version: '0.10.0', release: 0 })).toBe(false);
+    expect(view({ kind: 'tablet', version: '1.0.0' })).toBe(false);
+    const { playerSoftware: _software, ...without } = statusView();
+    expect(ok(DeliveryStatusListResponseSchema, { items: [without] })).toBe(false);
+  });
+
   it('lists the status of every display', () => {
     expect(ok(DeliveryStatusListResponseSchema, { items: [] })).toBe(true);
     expect(
@@ -1211,8 +1240,8 @@ describe('layouts', () => {
     name: 'Foyer with band',
     description: null,
     zones: [
-      { playlist, ...box(0, 8500) },
-      { playlist: band, ...box(8500, 1500) },
+      { playlist, name: null, ...box(0, 8500) },
+      { playlist: band, name: 'Ticker', ...box(8500, 1500) },
     ],
     assignedDisplayCount: 0,
     createdAt: NOW,
@@ -1248,12 +1277,29 @@ describe('layouts', () => {
       input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), x: -1 }) }),
       input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), y: 8500.5 }) }),
       input({ zones: zones({ ...box(8500, 1500) }) }),
-      input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), name: 'Band' }) }),
+      input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), label: 'Band' }) }),
       input({ zones: zones({ playlist: band, ...box(8500, 1500) }) }),
       input({ id: U(80) }),
       input({ orgId: U(1) }),
     ])
       expect(ok(LayoutInputSchema, bad), JSON.stringify(bad).slice(0, 120)).toBe(false);
+  });
+
+  it('takes an optional name for each zone, trimmed, up to 40 characters; blank is none', () => {
+    const named = (name: unknown) =>
+      input({ zones: zones({ playlistId: U(41), ...box(8500, 1500), name }) });
+    const stored = (name: unknown) => LayoutInputSchema.parse(named(name)).zones[1]?.name;
+    expect(stored('  Ticker ')).toBe('Ticker');
+    expect(stored('x'.repeat(40))).toBe('x'.repeat(40));
+    for (const none of [null, '', '  ']) expect(stored(none)).toBeNull();
+    expect(LayoutInputSchema.parse(input()).zones[1]?.name).toBeUndefined();
+    // The two zones may have the same name: the position is a zone's identity.
+    expect(
+      ok(LayoutInputSchema, input({ zones: input().zones.map((z) => ({ ...z, name: 'Same' })) })),
+    ).toBe(true);
+    for (const bad of ['x'.repeat(41), 'a\nb', 'a\u202eb', 7]) {
+      expect(paths(named(bad)), JSON.stringify(bad)).toEqual(['zones.1.name']);
+    }
   });
 
   it('names a refused field by its path in the body, and says which zones overlap', () => {
@@ -1302,8 +1348,10 @@ describe('layouts', () => {
     const bad = [
       dto({ description: '' }),
       dto({ zones: [dto().zones[0]] }),
-      dto({ zones: [{ playlistId: U(40), ...box(0, 8500) }, dto().zones[1]] }),
-      dto({ zones: [{ playlist: U(40), ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlistId: U(40), name: null, ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlist: U(40), name: null, ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlist, ...box(0, 8500) }, dto().zones[1]] }),
+      dto({ zones: [{ playlist, name: '', ...box(0, 8500) }, dto().zones[1]] }),
       dto({ assignedDisplayCount: -1 }),
       dto({ mainPlaylist: playlist }),
     ];
@@ -1318,6 +1366,7 @@ describe('overview', () => {
       total: 4,
       paired: 3,
       bySummary: {
+        held: 0,
         unpaired: 1,
         nothing_published: 0,
         awaiting_player: 0,

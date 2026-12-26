@@ -54,6 +54,12 @@ export const TWIN_ALLOW_LIST = {
     reason:
       'The contract refuses C0 and C1 control characters and the text-direction marks in every label an Owner or TINNOX staff read (SINGLE_LINE, NO_DIRECTION_CONTROLS); the address checks of the database name only whitespace. NUL never reaches a CHECK: PostgreSQL text cannot hold it (22021).',
   },
+  'characters a command line would run': {
+    kind: 'database looser on character class',
+    pairs: ['invite address', 'alert address'],
+    reason:
+      'The contract refuses COMMAND_CHARACTERS (packages/contracts/src/members.ts) in an address since 24 December 2026, because TINNOX staff copy addresses into commands; the address checks of the database do not name them (alert_recipient_email_shape names < > ( ) \\ ; and the double quote). Addresses stored before stay, and `provision-member pending` shows these characters as "?".',
+  },
   'zone count below two': {
     kind: 'cross-row',
     pairs: ['layout zones'],
@@ -77,6 +83,8 @@ const CLOSED_LIST =
   'Twin of a closed list of packages/contracts (roles, kinds, fits, rotations, transitions, colours, scopes, app types), which the API parses before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here.';
 const BOUND =
   'Twin of a bound of packages/contracts (canvas, content rectangle, working hours, durations, app settings, time zone, the pairing client key, the idempotency key), which the API parses before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here.';
+const DIRECTORY_SIZE =
+  'Twin of DIRECTORY_SETTINGS_MAX_BYTES of packages/contracts/src/directory.ts (0031), which DirectorySettingsSchema holds inside AppContentSchema; the apps routes (apps/api/src/routes/apps.ts) parse every create and edit with it (AppCreateSchema, AppPatchSchema) before they write. The contract counts the bytes of the JSON text and stops 2,048 under the database, which counts the bytes of the jsonb, so the database is never the stricter. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0031.integration.test.ts measures the margin on the largest directory the contract takes.';
 const SERVER_VALUE =
   'Holds what the server, the media worker or the identity provider produces (a hash, token, code, key, size, status, sequence number, position or manifest), never a request field that a contract parses; a violation is a bug in that code, a 500.';
 const WEB_ADDRESS =
@@ -92,13 +100,17 @@ const PLAY_RECORD =
 const PLAY_BATCH =
   'Holds the counts the server writes for a stored play batch (records stored, records dropped, whether the display was over its daily limit), or the bound of the batch contract of packages/contracts/src/playback.ts (PLAY_BATCH_MAX_RECORDS; `lost` from zero), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side.';
 const LICENCE =
-  "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; a later slice, so nothing writes the table yet), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); the two lengths are those of --request-ref and --executed-by in scripts/lib/provision.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
+  "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; written by scripts/lib/licence-records.ts and the licence-end command), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); 0029 adds the trial's reason and caps (LICENCE_TRIAL_SCREENS_MAX and LICENCE_TRIAL_DAYS of the same file; the 32 days are 30 days after the start day plus the rest of the first day and a clock change, docs/licence-trials-design.md section 4.1), held on the database side by packages/db/test/migration-0029.integration.test.ts; the two lengths are those of --request-ref and --executed-by in scripts/lib/provision-args.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
+const LICENCE_NOTICE =
+  'Holds what the licence notice job writes as the server decides it (0035; docs/licence-email-phase-design.md sections 3.2 and 5.1; written by apps/api/src/licence-notices.ts), never a request field that a contract parses for a route: the kind of a notice is one of LICENCE_NOTICE_KINDS of packages/contracts/src/licence.ts, and the links a contact has been sent are at most LICENCE_CONFIRM_LINKS_MAX of the same file. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/contracts/src/licence.test.ts pins the list and the limit, and packages/db/test/migration-0035.integration.test.ts holds the two CHECKs to the same values. A violation is a bug in the job, a 500.';
+const LICENCE_CONTACT_ADDRESS =
+  "Holds the address of a licence contact, which only TINNOX's staff commands write (0035; docs/licence-email-phase-design.md section 3.1; licence-contact and --contact of org-create and licence-grant): tinnox_app cannot insert a contact or change its address (grants.json), so no route parses one. The staff command parses each address with AlertEmailSchema (contactAddresses, scripts/lib/provision-args.ts), the twin of alert_recipient's same CHECKs (0014), which the pair 'alert address' compares; a pair here would need a store as tinnox_migrator, which this test does not have.";
 const WAYFINDING_MAP =
   'Twin of a limit, pattern or closed list of packages/contracts/src/wayfinding-map.ts (WAYFINDING_MAP_NAME_MAX_LENGTH, WAYFINDING_PUBLIC_TITLE_MAX_LENGTH, WAYFINDING_LINK_LABEL_MAX_LENGTH, WAYFINDING_PUBLISH_CONFIRMATIONS) or of the reference rule of packages/contracts/src/wayfinding-v2.ts (WayfindingRefSchema), which the operator routes (apps/api/src/routes/wayfinding.ts; CMS-116 step 2.2) parse before they write, with the schemas of packages/contracts/src/wayfinding-operator.ts built on them. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/wayfinding-map.test.ts. The contract counts UTF-16 code units and the database characters, and the trimmed rules of the database name only the space, so the database is never the stricter.';
 const WAYFINDING_DOCUMENT =
   "Holds what the server produces from an import, never a request field stored as it came: the normalised document the checker passed and the public document derived from it, as JSON text of at most WAYFINDING_V2_LIMITS.maxDocumentBytes (packages/contracts/src/wayfinding-v2.ts) in which no object has a key twice and no string holds a NUL escape or half a surrogate pair (the label rules of packages/contracts/src/wayfinding.ts refuse both, so no checked map holds either; packages/contracts/src/wayfinding-v2.test.ts pins that); the checker's version; and the codes of its warnings (WAYFINDING_V2_WARNING_CODES of packages/domain, held to WAYFINDING_WARNING_CODE_PATTERN and WAYFINDING_VERSION_MAX_WARNING_CODES by packages/domain/src/wayfinding-check-v2.test.ts). The import route (apps/api/src/routes/wayfinding.ts; CMS-116 step 2.2) refuses an upload over the limit before it reads it whole, measures its nesting before it parses it, checks it in a worker (apps/api/src/wayfinding-documents.ts), and holds the normalised text and the public document to the limit again; the publish sets the four publish columns together. A violation is a bug in that code, a 500.";
 const WAYFINDING_CLOSURE =
-  'Holds the rules of a closure, which no route writes: tinnox_app cannot write wayfinding_closure, and phase 5 of docs/wayfinding-plan.md brings the routes, their grants and their request contract. That contract will be built on what the database holds here: lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts, and an end after its start. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-map.test.ts pins the list and the count.';
+  'Twin of WayfindingClosureCreateSchema of packages/contracts/src/wayfinding-closure.ts, the request of the one route that writes a closure (apps/api/src/routes/wayfinding-closures.ts, 0034): lists of references (WayfindingRefSchema of packages/contracts/src/wayfinding-v2.ts), WAYFINDING_CLOSURE_REASONS and WAYFINDING_CLOSURE_MAX_REFS of packages/contracts/src/wayfinding-map.ts; the route itself refuses an end that is not after the start, by the clock of the database. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0027.integration.test.ts holds the database side, and packages/contracts/src/wayfinding-closure.test.ts and wayfinding-map.test.ts the contract.';
 
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
@@ -111,6 +123,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.alert_recipient.alert_recipient_token_length': { reason: SERVER_VALUE },
 
   'public.app.app_description_length': { reason: LABEL },
+  'public.app.app_directory_settings_size': { reason: DIRECTORY_SIZE },
   'public.app.app_fallback_not_a_page': { reason: ROW_STATE },
   'public.app.app_fallback_web_only': { reason: ROW_STATE },
   'public.app.app_name_length': { reason: LABEL },
@@ -178,6 +191,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.layout.layout_name_length': { reason: LABEL },
   'public.layout.layout_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_in_bounds': { pair: 'layout zones' },
+  'public.layout_zone.layout_zone_name_length': { reason: LABEL },
+  'public.layout_zone.layout_zone_name_trimmed': { reason: LABEL },
   'public.layout_zone.layout_zone_position_range': { pair: 'layout zones' },
 
   'public.licence_grant.licence_grant_created_by_length': { reason: LICENCE },
@@ -188,6 +203,23 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.licence_grant.licence_grant_request_ref_length': { reason: LICENCE },
   'public.licence_grant.licence_grant_screens_range': { reason: LICENCE },
   'public.licence_grant.licence_grant_term_max': { reason: LICENCE },
+  'public.licence_grant.licence_grant_trial_screens': { reason: LICENCE },
+  'public.licence_grant.licence_grant_trial_term': { reason: LICENCE },
+
+  'public.licence_contact.licence_contact_confirmation': { reason: ROW_STATE },
+  'public.licence_contact.licence_contact_email_length': { reason: LICENCE_CONTACT_ADDRESS },
+  'public.licence_contact.licence_contact_email_shape': { reason: LICENCE_CONTACT_ADDRESS },
+  'public.licence_contact.licence_contact_links_range': { reason: LICENCE_NOTICE },
+  'public.licence_contact.licence_contact_token_length': { reason: SERVER_VALUE },
+  'public.licence_notice.licence_notice_attempt_order': { reason: ROW_STATE },
+  'public.licence_notice.licence_notice_attempts_range': { reason: SERVER_VALUE },
+  'public.licence_notice.licence_notice_closed_order': { reason: ROW_STATE },
+  'public.licence_notice.licence_notice_closed_parked': { reason: ROW_STATE },
+  'public.licence_notice.licence_notice_display_parked': { reason: ROW_STATE },
+  'public.licence_notice.licence_notice_kind_known': { reason: LICENCE_NOTICE },
+  'public.licence_notice.licence_notice_recipients_range': { reason: SERVER_VALUE },
+  'public.licence_notice.licence_notice_sent': { reason: ROW_STATE },
+  'public.licence_notice.licence_notice_sent_order': { reason: ROW_STATE },
 
   'public.login_state.login_state_code_verifier_check': { reason: SERVER_VALUE },
   'public.login_state.login_state_nonce_check': { reason: SERVER_VALUE },
@@ -254,6 +286,14 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.play_batch.play_batch_over_limit_stores_nothing': { reason: ROW_STATE },
   'public.play_batch.play_batch_records_range': { reason: PLAY_BATCH },
   'public.play_batch.play_batch_size': { reason: PLAY_BATCH },
+  'public.play_day.play_day_aligned': { reason: SERVER_VALUE },
+  'public.play_day.play_day_counted': { reason: ROW_STATE },
+  'public.play_day.play_day_figures': { reason: SERVER_VALUE },
+  'public.play_day.play_day_one_item': { reason: SERVER_VALUE },
+  'public.play_quarter.play_quarter_aligned': { reason: SERVER_VALUE },
+  'public.play_quarter.play_quarter_counted': { reason: ROW_STATE },
+  'public.play_quarter.play_quarter_figures': { reason: SERVER_VALUE },
+  'public.play_quarter.play_quarter_one_item': { reason: SERVER_VALUE },
   'public.play_record.play_record_clock_known': { reason: PLAY_RECORD },
   'public.play_record.play_record_duration_range': { reason: PLAY_RECORD },
   'public.play_record.play_record_end_reason_known': { reason: PLAY_RECORD },
@@ -292,6 +332,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.publication.publication_idempotency_key_check': { reason: BOUND },
   'public.publication.publication_manifest_shape': { reason: SERVER_VALUE },
   'public.publication_asset.publication_asset_position_check': { reason: SERVER_VALUE },
+  'public.publication_map_asset.publication_map_asset_position_range': { reason: SERVER_VALUE },
 
   'public.schedule.schedule_description_length': { reason: LABEL },
   'public.schedule.schedule_name_length': { reason: LABEL },

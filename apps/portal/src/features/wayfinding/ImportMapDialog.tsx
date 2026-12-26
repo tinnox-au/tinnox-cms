@@ -1,10 +1,11 @@
 import type { WayfindingMapDto, WayfindingVersionDto } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
-import { useId, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { useOpening } from '../../hooks/useOpening.ts';
+import { useFileDrop } from '../../hooks/useFileDrop.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import {
   checkPickedFiles,
   filesTooLarge,
@@ -20,7 +21,7 @@ import {
   type PublicPreview,
 } from '../../lib/wayfinding.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
-import { Banner, Button, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
+import { Banner, Button, cx, Dialog, Field, useToast, WriteErrorNotice } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
 import './wayfinding.css';
 
@@ -64,10 +65,11 @@ const IMPORT_WORDS: WriteErrorWords = {
 };
 
 /**
- * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file:
- * one format 2 file, or the roads, places and areas files of a format 1 map. The browser runs
- * the checker first and lists its faults with where they are and what to do; only with none is
- * the checked document sent. The server checks it again, and its refusal is listed the same way.
+ * Imports a version of a map as a draft (`map.write`; plan 6.2). The person picks the map's file,
+ * one format 2 file, or drags it onto the page while the dialog is open. The browser runs the checker first and lists its faults with where they are
+ * and what to do; only with none is the checked document sent. The server checks it again, and
+ * its refusal is listed the same way. Several files, or one file that is no whole map, are told
+ * what a map's file is, and that the older kind in three files is imported no more.
  * Nothing is published here: visitors see a version only once an Admin or Owner publishes it.
  */
 export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMapDialogProps) {
@@ -75,10 +77,13 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
   const formId = useId();
   const open = map !== null;
   const subject = useOpening(open);
-  // The files are being read and checked: a large map takes a moment, before any save.
-  const [reading, setReading] = useState(false);
-  const [shown, setShown] = useState(map);
-  if (map !== null && map !== shown) setShown(map);
+  // The opening whose pick is being read and checked: a large map takes a moment, before any save.
+  const [readingIn, setReadingIn] = useState<string | null>(null);
+  const reading = readingIn === subject;
+  // Counts the picks: the file chosen last is the one shown and sent, whichever read ends last.
+  const picks = useRef(0);
+  // The map as it was when the dialog opened; it stays while the dialog fades out.
+  const shown = useAtOpening(subject, map);
   const form = useDraftSave({
     name: null,
     saved: null,
@@ -108,15 +113,15 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
   const check = picked?.check ?? null;
   const ready = check?.ok === true && serverFaults.length === 0;
 
-  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = [...(event.target.files ?? [])];
-    if (form.locked || files.length === 0) return;
-    const input = event.target;
+  const take = async (files: readonly File[]) => {
+    if (!open || form.locked || files.length === 0) return;
     const names = files.map((file) => file.name);
+    picks.current += 1;
+    const mine = picks.current;
     const show = (check: MapFileCheck) => {
+      if (picks.current !== mine) return;
+      setReadingIn(null);
       form.edit({ picked: { names, check }, serverFaults: [] });
-      // A refused pick empties the picker, so the same file, once fixed, can be chosen again.
-      if (!check.ok) input.value = '';
     };
     const refuse = (key: string, message: string) => {
       show({
@@ -129,7 +134,7 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       refuse('size', TOO_LARGE_MESSAGE);
       return;
     }
-    setReading(true);
+    setReadingIn(subject);
     try {
       const texts = await Promise.all(
         files.map(async (file) => ({ name: file.name, text: await file.text() })),
@@ -137,10 +142,18 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
       show(checkPickedFiles(texts));
     } catch {
       refuse('read', READ_FAILED_MESSAGE);
-    } finally {
-      setReading(false);
     }
   };
+  const pick = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    // Every pick empties the picker, so the same file, once changed, can be chosen again (a
+    // browser sends no change event for a file it still holds). The names are shown below.
+    event.target.value = '';
+    void take(files);
+  };
+  // Mounted while the dialog is closed too: a file dropped on the page then is ignored, where the
+  // browser would leave the portal to open it.
+  const dragging = useFileDrop((files) => void take(files)) && !form.locked;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -183,27 +196,40 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
         <WriteErrorNotice failure={form.failure} {...IMPORT_WORDS} />
-        <Field
-          label="Map file"
-          hint="A format 2 map is one .json or .geojson file. A format 1 map is three files, its roads, places and areas: choose them together."
-        >
+        <Field label="Map file" hint="A format 2 map is one .json or .geojson file.">
           {(control) => (
-            <input
-              {...control}
-              type="file"
-              multiple
-              accept={MAP_FILE_ACCEPT}
-              className="tx-wf-file"
-              disabled={form.locked}
-              data-testid="wayfinding-import-file"
-              onChange={(event) => {
-                void pick(event);
-              }}
-            />
+            <div className={cx('tx-wf-drop', dragging && 'is-dragging')}>
+              <input
+                {...control}
+                // The emptied picker says "No file chosen": the line below says which it took.
+                aria-describedby={
+                  picked === null || reading
+                    ? control['aria-describedby']
+                    : `${control['aria-describedby'] ?? ''} ${formId}-files`.trim()
+                }
+                type="file"
+                multiple
+                accept={MAP_FILE_ACCEPT}
+                className="tx-wf-file"
+                disabled={form.locked}
+                data-testid="wayfinding-import-file"
+                onChange={pick}
+              />
+              <p>{dragging ? 'Drop the file to check it' : 'or drag it onto this window'}</p>
+            </div>
           )}
         </Field>
         <div aria-live="polite" className="tx-stack" data-testid="wayfinding-import-result">
           {reading && <p className="tx-muted">Checking the map…</p>}
+          {!reading && picked !== null && (
+            <p
+              className="tx-muted tx-wf-list__file"
+              id={`${formId}-files`}
+              data-testid="wayfinding-import-files"
+            >
+              Last chosen: {picked.names.join(', ')}
+            </p>
+          )}
           {!reading && picked !== null && faults.length > 0 && (
             <Banner
               tone="danger"
@@ -222,7 +248,6 @@ export function ImportMapDialog({ map, onClose, onImported, onReread }: ImportMa
           {!reading && check?.ok === true && serverFaults.length === 0 && (
             <Banner tone="ok" title="The map passed the check">
               <p data-testid="wayfinding-import-summary">
-                {check.format === 1 ? 'A format 1 map, converted to format 2. ' : ''}
                 Visitors would see {previewLine(check.preview)}.
                 {hiddenLines(check.preview).length > 0 && ' Some features are hidden from them.'}
               </p>

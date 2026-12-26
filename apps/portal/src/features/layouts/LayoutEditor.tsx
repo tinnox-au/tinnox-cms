@@ -1,61 +1,49 @@
-import { ABSOLUTE, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
-import { useCallback, useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { ABSOLUTE, type LayoutDto } from '@tinnox/contracts';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
-import { api } from '../../api/index.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
-import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
-import { laterOf, useReread } from '../../hooks/useReread.ts';
-import {
-  BAND_PERCENT,
-  draftZones,
-  layoutDraftFromDto,
-  layoutErrorEntries,
-  layoutErrorsFromApi,
-  layoutIsDirty,
-  NO_LAYOUT_ERRORS,
-  validateLayoutDraft,
-  withoutLayoutError,
-  zoneLabel,
-  type LayoutDraft,
-  type LayoutErrors,
-} from '../../lib/layouts.ts';
+import { guidanceText, LAYOUT_ZONES_INTRO } from '../../lib/guidance.ts';
+import { BAND_PERCENT, zoneOverlapLine, zoneSizeLine } from '../../lib/layouts.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
-import { assignedScreensLabel } from '../../lib/playlistsList.ts';
-import { playlistsByName } from '../../lib/schedules.ts';
-import {
-  WEB_PAGE_IN_ZONE_NOTE,
-  WEB_PAGES_IN_TWO_ZONES,
-  webPageZoneCount,
-} from '../../lib/webPages.ts';
-import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
-import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
+import { CircleCheck, CircleDashed, Ellipsis, Redo2, Trash, Undo2 } from '../../ui/icons.ts';
 import {
   Banner,
   Button,
+  ButtonLink,
   Card,
   CardHeader,
   WriteErrorNotice,
   Fact,
   Facts,
   Field,
+  FieldGroup,
   Icon,
   IconButton,
   Menu,
   MenuItem,
-  Stepper,
+  Segmented,
   Textarea,
   TextInput,
   useToast,
 } from '../../ui/index.ts';
-import { usePush } from '../push/PushContext.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
+import { LayoutScreens } from './LayoutScreens.tsx';
+import { LayoutSizeWarnings } from './LayoutSizeWarnings.tsx';
+import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
+import { LayoutZoneNotices } from './LayoutZoneNotices.tsx';
+import { StepperField } from './StepperField.tsx';
+import { useLayoutEditor } from './useLayoutEditor.ts';
 import './layouts.css';
+
+const EDGE_UNITS = [
+  { value: 'percent', label: 'Per cent' },
+  { value: 'pixels', label: 'Pixels' },
+] as const;
 
 export const LAYOUTS_BACK = { to: '/layouts', label: 'Layouts' } as const;
 
@@ -63,142 +51,81 @@ export interface LayoutEditorProps {
   readonly initial: LayoutDto;
   /**
    * Every playlist of the organisation, for the selects. `holdsWebPage` says which hold a web
-   * page (CMS-18): their zones get the notice of section 3.
+   * page (CMS-18): their zones get the notice of section 3; `holdsWayfinding` says which hold a
+   * map (CMS-117), of which one zone only may.
    */
   readonly playlists: readonly PortalPlaylistSummary[];
 }
 
-/** The names of the playlists a layout uses, for a select whose list does not hold one. */
-function usedPlaylistNames(layout: LayoutDto): ReadonlyMap<string, string> {
-  return new Map(layout.zones.map((zone) => [zone.playlist.id, zone.playlist.name]));
+/** The layout was deleted meanwhile, elsewhere: no save can go through, so the notice leads on. */
+function deletedRefusal(error: unknown): ReactNode {
+  if (!isApiRequestError(error) || error.code !== 'not_found') return null;
+  return (
+    <Banner
+      tone="danger"
+      live="assertive"
+      title="This layout no longer exists"
+      actions={
+        <ButtonLink size="sm" to="/layouts">
+          Go to all layouts
+        </ButtonLink>
+      }
+    >
+      <p>It was deleted after you opened it, so your changes cannot be saved.</p>
+    </Banner>
+  );
 }
 
-/** One save of the editor: the draft as typed, the layout it was edited from, the body sent. */
-type SentLayout = Submitted<LayoutDto, LayoutDraft, LayoutInput>;
-
-const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
-  layoutIsDirty(layout, draft);
-
 /**
- * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7): the name and the
- * description, the band height of the preset and a playlist per zone, beside a preview of the
- * zones on a screen shape; Cancel and Save in the header, Delete in its menu. A layout whose
- * zones match no preset keeps their sizes, and only its playlists can be changed. The pure
- * rules (what changed, what is sent, the plain-words checks) are in `lib/layouts.ts`, which
- * also holds the one-preset shortcut; the server stays the authority. Without `content.write`
- * (decided when the page opens) it is read-only: no Cancel or Save, every field locked,
- * nothing submits; Delete stays for a role that holds `content.delete`.
+ * The look of the editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7; the edges,
+ * the zone actions and Undo of docs/portal-v2/layout-canvas-editor-plan.md, slice 1): markup,
+ * wording and notices. What it does is in `useLayoutEditor`, which a new design keeps. It shows
+ * the name and the description, then 2 to 4 zones, each with a playlist, its four edges in per
+ * cent or in pixels of the shape shown, and a name if the team gives it one (plan question 7),
+ * beside a preview of the zones on a screen shape (at first the first screen that uses the layout,
+ * plan slice 4); Cancel and Save in the header, Delete in its menu. A zone's actions split it, fill
+ * its width or height (plan slice 3), swap it with another, make it the main zone or remove it;
+ * Undo and Redo take back the zones (never the layout's name or description), by their buttons or
+ * by the usual keys outside a field. While the zones are the preset its band height has a field of
+ * its own. On the preview (plan slice 2) an editor selects a zone and drags its inner edges, or the
+ * zone where it has room, or onto another to swap the two where it has none; one drag is one Undo
+ * step, recorded on release. Read-only, it has no Cancel or Save, every field locked, no zone
+ * actions, no Undo and no selection or handles; Delete stays for a role that holds
+ * `content.delete`.
  */
 export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const toast = useToast();
-  const push = usePush();
-  const navigate = useNavigate();
   const baseId = useId();
-  const readOnly = !useCanAtMount('content.write');
-  const canDelete = useCan('content.delete');
-
-  const [saved, setSaved] = useState(initial);
-  const reread = useReread(
-    useCallback((signal: AbortSignal) => api.getLayout(initial.id, signal), [initial.id]),
-    useCallback((fresh: LayoutDto) => {
-      setSaved((held) => laterOf(held, fresh));
-    }, []),
-  );
-  const [errors, setErrors] = useState<LayoutErrors>(NO_LAYOUT_ERRORS);
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
-  const summaryRef = useRef<HTMLDivElement>(null);
-
-  const focusSummary = () => {
-    // After the summary has rendered.
-    window.requestAnimationFrame(() => {
-      summaryRef.current?.focus();
-    });
-  };
-
-  // The draft, its save and the leave protection: while the save is on its way nothing changes
-  // the draft, and leaving asks until it has answered (FCX-03, FCX-04).
-  const form = useDraftSave({
-    name: saved.name,
-    saved,
-    draftOf: layoutDraftFromDto,
-    isDirty: layoutChanged,
-    readOnly,
-    save: ({ editedFrom, value }: SentLayout) => api.replaceLayout(editedFrom, value),
-    // Screens that use it now differ from what they were pushed, also when the page was left.
-    onSavedAnywhere: push.refresh,
-    onSaved: (layout) => {
-      setSaved(layout);
-      toast.success('Layout saved', {
-        detail: 'Screens that use it show Changes waiting until you push.',
+  // "Layout saved" of an earlier save goes when a later one fails, or the two are up together.
+  const savedToast = useRef('');
+  const editor = useLayoutEditor({
+    initial,
+    playlists,
+    onSaved: () => {
+      savedToast.current = toast.success('Layout saved', {
+        detail: 'Nothing changes on a screen until you push.',
       });
     },
-    onFailed: (error, sent) => {
-      if (
-        isApiRequestError(error) &&
-        error.code === 'validation_failed' &&
-        error.details.length > 0
-      ) {
-        setErrors(layoutErrorsFromApi(error.details, sent.draft));
-        focusSummary();
-      }
+    onSaveFailed: () => {
+      toast.dismiss(savedToast.current);
     },
-    reread,
   });
-  const { draft, dirty, locked } = form;
-  const saving = form.pending;
+  const { saved, draft, dirty, saving, locked, readOnly, canDelete } = editor;
+  const { errors, errorEntries, labels, boxes, sizes, option, least, pixels } = editor;
 
-  const options = useMemo(() => playlistsByName(playlists), [playlists]);
-  const webZoneCount = useMemo(() => webPageZoneCount(draft.zones, playlists), [draft, playlists]);
-  const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
-  const playlistNames = useMemo(
-    () => new Map([...knownNames, ...options.map((p) => [p.id, p.name] as const)]),
-    [knownNames, options],
-  );
-
-  const entries = layoutErrorEntries(errors, draft);
-  const preset = draft.bandPercent !== null;
-
-  const focusControl = (testId: string) => {
-    formRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
-  };
-
-  const change = (slot: 'name' | 'description' | 'bandPercent' | number, next: LayoutDraft) => {
-    // Refused while the save is on its way, and for a role that may not change the layout.
-    if (!form.edit(next)) return;
-    setErrors(withoutLayoutError(errors, slot));
-  };
-
-  const changeZone = (index: number, playlistId: string) => {
-    change(index, {
-      ...draft,
-      zones: draft.zones.map((zone, at) => (at === index ? { ...zone, playlistId } : zone)),
-    });
-  };
-
-  const save = () => {
-    if (readOnly || saving || !dirty) return;
-    const result = validateLayoutDraft(draft);
-    if (!result.ok) {
-      setErrors(result.errors);
-      form.dismissFailure();
-      focusSummary();
-      return;
-    }
-    setErrors(NO_LAYOUT_ERRORS);
-    form.submit(result.value);
-  };
-
-  const submit = (event: SyntheticEvent) => {
-    event.preventDefault();
-    if (readOnly || saving) return;
-    save();
+  const sizeLineOf = (index: number): string => {
+    const box = boxes[index] ?? null;
+    const size = sizes[index];
+    return box === null || size === undefined || option === undefined
+      ? 'The edges do not give a zone yet.'
+      : zoneSizeLine(box, size, option.label);
   };
 
   return (
     <EditorPage
-      drafts={[form]}
-      title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
+      drafts={[editor.form]}
+      title={editor.title}
       back={LAYOUTS_BACK}
       status={
         readOnly ? undefined : (
@@ -215,20 +142,14 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           <>
             {!readOnly && (
               <>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    void navigate('/layouts');
-                  }}
-                  data-testid="layout-cancel"
-                >
+                <Button variant="ghost" onClick={editor.leave} data-testid="layout-cancel">
                   Cancel
                 </Button>
                 <Button
                   variant="primary"
                   busy={saving}
                   aria-disabled={!dirty || undefined}
-                  onClick={save}
+                  onClick={editor.save}
                   data-testid="layout-save"
                 >
                   Save
@@ -263,23 +184,30 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
       }
     >
       <form
-        ref={formRef}
+        ref={editor.formRef}
         noValidate
         className="tx-layout-editor"
-        onSubmit={submit}
+        onSubmit={(event) => {
+          event.preventDefault();
+          editor.save();
+        }}
         aria-busy={saving || undefined}
         data-testid="layout-editor"
       >
         {readOnly && <ReadOnlyNote>You can view this layout. Editors make changes.</ReadOnlyNote>}
+        <p className="tx-visually-hidden" aria-live="polite" data-testid="layout-editor-announcer">
+          <span key={editor.announcement.seq}>{editor.announcement.text}</span>
+        </p>
         <WriteErrorNotice
-          failure={form.failure}
+          failure={editor.failure}
           {...documentWords('The changes were not saved', 'layout')}
-          onReload={form.reloadCurrent}
-          onDismiss={form.dismissFailure}
+          renderRefusal={deletedRefusal}
+          onReload={editor.reloadCurrent}
+          onDismiss={editor.dismissFailure}
         />
-        {entries.length > 0 && (
+        {errorEntries.length > 0 && (
           <div
-            ref={summaryRef}
+            ref={editor.summaryRef}
             tabIndex={-1}
             className="tx-layout-editor-summary"
             data-testid="layout-error-summary"
@@ -288,13 +216,13 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
               tone="danger"
               live="assertive"
               title={
-                entries.length === 1
+                errorEntries.length === 1
                   ? 'One field needs a change before saving'
-                  : `${String(entries.length)} fields need a change before saving`
+                  : `${String(errorEntries.length)} fields need a change before saving`
               }
             >
               <ul>
-                {entries.map((entry) => (
+                {errorEntries.map((entry) => (
                   <li key={entry.id}>
                     {entry.target === null ? (
                       entry.text
@@ -303,7 +231,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                         href={`#${entry.target}`}
                         onClick={(event) => {
                           event.preventDefault();
-                          if (entry.target !== null) focusControl(entry.target);
+                          if (entry.target !== null) editor.focusControl(entry.target);
                         }}
                       >
                         {entry.text}
@@ -316,7 +244,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           </div>
         )}
 
-        <div className="tx-editor tx-editor--even">
+        <div className="tx-editor tx-editor--even tx-layout-editor__columns">
           <Card as="section" aria-labelledby={`${baseId}-details`}>
             <CardHeader id={`${baseId}-details`} title="Details" size="title" />
             <div className="tx-layout-editor__fields">
@@ -331,7 +259,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     readOnly={locked}
                     data-testid="layout-name"
                     onChange={(event) => {
-                      change('name', { ...draft, name: event.target.value });
+                      editor.changeDetail('name', event.target.value);
                     }}
                   />
                 )}
@@ -351,14 +279,18 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     readOnly={locked}
                     data-testid="layout-description"
                     onChange={(event) => {
-                      change('description', { ...draft, description: event.target.value });
+                      editor.changeDetail('description', event.target.value);
                     }}
                   />
                 )}
               </Field>
               <Facts className="tx-layout-editor-facts">
                 <Fact label="Screens" testId="layout-fact-screens">
-                  {assignedScreensLabel(saved.assignedDisplayCount)}
+                  <LayoutScreens
+                    layoutId={saved.id}
+                    count={saved.assignedDisplayCount}
+                    screens={editor.screens}
+                  />
                 </Fact>
                 <Fact label="Created" time={saved.createdAt} />
                 <Fact label="Updated" time={saved.updatedAt} />
@@ -366,95 +298,168 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
             </div>
           </Card>
 
-          <LayoutPreview zones={draftZones(draft)} preset={preset} playlistNames={playlistNames} />
+          <LayoutPreview
+            boxes={boxes}
+            sizes={sizes}
+            labels={labels}
+            names={draft.zones.map((zone) => zone.name)}
+            playlistIds={draft.zones.map((zone) => zone.playlistId)}
+            playlistNames={editor.playlistNames}
+            playlists={playlists}
+            shapes={editor.shapes}
+            option={option}
+            onShape={editor.chooseShape}
+            least={least}
+            pixels={pixels}
+            gap={editor.gap}
+            editable={!readOnly}
+            selected={editor.selected}
+            pointer={editor.pointer}
+            actions={
+              readOnly ? undefined : (
+                <>
+                  <IconButton
+                    icon={Undo2}
+                    label="Undo"
+                    aria-disabled={editor.undo === null || undefined}
+                    data-testid="layout-undo"
+                    onClick={() => {
+                      editor.undo?.();
+                    }}
+                  />
+                  <IconButton
+                    icon={Redo2}
+                    label="Redo"
+                    aria-disabled={editor.redo === null || undefined}
+                    data-testid="layout-redo"
+                    onClick={() => {
+                      editor.redo?.();
+                    }}
+                  />
+                </>
+              )
+            }
+          />
 
           <Card as="section" className="tx-editor__full" aria-labelledby={`${baseId}-zones`}>
             <CardHeader id={`${baseId}-zones`} title="Zones" size="title" />
             <div className="tx-layout-editor__fields">
-              <p className="tx-layout-editor__help">
-                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
-                screen after this update; until then an older player keeps its last content and the
-                screen&rsquo;s page says so.
+              <p className="tx-layout-editor__help" data-testid="layout-zones-intro">
+                {guidanceText(LAYOUT_ZONES_INTRO, !readOnly)}
               </p>
-              {draft.bandPercent !== null ? (
-                <Field
-                  label="Band height (%)"
-                  error={errors.bandPercent}
-                  hint="Part of the height of each screen’s content area. The main zone fills the rest."
-                  required
-                >
-                  {(control) => (
-                    <Stepper
-                      {...control}
-                      value={draft.bandPercent ?? ''}
-                      min={BAND_PERCENT.min}
-                      max={BAND_PERCENT.max}
-                      step={1}
-                      unit="%"
-                      stepLabel="band height"
-                      disabled={locked}
-                      data-testid="layout-band-percent"
-                      onChange={(bandPercent) => {
-                        change('bandPercent', { ...draft, bandPercent });
-                      }}
-                    />
-                  )}
-                </Field>
-              ) : (
-                <div data-testid="layout-custom-note">
-                  <Banner tone="info">
-                    These zones were set outside this editor; their sizes are kept.
-                  </Banner>
-                </div>
-              )}
-              {webZoneCount > 1 ? (
-                <div data-testid="layout-web-zones">
-                  <Banner tone="warn" live="polite">
-                    {WEB_PAGES_IN_TWO_ZONES}
-                  </Banner>
-                </div>
-              ) : webZoneCount === 1 ? (
-                <div data-testid="layout-web-zone">
-                  <Banner tone="info" live="polite">
-                    {WEB_PAGE_IN_ZONE_NOTE}
-                  </Banner>
-                </div>
-              ) : null}
+              <LayoutZoneNotices zones={draft.zones} playlists={playlists} />
+              <FieldGroup
+                legend="Zone edges in"
+                hint={
+                  pixels === null || option === undefined
+                    ? undefined
+                    : `The content area on ${option.label} is ${String(pixels.width)} × ${String(pixels.height)} px. The layout keeps per cent, so the zones scale on other screens.`
+                }
+              >
+                <Segmented
+                  label="Zone edges in"
+                  options={EDGE_UNITS}
+                  value={editor.edgeUnit}
+                  disabled={saving}
+                  onChange={editor.chooseEdgeUnit}
+                />
+              </FieldGroup>
               <div className="tx-layout-editor__zones">
                 {draft.zones.map((zone, index) => (
                   <LayoutZoneFields
                     key={index}
                     index={index}
-                    label={zoneLabel(index, preset)}
-                    band={preset && index === 1}
-                    playlistId={zone.playlistId}
-                    error={errors.zones.get(index)?.playlistId}
-                    playlists={options}
-                    knownNames={knownNames}
+                    label={labels[index] ?? ''}
+                    band={draft.bandPercent !== null && index === 1}
+                    zone={zone}
+                    errors={errors.zones.get(index)}
+                    pixels={pixels}
+                    sizeLine={sizeLineOf(index)}
+                    overlap={zoneOverlapLine(draft, index)}
+                    tooSmall={editor.tooSmall[index] === true}
+                    playlists={editor.playlistOptions}
+                    knownNames={editor.knownNames}
                     disabled={locked}
                     readOnly={readOnly}
-                    onChange={(playlistId) => {
-                      changeZone(index, playlistId);
+                    onName={(name) => {
+                      editor.changeZoneName(index, name);
+                    }}
+                    onPlaylist={(playlistId) => {
+                      editor.changePlaylist(index, playlistId);
+                    }}
+                    onEdge={(side, text, settled) => {
+                      editor.changeEdge(index, side, text, settled);
+                    }}
+                    onLeave={editor.leaveField}
+                    actions={
+                      readOnly ? null : (
+                        <LayoutZoneActions
+                          draft={draft}
+                          index={index}
+                          label={labels[index] ?? ''}
+                          least={least}
+                          locked={locked}
+                          actions={editor.zoneActions}
+                        />
+                      )
+                    }
+                    selected={index === editor.selected}
+                    onSelect={() => {
+                      editor.select(index);
                     }}
                   />
                 ))}
               </div>
+              {/* Under the zones: it comes and goes with the preset, and nothing a press may land on moves. */}
+              {draft.bandPercent !== null && (
+                <StepperField
+                  label="Band height (%)"
+                  error={errors.bandPercent}
+                  hint="Part of the height of each screen’s content area. The main zone fills the rest."
+                  value={draft.bandPercent}
+                  min={BAND_PERCENT.min}
+                  max={BAND_PERCENT.max}
+                  stepLabel="band height"
+                  disabled={locked}
+                  testId="layout-band-percent"
+                  onChange={editor.changeBand}
+                  onLeave={editor.leaveField}
+                />
+              )}
+              {/* Under every control: the warnings come and go with the edges, and move no control above them. */}
+              <LayoutSizeWarnings
+                option={option}
+                sizes={sizes}
+                tooSmall={editor.tooSmall}
+                onScreens={editor.screenWarnings}
+                labels={labels}
+                editable={!readOnly}
+              />
+              <p className="tx-layout-editor__help" data-testid="layout-main-fact">
+                The main zone speaks for the screen: the screen reports its status from it, and
+                shows Waiting or a fault over the whole screen when it has nothing to play.
+              </p>
+              <p className="tx-layout-editor__help" data-testid="layout-player-fact">
+                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
+                screen after this update; until then an older player keeps its last content and the
+                screen&rsquo;s page says so.
+              </p>
             </div>
           </Card>
         </div>
       </form>
       <DeleteLayoutDialog
         layout={deleting}
+        screens={editor.screens}
         onClose={() => {
           setDeleting(null);
         }}
         onDeleted={(layout) => {
-          form.release();
-          void navigate('/layouts');
+          editor.leaveDeleted();
           toast.success(`${layout.name} deleted`);
         }}
         rowFocus="opener"
-        onReread={reread}
+        onReread={editor.reread}
       />
     </EditorPage>
   );

@@ -5,9 +5,11 @@
 // failed, proves nothing about that safeguard. The record's rules are in
 // scripts/lib/mutations-check.ts and check:controls holds them in full CI; the runs need the
 // integration database (as `npm run test:integration` does), so they are a recorded proof, run
-// by hand and dated.
+// by hand and dated, and re-run each night on main by .github/workflows/mutations.yml, a share
+// of the record a night, so a recorded proof that stopped holding shows within a week.
 //   npm run mutations -- <id> [<id> ...]   run these mutations
 //   npm run mutations -- --all             run every mutation
+//   npm run mutations -- --share=k/n       run share k of n (shareOf in mutations-check.ts)
 //   npm run mutations -- --record <id>     run, and write today as failedOn of each that was
 //                                          proved, with the digest of what that run depended on
 // A new entry is committed with no failedOn: only --record reads the record while it holds one,
@@ -46,10 +48,12 @@ import {
   nextMigrationName,
   occurrences,
   outcomes,
+  parseShare,
   pendingUndo,
   proofDigest,
   readMutations,
   readReport,
+  shareOf,
   verdicts,
   withFailedOn,
 } from './lib/mutations-check.ts';
@@ -59,6 +63,9 @@ import resetTestDatabase from './vitest-integration-setup.ts';
 const args = process.argv.slice(2);
 const record = args.includes('--record');
 const all = args.includes('--all');
+const shareArgs = args.filter((a) => a.startsWith('--share='));
+const share =
+  shareArgs.length === 1 ? parseShare(shareArgs[0]?.slice('--share='.length) ?? '') : undefined;
 const ids = args.filter((a) => !a.startsWith('--'));
 
 const recordPath = join(repoRoot, MUTATIONS_PATH);
@@ -69,15 +76,27 @@ if (findings.length > 0) {
   process.exit(1);
 }
 const unknown = ids.filter((id) => !mutations.some((m) => m.id === id));
-if (unknown.length > 0 || (ids.length === 0 && !all)) {
+const ways = [ids.length > 0, all, shareArgs.length > 0].filter(Boolean).length;
+if (unknown.length > 0 || ways !== 1 || (shareArgs.length > 0 && share === undefined)) {
   console.error(
     unknown.length > 0
       ? `no mutation ${unknown.join(', ')} in ${MUTATIONS_PATH}`
-      : 'name the mutations to run (npm run mutations -- <id> ...), or pass --all',
+      : shareArgs.length > 0 && ways === 1
+        ? `${shareArgs.join(' ')}: name one share as --share=k/n, with k from 1 to n`
+        : 'name the mutations to run (npm run mutations -- <id> ...), or pass --all or --share=k/n, one of the three',
   );
   process.exit(1);
 }
-const chosen = all ? mutations : mutations.filter((m) => ids.includes(m.id));
+const chosen = all
+  ? mutations
+  : share !== undefined
+    ? mutations.filter((m) => shareOf(m.id, share.of) === share.share)
+    : mutations.filter((m) => ids.includes(m.id));
+if (share !== undefined) {
+  console.log(
+    `share ${String(share.share)} of ${String(share.of)}: ${String(chosen.length)} of the ${String(mutations.length)} mutations`,
+  );
+}
 
 function git(...gitArgs: string[]): string {
   const result = spawnSync('git', ['-C', repoRoot, ...gitArgs], { encoding: 'utf8' });

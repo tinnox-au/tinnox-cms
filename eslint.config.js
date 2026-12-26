@@ -446,6 +446,22 @@ const NO_RESPONSE_NOT_OK = [
   },
 ];
 
+// Vitest browser mode's toHaveTextContent(text) is an exact match on the element's whole
+// normalised text, not a substring (unlike jest-dom's), and a RegExp is compared as its source.
+// So `.not.toHaveTextContent('Plant room')` passes unless the whole text is exactly that, whatever
+// else the element shows. Refused with any argument, on expect() and expect.element() alike; the
+// argument-less `.not.toHaveTextContent()` (no text at all) stays allowed. Not seen: the matcher
+// held in a variable or reached through a helper, and a positive match handed the element's own
+// text.
+const NO_EMPTY_TEXT_NEGATION = [
+  {
+    selector:
+      "CallExpression:matches([callee.property.name='toHaveTextContent'], [callee.property.value='toHaveTextContent'])[callee.object.property.name='not'][arguments.0]",
+    message:
+      'In Vitest browser mode .not.toHaveTextContent(text) passes unless the whole text is exactly that, so it proves nothing. To show a text is absent, use .not.toMatchTextContent(/Plant room/), the substring and RegExp matcher.',
+  },
+];
+
 // Every test file: the unit, component and integration projects, Playwright specs, their
 // support files and the setup files vitest.config.ts names.
 const TEST_FILES = [
@@ -1736,7 +1752,7 @@ function dbEntryPatterns(dir) {
 // and nobody notices. It is for sec.* calls only, and only these files may import it, each with
 // its reason. The same files hold the sec.* wrappers that read or change every organisation
 // (CROSS_ORG_WRAPPERS below, SEC-2): they take any handle, a transaction an operator route
-// already holds included, so the import is what keeps them to these files. Three of the reasons are not "before the organisation is known",
+// already holds included, so the import is what keeps them to these files. Four of the reasons are not "before the organisation is known",
 // which is what the list was first written for: the list records what each file really does. A file
 // leaves the list when its use is gone. The handle of poolAsTx has a query, which
 // tinnox/no-query-off-transaction refuses in these files. withoutOrg, which ran with no
@@ -1753,8 +1769,10 @@ export const UNSCOPED_HELPER_FILES = {
     'before the organisation is known: poolAsTx for verifyDeviceCredential (apps/api/src/auth/device.ts) and deviceByRegistrationId, which resolve a device credential or a signed media URL to its organisation',
   'apps/api/src/alerts.ts':
     'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the alert check then enters one by one with changeAsJob and readOrg',
+  'apps/api/src/licence-notices.ts':
+    'not before the organisation is known, but across all of them: poolAsTx for displayAlertOrgs, the list of organisations the licence notice job then enters one by one with readOrg and changeAsJob (docs/licence-email-phase-design.md sections 5.2 and 5.3, item 21)',
   'apps/api/src/housekeeping.ts':
-    'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history and play records (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge)',
+    'not before the organisation is known, but across all of them: poolAsTx for the purges of expired sessions, old pairing sessions, heartbeat history, play records and their totals (sessionPurgeExpired, pairingPurge, heartbeatLogPurge, playRecordPurge, playTotalPurge)',
   'apps/api/src/media/pipeline.ts':
     'not before the organisation is known, but across all of them: poolAsTx for mediaProcessingJobs, the queue of media waiting for validation; each job is then handled inside readOrg and changeAsJob',
   'apps/api/src/routes/map.ts':
@@ -1764,15 +1782,15 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // SEC-2 (group B review): the wrappers of packages/db/src/sec.ts that work across organisations.
 // displayAlertOrgs and mediaProcessingJobs name an OrgId for every organisation, and
 // deviceByRegistrationId one for a registration id that is no secret, so readOrg would take
-// any of them from a route; the four purges delete in every organisation with no audit row;
+// any of them from a route; the five purges delete in every organisation with no audit row;
 // membershipByOidcSub reads a member of any organisation by a subject the caller chose. A lookup
-// by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash) proves
-// the caller holds that secret, and stays open to every file. wayfindingLinkByTokenHash (0027)
-// is a lookup by a hash too, but its token is no secret: it is the public address of a map,
-// printed on a code, and the OrgId it names lets readOrg read anything of that organisation, not
-// only its public map. So it is held here, as deviceByRegistrationId is: the public map route
-// (apps/api/src/routes/map.ts, wayfinding step 2.3) is its one caller, in UNSCOPED_HELPER_FILES
-// with its reason (review of step 2.1, docs/wayfinding-plan.md section 14.9).
+// by the hash of a secret (sessionByIdHash, deviceByTokenHash, alertRecipientByTokenHash,
+// licenceContactByTokenHash) proves the caller holds that secret, and stays open to every file.
+// wayfindingLinkByTokenHash (0027) is a lookup by a hash too, but its token is no secret: it is the
+// public address of a map, printed on a code, and the OrgId it names lets readOrg read anything of
+// that organisation, not only its public map. So it is held here, as deviceByRegistrationId is: the
+// public map route (apps/api/src/routes/map.ts, wayfinding step 2.3) is its one caller, in
+// UNSCOPED_HELPER_FILES with its reason (review of step 2.1, docs/wayfinding-plan.md section 14.9).
 const CROSS_ORG_WRAPPERS = [
   'displayAlertOrgs',
   'mediaProcessingJobs',
@@ -1781,6 +1799,7 @@ const CROSS_ORG_WRAPPERS = [
   'pairingPurge',
   'heartbeatLogPurge',
   'playRecordPurge',
+  'playTotalPurge',
   'membershipByOidcSub',
   'wayfindingLinkByTokenHash',
 ];
@@ -1841,6 +1860,8 @@ const STATEMENT_MAKERS = ['issueAuditStatement'];
 export const JOB_CHANGE_FILES = {
   'apps/api/src/alerts.ts':
     'the alert check: it runs on a timer with no request, enters every organisation that displayAlertOrgs names, and claims the offline and back-online transitions of its screens',
+  'apps/api/src/licence-notices.ts':
+    'the licence notice job (docs/licence-email-phase-design.md section 5.2, item 25): it runs every 15 minutes with no request, enters every organisation that displayAlertOrgs names, claims each due notice, closes the parked ones and records "sent" and the hash of a confirmation link, each with its org.licence_* audit row',
   'apps/api/src/media/pipeline.ts':
     'the media pipeline: it runs on a timer with no request, takes the jobs that mediaProcessingJobs names in every organisation, and records the verdict of each validation',
   'apps/api/src/map-counts.ts':
@@ -1859,6 +1880,8 @@ export const JOB_CHANGE_FILES = {
 export const PRE_ORG_CHANGE_FILES = {
   'apps/api/src/routes/auth.ts':
     'sign-in and sign-out: the identity, or the session being ended, is resolved to its member and organisation inside the transaction that records it, so no role has been checked yet',
+  'apps/api/src/routes/licence-contacts.ts':
+    'the confirmation link of a licence contact: its token is resolved to the organisation and the contact inside the transaction that confirms it, with no session (accepted by Michael on 2026-12-21)',
   'apps/api/src/routes/player.ts':
     'pairing: a pairing session belongs to no organisation while it is created and polled, and its polling token is resolved to the organisation that claimed it inside the transaction that registers the display; a device has no role',
   'apps/api/src/routes/alert-recipients.ts':
@@ -2137,7 +2160,9 @@ function outboundPatterns(dir, allowed) {
       })),
     // Only the worker starts a child process: ffprobe on local files only
     // (-protocol_whitelist file, apps/media-worker/src/inspect.ts) inside a container with no
-    // network, so its child processes reach nothing.
+    // network, so its child processes reach nothing. What reaches the tools' arguments is not
+    // seen by lint: Semantic SAST's tinnox/media-tool-argument traces it, a required check of
+    // ci.yml (SAST plan step 7).
     ...(dir === 'apps/media-worker'
       ? []
       : [
@@ -2253,6 +2278,7 @@ const REAL_SERVICE_TEST_SYNTAX = [
   ...NO_RANDOM_IN_TESTS,
   ...NO_FC_REPLAY,
   ...NO_RANGE_STATUS,
+  ...NO_EMPTY_TEXT_NEGATION,
   ...NO_RESPONSE_NOT_OK,
   ...NO_BRAND_CAST,
   ...NO_HTML_SINK_CALLS,
@@ -2290,7 +2316,9 @@ const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
 // (NO_FOLLOWED_REDIRECT below). On an image with a fetcher (section 15 there) the same GET goes
 // over the fetcher's Unix socket instead, so this one file also takes `request` from node:http.
 // Not seen by lint: which addresses its callers build, and that the request to the fetcher names
-// a socket path and never a host; review them.
+// a socket path and never a host; review them. Semantic SAST's tinnox/player-request-destination
+// (.github/codeql/queries) traces an address from a network answer or an unchecked fetcher
+// request, a required check of ci.yml (SAST plan step 7).
 const SUPERVISOR_HTTP_FILE = 'apps/player-supervisor/src/update/http.ts';
 
 // The updater never follows a redirect (docs/linux-player-update-design.md, section 4): every
@@ -2457,6 +2485,41 @@ const fileOpsPatterns = () => [
   },
 ];
 
+// CMS-118 (docs/wayfinding-kiosk-design.md, sections 8.4 and 8.10; seam S7): the modules of a
+// visitor's touch session on a map, which hold what a visitor typed and chose. They have no way
+// out: the driver imports only types of the contracts and the domain; the domain and the renderer
+// import no transport, store or error log in any file (their own facets and globals); and none of
+// them writes to the console, loads a module with import(), or names a store, a transport or the
+// global object (KIOSK_GLOBALS, NO_KIOSK_WAY_OUT). Only the drawing names the document, and of it
+// neither the cookie nor what outlives the drawing. A new module that is given a session's state
+// or its view is added.
+// Not seen: a value handed on through a callback, which the two-run test holds
+// (apps/player-web/src/kiosk-two-runs.browser.test.ts).
+const KIOSK_DRIVER = 'apps/player-web/src/core/kiosk.ts';
+const KIOSK_SESSION_FILES = [
+  KIOSK_DRIVER,
+  'packages/domain/src/wayfinding-*.ts',
+  'packages/app-render/src/wayfinding*.ts',
+];
+const KIOSK_SESSION_MESSAGE =
+  "A visitor's touch session leaves nothing behind (docs/wayfinding-kiosk-design.md, section 8.10): what was typed or chosen reaches no request, store, log or error.";
+const KIOSK_GLOBALS = [
+  ...noRawTransport().globals,
+  ...[
+    ...['indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker'],
+    ...['Image', 'Audio', 'reportError', 'postMessage', 'navigator', 'location', 'history'],
+    ...['globalThis', 'window', 'self', 'process', 'performance'],
+  ].map((name) => ({ name, message: KIOSK_SESSION_MESSAGE })),
+];
+const NO_KIOSK_WAY_OUT = [
+  { selector: 'ImportExpression', message: KIOSK_SESSION_MESSAGE },
+  {
+    selector:
+      "MemberExpression[object.name='document']:matches([property.name=/^(cookie|title|body|head|documentElement|defaultView)$/], [property.value=/^(cookie|title|body|head|documentElement|defaultView)$/]), VariableDeclarator[init.name='document'] > ObjectPattern",
+    message: KIOSK_SESSION_MESSAGE,
+  },
+];
+
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
 // `only` and `except` name the workspaces a facet can touch, and facets of one `group` match
@@ -2503,7 +2566,7 @@ const IMPORT_FACETS = [
         regex: '^@tinnox/db$',
         importNames: CROSS_ORG_WRAPPERS,
         message:
-          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts). A new caller is added there with its reason, in its pull request.',
+          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check and the licence notice job (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts). A new caller is added there with its reason, in its pull request.',
       },
     ],
   },
@@ -2546,7 +2609,7 @@ const IMPORT_FACETS = [
         // '../jobs.js' to jobs.ts (SEC-3).
         regex: '(^|/)jobs(\\.[cm]?[jt]s)?$',
         message:
-          'apps/api/src/jobs.ts is the entry of the jobs that run with no request (SCR-34): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the media pipeline and the count of map link opens may import it (JOB_CHANGE_FILES in eslint.config.js). An operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first; a player route calls changeAsDevice(ctx, request, device, fn) from apps/api/src/auth/device.ts; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. A new job gets its row in JOB_AUDIT (apps/api/src/route-audit.ts) and its file in JOB_CHANGE_FILES with its reason, in its pull request.',
+          'apps/api/src/jobs.ts is the entry of the jobs that run with no request (SCR-34): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the licence notice job, the media pipeline and the count of map link opens may import it (JOB_CHANGE_FILES in eslint.config.js). An operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first; a player route calls changeAsDevice(ctx, request, device, fn) from apps/api/src/auth/device.ts; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. A new job gets its row in JOB_AUDIT (apps/api/src/route-audit.ts) and its file in JOB_CHANGE_FILES with its reason, in its pull request.',
       },
     ],
   },
@@ -2599,6 +2662,38 @@ const IMPORT_FACETS = [
         regex: `^(node:|${anyOf(NODE_ONLY_MODULES)})`,
         message:
           'This file is bundled for the browser, where Node modules do not exist. Call the API through apps/portal/src/api or apps/player-web/src/platform/api.ts, and use web APIs (crypto.subtle, URL, TextEncoder).',
+      },
+    ],
+  },
+  {
+    // CMS-187: what the layout editor does is apart from its look, so a new design replaces the
+    // components and keeps the hooks and the rules. Not seen: words, or a class name in a string.
+    only: ['apps/portal'],
+    files: ['apps/portal/src/features/layouts/use*.ts', 'apps/portal/src/lib/layout*.ts'],
+    ignores: TEST_FILES,
+    patterns: [
+      {
+        // The entry of features/shared exports components. Two .tsx files give a hook, not a look.
+        regex:
+          '(^|/)ui(/|$)|\\.css(\\?|$)|(^|/)shared(/index(\\.[cm]?[jt]s)?)?$|^(?!.*/(PushContext|AuthenticatedSession)\\.tsx$).*\\.tsx$',
+        message:
+          'The logic of the layout editor imports no component and no stylesheet (CMS-187): return what a screen shows, or take a callback, and let LayoutEditor.tsx and the components beside it draw it.',
+      },
+    ],
+  },
+  {
+    // The driver of a touch session (KIOSK_SESSION_FILES).
+    only: ['apps/player-web'],
+    files: [KIOSK_DRIVER],
+    patterns: [
+      {
+        regex: '^(?!@tinnox/(contracts|domain)$)',
+        message: `${KIOSK_SESSION_MESSAGE} The driver imports only @tinnox/contracts and @tinnox/domain; the page passes it the clock, the drawing and onFault, which is told nothing.`,
+      },
+      {
+        regex: '^@tinnox/(contracts|domain)$',
+        allowTypeImports: true,
+        message: `${KIOSK_SESSION_MESSAGE} The driver takes only types: write \`import type { ... }\`.`,
       },
     ],
   },
@@ -3104,6 +3199,8 @@ export default tseslint.config(
       '.claude/worktrees/**',
       // approved restyle mockups (docs only, kept as the client approved them)
       'docs/portal-v2/restyle-mockups/**',
+      // the planted flows of the CodeQL queries' tests, outside every tsconfig (sast.yml runs them)
+      '.github/codeql/queries/test/**',
     ],
   },
   js.configs.recommended,
@@ -3151,6 +3248,11 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node } },
   },
   ...importBoundaryBlocks(),
+  {
+    files: KIOSK_SESSION_FILES,
+    ignores: TEST_FILES,
+    rules: { 'no-console': 'error' },
+  },
   {
     // D19: where a workspace takes types only, the import is written `import type { ... }`. The
     // inline form, `import { type X } from '...'`, passes allowTypeImports and still loads the
@@ -3476,6 +3578,32 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX, ...NO_MAPLIBRE_SINKS],
     },
   },
+  // CMS-118: a visitor's session (KIOSK_SESSION_FILES). Each file keeps its own list; the driver
+  // and the engine also name no document.
+  ...[
+    { files: [KIOSK_DRIVER], syntax: PLAYER_SYNTAX, globals: ['document'] },
+    {
+      files: ['packages/domain/src/wayfinding-*.ts'],
+      syntax: PRODUCT_SYNTAX,
+      globals: ['document'],
+    },
+    { files: ['packages/app-render/src/wayfinding*.ts'], syntax: PRODUCT_SYNTAX, globals: [] },
+  ].map(({ files, syntax, globals: names }) => ({
+    files,
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-syntax': ['error', ...syntax, ...NO_KIOSK_WAY_OUT],
+      'no-restricted-globals': [
+        'error',
+        {
+          globals: [
+            ...KIOSK_GLOBALS,
+            ...names.map((name) => ({ name, message: KIOSK_SESSION_MESSAGE })),
+          ],
+        },
+      ],
+    },
+  })),
   {
     // EAX-07, D24: patchOf makes the ChangedFields here. The rest of the portal list is unchanged
     // for it.
@@ -3511,6 +3639,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
       ],
@@ -3541,6 +3670,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BARE_KEYBOARD,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
@@ -3558,6 +3688,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
         ...NO_MAPLIBRE_SINKS,
@@ -3577,6 +3708,7 @@ export default tseslint.config(
         ...NO_RANDOM_IN_TESTS,
         ...NO_FC_REPLAY,
         ...NO_RANGE_STATUS,
+        ...NO_EMPTY_TEXT_NEGATION,
         ...NO_BRAND_CAST,
         ...NO_HTML_SINK_CALLS,
       ],

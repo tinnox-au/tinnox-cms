@@ -316,18 +316,10 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* The error summary: each line starts with a link that moves focus to the field. */
+/* The error summary takes focus, with the house ring: each line links to its field. */
 .tx-media-detail-summary {
   margin-block-end: var(--s-6);
-}
-
-.tx-media-detail-summary:focus-visible {
-  outline: none;
-}
-
-.tx-media-detail-summary .tx-banner:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  border-radius: 14px;
 }
 
 .tx-media-detail-summary ul {

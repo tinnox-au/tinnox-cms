@@ -3,7 +3,12 @@
  * FCX-03 and FCX-04 of docs/reviews/2026-11-17-frontend-round-2). Each row of DRAFT_SAVE_CASES
  * (draftSaves.test-support.tsx) is driven through its real page, inside the real `EditorPage`,
  * with the save held until the test answers it:
- *   - the form takes no input while its save is pending, also after its tab or step came back;
+ *   - the form takes no input while its save is pending, also after its tab or step came back,
+ *     and every control in it shows that it takes none; a control is a form element, a role or
+ *     tab stop, something `draggable`, or a pointer drag surface, found by its computed
+ *     `touch-action: none` (a touch drag needs it before the press), which must not be rendered
+ *     while the save is pending. Not seen: a pointer handler on an element without
+ *     `touch-action: none` (a mouse-only drag). Residual RES-146 in docs/security/controls.json.
  *   - the answer settles the draft that was sent, and leaving no longer asks;
  *   - a failed save keeps the draft, says so, and leaving still asks;
  *   - a save whose answer was lost (a network error, 500 `commit_outcome_unknown`) says it could
@@ -268,10 +273,21 @@ const CONTROLS = [
 const TEXT_LIKE =
   /^(text|search|email|url|tel|password|number|date|time|datetime-local|month|week)$/;
 
+/**
+ * True for a surface a pointer drags (the layout canvas's handles): a touch drag needs
+ * `touch-action: none` before the press, so a real drag surface carries it. A pointer-only `div`
+ * matches nothing in CONTROLS.
+ */
+function takesPointerDrag(element: Element): boolean {
+  return getComputedStyle(element).touchAction === 'none';
+}
+
 /** True when the control shows, the way a person can tell, that it takes no input now. */
 function showsLocked(control: Element): boolean {
-  // Something that can still be dragged still changes the draft when it is dropped.
+  // Something that can still be dragged still changes the draft when it is dropped, whatever an
+  // ancestor's aria-disabled says: a drag surface is locked only by not being rendered.
   if (control instanceof HTMLElement && control.draggable) return false;
+  if (takesPointerDrag(control)) return false;
   if (control.matches(':disabled')) return true;
   if (control.closest('[aria-disabled="true"], [aria-readonly="true"]') !== null) return true;
   if (control instanceof HTMLTextAreaElement) return control.readOnly;
@@ -291,13 +307,18 @@ function describeControl(control: Element): string {
 /**
  * The controls of the row's form that still look as if they took input: those in its `formRoot`
  * and those in the `actions` of its EditorPage (a Discard there is part of the form too, and sits
- * outside any `formRoot`).
+ * outside any `formRoot`), and every pointer drag surface in either.
  */
 function openControls(row: DraftSaveCase, screen: RenderResult): string[] {
   const free = row.freeWhilePending ?? [];
   const actions = screen.container.querySelectorAll('.tx-page-header__actions');
   return [row.formRoot(screen).element(), ...actions]
-    .flatMap((root) => [...root.querySelectorAll(CONTROLS)])
+    .flatMap((root) => [
+      ...new Set([
+        ...root.querySelectorAll(CONTROLS),
+        ...[...root.querySelectorAll('*')].filter(takesPointerDrag),
+      ]),
+    ])
     .filter((control) => control.checkVisibility())
     .filter((control) => !free.some((selector) => control.closest(selector) !== null))
     .filter((control) => !showsLocked(control))
@@ -356,6 +377,7 @@ type PatchMethod = {
  */
 const PATCH_METHODS = [
   'patchDisplay',
+  'patchWorkingHours',
   'patchMedia',
   'patchTag',
   'patchApp',
@@ -363,6 +385,7 @@ const PATCH_METHODS = [
   'patchMember',
   'renameFolder',
   'patchWayfindingMap',
+  'patchWayfindingApp',
 ] as const;
 const sentByPatch = () =>
   PATCH_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
@@ -374,10 +397,23 @@ type WholeDocumentMethod = {
     : K;
 }[keyof Endpoints];
 
-/** The whole-document PUTs of apps/portal/src/api (D24, step 41c), held to the type above. */
-const WHOLE_DOCUMENT_METHODS = ['replacePlaylist', 'replaceSchedule', 'replaceLayout'] as const;
+/**
+ * The whole-document PUTs of apps/portal/src/api (D24, step 41c), and the PATCH that sends an app's
+ * content whole, held to the type above.
+ */
+const WHOLE_DOCUMENT_METHODS = [
+  'replacePlaylist',
+  'replaceSchedule',
+  'replaceLayout',
+  'patchApp',
+] as const;
 const sentWhole = () =>
-  WHOLE_DOCUMENT_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+  WHOLE_DOCUMENT_METHODS.some((method) =>
+    vi
+      .mocked(api[method])
+      // An app's name or description alone is a field, not the whole content.
+      .mock.calls.some((args) => method !== 'patchApp' || 'content' in bodyOf(args, 1)),
+  );
 
 /** The 409 `stale` of a whole-document PUT whose version the server no longer holds. */
 const STALE = new ApiRequestError({
@@ -398,7 +434,8 @@ const LATER = '2026-11-30T05:06:07.890Z';
 /** The name a version saved elsewhere carries (`savedElsewhere`), which `read` then shows. */
 const THEIRS = 'Saved elsewhere';
 /** The title of the notice of a 409 stale, and nothing else on the page. */
-const STALE_TITLE = /^This (playlist|schedule|layout) was saved after the version you are editing$/;
+const STALE_TITLE =
+  /^This (playlist|schedule|layout|app) was saved after the version you are editing$/;
 
 /**
  * From now on the row's re-read answers the object as someone else saved it at LATER, after the
@@ -629,7 +666,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     }
     expect(
       row.wholeDocument,
-      `${row.name} replaces a whole playlist, schedule or layout: give its row \`wholeDocument\` (apps/portal/src/draftSaves.test-support.tsx)`,
+      `${row.name} replaces a whole playlist, schedule, layout or app content: give its row \`wholeDocument\` (apps/portal/src/draftSaves.test-support.tsx)`,
     ).toBeDefined();
     // The rows' objects all carry the version T of the test support: the one opened or read.
     expect(versionSent(save.args)).toEqual(expect.stringMatching(/^2026-11-14T03:00:00/));
@@ -710,7 +747,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
       await expect.poll(() => row.unsaved(screen)).toBe(false);
       // The version saved elsewhere, not the one opened: loading, not discarding.
-      expect(row.read(screen)).toBe(THEIRS);
+      expect(row.read(screen)).toBe(row.shownElsewhere ?? THEIRS);
       await expect.element(screen.getByText(STALE_TITLE)).not.toBeInTheDocument();
       expect(held.all()).toHaveLength(1);
 
@@ -741,7 +778,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       const loads = `${row.name}: after a 409 stale the version as last saved here is out of date, so Discard must load the current one (form.reloadCurrent), never go back to the outdated one`;
       await expect.poll(() => rereadCount(row), { message: loads }).toBeGreaterThan(reads);
       await expect.poll(() => row.unsaved(screen)).toBe(false);
-      expect(row.read(screen), loads).toBe(THEIRS);
+      expect(row.read(screen), loads).toBe(row.shownElsewhere ?? THEIRS);
       await expect.element(screen.getByText(STALE_TITLE)).not.toBeInTheDocument();
 
       await row.changeAgain(screen);
@@ -826,7 +863,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
   it('FCX-03: while its save is pending, every control of the form shows that it takes no input', async () => {
     const { screen, router } = await open(row);
     await changeAndSave(row, screen);
-    const message = `${row.name}: these controls of the form still look usable while its save is pending, and every input to them is dropped. Give each one \`form.locked\` of the hook's result (\`disabled\`, \`readOnly\` or \`aria-disabled\`, and \`draggable={!form.locked}\`), or, for a control that changes no draft (a search, a filter), name it in the row's \`freeWhilePending\` (apps/portal/src/draftSaves.test-support.tsx)`;
+    const message = `${row.name}: these controls of the form still look usable while its save is pending, and every input to them is dropped. Give each one \`form.locked\` of the hook's result (\`disabled\`, \`readOnly\` or \`aria-disabled\`, and \`draggable={!form.locked}\`; a pointer drag surface, one with \`touch-action: none\`, is not rendered while \`form.locked\`), or, for a control that changes no draft (a search, a filter), name it in the row's \`freeWhilePending\` (apps/portal/src/draftSaves.test-support.tsx)`;
     expect(openControls(row, screen), message).toEqual([]);
     if (row.awayAndBack !== undefined) {
       await row.awayAndBack(screen, router);

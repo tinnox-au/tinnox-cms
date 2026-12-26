@@ -440,7 +440,7 @@ export async function screensInUse(tx: OrgReadTx, exceptDisplayId: string | null
  * definition (a live player, or a claim no player has collected yet, until a minute after its
  * expiry), each once and in no order, with nothing left out. The parked screens are worked out
  * from these (apps/api/src/licence.ts), so a screen whose replacement player has not collected
- * yet keeps its place.
+ * yet keeps its place; a pairing claim at the limit asks whether its screen is one of them.
  *
  * It needs the organisation and only reads, so it takes the handle of a read, which the handle
  * of a change also is. It takes no lock and does not see a claim that has not committed.
@@ -543,6 +543,33 @@ export async function playRecordPurge(
   return { batches: r.batches, records: r.records };
 }
 
+export interface PlayTotalPurgeResult {
+  /** Rows of play_quarter removed. */
+  readonly quarters: number;
+  /** Rows of play_day removed. */
+  readonly days: number;
+}
+
+/**
+ * Removes the oldest play totals whose block started more than `olderThanSeconds` ago (at least
+ * nine days), in every organisation: at most `maxRows` (1 to 100 000) of each table a call.
+ * Nothing that old is left when both counts are below what it asked for. Called as
+ * `playRecordPurge` is, each call on a handle that commits it by itself.
+ */
+export async function playTotalPurge(
+  db: AnyScope,
+  olderThanSeconds: number,
+  maxRows: number,
+): Promise<PlayTotalPurgeResult> {
+  const { rows } = await statementsOf(db).query<{ quarters: number; days: number }>(
+    'SELECT quarters, days FROM sec.play_total_purge($1, $2)',
+    [olderThanSeconds, maxRows],
+  );
+  const r = only(rows);
+  if (r === null) throw new Error('sec.play_total_purge returned no row');
+  return { quarters: r.quarters, days: r.days };
+}
+
 export interface DeviceLookup {
   readonly registrationId: string;
   readonly orgId: OrgId;
@@ -617,7 +644,12 @@ export async function mediaProcessingJobs(
   return listingOf(jobs, Math.max(1, Math.min(limit, MEDIA_PROCESSING_JOBS_CAP)));
 }
 
-/** Every organisation's id, for the alert check (0014); it then enters each with changeAsJob. */
+/**
+ * Every organisation's id, for the alert check (0014) and the licence notice job
+ * (docs/licence-email-phase-design.md section 5.3); each job then enters every organisation with readOrg and
+ * changeAsJob. Not to be narrowed to organisations with paired screens: an organisation with none
+ * can still be due a licence notice (SH-48).
+ */
 export async function displayAlertOrgs(db: AnyScope): Promise<OrgId[]> {
   const { rows } = await statementsOf(db).query<{ org_id: string }>(
     'SELECT org_id FROM sec.display_alert_orgs()',
@@ -643,6 +675,28 @@ export async function alertRecipientByTokenHash(
   return r === null ? null : { orgId: mintOrgId(r.org_id), recipientId: r.recipient_id };
 }
 
+export interface LicenceContactLookup {
+  readonly orgId: OrgId;
+  readonly contactId: string;
+}
+
+/**
+ * The unconfirmed licence contact whose unexpired confirmation link carries the token with this
+ * SHA-256; null otherwise (0035; docs/licence-email-phase-design.md section 3.2). Expiry is
+ * judged here by the database's clock; the route's own statement judges it again by the API's.
+ */
+export async function licenceContactByTokenHash(
+  db: AnyScope,
+  tokenHash: Buffer,
+): Promise<LicenceContactLookup | null> {
+  const { rows } = await statementsOf(db).query<{ org_id: string; contact_id: string }>(
+    'SELECT org_id, contact_id FROM sec.licence_contact_by_token_hash($1)',
+    [tokenHash],
+  );
+  const r = only(rows);
+  return r === null ? null : { orgId: mintOrgId(r.org_id), contactId: r.contact_id };
+}
+
 export interface WayfindingLinkLookup {
   readonly orgId: OrgId;
   readonly linkId: string;
@@ -655,7 +709,7 @@ export interface WayfindingLinkLookup {
  * phone sent it. Null for every address that does not answer now, all alike: an unknown token, a
  * revoked link, a deleted map, a map with nothing published, and an organisation whose
  * wayfinding is switched off. The public route then reads the map in the organisation with
- * readOrg, and answers every null the same way (threat T24).
+ * readOrg, and answers every null the same way (threat T25).
  *
  * The token is an address printed on a code, not a credential, and the OrgId returned here is
  * the ordinary one: readOrg with it reads anything of that organisation. So only the public map

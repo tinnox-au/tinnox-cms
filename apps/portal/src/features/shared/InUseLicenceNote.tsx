@@ -11,10 +11,13 @@ import { useSession } from '../../session/AuthenticatedSession.tsx';
  *
  * Placed inside the refusal's own alert, and only under an in-use refusal: the place that shows
  * the refusal decides that (its code, or `isInUseRefusal` of lib/licence.ts). It is given nothing
- * of the error and shows a fixed sentence, so no failure crosses into it.
+ * of the error and shows a fixed sentence, so no failure crosses into it. The one place before a
+ * refusal is the playlist delete window, which knows that the playlist is in use (Michael,
+ * 2026-12-24).
  */
 export function InUseLicenceNote() {
-  const text = inUseLicenceNote(useSession().licence.state);
+  const { licence } = useSession();
+  const text = inUseLicenceNote(licence.state, licence.trial);
   if (text === null) return null;
   return <p data-testid="in-use-licence-note">{text}</p>;
 }

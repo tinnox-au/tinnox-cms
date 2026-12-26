@@ -3,7 +3,7 @@ import type { LoadState } from '../../../hooks/useLoad.ts';
 import type { ContentKind } from '../../../lib/assignedContent.ts';
 import { formatAge, formatTimestamp } from '../../../lib/format.ts';
 import { REPORTED_FACTS_NOTE, SCREEN_STATUS_POLL_MS } from '../../../lib/screenDetail.ts';
-import { presentStatus } from '../../../lib/status.ts';
+import { playerSoftwareText, presentStatus, updateAdvice } from '../../../lib/status.ts';
 import { CircleCheck, RefreshCw } from '../../../ui/icons.ts';
 import {
   Button,
@@ -189,6 +189,27 @@ function StatusFacts({
               </>
             )}
           </Fact>
+          <Fact label="Player version" testId="status-player">
+            {view.playerSoftware === null ? (
+              <Muted>
+                {view.lastHeartbeatAt === null
+                  ? 'No player version reported'
+                  : 'Not known. TINNOX CMS keeps the version for a limited time after a report.'}
+              </Muted>
+            ) : (
+              <>
+                {playerSoftwareText(view.playerSoftware)}
+                {view.stale && (
+                  <>
+                    {' '}
+                    <span className="tx-screen-detail-block tx-screen-detail-note">
+                      This is from its last report. The screen may run another version now.
+                    </span>
+                  </>
+                )}
+              </>
+            )}
+          </Fact>
           <Fact label="Player state" testId="status-player-state">
             {p.playerStateLabel}
           </Fact>
@@ -222,9 +243,8 @@ function StatusFacts({
                   <span className="tx-code">{error.code}</span> {error.message}
                 </span>
                 {error.code === 'manifest_unsupported_version' && (
-                  <span data-testid="status-error-reload-hint">
-                    This player is older than these settings. Reload the player page on the screen
-                    to update it.
+                  <span data-testid="status-error-update-hint">
+                    This player is older than these settings. {updateAdvice(view.playerSoftware)}
                   </span>
                 )}
                 <span className="tx-screen-detail-errors__meta">

@@ -47,6 +47,39 @@ describe('boundsOf and mapBounds', () => {
     expect(recentreBounds(null, null, null)).toBeNull();
   });
 
+  it('leaves the dot out when fitting it would shrink the site to a speck', () => {
+    const whole = boundsOf([at(0, 0), at(200, 100)]);
+    // A visitor who opens the link in another suburb, 100 km away: the map stays on the site.
+    expect(recentreBounds(null, at(100_000, 0), whole)).toEqual(whole);
+    const route = [at(10, 0), at(50, 0)];
+    expect(recentreBounds(route, at(100_000, 0), whole)).toEqual(boundsOf(route));
+    // Ten times the size is the most: just inside is fitted, just outside is not.
+    expect(recentreBounds(null, at(-1_900, 0), whole)).toEqual(
+      boundsOf([at(-1_900, 0), at(200, 100)]),
+    );
+    expect(recentreBounds(null, at(-2_100, 0), whole)).toEqual(whole);
+    // A route of a few metres counts as 50 m, so a dot a street away still comes into view.
+    const short = [at(0, 0), at(5, 0)];
+    expect(recentreBounds(short, at(300, 0), whole)).toEqual(boundsOf([...short, at(300, 0)]));
+    expect(recentreBounds(short, at(600, 0), whole)).toEqual(boundsOf(short));
+    // With nothing else to fit, the dot alone.
+    expect(recentreBounds(null, at(100_000, 0), null)).toEqual(boundsOf([at(100_000, 0)]));
+  });
+
+  it('keeps a dot that is on the site, however short the route', () => {
+    // A campus 2 km across, a route of 40 m between two chosen places, the visitor 660 m away
+    // on the same campus: Recentre still brings the dot into view.
+    const site = boundsOf([at(0, 0), at(2_000, 2_000)]);
+    const route = [at(1_000, 1_000), at(1_040, 1_000)];
+    const dot = at(1_700, 1_000);
+    expect(recentreBounds(route, dot, site, site)).toEqual(boundsOf([...route, dot]));
+    // The same when what is fitted without a route is one level's outline, smaller than the site.
+    const level = boundsOf([at(900, 900), at(1_100, 1_100)]);
+    expect(recentreBounds(route, dot, level, site)).toEqual(boundsOf([...route, dot]));
+    // Off the site, the limit holds as before.
+    expect(recentreBounds(route, at(1_000, 2_700), level, site)).toEqual(boundsOf(route));
+  });
+
   it('holds every path and place of the development map', () => {
     const map = devChecked().map;
     const bounds = mapBounds(map);

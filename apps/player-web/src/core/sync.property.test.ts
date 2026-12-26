@@ -95,6 +95,7 @@ describe('syncCycle: properties (property 14, FCX-02)', () => {
           digest: digestBlob,
           probe: async () => undefined,
           inUse: () => new Set(),
+          repaired: new Set(),
           clock: { now: () => Date.parse('2026-11-14T03:00:00.000Z') },
           sleep: instantSleep(),
           random: () => 0.5,

@@ -167,6 +167,77 @@ export async function observePlayback(
   return { sequence, blankSamples, samples };
 }
 
+/** What the player drew over a run of frames that all showed the same (watchDrawn). */
+export interface Drawn {
+  /**
+   * `video` for a video with a decoded picture, `app <text>` for a built-in app, `slate <text>`
+   * for one of the player's own information screens over the stage, `blank` for none of them; then
+   * the item's box in the window, so two apps with the same words in other places differ.
+   */
+  readonly what: string;
+  /** `Date.now()` in the page at the first and at the last of these frames. */
+  readonly from: number;
+  readonly until: number;
+  readonly frames: number;
+  /** The time from the frame before this run to its first one: a change nobody watched is long. */
+  readonly gapBeforeMs: number;
+  /** The longest time between two frames of the page, up to this run's last. */
+  readonly longestGapMs: number;
+}
+
+/**
+ * Looks at what is drawn before every frame the page paints (requestAnimationFrame) and records
+ * each change, from the page's load until it is closed. Call it before the page is opened; a
+ * reload starts an empty record. Read with drawnSince.
+ */
+export async function watchDrawn(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const log: { -readonly [K in keyof Drawn]: Drawn[K] }[] = [];
+    (window as unknown as { __tinnoxDrawn: typeof log }).__tinnoxDrawn = log;
+    const drawn = (): string => {
+      const slate = document.getElementById('screen');
+      if (slate !== null && !slate.hidden && slate.childElementCount > 0) {
+        return `slate ${slate.textContent ?? ''}`;
+      }
+      const item = document.querySelector('[data-testid="active-layer"]')?.firstElementChild;
+      if (item === null || item === undefined) return 'blank';
+      const { x, y, width, height } = item.getBoundingClientRect();
+      if (width === 0 || height === 0 || !item.checkVisibility({ visibilityProperty: true })) {
+        return 'blank';
+      }
+      const box = [x, y, width, height].map(Math.round).join(',');
+      if (!(item instanceof HTMLVideoElement)) return `app ${item.textContent ?? ''} ${box}`;
+      return item.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ? `video ${box}` : 'blank';
+    };
+    const frame = (): void => {
+      const at = Date.now();
+      const what = drawn();
+      const last = log[log.length - 1];
+      const gap = last === undefined ? 0 : at - last.until;
+      if (last?.what === what) {
+        last.until = at;
+        last.frames += 1;
+        last.longestGapMs = Math.max(last.longestGapMs, gap);
+      } else {
+        log.push({ what, from: at, until: at, frames: 1, gapBeforeMs: gap, longestGapMs: gap });
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
+}
+
+/** What was drawn from `since` (`Date.now()`) on, in order (watchDrawn). */
+export function drawnSince(page: Page, since: number): Promise<Drawn[]> {
+  return page.evaluate(
+    (from) =>
+      (window as unknown as { __tinnoxDrawn: Drawn[] }).__tinnoxDrawn.filter(
+        (entry) => entry.until >= from,
+      ),
+    since,
+  );
+}
+
 export function elementBox(
   page: Page,
   testId: string,

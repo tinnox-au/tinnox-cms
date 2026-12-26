@@ -146,6 +146,7 @@ describe('a change by a job on changeOrg (SCR-34)', () => {
   it('states for each job the row of JOB_AUDIT, by name', () => {
     expect(Object.keys(JOB_AUDIT).sort()).toEqual([
       'display_alerts',
+      'licence_notices',
       'media_pipeline',
       'wayfinding_counts',
     ]);
@@ -187,6 +188,8 @@ describe('the permit of a job comes from the entry of the jobs only (SCR-34)', (
     expect(cases).toBeTypeOf('function');
     expectTypeOf(changeAsJob)
       .parameter(1)
-      .toEqualTypeOf<'display_alerts' | 'media_pipeline' | 'wayfinding_counts'>();
+      .toEqualTypeOf<
+        'display_alerts' | 'licence_notices' | 'media_pipeline' | 'wayfinding_counts'
+      >();
   });
 });

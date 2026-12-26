@@ -1,12 +1,18 @@
-import { ABSOLUTE, APP_TYPES, type AppCreate, type AppType } from '@tinnox/contracts';
+import { ABSOLUTE, type AppCreate, type AppType } from '@tinnox/contracts';
 import { useId, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
-import { APP_TYPE_DESCRIPTIONS, APP_TYPE_LABELS, defaultContent } from '../../lib/apps.ts';
+import {
+  APP_TYPE_DESCRIPTIONS,
+  APP_TYPE_LABELS,
+  defaultContent,
+  offeredAppTypes,
+} from '../../lib/apps.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import {
   Button,
   Dialog,
@@ -61,6 +67,7 @@ export function CreateAppDialog({ open, onClose, onReread }: CreateAppDialogProp
   const navigate = useNavigate();
   const toast = useToast();
   const formId = useId();
+  const types = offeredAppTypes(useSession().features.directory);
   const subject = useOpening(open);
   const form = useDraftSave({
     name: null,
@@ -127,7 +134,7 @@ export function CreateAppDialog({ open, onClose, onReread }: CreateAppDialogProp
         <fieldset className="tx-app-types">
           <legend className="tx-field__label">Type</legend>
           <div className="tx-app-types__grid">
-            {APP_TYPES.map((option) => (
+            {types.map((option) => (
               <label
                 key={option}
                 className="tx-app-type"

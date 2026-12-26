@@ -11,7 +11,8 @@
  * `reachedBefore` waits for it without hanging. `withoutWaitingFor` is for the side that must
  * not wait.
  */
-import type { LockReader } from '@tinnox/db/testing';
+import { waitForLockWaiters, type LockReader } from '@tinnox/db/testing';
+import type { FaultHarness, StatementMatcher } from './faults.ts';
 
 export {
   backendPid,
@@ -147,4 +148,66 @@ export async function withoutWaitingFor<T>(
     if (Date.now() > deadline) throw new Error(`${what}: nothing within 10 s`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+}
+
+/** The audit row of a change: the last statement before its COMMIT. */
+export const AT_AUDIT = (text: string): boolean =>
+  /^\s*INSERT INTO audit_event \(org_id/.test(text) || text.includes('sec.audit_unscoped(');
+
+export interface Raced {
+  readonly won: Response;
+  readonly lost: Response;
+  /** The winner's backend, whose locks the loser waited for. */
+  readonly winnerPid: number;
+}
+
+export interface RaceOptions {
+  readonly wrote?: StatementMatcher;
+  /** Only a wait for this kind of lock counts ('advisory' for a key lock). */
+  readonly locktype?: string;
+  /** Runs while the winner holds its locks and the loser waits. */
+  readonly meanwhile?: (winnerPid: number) => Promise<void>;
+}
+
+/**
+ * The race of a file whose application runs on `faults`, reading pg_locks on `reader` (called at
+ * each race, since a file has its connection only after beforeAll).
+ *
+ * It races two requests: `winner` is stopped before its COMMIT (the first COMMIT after a statement
+ * `wrote` matches; its audit row unless given), `loser` is sent, and once the server shows a
+ * backend waiting for a lock of the winner's backend, `meanwhile` runs and the winner commits.
+ * Fails at once when the winner answers before its COMMIT, or the loser ends without waiting.
+ */
+export function racer(faults: Pick<FaultHarness, 'hold'>, reader: () => LockReader) {
+  return async function race(
+    winner: () => Promise<Response>,
+    loser: () => Promise<Response>,
+    options: RaceOptions = {},
+  ): Promise<Raced> {
+    const wrote = options.wrote ?? AT_AUDIT;
+    let written = false;
+    const held = faults.hold((text) => {
+      if (typeof wrote === 'function' ? wrote(text) : wrote.test(text)) written = true;
+      return written && text === 'COMMIT';
+    });
+    const winning = winner();
+    const winnerPid = await reachedBefore(held, winning, 'the winner');
+    const losing = loser();
+    try {
+      await waitForLockWaiters(
+        reader(),
+        winnerPid,
+        1,
+        'the loser never waited for a lock the winner holds',
+        {
+          waiter: losing,
+          ...(options.locktype === undefined ? {} : { locktype: options.locktype }),
+        },
+      );
+      await options.meanwhile?.(winnerPid);
+    } finally {
+      held.release();
+    }
+    return { won: await winning, lost: await losing, winnerPid };
+  };
 }

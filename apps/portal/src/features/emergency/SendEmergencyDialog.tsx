@@ -12,7 +12,7 @@ import {
   type EmergencyTriggerRequest,
 } from '@tinnox/contracts';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import { isAbort } from '../../api/client.ts';
+import { isAbort, licenceRefusalOf } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import {
   bodyProblem,
@@ -65,6 +65,7 @@ import { PickRow, PickRowSkeletons } from '../shared/PickRow.tsx';
 import { ScreenStatusPill } from '../shared/ScreenStatusPill.tsx';
 import { TagFilter } from '../shared/TagFilter.tsx';
 import { useLoadWhileOpen } from '../shared/useLoadWhileOpen.ts';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import { useTags } from '../shared/useTags.ts';
 import { MessagePreview, SEVERITY_ICON } from './parts.tsx';
 
@@ -283,6 +284,8 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
           setConfirmed((current) => (current === null ? null : { ...current, blocked: true }));
           reloadScreens();
         }
+        // A screen the panel took for live may be parked: its limit shows once the statuses say so.
+        if (licenceRefusalOf(reason) === 'licence_restricted') reloadScreens();
       },
     );
   };
@@ -403,7 +406,8 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
                 width="full"
                 maxLength={EMERGENCY_HEADING_MAX_LENGTH}
                 autoComplete="off"
-                data-autofocus
+                // On a touch screen the keyboard would cover the rest of the form (ui/Dialog.tsx).
+                data-autofocus="fine-pointer"
                 onChange={(event) => {
                   edit({ heading: event.target.value });
                 }}
@@ -711,6 +715,8 @@ function ScreenChooser({
               onClick={() => {
                 setQuery('');
                 setTagIds(new Set());
+                // This button goes with the empty state.
+                elementByTestId('emergency-send-search')()?.focus();
               }}
             >
               Clear filters

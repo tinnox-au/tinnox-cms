@@ -1,4 +1,3 @@
-import { ROUTES } from '@tinnox/contracts';
 import { Fragment, lazy, Suspense, type ReactElement } from 'react';
 import {
   createBrowserRouter,
@@ -21,6 +20,7 @@ import { AppShell } from './shell/AppShell.tsx';
 import { HOME_PATH, screensPathFor } from './shell/nav.ts';
 import { NotFoundPage } from './shell/NotFoundPage.tsx';
 import { RequirePermission } from './shell/RequirePermission.tsx';
+import { loginHref } from './lib/loginHref.ts';
 import {
   LoadingScreen,
   RouteError,
@@ -30,17 +30,6 @@ import {
   SignInScreen,
   StandaloneErrorBoundary,
 } from './shell/Screens.tsx';
-
-const RETURN_TO_PATTERN = /^\/(?!\/)[A-Za-z0-9\-._~/]*$/;
-
-/** Sign-in is a full-page navigation: the API runs the OIDC flow and sets the session cookie. */
-function loginHref(): string {
-  const path = window.location.pathname;
-  if (path !== '/' && path.length <= 200 && RETURN_TO_PATTERN.test(path)) {
-    return `${ROUTES.authLogin}?${new URLSearchParams({ returnTo: path }).toString()}`;
-  }
-  return ROUTES.authLogin;
-}
 
 /**
  * A page loaded on first visit, so each feature is its own bundle. The page modules export
@@ -86,6 +75,7 @@ const planned = () => import('./features/planned/PlannedPage.tsx');
 const webPages = () => import('./features/webPages/WebPagesPage.tsx');
 const wayfindingMaps = () => import('./features/wayfinding/WayfindingMapsPage.tsx');
 const wayfindingMap = () => import('./features/wayfinding/WayfindingMapPage.tsx');
+const wayfindingPlaces = () => import('./features/wayfinding/WayfindingPlacesPage.tsx');
 
 /**
  * Mounts a detail page afresh for each object. React Router keeps a route's element mounted
@@ -139,6 +129,7 @@ const ELEMENTS = {
   '/apps': lazyPage(appsPage, (m) => <m.AppsPage />),
   '/apps/wayfinding': lazyPage(wayfindingMaps, (m) => <m.WayfindingMapsPage />),
   '/apps/wayfinding/:id': lazyPage(wayfindingMap, (m) => <m.WayfindingMapPage />),
+  '/apps/wayfinding/:id/places': lazyPage(wayfindingPlaces, (m) => <m.WayfindingPlacesPage />),
   '/apps/:id': lazyPage(appEditor, (m) => <m.AppEditorPage />),
   '/layouts': lazyPage(layoutsPage, (m) => <m.LayoutsPage />),
   '/layouts/:id': lazyPage(layoutEditor, (m) => <m.LayoutEditorPage />),
@@ -215,7 +206,11 @@ function Gate() {
   if (state.status === 'error') return <SessionErrorScreen error={state.error} onRetry={retry} />;
   if (state.status === 'anonymous') {
     return (
-      <SignInScreen reason={state.reason} authError={state.authError} loginHref={loginHref()} />
+      <SignInScreen
+        reason={state.reason}
+        authError={state.authError}
+        loginHref={loginHref(window.location.pathname, state.authError)}
+      />
     );
   }
   return (
@@ -244,6 +239,13 @@ const AlertConfirmPage = lazy(async () => ({
 
 const ALERT_CONFIRM_PATH = /^\/alerts\/confirm\/?$/;
 
+/** As the alert confirmation: a licence contact opens it from its confirmation e-mail. */
+const LicenceConfirmPage = lazy(async () => ({
+  default: (await import('./features/licence/LicenceConfirmPage.tsx')).LicenceConfirmPage,
+}));
+
+const LICENCE_CONFIRM_PATH = /^\/licence\/confirm\/?$/;
+
 export function App() {
   if (StyleguidePage !== null && STYLEGUIDE_PATH.test(window.location.pathname)) {
     return (
@@ -257,6 +259,15 @@ export function App() {
       <StandaloneErrorBoundary>
         <Suspense fallback={<LoadingScreen />}>
           <AlertConfirmPage />
+        </Suspense>
+      </StandaloneErrorBoundary>
+    );
+  }
+  if (LICENCE_CONFIRM_PATH.test(window.location.pathname)) {
+    return (
+      <StandaloneErrorBoundary>
+        <Suspense fallback={<LoadingScreen />}>
+          <LicenceConfirmPage />
         </Suspense>
       </StandaloneErrorBoundary>
     );

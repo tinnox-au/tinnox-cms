@@ -5,10 +5,12 @@
 // review): compare with `editedFrom` (useDraftSave), as `patchOf` says. Every PATCH route keeps the
 // stored value of a key it is not sent, so a body of the changed fields only is enough; the
 // display PATCH gets no version check (D24): two people changing the same field is
-// last-writer-wins, and both changes are in the audit log.
+// last-writer-wins, and both changes are in the audit log. Its working hours, one field of seven
+// days, are the exception: `patchWorkingHours` sends the hours they were edited from.
 //
 // patchOf is the only maker of a ChangedFields, and every PATCH method of apps/portal/src/api
-// (patchDisplay, patchMedia, patchTag, patchApp, patchWebPage, patchMember, renameFolder) takes nothing else,
+// (patchDisplay, patchWorkingHours, patchMedia, patchTag, patchApp, patchWebPage, patchMember,
+// renameFolder) takes nothing else,
 // so a body written by hand does not compile; the API client's PATCH request takes no other body
 // (RequestOptions, api/client.ts), so neither does an endpoint added later. A cast to ChangedFields is refused by lint (NO_BRAND_CAST in
 // eslint.config.js) everywhere but here. Not seen: `as never`, a value typed `any`, and a spread
@@ -54,10 +56,10 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 /**
  * Whether two field values are the same as JSON would send them: arrays element by element and in
- * order (a list of tags, the seven days of working hours), objects key by key (a canvas, a content
- * rectangle, an app's content), with a key holding `undefined` the same as a key left out.
- * Tags are a set to the server, but a form that keeps them in another order without a change is
- * not dirty, so it never sends them; when they did change, the whole set is sent anyway.
+ * order (the seven days of working hours), objects key by key (a canvas, a content rectangle, an
+ * app's content), with a key holding `undefined` the same as a key left out.
+ * Tags are a set, and are not compared here as a list: a form sends the ones put on and taken off
+ * (`tagDeltaBetween`, tagColours.ts), against no change.
  */
 export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;

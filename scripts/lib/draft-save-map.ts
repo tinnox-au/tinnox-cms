@@ -24,8 +24,8 @@
 //      ErrorNotice or a danger Banner shows its state). A navigation away in `onSaved` comes after `form.release()` on a page
 //      with an EditorPage (a dialog on a list page has no leave guard to release). `reread`
 //      (required, step 41a) reads again what the server holds after a save whose answer was lost
-//      (Reread below). A whole-document PUT (replacePlaylist, replaceSchedule, replaceLayout;
-//      step 41c, D24) names the `editedFrom` that `save` is handed, never its `base`: after a
+//      (Reread below). A whole-document save (replacePlaylist, replaceSchedule, replaceLayout,
+//      patchApp; step 41c, D24) names the `editedFrom` that `save` is handed, never its `base`: after a
 //      re-read under unsaved changes `base` is a version the person never saw, and naming it
 //      would replace that change instead of answering 409 stale. A PATCH builds its body from
 //      `editedFrom` too, `patchOf(fieldsOf(editedFrom), value)`, never from `base`: `saved` moves

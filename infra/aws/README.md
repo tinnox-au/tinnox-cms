@@ -405,6 +405,10 @@ release is needed so the API reads its new one.
 | `api/MAP_ORIGIN` | plain | the `MapOrigin` output: the public map page's origin, which the API compares with a map open's `Origin` and builds link addresses on |
 | `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
 | `api/PLAYER_UPDATE_ALERT_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses that get the Linux player update alert (`docs/linux-player-update-design.md`, section 14.4), comma separated with **no spaces** (the release refuses a space and fails). Without it the alert is still recorded and nobody is mailed; in production nothing is recorded until `REVIEWED_SMTP_HOSTS` lists a host (design 14.4) |
+| `api/SMTP_HOST`, `api/SMTP_PORT`, `api/SMTP_SECURE`, `api/SMTP_USER`, `api/MAIL_FROM` | plain | optional, not written by the script: the mail server and the sender's address. In production only a host in `REVIEWED_SMTP_HOSTS`; any other, a host without `api/MAIL_FROM`, or a user without a password stops the API at start. Follow the go-live order in section 8.5 of `docs/security/operations-and-release-checklist.md` |
+| `api/SMTP_PASSWORD` | secret | optional, not written by the script: together with `api/SMTP_USER`; a SecureString with the key `alias/tinnox-cms-test-secrets`, as the script's own secrets; only the characters the release can carry (letters, digits and `_ . : / @ ? & = % + , ~ -`) |
+| `api/LICENCE_STAFF_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses for every licence e-mail to staff (`docs/licence-email-phase-design.md`, section 4.3), comma separated with **no spaces**, at most 20 addresses; takes effect at the next release. Without it the licence notice job sends nothing and only closes parked notices, in every AWS environment, test included, and limited emergency messages are not e-mailed to staff |
+| `api/LICENCE_HOLDS_OFF` | plain | optional, not written by the script: `true` turns every holding screen off and holds back the `held` and `parked_held` e-mails (design section 6.9); `false`, the default, leaves holds on; the release refuses any other value before it stops the API. It takes a release, not a restart |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
 | `api/OIDC_POST_LOGOUT_REDIRECT_URI` | plain | `<PortalOrigin>/` |
 | `api/OIDC_MFA_AMR_VALUES` | plain | `mfa`, until a real token has been read (section 5) |
@@ -488,6 +492,19 @@ bundle the image build fails until the checksum is updated, in the Dockerfile an
 **People.** Users are created in the Cognito console (or with `AdminCreateUser`, with
 `DesiredDeliveryMediums EMAIL`). A person signs in with the e-mail address and sets up
 an authenticator app at the first sign-in.
+
+**Forgotten password, lost authenticator.** A person resets a forgotten password
+themselves: "Forgot your password?" on the sign-in pages sends a code to their e-mail
+address (`AccountRecoverySetting` in `identity.yml`). Cognito sends it only to a verified
+address, so an account created with `AdminCreateUser` needs `email_verified` set to
+`true`. The reset leaves the authenticator in place, so the one-time code is still
+asked for. A lost authenticator is never reset on the person's own request: they ask
+the Owner or an Admin of their organisation, who asks TINNOX, and staff remove the
+authenticator and send a new temporary password, as
+`docs/security/operations-and-release-checklist.md` section 7 says. A temporary
+password, at the invitation or after such a reset, lasts one day. The portal's sign-in page
+says both under "Trouble signing in?". Update this stack before the portal release that
+carries that text, or the page names a link Cognito does not show yet.
 
 ## 5. Open before the first deployment
 
@@ -634,6 +651,12 @@ restored instance's master password until it is told to (Modify, "Manage master
 credentials in AWS Secrets Manager"). Bringing the restored instance under the stack
 (CloudFormation's "Import resources into stack") is not written yet.
 
+In a drill, leave the running environment on its own database. If you start a second API
+on the restored database, give it its own media and jobs volumes and no `SMTP_HOST`:
+with a mail server it would send the alerts and licence notices of the copy to real
+customers, and with the shared jobs volume it would delete real uploads that are still
+waiting. No script does this yet.
+
 ### Deleting
 
 1. Remove the A and CAA records of the three host names if they were made by hand, and switch
@@ -778,5 +801,34 @@ What stays behind on purpose, and keeps costing until removed by hand:
   --user-pool-id … --client-id … --return-merged-resources`, which shows what Cognito
   kept.
 - Managed login with only `ALLOW_REFRESH_TOKEN_AUTH` among the explicit flows, the first
-  sign-in of a user created by an administrator when account recovery is `admin_only`,
-  and what the ID token then contains.
+  sign-in of a user created by an administrator, and what the ID token then contains.
+- Password reset by e-mail and the reset of a lost authenticator were tried on the test
+  pool on 21 December 2026, with a throwaway account that is no member of the CMS, after
+  the stack was updated to `verified_email` and a one-day temporary password
+  (`verify-identity.sh test` passed). Seen: the sign-in page shows "Forgot your
+  password?"; the code arrives by e-mail and the new password is accepted; the next
+  sign-in still asks for the authenticator's code and shows no set-up; an address with no
+  account gets the same "we have sent a code" page. For the lost authenticator:
+  `admin-delete-software-token` works; `admin-create-user --message-action RESEND` is
+  refused for an account that has signed in (`UnsupportedUserStateException`, "status is
+  not FORCE_CHANGE_PASSWORD") and accepted after `admin-set-user-password` without
+  `--permanent`; the new temporary password arrives by e-mail, the passwords before it
+  are refused, and the sign-in asks for a new password and then the authenticator's
+  set-up. While the account was on the temporary password, "Forgot your password?"
+  showed its usual page and no code arrived within a few minutes. The e-mails come from
+  Cognito's own sender (`no-reply` at `verificationemail.com`). The three commands
+  were then run again in the runbook's order (password made temporary first) and all
+  succeeded, at 07:42 UTC. That temporary password was left unused and tried at
+  about 07:54 UTC on 22 December, a day and some minutes later: the sign-in page
+  refused it ("Temporary password has expired and must be reset by an administrator"),
+  and the account was still in `FORCE_CHANGE_PASSWORD`, last changed at 07:42 UTC on
+  the 21st. The throwaway account was then deleted. `admin-get-user` showed no `UserMFASettingList` for the account at any
+  point, enrolled or not, so that field does not say whether a person has an
+  authenticator.
+- Seen in the same trial, and older than this change: after the portal answers "no
+  access" to an account that is no member, "Sign in" does not show the sign-in form
+  again. Cognito still has that account's session and returns it at once, so the person
+  cannot sign in with another account until that session ends or they open Cognito's
+  `/logout` address. Since CMS-138 the portal's Sign in button after that answer
+  asks for a new sign-in (`prompt=login`, which managed login honours by AWS's
+  documentation); not yet tried on the test pool.

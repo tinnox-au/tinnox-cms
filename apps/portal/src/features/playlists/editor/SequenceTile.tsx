@@ -12,6 +12,7 @@ import {
   itemNotReadyMessage,
   libraryMetaLabel,
   videoLengthLabel,
+  WAYFINDING_META_LABEL,
   webPageMetaLabel,
 } from '../../../lib/playlistEditor.ts';
 import { parseImageDuration } from '../../../lib/duration.ts';
@@ -22,6 +23,7 @@ import {
   FileText,
   Globe,
   GripVertical,
+  MapPinned,
   Trash,
 } from '../../../ui/icons.ts';
 import {
@@ -105,7 +107,10 @@ export function SequenceTile({
   onDragStart,
   onDragEnd,
 }: SequenceTileProps) {
-  const media = item.source === 'app' || item.source === 'web' ? null : item.media;
+  const media =
+    item.source === 'app' || item.source === 'web' || item.source === 'wayfinding'
+      ? null
+      : item.media;
   const [pagesOpened, setPagesOpened] = useState(0);
   const [pagesOpen, setPagesOpen] = useState(false);
   const name = itemName(item);
@@ -128,6 +133,7 @@ export function SequenceTile({
       data-media-id={media?.id}
       data-app-id={item.source === 'app' ? item.app.id : undefined}
       data-web-page-id={item.source === 'web' ? item.webPage.id : undefined}
+      data-wayfinding-app-id={item.source === 'wayfinding' ? item.wayfindingApp.id : undefined}
       data-position={position}
       data-testid="playlist-editor-item"
     >
@@ -144,6 +150,10 @@ export function SequenceTile({
         ) : item.source === 'web' ? (
           <span className="tx-playlist-editor-app-thumb">
             <Icon icon={Globe} size={28} />
+          </span>
+        ) : item.source === 'wayfinding' ? (
+          <span className="tx-playlist-editor-app-thumb">
+            <Icon icon={MapPinned} size={28} />
           </span>
         ) : (
           <MediaThumb media={item.media} size="fill" ratio="wide" />
@@ -168,7 +178,9 @@ export function SequenceTile({
             ? appMetaLabel(item.app)
             : item.source === 'web'
               ? webPageMetaLabel(item.webPage)
-              : libraryMetaLabel(item.media)}
+              : item.source === 'wayfinding'
+                ? WAYFINDING_META_LABEL
+                : libraryMetaLabel(item.media)}
         </Truncate>
 
         {notReady !== null && (
@@ -273,52 +285,58 @@ export function SequenceTile({
           </div>
         )}
 
-        {item.source !== 'app' && item.source !== 'web' && readOnly && (
-          <div className="tx-playlist-editor-tile__fit">
-            <span className="tx-playlist-editor-tile__label">Fit</span>
-            <span className="tx-playlist-editor-tile__value">{fitLabel(item.fit)}</span>
-          </div>
-        )}
-        {item.source !== 'app' && item.source !== 'web' && !readOnly && (
-          <div className="tx-playlist-editor-tile__fit">
-            <span className="tx-playlist-editor-tile__label" aria-hidden="true">
-              Fit
-            </span>
-            <Menu
-              placement="bottom-start"
-              trigger={(props) => (
-                <Button
-                  {...props}
-                  size="sm"
-                  variant="secondary"
-                  trailingIcon={ChevronDown}
-                  aria-disabled={locked || undefined}
-                  aria-label={`Fit for ${name}: ${fitLabel(item.fit)}`}
-                  className="tx-playlist-editor-tile__fit-button"
-                  data-testid="playlist-editor-item-fit"
-                >
-                  {fitLabel(item.fit)}
-                </Button>
-              )}
-            >
-              {(item.source === 'document' ? DOCUMENT_FIT_CHOICES : FIT_CHOICES).map((choice) => (
-                <MenuItem
-                  key={choice.id}
-                  type="radio"
-                  checked={choice.value === item.fit}
-                  hint={choice.hint}
-                  disabled={locked}
-                  onSelect={() => {
-                    const fit: FitMode | null = choice.value;
-                    onChange({ fit });
-                  }}
-                >
-                  {choice.label}
-                </MenuItem>
-              ))}
-            </Menu>
-          </div>
-        )}
+        {item.source !== 'app' &&
+          item.source !== 'web' &&
+          item.source !== 'wayfinding' &&
+          readOnly && (
+            <div className="tx-playlist-editor-tile__fit">
+              <span className="tx-playlist-editor-tile__label">Fit</span>
+              <span className="tx-playlist-editor-tile__value">{fitLabel(item.fit)}</span>
+            </div>
+          )}
+        {item.source !== 'app' &&
+          item.source !== 'web' &&
+          item.source !== 'wayfinding' &&
+          !readOnly && (
+            <div className="tx-playlist-editor-tile__fit">
+              <span className="tx-playlist-editor-tile__label" aria-hidden="true">
+                Fit
+              </span>
+              <Menu
+                placement="bottom-start"
+                trigger={(props) => (
+                  <Button
+                    {...props}
+                    size="sm"
+                    variant="secondary"
+                    trailingIcon={ChevronDown}
+                    aria-disabled={locked || undefined}
+                    aria-label={`Fit for ${name}: ${fitLabel(item.fit)}`}
+                    className="tx-playlist-editor-tile__fit-button"
+                    data-testid="playlist-editor-item-fit"
+                  >
+                    {fitLabel(item.fit)}
+                  </Button>
+                )}
+              >
+                {(item.source === 'document' ? DOCUMENT_FIT_CHOICES : FIT_CHOICES).map((choice) => (
+                  <MenuItem
+                    key={choice.id}
+                    type="radio"
+                    checked={choice.value === item.fit}
+                    hint={choice.hint}
+                    disabled={locked}
+                    onSelect={() => {
+                      const fit: FitMode | null = choice.value;
+                      onChange({ fit });
+                    }}
+                  >
+                    {choice.label}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </div>
+          )}
       </div>
 
       {!readOnly && (

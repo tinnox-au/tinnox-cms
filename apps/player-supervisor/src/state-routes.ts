@@ -82,10 +82,10 @@ const INVALID: LocalResponse = { status: 400, json: { error: STATE_INVALID_REQUE
  * True for a write the stored-state level this release writes does not allow (design 7.3): a
  * record with a manifest above `storedVersion`, which is DEVICE_STORED_MANIFEST_VERSION on a
  * device. It matters in the first of the two releases a new stored format takes, which reads
- * the new version and must not write it (0.8.0, for version 6): the device player asks for no
- * such write, and this is the second line. Since release 0.9.0 the supervisor writes level 2 and
- * the number is 6, the newest version the schema takes, so this refuses nothing until a later
- * version is read; state-routes.test.ts gives the routes a lower number to hold it.
+ * the new version and must not write it (0.8.0 for version 6, 0.10.0 for version 7): the device
+ * player asks for no such write, and this is the second line. Since release 0.11.0 the supervisor
+ * writes level 3 and the number is 7, the newest version there is, so it refuses nothing until
+ * the next format (state-routes.test.ts holds the rule with a lower number).
  */
 function aboveWrittenLevel(name: StateRouteName, body: unknown, storedVersion: number): boolean {
   let manifest: { readonly schemaVersion: number } | null = null;

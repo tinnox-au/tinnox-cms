@@ -23,7 +23,7 @@
 # provision target below is tested by no job.
 # Base: the same Node.js 24 (LTS) on Alpine 3.24 as the media worker, pinned by tag and digest.
 
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS deps
 WORKDIR /app
 # Only manifests: the lockfile decides every version. Install scripts are not run.
 COPY package.json package-lock.json ./
@@ -47,7 +47,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
       --include-workspace-root=false \
  && rm -rf /root/.npm
 
-FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS base
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS base
 RUN addgroup -S -g 10002 api \
  && adduser -S -D -H -u 10002 -G api -s /sbin/nologin api \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
@@ -106,7 +106,7 @@ ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/migrate.ts
 #   docker build -f apps/api/Dockerfile --target provision -t tinnox-cms-provision .
 FROM base AS provision
 COPY scripts/provision-member.ts scripts/player-update.ts scripts/org-feature.ts ./scripts/
-COPY scripts/lib/env.ts scripts/lib/idp.ts scripts/lib/provision.ts scripts/lib/player-update.ts scripts/lib/org-feature.ts scripts/lib/sigv4.ts ./scripts/lib/
+COPY scripts/lib/env.ts scripts/lib/idp.ts scripts/lib/provision.ts scripts/lib/licence-records.ts scripts/lib/licence-terms.ts scripts/lib/provision-args.ts scripts/lib/player-update.ts scripts/lib/org-feature.ts scripts/lib/sigv4.ts ./scripts/lib/
 ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/provision-member.ts"]
 
 # The API image. It is the last stage, so a build without --target makes it.

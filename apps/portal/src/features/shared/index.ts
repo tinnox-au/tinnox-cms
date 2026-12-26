@@ -3,6 +3,7 @@
  * pages.
  * The reference is README.md in this folder.
  */
+export { EditMenuItem, type EditMenuItemProps } from './EditMenuItem.tsx';
 export { FolderSelect, type FolderSelectProps } from './FolderSelect.tsx';
 export { Guidance, type GuidanceProps } from './Guidance.tsx';
 export { InUseLicenceNote } from './InUseLicenceNote.tsx';

@@ -14,6 +14,7 @@ import {
 import { buildWayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingReachV2,
   WAYFINDING_V2_COSTS,
   type WayfindingEndV2,
   type WayfindingProfileV2,
@@ -910,6 +911,57 @@ describe('findWayfindingRouteV2: properties', () => {
           expect(Math.abs(there.timeS - back.timeS)).toBeLessThan(1e-6);
         }
       }),
+    );
+  });
+
+  it('reaches from a start exactly the places it gives a route to', () => {
+    fc.assert(
+      fc.property(caseArb, (c) => {
+        // Both places are asked both ways, and each to itself; hidden ones reach nothing.
+        const graph = buildWayfindingGraphV2(checkedForTest(mapFor(c)));
+        const refs = ['start', 'finish', 'nowhere'];
+        const closed = {
+          paths: c.closedPaths.map((n) => `p${n}`),
+          connectors: c.closedConnectors.map((n) => `c${n}`),
+        };
+        const reach = wayfindingReachV2(graph, { from: refs, profile: c.profile, closed });
+        const routed = refs.map(
+          (from) =>
+            new Set(
+              ['start', 'finish'].flatMap((to) => {
+                const found = findWayfindingRouteV2(graph, {
+                  from: { kind: 'place', ref: from },
+                  to: { kind: 'place', ref: to },
+                  profile: c.profile,
+                  closed,
+                });
+                const index = graph.placeIndex(to);
+                return found.kind === 'route' && index !== undefined ? [index] : [];
+              }),
+            ),
+        );
+        expect(reach).toEqual(routed);
+        // And the other way about: the places that have a route TO each of them.
+        const back = wayfindingReachV2(graph, {
+          from: refs,
+          profile: c.profile,
+          closed,
+          towards: true,
+        });
+        const indexes = refs.map((ref) => graph.placeIndex(ref));
+        expect(back).toEqual(
+          indexes.map(
+            (to) =>
+              new Set(
+                indexes.filter(
+                  (from, n) =>
+                    from !== undefined && to !== undefined && routed[n]?.has(to) === true,
+                ),
+              ),
+          ),
+        );
+      }),
+      { numRuns: 1000 },
     );
   });
 

@@ -16,6 +16,7 @@ import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import tinnox from '../eslint-rules/index.ts';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const QUERY = 'tinnox/no-query-off-transaction';
 const AUDIT_INSERT = 'tinnox/no-raw-audit-insert';
@@ -26,7 +27,7 @@ const repository = new ESLint({ cwd: repoRoot });
 
 /** The entry of `rule` that eslint.config.js resolves for `path`. */
 async function entryFor(path: string, rule: string): Promise<Linter.RuleEntry | undefined> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   return resolved[rule];
 }
 
@@ -1229,6 +1230,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'pairingPurge',
     'heartbeatLogPurge',
     'playRecordPurge',
+    'playTotalPurge',
     'membershipByOidcSub',
     'wayfindingLinkByTokenHash',
   ];
@@ -1250,6 +1252,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'apps/api/src/alerts.ts',
     'apps/api/src/auth/session.ts',
     'apps/api/src/housekeeping.ts',
+    'apps/api/src/licence-notices.ts',
     'apps/api/src/media/pipeline.ts',
     'apps/api/src/routes/auth.ts',
     'apps/api/src/routes/map.ts',
@@ -1346,6 +1349,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
   it('lets the files of the list import them, each the one its reason names', async () => {
     const uses: Record<string, string> = {
       'apps/api/src/alerts.ts': 'displayAlertOrgs',
+      'apps/api/src/licence-notices.ts': 'displayAlertOrgs',
       'apps/api/src/media/pipeline.ts': 'mediaProcessingJobs',
       'apps/api/src/routes/player.ts': 'deviceByRegistrationId',
       'apps/api/src/housekeeping.ts': 'sessionPurgeExpired',
@@ -1397,7 +1401,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     },
   );
 
-  it('lists seven files, each with its reason', async () => {
+  it('lists eight files, each with its reason', async () => {
     const list = await exported('UNSCOPED_HELPER_FILES');
     expect(Object.keys(list).sort()).toEqual(ALLOW_LIST);
     for (const [file, reason] of Object.entries(list)) {
@@ -1405,13 +1409,14 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
         true,
       );
     }
-    // AG-2.2: three of the seven are not "before the organisation is known", and say so.
+    // AG-2.2: four of the eight are not "before the organisation is known", and say so.
     const acrossAll = Object.entries(list)
       .filter(([, reason]) => String(reason).startsWith('not before the organisation is known'))
       .map(([file]) => file);
     expect(acrossAll.sort()).toEqual([
       'apps/api/src/alerts.ts',
       'apps/api/src/housekeeping.ts',
+      'apps/api/src/licence-notices.ts',
       'apps/api/src/media/pipeline.ts',
     ]);
   });

@@ -1,0 +1,21 @@
+{
+  "name": "window.json",
+  "read": [
+    {
+      "end": 300,
+      "start": 120
+    },
+    {
+      "end": 300,
+      "start": 120
+    },
+    null,
+    null,
+    {
+      "end": 60,
+      "start": 1320
+    },
+    null,
+    null
+  ]
+}

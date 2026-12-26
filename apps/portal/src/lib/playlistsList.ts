@@ -95,6 +95,16 @@ export function assignedScreensLabel(assignedDisplayCount: number): string {
   return assignedDisplayCount <= 0 ? 'Not assigned' : countLabel(assignedDisplayCount, 'screen');
 }
 
+/**
+ * The same for a playlist. The count is of the screens that have the playlist itself: one that
+ * plays through a layout or a schedule is in none, so none is said as "No direct screens".
+ */
+export function playlistScreensLabel(assignedDisplayCount: number): string {
+  return assignedDisplayCount <= 0
+    ? 'No direct screens'
+    : assignedScreensLabel(assignedDisplayCount);
+}
+
 export type PlaylistNameCheck =
   { readonly ok: true; readonly name: string } | { readonly ok: false; readonly problem: string };
 

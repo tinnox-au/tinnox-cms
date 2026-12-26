@@ -35,6 +35,8 @@ const TABLES = [
   'media',
   'pairing_session',
   'play_batch',
+  'play_day',
+  'play_quarter',
   'play_record',
   'schema_migrations',
   'session',
@@ -49,6 +51,8 @@ describe('the exempt lists of the audit-debt guard (D3)', () => {
       'heartbeat_log',
       'login_state',
       'play_batch',
+      'play_day',
+      'play_quarter',
       'play_record',
       'wayfinding_link_day',
     ]);
@@ -63,6 +67,7 @@ describe('the exempt lists of the audit-debt guard (D3)', () => {
       'sec.pairing_purge',
       'sec.heartbeat_log_purge',
       'sec.play_record_purge',
+      'sec.play_total_purge',
     ]);
     const reasons = [
       ...Object.values(EXEMPT_TABLES),
@@ -139,10 +144,10 @@ describe('the exempt lists of the audit-debt guard (D3)', () => {
   it('reach the database as settings: the tables to skip, the exempt columns and shapes, and the purge frames', () => {
     expect(guardSettings()).toEqual({
       skippedTables:
-        'schema_migrations,audit_event,heartbeat_log,display_delivery,emergency_delivery,play_batch,play_record,login_state,wayfinding_link_day',
+        'schema_migrations,audit_event,heartbeat_log,display_delivery,emergency_delivery,play_batch,play_record,play_quarter,play_day,login_state,wayfinding_link_day',
       exemptColumns: '{"session":"last_seen_at","pairing_session":"failed_attempts"}',
       exemptShapes: '{"display_alert":"delete","pairing_session":"expired_by_time"}',
-      purgeStack: String.raw`function (sec\.session_purge_expired|sec\.pairing_purge|sec\.heartbeat_log_purge|sec\.play_record_purge)\(`,
+      purgeStack: String.raw`function (sec\.session_purge_expired|sec\.pairing_purge|sec\.heartbeat_log_purge|sec\.play_record_purge|sec\.play_total_purge)\(`,
     });
     // The pattern meets a frame as PG_CONTEXT prints it, and not a function that only has a
     // purge's name in its own.

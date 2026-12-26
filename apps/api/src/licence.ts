@@ -4,36 +4,44 @@
  * inside its own transaction (S6), and the summary `GET /api/session` carries for every role.
  * Outside routes/ because the session route and the write permit's re-check share it.
  *
- * Every rule is packages/domain's (licenceStateOf, licenceStatusOf); this file only reads the
- * rows and maps them, and states the screen limit of a pairing claim and its refusal (S7), which
- * the claim decides itself (routes/displays.ts). It reads on the handle it is given, an
+ * The date and state rules are packages/domain's (licenceStateOf, licenceStatusOf). Here are the
+ * reads they are worked out from, the screen limit of a pairing claim and its refusal (S7), which
+ * screens are parked (parkingOf), the limits on an emergency message, and the Licence page's
+ * contacts and notices. It reads on the handle it is given, an
  * `OrgReadTx`, which the handle of a change also is, so the gate reads inside the write's own
  * transaction and the session inside its readOrg. The rows are the organisation's by row-level
  * security and `app_org_id()`, never by an id a caller chose. Only columns tinnox_app is granted
- * are read (0026): the reason, the request reference and the staff id stay in the row and the
- * audit log.
+ * are read (0026, 0029, 0035): the reason only to tell a trial from a licence (docs/licence-
+ * trials-design.md section 4.4), here and in holding.ts's one read, and it is never answered; the
+ * request reference and the staff id stay in the row and the audit log.
  *
  * The clock is a parameter: the API's clock, `ctx.now()`, as every time decision of a route, so
  * the session and the gate judge by one clock and a test moves both with advanceClock.
  */
 import {
   LICENCE_DROP_NOTICE_DAYS,
+  LICENCE_CONTACTS_MAX,
+  LICENCE_NOTICES_LISTED_MAX,
   LICENCE_RESTRICTED_EMERGENCY,
   LICENCE_SUMMARY_MAX,
   LicencePlanSchema,
   type EmergencySeverity,
   type EmergencyTarget,
+  type LicenceNoticeSent,
   type LicencePlan,
   type LicenceSummary,
   type LicenceSummaryItem,
 } from '@tinnox/contracts';
 import {
+  holdDayOf,
+  holdOfDay,
   licenceStateOf,
   licenceStatusOf,
   limitDropsOf,
-  nextLimitDropOf,
+  trialCoverOf,
   type LicenceGrant,
   type LicenceStateResult,
+  type NoticeRecord,
 } from '@tinnox/domain';
 import { displaysInUse, screensInUse, type CountedLimit, type OrgReadTx } from '@tinnox/db';
 import { HttpError } from './errors.ts';
@@ -46,6 +54,8 @@ export interface LicenceRow {
   readonly starts_at: Date;
   readonly ends_at: Date;
   readonly created_at: Date;
+  /** Read only to tell a trial (`trial`) from a licence; never answered (section 4.4). */
+  readonly reason: string;
 }
 
 /**
@@ -56,11 +66,14 @@ export interface LicenceRow {
  */
 async function licenceRows(tx: OrgReadTx): Promise<LicenceRow[]> {
   const { rows } = await tx.query<LicenceRow>(
-    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at
+    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at, reason
      FROM licence_grant WHERE org_id = app_org_id()`,
   );
   return rows;
 }
+
+/** The columns of a licence row its state and the parking are worked out from. */
+export type GrantRow = Pick<LicenceRow, 'screens' | 'starts_at' | 'ends_at' | 'reason'>;
 
 function epochOf(value: Date, column: string): number {
   const ms = value instanceof Date ? value.getTime() : Number.NaN;
@@ -73,11 +86,12 @@ function epochOf(value: Date, column: string): number {
  * a JavaScript Date keeps milliseconds, so an instant is cut to the millisecond below, as every
  * instant the API answers with is.
  */
-export function licenceGrantOf(row: LicenceRow): LicenceGrant {
+export function licenceGrantOf(row: GrantRow): LicenceGrant {
   return {
     screens: row.screens,
     startsAt: epochOf(row.starts_at, 'starts_at'),
     endsAt: epochOf(row.ends_at, 'ends_at'),
+    trial: row.reason === 'trial',
   };
 }
 
@@ -110,9 +124,23 @@ function nowOf(now: Date): number {
   return ms;
 }
 
-/** The state at `now` over every row given (licenceStateOf), in any order. */
-export function licenceStateOfRows(rows: readonly LicenceRow[], now: Date): LicenceStateResult {
-  return licenceStateOf(rows.map(licenceGrantOf), nowOf(now));
+/**
+ * The state at `now` (licenceStateOf) and whether its cover is a trial's alone (trialCoverOf), so
+ * a refusal can say the trial has ended (docs/licence-trials-design.md section 4.4).
+ */
+export interface LicenceStanding extends LicenceStateResult {
+  readonly trial: boolean;
+}
+
+// A trial that has ended leaves the organisation locked, and its screens keep playing their last content at
+// no charge until the hold starts, at least 30 full days after its "ended" e-mail (RES-144).
+function standingOf(grants: readonly LicenceGrant[], at: number): LicenceStanding {
+  return { ...licenceStateOf(grants, at), trial: trialCoverOf(grants, at) };
+}
+
+/** The standing at `now` over every row given, in any order. */
+export function licenceStateOfRows(rows: readonly GrantRow[], now: Date): LicenceStanding {
+  return standingOf(rows.map(licenceGrantOf), nowOf(now));
 }
 
 const isoOf = (epochMs: number): string => new Date(epochMs).toISOString();
@@ -123,17 +151,16 @@ const isoOrNullOf = (epochMs: number | null): string | null =>
 export const DROP_NOTICE_MS = LICENCE_DROP_NOTICE_DAYS * 24 * 60 * 60 * 1000;
 
 /**
- * The next drop of the screen limit that would park more screens than are parked at `at`
- * (nextLimitDropOf), when it comes within DROP_NOTICE_MS; null otherwise
+ * The drops of the screen limit that would park more screens than are parked at `at`
+ * (limitDropsOf) and come within DROP_NOTICE_MS, soonest first
  * (docs/licence-parked-screens-design.md section 3.10; shared decision 8).
  */
-function announcedDrop(
+function announcedDrops(
   grants: readonly LicenceGrant[],
   at: number,
   inUse: number,
-): { readonly at: number; readonly limit: number } | null {
-  const drop = nextLimitDropOf(grants, at, inUse);
-  return drop !== null && drop.at - at <= DROP_NOTICE_MS ? drop : null;
+): readonly { readonly at: number; readonly limit: number }[] {
+  return limitDropsOf(grants, at, inUse).filter((drop) => drop.at - at <= DROP_NOTICE_MS);
 }
 
 /**
@@ -141,16 +168,23 @@ function announcedDrop(
  * `lockedSince` over every row, and the LICENCE_SUMMARY_MAX newest rows (newestFirst), each with
  * its status. `inUse` is the count of screens in use, which the caller reads; the next drop that
  * would park screens within the notice window is worked out from it and every row (parked
- * screens, section 3.10). No staff id, request reference or reason: the row type has none.
+ * screens, section 3.10). No staff id or request reference, which the row type has not, and no
+ * reason: only `kind` and `trial` (docs/licence-trials-design.md section 4.2). The hold day and
+ * whether the organisation is held (`holdFrom`, `held`; docs/licence-email-phase-design.md
+ * section 6.6) are rule A of the manifest route's decision (holdDayOf, holdOfDay) over `hold`: the
+ * organisation's `ended` notices and LICENCE_HOLDS_OFF (section 6.9), with which neither is set.
  */
 export function licenceSummaryOfRows(
   rows: readonly LicenceRow[],
   now: Date,
   inUse: number,
+  hold: { readonly notices: readonly NoticeRecord[]; readonly holdsOff: boolean },
 ): LicenceSummary {
   const at = nowOf(now);
-  const result = licenceStateOf(rows.map(licenceGrantOf), at);
-  const drop = announcedDrop(rows.map(licenceGrantOf), at, inUse);
+  const grants = rows.map(licenceGrantOf);
+  const result = standingOf(grants, at);
+  const holdDay = holdDayOf({ grants, displayId: null, ...hold }, at);
+  const drop = announcedDrops(grants, at, inUse)[0];
   const licences = [...rows]
     .sort(newestFirst)
     .slice(0, LICENCE_SUMMARY_MAX)
@@ -158,6 +192,7 @@ export function licenceSummaryOfRows(
       const grant = licenceGrantOf(row);
       return {
         number: row.licence_number,
+        kind: grant.trial ? 'trial' : 'licence',
         plan: planOf(row),
         screens: row.screens,
         startsAt: isoOf(grant.startsAt),
@@ -170,10 +205,13 @@ export function licenceSummaryOfRows(
     screens: {
       limit: result.limit,
       inUse,
-      drop: drop === null ? null : { at: isoOf(drop.at), limit: drop.limit },
+      drop: drop === undefined ? null : { at: isoOf(drop.at), limit: drop.limit },
     },
     activeUntil: isoOrNullOf(result.activeUntil),
     lockedSince: isoOrNullOf(result.lockedSince),
+    trial: result.trial,
+    holdFrom: holdDay === null ? null : isoOf(holdDay.from),
+    held: holdOfDay(holdDay, at) === 'held',
     licences,
   };
 }
@@ -184,7 +222,7 @@ export function licenceSummaryOfRows(
  * One statement, with no lock: tinnox_app holds SELECT only, so a write that reads "active" just
  * before a staff licence-end commits may itself commit just after it.
  */
-export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<LicenceStateResult> {
+export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<LicenceStanding> {
   return licenceStateOfRows(await licenceRows(tx), now);
 }
 
@@ -193,13 +231,19 @@ export async function readLicenceState(tx: OrgReadTx, now: Date): Promise<Licenc
  * organisation's licences give (docs/licence-phase-1-build-spec.md section 6.5). `inUse` is the
  * screens in use (the claimed one is not among them: a screen that uses a licence is never
  * refused) and `limit` the state's, a whole number of at least 1 whenever the organisation is
- * active (licenceStateOf). At the limit it says every licence is in use; over it (a licence ended
- * while more screens were connected) it names both numbers. Either way, what to do.
+ * active (licenceStateOf). At the limit it says every licence is in use, or, when only a trial
+ * counts (`trial`), that the trial's screens are (docs/licence-trials-design.md section 3.7); over
+ * it (a licence ended while more screens were connected) it names both numbers. Either way, what
+ * to do.
  */
-export function screenLimitMessage(inUse: number, limit: number): string {
+export function screenLimitMessage(inUse: number, limit: number, trial: boolean): string {
   const licences = limit === 1 ? '1 screen licence' : `${String(limit)} screen licences`;
   if (inUse > limit) {
     return `${String(inUse)} screens are connected and this organisation has ${licences}. Ask TINNOX for more, or disconnect screens.`;
+  }
+  if (trial) {
+    const screens = limit === 1 ? '1 screen is' : `${String(limit)} screens are`;
+    return `This trial's ${screens} in use. Ask TINNOX for a licence, or disconnect a screen.`;
   }
   const used =
     limit === 1 ? "This organisation's 1 screen licence is in use." : `All ${licences} are in use.`;
@@ -207,8 +251,8 @@ export function screenLimitMessage(inUse: number, limit: number): string {
 }
 
 /** The refusal of a pairing claim at the screen limit: 409 licence_limit_reached (STATUS_OF). */
-export const licenceLimitReached = (inUse: number, limit: number): HttpError =>
-  new HttpError('licence_limit_reached', screenLimitMessage(inUse, limit));
+export const licenceLimitReached = (inUse: number, limit: number, trial: boolean): HttpError =>
+  new HttpError('licence_limit_reached', screenLimitMessage(inUse, limit, trial));
 
 /**
  * The screen limit of a pairing claim of `displayId` (spec 6.2), for withCountedLimit of
@@ -217,15 +261,14 @@ export const licenceLimitReached = (inUse: number, limit: number): HttpError =>
  * yet); a claim of a screen that uses no licence yet adds one, which must stay within `limit`,
  * the screens of the licences that count now. A claim of a screen that already uses one (a new
  * player for it, or a newer claim before its player collected the older) adds none, so it is
- * never refused, over the limit too (Michael, 2026-12-17: "Yes, allow it"). It uses one when
- * the count with nothing left out is above the count without it, read only when the claim would
- * not fit otherwise. What ends a screen's player in the API (a revocation, which a screen's
- * delete also runs, and a player's reset) takes the same lock first (lockScreenLicences), so it
- * is in both reads or waits until the claim has committed: a screen that uses a licence when the
- * claim decides still uses it when sec.pairing_claim replaces its player. Under the lock only
- * time changes the count (a claim leaves it a minute after its expiry, which no lock holds off),
- * and it only lowers it: between the two reads, that can refuse a new player for a screen, never
- * let a new screen pass the limit.
+ * never refused, over the limit too (Michael, 2026-12-17: "Yes, allow it"). Whether it uses one
+ * is asked by its id, only when the claim would not fit otherwise, and not by a second count:
+ * another screen's claim can end between two reads without this lock (its player polls after the
+ * expiry), and the difference of two counts would then hide this screen. What ends a screen's
+ * player in the API (a revocation, which a screen's delete also runs, and a player's reset)
+ * takes the same lock first (lockScreenLicences), so it is in both reads or waits until the
+ * claim has committed: a screen with a player when the claim decides still has it when
+ * sec.pairing_claim replaces that player.
  * The count is of registrations, not devices: a copy of a paired player shows content on a
  * second screen and uses no second licence, and nothing detects it (RES-137).
  * `whenFull` gets the screens in use, for the refusal, which the claim returns with its audit
@@ -240,7 +283,7 @@ export function screenLimitOfClaim<T>(
     lock: 'screen_licence',
     count: (tx) => screensInUse(tx, displayId),
     max: limit,
-    addsNothing: async (tx, others) => (await screensInUse(tx, null)) > others,
+    addsNothing: async (tx) => (await displaysInUse(tx)).includes(displayId),
     whenFull,
   };
 }
@@ -248,11 +291,80 @@ export function screenLimitOfClaim<T>(
 /**
  * The `licence` field of `GET /api/session` at `now`, read on `tx`: the rows, and the screens in
  * use from sec.screens_in_use (0026) with none left out. That count judges a claim's expiry by
- * the database's clock, which owns the claim; the state is judged by `now`.
+ * the database's clock, which owns the claim; the state is judged by `now`. Only while locked,
+ * and holds are not off (`holdsOff`), are the `ended` notices handed over read, which the hold
+ * day rests on (docs/licence-email-phase-design.md section 6.6).
  */
-export async function readLicenceSummary(tx: OrgReadTx, now: Date): Promise<LicenceSummary> {
+export async function readLicenceSummary(
+  tx: OrgReadTx,
+  now: Date,
+  holdsOff: boolean,
+): Promise<LicenceSummary> {
   const rows = await licenceRows(tx);
-  return licenceSummaryOfRows(rows, now, await screensInUse(tx, null));
+  const locked = licenceStateOfRows(rows, now).state === 'locked';
+  const notices = locked && !holdsOff ? await endedNotices(tx) : [];
+  return licenceSummaryOfRows(rows, now, await screensInUse(tx, null), { notices, holdsOff });
+}
+
+/**
+ * The Licence page's two lists, for Owners and Admins only (docs/licence-email-phase-design.md
+ * section 6.6; decision 22, points 2 and 4): the caller decides from the role before calling, so
+ * no other role's session reads either. Read on the session's own readOrg, under row-level
+ * security: the contacts' address and whether each has confirmed, never the link's hash, expiry
+ * or count; and the notices handed over to them, one line per e-mail (a `parked` e-mail records
+ * one row per screen, all with its one sent_at; any other kind is one row per e-mail, so two sent
+ * in the same millisecond stay two lines), newest first, at most
+ * LICENCE_NOTICES_LISTED_MAX, without staff's daily list (`unreachable`) and without the screen,
+ * the instant a notice is about, its recipients or attempts.
+ */
+export async function readLicenceContacts(
+  tx: OrgReadTx,
+): Promise<Required<Pick<LicenceSummary, 'contacts' | 'notices'>>> {
+  const contacts = await tx.query<{ email: string; confirmed: boolean }>(
+    `SELECT email, confirmed_at IS NOT NULL AS confirmed
+     FROM licence_contact WHERE org_id = app_org_id()
+     ORDER BY email
+     LIMIT $1`,
+    // The staff tool holds the five, not the database (0035): a sixth row from hand-written SQL
+    // must not make the strict session schema refuse the session of every Owner and Admin.
+    [LICENCE_CONTACTS_MAX],
+  );
+  const notices = await tx.query<{
+    kind: LicenceNoticeSent['kind'];
+    sent_at: Date;
+    screens: number;
+  }>(
+    `SELECT kind, sent_at, count(*)::int AS screens
+     FROM licence_notice
+     WHERE org_id = app_org_id() AND sent_at IS NOT NULL AND kind <> 'unreachable'
+     GROUP BY kind, sent_at, CASE WHEN kind = 'parked' THEN NULL ELSE id END
+     ORDER BY sent_at DESC, kind
+     LIMIT $1`,
+    [LICENCE_NOTICES_LISTED_MAX],
+  );
+  return {
+    contacts: contacts.rows.map((row) => ({ email: row.email, confirmed: row.confirmed })),
+    notices: notices.rows.map((row) => ({
+      kind: row.kind,
+      sentAt: row.sent_at.toISOString(),
+      screens: row.screens,
+    })),
+  };
+}
+
+/** The organisation's `ended` notices that were handed over: one per lock at most. */
+async function endedNotices(tx: OrgReadTx): Promise<NoticeRecord[]> {
+  const { rows } = await tx.query<{ about: Date; sent_at: Date }>(
+    `SELECT about, sent_at FROM licence_notice
+     WHERE org_id = app_org_id() AND kind = 'ended' AND sent_at IS NOT NULL`,
+  );
+  return rows.map((row) => ({
+    kind: 'ended',
+    about: row.about.getTime(),
+    displayId: null,
+    sentAt: row.sent_at.getTime(),
+    closedAt: null,
+  }));
 }
 
 /**
@@ -276,18 +388,9 @@ async function inListOrder(tx: OrgReadTx, ids: readonly string[]): Promise<strin
   return rows.map((row) => row.id);
 }
 
-/**
- * The organisation's screens that use a licence now (displaysInUse, sec.displays_in_use of 0028,
- * which sees a claim no player has collected yet as well as a live player), in the Screens list's
- * order (inListOrder).
- */
-export async function screensInUseInOrder(tx: OrgReadTx): Promise<string[]> {
-  return inListOrder(tx, await displaysInUse(tx));
-}
-
 /** Which screens of an organisation are parked, and which coming drops of its limit will park. */
 export interface Parking {
-  readonly state: LicenceStateResult;
+  readonly state: LicenceStanding;
   /**
    * The screens in use; empty unless the organisation is active. In the Screens list's order
    * whenever a screen is parked or a drop is announced (the order decides nothing otherwise).
@@ -305,31 +408,19 @@ export interface Parking {
   readonly parkedFrom: ReadonlyMap<string, number>;
 }
 
-/** The drops of `limitDropsOf` within DROP_NOTICE_MS of `at`. */
-function announcedDrops(
-  grants: readonly LicenceGrant[],
-  at: number,
-  inUse: number,
-): readonly { readonly at: number; readonly limit: number }[] {
-  return limitDropsOf(grants, at, inUse).filter((drop) => drop.at - at <= DROP_NOTICE_MS);
-}
-
 /**
  * The parking of an organisation at `now`, from its licence rows and its screens in use in the
- * Screens list's order (screensInUseInOrder). Pure. Nothing is parked unless the organisation is
+ * Screens list's order (inListOrder). Pure. Nothing is parked unless the organisation is
  * active: in try-out or locked every publication is refused with licence_required instead (B26.3).
  * A parked screen keeps playing its last publication, as it plays: a web page item shows the page
- * as it is now, and until the e-mail phase holds a parked screen it keeps that content with no end
- * date (RES-138, narrowed; docs/licence-parked-screens-design.md section 4).
+ * as it is now, and it keeps that content until it is held, 30 full days after its own e-mail was
+ * handed over, not counting days without a licence (RES-138, narrowed;
+ * docs/licence-parked-screens-design.md section 4).
  */
-export function parkingOf(
-  rows: readonly LicenceRow[],
-  inUse: readonly string[],
-  now: Date,
-): Parking {
+export function parkingOf(rows: readonly GrantRow[], inUse: readonly string[], now: Date): Parking {
   const at = nowOf(now);
   const grants = rows.map(licenceGrantOf);
-  const state = licenceStateOf(grants, at);
+  const state = standingOf(grants, at);
   if (state.state !== 'active') {
     return { state, inUse: [], parked: new Set(), drop: null, parkedFrom: new Map() };
   }
@@ -353,14 +444,37 @@ export function parkingOf(
  * change racing a write can be missed.
  */
 export async function readParking(tx: OrgReadTx, now: Date): Promise<Parking> {
+  return (await readLicencesAndParking(tx, now)).parking;
+}
+
+/**
+ * readParking, with the licences it was worked out from: one read of the rows, so the licence
+ * notice job (licence-notices.ts) decides its notices and its parked rows from the same licences.
+ */
+export async function readLicencesAndParking(
+  tx: OrgReadTx,
+  now: Date,
+): Promise<{ readonly grants: readonly LicenceGrant[]; readonly parking: Parking }> {
   const rows = await licenceRows(tx);
-  const state = licenceStateOfRows(rows, now);
-  if (state.state !== 'active') return parkingOf(rows, [], now);
+  return { grants: rows.map(licenceGrantOf), parking: await readParkingOfRows(tx, rows, now) };
+}
+
+/**
+ * readParking for a caller that has the organisation's licence rows already (every one of them,
+ * read on `tx`): the hold decision of the player routes (holding.ts), which reads them with the
+ * notices it rests on.
+ */
+export async function readParkingOfRows(
+  tx: OrgReadTx,
+  rows: readonly GrantRow[],
+  now: Date,
+): Promise<Parking> {
+  if (licenceStateOfRows(rows, now).state !== 'active') return parkingOf(rows, [], now);
   const ids = await displaysInUse(tx);
-  const ordered =
-    ids.length > state.limit ||
-    announcedDrops(rows.map(licenceGrantOf), nowOf(now), ids.length).length > 0;
-  return parkingOf(rows, ordered ? await inListOrder(tx, ids) : ids, now);
+  const parking = parkingOf(rows, ids, now);
+  // How many are parked now or soon is the same in any order; which ones is not.
+  if (parking.parked.size === 0 && parking.parkedFrom.size === 0) return parking;
+  return parkingOf(rows, await inListOrder(tx, ids), now);
 }
 
 /**
@@ -373,7 +487,9 @@ export function screenParkedMessage(inUse: number, limit: number): string {
   const over = inUse - limit;
   const which =
     over === 1 ? 'so the one added last is parked' : `so the ${String(over)} added last are parked`;
-  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.`;
+  // The hold sentence of the one banner table's parked row, in place of "It keeps playing what it
+  // has." (decision 22, point 1).
+  return `This screen is parked: ${String(inUse)} screens are connected and this organisation has ${licences}, ${which}. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.`;
 }
 
 /**

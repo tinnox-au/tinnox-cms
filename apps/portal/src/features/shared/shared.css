@@ -776,8 +776,12 @@
 
 /* ---------- ScreenLicencePills (parked screens) ---------- */
 
+/* Two pills can show together ("Held" and "Parked", or "Parked" and "Holding screen from"): a
+   gap between them, and the second wraps under the first in a narrow Status cell. */
 .tx-shared-licence-pills {
   display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
   min-inline-size: 0;
   max-inline-size: 100%;
   vertical-align: middle;

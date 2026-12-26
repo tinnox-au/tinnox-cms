@@ -10,7 +10,8 @@
  *   button, so it ends on the line the fields end on, and stays as close under the title as on
  *   a centred dialog.
  * - Focus on open on a touch screen: a picker keeps focus on the dialog, so the keyboard does
- *   not rise over its list; a form whose one field is the whole task still focuses the field.
+ *   not rise over its list, and so does the emergency form, whose Heading has it with a mouse
+ *   (CMS-111); a form whose one field is the whole task still focuses the field.
  *
  * Each dialog is the one its dialog scan renders (dialogScans.test-support.tsx), with the API
  * answers that scan serves.
@@ -171,14 +172,22 @@ describe('a dialog as a phone sheet', () => {
 
   it('on a touch screen a picker keeps focus on the dialog, a one-field form on its field', async () => {
     await setPageWidth(PHONE_WIDTHS[1], 844);
-    // With a mouse, the search has focus, ready for typing.
+    // With a mouse, the search has focus, ready for typing, and so has the emergency Heading.
     let dialog = await open('layout picker dialog');
     expect(document.activeElement).toBe(one('input[type="search"]', dialog));
+    await cleanup();
+    dialog = await open('send emergency message dialog');
+    expect(document.activeElement).toBe(one('[data-testid="emergency-send-heading"]', dialog));
     await cleanup();
 
     await withTouch(async () => {
       dialog = await open('layout picker dialog');
       expect(document.activeElement, 'the picker itself has focus').toBe(dialog);
+      await cleanup();
+
+      // A form of several parts: the keyboard would cover Severity, the preview and the screens.
+      dialog = await open('send emergency message dialog');
+      expect(document.activeElement, 'the emergency form itself has focus').toBe(dialog);
       await cleanup();
 
       dialog = await open('new folder dialog');

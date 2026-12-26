@@ -100,6 +100,10 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
     'D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md section 5.2); a batch row is the receipt of what a player sent, and the hourly purge only removes rows past their retention',
   play_record:
     "D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md sections 5.2 and 6.1): the player's own log of what it showed, kept in its own table and never an audit row; the hourly purge only removes rows past their retention",
+  play_quarter:
+    'D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md section 5.2), and these are the same records added up by the trigger that stores them (section 5.7); the hourly purge only removes rows past their retention',
+  play_day:
+    'D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md section 5.2), and these are the same records added up by the trigger that stores them (section 5.7); the hourly purge only removes rows past their retention',
   login_state:
     'D3: pre-sign-in login state grants nothing, and the outcome of the sign-in it belongs to is audited at the callback',
   wayfinding_link_day:
@@ -132,6 +136,7 @@ export const EXEMPT_FUNCTIONS: Readonly<Record<string, string>> = {
   'sec.pairing_purge': 'D3: purge; deletes pairing sessions past their retention',
   'sec.heartbeat_log_purge': 'D3: purge; deletes heartbeat history past its retention',
   'sec.play_record_purge': 'D3: purge; deletes play batches and their records past their retention',
+  'sec.play_total_purge': 'D3: purge; deletes the totals of play records past their retention',
 };
 
 /** The shapes of write that EXEMPT_SHAPES can name; NOTE_FUNCTION has a branch for each. */

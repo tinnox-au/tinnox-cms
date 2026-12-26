@@ -139,6 +139,9 @@ export const OTHER_ROUTE_AUDIT: Readonly<Record<string, OtherRouteAudit>> = Obje
   [`POST ${ROUTES.authLogout}`]: other(audits('auth.logout'), ['security.csrf_rejected']),
 
   [`POST ${ROUTES.alertRecipientConfirm}`]: other(audits('alert_recipient.confirm')),
+  // Public too: a licence contact's confirmation link (docs/licence-email-phase-design.md
+  // section 3.2, item 26). An unknown, used or expired link changes nothing and writes nothing.
+  [`POST ${ROUTES.licenceContactConfirm}`]: other(audits('org.licence_contact_confirm')),
 
   // sec.pairing_create first marks expired every pending session whose time has passed, also
   // when this request is then rate-limited and creates none: that mark is not audited, as
@@ -201,6 +204,12 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
     'provision-member org-create with the licence options and licence-grant (scripts/lib/provision.ts), in the transaction that inserts the licence',
   'org.licence_end':
     'provision-member licence-end (scripts/lib/provision.ts), in the transaction that sets the end of the licence',
+  'org.licence_contact_set':
+    'provision-member licence-contact, and org-create and licence-grant with --contact (scripts/lib/provision.ts), in the transaction that writes the list, with the licence when there is one',
+  'org.licence_notice':
+    'the licence notice job, with each claim, close and "sent" of a notice (apps/api/src/licence-notices.ts)',
+  'org.licence_contact_confirm_issued':
+    "the licence notice job, when it stores the hash of a contact's confirmation link (apps/api/src/licence-notices.ts)",
   'media.validate':
     "the media pipeline, when the worker's verdict arrives or a job times out (apps/api/src/media/pipeline.ts)",
   'membership.create':
@@ -223,8 +232,8 @@ interface JobAudit {
 }
 
 /**
- * What each job that runs with no request audits: the alert check, the media pipeline and the
- * count of map link opens. Its
+ * What each job that runs with no request audits: the alert check, the licence notice job, the
+ * media pipeline and the count of map link opens. Its
  * actions are the ones OFF_ROUTE_AUDIT gives to the job's file (route-audit.test.ts), and the
  * permit of the job's changes carries the row (jobs.ts), so a job is held to it at run time as
  * a route is to its own.
@@ -236,6 +245,16 @@ export const JOB_AUDIT = Object.freeze({
     // An episode closed without an e-mail is not audited, as today (alert_closed_silently;
     // exempt under D3, CMS-36; docs/portal-v2/stage-c-alerts.md section 9 rows 7 and 22).
     grants: Object.freeze(['alert_closed_silently'] as const),
+  }),
+  // The licence notice job (docs/licence-email-phase-design.md sections 5.2 and 5.4, item 25). It
+  // writes a row of `licence_notice` and closes the parked ones, each claim, close and "sent" with
+  // an org.licence_notice event (step attempt, closed or sent, so a day's try is on record before
+  // its e-mail goes out), and stores the hash of a contact's confirmation link with an
+  // org.licence_contact_confirm_issued event. Every change of the job is audited: it has no
+  // grants, because every change it makes has its row, a notice whose sends all failed included.
+  licence_notices: Object.freeze({
+    file: 'apps/api/src/licence-notices.ts',
+    audit: audits('org.licence_notice', 'org.licence_contact_confirm_issued'),
   }),
   media_pipeline: Object.freeze({
     file: 'apps/api/src/media/pipeline.ts',

@@ -99,7 +99,9 @@ export function usePoll<T>(
     void read();
     const readIfDue = () => {
       if (document.visibilityState !== 'visible' || options.current.resting?.() === true) return;
-      if (Date.now() - startedAt.current >= everyMs) void read();
+      const since = Date.now() - startedAt.current;
+      // Below zero the computer's clock was set back: due, or it would wait until it caught up.
+      if (since < 0 || since >= everyMs) void read();
     };
     const timer = window.setInterval(readIfDue, everyMs / 6);
     document.addEventListener('visibilitychange', readIfDue);

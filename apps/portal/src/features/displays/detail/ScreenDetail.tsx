@@ -13,8 +13,14 @@ import {
   screenDetailTabOf,
   type ScreenDetailOpenTabId,
 } from '../../../lib/screenDetail.ts';
+import { pairAfterwardsText, pairAgainLimit } from '../../../lib/licence.ts';
 import { playbackReportPathFor } from '../../../lib/playbackReport.ts';
-import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
+import {
+  useCan,
+  useCanOnceGiven,
+  useRefreshSession,
+  useSession,
+} from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { ChartColumn } from '../../../ui/icons.ts';
 import { ButtonLink, ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
@@ -47,6 +53,7 @@ export interface ScreenDetailProps {
 export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: ScreenDetailProps) {
   const { display, site } = data;
   const push = usePush();
+  const refreshSession = useRefreshSession();
   const toast = useToast();
   const navigate = useNavigate();
   const tags = useTags('display');
@@ -54,19 +61,19 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   const [params, setParams] = useSearchParams();
   const tab = screenDetailTabOf(params.get('tab'));
 
-  // ---- What the role may change, decided per section when the page opens ----
+  // ---- What the member may change, per section: once given, it stays (useCanOnceGiven) ----
   // `screen.pair` covers pairing (an add) and revoking (a removal, which a read-only organisation
   // may still make; licence spec 6.1; MIXED_KEY_REMOVALS['screen.pair']): the code form follows
   // `pairing`, revoking `canRevoke`.
   const canRevoke = useCan('screen.pair', 'remove');
   const readOnly = {
-    details: !useCanAtMount('screen.details'),
-    canvas: !useCanAtMount('screen.setup'),
-    pairing: !useCanAtMount('screen.pair'),
+    details: !useCanOnceGiven('screen.details'),
+    canvas: !useCanOnceGiven('screen.setup'),
+    pairing: !useCanOnceGiven('screen.pair'),
     // Putting tags on a screen is part of its details; creating one needs screen.setup.
-    tags: !useCanAtMount('screen.details'),
-    workingHours: !useCanAtMount('screen.hours'),
-    alerts: !useCanAtMount('screen.alerts'),
+    tags: !useCanOnceGiven('screen.details'),
+    workingHours: !useCanOnceGiven('screen.hours'),
+    alerts: !useCanOnceGiven('screen.alerts'),
   };
   const selectTab = (next: ScreenDetailOpenTabId) => {
     setParams(new URLSearchParams(screenDetailSearch(window.location.search.slice(1), next)), {
@@ -97,6 +104,15 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     onReload();
     setStatusKey((value) => value + 1);
   }, [onReload]);
+  /**
+   * The player is gone, or may be. That may unpark another screen, so the push plan is read again
+   * too, and the session, whose licence counts the screens in use.
+   */
+  const afterPlayerGone = () => {
+    afterPlayerChange();
+    push.refresh();
+    refreshSession();
+  };
   /** The answer of the last pairing claim that went through, for the Pairing tab to show. */
   const [claim, setClaim] = useState<PairingClaimResponse | null>(null);
 
@@ -116,7 +132,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   // A tag created in the Tags tab's picker joins the tags draft. Kept here with the other drafts:
   // the tab unmounts when another opens, and the create's answer must still land (FCX-03).
   const newTag = useNewTag(tags, {
-    readOnly: !useCanAtMount('screen.setup'),
+    readOnly: !useCanOnceGiven('screen.setup'),
     onCreated: (created) => {
       if (!drafts.tags.draft.includes(created.id)) {
         drafts.tags.edit([...drafts.tags.draft, created.id]);
@@ -145,13 +161,13 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
           failure: null,
           result: revokeOutcomeText(result.revokedRegistrationId, result.cancelledPairingCount),
         });
-        afterPlayerChange();
+        afterPlayerGone();
       })
       .catch((error: unknown) => {
         const failure = writeFailureOf(error);
         setRevoke({ origin, confirming: false, busy: false, failure, result: null });
         // The player may or may not have been revoked: the screen says which (SCR-11).
-        if (failure.kind === 'unconfirmed') afterPlayerChange();
+        if (failure.kind === 'unconfirmed') afterPlayerGone();
       });
   };
   const dismissRevoke = () => {
@@ -269,15 +285,13 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
         onDeleted={(screen, alreadyGone) => {
           releaseAll(allDrafts);
           push.refresh();
+          refreshSession();
           void navigate('/screens');
           if (alreadyGone) toast.info(`${screen.name} was already deleted`);
           else toast.success(`${screen.name} deleted`);
         }}
-        onUnsure={() => {
-          // The server may have deleted it: read the screen, its status and the push plan again.
-          afterPlayerChange();
-          push.refresh();
-        }}
+        // The server may have deleted it: everything about it is read again.
+        onUnsure={afterPlayerGone}
         rowFocus="opener"
       />
     </EditorPage>
@@ -305,6 +319,8 @@ export function EndPairingDialog({
   readonly onCancel: () => void;
 }) {
   const endPairing = endPairingWords(paired);
+  const { licence } = useSession();
+  const again = pairAgainLimit(licence, 1);
   return (
     <ConfirmDialog
       open={open}
@@ -322,14 +338,14 @@ export function EndPairingDialog({
           The player paired with <strong>{screenName}</strong> will lose access immediately. To use
           it again it must be paired with a new code. Content it already cached stays on the device
           until it is reset there. Every pairing code accepted for this screen that no player has
-          collected yet is cancelled too.
+          collected yet is cancelled too.{again !== null && ` ${again}`}
         </p>
       ) : (
         <p>
           This applies to the whole screen: every pairing code accepted for{' '}
           <strong>{screenName}</strong> that no player has collected yet will stop working. If a
-          player has collected its credential in the meantime, that credential is revoked. To pair a
-          player afterwards, enter the code it shows then.
+          player has collected its credential in the meantime, that credential is revoked.{' '}
+          {pairAfterwardsText(licence)}
         </p>
       )}
     </ConfirmDialog>

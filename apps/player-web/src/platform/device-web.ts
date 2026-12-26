@@ -5,6 +5,7 @@
 // The address of a web page crosses in one call, `prepare`'s body. Nothing here keeps it, logs
 // it or puts it into an error: a failed call is a LocalFault that names the call, never its body.
 import {
+  TOUCH_IMAGE_FEATURE,
   WEB_ROUTES,
   WebPrepareResponseSchema,
   WebShowResponseSchema,
@@ -26,7 +27,7 @@ export const WEB_CALL_TIMEOUT_MS = 5_000;
 /** How long the features the supervisor named are believed before they are asked again. */
 export const WEB_FEATURES_MAX_AGE_MS = 60_000;
 
-const NO_FEATURES: WebFeatures = { window: false, frame: false };
+const NO_FEATURES: WebFeatures = { window: false, frame: false, touch: null };
 
 /** The code of a refusal's body (`{ error }`), or null. */
 function refusalOf(json: unknown): string | null {
@@ -59,6 +60,7 @@ export function createDeviceWeb(
       features: {
         window: parsed.data.features['web-window-1'],
         frame: parsed.data.features['web-frame-1'],
+        touch: parsed.data.features[TOUCH_IMAGE_FEATURE] === true,
       },
       at: now(),
     };

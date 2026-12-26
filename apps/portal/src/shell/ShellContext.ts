@@ -2,10 +2,11 @@ import { createContext, useContext } from 'react';
 
 /** Sign-out as the account menu starts it and the page frames report it. */
 export interface SignOutControl {
-  /** True from the press until the session has ended or the attempt has failed. */
+  /** True from the start of the attempt until the session has ended or the attempt has failed. */
   readonly busy: boolean;
   /** Why the last attempt failed, or null. Shown by the page frame as an alert. */
   readonly error: unknown;
+  /** Signs out; a page with unsaved changes asks "Leave without saving?" first. */
   readonly start: () => void;
   readonly dismissError: () => void;
 }

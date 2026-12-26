@@ -1,6 +1,6 @@
 import type { PlaylistSummaryDto } from '@tinnox/contracts';
 import { ExternalLink } from '../../ui/icons.ts';
-import { ButtonLink, Select, type FieldControlProps } from '../../ui/index.ts';
+import { ButtonLink, Select, VisuallyHidden, type FieldControlProps } from '../../ui/index.ts';
 import './shared.css';
 
 export interface PlaylistSelectProps {
@@ -21,8 +21,8 @@ export interface PlaylistSelectProps {
 
 /**
  * A native select of every playlist with, beside it, a link to the chosen one. The link is
- * how an operator reaches the playlist a push issue names; the leave guard covers unsaved
- * changes.
+ * how an operator reaches the playlist a push issue names; it opens a new tab, so unsaved changes
+ * stay on the page.
  */
 // shortcut: native selects list every playlist; switch to PlaylistPickerDialog when organisations have hundreds of playlists.
 export function PlaylistSelect({
@@ -62,9 +62,12 @@ export function PlaylistSelect({
           variant="ghost"
           icon={ExternalLink}
           to={`/playlists/${value}`}
+          target="_blank"
+          rel="noopener noreferrer"
           data-testid={openTestId}
         >
           Open playlist
+          <VisuallyHidden>, in a new tab</VisuallyHidden>
         </ButtonLink>
       )}
     </div>

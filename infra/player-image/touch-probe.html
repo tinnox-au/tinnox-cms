@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <!-- What the browser says of a touch, for the bench test of a touch panel (README.md section 21):
+       opened over the player by pi-touch-bench.sh open. No image and no release holds it. It has
+       none of the player's own protection, so it also shows what Chromium does with a gesture that
+       nothing in the page refuses. -->
+  <meta charset="utf-8" />
+  <title>Touch probe</title>
+  <style>
+    html {
+      font: 28px/1.4 sans-serif;
+      background: #fff;
+      color: #000;
+    }
+    body {
+      margin: 0;
+      min-height: 200vh;
+    }
+    #said {
+      position: fixed;
+      inset: 20% 15% auto;
+      white-space: pre-wrap;
+    }
+    .corner {
+      position: fixed;
+      width: 60px;
+      height: 60px;
+      background: #06c;
+    }
+    .dot {
+      position: fixed;
+      width: 24px;
+      height: 24px;
+      margin: -12px;
+      border-radius: 50%;
+      background: #c00;
+      pointer-events: none;
+    }
+  </style>
+  <body>
+    <div class="corner" style="top: 0; left: 0"></div>
+    <div class="corner" style="top: 0; right: 0"></div>
+    <div class="corner" style="bottom: 0; left: 0"></div>
+    <div class="corner" style="bottom: 0; right: 0"></div>
+    <div id="said"></div>
+    <script>
+      const seen = {
+        touches: 0,
+        most: 0,
+        pointer: 'none yet',
+        at: '',
+        cancelled: 0,
+        menu: 0,
+        back: 0,
+      };
+      const down = new Set();
+      const say = () => {
+        document.getElementById('said').textContent =
+          `Touch points the browser reports: ${navigator.maxTouchPoints}\n` +
+          `Last pointer: ${seen.pointer} ${seen.at}\n` +
+          `Presses: ${seen.touches}, most at once: ${seen.most}\n` +
+          `Taken by the browser (pointercancel): ${seen.cancelled}, menus asked for: ${seen.menu}\n` +
+          `Went back: ${seen.back}\n` +
+          `Zoom: ${visualViewport.scale.toFixed(2)}, scrolled: ${Math.round(scrollY)}\n` +
+          `Visible: ${document.visibilityState}, focus: ${document.hasFocus()}`;
+      };
+      addEventListener('pointerdown', (event) => {
+        down.add(event.pointerId);
+        seen.touches += 1;
+        seen.most = Math.max(seen.most, down.size);
+        seen.pointer = event.pointerType;
+        seen.at = `at ${Math.round(event.clientX)}, ${Math.round(event.clientY)} of ${innerWidth} x ${innerHeight}`;
+        const dot = document.createElement('div');
+        dot.className = 'dot';
+        dot.style.left = `${event.clientX}px`;
+        dot.style.top = `${event.clientY}px`;
+        document.body.append(dot);
+        setTimeout(() => dot.remove(), 3000);
+        say();
+      });
+      // An earlier page for a swipe to go back to. Chromium passes over one made without a touch.
+      addEventListener('click', () => history.pushState(null, ''), { once: true });
+      addEventListener('popstate', () => (seen.back += 1));
+      addEventListener('pointerup', (event) => down.delete(event.pointerId));
+      addEventListener('pointercancel', (event) => {
+        down.delete(event.pointerId);
+        seen.cancelled += 1;
+      });
+      addEventListener('contextmenu', () => (seen.menu += 1));
+      setInterval(say, 500);
+      say();
+    </script>
+  </body>
+</html>

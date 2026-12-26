@@ -49,7 +49,11 @@ const RANDOM =
 const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
 const LICENCE_STAFF_ONLY =
-  "No route can trip it: only TINNOX's staff licence commands (scripts/lib/provision.ts) write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on eight of its columns and no other right (grants.json). The tool trips none of them either: its insert skips a conflicting row (ON CONFLICT DO NOTHING), then answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. When the tool answers a violation by name, the name moves to CONSTRAINTS.";
+  "No route can trip it: only TINNOX's staff licence commands (scripts/lib/provision.ts) write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on nine of its columns (the reason since 0029) and no other right (grants.json). The tool trips none of them either: its insert skips a conflicting row (ON CONFLICT DO NOTHING), then answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. A second trial that is not void (licence_grant_one_trial, 0029) is skipped the same way, so nothing is written and nothing is raised: the tool refuses it inside the organisation before the insert (also unless the organisation is in try-out), and when a concurrent run commits its trial between that check and the insert, the insert writes nothing and the tool looks the trial up and answers the same refusal (the organisation already has a trial), after the request reference (a repeat) and before it draws another number (docs/licence-trials-design.md section 4.5; tests/integration/provision-member.test.ts, two runs at once). When the tool answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_CONTACT_STAFF_ONLY =
+  "No route can trip it: only TINNOX's staff commands (licence-contact, and --contact of org-create and licence-grant) add or remove a contact (0035; docs/licence-email-phase-design.md section 3.1), through replaceContacts (scripts/lib/provision.ts), whose insert skips an address the organisation already has (ON CONFLICT (org_id, email) DO NOTHING) after refusing one given twice. tinnox_app holds SELECT and UPDATE of the four confirmation columns, which the key does not read, and no INSERT (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_NOTICE_JOB =
+  "No request can trip it, and no user would see it: only the licence notice job (apps/api/src/licence-notices.ts; docs/licence-email-phase-design.md section 5.2) writes licence_notice (0035), and it has no caller to answer. The job decides what is due from the organisation's existing rows and runs under its own session lock (licence_notices), and its claim inserts with ON CONFLICT DO NOTHING, then adds an attempt only to that notice's own row while it is unsent and open; so a notice already claimed, or a second open row for a parked screen, writes nothing and is not raised. A violation that did reach it would fail that organisation's claim, which commits nothing and sends nothing: a bug, logged with its error.";
 const EMERGENCY_MESSAGE =
   'Points at an emergency message with the organisation in the key. The trigger (apps/api/src/routes/emergency.ts) inserts targets only for the message it has just inserted in the same transaction, and the heartbeat (apps/api/src/player-emergency.ts) names only a message it has just read under row-level security. Messages are never deleted: tinnox_app holds no DELETE on emergency_message (grants.json).';
 const EMERGENCY_TRIGGER =
@@ -62,13 +66,12 @@ const PLAY_NOT_BUILT =
   'No route writes play batches or records yet (0021 is step 2 of CMS-16; docs/portal-v2/stage-c-playback-report.md section 11). POST /player/plays of step 3 will write a batch and its records in one statement, for the display and registration of the verified device credential, and only records it has joined to a publication of that display under row-level security, with the item read from the stored manifest (section 5.2). Displays and publications are never deleted (grants.json; deleted_at, 0017). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 const PLAY_BATCH_ONCE =
   'The idempotency key of a play batch (0021; docs/portal-v2/stage-c-playback-report.md section 3.2). No route writes it yet: POST /player/plays of step 3 (CMS-16) will answer a second batch with the same id for the display as a duplicate with 200, by ON CONFLICT on this key or a lookup under a lock, never as a refusal. The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+const PLAY_TOTALS =
+  'Written only by sec.play_totals_add, the trigger of play_record (0032), from rows play_record has just taken: they passed its own keys to the organisation and the display, neither of which is ever deleted (grants.json; deleted_at, 0017). The insert is ON CONFLICT on the unique key, so a second record of a block is added to it, not refused.';
 const WAYFINDING_MAP_HELD =
-  'Points at a wayfinding map with the organisation in the key. The operator routes (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) write a version or a link only for a map they have locked FOR SHARE in the same transaction WHERE deleted_at IS NULL under row-level security, and answer 404 for a map that is not there, so the map exists; a deletion, which updates the row, waits for that lock. Maps are never deleted: tinnox_app holds no DELETE on wayfinding_map (grants.json).';
+  'Points at a wayfinding map with the organisation in the key. The operator routes (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2; wayfinding-closures.ts, step 5.2) write a version, a link or a closure only for a map they have locked FOR SHARE in the same transaction WHERE deleted_at IS NULL under row-level security, and answer 404 for a map that is not there, so the map exists; a deletion, which updates the row, waits for that lock. Maps are never deleted: tinnox_app holds no DELETE on wayfinding_map (grants.json).';
 const WAYFINDING_PUBLISH =
-  'The publish (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) sets published_version_id only to the version it has just published, in the same transaction: it locks the map FOR UPDATE WHERE deleted_at IS NULL, locks the version FOR UPDATE WHERE map_id is that map, refuses one already published, and sets its publish columns WHERE published_at IS NULL before it names it, so the key holds. The withdrawal sets it to NULL, which the key does not check (MATCH SIMPLE).';
-const WAYFINDING_CLOSURE_NOT_BUILT =
-  'No route writes closures: tinnox_app holds SELECT on wayfinding_closure and no other right (grants.json), and phase 5 of docs/wayfinding-plan.md brings the routes and their grants. The phase that adds the write decides whether a route maps the name.';
-
+  'The publish (apps/api/src/routes/wayfinding.ts, CMS-116 step 2.2) sets published_version_id only to a version of that map that is published, in the same transaction: it locks the map FOR UPDATE WHERE deleted_at IS NULL, locks the version FOR UPDATE WHERE map_id is that map, and either sets its publish columns WHERE published_at IS NULL before it names it, or, for an earlier version published again (step 5.3), names one whose publish columns are already set and leaves them as they are; one already published is refused without that request, so the key holds. The withdrawal sets it to NULL, which the key does not check (MATCH SIMPLE).';
 const DOCUMENT_PAGES_NOT_BUILT =
   'No route writes page rows yet (0022 is step 3 of CMS-17; docs/portal-v2/stage-c-documents.md sections 3.1 and 3.2): the API refuses application/pdf. Step 4 inserts the pages of a document with its verdict, in the transaction that reads and updates that document row, numbered 1 to page_count by the server, once each; deleting a document row cascades to its pages (ON DELETE CASCADE). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 
@@ -92,6 +95,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   playlist_item_org_id_fkey: ORG_ONLY,
   playlist_org_id_fkey: ORG_ONLY,
   publication_asset_org_id_fkey: ORG_ONLY,
+  publication_map_asset_org_fk: ORG_ONLY,
   publication_org_id_fkey: ORG_ONLY,
   schedule_event_org_id_fkey: ORG_ONLY,
   schedule_org_id_fkey: ORG_ONLY,
@@ -126,6 +130,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   display_delivery_desired_publication_id_org_id_display_id_fkey: PUBLICATION,
   display_delivery_downloaded_publication_id_org_id_display__fkey: PUBLICATION,
   publication_asset_publication_id_org_id_fkey: PUBLICATION,
+  publication_map_asset_publication_fk: PUBLICATION,
   display_delivery_reporting_registration_id_org_id_fkey: REGISTRATION,
   heartbeat_log_registration_id_org_id_fkey: REGISTRATION,
 
@@ -189,6 +194,8 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   media_tag_pkey: UPSERT,
   layout_zone_pkey: POSITIONS,
   publication_asset_pkey: POSITIONS,
+  publication_map_asset_pkey:
+    "One row per wayfinding item of a new publication, at the item's index in the manifest the same transaction wrote (0030), so no two collide.",
   schedule_event_pkey: POSITIONS,
   login_state_pkey: RANDOM,
   session_pkey: RANDOM,
@@ -222,6 +229,24 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   licence_grant_org_id_fkey: LICENCE_STAFF_ONLY,
   licence_grant_org_request_ref_key: LICENCE_STAFF_ONLY,
   licence_grant_pkey: GENERATED_ID,
+  // Licence trials (0029): one trial that is not void per organisation.
+  licence_grant_one_trial: LICENCE_STAFF_ONLY,
+
+  // Licence contacts and notices (0035), written by the staff tool and the notice job (E3-E5).
+  licence_contact_guard:
+    "Refuses a change of a licence contact's id, organisation or address; a confirmed_at that is set a second time, cleared, set with no link out or set at or after the link's expiry; a change of the link (confirm_token_hash, confirm_expires_at) that is neither a new hash with confirm_links one higher in the same statement nor both cleared in the statement that confirms, with confirm_links as it was; and a change of confirm_links with no new link (0035). tinnox_app holds no UPDATE on id, org_id or email (grants.json), so that branch is beyond its grant; the confirmation route (apps/api/src/routes/licence-contacts.ts; docs/licence-email-phase-design.md section 3.2) sets confirmed_at and clears the link in one statement WHERE confirmed_at IS NULL and the link has not expired by the API host's clock, the time it writes, and the notice job (apps/api/src/licence-notices.ts) stores each link's hash and expiry and adds one to confirm_links in one statement WHERE the contact is unconfirmed, has had fewer than three links and its last has expired, so neither reaches a refusal. The staff tool (scripts/lib/provision.ts) adds and removes rows and updates none. When one of them answers a violation by name, the name moves to CONSTRAINTS.",
+  licence_contact_org_email_key: LICENCE_CONTACT_STAFF_ONLY,
+  licence_contact_org_id_fkey: ORG_ONLY,
+  licence_contact_pkey: GENERATED_ID,
+  licence_contact_token_key: RANDOM,
+  licence_notice_display_fk:
+    "Points at a display with the organisation in the key. Only the licence notice job (apps/api/src/licence-notices.ts) writes licence_notice, and it names a screen only in a 'parked' row, for a screen it has just read as parked in that organisation under row-level security. Displays are never deleted: a deleted screen keeps its row (deleted_at, 0017), and tinnox_app holds no DELETE on display (grants.json).",
+  licence_notice_once: LICENCE_NOTICE_JOB,
+  licence_notice_open_parked: LICENCE_NOTICE_JOB,
+  licence_notice_org_id_fkey: ORG_ONLY,
+  licence_notice_pkey: GENERATED_ID,
+  licence_notice_guard:
+    "Refuses a change of what a licence notice is about or of its first attempt, fewer attempts, an earlier last_attempt_at, and a second setting of sent_at, recipients or closed_at (0035). No route writes licence_notice. tinnox_app holds UPDATE on last_attempt_at, attempts, sent_at, recipients and closed_at alone (grants.json), and the notice job (apps/api/src/licence-notices.ts; docs/licence-email-phase-design.md section 5.2) adds an attempt only WHERE the last one is at least a day before the run's time of the API host's clock, which it writes, and sets sent_at with recipients WHERE sent_at IS NULL and closed_at WHERE closed_at IS NULL, so it never reaches a set value.",
 
   // Emergency messages (0020).
   display_delivery_reported_emergency_fk: EMERGENCY_HEARTBEAT,
@@ -251,11 +276,19 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   play_record_pkey: GENERATED_ID,
   play_record_publication_fk: PLAY_NOT_BUILT,
 
+  // Their totals (0032).
+  play_day_display_fk: PLAY_TOTALS,
+  play_day_key: PLAY_TOTALS,
+  play_day_org_id_fkey: PLAY_TOTALS,
+  play_quarter_display_fk: PLAY_TOTALS,
+  play_quarter_key: PLAY_TOTALS,
+  play_quarter_org_id_fkey: PLAY_TOTALS,
+
   // Wayfinding maps (0027): the operator routes of step 2.2 write maps, versions and links.
-  wayfinding_closure_cleared_by_fk: WAYFINDING_CLOSURE_NOT_BUILT,
-  wayfinding_closure_created_by_fk: WAYFINDING_CLOSURE_NOT_BUILT,
+  wayfinding_closure_cleared_by_fk: ACTOR,
+  wayfinding_closure_created_by_fk: ACTOR,
   wayfinding_closure_id_org_id_key: COMPOSITE_TARGET,
-  wayfinding_closure_map_fk: WAYFINDING_CLOSURE_NOT_BUILT,
+  wayfinding_closure_map_fk: WAYFINDING_MAP_HELD,
   wayfinding_closure_pkey: GENERATED_ID,
   wayfinding_link_created_by_fk: ACTOR,
   wayfinding_link_day_link_fk:
@@ -276,19 +309,21 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   wayfinding_map_version_id_org_id_key: COMPOSITE_TARGET,
   wayfinding_map_version_imported_by_fk: ACTOR,
   wayfinding_map_version_map_fk: WAYFINDING_MAP_HELD,
+  publication_map_asset_version_fk:
+    'Points at the published map version a push has just read, with the organisation in the key (0030). Version rows are never deleted: tinnox_app holds no DELETE on wayfinding_map_version (grants.json) and wayfinding_map_version_guard refuses a change, so the row exists; the key is there to refuse a later removal of a version a screen still shows.',
   wayfinding_map_version_pkey: GENERATED_ID,
   wayfinding_map_version_published_by_fk: ACTOR,
   wayfinding_map_version_published_key: COMPOSITE_TARGET,
 
   // Named guards.
   wayfinding_closure_guard:
-    'Refuses any change to a cleared closure (0027). No route writes closures yet; the clear of phase 5 will write WHERE cleared_at IS NULL and answer 404 for a closure that has ended, so it never reaches a cleared row.',
+    'Refuses any change to a cleared closure (0027). The clear (apps/api/src/routes/wayfinding-closures.ts) writes WHERE cleared_at IS NULL and answers 404 for a closure already cleared or ended, so it never reaches a cleared row.',
   wayfinding_link_guard:
     'Refuses any change to a revoked link, and a change of the token or the map of any link (0027). tinnox_app holds UPDATE on revoked_at and revoked_by alone (grants.json), and the revocation (apps/api/src/routes/wayfinding.ts) writes WHERE revoked_at IS NULL and answers 404 for a link already revoked, so it never reaches a revoked row.',
   wayfinding_map_guard:
     'Refuses any change to a deleted map (0027). Every write of the operator routes (apps/api/src/routes/wayfinding.ts) names a map WHERE deleted_at IS NULL, locking it first, and answers 404 when it is gone, as the display routes do (display_deleted_guard), so none reaches a deleted row.',
   wayfinding_map_version_guard:
-    'Refuses any change to a published version, and a change of anything but the publish columns of any version (0027). tinnox_app holds UPDATE on the four publish columns alone (grants.json), and the publish (apps/api/src/routes/wayfinding.ts) locks the version, answers one already published with 409 (audited as already_published), and writes WHERE published_at IS NULL, so it never reaches a published row.',
+    'Refuses any change to a published version, and a change of anything but the publish columns of any version (0027). tinnox_app holds UPDATE on the four publish columns alone (grants.json), and the publish (apps/api/src/routes/wayfinding.ts) locks the version, writes WHERE published_at IS NULL, and writes nothing to the row of one already published: it answers 409 (audited as already_published), or, when an earlier version is published again (step 5.3), changes the map alone. So it never reaches a published row.',
   emergency_message_guard:
     'Refuses any change to a cleared emergency message (0020). The clear (apps/api/src/routes/emergency.ts) writes WHERE cleared_at IS NULL and answers 404 for a message that has ended, so it never reaches a cleared row.',
   display_deleted_guard:
@@ -302,9 +337,11 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
  */
 export const UNNAMED_GUARDS: Readonly<Record<string, string>> = {
   'public.reject_change()':
-    'Refuses every change to rows that never change (audit_event, publication, publication_asset); no product code updates or deletes them.',
+    'Refuses every change to rows that never change (audit_event, publication, publication_asset, publication_map_asset); no product code updates or deletes them.',
   'public.player_registration_guard()':
     "Refuses a change to a revoked registration or to a registration's identity; the API and sec.pairing_complete only ever revoke a registration that is still active.",
+  'public.publication_map_asset_guard()':
+    'Refuses a map row added outside the transaction of its publication, or one whose version, size or hash differs from the manifest and the stored public document (0030); the push inserts the rows with their publication, from the same manifest, which it builds from the version row.',
   'public.publication_asset_guard()':
     'Refuses an asset added outside the transaction of its publication, or one that differs from the manifest; publishing.ts inserts the assets with their publication, from the same manifest.',
 };

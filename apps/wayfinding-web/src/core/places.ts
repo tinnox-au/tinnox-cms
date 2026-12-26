@@ -1,21 +1,25 @@
 import {
+  WAYFINDING_EMERGENCY_HEADING,
+  WAYFINDING_EMERGENCY_KINDS,
   WAYFINDING_V2_PLACE_KINDS,
+  wayfindingEmergencyLabel,
   wayfindingRefKey,
   type WayfindingCategoryV2,
   type WayfindingCoordinate,
   type WayfindingPlaceKindV2,
 } from '@tinnox/contracts';
-import type { CheckedWayfindingMap } from '@tinnox/domain';
+import {
+  wayfindingByName as byName,
+  wayfindingEmergencyPlaces,
+  type CheckedWayfindingMap,
+} from '@tinnox/domain';
 import { CATEGORY_NAMES, CATEGORY_ORDER } from './categories.ts';
 import { distanceToEdgeM, pointInPolygon, type Rings } from './geometry.ts';
 
-// The levels and places of a checked (public) map as the page lists them: the level picker, the
-// search, and the places by category. Everything is text, so it works with no map.
+// The levels and places of a checked (public) map as the page lists them: the level picker and
+// the places by category. The search over them is the domain's (wayfinding-search.ts). Everything is text, so it works with no map.
 
 type PublicMap = CheckedWayfindingMap['map'];
-
-/** "Dock 2" before "Dock 10", capitals and accents ignored. */
-const byName = new Intl.Collator('en-AU', { numeric: true, sensitivity: 'base' });
 
 export interface LevelEntry {
   readonly ref: string;
@@ -197,9 +201,13 @@ export function placeEntries(map: PublicMap, levels: readonly LevelEntry[]): rea
     .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(a.ref, b.ref));
 }
 
-/** The line under a place's name: its level, its category's name, and its code. */
+/**
+ * The line under a place's name: what an emergency place is, its level, its category's name, and
+ * its code.
+ */
 export function placeDetail(place: PlaceEntry): string {
   return [
+    wayfindingEmergencyLabel(place),
     place.levelLabel,
     place.category === null ? null : CATEGORY_NAMES[place.category],
     place.code,
@@ -247,6 +255,7 @@ export interface PlaceCategory {
 
 /** Every place kind is in exactly one category (the unit test holds it). */
 export const PLACE_CATEGORIES: readonly PlaceCategory[] = [
+  { id: 'emergency', heading: WAYFINDING_EMERGENCY_HEADING, kinds: WAYFINDING_EMERGENCY_KINDS },
   { id: 'shops', heading: 'Shops and food', kinds: ['shop', 'food', 'cafe'] },
   { id: 'toilets', heading: 'Toilets', kinds: ['toilet', 'accessible_toilet'] },
   {
@@ -254,9 +263,9 @@ export const PLACE_CATEGORIES: readonly PlaceCategory[] = [
     heading: 'Lifts, stairs and entrances',
     kinds: ['lift', 'stairs', 'escalator', 'entrance'],
   },
-  { id: 'help', heading: 'Information and help', kinds: ['information', 'first_aid', 'aed'] },
+  { id: 'help', heading: 'Information and help', kinds: ['information'] },
   { id: 'services', heading: 'Services', kinds: ['atm', 'library', 'office', 'room'] },
-  { id: 'safety', heading: 'Meeting points', kinds: ['assembly_point', 'kiosk'] },
+  { id: 'safety', heading: 'Meeting points', kinds: ['kiosk'] },
   { id: 'parking', heading: 'Parking', kinds: ['parking', 'accessible_parking'] },
   { id: 'site', heading: 'Gates, docks and weighbridges', kinds: ['gate', 'dock', 'weighbridge'] },
 ];
@@ -270,7 +279,10 @@ export interface CategoryGroup {
 /** The categories that have a place among `places`, in the order of PLACE_CATEGORIES. */
 export function categoryGroups(places: readonly PlaceEntry[]): readonly CategoryGroup[] {
   return PLACE_CATEGORIES.flatMap((category) => {
-    const members = places.filter((place) => category.kinds.includes(place.kind));
+    const members =
+      category.id === 'emergency'
+        ? wayfindingEmergencyPlaces(places)
+        : places.filter((place) => category.kinds.includes(place.kind));
     return members.length === 0
       ? []
       : [{ id: category.id, heading: category.heading, places: members }];
@@ -281,64 +293,4 @@ export function categoryGroups(places: readonly PlaceEntry[]): readonly Category
 export function uncategorisedKinds(): readonly WayfindingPlaceKindV2[] {
   const listed = PLACE_CATEGORIES.flatMap((category) => category.kinds);
   return WAYFINDING_V2_PLACE_KINDS.filter((kind) => !listed.includes(kind));
-}
-
-// ---------------------------------------------------------------------------------------------
-// Search.
-
-/** Letters and digits only, lower case, no accents, one space between words. */
-export function normaliseSearch(text: string): string {
-  return text
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
-}
-
-/** The most places a search lists at once. */
-export const SEARCH_LIMIT = 30;
-
-export interface SearchResult {
-  readonly matches: readonly PlaceEntry[];
-  /** How many places matched, which may be more than are listed. */
-  readonly total: number;
-}
-
-/** 0 is the best match. Every word of the query must be in the name or the code. */
-function score(place: PlaceEntry, query: string, words: readonly string[]): number | null {
-  const name = normaliseSearch(place.name);
-  const code = place.code === null ? '' : normaliseSearch(place.code);
-  const haystack = `${name} ${code}`;
-  if (!words.every((word) => haystack.includes(word))) return null;
-  if (code !== '' && code === query) return 0;
-  if (name === query) return 0;
-  if (name.startsWith(query)) return 1;
-  if (name.split(' ').some((part) => part.startsWith(words[0] ?? ''))) return 2;
-  return 3;
-}
-
-/**
- * The places whose name or code contains every word of `query` (capitals, accents and
- * punctuation ignored), best matches first, then by name. An empty query matches nothing.
- */
-export function searchPlaces(
-  places: readonly PlaceEntry[],
-  query: string,
-  limit = SEARCH_LIMIT,
-): SearchResult {
-  const normal = normaliseSearch(query);
-  if (normal === '') return { matches: [], total: 0 };
-  const words = normal.split(' ');
-  const scored = places.flatMap((place) => {
-    const value = score(place, normal, words);
-    return value === null ? [] : [{ place, value }];
-  });
-  scored.sort(
-    (a, b) =>
-      a.value - b.value ||
-      byName.compare(a.place.name, b.place.name) ||
-      byName.compare(a.place.ref, b.place.ref),
-  );
-  return { matches: scored.slice(0, limit).map((entry) => entry.place), total: scored.length };
 }

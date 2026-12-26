@@ -317,6 +317,7 @@ export class VirtualClock implements UpdateClock {
   #now = 0;
   #timers: { at: number; fire: () => void; live: boolean }[] = [];
   #held: { at: number; resolve: () => void }[] = [];
+  #onHold: (() => void)[] = [];
   /** Every sleep asked for, in order. */
   readonly slept: number[] = [];
   holdSleeps: boolean;
@@ -339,6 +340,7 @@ export class VirtualClock implements UpdateClock {
     return new Promise((resolve, reject) => {
       const entry = { at: this.#now + ms, resolve };
       this.#held.push(entry);
+      for (const waiter of this.#onHold.splice(0)) waiter();
       signal?.addEventListener(
         'abort',
         () => {
@@ -375,5 +377,14 @@ export class VirtualClock implements UpdateClock {
   /** Sleeps waiting for advance(). */
   get heldSleeps(): number {
     return this.#held.length;
+  }
+
+  /**
+   * Resolves once a sleep waits for advance(), at once if one does: the code under test has done
+   * all it does before that time, however long its real files and requests took.
+   */
+  untilHeld(): Promise<void> {
+    if (this.#held.length > 0) return Promise.resolve();
+    return new Promise((resolve) => this.#onHold.push(resolve));
   }
 }

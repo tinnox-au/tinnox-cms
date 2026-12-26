@@ -17,7 +17,7 @@ import { format, resolveConfig } from 'prettier';
 // The demo shopping centre: a made-up building of five levels (a basement car park, three shop
 // levels and the ground outside), as a format 2 map, generated so that a change is a change to
 // the tables below and is read in review. Nothing here is real: the names, the street plan and
-// the place (the origin of the stage 1A synthetic map in apps/wayfinding-web/dev-map, with the
+// the place (the origin of the invented yard in apps/wayfinding-web/test-site/yard.json, with the
 // centre a few hundred metres east of it) are invented.
 //
 // Everything is laid out in METRES east and north of the origin from the tables below, and
@@ -46,7 +46,7 @@ import { format, resolveConfig } from 'prettier';
 /** Metres east and north of the origin. */
 export type Metres = readonly [east: number, north: number];
 
-/** The invented origin: the one the synthetic map of dev-map is drawn about. */
+/** The invented origin: the one the yard of test-site/yard.json is drawn about. */
 const ORIGIN = { lon: 135, lat: -30 } as const;
 const METRES_PER_LAT = 111_194.93;
 const METRES_PER_LON = METRES_PER_LAT * Math.cos((30 * Math.PI) / 180);

@@ -48,6 +48,7 @@ import {
 import {
   auditStandalone,
   changePreOrg,
+  classifyDbError,
   deviceByRegistrationId,
   lockScreenLicences,
   pairingComplete,
@@ -64,9 +65,11 @@ import {
   acknowledgedEmergencyId,
   claimedEmergencyId,
   heartbeatRejection,
+  isVersion8Uuid,
   reduceHeartbeat,
+  withoutHoldingIds,
 } from '@tinnox/domain';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { changeAsDevice, verifyDeviceCredential, type VerifiedDevice } from '../auth/device.ts';
 import { AuthFailureGuard, clientKeyOf } from '../auth/failure-guard.ts';
@@ -84,6 +87,8 @@ import {
   type DeliveryRow,
 } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
+import { holdingIdOf, holdingManifestOf, readHeldDisplay } from '../holding.ts';
+import { publicDocumentsOf } from '../map-documents.ts';
 import { playerAssetType, serveObject } from '../media/serve.ts';
 import {
   activeEmergencyForDisplay,
@@ -136,10 +141,47 @@ function playerKey(request: FastifyRequest): string {
   return `ip:${request.ip}`;
 }
 
+/**
+ * Serves a map's public document to the player that holds its signed address: the bytes the
+ * publish stored, whose SHA-256 the manifest carries. JSON and nothing else: never sniffed, never
+ * a document in a browser (the sandbox policy the media answers carry), always a download, and
+ * unchanging for its id. The whole document in one answer, at most the format's 8 MB; a Range
+ * request is answered with all of it. A cached copy (304) is answered from the hash alone,
+ * without reading the document.
+ */
+async function serveMapDocument(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  map: {
+    readonly versionId: string;
+    readonly sha256: string;
+    readonly read: () => Promise<Buffer | null>;
+  },
+): Promise<FastifyReply> {
+  const etag = `"${map.sha256}"`;
+  void reply
+    .header('etag', etag)
+    .header('cache-control', 'private, max-age=31536000, immutable')
+    .header('accept-ranges', 'none')
+    .header('x-content-type-options', 'nosniff')
+    .header('content-security-policy', "default-src 'none'; sandbox")
+    .header('content-disposition', `attachment; filename="tinnox-map-${map.versionId}.json"`);
+  const ifNoneMatch = request.headers['if-none-match'];
+  if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').some((v) => v.trim() === etag)) {
+    return reply.code(304).send();
+  }
+  // A HEAD takes this path too: Fastify sends the headers and the size of the body it drops. No
+  // player sends one for a map, and the route's rate limit bounds what it costs.
+  const document = await map.read();
+  if (document === null) throw notFound('The media file');
+  return reply.type('application/json').send(document);
+}
+
 export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext): Promise<void> {
   const { db, config } = ctx;
   const limits = config.limits;
   const unscoped = poolAsTx(db);
+  const mapDocuments = publicDocumentsOf(ctx);
 
   // D7: exactly the player origin, only under /player, no credentials (the device token
   // travels in the Authorization header, never in a cookie). The device player's loopback
@@ -518,7 +560,17 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            WHERE dd.display_id = $1 AND dd.org_id = app_org_id()`,
           [device.displayId],
         );
-        return rows[0];
+        const stored = rows[0];
+        // A screen with nothing published is answered 204 even while its organisation is held, or
+        // it is parked past its hold day: it is never held (section 6.1) and keeps its own
+        // slate. A held screen with a publication is answered its holding manifest in its place
+        // (docs/licence-email-phase-design.md sections 6.1 and 6.4): its id is the ETag, so the
+        // checks below serve it as they serve a publication.
+        if (stored === undefined) return undefined;
+        const held = await readHeldDisplay(tx, device.displayId, ctx.now(), config.licenceHoldsOff);
+        if (held === null) return stored;
+        const manifest = holdingManifestOf(held);
+        return { id: manifest.publicationId, manifest };
       });
       void reply.header('cache-control', 'private, no-cache');
       if (row === undefined) {
@@ -609,7 +661,16 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
              AND p.display_id = $2 AND pa.media_id = ANY($3::uuid[])`,
           [input.publicationId, device.displayId, wanted],
         );
-        return new Set(rows.map((r) => r.media_id));
+        // A map (manifest version 7): the published version its publication names (0030).
+        const maps = await tx.query<{ map_version_id: string }>(
+          `SELECT DISTINCT pa.map_version_id
+           FROM publication_map_asset pa
+           JOIN publication p ON p.id = pa.publication_id AND p.org_id = pa.org_id
+           WHERE pa.publication_id = $1 AND pa.org_id = app_org_id()
+             AND p.display_id = $2 AND pa.map_version_id = ANY($3::uuid[])`,
+          [input.publicationId, device.displayId, wanted],
+        );
+        return new Set([...rows.map((r) => r.media_id), ...maps.rows.map((r) => r.map_version_id)]);
       });
       if (found === null) {
         throw new HttpError(
@@ -687,8 +748,55 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            LIMIT 1`,
           [claims.publicationId, device.displayId, claims.assetId],
         );
-        return rows[0];
+        if (rows[0] !== undefined) return rows[0];
+        // Not a media file of this publication: a map of it (manifest version 7; migration
+        // 0030), by the same three bindings. Its row exists only for the version this
+        // publication's manifest names, so no other version, draft or organisation's map is read.
+        // Its hash only: the document itself is read below, and only for an answer that
+        // carries it.
+        const maps = await tx.query<{ map_sha256: string }>(
+          `SELECT encode(v.public_sha256, 'hex') AS map_sha256
+           FROM publication p
+           JOIN publication_map_asset pa ON pa.publication_id = p.id AND pa.org_id = p.org_id
+           JOIN wayfinding_map_version v ON v.id = pa.map_version_id AND v.org_id = pa.org_id
+           WHERE p.id = $1 AND p.org_id = app_org_id() AND p.display_id = $2
+             AND pa.map_version_id = $3
+           LIMIT 1`,
+          [claims.publicationId, device.displayId, claims.assetId],
+        );
+        return maps.rows[0];
       });
+      if (asset !== undefined && 'map_sha256' in asset) {
+        return serveMapDocument(request, reply, {
+          versionId: claims.assetId,
+          sha256: asset.map_sha256,
+          // By the same three bindings again: the document of the version this publication names.
+          // Kept in memory once read, as the public open keeps it (../map-documents.ts): the
+          // statement above has just held this address to the version, and a published
+          // version's bytes never change, so a file fetched again costs the database no document.
+          read: async () => {
+            const kept = mapDocuments.get(claims.assetId);
+            if (kept !== undefined) return kept;
+            const document = await readOrg(db, device.orgId, async (tx) => {
+              const { rows } = await tx.query<{ public_document: Buffer }>(
+                `SELECT v.public_document
+                 FROM publication p
+                 JOIN publication_map_asset pa
+                   ON pa.publication_id = p.id AND pa.org_id = p.org_id
+                 JOIN wayfinding_map_version v
+                   ON v.id = pa.map_version_id AND v.org_id = pa.org_id
+                 WHERE p.id = $1 AND p.org_id = app_org_id() AND p.display_id = $2
+                   AND pa.map_version_id = $3
+                 LIMIT 1`,
+                [claims.publicationId, device.displayId, claims.assetId],
+              );
+              return rows[0]?.public_document ?? null;
+            });
+            if (document !== null) mapDocuments.put(claims.assetId, document);
+            return document;
+          },
+        });
+      }
       // The manifest's types only: a library type a manifest never carries (a PDF) is no asset.
       const mimeType = playerAssetType(asset?.mime_type);
       if (
@@ -758,9 +866,15 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           );
           for (const r of rows) known.add(r.id);
         }
+        // A version 8 id that is no publication of this screen is taken as a holding id, whether
+        // or not the screen is held now, and stored as none (docs/licence-email-phase-design.md
+        // section 6.5): a player still drawing an outdated holding screen reports it. It is
+        // judged by its form alone, so the answer is the same whoever's id it is. Any other
+        // unknown id is refused.
+        const holdingIds = new Set([...named].filter((id) => !known.has(id) && isVersion8Uuid(id)));
         const rejection = heartbeatRejection(report, {
           displayId: device.displayId,
-          isPublicationOfDisplay: (id) => known.has(id),
+          isPublicationOfDisplay: (id) => known.has(id) || holdingIds.has(id),
         });
         if (rejection !== null) {
           throw new HttpError(
@@ -783,6 +897,31 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         );
         const row = current.rows[0];
         if (row === undefined) throw new Error('delivery row is missing after upsert');
+
+        // While a screen with a publication is held, by the manifest route's rule and this
+        // report's clock, the id it should play is its holding id; the stored publication is
+        // untouched. A fault of the rule itself must not cost the screen its emergency message, so
+        // the report is then answered as if the screen were not held (section 6.5). An error of
+        // the server is thrown on: it has ended the transaction, as a lost connection does, which
+        // fails the report at its next statement.
+        let heldId: string | null = null;
+        if (row.desired_publication_id !== null) {
+          try {
+            const held = await readHeldDisplay(
+              tx,
+              device.displayId,
+              receivedAt,
+              config.licenceHoldsOff,
+            );
+            if (held !== null) heldId = holdingIdOf(held);
+          } catch (error) {
+            if (classifyDbError(error) !== null) throw error;
+            request.log.error(
+              { err: error, displayId: device.displayId },
+              'the hold of a screen could not be judged: its report goes on as not held',
+            );
+          }
+        }
 
         const reduced = reduceHeartbeat(reportedStateOf(row), {
           registrationId: device.registrationId,
@@ -839,7 +978,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         // then reads the revocation and writes nothing.
         let stored = false;
         if (reduced.accepted) {
-          const s = reduced.state;
+          // A holding id is the id of no publication: it is stored as none, with the item index.
+          const s = withoutHoldingIds(reduced.state, holdingIds);
           const written = await tx.query(
             `UPDATE display_delivery
              SET reporting_registration_id = $2, last_seq = $3, downloaded_publication_id = $4,
@@ -909,7 +1049,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         const reply: HeartbeatResponse = {
           accepted: reduced.accepted,
           ignoredReason: reduced.ignoredReason,
-          desiredPublicationId: row.desired_publication_id,
+          desiredPublicationId: heldId ?? row.desired_publication_id,
           serverTime: receivedAt.toISOString(),
           nextHeartbeatInMs: limits.heartbeatIntervalSeconds * 1000,
         };

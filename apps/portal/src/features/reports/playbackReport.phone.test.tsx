@@ -3,7 +3,8 @@
  * wraps inside its column instead of widening it, so no screen's table scrolls sideways in its
  * card, and every screen's card shows the same columns. With one note on a line the Lobby card
  * scrolled 15 px at 768 px, and at 1024 px it dropped Last played while the card under it kept
- * it. On a desktop too the notes keep to their share of the card. The last column ending on the
+ * it. On a desktop too the notes keep to their share of the card. In a phone-narrow table (CMS-111)
+ * the notes are a line across the row, under it, so the item names keep the width. The last column ending on the
  * head's 24 px line is held by features/phoneLayout.phone.test.tsx.
  *
  * The page is opened in the real application frame, as in features/phoneLayout.phone.test.tsx.
@@ -97,6 +98,47 @@ describe('Playback report on phones and tablets', () => {
           message: `the column sets of the cards ${at}`,
         })
         .toBe(1);
+    }
+  });
+
+  it('on a phone a note is a line across its row, under it, and the item names are shown whole', async () => {
+    const shown = (element: Element) => element.getClientRects().length > 0;
+    for (const width of [320, 390, 1024]) {
+      await setPageWidth(width);
+      const lobby = await openReport();
+      const at = `at ${String(width)} px`;
+      const phone = width < 1024;
+      const table = lobby.querySelector('table');
+      const line = lobby.querySelector('.tx-table__note-row');
+      const inColumn = lobby.querySelector('.tx-playback-time__apart');
+      if (!table || !line || !inColumn) throw new Error('the Lobby card has no note');
+      // Polled: the table measures which columns fit after it is drawn.
+      await expect.poll(() => shown(line), { message: `the line under the row ${at}` }).toBe(phone);
+      expect(shown(inColumn), `the note in Time on screen ${at}`).toBe(!phone);
+      await expect
+        .element(page.elementLocator(line))
+        .toMatchTextContent('Also 12 min while an emergency message was showing (not counted).');
+      if (phone) {
+        // The line takes the row's whole width, under the row it qualifies.
+        expect(box(line).width, `the line's width ${at}`).toBeCloseTo(box(table).width, 0);
+        expect(line.previousElementSibling?.hasAttribute('data-row')).toBe(true);
+        // "Breakfast menu" and "Welcome film", the fixture's names, are not cut.
+        for (const name of lobby.querySelectorAll('.tx-namecell__name')) {
+          expect(name.scrollWidth, `${String(name.textContent)} ${at}`).toBeLessThanOrEqual(
+            name.clientWidth,
+          );
+        }
+        // "Time on screen" takes two lines, not three.
+        const header = [...table.querySelectorAll('th')].find(
+          (cell) => cell.textContent === 'Time on screen',
+        );
+        if (!header) throw new Error('no Time on screen header');
+        const text = document.createRange();
+        text.selectNodeContents(header);
+        const lines = new Set([...text.getClientRects()].map((rect) => Math.round(rect.top)));
+        expect(lines.size, `the header's lines ${at}`).toBe(2);
+      }
+      await cleanup();
     }
   });
 

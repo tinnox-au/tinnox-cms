@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
-import { guidanceText, PLAYLISTS_EMPTY } from '../../lib/guidance.ts';
+import { PLAYLISTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   applyListView,
@@ -19,7 +19,7 @@ import {
   playlistSummaryParts,
 } from '../../lib/mediaName.ts';
 import {
-  assignedScreensLabel,
+  playlistScreensLabel,
   DEFAULT_PLAYLIST_SORT,
   modifiedLabel,
   PLAYLIST_SORT_ACCESSORS,
@@ -58,7 +58,7 @@ import {
   VisuallyHidden,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, PlaylistMosaic, rowByTestId } from '../shared/index.ts';
+import { elementByTestId, Guidance, PlaylistMosaic, rowByTestId } from '../shared/index.ts';
 import { AssignToScreens } from './list/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './list/DeletePlaylistsDialog.tsx';
 import { NewPlaylistDialog } from './list/NewPlaylistDialog.tsx';
@@ -219,11 +219,15 @@ export function PlaylistsPage() {
     />
   );
 
-  const mosaic = (playlist: PlaylistSummaryDto, size: 'sm' | 'fill') => (
+  const mosaic = (
+    playlist: PlaylistSummaryDto & { readonly holdsWayfinding?: boolean },
+    size: 'sm' | 'fill',
+  ) => (
     <PlaylistMosaic
       size={size}
       mediaIds={playlist.previewMediaIds}
       kinds={playlist.kinds}
+      holdsMap={playlist.holdsWayfinding === true}
       kindOf={kindById === null ? undefined : kindOf}
     />
   );
@@ -245,7 +249,7 @@ export function PlaylistsPage() {
           media={mosaic(playlist, 'sm')}
           summary={[
             ...playlistSummaryParts(playlist),
-            assignedScreensLabel(playlist.assignedDisplayCount),
+            playlistScreensLabel(playlist.assignedDisplayCount),
           ]}
         />
       ),
@@ -307,7 +311,7 @@ export function PlaylistsPage() {
           >
             {playlist.assignedDisplayCount}
           </span>
-          <VisuallyHidden>{assignedScreensLabel(playlist.assignedDisplayCount)}</VisuallyHidden>
+          <VisuallyHidden>{playlistScreensLabel(playlist.assignedDisplayCount)}</VisuallyHidden>
         </>
       ),
     },
@@ -349,6 +353,8 @@ export function PlaylistsPage() {
           onClick={() => {
             setQuery('');
             setPage(1);
+            // This button goes with the empty state.
+            elementByTestId('playlists-search')()?.focus();
           }}
         >
           Clear search
@@ -434,7 +440,7 @@ export function PlaylistsPage() {
             title="No playlists yet"
             action={canCreate ? newButton('lg') : undefined}
           >
-            {guidanceText(PLAYLISTS_EMPTY, canCreate)}
+            <Guidance text={PLAYLISTS_EMPTY} permission="content.write" />
           </EmptyState>
         </div>
         {dialogs}
@@ -584,7 +590,7 @@ export function PlaylistsPage() {
                         {playlistSummaryLabel(playlist)}
                       </span>
                       <StatusPill tone={playlist.assignedDisplayCount > 0 ? 'ok' : 'neutral'}>
-                        {assignedScreensLabel(playlist.assignedDisplayCount)}
+                        {playlistScreensLabel(playlist.assignedDisplayCount)}
                       </StatusPill>
                     </span>
                   }

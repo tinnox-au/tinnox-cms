@@ -43,7 +43,7 @@ beforeEach(async () => {
   written = [];
   root = { ok: false, fault: 'missing' };
   window = new WebWindow({
-    features: { window: true, frame: true },
+    features: { window: true, frame: true, touch: false },
     rules: { ownDomains: [], extraAllowedSuffix: null },
     requests: {
       submit: (asked) => {
@@ -97,7 +97,7 @@ describe('the web routes', () => {
     expect(WebStatusResponseSchema.parse(json(status))).toEqual({
       state: 'none',
       ticket: null,
-      features: { 'web-window-1': true, 'web-frame-1': true },
+      features: { 'web-window-1': true, 'web-frame-1': true, 'touch-1': false },
     });
     expect(json(await call('prepare', own()))).toEqual({ ticket: 100 });
     const early = await call('show', own());

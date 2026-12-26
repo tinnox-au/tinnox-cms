@@ -486,7 +486,8 @@ describe('deleting an image a web page falls back to', () => {
 describe('a version 6 manifest', () => {
   it('is stored, and a version the contracts do not define is still refused', async () => {
     expect(await publish(clients().pool, 6)).toBeNull();
-    expect(await publish(clients().pool, 7)).toEqual(check('publication_manifest_shape'));
+    // 7 is a version since migration 0030, which this database is upgraded through.
+    expect(await publish(clients().pool, 8)).toEqual(check('publication_manifest_shape'));
     expect(await publish(clients().pool, 0)).toEqual(check('publication_manifest_shape'));
   });
 });

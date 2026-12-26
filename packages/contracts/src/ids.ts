@@ -43,11 +43,11 @@ export const UtcTimestampSchema = z.iso.datetime();
 export type UtcTimestamp = z.infer<typeof UtcTimestampSchema>;
 
 /**
- * `expectedUpdatedAt` of a whole-document PUT (playlist, schedule, layout; D24, adoption plan step
- * 41c): the `updatedAt` of the version the edit started from, as the API answered it. The API
- * compares it with the stored row at millisecond precision once it holds the row locked; another
- * version answers 409 `stale` and changes nothing, so a second person's save cannot silently
- * replace the first one's. Required: a client that leaves it out gets 400 `validation_failed`.
+ * `expectedUpdatedAt` of a whole-document PUT (playlist, schedule, layout) and of an app's content
+ * (D24, adoption plan step 41c): the `updatedAt` of the version the edit started from, as the API
+ * answered it. The API compares it with the stored row at millisecond precision once it holds the
+ * row locked; another version answers 409 `stale` and changes nothing, so a second person's save
+ * cannot silently replace the first one's. Required: a client that leaves it out gets 400 `validation_failed`.
  * Year 0001 or later: PostgreSQL has no year 0, and the API casts the value to `timestamptz`, so
  * year 0000 would fail there with a 500 instead of a 400. At most EXPECTED_UPDATED_AT_MAX_LENGTH
  * characters for the same reason (SEC-1): ISO 8601 allows any number of fraction digits, and

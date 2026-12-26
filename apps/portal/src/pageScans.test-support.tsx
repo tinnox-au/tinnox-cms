@@ -8,6 +8,7 @@
  */
 import type {
   AuditListResponse,
+  DirectorySettings,
   DeliveryStatusView,
   LayoutDto,
   MediaDto,
@@ -37,22 +38,30 @@ import {
   schedule,
   tag,
 } from './dialogScans.test-support.tsx';
+import { CARLOW_HOUSE, LONG_LIST } from './features/apps/directoryFixtures.ts';
 import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
 import {
   inventedMap,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
   WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
-import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
+import { app, ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 import {
+  COMING_LICENCE,
   endingSoonFrom,
+  HELD_LICENCE,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
+  TRIAL_ENDED_LICENCE,
+  TRIAL_LICENCE,
+  TRIAL_WARNED_LICENCE,
   TRYOUT_LICENCE,
+  WARNED_LICENCE,
 } from './session/session.test-support.tsx';
 
 const SITE: SiteDto = { id: ID(9), name: 'Main site', timezone: 'Australia/Melbourne' };
@@ -88,6 +97,8 @@ function status(displayId: string, change: Partial<DeliveryStatusView> = {}): De
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    holdFrom: null,
+    playerSoftware: null,
     asOf: T,
     ...change,
   };
@@ -184,6 +195,7 @@ const OVERVIEW: OverviewResponse = {
     total: 3,
     paired: 2,
     bySummary: {
+      held: 0,
       unpaired: 1,
       nothing_published: 0,
       awaiting_player: 0,
@@ -310,6 +322,28 @@ export function serveOrganisation(): void {
     }),
     published,
   ]);
+  // One Wayfinding app on the published map, and one screen that shows an older version (CMS-117).
+  vi.mocked(api.listWayfindingApps).mockResolvedValue([
+    wayfindingApp(31, { name: 'Foyer map', mapId: map.id, usageCount: 1 }),
+  ]);
+  vi.mocked(api.getWayfindingMapScreens).mockResolvedValue({
+    current: 1,
+    older: 1,
+    olderScreens: [{ id: WID(7), name: 'Lobby screen' }],
+  });
+  vi.mocked(api.listWayfindingClosures).mockResolvedValue({
+    items: [
+      wayfindingClosure(1),
+      wayfindingClosure(2, {
+        state: 'coming',
+        reason: 'works',
+        connectorRefs: [],
+        pathRefs: ['a'],
+      }),
+      wayfindingClosure(3, { state: 'ended', reason: 'event' }),
+    ],
+    startRefs: [],
+  });
   vi.mocked(api.listWayfindingLinks).mockResolvedValue([
     wayfindingLink(1, { label: 'Main entrance sign', opensLast30Days: 42 }),
     wayfindingLink(2, {
@@ -341,7 +375,10 @@ export interface PageScan {
    * things waits for one text from each, so it is not scanned as a skeleton (review of step 42).
    */
   readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
-  /** The session's features, where the page differs with them; all off when omitted. */
+  /**
+   * The session's features, where the page differs with them; when omitted, `sessionFor`'s:
+   * web pages and wayfinding off, directories on.
+   */
   readonly features?: SessionFeatures;
   /**
    * What shows for a role that sees less, where `ready` waits for a control only the others have
@@ -448,7 +485,7 @@ export const PAGE_SCANS = {
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    features: { webPages: true, wayfinding: false },
+    features: { webPages: true, wayfinding: false, directory: true },
     ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
@@ -473,7 +510,7 @@ export const PAGE_SCANS = {
   '/apps': {
     at: '/apps',
     name: 'apps',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     ready: (screen) => [screen.getByText('Clock 1'), screen.getByTestId('apps-wayfinding')],
   },
   // Scanned with the switch on; the page with it off is scanned in
@@ -481,18 +518,28 @@ export const PAGE_SCANS = {
   '/apps/wayfinding': {
     at: '/apps/wayfinding',
     name: 'wayfinding maps',
-    features: { webPages: false, wayfinding: true },
-    ready: (screen) => screen.getByText('Map 2'),
+    features: { webPages: false, wayfinding: true, directory: true },
+    ready: (screen) => [screen.getByText('Map 2'), screen.getByText('Foyer map')],
   },
   '/apps/wayfinding/:id': {
     at: `/apps/wayfinding/${WID(101)}`,
     name: 'wayfinding map',
-    features: { webPages: false, wayfinding: true },
+    features: { webPages: false, wayfinding: true, directory: true },
     // The versions and the links answer with the map: wait for one row of each.
     ready: (screen) => [
       heading('Map 1')(screen),
       screen.getByText('Main entrance sign'),
       screen.getByText('Old gate sign'),
+      screen.getByText('Lobby screen'),
+    ],
+  },
+  '/apps/wayfinding/:id/places': {
+    at: `/apps/wayfinding/${WID(101)}/places`,
+    name: 'wayfinding places',
+    features: { webPages: false, wayfinding: true, directory: true },
+    ready: (screen) => [
+      heading('Edit places of Map 1')(screen),
+      screen.getByRole('button', { name: /Visitor kiosk/ }),
     ],
   },
   // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.
@@ -635,12 +682,35 @@ const PARKING_LICENCE: LicenceSummary = {
   screens: { limit: 2, inUse: 3, drop: { at: '2027-03-02T13:00:00.000Z', limit: 1 } },
 };
 
-/** Reception parked, Lobby parked from the drop: what the API says of PARKING_LICENCE. */
+/**
+ * Reception parked, Lobby parked from the drop: what the API says of PARKING_LICENCE. Reception
+ * is held too, its `parked` e-mail sent more than 30 days ago, so the notice counts it and its
+ * badge says Held beside Not reporting (docs/licence-email-phase-design.md section 6.6).
+ */
 const PARKING_STATUSES: DeliveryStatusView[] = [
   status(ID(1), { parkedFrom: '2027-03-02T13:00:00.000Z' }),
-  status(ID(2), { summary: 'stale', stale: true, parked: true }),
+  status(ID(2), {
+    summary: 'stale',
+    stale: true,
+    parked: true,
+    holdFrom: '2026-11-01T13:00:00.000Z',
+  }),
   ...STATUSES.slice(2),
 ];
+
+/** An Owner's session carries the licence contacts and the notices sent (decision 22). */
+const CONTACTS_LICENCE: LicenceSummary = {
+  ...HELD_LICENCE,
+  contacts: [
+    { email: 'licences@example.com', confirmed: true },
+    { email: `a-very-long-address-${'x'.repeat(180)}@example.com`, confirmed: false },
+  ],
+  notices: [
+    { kind: 'held', sentAt: '2028-08-01T00:00:00.000Z', screens: 1 },
+    { kind: 'ended', sentAt: '2028-07-01T00:00:00.000Z', screens: 1 },
+    { kind: 'parked', sentAt: '2028-03-01T00:00:00.000Z', screens: 3 },
+  ],
+};
 
 export const LICENCE_SCANS: readonly LicenceScan[] = [
   {
@@ -670,6 +740,34 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
     role: 'viewer',
     licence: () => TRYOUT_LICENCE,
     ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('No licences yet')],
+  },
+  {
+    name: 'dashboard, trial, as an Editor',
+    at: '/dashboard',
+    role: 'editor',
+    licence: () => TRIAL_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'dashboard, trial ended, as a Viewer',
+    at: '/dashboard',
+    role: 'viewer',
+    licence: () => TRIAL_ENDED_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'licence, trial',
+    at: '/licence',
+    role: 'owner',
+    licence: () => TRIAL_LICENCE,
+    ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('TNX-TR1A-3D0K')],
+  },
+  {
+    name: 'licence, trial ended, as an Admin',
+    at: '/licence',
+    role: 'admin',
+    licence: () => TRIAL_ENDED_LICENCE,
+    ready: (screen) => [screen.getByTestId('licence-banner'), screen.getByText('TNX-TR1A-3D0K')],
   },
   {
     name: 'licence, ended and void licences',
@@ -759,14 +857,130 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
     ],
   },
   {
+    // Told of its hold: "Holding screen from" beside Parked, and the banner's parked row.
     name: 'screen details, parked',
     at: `/screens/${ID(1)}`,
     role: 'admin',
     licence: () => PARKING_LICENCE,
     serve: () => {
-      vi.mocked(api.getDisplayStatus).mockResolvedValue(status(ID(1), { parked: true }));
+      vi.mocked(api.getDisplayStatus).mockResolvedValue(
+        status(ID(1), { parked: true, holdFrom: '2026-12-14T13:00:00.000Z' }),
+      );
     },
     ready: alongside('/screens/:id', (screen) => screen.getByTestId('screen-detail-parked')),
+  },
+  // The e-mail phase's rows of the one banner (docs/licence-email-phase-design.md section 15;
+  // decision 22) and the Licence page's contacts and notices sent (section 6.6).
+  {
+    name: 'dashboard, warned of the hold, as an Owner',
+    at: '/dashboard',
+    role: 'owner',
+    licence: () => WARNED_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'dashboard, trial ended, warned of the hold, as an Editor',
+    at: '/dashboard',
+    role: 'editor',
+    licence: () => TRIAL_WARNED_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'screens, held, as an Editor',
+    at: '/screens',
+    role: 'editor',
+    licence: () => HELD_LICENCE,
+    // The "Holding screen" status pill, which no other scan shows.
+    serve: () => {
+      vi.mocked(api.listDisplayStatuses).mockResolvedValue([
+        ...STATUSES.slice(0, 1),
+        status(ID(2), { summary: 'held', holdFrom: '2026-11-01T13:00:00.000Z' }),
+        ...STATUSES.slice(2),
+      ]);
+    },
+    ready: (screen) => [
+      screen.getByText('Holding screen').first(),
+      ...[bannerOver('/screens')(screen)].flat(),
+    ],
+  },
+  {
+    name: 'dashboard, screens parked, as an Admin',
+    at: '/dashboard',
+    role: 'admin',
+    licence: () => OVER_LIMIT_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'dashboard, fewer screens coming, as a Viewer',
+    at: '/dashboard',
+    role: 'viewer',
+    licence: () => COMING_LICENCE,
+    ready: bannerOver('/dashboard'),
+  },
+  {
+    name: 'licence, contacts and notices sent',
+    at: '/licence',
+    role: 'owner',
+    licence: () => CONTACTS_LICENCE,
+    ready: (screen) => [
+      screen.getByTestId('licence-banner'),
+      screen.getByTestId('licence-contact-line'),
+      screen.getByTestId('licence-contacts'),
+      screen.getByTestId('licence-notices'),
+    ],
+  },
+  {
+    name: 'licence, no contacts and no notices yet, as an Admin',
+    at: '/licence',
+    role: 'admin',
+    licence: () => ({ ...WARNED_LICENCE, contacts: [], notices: [] }),
+    ready: (screen) => [
+      screen.getByTestId('licence-contact-line'),
+      screen.getByText('No licence contacts'),
+      screen.getByText('No notices sent yet'),
+    ],
+  },
+];
+
+/**
+ * The app editor page with a Directory open (card CMS-142), which the first scan of `/apps/:id`
+ * (a clock) does not show: the table's grid and its buttons, the page buttons under the preview
+ * of a list too long for one page, and the table as text for a role that may not change it.
+ */
+export interface DirectoryPageScan {
+  readonly name: string;
+  readonly role: Role;
+  readonly settings: DirectorySettings;
+  readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
+}
+
+export const DIRECTORY_PAGE_SCANS: readonly DirectoryPageScan[] = [
+  {
+    name: 'app editor, directory',
+    role: 'owner',
+    settings: CARLOW_HOUSE,
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Lobby directory', level: 1 }),
+      screen.getByTestId('directory-row-0-cell-1'),
+    ],
+  },
+  {
+    name: 'app editor, directory with pages',
+    role: 'owner',
+    settings: LONG_LIST,
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Lobby directory', level: 1 }),
+      screen.getByTestId('app-editor-page-next'),
+    ],
+  },
+  {
+    name: 'app editor, directory, as a Viewer',
+    role: 'viewer',
+    settings: CARLOW_HOUSE,
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Lobby directory', level: 1 }),
+      screen.getByRole('button', { name: 'Print list' }),
+    ],
   },
 ];
 
@@ -792,4 +1006,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ),
   // The licence states (LICENCE_SCANS).
   ...LICENCE_SCANS.flatMap((scan) => SCHEMES.map((scheme) => `page ${scan.name} (${scheme})`)),
+  // A Directory in the app editor (DIRECTORY_PAGE_SCANS).
+  ...DIRECTORY_PAGE_SCANS.flatMap((scan) =>
+    SCHEMES.map((scheme) => `page ${scan.name} (${scheme})`),
+  ),
 ];

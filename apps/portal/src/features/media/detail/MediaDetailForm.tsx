@@ -62,7 +62,7 @@ export interface MediaDetailFormProps {
   /** While a save runs the fields stay as they are but cannot be changed. */
   readonly saving: boolean;
   /**
-   * The role may not change media (decided when the page opened): every field is locked and
+   * The member may not change media (`useCanOnceGiven`): every field is locked and
    * nothing submits, not even Enter in the name field.
    */
   readonly readOnly: boolean;

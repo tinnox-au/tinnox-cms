@@ -19,14 +19,15 @@ import {
 } from '../api/index.ts';
 import { takeAuthError } from '../lib/authError.ts';
 import { consumeUrlMarker, leaveTo } from '../lib/urlMarker.ts';
-import type { AuthenticatedSession } from './AuthenticatedSession.tsx';
+import { UnsavedWorkContext, useUnsavedWorkValue } from '../shell/UnsavedWork.ts';
+import { RefreshSessionContext, type AuthenticatedSession } from './AuthenticatedSession.tsx';
 
 // The signed-in part lives in AuthenticatedSession.tsx, which imports nothing from api/.
 // Re-exported for the importers this build does not touch (AppShell.tsx and others).
 export {
   AuthenticatedProvider,
   useCan,
-  useCanAtMount,
+  useCanOnceGiven,
   useSession,
   type AuthenticatedSession,
 } from './AuthenticatedSession.tsx';
@@ -36,7 +37,8 @@ export type SessionState =
   | { readonly status: 'error'; readonly error: unknown }
   | {
       readonly status: 'anonymous';
-      readonly reason: 'signed_out' | 'ended' | 'none';
+      /** `ended_unsaved`: the session ended while a page held unsaved work (shell/UnsavedWork.ts). */
+      readonly reason: 'signed_out' | 'ended' | 'ended_unsaved' | 'none';
       /** Why the last sign-in failed (`?authError=` on the portal root), read once at load. */
       readonly authError: AuthErrorCode | null;
     }
@@ -46,11 +48,6 @@ interface SessionContextValue {
   readonly state: SessionState;
   /** Loads the session again from scratch: shows the session check and unmounts the router. */
   readonly retry: () => void;
-  /**
-   * Reloads the session silently while signed in: the same member's new session (role and
-   * keys) replaces the old one and the router stays mounted. A failure keeps the state.
-   */
-  readonly refresh: () => Promise<void>;
   readonly signOut: () => Promise<void>;
 }
 
@@ -80,7 +77,11 @@ function sameMember(a: AuthenticatedSession, b: AuthenticatedSession): boolean {
   return a.user.membershipId === b.user.membershipId && a.organization.id === b.organization.id;
 }
 
-const ENDED: SessionState = { status: 'anonymous', reason: 'ended', authError: null };
+/** `previous` after the session has ended. Only whether work was unsaved is kept, never the work. */
+function endedFrom(previous: SessionState, unsaved: boolean): SessionState {
+  if (previous.status !== 'authenticated') return previous;
+  return { status: 'anonymous', reason: unsaved ? 'ended_unsaved' : 'ended', authError: null };
+}
 
 export function SessionProvider({ children }: { readonly children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
@@ -90,6 +91,17 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+  // How many pages hold unsaved work, provided here and not in the shell: the end of the session
+  // takes the shell and its pages away, and the sign-in screen then says what went with them.
+  const unsavedWork = useUnsavedWorkValue();
+  const { heldNow } = unsavedWork;
+  /** A sign-out on its way has asked about unsaved work (DraftLeaveGuard): none is lost unsaid. */
+  const signingOut = useRef(false);
+  /** Ends the session. Read now: the pages, and what they report, are gone once React has drawn it. */
+  const endSession = useCallback(() => {
+    const unsaved = heldNow() && !signingOut.current;
+    setState((previous) => endedFrom(previous, unsaved));
+  }, [heldNow]);
   /** When a session load last started (`Date.now()`), for the focus throttle. */
   const lastLoadAt = useRef(Number.NEGATIVE_INFINITY);
   const refreshSeq = useRef(0);
@@ -125,13 +137,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     };
   }, [attempt]);
 
-  useEffect(
-    () =>
-      onUnauthenticated(() => {
-        setState((previous) => (previous.status === 'authenticated' ? ENDED : previous));
-      }),
-    [],
-  );
+  useEffect(() => onUnauthenticated(endSession), [endSession]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });
@@ -158,7 +164,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     const current = stateRef.current;
     if (refreshSeq.current !== mine || current.status !== 'authenticated') return;
     if (!next.authenticated) {
-      setState((previous) => (previous.status === 'authenticated' ? ENDED : previous));
+      endSession();
     } else if (sameMember(current.session, next)) {
       setState((previous) =>
         previous.status === 'authenticated' ? { status: 'authenticated', session: next } : previous,
@@ -170,26 +176,33 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
       apiClient.clearSession();
       retry();
     }
-  }, [retry]);
+  }, [retry, endSession]);
 
-  const refresh = useCallback((): Promise<void> => {
-    if (stateRef.current.status !== 'authenticated') return Promise.resolve();
+  /**
+   * Reloads the session silently while signed in: the same member's new session (role and
+   * keys) replaces the old one and the router stays mounted. A failure keeps the state. A page
+   * calls it after its own change (`useRefreshSession`), also during a refresh: the one in flight
+   * may have been answered before the change, so it is cancelled, not joined.
+   */
+  const refresh = useCallback((): void => {
+    if (stateRef.current.status !== 'authenticated') return;
     const running: Promise<void> = reload().finally(() => {
       if (refreshInFlight.current === running) refreshInFlight.current = null;
     });
     refreshInFlight.current = running;
-    return running;
   }, [reload]);
 
   useEffect(() => {
     /** Joins the refresh in flight, so many refusals at once load the session once. */
     const trigger = () => {
-      if (refreshInFlight.current === null) void refresh();
+      if (refreshInFlight.current === null) refresh();
     };
     // shortcut: focus and visibility refresh at most every 10 s (SESSION_REFRESH_MIN_MS), so a
     // role change made elsewhere shows within that; push role changes to the tab if it must be instant.
     const triggerIfDue = () => {
-      if (Date.now() - lastLoadAt.current < SESSION_REFRESH_MIN_MS) return;
+      const since = Date.now() - lastLoadAt.current;
+      // Below zero the computer's clock was set back: due, or it would wait until it caught up.
+      if (since >= 0 && since < SESSION_REFRESH_MIN_MS) return;
       trigger();
     };
     const onVisibility = () => {
@@ -234,20 +247,35 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   );
 
   const signOut = useCallback(async () => {
-    const { redirectTo } = await api.logout();
+    signingOut.current = true;
+    const { redirectTo } = await api.logout().finally(() => {
+      signingOut.current = false;
+    });
     apiClient.clearSession();
     // Ends the identity-provider session too; the provider sends the browser back here with
     // state=signed_out, which the session load above turns into the signed-out notice. leaveTo
-    // follows only an absolute http(s) address; for anything else the notice shows here.
-    if (redirectTo !== null && leaveTo(redirectTo)) return;
+    // follows only an absolute http(s) address.
+    if (redirectTo !== null) leaveTo(redirectTo);
+    // The notice shows here in either case: it stays when there is no address to follow, and else
+    // clears the page before the browser leaves it, so that its Back button has nothing of the
+    // organisation to show. Only this page is cleared: an earlier full load of the portal in the
+    // same tab can still show with Back, until its next request is refused.
+    // Unsaved changes were asked about before this (DraftLeaveGuard). After leaveTo, so that the
+    // browser can still ask about files still uploading; whoever then stays reads the notice too,
+    // since the session has ended. Chromium asks. The WebKit test build asks only when the provider
+    // is on the portal's own site, and once the page is cleared not every time; with a provider on
+    // another site, as today's is, it did not ask before the clearing either.
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });
   }, []);
 
-  const value = useMemo(
-    () => ({ state, retry, refresh, signOut }),
-    [state, retry, refresh, signOut],
+  const value = useMemo(() => ({ state, retry, signOut }), [state, retry, signOut]);
+  return (
+    <SessionContext.Provider value={value}>
+      <RefreshSessionContext.Provider value={refresh}>
+        <UnsavedWorkContext value={unsavedWork}>{children}</UnsavedWorkContext>
+      </RefreshSessionContext.Provider>
+    </SessionContext.Provider>
   );
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
 export function useSessionState(): SessionContextValue {

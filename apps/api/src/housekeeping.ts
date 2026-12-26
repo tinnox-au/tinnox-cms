@@ -7,6 +7,7 @@ import {
   heartbeatLogPurge,
   pairingPurge,
   playRecordPurge,
+  playTotalPurge,
   poolAsTx,
   sessionPurgeExpired,
   type Database,
@@ -29,6 +30,17 @@ export interface HousekeepingDeps {
  */
 const PLAY_PURGE_BATCHES_PER_ROUND = 500;
 const PLAY_PURGE_MAX_ROUNDS = 1000;
+/**
+ * The totals' purge (sec.play_total_purge, migration 0032): rows of each table a round, and the
+ * same bound on rounds. 100 screens leave at most about 18 000 rows an hour.
+ */
+const PLAY_TOTAL_PURGE_ROWS_PER_ROUND = 10_000;
+/**
+ * How much longer than a record its totals are kept: the length of the longest block. A record's
+ * day of UTC started up to a day before it, so without this a day would lose its totals while its
+ * last records are still within the retention.
+ */
+const PLAY_TOTAL_EXTRA_SECONDS = 86_400;
 
 export interface HousekeepingResult {
   readonly sessions: number;
@@ -103,4 +115,53 @@ export async function purgePlayRecords(deps: PlayRecordPurgeDeps): Promise<PlayR
       return { batches, records, rounds, stopped: 'short_round' };
   }
   return { batches, records, rounds, stopped: 'round_bound' };
+}
+
+export interface PlayTotalPurgeDeps {
+  readonly db: Database;
+  readonly limits: Limits;
+  /** The size of the purge; the defaults above. For tests. */
+  readonly size?: { readonly rowsPerRound: number; readonly maxRounds: number };
+}
+
+export interface PlayTotalPurgeRun {
+  /** Rows of play_quarter and of play_day this run removed. */
+  readonly quarters: number;
+  readonly days: number;
+  readonly rounds: number;
+  /** As PlayRecordPurgeRun's; a round is short when it removed fewer than it asked of both. */
+  readonly stopped: 'short_round' | 'round_bound' | 'failed';
+  readonly error?: unknown;
+}
+
+/**
+ * Removes the totals of blocks older than the retention, in rounds, as `purgePlayRecords` removes
+ * the records. By the block's own time, not the receive time: a record that arrived late leaves
+ * the summary up to 8 days before it leaves the detail file, and only for days more than the
+ * retention ago, which the report does not promise (section 5.7).
+ */
+export async function purgePlayTotals(deps: PlayTotalPurgeDeps): Promise<PlayTotalPurgeRun> {
+  const tx = poolAsTx(deps.db);
+  const { rowsPerRound, maxRounds } = deps.size ?? {
+    rowsPerRound: PLAY_TOTAL_PURGE_ROWS_PER_ROUND,
+    maxRounds: PLAY_PURGE_MAX_ROUNDS,
+  };
+  const olderThanSeconds = deps.limits.playRecordRetentionDays * 86_400 + PLAY_TOTAL_EXTRA_SECONDS;
+  let quarters = 0;
+  let days = 0;
+  let rounds = 0;
+  while (rounds < maxRounds) {
+    let removed;
+    try {
+      removed = await playTotalPurge(tx, olderThanSeconds, rowsPerRound);
+    } catch (error) {
+      return { quarters, days, rounds, stopped: 'failed', error };
+    }
+    rounds += 1;
+    quarters += removed.quarters;
+    days += removed.days;
+    if (removed.quarters < rowsPerRound && removed.days < rowsPerRound)
+      return { quarters, days, rounds, stopped: 'short_round' };
+  }
+  return { quarters, days, rounds, stopped: 'round_bound' };
 }

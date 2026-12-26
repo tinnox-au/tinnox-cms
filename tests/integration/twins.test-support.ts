@@ -29,6 +29,8 @@ export const NON_ASCII = ['é', 'Ü', 'ß', 'ẞ', 'İ', 'Σ', 'ς', 'ǅ', 'Ж',
 export const ASTRAL = ['😀', '𝒜'];
 /** RFC 5322 punctuation the alert shape refuses, and the shape's own two. */
 export const PUNCTUATION = ['<', '>', '(', ')', '[', ']', '\\', ',', ';', ':', '"', '.', '@'];
+/** The rest of what a command line would run (COMMAND_CHARACTERS): no address check of the database names these. */
+export const COMMAND = ['$', '`', '|', '&', '{', '}', '!'];
 
 const asciiChar = pick([...'abcxyzABCXYZ0189-_+']);
 const addressChar: fc.Arbitrary<string> = fc.oneof(
@@ -42,6 +44,7 @@ const addressChar: fc.Arbitrary<string> = fc.oneof(
   { weight: 1, arbitrary: pick(DIRECTION) },
   { weight: 1, arbitrary: pick(INVISIBLE) },
   { weight: 1, arbitrary: pick(PUNCTUATION) },
+  { weight: 1, arbitrary: pick(COMMAND) },
 );
 const part = (minLength: number) =>
   fc.array(addressChar, { minLength, maxLength: 6 }).map((chars) => chars.join(''));

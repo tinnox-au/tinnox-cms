@@ -4,10 +4,10 @@
  * that is not active may look at everything and remove things, but not add or change: every
  * `active` write answers 409 licence_required with the state's sentence, decided before any
  * lookup and with no audit row; every `always` write still works; every read answers as an active
- * organisation's; the five `route` writes are left to their routes, which slices S7 and S8 give
- * their own refusal with an audit row (each is here; the claim's screen limit is
- * licence-claim.test.ts, and the rest of upload, publish and push licence-content.test.ts; the
- * wayfinding publish is the fifth).
+ * organisation's; the `route` writes are left to their routes. Five of them refuse with an audit
+ * row of their own (each is here; the claim's screen limit is licence-claim.test.ts, and the rest
+ * of upload, publish and push licence-content.test.ts); the sixth, sending an emergency message,
+ * is with the writes that still work.
  * Inside the write, the role is checked before the licence.
  *
  * The answers come from the oracle of routes.ts (`licenceRule`, written from the spec), not from
@@ -36,6 +36,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingApp,
   createWayfindingMap,
   createWebPage,
   expectError,
@@ -56,6 +57,8 @@ import {
   switchWayfinding,
   switchWebPages,
   uploadBytes,
+  wayfindingAppBody,
+  wayfindingClosureBody,
   wayfindingTestMap,
   type Operator,
   type TestApp,
@@ -66,6 +69,8 @@ import {
 const SAYS = {
   tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
   locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
+  // Locked after a trial alone (docs/licence-trials-design.md section 3.7).
+  trialEnded: "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
 } as const;
 type NotActive = keyof typeof SAYS;
 
@@ -89,6 +94,9 @@ interface Ids {
   readonly wayfindingMapId: string;
   readonly wayfindingVersionId: string;
   readonly wayfindingLinkId: string;
+  /** A Wayfinding app (CMS-117) on that map. */
+  readonly wayfindingClosureId: string;
+  readonly wayfindingAppId: string;
 }
 
 const unknownIds = (): Ids => ({
@@ -109,6 +117,8 @@ const unknownIds = (): Ids => ({
   wayfindingMapId: randomUUID(),
   wayfindingVersionId: randomUUID(),
   wayfindingLinkId: randomUUID(),
+  wayfindingClosureId: randomUUID(),
+  wayfindingAppId: randomUUID(),
 });
 
 /** One organisation's content, arranged while it was licensed. */
@@ -250,6 +260,19 @@ const ACTIVE: Readonly<Record<string, Send>> = {
       method: 'POST',
       json: { label: 'Gate 2', startRef: null },
     }),
+  'POST /api/wayfinding/apps': (o, x) =>
+    o.fetch('/api/wayfinding/apps', {
+      method: 'POST',
+      json: wayfindingAppBody(
+        { mapId: x.wayfindingMapId, linkId: x.wayfindingLinkId },
+        { name: 'Gate app 2' },
+      ),
+    }),
+  'PATCH /api/wayfinding/apps/:id': (o, x) =>
+    o.fetch(`/api/wayfinding/apps/${x.wayfindingAppId}`, {
+      method: 'PATCH',
+      json: { name: 'Renamed' },
+    }),
 };
 
 /**
@@ -338,7 +361,24 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
     204,
     (o, x) => o.fetch(`/api/alert-recipients/${x.recipientId}`, { method: 'DELETE' }),
   ],
-  // The map's withdrawal and its link's revocation before the map is deleted (CMS-116).
+  // The Wayfinding app before the map it names (CMS-117), then the map's withdrawal and its
+  // link's revocation before the map is deleted (CMS-116).
+  [
+    'DELETE /api/wayfinding/apps/:id',
+    204,
+    (o, x) => o.fetch(`/api/wayfinding/apps/${x.wayfindingAppId}`, { method: 'DELETE' }),
+  ],
+  // A closure is added whatever the licence, while the map is still published: a way that
+  // cannot be used is closed for visitors (Michael, 24 December 2026).
+  [
+    'POST /api/wayfinding/maps/:id/closures',
+    201,
+    (o, x) =>
+      o.fetch(`/api/wayfinding/maps/${x.wayfindingMapId}/closures`, {
+        method: 'POST',
+        json: wayfindingClosureBody(x.wayfindingVersionId),
+      }),
+  ],
   [
     'POST /api/wayfinding/maps/:id/withdraw',
     200,
@@ -347,6 +387,12 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
         method: 'POST',
         json: { versionId: x.wayfindingVersionId },
       }),
+  ],
+  [
+    'POST /api/wayfinding/closures/:id/clear',
+    200,
+    (o, x) =>
+      o.fetch(`/api/wayfinding/closures/${x.wayfindingClosureId}/clear`, { method: 'POST' }),
   ],
   [
     'POST /api/wayfinding/links/:id/revoke',
@@ -360,7 +406,7 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
   ],
 ];
 
-/** The five writes left to their routes. */
+/** The `route` writes that refuse an organisation that is not active. */
 const ROUTE = [
   'POST /api/displays/:id/claim',
   'POST /api/media',
@@ -395,7 +441,10 @@ const OWN_READS: Readonly<Record<string, keyof World>> = {
   'GET /api/wayfinding/maps/:id': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/links': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/screens': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/closures': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions/:versionId/document': 'wayfindingMapId',
+  'GET /api/wayfinding/apps/:id': 'wayfindingAppId',
 };
 
 /** `200`, or `<status> <code>` of the error the answer carries. */
@@ -442,29 +491,46 @@ async function refusalOf(response: Response): Promise<unknown> {
 /**
  * Arranging only: the organisation's licences as staff's tool leaves them, written as the
  * migrator inside the organisation. `void` sets each end to its start, so none ever counted
- * (try-out); `end` ends each an hour ago by the database's clock (locked).
+ * (try-out); `end` ends each an hour ago by the database's clock (locked); `trial` makes each a
+ * trial (within 0029's caps) that ended an hour ago (locked after a trial alone).
  */
-async function moveLicences(org: TestOrg, to: 'void' | 'end'): Promise<void> {
-  await asMigratorIn(org.orgId, (client) =>
-    client.query(
-      to === 'void'
-        ? 'UPDATE licence_grant SET ends_at = starts_at WHERE org_id = $1'
-        : "UPDATE licence_grant SET ends_at = now() - interval '1 hour' WHERE org_id = $1",
-      [org.orgId],
-    ),
-  );
+async function moveLicences(org: TestOrg, to: 'void' | 'end' | 'trial'): Promise<void> {
+  const sql = {
+    void: 'UPDATE licence_grant SET ends_at = starts_at WHERE org_id = $1',
+    end: "UPDATE licence_grant SET ends_at = now() - interval '1 hour' WHERE org_id = $1",
+    trial: `UPDATE licence_grant SET reason = 'trial', screens = least(screens, 5),
+              starts_at = now() - interval '8 days', ends_at = now() - interval '1 hour'
+            WHERE org_id = $1`,
+  }[to];
+  await asMigratorIn(org.orgId, (client) => client.query(sql, [org.orgId]));
 }
 
-/** Arranging only: one licence for `from` to `to`, SQL intervals from the database's now(). */
-async function insertLicence(org: TestOrg, from: string, to: string): Promise<void> {
+/**
+ * Arranging only: one licence for `from` to `to`, SQL intervals from the database's now(), of 10
+ * screens, or a trial of 5.
+ */
+async function insertLicence(
+  org: TestOrg,
+  from: string,
+  to: string,
+  reason: 'contract' | 'trial' = 'contract',
+): Promise<void> {
   await asMigratorIn(org.orgId, (client) =>
     client.query(
       `INSERT INTO licence_grant
          (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
           created_by)
-       VALUES ($1, $2, 'professional', 10, now() + $3::interval, now() + $4::interval,
-               'contract', $5, 'api-test')`,
-      [org.orgId, fixtureLicenceNumber(), from, to, `gate-${randomUUID()}`],
+       VALUES ($1, $2, 'professional', $6, now() + $3::interval, now() + $4::interval,
+               $7, $5, 'api-test')`,
+      [
+        org.orgId,
+        fixtureLicenceNumber(),
+        from,
+        to,
+        `gate-${randomUUID()}`,
+        reason === 'trial' ? 5 : 10,
+        reason,
+      ],
     ),
   );
 }
@@ -524,6 +590,17 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
       json: { label: 'Gate', startRef: null },
     }),
   );
+  const wayfindingApp = await createWayfindingApp(
+    owner,
+    { mapId: wayfindingMapId, linkId: wayfindingLinkId },
+    { name: 'Gate app' },
+  );
+  const wayfindingClosureId = await created(
+    owner.fetch(`/api/wayfinding/maps/${wayfindingMapId}/closures`, {
+      method: 'POST',
+      json: wayfindingClosureBody(wayfindingVersionId),
+    }),
+  );
   return {
     siteId: org.siteId,
     displayId: display.id,
@@ -542,6 +619,8 @@ async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
     wayfindingMapId,
     wayfindingVersionId,
     wayfindingLinkId,
+    wayfindingAppId: wayfindingApp.id,
+    wayfindingClosureId,
     spareDisplayId: spare.id,
     publishedPlaylistId,
   };
@@ -553,9 +632,15 @@ interface Arranged {
   readonly state: NotActive;
 }
 
-/** An organisation that never had a licence, and one whose only licence ended a day ago. */
+/**
+ * An organisation that never had a licence, one whose only licence ended a day ago, and one whose
+ * only licence was a trial that ended a day ago.
+ */
 let fresh: Arranged;
 let lapsed: Arranged;
+let ended: Arranged;
+const arrangedOf = (which: 'fresh' | 'lapsed' | 'ended'): Arranged =>
+  ({ fresh, lapsed, ended })[which];
 /** The same two states, for organisations that hold content (arranged while licensed). */
 let filled: readonly (Arranged & { readonly world: World })[];
 /** The Owner of an active organisation with no content: what a read answers when nothing refuses it. */
@@ -570,19 +655,26 @@ beforeAll(async () => {
   const lapsedOrg = await createOrg('Licence gate, locked', { tryOut: true });
   await insertLicence(lapsedOrg, '-30 days', '-1 day');
   lapsed = { org: lapsedOrg, owner: await signIn(t, lapsedOrg), state: 'locked' };
+  const endedOrg = await createOrg('Licence gate, after a trial', { tryOut: true });
+  await insertLicence(endedOrg, '-8 days', '-1 day', 'trial');
+  ended = { org: endedOrg, owner: await signIn(t, endedOrg), state: 'trialEnded' };
 
   const arranged: (Arranged & { world: World })[] = [];
   for (const [name, state] of [
     ['Licence gate, try-out with content', 'tryout'],
     ['Licence gate, locked with content', 'locked'],
+    ['Licence gate, after a trial with content', 'trialEnded'],
   ] as const) {
     const org = await createOrg(name);
     await switchWebPages(org, true);
-    // Wayfinding on too (CMS-116), so each has a map, a version and a link.
+    // Wayfinding on too (CMS-116), so each has a map, a version, a link and an app (CMS-117).
     await switchWayfinding(org, true);
     const owner = await signIn(t, org);
     const world = await arrangeWorld(org, owner);
-    await moveLicences(org, state === 'tryout' ? 'void' : 'end');
+    await moveLicences(
+      org,
+      ({ tryout: 'void', locked: 'end', trialEnded: 'trial' } as const)[state],
+    );
     arranged.push({ org, owner, state, world });
   }
   filled = arranged;
@@ -600,7 +692,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     const writes = registeredRoutes(t.app)
       .filter((route) => operator.has(route) && !route.startsWith('GET '))
       .sort();
-    expect(writes).toHaveLength(49);
+    expect(writes).toHaveLength(54);
     const cases = [...Object.keys(ACTIVE), ...ALWAYS.map(([route]) => route), ...ROUTE].sort();
     expect(cases, 'a write row with no case here, or a case with no row').toEqual(writes);
     const ruleOf = (route: string): string => {
@@ -614,10 +706,10 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     for (const route of ROUTE) expect(ruleOf(route), route).toBe('route');
   });
 
-  it.each(['fresh', 'lapsed'] as const)(
+  it.each(['fresh', 'lapsed', 'ended'] as const)(
     '[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row',
     async (which) => {
-      const { org, owner, state } = which === 'fresh' ? fresh : lapsed;
+      const { org, owner, state } = arrangedOf(which);
       const before = await auditCount(org);
       const wrong: string[] = [];
       for (const [route, send] of Object.entries(ACTIVE)) {
@@ -640,7 +732,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     'answers every read of a %s organisation exactly as an active organisation’s: reads are never refused for a licence',
     async (which) => {
       const { owner } = which === 'fresh' ? fresh : lapsed;
-      expect(READS).toHaveLength(40);
+      expect(READS).toHaveLength(44);
       const wrong: string[] = [];
       for (const [method, pattern] of READS) {
         const path = pattern
@@ -811,7 +903,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('still lets a try-out and a locked organisation remove things, and send and clear an emergency message', async () => {
+  it('still lets a try-out and a locked organisation remove things, close part of a map, and send and clear an emergency message', async () => {
     for (const { owner, state, world } of filled) {
       for (const [route, status, send] of ALWAYS) {
         const answer = await send(owner, world);

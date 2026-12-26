@@ -65,6 +65,9 @@ const FULL_LOG_ONLY = ['Sign-in and sign-out', 'Security', 'Invites', 'People'];
 const ROLE_PAGE = "Your role doesn't allow this";
 /** The sign-in screen after a 401 (shell/Screens.tsx). */
 const SESSION_ENDED = 'Your session has ended. Sign in again to continue.';
+/** The same, when a page held unsaved work or a save that had not answered. */
+const SESSION_ENDED_UNSAVED =
+  'Your session has ended. Changes that were not saved have been lost. Sign in again to continue, then check what was saved.';
 
 const imageName = `E2E roles ${runId}.png`;
 const viewPlaylistName = `E2E roles view ${runId}`;
@@ -555,7 +558,7 @@ test('[B16] the Owner demotes the Editor while their playlist is open: the next 
   );
   await editorPage.getByTestId('playlist-editor-save').click();
   expect((await saveAnswer).status()).toBe(401);
-  await expect(editorPage.getByText(SESSION_ENDED)).toBeVisible();
+  await expect(editorPage.getByText(SESSION_ENDED_UNSAVED)).toBeVisible();
   await expect(
     editorPage.getByRole('heading', { level: 1, name: 'Sign in to TINNOX CMS' }),
   ).toBeVisible();

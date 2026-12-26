@@ -43,10 +43,11 @@ export const PLAYBACK_GAPS_TEXT =
   'Some playback can be missing from this report, for example when a player was switched off, had no connection for a long time, or restarted. A gap does not always mean that nothing played.';
 /**
  * Decision F: obscured time is apart. A slate has no member-facing name in the portal or the
- * player's documents, so it is "a placeholder screen" here.
+ * player's documents, so it is "a placeholder screen" here. The server drops a play record of the
+ * holding screen (docs/player-protocol-v1.md), so its time is in no row.
  */
 export const PLAYBACK_OBSCURED_TEXT =
-  'Time when something else was showing is listed separately and is not counted: an emergency message, a placeholder screen, or a browser page that was hidden.';
+  'Time when something else was showing is listed separately and is not counted: an emergency message, a placeholder screen, or a browser page that was hidden. Time when a holding screen ("Screen paused") was showing is not in this report.';
 /** Decision G, beside the period. */
 export const PLAYBACK_DAYS_HINT =
   "Each day runs from midnight to midnight in the time zone of the screen's site.";

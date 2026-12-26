@@ -39,7 +39,7 @@ Styles are in `shared.css` in this folder (class prefix `tx-shared-`); every com
 - **Dialogs stay mounted.** Render a dialog always and toggle `open` (the kit's rule). Each opening starts fresh (`useOpening`). `items` are read when the dialog opens (`useAtOpening`).
 - The two saving dialogs call `useToast()`, so they need the `ToastProvider` of `AppShell` above them (every page has it).
 - Nothing here is a `<form>`, and Enter inside these parts never submits a form around them, so they are safe inside a page's own form.
-- Wording: an operator sees "screen", never "display"; a screen's status uses only In sync, Standing by, Updating, Not reporting, Error, Waiting for player, Nothing pushed, Not paired, with the time of the last report.
+- Wording: an operator sees "screen", never "display"; a screen's status uses only In sync, Standing by, Updating, Not reporting, Error, Waiting for player, Nothing pushed, Not paired, and Holding screen (the one status that says what TINNOX sends, not what the player reported), with the time of the last report.
 
 ---
 
@@ -189,8 +189,10 @@ interface TagPickerProps {
     />
   )}
 </Field>
-// then, in the save (lib/patchOf.ts, D24: only what changed since the version the draft was edited from):
-// sendChanges(patchOf({ tagIds: editedFrom.tagIds }, { tagIds: [...draft.tagIds] }), (patch) => api.patchMedia(base.id, patch), base)
+// then, in the save (lib/patchOf.ts, D24): the tags put on and taken off since the version the draft was edited from,
+// never the whole set, which patchMedia and patchDisplay do not accept:
+// const tagChanges = tagDeltaBetween(editedFrom.tagIds, draft.tagIds);
+// sendChanges(patchOf({ tagChanges: { add: [], remove: [] } }, { tagChanges }), (patch) => api.patchMedia(base.id, patch), base)
 ```
 
 The chosen tags as removable chips, then a search field over a list with ticks. Keyboard: type to search, Arrow Up and Down move through the list, Enter turns the tag on or off, Escape clears the search (the ARIA combobox pattern; focus stays in the field). When the typed name is not a tag yet, the list offers "Create tag “name”" and a row of eight colour swatches appears (radio buttons named Teal, Sky, Slate, Green, Amber, Red, Violet, Pink; the least used colour is proposed). Enter, the list row or the "Create tag" button creates it, and the page's `onCreated` adds it to `value`; nothing in the list takes input until the create has answered. A refusal by the server is shown under the list with its message and error code (for example `conflict` when someone took the name a moment ago) and the list is reloaded. A name over 40 characters or with control characters is refused before sending. One item carries at most 50 tags; at the limit the other tags are disabled. Without `create` (a role that may tag but not create tags) there is no "Create tag" row, button or Enter path, and the field reads "Search tags".
@@ -212,7 +214,7 @@ interface TagsDialogProps {
   items: readonly TagsDialogItem[]; // one or many; read when the dialog opens
   tags: TagsResource; // its scope decides what is saved: 'media' → patchMedia, 'display' → patchDisplay
   onSaved?: (updatedIds: readonly string[]) => void; // per attempt that changed at least one item
-  allowCreate?: boolean; // "Create tag" in the list; default true
+  allowCreate?: boolean; // "Create tag" in the list; default true; read when the dialog opens
   testId?: string; // default 'shared-tags-dialog'
 }
 ```
@@ -227,7 +229,7 @@ const [tagTarget, setTagTarget] = useState<readonly MediaDto[] | null>(null);
   items={tagTarget ?? []} tags={tags} onSaved={() => reload()} />
 ```
 
-The same searchable list as `TagPicker`, with tag creation. One item: its tags are ticked. Several items: a tag on all of them is ticked, a tag on some shows a dash and "Some" and is left as each item has it unless it is pressed (first press: on all; second: off all). "Save tags" sends the ids to add and remove for each selected item, one after another, with "Saving 2 of 5" in the footer; the dialog cannot be dismissed meanwhile. All saved: it calls `onSaved`, closes, and raises the toast "Tags saved for 3 files" (or "… screens", or the item's name). Some failed: it stays open and lists each failed item with the server's message and error code (an item whose answer was lost says it "could not be confirmed", under the title "Some changes could not be confirmed", and the page's list is read again), says what was saved, and offers "Try again" for the failed ones only. After a refusal by role (`isRoleRefusal`: 403 "Your role doesn't allow this.") there is no "Try again", because every retry would be refused the same way; only Close is left. It reloads `tags` after every attempt.
+The same searchable list as `TagPicker`, with tag creation. One item: its tags are ticked. Several items: a tag on all of them is ticked, a tag on some shows a dash and "Some" and is left as each item has it unless it is pressed (first press: on all; second: off all). "Save tags" sends the ids to add and remove for each selected item, one after another, with "Saving 2 of 5" in the footer; the dialog cannot be dismissed meanwhile. All saved: it calls `onSaved`, closes, and raises the toast "Tags saved for 3 files" (or "… screens", or the item's name). Some failed: it stays open and lists each failed item with the server's message and error code (an item whose answer was lost says it "could not be confirmed", under the title "Some changes could not be confirmed", and the page's list is read again), says what was saved, and offers "Try again" for the failed ones only. After a refusal by role or by a read-only organisation (`isRefusedForAll`: 403 "Your role doesn't allow this.", 409 `licence_required`) there is no "Try again", because every retry would be refused the same way; only Close is left. It reloads `tags` after every attempt.
 
 Test ids: `shared-tags-dialog`, `-save`, `-retry`, `-checklist…` (as in `TagPicker`).
 
@@ -279,7 +281,7 @@ interface MoveToFolderDialogProps {
   items: readonly MoveToFolderItem[]; // one or many media items; read when the dialog opens
   folders: FoldersResource;
   onMoved?: (movedIds: readonly string[], folderId: string | null) => void; // per attempt that moved at least one
-  allowCreate?: boolean; // the "New folder" button; default true; pass useCan('content.write')
+  allowCreate?: boolean; // the "New folder" button; default true; pass useCan('content.write'); read when the dialog opens
   testId?: string; // default 'shared-move-dialog'
 }
 ```
@@ -294,7 +296,7 @@ interface MoveToFolderDialogProps {
 />
 ```
 
-A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice; while a move is on its way its small form takes nothing). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal by role. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) hides "Try again" after a refusal by role in the same way.
+A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice; while a move is on its way its small form takes nothing). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal that every retry would meet. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) and the Screens page's notice of a content assignment hide "Try again" in the same way.
 
 Test ids: `shared-move-dialog`, `-root`, `-folder` (each folder radio), `-search`, `-new`, `-new-form…`, `-confirm`, `-retry`.
 
@@ -411,7 +413,7 @@ Since stage B slice 4 a screen has at most one of a playlist, a schedule or a la
 
 ## PlaylistSelect, LibraryPickerDialog and LayoutPickerDialog
 
-`PlaylistSelect` (moved here from the schedule editor) is a native select of playlists with an "Open playlist" link beside it; the schedule editor and the layout editor use it. `LibraryPickerDialog<T>` is the body that `SchedulePickerDialog` and `LayoutPickerDialog` share: it takes `load`, `meta`, `searchTexts`, `icon` and a `noun`, and builds its texts from the noun. `LayoutPickerDialog` has the props of `SchedulePickerDialog` with `onConfirm(layout: LayoutDto)`; defaults "Choose a layout", "Choose layout", `shared-layout-picker`; rows show the name and "Main zone: {playlist} · Band 15%".
+`PlaylistSelect` (moved here from the schedule editor) is a native select of playlists with an "Open playlist" link beside it; the schedule editor and the layout editor use it. The link opens a new tab; both editor pages read the playlists again when their window gets the focus back (`useFreshPlaylists`). `LibraryPickerDialog<T>` is the body that `SchedulePickerDialog` and `LayoutPickerDialog` share: it takes `load`, `meta`, `searchTexts`, `icon` and a `noun`, and builds its texts from the noun. `LayoutPickerDialog` has the props of `SchedulePickerDialog` with `onConfirm(layout: LayoutDto)`; defaults "Choose a layout", "Choose layout", `shared-layout-picker`; rows show the name and "Main zone: {playlist} · Band 15%".
 
 ## SchedulePickerDialog
 
@@ -535,6 +537,7 @@ A kit `StatusPill` with an icon, and the time of the last report under it (`belo
 | `updating`                    | Updating           | warn    |
 | `stale`                       | Not reporting      | warn    |
 | `error`                       | Error              | danger  |
+| `held`                        | Holding screen     | warn    |
 | `awaiting_player`             | Waiting for player | warn    |
 | `nothing_published`           | Nothing pushed     | neutral |
 | `unpaired`                    | Not paired         | neutral |
@@ -628,7 +631,7 @@ The list of what still uses the thing being deleted, in the layout, schedule and
 {failed.some((failure) => isInUseRefusal(failure.error)) && <InUseLicenceNote />}
 ```
 
-Under an in-use refusal (`media_in_use`, `playlist_in_use`, `app_in_use`, `schedule_in_use`, `layout_in_use`) while the organisation is in try-out or locked: one paragraph saying that a read-only organisation can delete only what is not in use, because taking something out of use is a change too, and that a licence (or a renewed one) lets it change the rest (`docs/licence-phase-1-build-spec.md` section 7). Renders nothing while the organisation is active. It takes no props and shows no part of the error: the place that shows the refusal puts it inside that refusal's alert, and only under an in-use refusal (its code, or `isInUseRefusal` of `src/lib/licence.ts`, which a lost answer never satisfies). In every delete dialog that shows an in-use refusal.
+Under an in-use refusal (`media_in_use`, `playlist_in_use`, `app_in_use`, `schedule_in_use`, `layout_in_use`) while the organisation is in try-out or locked: one paragraph saying that a read-only organisation can delete only what is not in use, because taking something out of use is a change too, and that a licence (or a renewed one) lets it change the rest (`docs/licence-phase-1-build-spec.md` section 7). Renders nothing while the organisation is active. It takes no props and shows no part of the error: the place that shows the refusal puts it inside that refusal's alert, and only under an in-use refusal (its code, or `isInUseRefusal` of `src/lib/licence.ts`, which a lost answer never satisfies). In every delete dialog that shows an in-use refusal. The playlist one also shows it before the request, in the warning about one playlist that a screen has assigned, in the place of "Assign other content there first", which nobody can do then.
 
 ## ReadOnlyNote
 
@@ -640,7 +643,15 @@ import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx'; // by its file path, 
 }
 ```
 
-One info `Banner`, first in the body of an editor (or a section of the screen page) that the signed-in role opens read-only (`docs/portal-v2/stage-c.md` section 7.3). One line: what the person can do here and who makes changes, never an instruction to act.
+One info `Banner`, first in the body of an editor (or a section of the screen page) that opens read-only (`docs/portal-v2/stage-c.md` section 7.3). One line: what the person can do here and who makes changes, never an instruction to act. That line is for an active organisation, where the role is the reason. In try-out or locked the note shows `READ_ONLY_ORGANISATION_NOTE` of `src/lib/licence.ts` in its place, for every role: "This organisation is read-only, so nothing here can be edited." It reads the licence state from the session, so a test that renders it needs a signed-in session (`WithSession`).
+
+## EditMenuItem
+
+```tsx
+<EditMenuItem to={`/schedules/${schedule.id}`} />
+```
+
+The first item of a list's row menu for a schedule, a layout or an app: the link to its editor, "Edit", or "Open" in try-out or locked, where the editor opens read-only. It reads the licence state itself. A list whose menu says "Open" in every state (Playlists, Media) does not need it.
 
 ## Guidance
 
@@ -656,9 +667,12 @@ import {
 <Guidance text={FOLDERS_EMPTY} permission="content.write" />
 <Guidance text={SCREEN_ALERT_ADDRESSES} permission="alerts.manage" action={<Link to="/settings/alerts">Alert addresses</Link>} />
 hint={guidanceText(CANVAS_RECT_HINT, !readOnly)} // where the page already holds the answer
+guidanceText(TAGS_EMPTY.media, canCreate, useReadOnlyOrganisation()) // an entry with `whileReadOnly`
 ```
 
 Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry `{ fact, action?, otherwise? }` of a table in `src/lib/guidance.ts` (or beside its domain: `MEDIA_ERROR_GUIDANCE`, `contrastGuidance`): the fact is for every reader, the action only for a role that can take the step, and `otherwise` says who can, in the action's place, to a role that cannot. `<Guidance permission>` reads `useCan` (as an add or a change, or as `use="look"` for a step that only opens a page, which a read-only organisation may still do) and renders text only; `guidanceText(entry, mayAct)` is the same decision where a page has the flag already (`readOnly`, a prop). A sentence written as one branch of a test on `readOnly`, `mayAct`, `can.<key>` or `useCan(...)` (a string, or the text of a JSX element on either side of `?:`) is refused by lint (`NO_ROLE_TEXT` in `eslint.config.js`). The unit test of `guidance.test.ts` judges every entry by the Viewer walk's rules (`packages/domain/src/viewer-wording.ts`), and `src/viewerTexts.test.tsx` renders the empty and error states of the pages as the Viewer. `ReadOnlyNote` stays the one shape of a read-only line.
+
+A text about a change that nobody can make in try-out or locked ("An editor adds screens.") is a `GuidedByLicence`: it has `whileReadOnly` too, said after the fact to every role in the place of `action` and `otherwise`, for example "This organisation is read-only, so no screen can be added." Empty means the fact alone, or no line at all (`guidanceText` then gives null, so leave out the element that would hold it). The licence's state decides it (`useReadOnlyOrganisation`), never `useCan` being false, which it is for a Viewer of an active organisation too. `<Guidance>` reads the state itself; `guidanceText` does not compile for such an entry without it. An entry whose step stays allowed or whose sentence stays true (an installer's hint, revoking a link, the licence banner) has no `whileReadOnly`.
 
 ---
 
@@ -668,7 +682,7 @@ Words that depend on what the reader can do (SCR-18 to SCR-20). Each is an entry
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `lib/screenStatus.ts`     | `screenStatus(view, elapsedSinceFetchMs)` → `{ kind, tone, label, detail, explanation, summary, stale, reportBadge, lastReportText, lastReportAgeSeconds }`; `SCREEN_STATUS_KINDS`, `SCREEN_STATUS_LABELS`, `screenStatusKindOf(summary)` (for the counters of `api.getOverview().displays.bySummary`), `screenStatusTone(kind)`, `screenStatusGroup(kind)` → `'in_sync' \| 'pending' \| 'attention' \| 'not_paired'` (`in_sync`: in sync, standing by; `pending`: updating, waiting for player, nothing pushed; `attention`: error, not reporting); types `ScreenStatus`, `ScreenStatusKind`, `ScreenStatusTone`, `ScreenStatusGroup` |
 | `lib/screenStatusPush.ts` | `presentPushState(state)` → `{ state, tone, label, detail }`, `PUSH_STATE_PRESENTATIONS`, type `PushStatePresentation`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `lib/tagColours.ts`       | `TAG_COLOUR_LABELS`, `tagColourLabel`, `suggestTagColour(tags)`, `sortTags`, `tagsById`, `resolveTags(tagIds, byId)`, `summariseTags(tags, max)`, `searchTags(tags, query)`, `findTagByName(tags, name)`, `tagNameProblem(name)` (message or null), `matchesTagFilter(itemTagIds, selected, mode = 'any')`, `tagCoverage`, `tagStateWithChanges`, `toggleTagChange`, `tagDelta(changes)`, `NO_TAG_CHANGES`, `MAX_TAGS_PER_ITEM`; types `TagSummary`, `TagCoverage`, `TagChanges`                                                                                                                                                       |
+| `lib/tagColours.ts`       | `TAG_COLOUR_LABELS`, `tagColourLabel`, `suggestTagColour(tags)`, `sortTags`, `tagsById`, `resolveTags(tagIds, byId)`, `summariseTags(tags, max)`, `searchTags(tags, query)`, `findTagByName(tags, name)`, `tagNameProblem(name)` (message or null), `matchesTagFilter(itemTagIds, selected, mode = 'any')`, `tagCoverage`, `tagStateWithChanges`, `toggleTagChange`, `tagDelta(changes)`, `tagDeltaBetween(from, to)`, `NO_TAG_CHANGES`, `MAX_TAGS_PER_ITEM`; types `TagSummary`, `TagCoverage`, `TagChanges`                                                                                                                                                       |
 | `lib/folderChoice.ts`     | `LIBRARY_ROOT_LABEL`, `sortFolders`, `folderLabel(folderId, byId)`, `findFolderByName`, `folderNameProblem(name, existing?)`, `searchFolders`, `itemsToMove(items, targetFolderId)`                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `lib/mediaName.ts`        | `mediaDisplayName(media)`, `mediaIsRenamed(media)`, `mediaKindLabel(kind)` ("Image"), `mediaKindPluralLabel(kind)` ("Images"), `mediaKindsLabel(kinds)` ("Images and videos"), `formatDimensions(width, height)` ("1920 × 1080 px" or null), `formatClock(ms)` ("1:05"), `mediaDetailsLabel(media)` ("1280 × 720 px · 0:12" or null), `mediaSizeLabel(media)` ("2.4 MB" or null), `presentMediaStatus(status)` → `{ tone, label }` (Ready, Processing, Failed), `playlistItemCountLabel(n)`, `playlistLengthLabel(totalDurationMs)`, `playlistSummaryLabel(playlist)` ("3 items · 0:45")                                               |
 | `lib/bulkOutcome.ts`      | `runInSequence(items, action, onProgress?)` → `{ done, failed }` (one at a time, carries on after a failure), `mergeBulkOutcomes`, `countOf(n, 'file')`, `bulkFailureTitle(failed, total, singular, verb)`; types `BulkOutcome`, `BulkSuccess`, `BulkFailure`                                                                                                                                                                                                                                                                                                                                                                          |

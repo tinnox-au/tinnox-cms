@@ -17,7 +17,7 @@ import type { RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import { DIALOG_SCANS, type DialogScan } from './dialogScans.test-support.tsx';
-import { inventedMap } from './features/wayfinding/wayfinding.test-support.ts';
+import { inventedMap, WID } from './features/wayfinding/wayfinding.test-support.ts';
 import { ID } from './lib/mediaLibrary.test-support.ts';
 
 type Screen = RenderResult;
@@ -69,7 +69,7 @@ const LOST = new ApiRequestError({
 
 /** The 409 of an object that something still uses, naming up to five users in `details`. */
 const inUse = (
-  code: 'schedule_in_use' | 'playlist_in_use' | 'app_in_use',
+  code: 'schedule_in_use' | 'layout_in_use' | 'playlist_in_use' | 'app_in_use',
   message: string,
   path: 'display' | 'schedule' | 'playlist',
   names: readonly string[],
@@ -270,6 +270,15 @@ const WRITES: readonly Write[] = [
     ]),
   },
   { scan: 'delete layout dialog', endpoint: 'deleteLayout', send: click('Delete layout') },
+  {
+    scan: 'delete layout dialog, on a screen',
+    endpoint: 'deleteLayout',
+    send: click('Delete layout'),
+    inUse: inUse('layout_in_use', 'This layout is assigned to a screen.', 'display', [
+      'Lobby',
+      'Reception',
+    ]),
+  },
   { scan: 'delete app dialog', endpoint: 'deleteApp', send: click('Delete app') },
   {
     scan: 'delete web page dialog',
@@ -334,6 +343,17 @@ const WRITES: readonly Write[] = [
     }, click('Import draft')),
   },
   {
+    scan: 'wayfinding place list dialog',
+    endpoint: 'importWayfindingVersion',
+    send: inOrder(async (screen) => {
+      await userEvent.upload(
+        screen.getByTestId('wayfinding-place-list-file'),
+        new File(['Reference,Name\nkiosk,Welcome desk\n'], 'a.csv', { type: 'text/csv' }),
+      );
+      await expect.element(screen.getByText('New name: Welcome desk')).toBeVisible();
+    }, click('Save as draft')),
+  },
+  {
     scan: 'wayfinding publish dialog',
     endpoint: 'publishWayfindingMap',
     send: inOrder(async (screen) => {
@@ -359,6 +379,49 @@ const WRITES: readonly Write[] = [
     scan: 'revoke wayfinding link dialog',
     endpoint: 'revokeWayfindingLink',
     send: click('Revoke link'),
+  },
+  // ---- closures of a wayfinding map (step 5.2) ----
+  {
+    scan: 'close part of a wayfinding map dialog, what it cuts off',
+    endpoint: 'createWayfindingClosure',
+    send: click('Close it'),
+  },
+  {
+    scan: 'end wayfinding closure dialog',
+    endpoint: 'clearWayfindingClosure',
+    send: click('End now'),
+  },
+  // ---- Wayfinding apps (CMS-117) ----
+  {
+    scan: 'add wayfinding app dialog',
+    endpoint: 'createWayfindingApp',
+    send: inOrder(
+      fill(NAME, 'Lobby map'),
+      async (screen) => {
+        await screen.getByTestId('wayfinding-app-map').selectOptions(WID(101));
+        await expect.element(screen.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+        await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+      },
+      click('Add Wayfinding app'),
+    ),
+  },
+  {
+    scan: 'edit wayfinding app dialog',
+    endpoint: 'patchWayfindingApp',
+    send: inOrder(fill(NAME, 'Lift lobby'), click('Save Wayfinding app')),
+  },
+  {
+    scan: 'edit wayfinding app dialog, with touch on, no link and a small panel',
+    endpoint: 'patchWayfindingApp',
+    send: inOrder(fill(NAME, 'Lift kiosk'), click('Save Wayfinding app')),
+  },
+  {
+    scan: 'delete wayfinding app dialog',
+    endpoint: 'deleteWayfindingApp',
+    send: click('Delete Wayfinding app'),
+    inUse: inUse('app_in_use', 'This Wayfinding app is used in a playlist.', 'playlist', [
+      'Foyer loop',
+    ]),
   },
 ];
 
@@ -437,6 +500,13 @@ const BULKS: readonly Bulk[] = [
     refusedId: ID(1),
     refusal: REFUSAL,
   },
+  {
+    scan: 'end all wayfinding closures dialog',
+    endpoint: 'clearWayfindingClosure',
+    send: click('End all'),
+    refusedId: WID(401),
+    refusal: REFUSAL,
+  },
 ];
 
 const bulk = (write: Bulk, state: 'bulk failures' | 'bulk unconfirmed'): DialogStateScan => {
@@ -489,10 +559,25 @@ export const DIALOG_STATE_SCAN_NAMES: readonly string[] = DIALOG_STATE_SCANS.fla
 export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'wayfinding map details dialog, public title read-only':
     'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
+  'close part of a wayfinding map dialog':
+    'The form before anything is chosen: the write is scanned in its states as "close part of a wayfinding map dialog, what it cuts off".',
   'wayfinding import dialog, faults listed':
     'The browser’s faults, before any write: the import is scanned in its states as "wayfinding import dialog".',
+  'wayfinding place list dialog, rows listed':
+    'The rows of a list, before any write: the save is scanned in its states as "wayfinding place list dialog".',
+  'wayfinding publish dialog, an earlier version again and what it leaves without a place':
+    'The same publish, of an earlier version: scanned in its states as "wayfinding publish dialog".',
   'wayfinding publish dialog, preview read from the server':
     'The same publish, its preview read from the server: scanned in its states as "wayfinding publish dialog".',
+  'add wayfinding app dialog, with the preview drawn':
+    'The same add, with the map and the place chosen and the preview drawn: scanned in its states as "add wayfinding app dialog".',
+  'wayfinding publish dialog, closures it would open again':
+    'The same publish, with closures to confirm: scanned in its states as "wayfinding publish dialog".',
+  'edit wayfinding app dialog, the map no longer published':
+    'The edit dialog of an app whose map was withdrawn or deleted, before any write: the same write is scanned in its states as "edit wayfinding app dialog".',
+  'wayfinding compare versions dialog': 'Counts what changed between two versions; no write.',
+  'wayfinding download dialog, IMDF with its fields refused':
+    'Makes a file in the browser from a version it reads; no write.',
   'wayfinding link code dialog': 'Shows a link’s address and code, and prints; no write.',
   'wayfinding link code dialog, no map host': 'Says there is no map host here; no write.',
   'form dialog':
@@ -501,6 +586,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
     'The kit sample: it sends nothing; the dialogs built on it are scanned in their states.',
   'load the current version dialog':
     'A question after a 409 stale: it is the state, and sends nothing.',
+  'wayfinding discard question':
+    'Asks before a long form is closed with something entered; it sends nothing, and the forms it stands over are scanned in their states.',
   'navigation drawer': 'Navigation, no write.',
   'discard playlist changes dialog': 'A question, no write.',
   'discard playlist changes dialog after a stale save': 'A question, no write.',
@@ -512,6 +599,12 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'schedule picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'layout picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'directory column dialog, remove':
+    'A question about the editor’s draft, no write: the app is saved, in its states, by the editor.',
+  'directory column dialog, change kind':
+    'A question about the editor’s draft, no write: the app is saved, in its states, by the editor.',
+  'directory import dialog':
+    'Applies rows to the editor’s draft only, no write: the app is saved, in its states, by the editor.',
   'audit event dialog': 'Shows one event, no write.',
   'style guide: new playlist dialog': 'Development only; the real dialog is scanned in its states.',
   'style guide: push to screens dialog': 'Development only.',

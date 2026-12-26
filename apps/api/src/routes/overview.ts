@@ -65,7 +65,7 @@ export function registerOverviewRoutes(app: FastifyInstance, ctx: AppContext): v
           limitBytes: config.limits.maxOrgStorageBytes,
         },
         playlists: { total: bigintToNumber(playlists.rows[0]?.total ?? 0) },
-        pendingPushCount: pendingCount(await loadPushPlan(tx, ctx)),
+        pendingPushCount: pendingCount(await loadPushPlan(tx, ctx, request.log)),
       };
     });
   });

@@ -19,8 +19,8 @@ import {
 //   connectors  MultiPoint   what joins levels: a lift, stairs, an entrance
 //
 // The words for what a thing IS are IMDF's (level, ordinal, building, unit kinds). The path
-// network says how to MOVE, which IMDF leaves out. Format 1 (wayfinding.ts) is one outdoor level
-// of roads; `convertWayfindingFormat1` of @tinnox/domain turns it into this.
+// network says how to MOVE, which IMDF leaves out. Format 1 (stage 1A: one outdoor level of
+// roads, in three files) was removed in December 2026; no document of it was ever stored.
 //
 // This file holds the NORMALISED document and what makes it one document: every feature carries
 // exactly the properties below, references are unique in their layer, and every reference to a
@@ -43,9 +43,9 @@ import {
 // deriving the public document drops those points, and drops the connector when fewer than two
 // public levels remain.
 //
-// Imports only limits and wayfinding.ts (the coordinate and the name rules both formats share).
+// Imports only limits and wayfinding.ts (the coordinate and the name rules).
 
-/** The `format` member of a format 2 document. A format 1 map has no such member. */
+/** The `format` member of a format 2 document. */
 export const WAYFINDING_FORMAT_V2 = 2;
 
 /** Hard ceilings of one format 2 map: a site, not a campus. */
@@ -64,6 +64,8 @@ export const WAYFINDING_V2_LIMITS = Object.freeze({
   maxShortNameLength: 8,
   /** A place's code, as its door shows it: "3.14". */
   maxCodeLength: 32,
+  /** A place's opening hours, as its door shows them, on one line. */
+  maxHoursLength: 120,
   maxRefLength: 64,
   /** A level's ordinal. No building has more floors below ground, or above it. */
   minOrdinal: -20,
@@ -337,6 +339,17 @@ export const WayfindingAreaV2Schema = feature(
 );
 export type WayfindingAreaV2 = z.infer<typeof WayfindingAreaV2Schema>;
 
+/** A place's name, and its code and opening hours with null for none: the values an edit sets. */
+export const WayfindingPlaceNameV2Schema = requiredName('place name');
+export const WayfindingPlaceCodeV2Schema = wayfindingOptionalLabelSchema(
+  WAYFINDING_V2_LIMITS.maxCodeLength,
+  'place code',
+);
+export const WayfindingPlaceHoursV2Schema = wayfindingOptionalLabelSchema(
+  WAYFINDING_V2_LIMITS.maxHoursLength,
+  'opening hours',
+);
+
 /**
  * Somewhere a person can ask to go, or start from. A place is found by its reference; its name
  * need not be unique (every level may have its "Toilets"), so a list of places shows the level
@@ -347,6 +360,11 @@ export type WayfindingAreaV2 = z.infer<typeof WayfindingAreaV2Schema>;
  * `logo` names an image the map's publisher keeps beside the document. It is a reference and
  * never an address: whoever shows the map decides where a logo is fetched from, and shows the
  * place without one when it has none by that name.
+ *
+ * `hours` came later still (step 5.1): the opening hours as the door shows them, one line of
+ * text, left out when there are none. It stays in the organisation's document: the public part
+ * leaves it out (wayfinding-public.ts of @tinnox/domain), because a player released before it
+ * reads a map strictly and would refuse one that holds a member it does not know.
  */
 export const WayfindingPlaceV2Schema = feature(
   z.object({ type: z.literal('Point'), coordinates: WayfindingCoordinateSchema }).strict(),
@@ -355,11 +373,12 @@ export const WayfindingPlaceV2Schema = feature(
       ref: WayfindingRefSchema,
       level: WayfindingRefSchema,
       kind: WayfindingPlaceKindV2Schema,
-      name: requiredName('place name'),
-      code: wayfindingOptionalLabelSchema(WAYFINDING_V2_LIMITS.maxCodeLength, 'place code'),
+      name: WayfindingPlaceNameV2Schema,
+      code: WayfindingPlaceCodeV2Schema,
       audience: WayfindingAudienceSchema,
       category: WayfindingCategoryV2Schema.optional(),
       logo: WayfindingRefSchema.optional(),
+      hours: wayfindingLabelSchema(WAYFINDING_V2_LIMITS.maxHoursLength, 'opening hours').optional(),
     })
     .strict(),
 );
@@ -813,13 +832,18 @@ function shownKey(key: string): string {
  * What a problem the schema found says in the list. The schema's own sentence, except where
  * that sentence repeats the document: a member the feature should not have is named by the
  * schema in full, so a name of megabytes would come back in the message. Here at most three
- * are named, each cut short, and any sentence is cut at 300 characters.
+ * are named, each cut short, and any sentence is cut at 300 characters. A text over its length
+ * has no sentence of the schema's (the label rules of text.ts give that limit none), so it is
+ * said here and not in the schema library's words.
  */
-function shownIssue(issue: z.core.$ZodIssue): string {
+export function wayfindingIssueText(issue: z.core.$ZodIssue): string {
   if (issue.code === 'unrecognized_keys') {
     const named = issue.keys.slice(0, 3).map(shownKey).join(', ');
     const more = issue.keys.length > 3 ? ` and ${issue.keys.length - 3} more` : '';
     return `a feature has no member ${named}${more}`;
+  }
+  if (issue.code === 'too_big' && issue.origin === 'string') {
+    return `text here can be at most ${String(issue.maximum)} characters`;
   }
   return issue.message.length > 300 ? `${issue.message.slice(0, 300)}...` : issue.message;
 }
@@ -987,7 +1011,7 @@ export function parseWayfindingMapV2(
       }
       for (const issue of parsed.error.issues) {
         const rest = issue.path.map((part) => (typeof part === 'number' ? part : String(part)));
-        if (!problem([...at, ...rest], shownIssue(issue))) return false;
+        if (!problem([...at, ...rest], wayfindingIssueText(issue))) return false;
       }
     }
     return true;

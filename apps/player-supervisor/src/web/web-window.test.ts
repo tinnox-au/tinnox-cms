@@ -29,7 +29,7 @@ function rig(
   let failWrites = false;
   const captured = captureLog();
   const window = new WebWindow({
-    features: { window: true, frame: true, ...options.features },
+    features: { window: true, frame: true, touch: false, ...options.features },
     rules: { ownDomains: [], extraAllowedSuffix: null, ...options.rules },
     requests:
       options.requests === false
@@ -88,7 +88,7 @@ describe('the web window: prepare, show, hide', () => {
     expect(await r.window.status()).toEqual({
       state: 'none',
       ticket: null,
-      features: { 'web-window-1': true, 'web-frame-1': true },
+      features: { 'web-window-1': true, 'web-frame-1': true, 'touch-1': false },
     });
     const prepared = await r.window.prepare(PAGE);
     expect(prepared).toEqual({ ok: true, ticket: 100 });
@@ -319,7 +319,7 @@ describe('the web window: every other reason it is stopped', () => {
     for (let run = 0; run < 50; run += 1) {
       const captured = captureLog();
       const window = new WebWindow({
-        features: { window: true, frame: false },
+        features: { window: true, frame: false, touch: false },
         rules: { ownDomains: [], extraAllowedSuffix: null },
         requests: { submit: () => Promise.resolve(), lease: () => Promise.resolve() },
         readState: () => Promise.resolve({ ok: false, fault: 'missing' }),

@@ -38,6 +38,7 @@ export function createFakeStillImageRoute(): DeliveryRoute<FakePrepared> & {
     maxAssetBytes: 1_000_000,
     maxItems: 3,
     webPages: false,
+    wayfinding: false,
   });
   const prepared: Manifest[] = [];
   return {

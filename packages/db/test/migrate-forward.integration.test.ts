@@ -52,9 +52,14 @@ import {
 import { BEFORE_ALERTS_A, BEFORE_ALERTS_B, INVITE_EMAIL } from './levels/seed-0013.ts';
 import { RECIPIENTS } from './levels/seed-0014.ts';
 import { DELETED_DISPLAY } from './levels/seed-0017.ts';
+import { BATCHES } from './levels/seed-0021.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
 import { WEB_PAGE } from './levels/seed-0024.ts';
 import { CREATED_BY, LICENCES } from './levels/seed-0026.ts';
+import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
+import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
+import { DIRECTORY } from './levels/seed-0031.ts';
+import { PLAYS } from './levels/seed-0032.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -67,10 +72,12 @@ import { appPool } from './support.ts';
 
 /**
  * Rows a migration writes itself, by level and table; every other table keeps its row count
- * across every migration. 0012 audits the cancellation of 0011's claims once per screen.
+ * across every migration. 0012 audits the cancellation of 0011's claims once per screen. 0032
+ * adds up the two records of 0021, 100 days apart, by quarter hour and by day.
  */
 const ROWS_WRITTEN_BY: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   '0012': { audit_event: 2 },
+  '0032': { play_quarter: 2, play_day: 2 },
 };
 
 type Counts = Record<string, number>;
@@ -183,24 +190,26 @@ describe('the chain from 0004 to the newest migration', () => {
     }
   });
 
-  it('accounts for every row: what the seeders planted and what 0012 wrote', async () => {
+  it('accounts for every row: what the seeders planted and what 0012 and 0032 wrote', async () => {
     expect(await counts(reader())).toEqual({
       alert_recipient: 2,
-      app: 2,
+      app: 4,
       audit_event: 8,
       display: 10,
       display_alert: 1,
       display_delivery: 4,
       display_tag: 1,
+      licence_contact: 2,
+      licence_notice: 1,
       display_update: 2,
       emergency_delivery: 2,
       emergency_message: 2,
       emergency_target: 1,
       folder: 1,
       heartbeat_log: 1,
-      layout: 1,
-      layout_zone: 2,
-      licence_grant: 4,
+      layout: 2,
+      layout_zone: 4,
+      licence_grant: 5,
       login_state: 0,
       media: 4,
       media_tag: 1,
@@ -209,15 +218,18 @@ describe('the chain from 0004 to the newest migration', () => {
       organization: 7,
       pairing_claim_failure: 0,
       pairing_session: 9,
-      play_batch: 2,
-      play_record: 2,
+      play_batch: 3,
+      play_day: 4,
+      play_quarter: 4,
+      play_record: 4,
       player_channel: 1,
       player_registration: 2,
       player_release: 2,
-      playlist: 4,
-      playlist_item: 4,
-      publication: 3,
+      playlist: 5,
+      playlist_item: 5,
+      publication: 4,
       publication_asset: 3,
+      publication_map_asset: 1,
       schedule: 1,
       schedule_event: 1,
       session: 3,
@@ -251,10 +263,44 @@ describe('the chain from 0004 to the newest migration', () => {
     const stored = await rows<{ id: string; display_id: string; manifest: unknown }>(
       'SELECT id, display_id, manifest FROM publication ORDER BY id',
     );
-    expect(stored.map((p) => p.id)).toEqual([A4.publication1, A4.publication2, A4.publication3]);
+    expect(stored.map((p) => p.id)).toEqual([
+      A4.publication1,
+      A4.publication2,
+      A4.publication3,
+      WAYFINDING_SCREEN.publication,
+    ]);
     for (const { id, display_id: displayId, manifest } of stored) {
+      // seed-0030's is held by the next test, with its map row.
+      if (id === WAYFINDING_SCREEN.publication) continue;
       expect(manifest, `publication ${id}`).toEqual(JSON.parse(manifestOf(id, displayId)));
     }
+  });
+
+  it('keeps the version 7 publication seed-0030 planted, tied to the map version it pins', async () => {
+    expect(
+      await rows(
+        `SELECT p.manifest ->> 'schemaVersion' AS version,
+                p.manifest -> 'assets' -> a.position ->> 'kind' AS kind,
+                p.manifest -> 'assets' -> a.position -> 'map' ->> 'assetId' AS listed,
+                a.map_version_id,
+                (p.manifest -> 'assets' -> a.position -> 'map' -> 'bytes') = to_jsonb(v.public_bytes)
+                  AND p.manifest -> 'assets' -> a.position -> 'map' ->> 'sha256'
+                    = encode(v.public_sha256, 'hex') AS same_bytes
+         FROM publication_map_asset a
+         JOIN publication p ON p.id = a.publication_id
+         JOIN wayfinding_map_version v ON v.id = a.map_version_id
+         WHERE a.publication_id = $1`,
+        [WAYFINDING_SCREEN.publication],
+      ),
+    ).toEqual([
+      {
+        version: '7',
+        kind: 'wayfinding',
+        listed: WAYFINDING_SCREEN.version,
+        map_version_id: WAYFINDING_SCREEN.version,
+        same_bytes: true,
+      },
+    ]);
   });
 
   it('leaves the catalogue of a fresh build of the newest migration', async () => {
@@ -418,13 +464,15 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT layout_id, position, playlist_id, x_bp, y_bp, width_bp, height_bp FROM layout_zone ORDER BY position',
+        'SELECT layout_id, position, playlist_id, name, x_bp, y_bp, width_bp, height_bp FROM layout_zone WHERE layout_id = $1 ORDER BY position',
+        [LAYOUT],
       ),
     ).toEqual([
       {
         layout_id: LAYOUT,
         position: 0,
         playlist_id: A4.playlist1,
+        name: null,
         x_bp: 0,
         y_bp: 0,
         width_bp: 10000,
@@ -434,6 +482,7 @@ describe('what each migration did to the seeded rows', () => {
         layout_id: LAYOUT,
         position: 1,
         playlist_id: A4.playlist2,
+        name: null,
         x_bp: 0,
         y_bp: 8500,
         width_bp: 10000,
@@ -621,8 +670,8 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item WHERE playlist_id <> $1 ORDER BY playlist_id',
-        [WEB_PAGE.playlist],
+        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item WHERE playlist_id <> ALL($1) ORDER BY playlist_id',
+        [[WEB_PAGE.playlist, WAYFINDING_SCREEN.playlist]],
       ),
     ).toEqual([
       {
@@ -656,11 +705,36 @@ describe('what each migration did to the seeded rows', () => {
           fallback_media_id: A4.media,
           fallback_media_is_page: false,
         },
+        // seed-0030's Wayfinding app: no fallback, as every app but a web page.
+        {
+          id: WAYFINDING_SCREEN.app,
+          type: 'wayfinding',
+          fallback_media_id: null,
+          fallback_media_is_page: false,
+        },
+        // seed-0031's directory, likewise.
+        {
+          id: DIRECTORY.app,
+          type: 'directory',
+          fallback_media_id: null,
+          fallback_media_is_page: false,
+        },
       ].sort((a, b) => a.id.localeCompare(b.id)),
     );
   });
 
-  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted', async () => {
+  it('keeps the directory seed-0031 planted, whose settings no other type could hold', async () => {
+    expect(
+      await rows(
+        'SELECT org_id, type, settings, pg_column_size(settings::text::jsonb) > 4096 AS large FROM app WHERE id = $1',
+        [DIRECTORY.app],
+      ),
+    ).toEqual([
+      { org_id: DIRECTORY.org, type: 'directory', settings: DIRECTORY.settings, large: true },
+    ]);
+  });
+
+  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted, and the trial 0029 planted', async () => {
     expect(
       await rows(
         `SELECT id, org_id, licence_number, plan, screens, reason, request_ref, created_by,
@@ -668,18 +742,33 @@ describe('what each migration did to the seeded rows', () => {
          FROM licence_grant ORDER BY id`,
       ),
     ).toEqual(
-      Object.values(LICENCES).map((licence) => ({
-        id: licence.id,
-        org_id: licence.org,
-        licence_number: licence.number,
-        plan: licence.plan,
-        screens: licence.screens,
-        reason: licence.reason,
-        request_ref: licence.requestRef,
-        created_by: CREATED_BY,
-        void: licence.id === LICENCES.void.id,
-        counts_now: licence.id === LICENCES.current.id,
-      })),
+      [
+        ...Object.values(LICENCES).map((licence) => ({
+          id: licence.id,
+          org_id: licence.org,
+          licence_number: licence.number,
+          plan: licence.plan,
+          screens: licence.screens,
+          reason: licence.reason,
+          request_ref: licence.requestRef,
+          created_by: CREATED_BY,
+          void: licence.id === LICENCES.void.id,
+          counts_now: licence.id === LICENCES.current.id,
+        })),
+        // seed-0029's trial: granted two days ago for a week, so it counts now.
+        {
+          id: TRIAL.id,
+          org_id: TRIAL.org,
+          licence_number: TRIAL.number,
+          plan: TRIAL.plan,
+          screens: TRIAL.screens,
+          reason: TRIAL.reason,
+          request_ref: TRIAL.requestRef,
+          created_by: TRIAL_CREATED_BY,
+          void: false,
+          counts_now: true,
+        },
+      ].sort((x, y) => x.id.localeCompare(y.id)),
     );
   });
 
@@ -743,6 +832,64 @@ describe('what each migration did to the seeded rows', () => {
         opens,
       })),
     );
+  });
+
+  it('0032 adds up the records from before it, and its trigger those seed-0032 planted after it', async () => {
+    for (const [table, block] of [
+      ['play_quarter', '15 minutes'],
+      ['play_day', '1 day'],
+    ] as const) {
+      const figures = `t.org_id, t.display_id, t.media_id, t.app_id, t.plays::int, t.on_screen_ms::int,
+        t.emergency_ms::int, (t.slate_ms + t.hidden_ms)::int AS other_ms, t.uncertain_records::int`;
+      const item = { org_id: A4.org, display_id: A4.published, media_id: A4.media, app_id: null };
+      const counted = { plays: 1, on_screen_ms: 5000, emergency_ms: 0 };
+      const rest = { other_ms: 0, uncertain_records: 0 };
+      // Each record of 0021 is alone in its block, and is that block's first and last.
+      expect(
+        await rows(
+          `SELECT b.batch_id, ${figures}
+           FROM play_batch b JOIN play_record r ON r.batch = b.id
+           JOIN ${table} t ON t.first_ended_at = r.ended_at AND t.last_ended_at = r.ended_at
+            AND t.starts_at <= r.ended_at AND t.starts_at > r.ended_at - $2::interval
+           WHERE b.batch_id = ANY ($1) ORDER BY b.batch_id`,
+          [Object.values(BATCHES), block],
+        ),
+        table,
+      ).toEqual(
+        Object.values(BATCHES)
+          .sort()
+          .map((batch) => ({ batch_id: batch, ...item, ...counted, ...rest })),
+      );
+      const midnight = new Date('2026-09-01T00:00:00Z');
+      expect(
+        await rows(
+          `SELECT t.starts_at, t.first_ended_at, t.last_ended_at, ${figures}
+           FROM ${table} t WHERE t.starts_at BETWEEN $1 AND $2 ORDER BY t.starts_at`,
+          ['2026-08-31T00:00:00Z', midnight],
+        ),
+        table,
+      ).toEqual([
+        {
+          starts_at: new Date(`2026-08-31T${table === 'play_day' ? '00:00' : '23:45'}:00Z`),
+          first_ended_at: new Date(PLAYS.before),
+          last_ended_at: new Date(PLAYS.before),
+          ...item,
+          ...counted,
+          ...rest,
+        },
+        // Under an emergency message: time apart, and no first or last.
+        {
+          starts_at: midnight,
+          first_ended_at: null,
+          last_ended_at: null,
+          ...item,
+          plays: 0,
+          on_screen_ms: 0,
+          emergency_ms: 7000,
+          ...rest,
+        },
+      ]);
+    }
   });
 });
 

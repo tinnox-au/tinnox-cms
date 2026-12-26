@@ -47,7 +47,7 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
   'sec.display_alert_orgs()': {
     returns: 'TABLE(org_id uuid)',
     crossOrg: true,
-    why: 'The alert check runs with no session and visits every organisation; organization is under the tenant policy. Returns ids only; every read of tenant data then runs inside withOrg.',
+    why: "The alert check and the licence notice job (0035; docs/licence-email-phase-design.md section 5.2) run with no session and visit every organisation; organization is under the tenant policy. Returns ids only; every read and write of tenant data then runs inside that organisation's own transaction.",
   },
   'sec.displays_in_use()': {
     returns: 'SETOF uuid',
@@ -58,6 +58,11 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     returns: 'integer',
     crossOrg: true,
     why: 'Housekeeping removes heartbeat history of every organisation by age (at least one hour). Returns a count.',
+  },
+  'sec.licence_contact_by_token_hash(bytea)': {
+    returns: 'TABLE(org_id uuid, contact_id uuid)',
+    crossOrg: true,
+    why: 'A licence contact confirms its address from a link opened by someone with no session, so the organisation is unknown until the token is found (0035; docs/licence-email-phase-design.md section 5.3, item 22). A cross-organisation read of ids only: takes the SHA-256 of the token and returns the organisation and contact id of an unconfirmed contact whose link has not expired, never the address; unknown, used and expired tokens return no row.',
   },
   'sec.login_state_put(bytea,text,text,text,integer)': {
     returns: 'void',
@@ -115,6 +120,16 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: true,
     why: "Housekeeping removes the play batches of every organisation, and their records with them, by the age of the server's own receive time (at least nine days, so a replayed batch is still refused by the 8-day window), never by anything a player sent; at most the number of batches asked for (1 to 10 000) a call. It reads only play_batch.id and received_at and play_record.batch, and returns two counts (docs/portal-v2/stage-c-playback-report.md section 5.2). What a compromised runtime role could remove with it is residual RES-122.",
   },
+  'sec.play_total_purge(integer,integer)': {
+    returns: 'TABLE(quarters integer, days integer)',
+    crossOrg: true,
+    why: 'Housekeeping removes the running totals of the play records of every organisation by the age of their block (at least nine days, so a block that a record back-dated 8 days could still add to is never removed), at most the number of rows asked for (1 to 100 000) of each table a call. It reads only starts_at of play_quarter and play_day, and returns two counts (docs/portal-v2/stage-c-playback-report.md section 5.7). What a compromised runtime role could remove with it is residual RES-122.',
+  },
+  'sec.play_totals_add()': {
+    returns: 'trigger',
+    crossOrg: true,
+    why: 'The trigger that adds the play records a statement stored to their totals (play_quarter, play_day), so that tinnox_app needs no INSERT or UPDATE on a total and cannot write a false one apart from a record. It takes the organisation and the screen from the stored rows, which passed the tenant policy and the keys of play_record, reads no table but the two totals, and returns nothing. PostgreSQL runs it only from a trigger, never by a call, and tinnox_app owns no table to put one on.',
+  },
   'sec.player_update_target(text,text,bigint)': {
     returns: 'TABLE(sequence bigint, manifest_sha256 text, keyset_version integer)',
     crossOrg: true,
@@ -155,6 +170,6 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
   'sec.wayfinding_link_by_token_hash(bytea)': {
     returns: 'TABLE(org_id uuid, link_id uuid, map_id uuid)',
     crossOrg: true,
-    why: "A visitor's phone opens a map's public address with the link's token and no session, so the organisation is unknown until the token's hash is found (0027; docs/wayfinding-plan.md sections 6.3 and 7.3). Takes only the SHA-256 of a 256-bit token and returns the organisation, link and map of the one link with that hash, and only while the link is not revoked, its map is not deleted and has a published version, and the organisation's wayfinding is switched on: every other case returns no row, so the route answers them all alike (threat T24). It reads five columns of wayfinding_link and four of wayfinding_map, never the token, a label, a title or a document; the API then reads the public document under row-level security inside the organisation named.",
+    why: "A visitor's phone opens a map's public address with the link's token and no session, so the organisation is unknown until the token's hash is found (0027; docs/wayfinding-plan.md sections 6.3 and 7.3). Takes only the SHA-256 of a 256-bit token and returns the organisation, link and map of the one link with that hash, and only while the link is not revoked, its map is not deleted and has a published version, and the organisation's wayfinding is switched on: every other case returns no row, so the route answers them all alike (threat T25). It reads five columns of wayfinding_link and four of wayfinding_map, never the token, a label, a title or a document; the API then reads the public document under row-level security inside the organisation named.",
   },
 };

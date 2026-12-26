@@ -179,7 +179,10 @@ export type DisplayCreateInput = z.input<typeof DisplayCreateSchema>;
  * - `assignedLayoutId`: an unknown layout answers 404. A display has one of a playlist, a
  *   schedule or a layout: a non-null id clears the other two, null clears its own kind only,
  *   and all three keys null removes all content. Two non-null ids are refused.
- * - `workingHours`: null clears them (always on).
+ * - `workingHours`: null clears them (always on). Replaced whole, so sent with
+ *   `expectedWorkingHours`, the hours the edit started from (D24): while other hours are stored,
+ *   the patch answers 409 `stale` and changes nothing, unless the stored ones are already the
+ *   hours it asks for.
  * - `alertOfflineMinutes`: null turns the offline e-mail off.
  */
 export const DisplayPatchSchema = z
@@ -191,6 +194,7 @@ export const DisplayPatchSchema = z
     defaultFit: FitModeSchema.optional(),
     rotation: RotationSchema.optional(),
     workingHours: WorkingHoursSchema.nullable().optional(),
+    expectedWorkingHours: WorkingHoursSchema.nullable().optional(),
     alertOfflineMinutes: AlertOfflineMinutesSchema.nullable().optional(),
     alertBackOnline: z.boolean().optional(),
     tagIds: TagIdsInputSchema.optional(),
@@ -202,6 +206,10 @@ export const DisplayPatchSchema = z
   .strict()
   .refine((p) => p.tagIds === undefined || p.tagChanges === undefined, {
     message: 'choose either tagIds or tagChanges',
+  })
+  .refine((p) => (p.workingHours === undefined) === (p.expectedWorkingHours === undefined), {
+    message: 'send workingHours and expectedWorkingHours together',
+    path: ['expectedWorkingHours'],
   })
   .refine((p) => Object.keys(p).length > 0, { message: 'at least one field is required' })
   // Each id is a string, null or absent: two strings name two kinds of content.

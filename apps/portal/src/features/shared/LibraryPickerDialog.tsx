@@ -16,6 +16,7 @@ import {
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
+import { elementByTestId } from './useRowFocusReturn.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
 import { PICKER_WORDS } from './pickerWords.ts';
 
@@ -231,6 +232,8 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
                   <Button
                     onClick={() => {
                       setQuery('');
+                      // This button goes with the empty state.
+                      elementByTestId(`${testId}-search`)()?.focus();
                     }}
                   >
                     Clear search

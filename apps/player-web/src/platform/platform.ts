@@ -57,11 +57,17 @@ export interface PlayerPlatform {
    * `manifest_unsupported_version` and the last content stays. The browser player reads every
    * version it knows. The device reads what its supervisor may store
    * (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state): the same versions since release
-   * 0.9.0, and one fewer in the first of the two releases a new stored format takes.
+   * 0.11.0, and one fewer in the first of the two releases a new stored format takes.
    */
   readonly manifestVersion: ManifestVersion;
   /** Web pages (CMS-18): the device's second browser, and whether frames may be shown here. */
   readonly web: PlatformWeb;
+  /**
+   * The Linux device, which nobody but its installer may take out of the player: the input rules
+   * hold for the whole page from its first script (ui/input-rules.ts), and "Reset this player"
+   * takes no touch on a touch image (docs/wayfinding-kiosk-design.md 8.3, K10).
+   */
+  readonly device: boolean;
   /**
    * Starts what runs beside the player for the life of the page once it holds the player lock:
    * the shell's service worker in the browser, the alive report to the supervisor on the device.

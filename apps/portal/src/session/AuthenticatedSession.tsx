@@ -31,9 +31,9 @@ export function useSession(): AuthenticatedSession {
  * organisation's licence lets it be used as `use` now. While the organisation is in try-out or
  * locked it is read-only, "look and remove" (docs/licence-phase-1-build-spec.md sections 6.1 and
  * 7): a key whose every write the API then refuses allows nothing, and a key that covers both an
- * add and a removal (screen.setup, screen.pair, member.manage, alerts.manage; KEY_LICENCE in
- * @tinnox/domain) allows its removals only, so a control that sends one of the removals
- * MIXED_KEY_REMOVALS lists for its key says `'remove'`, and names that entry. A page guard says
+ * add and a removal (the `mixed` keys of KEY_LICENCE in @tinnox/domain) allows only what
+ * MIXED_KEY_REMOVALS lists for it: its removals, and closing part of a wayfinding map. A control
+ * that sends one of these says `'remove'`, and names that entry. A page guard says
  * `'look'`: reading is never refused.
  */
 export function canUse(
@@ -56,11 +56,33 @@ export function useCan(key: PermissionKey, use: KeyUse = 'change'): boolean {
   return canUse(useSession(), key, use);
 }
 
-/** useCan frozen at the first render: an editor decides read-only once, when it mounts. */
-export function useCanAtMount(key: PermissionKey, use: KeyUse = 'change'): boolean {
+/** Whether the organisation is read-only, for every role: a try-out, or its licence has ended. */
+export function useReadOnlyOrganisation(): boolean {
+  return useSession().licence.state !== 'active';
+}
+
+/**
+ * useCan that stays true once it was, for a page or a form that holds what a person typed: a page
+ * that opened read-only becomes editable when the person comes back to it after the licence is
+ * renewed or their role is raised; once editable, it stays so until it is closed, so a refusal or
+ * a lost role never takes the form, what was typed and the message with it. The API decides
+ * every request.
+ */
+export function useCanOnceGiven(key: PermissionKey, use: KeyUse = 'change'): boolean {
   const now = useCan(key, use);
-  // shortcut: read-only is decided at mount, so a promotion shows only after the editor is
-  // opened again; follow the live value once editors can switch modes without losing drafts.
-  const [atMount] = useState(now);
-  return atMount;
+  const [given, setGiven] = useState(now);
+  if (now && !given) setGiven(true);
+  return given || now;
+}
+
+/** What `useRefreshSession` gives; SessionProvider fills it with its silent refresh. */
+export const RefreshSessionContext = createContext<() => void>(() => undefined);
+
+/**
+ * Reads the session again. A page calls it after a request that changed the screens in use (a
+ * player paired or revoked, a screen deleted): the session's licence counts them, and "Screens
+ * parked" must go once the person did what it asks. A refusal by the licence needs no call.
+ */
+export function useRefreshSession(): () => void {
+  return useContext(RefreshSessionContext);
 }

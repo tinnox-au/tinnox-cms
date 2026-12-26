@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { WayfindingMapV2, WayfindingPathV2 } from '@tinnox/contracts';
 import { buildWayfindingGraphV2, type WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
+import { localFrame } from './wayfinding-metres.ts';
 import {
   findWayfindingRouteV2,
+  wayfindingReachV2,
   WAYFINDING_V2_ROUTING,
   type WayfindingEndV2,
   type WayfindingProfileV2,
@@ -165,6 +167,35 @@ describe('a place is put on the path at its door, whoever asks', () => {
     expect(routeOf(reach(3.9)).end.offPathM).toBeCloseTo(2.9, 2);
     expect(routeOf(reach(-2.95)).end.offPathM).toBeCloseTo(3.95, 2);
     expect(reach(-3.05)).toMatchObject({ kind: 'none', reason: 'no_route', end: 'to' });
+  });
+
+  it('settles ties at the 3 m by every path of the level, not only by those within it', () => {
+    // Four step-free paths under a micrometre apart, 3 m further than the stepped one at the door.
+    // Paths that near each other are as near, and their references decide, one after another: b,
+    // then a, then c, and c is too far. Were a, the furthest, left out, d would be chosen.
+    const perLat = localFrame({ lon: 135, lat: -30 }).metresPerLat;
+    const north = (metres: number, path: WayfindingPathV2): WayfindingPathV2 => {
+      for (const coordinate of path.geometry.coordinates) coordinate[1] = -30 + metres / perLat;
+      return path;
+    };
+    const across = (ref: string) => line([0, 0], [100, 0], { ref });
+    const graph = oneLevel(
+      [
+        north(1, line([0, 0], [100, 0], { step_free: false })),
+        north(4 + 1.5e-6, across('b')),
+        north(4 + 2.3e-6, across('a')),
+        north(4 + 0.6e-6, across('c')),
+        north(4 - 0.2e-6, across('d')),
+      ],
+      [['room', [50, 0]]],
+    );
+    const [from, to] = [place('room'), place('room')];
+    expect(findWayfindingRouteV2(graph, { from, to, profile: STEP_FREE })).toMatchObject({
+      kind: 'none',
+      reason: 'no_route',
+      end: 'from',
+    });
+    expect(wayfindingReachV2(graph, { from: ['room'], profile: STEP_FREE })).toEqual([new Set()]);
   });
 
   it('trusts the checker that a place is near a path: no distance limit is judged again', () => {
@@ -400,5 +431,151 @@ describe('what a request may hold', () => {
       );
       expect(route.legs[0]?.pieces.map((piece) => piece.ref)).toEqual(['a-south']);
     }
+  });
+});
+
+// The examples of stage 1A's route finder, which was removed when nothing had used it since
+// format 2 (plan record 14.47). The property tests hold these rules over random maps; these are
+// the cases by hand that only its own tests had, on format 2.
+describe('ends on junctions, dead ends and one-way paths: the examples of stage 1A', () => {
+  const none = { kind: 'none', reason: 'no_route', end: null, nearestPathM: null };
+  const walk = (graph: WayfindingGraphV2, from: WayfindingEndV2, to: WayfindingEndV2) =>
+    findWayfindingRouteV2(graph, { from, to, profile: WALK });
+
+  it('finds no route out of a one-way dead end, nor back along a one-way path with no way round', () => {
+    const graph = oneLevel(
+      [line([0, 0], [100, 0]), line([100, 0], [100, 60], { oneway: 'all' })],
+      [
+        ['yard', [0, 0]],
+        ['pit', [100, 60]],
+      ],
+    );
+    expect(routeOf(walk(graph, place('yard'), place('pit'))).lengthM).toBeCloseTo(160, 1);
+    expect(walk(graph, place('pit'), place('yard'))).toEqual(none);
+    // Both ends on the one-way path itself: on with it, never back.
+    const [near, far] = [position('g', [100, 20]), position('g', [100, 50])];
+    expect(routeOf(walk(graph, near, far)).lengthM).toBeCloseTo(30, 1);
+    expect(walk(graph, far, near)).toEqual(none);
+  });
+
+  it('keeps the bends between two ends on one path, in the order travelled', () => {
+    const bends: Metres[] = [
+      [0, 0],
+      [40, 6],
+      [80, 0],
+      [120, 6],
+    ];
+    const graph = oneLevel([pathV2('g', bends)], [['x', [0, 0]]]);
+    // From the last stretch back to the first: against the way the path was drawn.
+    const route = routeOf(walk(graph, position('g', [100, 3]), position('g', [20, 3])));
+    const [leg] = route.legs;
+    expect(leg?.pieces.map((piece) => piece.forward)).toEqual([false]);
+    expect(leg?.coordinates.slice(1, -1)).toEqual([at(80, 0), at(40, 6)]);
+    expect(route.lengthM).toBeCloseTo(2 * Math.hypot(20, 3) + Math.hypot(40, 6), 1);
+  });
+
+  it('does not hold a start on a junction to the one-way path that ends there', () => {
+    // The one-way path runs into B from the west; from B every other path is open.
+    const graph = oneLevel(
+      [
+        line([0, 0], [100, 0], { oneway: 'all' }),
+        line([100, 0], [100, 50]),
+        line([100, 0], [200, 0]),
+      ],
+      [
+        ['north', [100, 50]],
+        ['east', [200, 0]],
+        ['west', [0, 0]],
+      ],
+    );
+    const atB = position('g', [100, 0]);
+    expect(routeOf(walk(graph, atB, place('north'))).lengthM).toBeCloseTo(50, 1);
+    expect(routeOf(walk(graph, atB, place('east'))).lengthM).toBeCloseTo(100, 1);
+    expect(walk(graph, atB, place('west'))).toEqual(none);
+    // And B is reached along it.
+    expect(routeOf(walk(graph, place('west'), atB)).lengthM).toBeCloseTo(100, 1);
+  });
+
+  it('ends at a junction where only one-way paths end, by whichever of them is shorter', () => {
+    // Both one-way paths run into X: one from the north, one from the start.
+    const graph = oneLevel(
+      [
+        line([100, 100], [100, 0], { oneway: 'all' }),
+        line([0, 0], [100, 0], { oneway: 'all' }),
+        line([0, 0], [100, 100]),
+      ],
+      [
+        ['start', [0, 0]],
+        ['x', [100, 0]],
+      ],
+    );
+    const route = routeOf(walk(graph, place('start'), place('x')));
+    expect(route.legs[0]?.coordinates).toEqual([at(0, 0), at(100, 0)]);
+    expect(route.lengthM).toBeCloseTo(100, 1);
+  });
+
+  it('puts a position past a dead end on the dead end', () => {
+    const graph = oneLevel([line([0, 0], [100, 0])], [['x', [0, 0]]]);
+    const route = routeOf(walk(graph, position('g', [115, 15]), place('x')));
+    expect(route.start.point).toEqual(at(100, 0));
+    expect(route.start.offPathM).toBeCloseTo(Math.hypot(15, 15), 1);
+    expect(route.lengthM).toBeCloseTo(100, 1);
+  });
+
+  it('measures in metres: on a diagonal path at latitude -34 the nearest point is not the nearest in degrees', () => {
+    // The path runs 0.001 degrees east and 0.001 degrees south: 92.2 m by 111.2 m.
+    const [lon, lat] = [135, -34];
+    const map = mapV2({
+      levels: [levelV2('g', 0, box(0, 0, 1, 1))],
+      places: [placeV2('dock', 'g', 'dock', 'Dock', [0, 0])],
+      paths: [
+        pathV2('g', [
+          [0, 0],
+          [1, 1],
+        ]),
+      ],
+    });
+    const [level] = map.levels.features;
+    const [dock] = map.places.features;
+    const [path] = map.paths.features;
+    if (level === undefined || dock === undefined || path === undefined) throw new Error('made');
+    // The level's outline is the path's own box, so the map's centre is the path's.
+    level.geometry.coordinates = [
+      [
+        [lon, lat - 0.001],
+        [lon + 0.001, lat - 0.001],
+        [lon + 0.001, lat],
+        [lon, lat],
+        [lon, lat - 0.001],
+      ],
+    ];
+    dock.geometry.coordinates = [lon, lat];
+    path.geometry.coordinates = [
+      [lon, lat],
+      [lon + 0.001, lat - 0.001],
+    ];
+    const graph = buildWayfindingGraphV2(checkedForTest(map));
+    // Due east of the path's start, level with it: 71 m from the path.
+    const route = routeOf(
+      findWayfindingRouteV2(graph, {
+        from: { kind: 'position', level: 'g', lon: lon + 0.001, lat },
+        to: place('dock'),
+        profile: WALK,
+        offMapM: 100,
+      }),
+    );
+    // In degrees the path is a perfect diagonal, so the nearest point would be half way along.
+    // In metres the eastward leg is the shorter one: t = east² / (east² + south²).
+    const east = 0.001 * 111_194.93 * Math.cos((34.0005 * Math.PI) / 180);
+    const south = 0.001 * 111_194.93;
+    const inMetres = east ** 2 / (east ** 2 + south ** 2);
+    expect(inMetres).toBeCloseTo(0.4074, 3);
+    const along = (route.start.point[0] - lon) / 0.001;
+    expect(along).toBeCloseTo(inMetres, 5);
+    expect(route.start.point[1]).toBeCloseTo(lat - 0.001 * inMetres, 8);
+    // The two answers are 13 m apart along the path.
+    expect(Math.abs(along - 0.5) * Math.hypot(east, south)).toBeGreaterThan(13);
+    expect(route.lengthM).toBeCloseTo(inMetres * Math.hypot(east, south), 1);
+    expect(route.start.offPathM).toBeCloseTo((east * south) / Math.hypot(east, south), 1);
   });
 });

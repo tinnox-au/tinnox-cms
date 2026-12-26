@@ -1,7 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { counts, licenceStateOf } from './licence.ts';
-import { grantArb, grantsArb, instantArb, voidGrantArb } from './licence.test-support.ts';
+import { LICENCE_SCREENS_MAX } from '@tinnox/contracts';
+import { counts, licenceStateOf, limitDropsOf, trialCoverOf } from './licence.ts';
+import { STEP, grantArb, grantsArb, instantArb, voidGrantArb } from './licence.test-support.ts';
 
 // docs/licence-phase-1-build-spec.md section 4.2, and D11: every run draws a fresh seed, and a
 // failure prints the seed and the shrunk counterexample. A counterexample is committed below as
@@ -91,6 +92,64 @@ describe('licenceStateOf: properties', () => {
         expect(result.limit).toBe(0);
         expect(result.activeUntil).toBeNull();
       }),
+    );
+  });
+});
+
+describe('trialCoverOf: properties (docs/licence-trials-design.md section 4.3)', () => {
+  it('leaves the state alone: marking licences as trials changes no state, limit or end', () => {
+    fc.assert(
+      fc.property(grantsArb, instantArb, (grants, now) => {
+        const asTrials = grants.map((grant) => ({ ...grant, trial: true }));
+        const asLicences = grants.map((grant) => ({ ...grant, trial: false }));
+        expect(licenceStateOf(asTrials, now)).toEqual(licenceStateOf(asLicences, now));
+      }),
+    );
+  });
+
+  it('is false in a try-out, and false with no trial at all', () => {
+    fc.assert(
+      fc.property(grantsArb, instantArb, (grants, now) => {
+        if (licenceStateOf(grants, now).state === 'tryout') {
+          expect(trialCoverOf(grants, now)).toBe(false);
+        }
+        const asLicences = grants.map((grant) => ({ ...grant, trial: false }));
+        expect(trialCoverOf(asLicences, now)).toBe(false);
+      }),
+    );
+  });
+
+  it('never changes when a void licence is added, a void trial included', () => {
+    fc.assert(
+      fc.property(grantsArb, voidGrantArb, instantArb, (grants, v, now) => {
+        expect(trialCoverOf([...grants, v], now)).toBe(trialCoverOf(grants, now));
+      }),
+    );
+  });
+});
+
+describe('limitDropsOf: properties (docs/licence-parked-screens-design.md section 3.10)', () => {
+  it('names the drops that a walk of every step finds, up to the lock', () => {
+    fc.assert(
+      fc.property(
+        grantsArb,
+        instantArb,
+        fc.integer({ min: 0, max: 2 * LICENCE_SCREENS_MAX }),
+        (grants, now, inUse) => {
+          // Every drawn instant is on the grid, so the limit changes nowhere between two steps.
+          const found: { at: number; limit: number }[] = [];
+          let state = licenceStateOf(grants, now);
+          let parked = Math.max(0, inUse - state.limit);
+          for (let at = now + STEP; state.state === 'active'; at += STEP) {
+            state = licenceStateOf(grants, at);
+            if (state.state === 'active' && inUse - state.limit > parked) {
+              parked = inUse - state.limit;
+              found.push({ at, limit: state.limit });
+            }
+          }
+          expect(limitDropsOf(grants, now, inUse)).toEqual(found);
+        },
+      ),
     );
   });
 });

@@ -4,6 +4,7 @@ import { applyListView } from './listView.ts';
 import { pruneSelection, selectedRows } from './selection.ts';
 import {
   assignedScreensLabel,
+  playlistScreensLabel,
   checkPlaylistName,
   DEFAULT_PLAYLIST_SORT,
   modifiedLabel,
@@ -177,6 +178,9 @@ describe('counts', () => {
     expect(assignedScreensLabel(0)).toBe('Not assigned');
     expect(assignedScreensLabel(1)).toBe('1 screen');
     expect(assignedScreensLabel(4)).toBe('4 screens');
+    // A playlist may still play through a layout or a schedule, which the count leaves out.
+    expect(playlistScreensLabel(0)).toBe('No direct screens');
+    expect(playlistScreensLabel(4)).toBe('4 screens');
   });
 });
 

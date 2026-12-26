@@ -135,6 +135,14 @@ Expected:
 
 Do not try wrong **passwords**; the account would lock.
 
+### T2.4 The notice before the session's time limit
+
+A session lasts 8 hours. To see its notice without waiting, stop the servers, set `SESSION_TTL_SECONDS=720` and `SESSION_IDLE_TIMEOUT_SECONDS=720` in `.env` (the API refuses an idle limit longer than the session), start them again and sign in.
+
+- [ ] After about 2 minutes a notice appears above the page header: "Your session ends at (a time 10 minutes later). Save any changes, then sign in again to keep working." It stays in view while the page scrolls.
+- [ ] Change a playlist without saving and press **Sign in again** in the notice: the browser asks before it leaves. Stay, save, and press it again: you come back to the same playlist, and the notice is gone (with this short limit it returns after about 2 minutes).
+- [ ] Put the two values back in `.env` as they were (28800 and 1800 by default) and restart the servers.
+
 ---
 
 ## 3. Dashboard on an empty organisation
@@ -308,7 +316,9 @@ Expected:
 
 Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboard** in the sidebar.
 
-- [ ] A dialog **Leave without saving?** appears with **Leave and discard changes** and **Stay on this page**. Choose Stay. Press **Discard changes** in the header; the dialog "Discard your changes?" appears; confirm. The name returns to `Main loop`.
+- [ ] A dialog **Leave without saving?** appears with **Leave and discard changes** and **Stay on this page**. Choose Stay.
+- [ ] Open the initials button and choose **Sign out**. A dialog **Sign out without saving?** appears with **Sign out and discard changes** and **Stay on this page**. Choose Stay: you are still signed in and the name is still `Main loop X`.
+- [ ] Press **Discard changes** in the header; the dialog "Discard your changes?" appears; confirm. The name returns to `Main loop`.
 
 ### T6.4 Create "Lunch specials" and "Ticker band"
 
@@ -320,7 +330,7 @@ Change the **Playlist name** to `Main loop X` (do not save) and click **Dashboar
 
 Expected:
 
-- [ ] Four playlists are listed with Items, Length and Screens ("Not assigned") columns. `Main loop` shows a small mosaic of its images.
+- [ ] Four playlists are listed with Items, Length and Screens ("No direct screens") columns. `Main loop` shows a small mosaic of its images.
 - [ ] Row menu of `Main loop` → **Duplicate**: toast 'Duplicated as "Copy of Main loop"' with an **Open copy** action. The copy appears in the list.
 - [ ] Row menu of the copy → **Delete**: the dialog "Delete this playlist?" explains that the media stays in the library; confirm. Toast that it was deleted.
 
@@ -560,7 +570,7 @@ Read the current site time (player diagnostics, *Local time there*). Call the ne
 
 Expected:
 
-- [ ] Toast "Schedule saved" with the detail "Screens that use it show Changes waiting until you push."
+- [ ] Toast "Schedule saved" with the detail "Nothing changes on a screen until you push."
 - [ ] The schedule picker's description says screens need player 0.4.0 or later to play a schedule's events. Toast "Weekday schedule assigned".
 - [ ] The Content card now shows caption Schedule, `Weekday schedule`, "Default playlist: Main loop" and an **Open schedule** link. The preview caption says this is the default playlist of the schedule and events may show other playlists.
 - [ ] Before M: the player keeps playing `Main loop` (default). Player diagnostics *Schedule picks* reads "default playlist".
@@ -599,10 +609,13 @@ Open **Layouts**.
 
 ### T12.2 The editor and preview
 
-- [ ] The **Zones** card shows **Band height (%)** at 15 with the hint about the content area, then two fieldsets **Main zone** and **Band**, each with a Playlist select and an **Open playlist** link.
+- [ ] The **Zones** card shows two fieldsets **Main zone** and **Band**, then **Band height (%)** at 15 with the hint about the content area. Each fieldset has a Playlist select, an **Open playlist** link, four edges (**Left**, **Right**, **Top**, **Bottom**, in per cent) and a size line, and an **Actions for …** button beside it. **Undo** and **Redo** sit in the Preview card's header.
 - [ ] The **Preview** card draws two outlined boxes on a landscape frame, labelled "Main zone: Main loop" and "Band: Ticker band". **Preview on** switches to Portrait and to `Reception TV`.
-- [ ] Set Band height to `4`: the preview says "Enter a band height from 5 to 50 to see the zones." Press **Save**: the field shows "Enter a whole number from 5 to 50." and nothing is saved. Set `25`: the band grows in the preview. Set it back to `15`.
-- [ ] Set Band height to `30` and **Save**: toast "Layout saved" with the detail "Screens that use it show Changes waiting until you push."
+- [ ] Set Band height to `4`: the preview keeps the last valid zones. Press **Save**: the field shows "Enter a whole number from 5 to 50." and nothing is saved. Set `25`: the band grows in the preview. Set it back to `15`.
+- [ ] Type `33.33` in the band's **Top**: the Band height field goes and the band is called **Zone 2**; set the main zone's **Bottom** to `33.33` too and the size lines read 100 × 66.67 % and 100 × 33.33 %. From the main zone's actions choose **Split into columns** (a third zone appears, focus on its Playlist select), choose a playlist for it, then **Remove zone** on it, then **Undo**: the third zone comes back with its playlist. Press **Undo** until the band is at 15 % again: Band height comes back.
+- [ ] Type `90` in the band's **Top** and leave the field: a black gap opens under the main zone. **Actions for Zone 2** shows **Fill width** disabled with "No gap on either side"; choose **Fill height**: Top reads `85` again, the gap closes, focus is back on the actions button, and Band height comes back at 15. Both Fill items are now disabled. **Undo** brings the gap back.
+- [ ] Press **Undo** until the band is at 15 % again. With a mouse, drag the main zone in the preview onto the band: while you hold it, the main zone has a thick dashed frame and the band a thick solid one. Release: the main zone is the strip at the bottom, with its own playlist, and the band is called **Zone 2**. Press **Undo** once: both are back. Do the same from the band's actions with **Swap with the main zone**, then **Undo**.
+- [ ] Set Band height to `30` and **Save**: toast "Layout saved" with the detail "Nothing changes on a screen until you push."
 
 ### T12.3 Assign and push the layout
 
@@ -624,12 +637,13 @@ Expected:
 
 1. **Screens → Add screen**: name `Tiny strip`, preset custom Width `200`, Height `100`, Create screen. Skip pairing (**Skip for now**), **Skip and finish**.
 2. On the `Tiny strip` screen page assign the layout `Lobby with ticker` (band 15 % of 100 px = 15 px, under the 16 px minimum).
-3. Open **Layouts → Lobby with ticker** and set **Preview on** to `Tiny strip`.
+3. Open **Layouts → Lobby with ticker**, note what **Preview on** opens on, then set it to `Tiny strip`.
 4. Open **Screens** and press **Push to screens** in the header (editor pages such as the layout editor have no header push button).
 
 Expected:
 
-- [ ] The layout preview shows a warning: "On Tiny strip…, the band is 200 × 15 px. A zone needs at least 16 px each way, so screens of this shape cannot show this layout. Make it larger."
+- [ ] **Preview on** opens on `Reception TV`, the first screen that uses the layout, and a warning at the end of the Zones card already says "On Tiny strip · 200 × 100, the band is 200 × 15 px." followed by the 16 px sentence.
+- [ ] The warning at the end of the Zones card now reads: "On Tiny strip…, the band is 200 × 15 px. A zone needs at least 16 px each way, so screens of this shape cannot show this layout. Make it larger." The warning for the other screens is gone, so `Tiny strip` is named once.
 - [ ] In the push dialog `Tiny strip` sits in the **Blocked** group with an issue that names the zone size and the 16 px minimum, and an **Open layout** link. It cannot be ticked. `Reception TV` is **Up to date**.
 - [ ] On the `Tiny strip` screen page, **Push state** reads **Blocked** with the same issue.
 - [ ] Remove the layout from `Tiny strip`: **Change → Remove content**, toast "Content removed". Push state: **Nothing assigned**.
@@ -703,7 +717,7 @@ On `Reception TV`, **Pairing** tab.
 
 ### T15.2 Reset the player and pair again
 
-1. On the player press **Reset this player**.
+1. On the player press **Reset this player**, wait a second and press it again. The button asks for the second press for ten seconds; a double-click counts as one.
 2. It reloads and shows a new pairing code. Enter it on the Pairing tab, **Pair player**.
 
 Expected:
@@ -838,8 +852,8 @@ Expected:
 - [ ] In the dialog, pressing **Add address** with the field empty says "Enter an e-mail address."; `not-an-address` is refused at the field.
 - [ ] Toast "Confirmation e-mail sent to alerts.test@example.com"; the row reads **Waiting for confirmation** and the count "1 of 20 addresses". Adding the same address again says "This address is already on the alert list."
 - [ ] Mailpit has one e-mail from `alerts@tinnox-dev.invalid`, subject "Confirm alert e-mails from TINNOX CMS", naming **TINNOX Internal** but not who added the address, with a link to http://localhost:5173/alerts/confirm# followed by a long code.
-- [ ] The link opens a page **Alert e-mails** with "Alerts confirmed" and "This address will now receive screen alerts." without asking you to sign in; the code is gone from the address bar.
-- [ ] Open the same link again (copy it from Mailpit): "This link is not valid any more". Back on Settings → Alerts, after a reload the row reads **Confirmed**.
+- [ ] The link opens a page **Alert e-mails** with a **Confirm this address** button, without asking you to sign in; the code is gone from the address bar. In the first tab, reload Settings → Alerts: the row still reads **Waiting for confirmation** (opening the link confirms nothing). Press **Confirm this address**: "Alerts confirmed" and "This address will now receive screen alerts."
+- [ ] Open the same link again (copy it from Mailpit) and press **Confirm this address**: "This link is not valid any more". Back on Settings → Alerts, after a reload the row reads **Confirmed**.
 
 ### T19.2 The screen's Alerts tab
 
@@ -861,7 +875,7 @@ Expected:
 - [ ] Within about a minute after 30 minutes: one e-mail "Screen not reporting: Reception TV" naming the site, the organisation and the last report time in Australia/Melbourne time, saying it was sent because the screen has not reported for 30 minutes, with a link to the screen page and a footer saying how to stop. It never says "offline" or "online".
 - [ ] Only one such e-mail arrives, however long the player stays offline.
 - [ ] After going back online: one e-mail "Screen reporting again: Reception TV" with the time it reported again and the same link.
-- [ ] The audit log (account menu → **Audit log**) lists "Not-reporting alert recorded for screen" and "Reporting-again alert recorded for screen" for Reception TV by **System** (these rows record the change; the e-mails go out after them, and with no confirmed address the row says "(no confirmed address received it)"), and "Alert address added" and "Alert address confirmed by its owner"; no row or detail shows the e-mail address.
+- [ ] The audit log (account menu → **Audit log**) lists "Not-reporting alert recorded for screen" and "Reporting-again alert recorded for screen" for Reception TV by **System** (these rows record the change; the e-mails go out after them, and with no confirmed address the row says "(no confirmed address received it)"), and "Alert address added" and "Alert address confirmed from its link"; no row or detail shows the e-mail address.
 - [ ] **Settings → Alert addresses**, row **Remove** → **Remove address**: toast that the address was removed, and the list is empty again.
 
 ---

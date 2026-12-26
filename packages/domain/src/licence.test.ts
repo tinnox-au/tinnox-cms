@@ -7,10 +7,13 @@ import {
   lastSydneyDayOf,
   licenceStateOf,
   licenceStatusOf,
+  limitDropsAcrossGaps,
   limitDropsOf,
   nextLimitDropOf,
   startOfSydneyDay,
+  sydneyHourOn,
   started,
+  trialCoverOf,
   type LicenceGrant,
 } from './licence.ts';
 
@@ -19,11 +22,15 @@ const DAY = 24 * HOUR;
 const NOW = Date.parse('2027-03-01T00:00:00.000Z');
 
 /** A licence of `screens` from `from` days after NOW until `until` days after NOW. */
-const grant = (screens: number, from: number, until: number): LicenceGrant => ({
+const grant = (screens: number, from: number, until: number, trial = false): LicenceGrant => ({
   screens,
   startsAt: NOW + from * DAY,
   endsAt: NOW + until * DAY,
+  trial,
 });
+/** The same, with the reason `trial` (docs/licence-trials-design.md). */
+const trialGrant = (screens: number, from: number, until: number): LicenceGrant =>
+  grant(screens, from, until, true);
 
 const TRYOUT = { state: 'tryout', limit: 0, activeUntil: null, lockedSince: null };
 
@@ -200,10 +207,79 @@ describe('limitDropsOf: every coming drop, so each screen is warned before its o
 
   it('stops at the lock and is empty unless active', () => {
     expect(limitDropsOf([grant(10, -10, 5), grant(5, 6, 30)], NOW, 10)).toEqual([]);
+    // Nor a drop between two licences that both start after the lock.
+    expect(limitDropsOf([grant(10, -10, 5), grant(5, 6, 30), grant(5, 6, 20)], NOW, 10)).toEqual(
+      [],
+    );
     expect(limitDropsOf([grant(10, -10, 20), grant(5, -10, 5)], NOW, 15)).toEqual([
       { at: NOW + 5 * DAY, limit: 10 },
     ]);
     expect(limitDropsOf([], NOW, 3)).toEqual([]);
+  });
+});
+
+describe('trialCoverOf (docs/licence-trials-design.md sections 4.3 and 6)', () => {
+  it('is true while a trial alone counts', () => {
+    expect(trialCoverOf([trialGrant(3, -2, 5)], NOW)).toBe(true);
+  });
+
+  it('is true on the last instant of a trial and false at its end, when a licence follows', () => {
+    const grants = [trialGrant(3, -7, 1), grant(2, 1, 30)];
+    expect(trialCoverOf(grants, NOW + DAY - 1)).toBe(true);
+    expect(trialCoverOf(grants, NOW + DAY)).toBe(false);
+  });
+
+  it("is false at the instant a licence starts on the trial's last day, as both count", () => {
+    const grants = [trialGrant(3, -7, 1), grant(2, 0, 30)];
+    expect(trialCoverOf(grants, NOW - 1)).toBe(true);
+    expect(trialCoverOf(grants, NOW)).toBe(false);
+  });
+
+  it('is true while a trial alone counts after an earlier licence has ended', () => {
+    expect(trialCoverOf([grant(5, -30, -1), trialGrant(3, -1, 5)], NOW)).toBe(true);
+  });
+
+  it('is true when locked after a trial, with a void licence beside it', () => {
+    expect(trialCoverOf([trialGrant(3, -40, -10), grant(5, -20, -20)], NOW)).toBe(true);
+  });
+
+  it('is true during a trial with a licence that starts after it', () => {
+    expect(trialCoverOf([trialGrant(3, -2, 5), grant(10, 5, 365)], NOW)).toBe(true);
+  });
+
+  it('is false once a licence started during the trial counts beside it', () => {
+    const grants = [trialGrant(3, -2, 5), grant(2, -1, 30)];
+    expect(licenceStateOf(grants, NOW).limit).toBe(5);
+    expect(trialCoverOf(grants, NOW)).toBe(false);
+  });
+
+  it('is true after a trial ended with nothing after it: locked by the trial', () => {
+    const grants = [trialGrant(3, -40, -10)];
+    expect(licenceStateOf(grants, NOW).state).toBe('locked');
+    expect(trialCoverOf(grants, NOW)).toBe(true);
+  });
+
+  it('is false when a licence that followed the trial has ended too', () => {
+    const grants = [trialGrant(3, -60, -30), grant(5, -30, -1)];
+    expect(licenceStateOf(grants, NOW).state).toBe('locked');
+    expect(trialCoverOf(grants, NOW)).toBe(false);
+  });
+
+  it('is true when locked after a trial while a licence is still to come', () => {
+    const grants = [trialGrant(3, -40, -10), grant(5, 3, 365)];
+    expect(licenceStateOf(grants, NOW).state).toBe('locked');
+    expect(trialCoverOf(grants, NOW)).toBe(true);
+  });
+
+  it('is false in a try-out, a coming trial or a void one included', () => {
+    expect(trialCoverOf([], NOW)).toBe(false);
+    expect(trialCoverOf([trialGrant(3, 1, 8)], NOW)).toBe(false);
+    expect(trialCoverOf([trialGrant(3, -1, -1)], NOW)).toBe(false);
+  });
+
+  it('is false while only licences count, and ignores a void trial beside an ended licence', () => {
+    expect(trialCoverOf([grant(10, -10, 30)], NOW)).toBe(false);
+    expect(trialCoverOf([trialGrant(3, -40, -40), grant(5, -30, -1)], NOW)).toBe(false);
   });
 });
 
@@ -225,6 +301,56 @@ describe('started and licenceStatusOf', () => {
   });
 });
 
+describe("limitDropsAcrossGaps: the staff tool's look past a gap in cover", () => {
+  it('finds a smaller licence after a gap, which limitDropsOf leaves out', () => {
+    const grants = [grant(5, 20, 300), grant(25, -100, 10)];
+    expect(limitDropsOf(grants, NOW, 25)).toEqual([]);
+    expect(limitDropsAcrossGaps(grants, NOW, 25)).toEqual([{ at: NOW + 20 * DAY, limit: 5 }]);
+  });
+
+  it('finds it when no licence counts now: locked, or a try-out', () => {
+    const drop = [{ at: NOW + 5 * DAY, limit: 2 }];
+    expect(limitDropsAcrossGaps([grant(9, -30, -1), grant(2, 5, 300)], NOW, 3)).toEqual(drop);
+    expect(limitDropsAcrossGaps([grant(2, 5, 300)], NOW, 3)).toEqual(drop);
+  });
+
+  it('is silent for a gap alone, a licence after it that is large enough, and a void one', () => {
+    expect(limitDropsAcrossGaps([grant(25, -100, 10)], NOW, 25)).toEqual([]);
+    expect(limitDropsAcrossGaps([grant(25, -100, 10), grant(25, 20, 300)], NOW, 25)).toEqual([]);
+    expect(limitDropsAcrossGaps([grant(25, -100, 10), grant(5, 20, 20)], NOW, 25)).toEqual([]);
+    expect(limitDropsAcrossGaps([], NOW, 3)).toEqual([]);
+  });
+
+  it('lists a drop after a gap only when it parks more than now and every earlier drop', () => {
+    // 25 in use, 5 parked now. Day 10: the lock. Day 20: 20 again, no more parked than now.
+    // Day 30: two licences of 8 and 7 follow another gap; day 40: only the 7 is left.
+    const grants = [grant(20, -100, 10), grant(20, 20, 25), grant(8, 30, 40), grant(7, 30, 300)];
+    expect(limitDropsAcrossGaps(grants, NOW, 25)).toEqual([
+      { at: NOW + 30 * DAY, limit: 15 },
+      { at: NOW + 40 * DAY, limit: 7 },
+    ]);
+    // In time order, whatever the order of the licences.
+    expect(limitDropsAcrossGaps([grant(5, 40, 300), grant(10, 20, 30)], NOW, 25)).toEqual([
+      { at: NOW + 20 * DAY, limit: 10 },
+      { at: NOW + 40 * DAY, limit: 5 },
+    ]);
+  });
+
+  it('answers as limitDropsOf while cover does not break', () => {
+    const cases: [LicenceGrant[], number][] = [
+      [[grant(15, -100, 300), grant(5, -10, 10), grant(5, -10, 12)], 25],
+      [[grant(15, -100, 300), grant(5, -10, 5), grant(5, -10, 11), grant(5, 7, 9)], 25],
+      [[grant(25, -100, 10), grant(20, 10, 400)], 25],
+      [[grant(20, -100, 300), grant(5, -10, 10)], 30],
+    ];
+    for (const [grants, inUse] of cases) {
+      const drops = limitDropsOf(grants, NOW, inUse);
+      expect(drops).not.toEqual([]);
+      expect(limitDropsAcrossGaps(grants, NOW, inUse)).toEqual(drops);
+    }
+  });
+});
+
 describe('refusing a licence or a clock that is not one', () => {
   const good = grant(10, -1, 1);
   const badGrants: [string, unknown][] = [
@@ -240,6 +366,8 @@ describe('refusing a licence or a clock that is not one', () => {
     ['endsAt Infinity', { ...good, endsAt: Number.POSITIVE_INFINITY }],
     ['startsAt -Infinity', { ...good, startsAt: Number.NEGATIVE_INFINITY }],
     ['an ISO string as an instant', { ...good, endsAt: '2028-06-30T14:00:00.000Z' }],
+    ['trial missing', { screens: good.screens, startsAt: good.startsAt, endsAt: good.endsAt }],
+    ['trial as a string', { ...good, trial: 'trial' }],
   ];
 
   it.each(badGrants)('throws a RangeError for %s', (_name, bad) => {
@@ -250,6 +378,8 @@ describe('refusing a licence or a clock that is not one', () => {
     expect(() => started(g, NOW)).toThrow(RangeError);
     expect(() => licenceStatusOf(g, NOW)).toThrow(RangeError);
     expect(() => isVoid(g)).toThrow(RangeError);
+    expect(() => trialCoverOf([g], NOW)).toThrow(RangeError);
+    expect(() => limitDropsOf([g], NOW, 1)).toThrow(RangeError);
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, '2027-03-01' as unknown as number])(
@@ -260,6 +390,8 @@ describe('refusing a licence or a clock that is not one', () => {
       expect(() => counts(good, now)).toThrow(RangeError);
       expect(() => started(good, now)).toThrow(RangeError);
       expect(() => licenceStatusOf(good, now)).toThrow(RangeError);
+      expect(() => trialCoverOf([good], now)).toThrow(RangeError);
+      expect(() => limitDropsOf([good], now, 1)).toThrow(RangeError);
     },
   );
 
@@ -327,5 +459,23 @@ describe('Sydney days', () => {
       expect(() => endOfSydneyDay(bad), bad).toThrow(RangeError);
     }
     expect(() => lastSydneyDayOf(Number.NaN)).toThrow(RangeError);
+    expect(() => lastSydneyDayOf(null as unknown as number)).toThrow(RangeError);
+  });
+});
+
+describe('sydneyHourOn (docs/licence-email-phase-design.md sections 4.1 and 6.1)', () => {
+  it('gives the hour on the day, moved by whole days, across a change of the clocks', () => {
+    // 09:00 Sunday 3 October 2027, the day the clocks go forward: AEDT.
+    expect(sydneyHourOn('2027-10-03', 9)).toBe(Date.parse('2027-10-02T22:00:00.000Z'));
+    expect(sydneyHourOn('2027-10-01', 9, 2)).toBe(Date.parse('2027-10-02T22:00:00.000Z'));
+    expect(sydneyHourOn('2027-10-05', 0, -31)).toBe(Date.parse('2027-09-03T14:00:00.000Z'));
+  });
+
+  it('refuses the hours a change of the clocks skips or repeats, and any other hour or day that is not one', () => {
+    for (const hour of [2, 3, -1, 24, 1.5, Number.NaN]) {
+      expect(() => sydneyHourOn('2027-10-03', hour)).toThrow(RangeError);
+    }
+    expect(() => sydneyHourOn('2027-10-03', 9, 0.5)).toThrow(RangeError);
+    expect(() => sydneyHourOn('2027-02-30', 9)).toThrow(RangeError);
   });
 });

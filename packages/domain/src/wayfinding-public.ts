@@ -14,12 +14,14 @@ import {
 //
 // An organisation's map holds features that must never be published (`audience: hidden`): a
 // plant room, a cash office, a path through a restricted area. The public document is the map
-// with those left out, and nothing else changed:
+// with those left out, and nothing else changed but a place's opening hours:
 //
 // - every hidden level, building, area, place, path and connector is left out;
 // - a public connector loses the levels that are hidden, each with its point, and is left out
 //   itself when fewer than two public levels remain (a lift between the public ground floor and
 //   a hidden plant floor joins nothing a visitor may see);
+// - a place loses its `hours`: a player released before the format had them (step 5.1) reads a
+//   map strictly and would show none that holds them. Showing them is a decision of its own;
 // - what is kept is copied, in the order it was in, with the references it had.
 //
 // Nothing of a hidden feature is in the result: not its reference, its name or its coordinates.
@@ -105,11 +107,12 @@ export function wayfindingPublicPart(
   const places = map.places.features.flatMap(({ geometry, properties }, n) => {
     if (!kept(properties)) return [];
     origin.places.push(n);
+    const { hours: _hours, ...shown } = properties;
     return [
       {
         type: 'Feature' as const,
         geometry: { type: 'Point' as const, coordinates: pointCopy(geometry.coordinates) },
-        properties: { ...properties },
+        properties: shown,
       },
     ];
   });
@@ -170,7 +173,7 @@ export function wayfindingPublicPart(
  * (not frozen, sharing nothing with the checked map), and it passes the checker: the checker
  * accepted `checked` only after checking this very document.
  *
- * Pure. A map with nothing hidden gives a copy of itself.
+ * Pure. A map with nothing hidden gives a copy of itself, without its places' opening hours.
  */
 export function deriveWayfindingPublicMap(checked: CheckedWayfindingMap): WayfindingMapV2 {
   assertCheckedWayfindingMap(checked);

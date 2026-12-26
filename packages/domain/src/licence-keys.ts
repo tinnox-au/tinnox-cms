@@ -13,7 +13,7 @@ import type { PermissionKey } from '@tinnox/contracts';
  * - `none`: no write needs the key; it only reads, which is never refused.
  * - `active`: every write that needs it is refused while the organisation is not active: its
  *   `active` rows, and its `route` rows, which refuse then too (the pairing claim, upload,
- *   publish and push; spec 6.2 and 6.3).
+ *   publish and push, spec 6.2 and 6.3; and the publish of a wayfinding map).
  * - `always`: no write that needs it is ever refused for a licence: its rows are `always`
  *   (removals, and clearing an emergency message), or the one `route` row that still lets a
  *   read-only organisation write, sending an emergency message within the licence's limits
@@ -53,7 +53,7 @@ export const KEY_LICENCE: { readonly [K in PermissionKey]: KeyLicence } =
     'emergency.trigger': 'always',
     'report.read': 'none',
     // Wayfinding maps (CMS-116). Create, edit and import a map: active. Delete one, withdraw its
-    // published version: always.
+    // published version, end a closure and add one: always.
     'map.write': 'mixed',
     'map.publish': 'active',
     // Make a link: active. Revoke one: always.
@@ -85,16 +85,23 @@ export const MIXED_KEY_REMOVALS: {
   // AlertsPage (remove an address): the page's guard is a look, and its Remove needs no more.
   'alerts.manage': ['DELETE /api/alert-recipients/:id'],
   // The wayfinding pages of step 2.4 (CMS-116): delete a map, withdraw its published version,
-  // revoke a link.
-  'map.write': ['DELETE /api/wayfinding/maps/:id', 'POST /api/wayfinding/maps/:id/withdraw'],
+  // revoke a link. The closures of step 5.2 (MapClosures): end one, and add one, which is no
+  // removal but is never refused for a licence either (a way that cannot be used is closed).
+  'map.write': [
+    'DELETE /api/wayfinding/maps/:id',
+    'POST /api/wayfinding/maps/:id/withdraw',
+    'POST /api/wayfinding/closures/:id/clear',
+    'POST /api/wayfinding/maps/:id/closures',
+  ],
   'map.link': ['POST /api/wayfinding/links/:id/revoke'],
 });
 
 /**
  * How a control uses its key, for the read-only rule:
  * - `change`: it adds or changes something (the default of the portal's `useCan`).
- * - `remove`: it removes something: allowed while read-only by a key whose removals are
- *   (`always` and `mixed` keys).
+ * - `remove`: it removes something, or sends one of the few writes that are allowed like a
+ *   removal (MIXED_KEY_REMOVALS: adding a closure): allowed while read-only by a key whose
+ *   removals are (`always` and `mixed` keys).
  * - `look`: it opens a page or reads; never refused for a licence. Only the role decides.
  */
 export type KeyUse = 'change' | 'remove' | 'look';

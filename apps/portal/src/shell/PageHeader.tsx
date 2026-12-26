@@ -3,6 +3,7 @@ import { BackLink, ErrorNotice, IconButton, Truncate, VisuallyHidden } from '../
 import { cx } from '../ui/cx.ts';
 import { MenuIcon } from '../ui/icons.ts';
 import { LicenceBanner } from './LicenceBanner.tsx';
+import { publishHeight } from './publishHeight.ts';
 import { useShell } from './ShellContext.ts';
 import { useDocumentTitle } from './useDocumentTitle.ts';
 
@@ -35,6 +36,9 @@ export interface PageHeaderProps {
   readonly global: ReactNode;
 }
 
+/** Its height differs with the width, the title and the actions: the page scrolls clear of it. */
+const publishHeaderHeight = publishHeight('--tx-page-header-h');
+
 /**
  * The sticky frosted header shared by the two page frames: the large page title (with a back
  * link above it on editor pages, an optional subtitle under it) and the controls at the end.
@@ -53,6 +57,7 @@ export function PageHeader({
   const { drawerMode, navOpen, openNav } = useShell();
   return (
     <header
+      ref={publishHeaderHeight}
       className={cx(
         'tx-page-header tx-glass',
         back !== undefined && 'tx-page-header--back',

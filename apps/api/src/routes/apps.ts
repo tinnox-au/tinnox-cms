@@ -1,14 +1,14 @@
 /**
  * Built-in apps (stage B, slice 2): Clock, Date, Countdown, Ticker, QR code and
- * Text. An app is a row whose settings are always validated by the contract
+ * Text, and the Directory (CMS-142). An app is a row whose settings are always validated by the contract
  * schema before they are written; its type is fixed for life. Publishing copies
  * the settings into the manifest, so editing or deleting an app never changes a
  * publication.
  *
  * A web page (CMS-18) is an app row too, of the type `web`, with routes of its own
- * (./web-pages.ts). Every statement here leaves that type out (IS_BUILT_IN_APP), so these routes
- * neither list a web page nor read, change or delete one: its id answers 404 here, as an id
- * never issued.
+ * (./web-pages.ts), and so is a map (`wayfinding`). Every statement here leaves those types out
+ * (IS_BUILT_IN_APP), so these routes neither list one nor read, change or delete one: its id
+ * answers 404 here, as an id never issued.
  */
 import {
   ABSOLUTE,
@@ -21,10 +21,11 @@ import {
 } from '@tinnox/contracts';
 import { readOrg, type OrgReadTx } from '@tinnox/db';
 import type { FastifyInstance } from 'fastify';
-import { APP_COLUMNS, toAppDto, type AppRow } from '../app-rows.ts';
+import { APP_COLUMNS, directoriesOff, toAppDto, type AppRow } from '../app-rows.ts';
 import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
+import { lockAtVersion } from '../document-version.ts';
 import { found, HttpError, parseInput } from '../errors.ts';
 import { IS_BUILT_IN_APP } from '../web-page-rows.ts';
 
@@ -67,6 +68,10 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
     const session = operatorOf(request);
     const input = parseInput(AppCreateSchema, request.body, 'app');
     const dto = await changeAsOperator(ctx, request, async (tx) => {
+      // Decided after the role is checked again, before the insert (CMS-142).
+      if (input.content.type === 'directory' && !ctx.config.directoryAppsEnabled) {
+        throw directoriesOff();
+      }
       const inserted = await tx.query<{ id: string }>(
         `INSERT INTO app (org_id, type, name, description, settings)
          VALUES (app_org_id(), $1, $2, $3, $4::jsonb) RETURNING id`,
@@ -110,7 +115,7 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.patch(ROUTES.appPattern, async (request): Promise<AppDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
-    const patch = parseInput(AppPatchSchema, request.body, 'app');
+    const { expectedUpdatedAt, ...patch } = parseInput(AppPatchSchema, request.body, 'app');
     return changeAsOperator(ctx, request, async (tx) => {
       const locked = await tx.query<{ type: string }>(
         `SELECT a.type FROM app a
@@ -123,6 +128,9 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
           details: [{ path: 'content.type', message: `must be ${current.type}` }],
         });
       }
+      // Sent with content, which replaces every row of a directory (D24): 409 stale unless the
+      // row, held by the lock above, still has the version the edit started from.
+      if (expectedUpdatedAt !== undefined) await lockAtVersion(tx, 'app', id, expectedUpdatedAt);
       await tx.query(
         `UPDATE app
          SET name = COALESCE($2, name),

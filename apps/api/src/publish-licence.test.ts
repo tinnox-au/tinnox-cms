@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { COUNTING_LICENCE, readsLicences } from './change.test-support.ts';
 import type { AppContext } from './context.ts';
 import { HttpError } from './errors.ts';
-import { parkingOf, screenParkedMessage, type LicenceRow } from './licence.ts';
+import { parkingOf, readParking, screenParkedMessage, type LicenceRow } from './licence.ts';
 import {
   auditRejectedPublication,
   contentPathOf,
@@ -40,14 +40,14 @@ const LAYOUT = '00000000-0000-4000-8000-0000000000f1';
 describe('licenceIssuesOf', () => {
   it('finds nothing to refuse while the organisation is active', () => {
     for (const path of ['playlist', 'schedule', 'layout'] as const) {
-      expect(licenceIssuesOf('active', path), path).toEqual([]);
+      expect(licenceIssuesOf('active', false, path), path).toEqual([]);
     }
   });
 
   it('gives a try-out or locked organisation one issue, licence_required with the sentence of its state, at the path of what was to be published', () => {
     for (const state of ['tryout', 'locked'] as const) {
       for (const path of ['playlist', 'schedule', 'layout'] as const) {
-        const issues = licenceIssuesOf(state, path);
+        const issues = licenceIssuesOf(state, false, path);
         expect(issues, `${state} ${path}`).toEqual([
           { index: null, code: 'licence_required', message: SAYS[state], path },
         ]);
@@ -60,7 +60,7 @@ describe('licenceIssuesOf', () => {
   });
 
   it('answers a publish with 422 publication_rejected, the sentence as its message and the issue as its one detail', () => {
-    const refusal = publicationRejected(licenceIssuesOf('locked', 'playlist'));
+    const refusal = publicationRejected(licenceIssuesOf('locked', false, 'playlist'));
     expect(refusal).toBeInstanceOf(HttpError);
     expect(refusal).toMatchObject({
       statusCode: 422,
@@ -83,7 +83,7 @@ describe('licenceIssuesOf', () => {
           scheduleId,
           layoutId,
           displayId: DISPLAY,
-          issues: licenceIssuesOf('tryout', objectType),
+          issues: licenceIssuesOf('tryout', false, objectType),
           via: 'push',
         }),
       ).toEqual({
@@ -113,9 +113,9 @@ const [FIRST = '', SECOND = '', THIRD = ''] = IN_USE;
 /** What a person reads at a parked screen (section 3.3), written out. */
 const PARKED_SAYS = {
   threeOverOne:
-    'This screen is parked: 3 screens are connected and this organisation has 1 screen licence, so the 2 added last are parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+    'This screen is parked: 3 screens are connected and this organisation has 1 screen licence, so the 2 added last are parked. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.',
   threeOverTwo:
-    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.',
 } as const;
 
 describe('parked screens (docs/licence-parked-screens-design.md sections 3.1 and 3.3)', () => {
@@ -229,9 +229,14 @@ describe('readLicenceIssuesFor on a connection', () => {
 
   /**
    * A pool whose transaction answers the licence read with `rows`, which displays use a licence
-   * with `inUse` (sec.displays_in_use), and their order with the same list; and what it was sent.
+   * with `inUse` (sec.displays_in_use), and their order with `ordered`, the same list unless
+   * given; and what it was sent.
    */
-  function poolAnswering(rows: readonly LicenceRow[], inUse: readonly string[] = []) {
+  function poolAnswering(
+    rows: readonly LicenceRow[],
+    inUse: readonly string[] = [],
+    ordered: readonly string[] = inUse,
+  ) {
     const sent: string[] = [];
     const pool = {
       connect: () =>
@@ -246,7 +251,7 @@ describe('readLicenceIssuesFor on a connection', () => {
               return Promise.resolve({ rows: inUse.map((id) => ({ display_id: id })) });
             }
             if (text.includes('ORDER BY created_at, id')) {
-              return Promise.resolve({ rows: inUse.map((id) => ({ id })) });
+              return Promise.resolve({ rows: ordered.map((id) => ({ id })) });
             }
             return Promise.resolve({ rows: [] });
           },
@@ -271,7 +276,7 @@ describe('readLicenceIssuesFor on a connection', () => {
       await readOrg(db, ORG, (tx) =>
         readLicenceIssuesFor(tx, clockAt('2028-06-01T00:00:00.000Z'), DISPLAY, 'layout'),
       ),
-    ).toEqual(licenceIssuesOf('locked', 'layout'));
+    ).toEqual(licenceIssuesOf('locked', false, 'layout'));
     expect(sent.filter(readsLicences)).toHaveLength(2);
   });
 
@@ -281,7 +286,16 @@ describe('readLicenceIssuesFor on a connection', () => {
       await readOrg(db, ORG, (tx) =>
         readLicenceIssuesFor(tx, clockAt('2027-06-01T00:00:00.000Z'), DISPLAY, 'schedule'),
       ),
-    ).toEqual(licenceIssuesOf('tryout', 'schedule'));
+    ).toEqual(licenceIssuesOf('tryout', false, 'schedule'));
+  });
+
+  it('puts the screens in the list order for a coming drop too, while none is parked yet', async () => {
+    // sec.displays_in_use answers in no order; the Screens list's order says which will be parked.
+    const topUp = { ...licenceOf(1), ends_at: new Date('2027-06-11T00:00:00.000Z') };
+    const { db } = poolAnswering([licenceOf(2), topUp], [THIRD, SECOND, FIRST], IN_USE);
+    const parking = await readOrg(db, ORG, (tx) => readParking(tx, AT));
+    expect([...parking.parked]).toEqual([]);
+    expect([...parking.parkedFrom.keys()]).toEqual([THIRD]);
   });
 
   it('refuses a parked screen with screen_parked, after the state, and lets the others through', async () => {
@@ -299,7 +313,7 @@ describe('readLicenceIssuesFor on a connection', () => {
       await readOrg(db, ORG, (tx) =>
         readLicenceIssuesFor(tx, clockAt('2028-06-01T00:00:00.000Z'), THIRD, 'layout'),
       ),
-    ).toEqual(licenceIssuesOf('locked', 'layout'));
+    ).toEqual(licenceIssuesOf('locked', false, 'layout'));
     expect(sent.slice(reads).some((text) => text.includes('sec.displays_in_use()'))).toBe(false);
   });
 });

@@ -27,6 +27,7 @@ declare module 'vitest/browser' {
     axeScan: (name: string, options?: { dialogOpen?: boolean }) => Promise<ScanVerdict>;
     axeUnscannedEntries: (names: string[]) => Promise<string[]>;
     emulateColorScheme: (scheme: 'light' | 'dark' | null) => Promise<void>;
+    emulateForcedColors: (forced: 'active' | null) => Promise<void>;
   }
 }
 
@@ -99,6 +100,11 @@ export function expectPhoneWidth(): void {
 /** Shows the test frame in a colour scheme; null returns to the browser's own. */
 export function emulateColorScheme(scheme: 'light' | 'dark' | null): Promise<void> {
   return commands.emulateColorScheme(scheme);
+}
+
+/** Shows the test frame in forced colours (Windows contrast themes); null returns to the browser's own. */
+export function emulateForcedColors(forced: 'active' | null): Promise<void> {
+  return commands.emulateForcedColors(forced);
 }
 
 /**

@@ -1,8 +1,8 @@
-import type { PushPlanRow } from '@tinnox/contracts';
+import type { DeliveryStatusView, PushPlanRow } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import { planRowContent } from '../../lib/assignedContent.ts';
 import { formatCount, pushOverview, type PushOverview } from '../../lib/dashboard.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useReadOnlyOrganisation } from '../../session/AuthenticatedSession.tsx';
 import { Button, Card, CardHeader, cx, ErrorNotice, Icon, Truncate } from '../../ui/index.ts';
 import { ChevronRight, CircleCheck, CircleDashed, CircleParking, Lock } from '../../ui/icons.ts';
 import { usePush } from '../push/PushContext.tsx';
@@ -12,12 +12,19 @@ import { CardSkeleton } from './parts.tsx';
 /**
  * "Changes waiting": how many screens would be given something new by a push, from the
  * push plan of `PushContext`, and the button that opens the push dialog. Nothing changes on
- * a screen until the operator pushes.
+ * a screen until the operator pushes. `statuses`, null until they are read, count the parked
+ * screens.
  */
-export function PushCard() {
+export function PushCard({
+  statuses,
+}: {
+  readonly statuses: readonly DeliveryStatusView[] | null;
+}) {
   const { plan, planError, refresh, openDialog } = usePush();
   const canPush = useCan('push.publish');
-  const summary = plan === null ? null : pushOverview(plan, 3, canPush);
+  const readOnlyOrganisation = useReadOnlyOrganisation();
+  const summary =
+    plan === null ? null : pushOverview(plan, 3, canPush, statuses, readOnlyOrganisation);
 
   return (
     <Card
@@ -30,7 +37,7 @@ export function PushCard() {
         id="dashboard-push-title"
         title="Changes waiting"
         size="title"
-        description={summary?.text}
+        description={summary?.text ?? undefined}
         actions={
           canPush && summary !== null && (summary.pending > 0 || summary.blocked > 0) ? (
             <Button
@@ -130,7 +137,10 @@ function PushSummary({ summary }: { readonly summary: PushOverview }) {
         </p>
       )}
       {summary.parkedText !== null && (
-        <p className="tx-dashboard-push__blocked tx-small" data-testid="dashboard-push-parked">
+        <p
+          className="tx-dashboard-push__blocked tx-dashboard-push__blocked--parked tx-small"
+          data-testid="dashboard-push-parked"
+        >
           <Icon icon={CircleParking} size={16} />
           {summary.parkedText}
         </p>

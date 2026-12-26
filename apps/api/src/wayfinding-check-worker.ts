@@ -4,10 +4,18 @@
  * nothing anywhere: no database, no file, no log.
  */
 import { parentPort, workerData } from 'node:worker_threads';
-import { checkImportText, derivePublicText } from './wayfinding-documents.ts';
+import { checkClosureText, checkImportText, derivePublicText } from './wayfinding-documents.ts';
 import type { WayfindingCheckJob } from './wayfinding-check.ts';
 
 const job = workerData as WayfindingCheckJob;
-parentPort?.postMessage(
-  job.kind === 'import' ? checkImportText(job.text) : derivePublicText(job.text),
-);
+function run(): unknown {
+  switch (job.kind) {
+    case 'import':
+      return checkImportText(job.text);
+    case 'publish':
+      return derivePublicText(job.text, job.published);
+    case 'closure':
+      return checkClosureText(job.text, job.check);
+  }
+}
+parentPort?.postMessage(run());

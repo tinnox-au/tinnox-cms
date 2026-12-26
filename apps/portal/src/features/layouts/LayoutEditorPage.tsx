@@ -15,14 +15,14 @@ import {
   Skeleton,
   SkeletonGroup,
 } from '../../ui/index.ts';
+import { useFreshPlaylists } from '../shared/useFreshPlaylists.ts';
 import { LayoutEditor, LAYOUTS_BACK } from './LayoutEditor.tsx';
-import './layouts.css';
 
 /**
  * The layout editor page: loads the layout and the playlists its selects list, and keeps the
  * frame while it does; the editor itself is `LayoutEditor.tsx`, mounted afresh for each
- * layout. The screens for "Preview on" are read by the preview, so a failure there never
- * keeps the editor from opening.
+ * layout. The screens for "Preview on" are read by the editor, so a failure there never
+ * keeps it from opening.
  */
 export function LayoutEditorPage() {
   const { id = '' } = useParams();
@@ -37,13 +37,14 @@ export function LayoutEditorPage() {
     [id],
   );
   const { state, reload } = useLoad(load);
+  const freshPlaylists = useFreshPlaylists();
 
   if (state.status === 'ready') {
     return (
       <LayoutEditor
         key={state.data.layout.id}
         initial={state.data.layout}
-        playlists={state.data.playlists}
+        playlists={freshPlaylists ?? state.data.playlists}
       />
     );
   }
@@ -81,7 +82,10 @@ export function LayoutEditorPage() {
 
   return (
     <EditorPage title="Layout" back={LAYOUTS_BACK} drafts={NOTHING_TO_SAVE}>
-      <SkeletonGroup label="Loading layout" className="tx-editor tx-editor--even">
+      <SkeletonGroup
+        label="Loading layout"
+        className="tx-editor tx-editor--even tx-layout-editor__columns"
+      >
         <Skeleton variant="block" height="480px" />
         <Skeleton variant="block" height="480px" />
         <div className="tx-editor__full">

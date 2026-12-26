@@ -1,6 +1,6 @@
 /**
  * Runs the wayfinding checker off the API's event loop (CMS-116; docs/wayfinding-plan.md section
- * 7.3, item 6): each import and each publish checks its document in a worker thread of its own,
+ * 7.3, item 6): each import, publish and closure checks its document in a worker thread of its own,
  * with a time budget and a memory ceiling, before any transaction opens. The checker counts its
  * own work and stops at the format's limits (packages/domain/src/wayfinding-check-v2.ts, about
  * 0.6 s on a laptop at the worst), so the budget is a second fence, not the first.
@@ -11,15 +11,23 @@
  * worker is started for the job and ended after it, so nothing of one member's map stays in a
  * thread another member's job uses.
  */
+import { WAYFINDING_V2_LIMITS, type ApiErrorDetail } from '@tinnox/contracts';
 import { Worker } from 'node:worker_threads';
 import { HttpError } from './errors.ts';
 import { createInFlightLimit } from './in-flight.ts';
-import type { WayfindingImportResult, WayfindingPublishResult } from './wayfinding-documents.ts';
+import type {
+  WayfindingClosureCheck,
+  WayfindingClosureResult,
+  WayfindingDocumentRefusal,
+  WayfindingImportResult,
+  WayfindingPublishResult,
+} from './wayfinding-documents.ts';
 
 /** One job of the worker: the text it reads and what it does with it. */
 export type WayfindingCheckJob =
   | { readonly kind: 'import'; readonly text: string }
-  | { readonly kind: 'publish'; readonly text: string };
+  | { readonly kind: 'publish'; readonly text: string; readonly published: string | null }
+  | { readonly kind: 'closure'; readonly text: string; readonly check: WayfindingClosureCheck };
 
 /** How long one check may take before its worker is ended. */
 export const CHECK_TIME_BUDGET_MS = 20_000;
@@ -102,10 +110,37 @@ export async function checkImportInWorker(
   return (await check(orgId, { kind: 'import', text })) as WayfindingImportResult;
 }
 
-/** Checks a stored document again and derives its public part, in a worker. */
+/** Checks a stored document again, derives its public part and compares it with `published`. */
 export async function derivePublicInWorker(
   orgId: string,
   text: string,
+  published: string | null,
 ): Promise<WayfindingPublishResult> {
-  return (await check(orgId, { kind: 'publish', text })) as WayfindingPublishResult;
+  return (await check(orgId, { kind: 'publish', text, published })) as WayfindingPublishResult;
+}
+
+/** Finds what a closure names in a public document, and what it cuts off, in a worker. */
+export async function checkClosureInWorker(
+  orgId: string,
+  text: string,
+  closure: WayfindingClosureCheck,
+): Promise<WayfindingClosureResult> {
+  return (await check(orgId, {
+    kind: 'closure',
+    text,
+    check: closure,
+  })) as WayfindingClosureResult;
+}
+
+/** What a check that refused a document answers as details: the checker's findings, or the one reason. */
+export function refusedDocumentDetails(refusal: WayfindingDocumentRefusal): ApiErrorDetail[] {
+  if (refusal.reason === 'faults') {
+    return refusal.faults.map((fault) => ({ path: fault.path, message: fault.message }));
+  }
+  const message = {
+    not_json: 'The file is not JSON. Export the map again from the tool that made it.',
+    too_deep: 'The file nests deeper than any map does. Export the map again.',
+    too_large: `The map is larger than ${String(WAYFINDING_V2_LIMITS.maxDocumentBytes / 1024 / 1024)} MiB once checked.`,
+  }[refusal.reason];
+  return [{ path: 'document', message }];
 }

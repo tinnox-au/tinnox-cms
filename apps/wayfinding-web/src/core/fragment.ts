@@ -48,8 +48,8 @@ const NO_LINK: DeepLink = Object.freeze({
 });
 
 /** A reference of the map format (letters, digits, dots, hyphens, underscores; up to 64). */
-function reference(value: string): string | null {
-  return WayfindingRefSchema.safeParse(value).success ? value : null;
+function reference(value: string | null): string | null {
+  return value !== null && WayfindingRefSchema.safeParse(value).success ? value : null;
 }
 
 /** A value percent-decoded, or null when the escapes are not valid. */
@@ -89,15 +89,12 @@ export function parseFragment(hash: string): DeepLink {
   };
   const token = value('t');
   const stepFree = value('step-free');
-  const from = value('from');
-  const to = value('to');
-  const level = value('level');
   return {
     hasLink: first.has('t'),
     token: token !== null && WAYFINDING_LINK_TOKEN_PATTERN.test(token) ? token : null,
-    from: from === null ? null : reference(from),
-    to: to === null ? null : reference(to),
+    from: reference(value('from')),
+    to: reference(value('to')),
     stepFree: stepFree === '1' ? true : stepFree === '0' ? false : null,
-    level: level === null ? null : reference(level),
+    level: reference(value('level')),
   };
 }

@@ -222,5 +222,19 @@ export function tagDelta(changes: TagChanges): TagDelta {
   return { add: [...changes.add], remove: [...changes.remove] };
 }
 
+/**
+ * What a PATCH sends for one item whose tags were edited from `from` to `to`: only the tags this
+ * person put on or took off, so what someone else changed meanwhile stays (D24). Ids are compared
+ * without regard to letter case, and sent in the lower case the API answers.
+ */
+export function tagDeltaBetween(from: readonly string[], to: readonly string[]): TagDelta {
+  const before = new Set(from.map((id) => id.toLowerCase()));
+  const after = new Set(to.map((id) => id.toLowerCase()));
+  return {
+    add: [...after].filter((id) => !before.has(id)),
+    remove: [...before].filter((id) => !after.has(id)),
+  };
+}
+
 /** The most tags one item may carry. */
 export const MAX_TAGS_PER_ITEM = ABSOLUTE.maxTagsPerItem;

@@ -1,9 +1,9 @@
 import type { AssetStore } from '@tinnox/player-state';
 import {
-  manifestItemFiles,
-  type ManifestFile,
+  manifestItemDownloads,
   type Manifest,
   type MediaUrlsResponse,
+  type PlayerFile,
 } from '@tinnox/contracts';
 
 // The stored records and the StateStore and AssetStore interfaces live in @tinnox/player-state,
@@ -65,6 +65,15 @@ export interface PlayerAssetStore extends AssetStore {
   /** Null when the hash is not stored. */
   openUrl(sha256: string): Promise<AssetUrl | null>;
   /**
+   * The stored bytes of a small file, read whole into the page's memory and never as a blob; null
+   * when the hash is not stored. Rejects with `storage_error`, before a byte is read, when the
+   * store holds more than `maxBytes` under the hash or cannot say how much. For a map's document
+   * (at most 8 MiB), which is parsed whole: on the device a blob read from a response of 16 MiB
+   * failed with Chromium's profile in RAM (infra/player-image/README.md 17.5). Media is never
+   * read so (openUrl).
+   */
+  getBytes(sha256: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | null>;
+  /**
    * Opens the store for a download of `asset` as it arrives, or answers null when the store only
    * takes an asset whole (`put`). The device's store takes it in parts and checks the SHA-256
    * itself, so the page never holds the file: a blob of a large one is more memory than the
@@ -125,14 +134,15 @@ export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 
 /**
  * The files of a manifest with duplicates (same bytes used twice in the playlist) removed: every
- * media item's own, and a web item's fallback image (`manifestItemFiles`), which is downloaded,
- * verified and kept as any other asset. Apps, and web items without a fallback, have nothing to
- * download, so a publication of those alone stages with none.
+ * media item's own, a web item's fallback image and a wayfinding item's map
+ * (`manifestItemDownloads`), each downloaded, verified and kept as any other asset. Apps, and web
+ * items without a fallback, have nothing to download, so a publication of those alone stages
+ * with none.
  */
-export function uniqueAssets(manifest: Manifest): ManifestFile[] {
-  const bySha = new Map<string, ManifestFile>();
+export function uniqueAssets(manifest: Manifest): PlayerFile[] {
+  const bySha = new Map<string, PlayerFile>();
   for (const item of manifest.assets) {
-    for (const file of manifestItemFiles(item)) {
+    for (const file of manifestItemDownloads(item)) {
       if (!bySha.has(file.sha256)) bySha.set(file.sha256, file);
     }
   }
@@ -140,5 +150,5 @@ export function uniqueAssets(manifest: Manifest): ManifestFile[] {
 }
 
 export function manifestHashes(manifest: Manifest): Set<string> {
-  return new Set(manifest.assets.flatMap(manifestItemFiles).map((file) => file.sha256));
+  return new Set(manifest.assets.flatMap(manifestItemDownloads).map((file) => file.sha256));
 }

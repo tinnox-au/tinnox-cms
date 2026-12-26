@@ -8,21 +8,27 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
   appClient,
+  appItem,
   asMigratorIn,
+  assignPlaylist,
   checkAlerts,
+  CLOCK,
   createDisplay,
   createLayout,
   createOrg,
+  createPlaylist,
   createSchedule,
   createWayfindingMap,
   ERROR_STATUS,
   expectError,
   heartbeatBody,
   importWayfindingVersion,
+  licenceContact,
   layoutZones,
   newPairing,
   pairPlayer,
   publishImages,
+  push,
   readyDocument,
   readyImage,
   registeredRoutes,
@@ -37,6 +43,7 @@ import {
   switchWayfinding,
   switchWebPages,
   versionOf,
+  wayfindingClosureBody,
   wayfindingTestMap,
   type AnsweredErrorCode,
   type Operator,
@@ -71,6 +78,8 @@ describe('organisation isolation through the API', () => {
     mediaTagId: string;
     displayTagId: string;
     appId: string;
+    /** A directory (CMS-142): a built-in app of its own type, with the cells a tenant typed. */
+    directoryAppId: string;
     /** A web page (CMS-18): an app row of its own type, with routes of its own. */
     webPageId: string;
     scheduleId: string;
@@ -82,6 +91,10 @@ describe('organisation isolation through the API', () => {
     wayfindingMapId: string;
     wayfindingVersionId: string;
     wayfindingLinkId: string;
+    /** A closure in force on that map (step 5.2). */
+    wayfindingClosureId: string;
+    /** A Wayfinding app (CMS-117) on that map, standing at its public place `entry`. */
+    wayfindingAppId: string;
     player: PairedPlayer;
   }
   let a: World;
@@ -147,6 +160,36 @@ describe('organisation isolation through the API', () => {
         },
       }),
     );
+    const directoryAppId = await created(
+      await operator.fetch('/api/apps', {
+        method: 'POST',
+        json: {
+          name: 'Isolation directory',
+          content: {
+            type: 'directory',
+            settings: {
+              title: 'Isolation tenants',
+              columns: [
+                { kind: 'arrow', header: '' },
+                { kind: 'text', header: 'Tenant' },
+              ],
+              rows: [['left', 'Harbour Coffee']],
+              sort: 'manual',
+              textColour: '#ffffff',
+              backgroundColour: '#000000',
+              titleBarColour: '#111111',
+              titleTextColour: '#ffffff',
+              headerRowColour: '#222222',
+              headerTextColour: '#ffffff',
+              rowStripeColour: '#181818',
+              rowSlots: 'auto',
+              textSize: 'auto',
+              pageSeconds: 10,
+            },
+          },
+        },
+      }),
+    );
     const webPageId = await created(
       await operator.fetch('/api/web-pages', {
         method: 'POST',
@@ -202,6 +245,25 @@ describe('organisation isolation through the API', () => {
         json: { label: 'Isolation link', startRef: null },
       }),
     );
+    const wayfindingClosureId = await created(
+      await operator.fetch(`/api/wayfinding/maps/${wayfindingMapId}/closures`, {
+        method: 'POST',
+        json: wayfindingClosureBody(wayfindingVersionId),
+      }),
+    );
+    const wayfindingAppId = await created(
+      await operator.fetch('/api/wayfinding/apps', {
+        method: 'POST',
+        json: {
+          name: 'Isolation map app',
+          mapId: wayfindingMapId,
+          hereRef: 'entry',
+          facingDegrees: 0,
+          categories: [],
+          linkId: wayfindingLinkId,
+        },
+      }),
+    );
     return {
       displayId: display.id,
       mediaId: media.id,
@@ -213,6 +275,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId,
       displayTagId,
       appId,
+      directoryAppId,
       webPageId,
       scheduleId: schedule.id,
       layoutId: layout.id,
@@ -222,6 +285,8 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId,
       wayfindingVersionId,
       wayfindingLinkId,
+      wayfindingClosureId,
+      wayfindingAppId,
       player,
     };
   }
@@ -229,12 +294,18 @@ describe('organisation isolation through the API', () => {
   beforeAll(async () => {
     // Documents on (CMS-17), so each organisation has a document and its pages to protect, and
     // web pages on for both (CMS-18), so each has a web page.
-    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true', WEB_PAGES_ENABLED: 'true' });
+    t = await startTestApp({
+      MEDIA_DOCUMENTS_ENABLED: 'true',
+      WEB_PAGES_ENABLED: 'true',
+      DIRECTORY_APPS_ENABLED: 'true',
+      // The map host, which the push of an app with a link writes into the screen's code.
+      MAP_ORIGIN: 'https://map.tinnox.example',
+    });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
     await switchWebPages(orgA, true);
     await switchWebPages(orgB, true);
-    // Wayfinding on for both (CMS-116), so each has a map, a version and a link.
+    // Wayfinding on for both (CMS-116), so each has a map, a version, a link and an app (CMS-117).
     await switchWayfinding(orgA, true);
     await switchWayfinding(orgB, true);
     alice = await signIn(t, orgA);
@@ -266,7 +337,9 @@ describe('organisation isolation through the API', () => {
       documentId: string;
       playlistId: string;
       appId: string;
+      directoryAppId: string;
       webPageId: string;
+      wayfindingAppId: string;
       scheduleId: string;
       layoutId: string;
       emergencyId: string;
@@ -282,7 +355,9 @@ describe('organisation isolation through the API', () => {
       `/api/media/${ids.documentId}/pages/1/thumbnail`,
       `/api/playlists/${ids.playlistId}`,
       `/api/apps/${ids.appId}`,
+      `/api/apps/${ids.directoryAppId}`,
       `/api/web-pages/${ids.webPageId}`,
+      `/api/wayfinding/apps/${ids.wayfindingAppId}`,
       `/api/schedules/${ids.scheduleId}`,
       `/api/layouts/${ids.layoutId}`,
       `/api/emergency-messages/${ids.emergencyId}`,
@@ -294,7 +369,9 @@ describe('organisation isolation through the API', () => {
       documentId: unknown,
       playlistId: unknown,
       appId: unknown,
+      directoryAppId: unknown,
       webPageId: unknown,
+      wayfindingAppId: unknown,
       scheduleId: unknown,
       layoutId: unknown,
       emergencyId: unknown,
@@ -330,9 +407,11 @@ describe('organisation isolation through the API', () => {
         b.layoutId,
         { name: 'taken', zones: layoutZones(b.playlistId, b.playlistId) },
       ],
+      // An app's content is replaced whole too, by its PATCH.
+      ['apps', a.appId, b.appId, { name: 'taken', content: CLOCK }],
     ] as const;
     const put = (kind: string, id: string, json: object): Promise<Response> =>
-      bob.fetch(`/api/${kind}/${id}`, { method: 'PUT', json });
+      bob.fetch(`/api/${kind}/${id}`, { method: kind === 'apps' ? 'PATCH' : 'PUT', json });
     const withoutReference = async (response: Response, code: AnsweredErrorCode) => {
       const { requestId: _requestId, ...error } = await expectError(response, code);
       return error;
@@ -403,6 +482,7 @@ describe('organisation isolation through the API', () => {
       '/api/folders',
       '/api/apps',
       '/api/web-pages',
+      '/api/wayfinding/apps',
       '/api/schedules',
       '/api/layouts',
       '/api/playlists',
@@ -432,7 +512,9 @@ describe('organisation isolation through the API', () => {
         a.mediaTagId,
         a.displayTagId,
         a.appId,
+        a.directoryAppId,
         a.webPageId,
+        a.wayfindingAppId,
         a.scheduleId,
         a.layoutId,
         a.inviteId,
@@ -453,9 +535,10 @@ describe('organisation isolation through the API', () => {
         '/api/displays',
         '/api/displays/status',
         '/api/push',
-        // One app and one web page each: neither list holds the other's kind of row (CMS-18).
-        '/api/apps',
+        // One web page and one Wayfinding app each: no list holds another's kind of row
+        // (CMS-18, CMS-117). The Apps list holds two, below.
         '/api/web-pages',
+        '/api/wayfinding/apps',
         '/api/schedules',
         '/api/layouts',
         '/api/members',
@@ -465,6 +548,8 @@ describe('organisation isolation through the API', () => {
       ]) {
         expect((await json<{ items: unknown[] }>(path)).items, path).toHaveLength(1);
       }
+      // A clock and a directory each.
+      expect((await json<{ items: unknown[] }>('/api/apps')).items, '/api/apps').toHaveLength(2);
       expect((await json<{ items: unknown[] }>('/api/tags')).items).toHaveLength(2);
       // The image and the document, and none of the document's pages (CMS-17).
       const own = operator === alice ? a : b;
@@ -621,6 +706,11 @@ describe('organisation isolation through the API', () => {
         bob.fetch(`/api/apps/${a.appId}`, { method: 'PATCH', json: { name: 'taken' } }),
       ],
       ['DELETE app', bob.fetch(`/api/apps/${a.appId}`, { method: 'DELETE' })],
+      [
+        'PATCH directory',
+        bob.fetch(`/api/apps/${a.directoryAppId}`, { method: 'PATCH', json: { name: 'taken' } }),
+      ],
+      ['DELETE directory', bob.fetch(`/api/apps/${a.directoryAppId}`, { method: 'DELETE' })],
       [
         'PATCH web page',
         bob.fetch(`/api/web-pages/${a.webPageId}`, {
@@ -955,6 +1045,222 @@ describe('organisation isolation through the API', () => {
     expect(ownStatus.active).toBeNull();
   });
 
+  it('gives another organisation nothing of a held organisation’s hold: its holding id is taken as any version 8 id is, its publication, display id and screen status answer as ids never issued, and the other’s session, overview and status list read as before', async () => {
+    const DAY = 86_400_000;
+    const NEVER_ISSUED_HOLDING = '0f0e0d0c-0b0a-8908-8706-050403020100';
+    const errorOf = async (response: Response): Promise<unknown> => {
+      const { error } = (await response.json()) as { error: { code: string; message: string } };
+      return { status: response.status, code: error.code, message: error.message };
+    };
+    const reads = async (): Promise<unknown> => {
+      const session = (await (await bob.fetch('/api/session')).json()) as {
+        licence: { holdFrom: string | null; held: boolean; contacts?: unknown; notices?: unknown };
+      };
+      const overview = (await (await bob.fetch('/api/overview')).json()) as {
+        displays: { bySummary: Record<string, number> };
+      };
+      const listed = (await (await bob.fetch('/api/displays/status')).json()) as {
+        items: { displayId: string; summary: string }[];
+      };
+      return {
+        holdFrom: session.licence.holdFrom,
+        held: session.licence.held,
+        // The Licence page's lists (decision 22): B's own, whatever C has.
+        contacts: session.licence.contacts,
+        notices: session.licence.notices,
+        bySummary: overview.displays.bySummary,
+        listed: listed.items.map((item) => [item.displayId, item.summary]),
+      };
+    };
+    const delivery = async (displayId: string): Promise<unknown> => {
+      let row: unknown;
+      await asMigratorIn(orgB.orgId, async (migrator) => {
+        const { rows } = await migrator.query(
+          'SELECT * FROM display_delivery WHERE org_id = $1 AND display_id = $2',
+          [orgB.orgId, displayId],
+        );
+        row = rows[0];
+      });
+      return row;
+    };
+    // A licence contact and a notice handed over in each organisation (decision 22): each
+    // session lists its own and nothing of the other's.
+    const sentNotice = (orgId: string, kind: string, sentAt: Date) =>
+      asMigratorIn(orgId, (migrator) =>
+        migrator.query(
+          `INSERT INTO licence_notice
+             (org_id, kind, display_id, about, first_attempt_at, last_attempt_at, attempts,
+              sent_at, recipients)
+           VALUES ($1, $2, NULL, $3, $3, $3, 1, $3, 1)`,
+          [orgId, kind, sentAt],
+        ),
+      );
+    const bobAddress = `bob-${randomUUID()}@example.com`;
+    await licenceContact(orgB, bobAddress, new Date());
+    await sentNotice(orgB.orgId, 'ending_60', new Date(t.ctx.now().getTime() - 2 * DAY));
+    const bobBefore = await reads();
+    expect(bobBefore).toMatchObject({
+      contacts: [{ email: bobAddress, confirmed: true }],
+      notices: [{ kind: 'ending_60', screens: 1 }],
+    });
+
+    // C: locked 45 days, told 40 days ago, so its screen, which has something published, is held now (rule A).
+    const orgC = await createOrg('Isolation C (held)', { licenceScreens: 1 });
+    const carol = await signIn(t, orgC);
+    const display = await createDisplay(carol, orgC, 'Held isolation display');
+    // Something published: a screen with nothing published is never held (section 6.1).
+    const theirPublication = (
+      await publishImages(carol, display.id, [(await readyImage(t, carol)).id])
+    ).publicationId;
+    const player = await pairPlayer(t, carol, display.id);
+    const lockedSince = new Date(t.ctx.now().getTime() - 45 * DAY);
+    await asMigratorIn(orgC.orgId, async (migrator) => {
+      await migrator.query(
+        `UPDATE licence_grant
+         SET starts_at = least(starts_at, $2::timestamptz - interval '30 days'), ends_at = $2
+         WHERE org_id = $1 AND ends_at > $2`,
+        [orgC.orgId, lockedSince],
+      );
+      await migrator.query(
+        `INSERT INTO licence_notice
+           (org_id, kind, display_id, about, first_attempt_at, last_attempt_at, attempts, sent_at,
+            recipients)
+         VALUES ($1, 'ended', NULL, $2, $2, $2, 1, $3, 1)`,
+        [orgC.orgId, lockedSince, new Date(t.ctx.now().getTime() - 40 * DAY)],
+      );
+    });
+    const carolAddress = `carol-${randomUUID()}@example.com`;
+    await licenceContact(orgC, carolAddress);
+    await sentNotice(orgC.orgId, 'held', new Date(t.ctx.now().getTime() - 10 * DAY));
+    const carolSession = await (await carol.fetch('/api/session')).text();
+    expect(carolSession).toContain(carolAddress);
+    expect(carolSession).not.toContain(bobAddress);
+    expect(
+      (JSON.parse(carolSession) as { licence: { notices: { kind: string }[] } }).licence.notices,
+    ).toEqual([
+      expect.objectContaining({ kind: 'held' }),
+      expect.objectContaining({ kind: 'ended' }),
+    ]);
+    expect(await (await bob.fetch('/api/session')).text()).not.toContain(carolAddress);
+    const held = await fetch(`${t.url}/player/manifest`, { headers: player.headers });
+    expect(held.status).toBe(200);
+    const holdingId = ((await held.json()) as { manifest: { publicationId: string } }).manifest
+      .publicationId;
+    expect(holdingId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8/);
+    // B's session, overview and list show nothing of the hold (read before B's reports below,
+    // which change B's own summary).
+    expect(await reads()).toEqual(bobBefore);
+
+    // B's player names C's holding id, and then a version 8 id never issued: each is taken as a
+    // holding id by its form and stored as none (section 6.5), with the same answer.
+    const answerOf = async (response: Response): Promise<unknown> => {
+      expect(response.status).toBe(200);
+      const { accepted, ignoredReason, desiredPublicationId } = (await response.json()) as {
+        accepted: boolean;
+        ignoredReason: unknown;
+        desiredPublicationId: string | null;
+      };
+      return { accepted, ignoredReason, desiredPublicationId };
+    };
+    const foreign = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_000, { downloadedPublicationId: holdingId }),
+    );
+    const unknown = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_001, { downloadedPublicationId: NEVER_ISSUED_HOLDING }),
+    );
+    const foreignAnswer = await answerOf(foreign);
+    expect(foreignAnswer).toEqual({
+      accepted: true,
+      ignoredReason: null,
+      desiredPublicationId: b.publicationId,
+    });
+    expect(await answerOf(unknown)).toEqual(foreignAnswer);
+    // The same through the other two fields that name a publication.
+    for (const [seq, fields] of [
+      [
+        3_000_002,
+        (id: string) => ({
+          staging: { publicationId: id, phase: 'downloading', assetsDone: 0, assetsTotal: 1 },
+        }),
+      ],
+      [
+        3_000_004,
+        (id: string) => ({ activePublicationId: id, activeItemIndex: 0, playerState: 'playing' }),
+      ],
+    ] as const) {
+      const theirs = await sendHeartbeat(
+        t,
+        b.player,
+        heartbeatBody(b.displayId, seq, fields(holdingId)),
+      );
+      const none = await sendHeartbeat(
+        t,
+        b.player,
+        heartbeatBody(b.displayId, seq + 1, fields(NEVER_ISSUED_HOLDING)),
+      );
+      expect(await answerOf(theirs)).toEqual(await answerOf(none));
+    }
+    // B's stored report names neither.
+    const stored = JSON.stringify(await delivery(b.displayId));
+    expect(stored).not.toContain(holdingId);
+    expect(stored).not.toContain(NEVER_ISSUED_HOLDING);
+    // C's publication, and an id never issued that is no version 8 id: the same 409, and
+    // nothing stored.
+    const deliveryBefore = await delivery(b.displayId);
+    const theirs = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_006, { downloadedPublicationId: theirPublication }),
+    );
+    const none = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_007, { downloadedPublicationId: randomUUID() }),
+    );
+    expect(theirs.status).toBe(409);
+    expect(await errorOf(theirs)).toEqual(await errorOf(none));
+    // C's display id, and one never issued: the same 403, before any lookup.
+    const theirDisplay = await sendHeartbeat(t, b.player, heartbeatBody(display.id, 3_000_010));
+    const noDisplay = await sendHeartbeat(t, b.player, heartbeatBody(randomUUID(), 3_000_011));
+    expect(theirDisplay.status).toBe(403);
+    expect(await errorOf(theirDisplay)).toEqual(await errorOf(noDisplay));
+    // And C's player naming B's publication is refused the same, held or not.
+    const reverse = await sendHeartbeat(
+      t,
+      player,
+      heartbeatBody(display.id, 3_000_020, { downloadedPublicationId: b.publicationId }),
+    );
+    const reverseNone = await sendHeartbeat(
+      t,
+      player,
+      heartbeatBody(display.id, 3_000_021, { downloadedPublicationId: randomUUID() }),
+    );
+    expect(reverse.status).toBe(409);
+    expect(await errorOf(reverse)).toEqual(await errorOf(reverseNone));
+    // No state written for B by any of the refused reports.
+    expect(await delivery(b.displayId)).toEqual(deliveryBefore);
+
+    // B's manifest is its own: C's holding id as If-None-Match is no match, not a 304.
+    const own = await fetch(`${t.url}/player/manifest`, {
+      headers: { ...b.player.headers, 'if-none-match': `"${holdingId}"` },
+    });
+    expect(own.status).toBe(200);
+    expect(
+      ((await own.json()) as { manifest: { publicationId: string } }).manifest.publicationId,
+    ).toBe(b.publicationId);
+
+    // The portal: C's held screen is a screen never issued to B (404, same answer).
+    const theirStatus = await bob.fetch(`/api/displays/${display.id}/status`);
+    const noStatus = await bob.fetch(`/api/displays/${randomUUID()}/status`);
+    expect(theirStatus.status).toBe(404);
+    expect(await errorOf(theirStatus)).toEqual(await errorOf(noStatus));
+    expect(bobBefore).toMatchObject({ holdFrom: null, held: false });
+  });
+
   it('[B4] ignores organisation ids supplied in the request', async () => {
     const withQuery = await bob.fetch(`/api/displays?orgId=${orgA.orgId}`);
     const text = await withQuery.text();
@@ -1000,6 +1306,7 @@ describe('organisation isolation through the API', () => {
       readonly mediaTagId: string;
       readonly displayTagId: string;
       readonly appId: string;
+      readonly directoryAppId: string;
       readonly webPageId: string;
       readonly scheduleId: string;
       readonly layoutId: string;
@@ -1011,6 +1318,8 @@ describe('organisation isolation through the API', () => {
       readonly wayfindingMapId: string;
       readonly wayfindingVersionId: string;
       readonly wayfindingLinkId: string;
+      readonly wayfindingClosureId: string;
+      readonly wayfindingAppId: string;
     }
     // A 400 says only that something in the body was refused: the details it must carry prove the
     // refusal came from the reference lookup and not from a body that no longer parses.
@@ -1052,6 +1361,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId: a.mediaTagId,
       displayTagId: a.displayTagId,
       appId: a.appId,
+      directoryAppId: a.directoryAppId,
       webPageId: a.webPageId,
       scheduleId: a.scheduleId,
       layoutId: a.layoutId,
@@ -1063,6 +1373,8 @@ describe('organisation isolation through the API', () => {
       wayfindingMapId: a.wayfindingMapId,
       wayfindingVersionId: a.wayfindingVersionId,
       wayfindingLinkId: a.wayfindingLinkId,
+      wayfindingClosureId: a.wayfindingClosureId,
+      wayfindingAppId: a.wayfindingAppId,
     };
     const unknown = Object.fromEntries(
       Object.keys(foreign).map((key) => [key, randomUUID()]),
@@ -1115,6 +1427,13 @@ describe('organisation isolation through the API', () => {
     // A web page's fallback image that is not a ready image of the caller's library (CMS-18).
     const FALLBACK_REFUSED: Details = [
       { path: 'fallbackMediaId', message: 'Choose a ready image from your library.' },
+    ];
+    // A Wayfinding app's map or link that is not a fit one of the caller's (CMS-117).
+    const MAP_REFUSED: Details = [
+      { path: 'mapId', message: 'Choose one of your maps that is published.' },
+    ];
+    const LINK_REFUSED: Details = [
+      { path: 'linkId', message: 'Choose a link of this map that is not revoked.' },
     ];
     const probes = (...list: Probe[]): CrossOrgCase => ({ probes: list });
     const none = (reason: string): CrossOrgCase => ({ none: reason });
@@ -1236,13 +1555,18 @@ describe('organisation isolation through the API', () => {
       'POST /api/apps': none('app content names no object (packages/contracts/src/app.ts)'),
       'GET /api/apps/:id': probes(
         notFound((x) => as('GET', `/api/apps/${x.appId}`)),
+        notFound((x) => as('GET', `/api/apps/${x.directoryAppId}`)),
         // A web page (CMS-18) is no app to this route.
         notFound((x) => as('GET', `/api/apps/${x.webPageId}`), NOT_FOUND('The app')),
       ),
       'PATCH /api/apps/:id': probes(
         notFound((x) => as('PATCH', `/api/apps/${x.appId}`, { name: 'taken' })),
+        notFound((x) => as('PATCH', `/api/apps/${x.directoryAppId}`, { name: 'taken' })),
       ),
-      'DELETE /api/apps/:id': probes(notFound((x) => as('DELETE', `/api/apps/${x.appId}`))),
+      'DELETE /api/apps/:id': probes(
+        notFound((x) => as('DELETE', `/api/apps/${x.appId}`)),
+        notFound((x) => as('DELETE', `/api/apps/${x.directoryAppId}`)),
+      ),
 
       // Web pages (CMS-18): the row in the path, and the fallback image a body names. The
       // fallback's refusal is one sentence for another organisation's image and an id never
@@ -1392,10 +1716,27 @@ describe('organisation isolation through the API', () => {
             }),
           NOT_FOUND('The map'),
         ),
+        // A version of A's named on B's own map: compared with what B's map shows, never looked
+        // up, so it is stale exactly as a version never issued is (wayfinding step 2.7).
+        [
+          'stale',
+          (x) =>
+            as('POST', `/api/wayfinding/maps/${b.wayfindingMapId}/withdraw`, {
+              versionId: x.wayfindingVersionId,
+            }),
+          undefined,
+          'The version named is not the one published now. Load the map again and check what visitors see now.',
+        ],
       ),
       'GET /api/wayfinding/maps/:id/links': probes(
         notFound(
           (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/links`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id/screens': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/screens`),
           NOT_FOUND('The map'),
         ),
       ),
@@ -1413,6 +1754,121 @@ describe('organisation isolation through the API', () => {
         notFound(
           (x) => as('POST', `/api/wayfinding/links/${x.wayfindingLinkId}/revoke`),
           NOT_FOUND('The link'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id/closures': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/closures`),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'POST /api/wayfinding/maps/:id/closures': probes(
+        notFound(
+          (x) =>
+            as(
+              'POST',
+              `/api/wayfinding/maps/${x.wayfindingMapId}/closures`,
+              wayfindingClosureBody(x.wayfindingVersionId),
+            ),
+          NOT_FOUND('The map'),
+        ),
+        // On B's own map, a version of A's is compared with the published one and never looked
+        // up, so it is stale exactly as a version never issued is.
+        [
+          'stale',
+          (x) =>
+            as(
+              'POST',
+              `/api/wayfinding/maps/${b.wayfindingMapId}/closures`,
+              wayfindingClosureBody(x.wayfindingVersionId),
+            ),
+          undefined,
+          'The map or its closures changed after this page was loaded. Load the map again and check what is closed.',
+        ],
+      ),
+      'POST /api/wayfinding/closures/:id/clear': probes(
+        notFound(
+          (x) => as('POST', `/api/wayfinding/closures/${x.wayfindingClosureId}/clear`),
+          NOT_FOUND('The closure'),
+        ),
+      ),
+
+      // Wayfinding apps (CMS-117): the row in the path, and the map and link a body names. A
+      // built-in app or a web page is no Wayfinding app here.
+      'GET /api/wayfinding/apps': none(LIST),
+      'POST /api/wayfinding/apps': probes(
+        invalid(MAP_REFUSED, (x) =>
+          as('POST', '/api/wayfinding/apps', {
+            name: 'mine',
+            mapId: x.wayfindingMapId,
+            hereRef: 'entry',
+            facingDegrees: 0,
+            categories: [],
+            linkId: null,
+          }),
+        ),
+        invalid(LINK_REFUSED, (x) =>
+          as('POST', '/api/wayfinding/apps', {
+            name: 'mine',
+            mapId: b.wayfindingMapId,
+            hereRef: 'entry',
+            facingDegrees: 0,
+            categories: [],
+            linkId: x.wayfindingLinkId,
+          }),
+        ),
+      ),
+      'GET /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.wayfindingAppId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.appId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/wayfinding/apps/${x.webPageId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+      ),
+      'PATCH /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.wayfindingAppId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.appId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('PATCH', `/api/wayfinding/apps/${x.webPageId}`, { name: 'taken' }),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        invalid(MAP_REFUSED, (x) =>
+          as('PATCH', `/api/wayfinding/apps/${b.wayfindingAppId}`, {
+            mapId: x.wayfindingMapId,
+            linkId: null,
+          }),
+        ),
+        invalid(LINK_REFUSED, (x) =>
+          as('PATCH', `/api/wayfinding/apps/${b.wayfindingAppId}`, {
+            linkId: x.wayfindingLinkId,
+          }),
+        ),
+      ),
+      'DELETE /api/wayfinding/apps/:id': probes(
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.wayfindingAppId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.appId}`),
+          NOT_FOUND('The Wayfinding app'),
+        ),
+        notFound(
+          (x) => as('DELETE', `/api/wayfinding/apps/${x.webPageId}`),
+          NOT_FOUND('The Wayfinding app'),
         ),
       ),
 
@@ -1699,6 +2155,7 @@ describe('organisation isolation through the API', () => {
       'GET /api/session': none('the caller’s own session'),
       'POST /api/auth/logout': none('the caller’s own session'),
       'POST /api/alert-recipients/confirm': none('a confirmation token, not an id'),
+      'POST /api/licence-contacts/confirm': none('a confirmation token, not an id'),
       // The token names the organisation, as a device credential does; what an open in one
       // organisation can return of another is in map-open.test.ts (wayfinding step 2.3).
       'POST /map/v1/open': none('the token of a public map link, not an id'),
@@ -1943,8 +2400,9 @@ describe('organisation isolation through the API', () => {
     expect(probedAsEditor).toBeGreaterThan(50);
 
     // Again as B's Owner with B in try-out (docs/licence-phase-1-build-spec.md section 8), on
-    // every operator write. B's licence is voided as staff's tool voids one (its end set to its
-    // start, so it never counted: try-out, spec 4.2), and put back after. The read-only rule
+    // every operator write. B's licence is voided by the test (its end set to its start, so it
+    // never counted: try-out, spec 4.2; the tool voids only a licence that has not started), and
+    // put back after. The read-only rule
     // refuses an `active` write before any lookup, so A's id and an id never issued must both get
     // its 409 with the try-out sentence; every other write answers as its probe says. The rule of
     // each route is the oracle's (`licenceRule` in routes.ts), not the API's table.
@@ -2017,6 +2475,12 @@ describe('organisation isolation through the API', () => {
       await alice.fetch(`/api/wayfinding/maps/${a.wayfindingMapId}/links`)
     ).json()) as { items: { revokedAt: string | null }[] };
     expect(aLinks.items.map((link) => link.revokedAt)).toEqual([null]);
+    const aClosures = (await (
+      await alice.fetch(`/api/wayfinding/maps/${a.wayfindingMapId}/closures`)
+    ).json()) as { items: { id: string; state: string }[] };
+    expect(aClosures.items.map(({ id, state }) => [id, state])).toEqual([
+      [a.wayfindingClosureId, 'current'],
+    ]);
     // B's clear of A's message cleared nothing, and none of B's triggers reached A.
     expect(await (await alice.fetch('/api/emergency-messages')).json()).toMatchObject({
       active: [{ id: a.emergencyId, status: 'active' }],
@@ -2100,45 +2564,55 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
-    // No route writes the wayfinding tables yet (0027; steps 2.2 and 2.3), and tinnox_app may
-    // not write a closure at all. In each organisation a map with a published version, a link,
-    // a closure and a day of opens, written as the migrator inside the organisation.
+    // No route adds a row to the licence e-mail tables (0035): TINNOX's staff tool records a contact
+    // and the notice job writes a notice. One of each in every organisation, written as the
+    // migrator inside the organisation.
     for (const org of [orgA, orgB]) {
       await asMigratorIn(org.orgId, async (migrator) => {
-        const map = await migrator.query<{ id: string }>(
-          `INSERT INTO wayfinding_map (org_id, name, public_title)
-           VALUES ($1, 'Cross-org map', 'Cross-org map') RETURNING id`,
-          [org.orgId],
-        );
-        const mapId = map.rows[0]?.id;
-        const version = await migrator.query<{ id: string }>(
-          `INSERT INTO wayfinding_map_version
-             (org_id, map_id, document, checker_version, warning_codes, imported_by,
-              public_document, published_by, published_at, publish_confirmation)
-           VALUES ($1, $2, convert_to('{}', 'UTF8'), 1, '{}', $3,
-                   convert_to('{}', 'UTF8'), $3, now(), 'public_and_safe_1') RETURNING id`,
-          [org.orgId, mapId, org.membershipId],
-        );
-        await migrator.query('UPDATE wayfinding_map SET published_version_id = $2 WHERE id = $1', [
-          mapId,
-          version.rows[0]?.id,
-        ]);
-        const link = await migrator.query<{ id: string }>(
-          `INSERT INTO wayfinding_link (org_id, map_id, label, token, created_by)
-           VALUES ($1, $2, 'Cross-org screen', $3, $4) RETURNING id`,
-          [org.orgId, mapId, randomBytes(32).toString('base64url'), org.membershipId],
+        await migrator.query(
+          `INSERT INTO licence_contact (org_id, email)
+           VALUES ($1, $2) ON CONFLICT (org_id, email) DO NOTHING`,
+          [org.orgId, `licence-${org.orgId}@example.com`],
         );
         await migrator.query(
-          `INSERT INTO wayfinding_closure
-             (org_id, map_id, path_refs, connector_refs, reason, starts_at, ends_at, created_by)
-           VALUES ($1, $2, '{p-1}', '{}', 'works', now(), now() + interval '1 day', $3)`,
-          [org.orgId, mapId, org.membershipId],
+          `INSERT INTO licence_notice
+             (org_id, kind, about, first_attempt_at, last_attempt_at, attempts)
+           VALUES ($1, 'ending_60', now(), now(), now(), 1)
+           ON CONFLICT ON CONSTRAINT licence_notice_once DO NOTHING`,
+          [org.orgId],
         );
+      });
+    }
+    // A day of opens is written by the public open, which map-open.test.ts drives: one on each
+    // organisation's own link, written as the migrator inside the organisation. Its closure is
+    // the one its world made through the route.
+    for (const [org, world] of [
+      [orgA, a],
+      [orgB, b],
+    ] as const) {
+      await asMigratorIn(org.orgId, async (migrator) => {
         await migrator.query(
           `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
            VALUES ($1, current_date, $2, 1)`,
-          [link.rows[0]?.id, org.orgId],
+          [world.wayfindingLinkId, org.orgId],
         );
+      });
+    }
+    // Each organisation pushes its Wayfinding app to a screen of its own: the push is what writes
+    // publication_map_asset (0030), so a push that stopped writing it leaves the table empty and
+    // fails the rows' count below.
+    for (const [operator, org, world] of [
+      [alice, orgA, a],
+      [bob, orgB, b],
+    ] as const) {
+      const display = await createDisplay(operator, org, 'Isolation map screen');
+      const loop = await createPlaylist(operator, 'Isolation map loop', [
+        appItem(world.wayfindingAppId, 60),
+      ]);
+      await assignPlaylist(operator, display.id, loop);
+      const pushed = await push(operator, [display.id]);
+      expect(await pushed.json()).toMatchObject({
+        results: [{ displayId: display.id, outcome: 'published' }],
       });
     }
     // Each organisation's player has stored a batch with one record of its own publication
@@ -2172,11 +2646,14 @@ describe('organisation isolation through the API', () => {
           'app',
           'audit_event',
           'licence_grant',
+          'licence_contact',
+          'licence_notice',
           'wayfinding_map',
           'wayfinding_map_version',
           'wayfinding_link',
           'wayfinding_closure',
           'wayfinding_link_day',
+          'publication_map_asset',
         ]),
       );
       // The one table the runtime role reads by column, not whole (0026): its staff columns

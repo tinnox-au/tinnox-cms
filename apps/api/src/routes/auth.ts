@@ -45,7 +45,7 @@ import {
   type DbFailure,
   type SessionCreateResult,
 } from '@tinnox/db';
-import { permissionsOf } from '@tinnox/domain';
+import { can, permissionsOf } from '@tinnox/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { IdentityProviderError, mfaSatisfied } from '../auth/oidc.ts';
 import { lockTimeoutAsUnavailable, parseRole } from '../auth/permissions.ts';
@@ -59,7 +59,7 @@ import {
 } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
-import { readLicenceSummary } from '../licence.ts';
+import { readLicenceContacts, readLicenceSummary } from '../licence.ts';
 import { routeStatement } from '../route-audit.ts';
 import { randomToken } from '../security.ts';
 import { webPagesSwitchedOn } from '../web-page-rows.ts';
@@ -192,7 +192,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       const query = parseInput(LoginQuerySchema, request.query, 'query');
       let begin;
       try {
-        begin = await ctx.idp.beginLogin();
+        // prompt=login: the portal's sign-in button after a "no access" answer (CMS-138). The
+        // provider still has that account's session and would return it at once; asked this
+        // way it shows its sign-in form. The state is stored as a normal sign-in's.
+        begin = await ctx.idp.beginLogin(
+          query.prompt === 'login' ? { reauthenticate: true } : undefined,
+        );
       } catch (error) {
         request.log.error({ err: error }, 'identity provider unavailable at sign-in');
         return failureRedirect(ctx, reply, 'provider_unavailable');
@@ -464,6 +469,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       return { authenticated: false };
     }
     const now = ctx.now();
+    // The licence contacts and the notices sent are for Owners and Admins only (item 3, 18 Dec;
+    // decision 22, point 4): decided from the role here, before any query, so another role's
+    // session runs neither read and carries neither key.
+    const readsContacts = can(role, 'member.manage');
     const { name, webPages, wayfinding, licence } = await readOrg(
       ctx.db,
       session.orgId,
@@ -478,8 +487,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         // The organisation's wayfinding flag (CMS-116, W16), read on every request like the above.
         wayfinding: await wayfindingSwitchedOn(tx),
         // The organisation's licence now, by the API's clock, for every role
-        // (docs/licence-phase-1-build-spec.md section 6.4).
-        licence: await readLicenceSummary(tx, now),
+        // (docs/licence-phase-1-build-spec.md section 6.4), with its hold (LICENCE_HOLDS_OFF;
+        // docs/licence-email-phase-design.md sections 6.6 and 6.9).
+        licence: {
+          ...(await readLicenceSummary(tx, now, ctx.config.licenceHoldsOff)),
+          ...(readsContacts ? await readLicenceContacts(tx) : {}),
+        },
       }),
     );
     return {
@@ -496,7 +509,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       csrfToken: session.csrfToken,
       expiresAt: session.expiresAt,
       limits: ctx.config.limits,
-      features: { webPages, wayfinding },
+      features: { webPages, wayfinding, directory: ctx.config.directoryAppsEnabled },
       licence,
     };
   });

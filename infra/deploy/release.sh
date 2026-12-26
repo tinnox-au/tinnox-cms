@@ -9,8 +9,9 @@
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
 #      for PDF documents from it for the media worker (see export_documents_switch), and
-#      reads the switch for web pages, which the API takes from that same file (see
-#      check_web_pages_switch);
+#      reads the switches for web pages, directories and licence holds, which the API takes
+#      from that same file (see check_web_pages_switch, check_directory_switch and
+#      check_licence_holds_switch);
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
 #   4. waits until the API's dependencies answer (/readyz).
@@ -164,6 +165,36 @@ check_web_pages_switch() {
   esac
 }
 
+# The Directory app (CMS-142) is switched on per environment by one setting,
+# DIRECTORY_APPS_ENABLED=true under the API's parameters, once the environment's players read
+# manifest version 7 (docs/portal-v2/directory-app-plan.md section 11). As for web pages, the
+# API reads it from its settings file: this logs which way it is and refuses, before anything
+# stops, a value the API would refuse to start with.
+check_directory_switch() {
+  local value
+  value=$(sed -n 's/^DIRECTORY_APPS_ENABLED=//p' "$API_ENV_FILE")
+  case "$value" in
+    true) log 'directories are switched on for this environment' ;;
+    '' | false) log 'directories are switched off for this environment' ;;
+    *) fail "parameter $PARAMETERS/api/DIRECTORY_APPS_ENABLED must be true or false" ;;
+  esac
+}
+
+# Licence holds are switched off for the whole environment by one setting,
+# LICENCE_HOLDS_OFF=true under the API's parameters (docs/licence-email-phase-design.md section
+# 6.9), which staff may set in a hurry. As for web pages, the API reads it from its settings file:
+# this logs which way it is and refuses, before anything stops, a value the API would refuse to
+# start with. Nothing here means the setting is absent: write_api_settings has refused an empty one.
+check_licence_holds_switch() {
+  local value
+  value=$(sed -n 's/^LICENCE_HOLDS_OFF=//p' "$API_ENV_FILE")
+  case "$value" in
+    true) log 'licence holds are off for this environment' ;;
+    '' | false) log 'licence holds are on for this environment' ;;
+    *) fail "parameter $PARAMETERS/api/LICENCE_HOLDS_OFF must be true or false" ;;
+  esac
+}
+
 container_of() {
   docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
     --filter "label=com.docker.compose.service=$1"
@@ -242,6 +273,8 @@ log 'pulled the images'
 write_api_settings
 export_documents_switch
 check_web_pages_switch
+check_directory_switch
+check_licence_holds_switch
 stop_api
 run_migrations
 

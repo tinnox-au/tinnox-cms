@@ -2,13 +2,21 @@ import { z } from 'zod';
 import type { AppType } from './app.ts';
 import type { EmergencyScope, EmergencySeverity } from './emergency.ts';
 import { UtcTimestampSchema } from './ids.ts';
-import type { LicenceEndAuditDetail, LicenceGrantAuditDetail } from './licence.ts';
+import type {
+  LicenceContactConfirmAuditDetail,
+  LicenceContactConfirmIssuedAuditDetail,
+  LicenceContactSetAuditDetail,
+  LicenceEndAuditDetail,
+  LicenceGrantAuditDetail,
+  LicenceNoticeAuditDetail,
+} from './licence.ts';
 import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
 import type { WayfindingMapField } from './wayfinding-operator.ts';
-import type { WayfindingPublishConfirmation } from './wayfinding-map.ts';
+import type { WayfindingClosureReason, WayfindingPublishConfirmation } from './wayfinding-map.ts';
+import type { WayfindingAppType } from './wayfinding-screen.ts';
 import type { WebAppType, WebPageField } from './web-page.ts';
 
 /**
@@ -83,9 +91,15 @@ export const AUDIT_ACTIONS = [
   'wayfinding.withdraw',
   'wayfinding.link_create',
   'wayfinding.link_revoke',
+  'wayfinding.closure_add',
+  'wayfinding.closure_clear',
   'org.feature_set',
   'org.licence_grant',
   'org.licence_end',
+  'org.licence_contact_set',
+  'org.licence_contact_confirm',
+  'org.licence_contact_confirm_issued',
+  'org.licence_notice',
   'security.csrf_rejected',
   'security.permission_denied',
   'wayfinding.link_rejected',
@@ -183,7 +197,11 @@ export const GRANTED_UNAUDITED_REASONS = [
 ] as const satisfies readonly Exclude<UnauditedReason, NoAuditReason>[];
 export type GrantedUnauditedReason = (typeof GRANTED_UNAUDITED_REASONS)[number];
 
-/** The references and staff ids a provisioning run records: never a name or an address. */
+/**
+ * The references and staff ids a provisioning run records. The reference format keeps out an
+ * address and a full name ("@" and spaces), not a one-word name: only the runbook's rule does that
+ * (RES-157).
+ */
 interface ProvisioningRun {
   readonly requestRef?: string;
   readonly executedBy?: string;
@@ -409,7 +427,7 @@ export interface AuditEventShapes {
   };
   /**
    * A client address whose opens of public map links are failing (`POST /map/v1/open`;
-   * docs/wayfinding-plan.md section 6.3, threat T24): one row when an address starts failing in
+   * docs/wayfinding-plan.md section 6.3, threat T25): one row when an address starts failing in
    * a window and one when it is throttled, never one per token, as `player.auth_rejected`.
    * Unscoped: a token that names no link names no organisation.
    */
@@ -511,10 +529,12 @@ export interface AuditEventShapes {
   // A web page (CMS-18) is an app row of the type `web`, written through the same three actions
   // by routes/web-pages.ts with the details of WebAppAuditDetails below: the type and field
   // names, never the address or its host.
+  // The Wayfinding app (CMS-117) is an app row of the type `wayfinding`, written through the
+  // same three actions by routes/wayfinding-apps.ts (WayfindingAppAuditDetails).
   'app.create': {
     readonly actorType: 'operator';
     readonly objectType: 'app';
-    readonly detail: { readonly type: AppType | WebAppType };
+    readonly detail: { readonly type: AppType | WebAppType | WayfindingAppType };
   };
   'app.update': {
     readonly actorType: 'operator';
@@ -640,7 +660,12 @@ export interface AuditEventShapes {
       readonly executedBy?: string;
     };
   };
-  /** Written by provisioning only (scripts/lib/provision.ts): the API adds no member. */
+  /**
+   * Written by provisioning only (scripts/lib/provision.ts): the API adds no member. `usedRecently`,
+   * also in the role change and the removal: the membership ids `restore-owner` was given with
+   * --used-recently, by which staff say that these people, who signed in within the last 7 days,
+   * are really gone.
+   */
   'membership.create': {
     readonly actorType: 'system';
     readonly objectType: 'membership';
@@ -649,6 +674,7 @@ export interface AuditEventShapes {
       readonly inviteId: string | null;
       readonly reactivated: boolean;
       readonly reason?: 'org_create' | 'owner_recovery';
+      readonly usedRecently?: readonly string[];
     };
   };
   'membership.role_change': {
@@ -660,6 +686,7 @@ export interface AuditEventShapes {
       readonly sessionsEnded: number;
       readonly invitesCancelled: number;
       readonly reason?: 'owner_recovery';
+      readonly usedRecently?: readonly string[];
     };
   };
   'membership.update': {
@@ -675,6 +702,7 @@ export interface AuditEventShapes {
       readonly sessionsEnded: number;
       readonly invitesCancelled: number;
       readonly reason?: 'owner_recovery';
+      readonly usedRecently?: readonly string[];
     };
   };
   /**
@@ -782,7 +810,8 @@ export interface AuditEventShapes {
    *   many findings the answer listed (at most WAYFINDING_IMPORT_MAX_FAULTS). Never a finding's
    *   text, a path or a name from the document. `not_json`, `too_deep`, `faults` and
    *   `too_large` (the checked text over the limit) are the document's; `full` a ceiling of
-   *   versions; `not_checked` an import that could not be checked then (another import of the map
+   *   versions; `stale` an edited map whose map got another version since the editor read the list
+   *   (WayfindingImportQuerySchema); `not_checked` an import that could not be checked then (another import of the map
    *   in flight, every check slot taken, or the time budget spent). Committed as the value of a
    *   change of its own (the route's), as a refused publish is.
    * Not in the class, and written by no row: an unknown map (404), the switch and the read-only
@@ -803,15 +832,19 @@ export interface AuditEventShapes {
       | {
           readonly mapId: string;
           readonly reason:
-            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'not_checked';
+            'not_json' | 'too_deep' | 'too_large' | 'faults' | 'full' | 'stale' | 'not_checked';
           readonly faults?: number;
         };
   };
   /**
    * In the class "every attempt, whatever its result" (D3; plan section 7.3, item 3): a publish
-   * refused because another came first (`stale`), because the version is already published,
-   * because the stored document no longer passes the checker (`check_failed`) or because its
-   * public part lacks the starting place of an active link (`link_start_hidden`) commits its row
+   * refused because another came first (`stale`), because the version is already published (or was,
+   * and the request does not say `again`), because the stored document no longer passes the
+   * checker or today's rules would show visitors something else than the public part stored when
+   * it was published before (`check_failed`) or because its
+   * public part lacks the starting place of an active link (`link_start_hidden`), because a closure
+   * in force or to come is not among those the member was shown (`closure_unseen`) or closes
+   * something the public part lacks or draws differently and was not accepted (`closure_reopened`), commits its row
    * as the value of its change, as a refused playlist publish does; so does one refused by the
    * read-only rule (`licence_required`: the route decides it, as the playlist publish does) or
    * while the organisation's wayfinding is switched off (`switched_off`), each after the map and
@@ -819,7 +852,7 @@ export interface AuditEventShapes {
    * slot taken, or the time budget spent). A role refusal stays `security.permission_denied`; an unknown map or
    * version answers 404 and writes none.
    * - success: the version, the one it replaced (null for none), the sentence confirmed (W4) and
-   *   the size of the public document.
+   *   the size of the public document, and how many closures the member accepted it may open again.
    */
   'wayfinding.publish': {
     readonly actorType: 'operator';
@@ -830,6 +863,7 @@ export interface AuditEventShapes {
           readonly replacedVersionId: string | null;
           readonly confirmation: WayfindingPublishConfirmation;
           readonly publicBytes: number;
+          readonly closuresReopened: number;
         }
       | {
           readonly versionId: string;
@@ -838,6 +872,8 @@ export interface AuditEventShapes {
             | 'already_published'
             | 'check_failed'
             | 'link_start_hidden'
+            | 'closure_unseen'
+            | 'closure_reopened'
             | 'licence_required'
             | 'switched_off'
             | 'not_checked';
@@ -864,6 +900,49 @@ export interface AuditEventShapes {
     readonly actorType: 'operator';
     readonly objectType: 'wayfinding_link';
     readonly detail: { readonly mapId: string };
+  };
+  /**
+   * A closure of paths and connectors of the published map (step 5.2, threat T29): how many it
+   * names, never which; why, from the closed list; when; and what the route finder said it cuts
+   * off, with every other closure of that time: the public places reached from no entrance,
+   * screen or link start any more, for each way of travelling (null when it could not say).
+   * `confirmed`: the member was told and closed anyway. Its refusals write no row.
+   */
+  'wayfinding.closure_add': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_closure';
+    readonly detail: {
+      readonly mapId: string;
+      readonly versionId: string;
+      readonly paths: number;
+      readonly connectors: number;
+      readonly reason: WayfindingClosureReason;
+      readonly startsAt: string;
+      readonly endsAt: string;
+      readonly cutOff: {
+        readonly walk: number;
+        readonly stepFree: number;
+        readonly vehicle: number;
+      } | null;
+      /** The public places with no way out to an entrance any more, counted as `cutOff` is. */
+      readonly noWayOut: {
+        readonly walk: number;
+        readonly stepFree: number;
+        readonly vehicle: number;
+      } | null;
+      readonly confirmed: boolean;
+    };
+  };
+  /** A closure ended before its time; `inForce` false: before it had begun. */
+  'wayfinding.closure_clear': {
+    readonly actorType: 'operator';
+    readonly objectType: 'wayfinding_closure';
+    readonly detail: {
+      readonly mapId: string;
+      readonly paths: number;
+      readonly connectors: number;
+      readonly inForce: boolean;
+    };
   };
   /**
    * The per-organisation switch (CMS-18 section 4.2). Written by the offline tool alone
@@ -903,6 +982,55 @@ export interface AuditEventShapes {
     readonly actorType: 'system';
     readonly objectType: 'organization';
     readonly detail: LicenceEndAuditDetail;
+  };
+  /**
+   * The organisation's licence contacts set by TINNOX staff (docs/licence-email-phase-design.md
+   * sections 3.1 and 5.4): `licence-contact`, and `org-create` and `licence-grant` with
+   * `--contact` (scripts/lib/provision.ts), in the transaction that writes the list; a run that
+   * finds the list already so writes none (`nothing_changed`). The detail
+   * (LicenceContactSetAuditDetailSchema) holds the counts before and after and the run's
+   * references, never an address; `after` is 0 only for `--removed-on-request`.
+   */
+  'org.licence_contact_set': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceContactSetAuditDetail;
+  };
+  /**
+   * A licence contact confirmed its address from the link it was sent
+   * (docs/licence-email-phase-design.md sections 3.2 and 5.4), written by the public route
+   * `POST /api/licence-contacts/confirm` in the transaction of its one conditional UPDATE; an
+   * unknown, used or expired link changes nothing and writes none. The detail
+   * (LicenceContactConfirmAuditDetailSchema) names the contact, never the address, the token
+   * or its hash.
+   */
+  'org.licence_contact_confirm': {
+    readonly actorType: 'anonymous';
+    readonly objectType: 'organization';
+    readonly detail: LicenceContactConfirmAuditDetail;
+  };
+  /**
+   * The notice job stored the hash and expiry of a confirmation link for a licence contact
+   * (docs/licence-email-phase-design.md sections 3.2 and 5.4), in the transaction of that one
+   * UPDATE; the e-mail goes out after the commit, so "issued", not "sent". The detail
+   * (LicenceContactConfirmIssuedAuditDetailSchema) names the contact and which of its at most
+   * three links, never the address, the token or its hash.
+   */
+  'org.licence_contact_confirm_issued': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceContactConfirmIssuedAuditDetail;
+  };
+  /**
+   * A step of a licence notice (docs/licence-email-phase-design.md sections 5.2 and 5.4), written
+   * by the notice job in the transaction of the step: `attempt` when it claims the notice before
+   * sending, `sent` when it records that the mail provider took it, `closed` when a parked
+   * screen's row closes. The detail (LicenceNoticeAuditDetailSchema) holds no address and no text.
+   */
+  'org.licence_notice': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceNoticeAuditDetail;
   };
   'security.csrf_rejected': {
     readonly actorType: 'operator';

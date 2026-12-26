@@ -96,7 +96,11 @@ export const SessionResponseSchema = z.discriminatedUnion('authenticated', [
 ]);
 export type SessionResponse = z.infer<typeof SessionResponseSchema>;
 
-/** Query of `GET /api/auth/login`. `returnTo` must be a same-origin path. */
+/**
+ * Query of `GET /api/auth/login`. `returnTo` must be a same-origin path. `prompt=login` asks the
+ * provider for a new sign-in even when it still has a session, so a person the CMS answered
+ * "no access" can sign in with another account (CMS-138).
+ */
 export const LoginQuerySchema = z
   .object({
     returnTo: z
@@ -104,6 +108,7 @@ export const LoginQuerySchema = z
       .max(200)
       .regex(/^\/(?!\/)[A-Za-z0-9\-._~/]*$/, 'returnTo must be a local path')
       .optional(),
+    prompt: z.literal('login').optional(),
   })
   .strict();
 export type LoginQuery = z.infer<typeof LoginQuerySchema>;

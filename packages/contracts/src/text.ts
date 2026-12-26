@@ -60,7 +60,7 @@ export const WELL_FORMED_TEXT = /^(?:[^\ud800-\udfff]|[\ud800-\udbff][\udc00-\ud
 /**
  * Operator text inside a built-in app's settings: trimmed, at most `max` characters, no control
  * or text-direction characters (line feeds only when `multiLine`). An empty optional text stays
- * `''`: settings values are strings and booleans only (see app.ts).
+ * `''`, never `undefined` or null: every key of a settings object is present (see app.ts).
  */
 export function appTextSchema(
   max: number,

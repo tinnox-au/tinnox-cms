@@ -219,6 +219,9 @@ test('events are filled in, reordered and removed, with focus kept in the list',
   await fillOvernightEvent(0);
   await saveSchedule(page);
   await expect(notifications(page).getByText('Schedule saved')).toBeVisible();
+  await expect(
+    notifications(page).getByText('Nothing changes on a screen until you push.').first(),
+  ).toBeVisible();
   expect(await storedSchedule(scheduleId)).toMatchObject({
     name: scheduleName,
     defaultPlaylist: { id: defaultId },

@@ -6,7 +6,7 @@ const AUTH_ERROR_PARAM = 'authError';
 
 const MESSAGES: { readonly [C in AuthErrorCode]: string } = {
   no_membership:
-    'This sign-in account has no access to TINNOX CMS. If you were removed, or have not been set up yet, ask the Owner or an Admin of your organisation.',
+    'This sign-in account has no access to TINNOX CMS. If you were removed, or have not been set up yet, ask the Owner or an Admin of your organisation. To use another account, choose Sign in.',
   reauth_failed:
     'Sign in again with your password and one-time code. If this keeps happening, contact TINNOX support.',
   mfa_required: 'Your sign-in did not include a one-time code. Sign in again.',

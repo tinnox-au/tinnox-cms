@@ -33,7 +33,7 @@ import {
   manifestZones,
   type AppContent,
   type Canvas,
-  type ManifestAppItem,
+  type ManifestAppItemV3,
   type ManifestV5,
   type Rect,
   type Rotation,
@@ -298,7 +298,7 @@ function span(total: number, least: number): fc.Arbitrary<{ start: number; lengt
 }
 
 /** The one app a zone is drawn with; any app does, the arithmetic does not look at it. */
-const CLOCK: ManifestAppItem = {
+const CLOCK: ManifestAppItemV3 = {
   kind: 'app',
   appId: '7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02',
   durationMs: 10_000,

@@ -9,10 +9,6 @@ import { createMapView } from './ui/map-view.ts';
 // The address fragment is read here, once, and goes no further than the page: it is never sent
 // (the one request carries the token alone) and never written into the page.
 const link = parseFragment(window.location.hash);
-// The address changed under an open page (another code opened in the same tab, a pasted link):
-// the page starts again with it, so it never shows one link's map under another's address.
-window.addEventListener('hashchange', () => window.location.reload());
-
 startApp({
   loadPage: () => loadPage(link),
   link,
@@ -22,4 +18,5 @@ startApp({
   wakeLock: browserWakeLock(),
   createMapView,
   clock: Date.now,
+  restart: () => window.location.reload(),
 });

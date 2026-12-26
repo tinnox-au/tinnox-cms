@@ -53,7 +53,7 @@ export interface StaleLists {
 
 /** Tag usage counts change when tags were sent; folder item counts when a folder was. */
 export function staleListsAfterSave(patch: MediaPatch): StaleLists {
-  return { tags: patch.tagIds !== undefined, folders: patch.folderId !== undefined };
+  return { tags: patch.tagChanges !== undefined, folders: patch.folderId !== undefined };
 }
 
 /**
@@ -62,7 +62,7 @@ export function staleListsAfterSave(patch: MediaPatch): StaleLists {
  */
 export function saveRefusalNeedsReload(error: RefusalLike | null, patch: MediaPatch): boolean {
   if (error === null) return false;
-  if (error.status === 404) return patch.folderId !== undefined || patch.tagIds !== undefined;
+  if (error.status === 404) return patch.folderId !== undefined || patch.tagChanges !== undefined;
   return error.status === 409;
 }
 

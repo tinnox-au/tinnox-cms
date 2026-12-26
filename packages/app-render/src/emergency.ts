@@ -4,7 +4,7 @@ import {
   type EmergencyContent,
   type EmergencySeverity,
 } from '@tinnox/contracts';
-import { fitText } from './fit.ts';
+import { fitText, LINE_HEIGHT } from './fit.ts';
 
 /**
  * The emergency message as the player draws it over everything else (CMS-14,
@@ -52,7 +52,7 @@ const HEADING_EM = EMERGENCY_FIT.headingMinFraction / EMERGENCY_FIT.bodyMinFract
 /** The largest body size tried, as a fraction of the short side (the heading is twice it). */
 const BODY_MAX_FRACTION = 1 / 10;
 /** Line heights of the fit table (packages/contracts/src/emergency-fit.test.ts). */
-const LINE = { heading: '1.15', body: '1.3' };
+const LINE = { heading: String(LINE_HEIGHT), body: '1.3' };
 
 export interface EmergencyMessageView {
   readonly severity: EmergencySeverity;

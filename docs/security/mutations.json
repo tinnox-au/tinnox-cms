@@ -1,5 +1,5 @@
 {
-  "about": "The mutation that must fail each test that proves a control (adoption plan section 4.8, step 46), read by npm run check:controls (scripts/lib/mutations-check.ts) and run by npm run mutations (scripts/mutations.ts). Each entry takes one safeguard out of the code that holds it (product code, or a check that enforces it, such as scripts/lib/audit-row-scan.ts; never a test or test-support file) in one of three ways: \"edits\", each a \"file\", a \"find\" that occurs once in it and a \"replace\" (a safeguard with two halves takes two edits); \"migration\", SQL the runner writes as the next migration of the test database for the run alone, since a merged migration is never edited, not even for one run; or \"function\" with \"find\" and \"replace\", a database function as the migrations leave it: the runner takes its definition from the last migration file that creates it, replaces the \"find\" text and applies the result the same way, as the next migration under that file's own role lines. A change shows its safeguard gone as the wrong answer its titles are about (a request taken that must be refused, a row of another organisation seen or changed), not only as a crash: a test that fails only on a 500 or a database error shows that a refusal is reached, not that it holds. Where a safeguard has layers (the tenant policy and the org_id = app_org_id() each statement of the API writes; a storage key’s generator, its parse and a database CHECK), the change takes out the layers it can and its \"change\" says which is left. A change that turns only the code of an answer (a 404 made a 403) shows that the answer is asserted, and says so; another entry naming the same title takes the safeguard itself out. A title that carries several control ids is named, for each of them, by a change that takes out a safeguard of that control; one change serves two ids only when both rows claim that safeguard (group F review, CTL-4, CTL-5, SEC-3). \"tests\" names, by file and exact title, the Vitest tests or describe blocks that carry a control id and must fail under the change; the runner runs their files whole, first without the change (each must pass) and then with it, and counts only a failed test under each title. \"failedOn\" is the day npm run mutations last saw every one of them pass without the change and fail with it, and \"digest\" the fingerprint of what that run depended on: the change, each title, the code of each named test or describe (its tokens, not its comments or layout) and failedOn (npm run mutations -- --record <id> writes both). check:controls fails when a title that carries a control id in a Vitest file is named by no mutation, when a named title no longer exists, when a \"find\" text no longer occurs once where it should, when an entry's change, titles, test code or failedOn no longer match its \"digest\", having been edited since its run (so editing a tagged test asks for a new run of every mutation that names it), when a change edits a test or test-support file, and when a run that was killed left its lock, a migration or a seeder behind. The digest is a public fingerprint: an entry written and fingerprinted by hand cannot be told from a recorded one, so failedOn is the claim of whoever commits it, read in review; and a proof does not age while the find text still occurs once. The runs need the integration database (and the worker image for tests/integration/media-worker.test.ts), so they are a recorded proof, not a CI step. The browser suite is not run here: a control only it proves is \"e2e-only\" in docs/security/controls.json.",
+  "about": "The mutation that must fail each test that proves a control (adoption plan section 4.8, step 46), read by npm run check:controls (scripts/lib/mutations-check.ts) and run by npm run mutations (scripts/mutations.ts). Each entry takes one safeguard out of the code that holds it (product code, or a check that enforces it, such as scripts/lib/audit-row-scan.ts; never a test or test-support file) in one of three ways: \"edits\", each a \"file\", a \"find\" that occurs once in it and a \"replace\" (a safeguard with two halves takes two edits); \"migration\", SQL the runner writes as the next migration of the test database for the run alone, since a merged migration is never edited, not even for one run; or \"function\" with \"find\" and \"replace\", a database function as the migrations leave it: the runner takes its definition from the last migration file that creates it, replaces the \"find\" text and applies the result the same way, as the next migration under that file's own role lines. A change shows its safeguard gone as the wrong answer its titles are about (a request taken that must be refused, a row of another organisation seen or changed), not only as a crash: a test that fails only on a 500 or a database error shows that a refusal is reached, not that it holds. Where a safeguard has layers (the tenant policy and the org_id = app_org_id() each statement of the API writes; a storage key’s generator, its parse and a database CHECK), the change takes out the layers it can and its \"change\" says which is left. A change that turns only the code of an answer (a 404 made a 403) shows that the answer is asserted, and says so; another entry naming the same title takes the safeguard itself out. A title that carries several control ids is named, for each of them, by a change that takes out a safeguard of that control; one change serves two ids only when both rows claim that safeguard (group F review, CTL-4, CTL-5, SEC-3). \"tests\" names, by file and exact title, the Vitest tests or describe blocks that carry a control id and must fail under the change; the runner runs their files whole, first without the change (each must pass) and then with it, and counts only a failed test under each title. \"failedOn\" is the day npm run mutations last saw every one of them pass without the change and fail with it, and \"digest\" the fingerprint of what that run depended on: the change, each title, the code of each named test or describe (its tokens, not its comments or layout) and failedOn (npm run mutations -- --record <id> writes both). check:controls fails when a title that carries a control id in a Vitest file is named by no mutation, when a named title no longer exists, when a \"find\" text no longer occurs once where it should, when an entry's change, titles, test code or failedOn no longer match its \"digest\", having been edited since its run (so editing a tagged test asks for a new run of every mutation that names it), when a change edits a test or test-support file, and when a run that was killed left its lock, a migration or a seeder behind. The digest is a public fingerprint: an entry written and fingerprinted by hand cannot be told from a recorded one, so failedOn is the claim of whoever commits it, read in review; and between nightly runs a proof does not age while the find text still occurs once. The runs need the integration database (and the worker image for tests/integration/media-worker.test.ts), so they are a recorded proof, not a pull-request step; .github/workflows/mutations.yml runs a seventh of them again each night on main (npm run mutations -- --share=k/7), so each runs within a week, and writes no failedOn back. The browser suite is not run here: a control only it proves is \"e2e-only\" in docs/security/controls.json.",
   "mutations": [
     {
       "id": "csrf-any-token",
@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "14a20cc05ee0682941d64d89ea15ed01dc2e8752a677ae7e27604e2995c15500"
+      "failedOn": "2026-12-25",
+      "digest": "80a57d3e094e61518a40573b201dc03f9a159bae6dd570537e594e7319c4abdf"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "4f9cee8a801e2351accdfe9fa4ca6ae4ddfe09aa484c800ce8946c3a2fae05a9"
+      "failedOn": "2026-12-25",
+      "digest": "7b2f70b575299d908b48c559cfee8e1cf84dc6cfa8645936fa4665d6167a783f"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "7f73e99419291ea4593eee5673c3cd4e9a11c3e39b49b62594c401e4f20fcc0c"
+      "failedOn": "2026-12-23",
+      "digest": "21bb618c97de0b79748a1c2a89064b18547c9fac8dba81b524409b56d608f202"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "71684d0444113ef5997547655020a9f6da3df4e408acfc3fcbd8c69616fae4b9"
+      "failedOn": "2026-12-25",
+      "digest": "dd148cb94a8ee30fc847d7f9e0e9da4e55a9408d09a685f63fce565f1c176677"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "745255bc59b6112bf6b5af911c8eb4508977b12025debba54dd712a1b1300ce8"
+      "failedOn": "2026-12-23",
+      "digest": "3a35b75284fc4b41b1804ccc6af0d6dd98b40754eb7e6ff99dfa6f06fae05431"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d6098fbf91bfe9e774ae07113271da8c8ca3cff77e16fcaf4539e7528ac1573a"
+      "failedOn": "2026-12-23",
+      "digest": "07088fc798ceec16f5279b295c78e313520c26086d0da10752c101b7b841e039"
     },
     {
       "id": "editor-triggers-emergency",
@@ -1958,8 +1958,8 @@
           "title": "[B17] e-mail alerts for screens"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "b77890514e73a1ca134fba63c498e6a2fd07dcb178ace2dc7bfc7b8be85850f3"
+      "failedOn": "2026-12-25",
+      "digest": "a03b296cb36a1939d6145fa3497a8e570fe219f599704b610bab1ad6329aff4c"
     },
     {
       "id": "alert-list-unbounded",
@@ -2036,6 +2036,25 @@
       ],
       "failedOn": "2026-12-10",
       "digest": "743913b0e5bdcfb71d707afb200dc5d789dfbd7e2144b704718a66f1db1eb0bf"
+    },
+    {
+      "id": "backup-map-bytes-unchecked",
+      "change": "The backup check no longer holds a published map's size and hash to the restored map document",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "[ \"$MAP_WRONG\" = \"0\" ] && [ \"$MAP_ORPHANS\" = \"0\" ] || FAIL=1",
+          "replace": "[ \"$MAP_ORPHANS\" = \"0\" ] || FAIL=1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: a map on a screen (manifest version 7)"
+        }
+      ],
+      "failedOn": "2026-12-21",
+      "digest": "0721f3f753c72cbc43c5936dd9c23b39a97fc03b8019956a8bc950d8e2e39c59"
     },
     {
       "id": "backup-apps-as-files",
@@ -2188,8 +2207,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "78bbe2f366a2eec53da861c929d8d33a8e2d53199ff74c81b8e80d49d0a8db3a"
+      "failedOn": "2026-12-21",
+      "digest": "6e9de36c1d4ca93fdd369faec8ae4cc75a03e76b786d1e0a38524b7dfda9f80c"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -2452,8 +2471,8 @@
           "title": "[B17] alert e-mails"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "7149ad6fd179089ce78aeeb4083e3d0d924a49b9b0a7b9d252c8392dce30c9d8"
+      "failedOn": "2026-12-24",
+      "digest": "74c64bf5748448949a4bb5b17dda48a460647941026e89d5d4e93f2ae25da8d2"
     },
     {
       "id": "logout-without-id-token-hint",
@@ -2490,8 +2509,8 @@
           "title": "[B17] createMailer"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "2375898fb88321591c4c1ca9efe90225eb02b4f556e2452421d4832c99d2da97"
+      "failedOn": "2026-12-24",
+      "digest": "2e747cb8ea846371a6a73d6a5b0a619857a004dc39d5b4dd509a40a3c641802d"
     },
     {
       "id": "player-inline-script-allowed",
@@ -2602,10 +2621,14 @@
         {
           "file": "apps/player-web/src/core/staging.test.ts",
           "title": "[B18] stagePublication: a failure at any step keeps the previous version"
+        },
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "3df7351560245afceb6b97cf8d2a123ebfda62b18bc404d5fe7b3669047eac15"
+      "failedOn": "2026-12-23",
+      "digest": "7ece87dcdcff209d9949a3960e821420efa9e74da2b347557b71d06c87845ff2"
     },
     {
       "id": "device-asset-hash-unchecked",
@@ -2768,7 +2791,7 @@
       "change": "The app renderer writes text through innerHTML",
       "edits": [
         {
-          "file": "packages/app-render/src/render.ts",
+          "file": "packages/app-render/src/dom.ts",
           "find": "  if (text !== undefined) el.textContent = text;",
           "replace": "  if (text !== undefined) el.innerHTML = text;"
         }
@@ -2779,8 +2802,8 @@
           "title": "[B9.2] app-render build checks"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5b5f6204716fa39dd5f695f1dac41d6134d8f75df1bb8c5556691e0c58be854b"
+      "failedOn": "2026-12-22",
+      "digest": "ddde666b34fe5a394994feace682cf65021a38650ad3ab5fdf73d5da456f123e"
     },
     {
       "id": "heartbeat-unknown-keys",
@@ -2996,8 +3019,8 @@
           "title": "[B19.2] the decide step"
         }
       ],
-      "failedOn": "2026-12-16",
-      "digest": "5e035fde028dfc5c610a8346b7c16a4684f1a4a85b6c76e3530d49adabf80412"
+      "failedOn": "2026-12-22",
+      "digest": "b91db7406057fcb009b30d1172295a7c5a18060d8a73282b9fae389fd5084ae5"
     },
     {
       "id": "launcher-request-floor-and-bad-ignored",
@@ -3072,8 +3095,8 @@
           "title": "[B19.5] the stored-state level"
         }
       ],
-      "failedOn": "2026-12-16",
-      "digest": "1f339646342cf0893facaca53f2ff8e83164bed4aa53b046be46d2ad8c06324d"
+      "failedOn": "2026-12-23",
+      "digest": "e7d259ec89a98f87d6b4ea107c9e07dd074297c22758f0182b85866389387062"
     },
     {
       "id": "file-host-gets-authorization",
@@ -3620,8 +3643,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "878bab0be6ef6bef06f0b4893f1b30d57bdbf93361af4e7d06e974b56abf9f9f"
+      "failedOn": "2026-12-23",
+      "digest": "efbbad98340adec5fa633a245ad7ae44413f6b87414bd329f53e9c7044f3b39b"
     },
     {
       "id": "yubikey-stand-in-skipped",
@@ -3720,8 +3743,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "c2d9528f5c1ae6ce53b1b65b4f52906b3c606159fb0ec3c44ca12ebe5e9b6010"
+      "failedOn": "2026-12-23",
+      "digest": "9c5f7c65712cd1f8547071c37804f7d3e0f22034d65f89ee9e8b2d3e98fdf18a"
     },
     {
       "id": "yubikey-nfc-allowed",
@@ -3739,8 +3762,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "ff88792915856b16d489ef31898e819dea96e7601fc918eb118f88509871080b"
+      "failedOn": "2026-12-23",
+      "digest": "a7bcaff0f8d963a4d74eaeac1f070f46eac1b4c003f87892a13c6de99fa154f2"
     },
     {
       "id": "yubikey-helper-policy-unchecked",
@@ -3758,8 +3781,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "2278595ad19db6a9309a9eb6d88daa9203f150203a9b486986c3e900d0d7d273"
+      "failedOn": "2026-12-23",
+      "digest": "a07d8a5458921ee4c8ea790157078dc679492f0317c992281254551914fc0b42"
     },
     {
       "id": "yubikey-pin-from-stdin",
@@ -3777,8 +3800,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "3258cde73e32346973ceb4b99ab74d9d4333090479b3f45cda8aa78b8881584b"
+      "failedOn": "2026-12-23",
+      "digest": "c25ff55fe98b6e54acee3cbce6f72d8453f2da40525845a38f99cc01b774b627"
     },
     {
       "id": "yubikey-echo-left-off",
@@ -3796,8 +3819,8 @@
           "title": "[B19.11] the helper asks for a PIN only for the expected key, and tries it once"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "52fb11fbbac60a149481520b62c8c9cbba44478c7ca04d17c7a954b1706073a0"
+      "failedOn": "2026-12-23",
+      "digest": "334b7e16bd20d2c4c0cb99c327d3d98c5cc667d63628b9dc352336f3336b8a94"
     },
     {
       "id": "play-record-zone-unchecked",
@@ -4033,22 +4056,18 @@
     },
     {
       "id": "playback-obscured-counted",
-      "change": "The summary adds time under an emergency message, a slate or on a hidden page into time on screen: a record that was obscured counts as played (decision F). Plays and the obscured figures are left",
-      "edits": [
-        {
-          "file": "apps/api/src/routes/reports.ts",
-          "find": "COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'none'), 0) AS on_screen_ms",
-          "replace": "COALESCE(sum(r.duration_ms), 0) AS on_screen_ms"
-        }
-      ],
+      "change": "The totals add time under an emergency message, a slate or on a hidden page into time on screen, and its records into first and last: a record that was obscured counts as played (decision F) in play_quarter, which the summary of one local day is added up from. First and last go with it because play_quarter_counted would refuse the row otherwise. Plays, the obscured figures and play_day, which holds the same split for whole UTC days, are left",
+      "function": "sec.play_totals_add()",
+      "find": "date_bin('15 minutes', s.ended_at, timestamptz '1970-01-01 00:00:00+00'),\n         s.media_id, s.app_id,\n         COALESCE(sum(s.plays) FILTER (WHERE s.obscured = 'none'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'none'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'emergency'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'slate'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'hidden'), 0),\n         min(s.ended_at) FILTER (WHERE s.obscured = 'none'),\n         max(s.ended_at) FILTER (WHERE s.obscured = 'none'),",
+      "replace": "date_bin('15 minutes', s.ended_at, timestamptz '1970-01-01 00:00:00+00'),\n         s.media_id, s.app_id,\n         COALESCE(sum(s.plays) FILTER (WHERE s.obscured = 'none'), 0),\n         COALESCE(sum(s.duration_ms), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'emergency'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'slate'), 0),\n         COALESCE(sum(s.duration_ms) FILTER (WHERE s.obscured = 'hidden'), 0),\n         min(s.ended_at),\n         max(s.ended_at),",
       "tests": [
         {
           "file": "apps/api/test/playback-report.integration.test.ts",
           "title": "[B22] keeps obscured time apart and out of the totals, and counts records whose time is uncertain"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "ee6b051c9b7c9e9e19b79edf8bd3710e175bd6763e03e3e9350d966876a960b7"
+      "failedOn": "2026-12-23",
+      "digest": "6a45413af5856e277fd2f3d493f85c3f6090c607b1cd078282258d0c306f7ec1"
     },
     {
       "id": "playback-cap-before-order",
@@ -4180,8 +4199,8 @@
           "title": "[B8] keeps touching its liveness file while a job runs (CMS-17 section 5.7)"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "b3679ed79cf0425c3becbdb2d0edbeca77d83003d1a66c50a617e765efb44003"
+      "failedOn": "2026-12-21",
+      "digest": "6e59c11f56c64657f5bda66613e0201fd0cece6195599cb0c9981508373e127a"
     },
     {
       "id": "child-result-of-another-job",
@@ -4538,8 +4557,8 @@
           "title": "[B23.5] PlayerApp web pages (CMS-18)"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "50a1600821e327d0cb7b5f2a00d52c80bc49260bca6095c013cc4ad91b3f0439"
+      "failedOn": "2026-12-23",
+      "digest": "516cef7e19e5157b63c3e5b6a52f466ef99afe16bdf3f56b9e2d304b24d6d77f"
     },
     {
       "id": "web-standin-recorded",
@@ -4607,8 +4626,8 @@
           "title": "[B23.6] the emergency rule"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "02438bcd2b4b8ee8f46a1064a9a7416d0aa26fbcc999052b348aef868fa3ed9e"
+      "failedOn": "2026-12-23",
+      "digest": "4041020243e3d0aba3093952e18e6d7472b0bb24a0b6b802aaad5085698814b2"
     },
     {
       "id": "web-emergency-not-wired",
@@ -4672,8 +4691,8 @@
           "title": "[B23.7] on a device whose image has neither feature: the fallback image or the next item, never a frame"
         }
       ],
-      "failedOn": "2026-12-13",
-      "digest": "3355a98623afccfa8b380cda59f8d1ae25f92e04c59ca5e97cad58e7e1163192"
+      "failedOn": "2026-12-23",
+      "digest": "fe91a184b2f86815897b5c798c6c8f973a12f4e17f0d5f9f26e2b0822f69ca0b"
     },
     {
       "id": "state-routes-write-above-level",
@@ -4708,10 +4727,71 @@
         {
           "file": "apps/player-web/src/core/sync.test.ts",
           "title": "[B19.5] a player whose platform stores fewer versions than its code reads (the device of 0.8.0, whose supervisor wrote level 1) refuses the newer one as unsupported and keeps its content"
+        },
+        {
+          "file": "apps/player-web/src/core/sync.test.ts",
+          "title": "[B19.5] the device of the release that first reads stored-state level 3 (its supervisor still writes level 2) refuses version 7 as unsupported and keeps its content"
         }
       ],
-      "failedOn": "2026-12-16",
-      "digest": "8b9fa37b8983d120dba003d36f3cdf9a93219828d52556adcfe83b29f12a2420"
+      "failedOn": "2026-12-22",
+      "digest": "81c77670042af8aea7058d1d7d06db9869f95b63a8132f3550ff810c07649536"
+    },
+    {
+      "id": "play-record-map-unread",
+      "change": "The play records route no longer reads a map (manifest version 7) as its Wayfinding app, so a map's play is dropped as a fault of the manifest",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "    kind: z.literal('wayfinding'),\n",
+          "replace": "    kind: z.literal('wayfinding-unread'),\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] stores a map’s play by its Wayfinding app, in a playlist and in a zone of a layout (manifest version 7)"
+        }
+      ],
+      "failedOn": "2026-12-22",
+      "digest": "e6edeafbaae34af8177949a9f0539bd398c9aee55712ec3f165f3db62cd8ae04"
+    },
+    {
+      "id": "device-stores-version-7-early",
+      "change": "The device stores manifest version 7 while its supervisor says that it writes stored-state level 2 (STATE_WRITES of release 0.10.0 beside the stored version of 0.11.0), so the launcher would let it go back to 0.9.0, which cannot read such a record",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/state-level.ts",
+          "find": "export const STATE_WRITES = 3;",
+          "replace": "export const STATE_WRITES = 2;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/state-level.test.ts",
+          "title": "[B19.5] the stored-state level"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a9049c7f7bda3aa42d737e203f4992809f99e29decaea258fa757235158c1a46"
+    },
+    {
+      "id": "staging-map-unchecked",
+      "change": "Staging no longer reads a map back and parses it before activation, so a map whose document is not JSON is kept as good and activated",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/staging.ts",
+          "find": "          if (isMapFile(asset)) await checkStoredMap(deps, asset);\n          else await deps.probe(asset, stored.url);\n",
+          "replace": "          if (!isMapFile(asset)) await deps.probe(asset, stored.url);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18][B28.4] stagePublication: a map (manifest v7)"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "6e10aa5f8ecdebda8cc4bcc223d95eb9dee08a1bcb4acec5ca78ae5150d99434"
     },
     {
       "id": "server-fetches-a-web-page-address",
@@ -4748,8 +4828,8 @@
           "title": "[B7] lint's outbound rule at the files that handle the address"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "e1486ac0750525f885ffafdbbfc23b0b935ab4ec194da81aa96f7b60d00053f3"
+      "failedOn": "2026-12-20",
+      "digest": "e24b5c2d5ef13d77793597d1dddd66d63af2820de4fe3ed3ce1d6414b211df23"
     },
     {
       "id": "server-fetch-unseen-by-the-reader",
@@ -4790,8 +4870,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "d2e0f53081f3baf943ee297af56b1027c219ce015052dfbe210e33f9ec4daf38"
+      "failedOn": "2026-12-22",
+      "digest": "cb5f98058c31d3696fc634712cd8ab69752b0f97635f4ddc01c8224d1092c3f6"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4813,8 +4893,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "df1da24592a45c2ca7da02ce7862f14fbceb07c96c829fc6ea464d9ef4e499a7"
+      "failedOn": "2026-12-22",
+      "digest": "0defaa4733bf7681cc94cc66b02fc6a0eff21a9e3d81cd42cb007633726586f8"
     },
     {
       "id": "web-item-added-while-switched-off",
@@ -5112,8 +5192,8 @@
       "edits": [
         {
           "file": "apps/api/src/auth/permissions.ts",
-          "find": "  if (state !== 'active') throw licenceRequired(state);",
-          "replace": "  if (String(state) === 'never') throw licenceRequired(state);"
+          "find": "  if (state !== 'active') throw licenceRequired(state, trial);",
+          "replace": "  if (String(state) === 'never') throw licenceRequired(state, trial);"
         }
       ],
       "tests": [
@@ -5134,8 +5214,8 @@
           "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "98620cf4dcf69dbe55069efcf208b4a698488460599604dd43e29dfd5a58cdab"
+      "failedOn": "2026-12-20",
+      "digest": "9cd1eadfe9d05a2a1394ecc6b7995b3b82a354dcff83820bb235886673cae405"
     },
     {
       "id": "licence-gate-after-the-lookup",
@@ -5170,8 +5250,8 @@
           "title": "[B26.1] refuses it in a locked organisation, saying the licence has ended"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "c74b8d927f19e0fd8c9be8b5fb2b28adc50bfa880ff36f6d0281675f90abf59c"
+      "failedOn": "2026-12-20",
+      "digest": "d765ec729ab432371d4bbc19539f04c7f6aa7e3bf2c63f23fc5dc6128180c3b5"
     },
     {
       "id": "licence-rule-of-a-write-loosened",
@@ -5193,8 +5273,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-19",
-      "digest": "88839092c189eba62ad31bcf9d2cdabd3b16fc5f54b9c9e1b60db3bba46dbefc"
+      "failedOn": "2026-12-24",
+      "digest": "4677f1ef4a40c68984937f7b7d888d5dcb48211fb9b5326d23bb7d228f2fe21d"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -5202,8 +5282,8 @@
       "edits": [
         {
           "file": "apps/api/src/routes/displays.ts",
-          "find": "          if (state !== 'active') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };",
-          "replace": "          if (String(state) === 'never') {\n            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };"
+          "find": "          if (state !== 'active') {\n            return {\n              value: refuse(licenceRequired(state, trial)),",
+          "replace": "          if (String(state) === 'never') {\n            return {\n              value: refuse(licenceRequired(state, trial)),"
         }
       ],
       "tests": [
@@ -5212,8 +5292,8 @@
           "title": "[B26.2] refuses a claim of a %s organisation with licence_required and one denied row, before the code: no wrong-code attempt is used and the code stays claimable"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "6ee053d089a338597d5de883b9df0559dadd723461205ba0f725f965fb059a72"
+      "failedOn": "2026-12-20",
+      "digest": "15cc355400b310e613102ce0b42f3ec3061c2856fa251afe1362fffbd088b33b"
     },
     {
       "id": "claim-limit-unchecked",
@@ -5251,12 +5331,17 @@
     },
     {
       "id": "claim-counts-the-claimed-screen",
-      "change": "The pairing claim counts the screen being claimed among the screens in use, so a new player for a broken one on a screen at the limit is refused instead of being free",
+      "change": "The pairing claim counts the screen being claimed among the screens in use and no longer asks whether it already uses a licence, so a new player for a broken one on a screen at the limit is refused instead of being free",
       "edits": [
         {
           "file": "apps/api/src/licence.ts",
           "find": "    count: (tx) => screensInUse(tx, displayId),",
           "replace": "    count: (tx) => screensInUse(tx, null),"
+        },
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    addsNothing: async (tx) => (await displaysInUse(tx)).includes(displayId),\n",
+          "replace": ""
         }
       ],
       "tests": [
@@ -5265,8 +5350,8 @@
           "title": "[B26.2] lets a new player replace a broken one at the limit: the screen is left out of its own count, and the old player is revoked as before"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "1b21f6067dbdd324c17abf8842a24c001431ada5c47821e4d67ae0c18b8991f3"
+      "failedOn": "2026-12-24",
+      "digest": "477ecdb0b00a08a9d8a85ff0ad1aef94d0e792801f4a89aa8ccbb51d6333c0ca"
     },
     {
       "id": "claim-without-the-screen-licence-lock",
@@ -5363,16 +5448,16 @@
     },
     {
       "id": "runtime-role-reads-staff-columns",
-      "change": "The runtime role is granted SELECT on licence_grant's staff columns (reason, request_ref, created_by), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same three fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
-      "migration": "GRANT SELECT (reason, request_ref, created_by) ON public.licence_grant TO tinnox_app;",
+      "change": "The runtime role is granted SELECT on licence_grant's staff columns (request_ref, created_by; the reason is granted since 0029, for trials), so a route could read them from the licence row and hand them to a role without audit.read, such as the session summary every role gets (the same fields are already in the org.licence_* audit rows, which tinnox_app reads and Owners and Admins see)",
+      "migration": "GRANT SELECT (request_ref, created_by) ON public.licence_grant TO tinnox_app;",
       "tests": [
         {
           "file": "packages/db/test/migration-0026.integration.test.ts",
-          "title": "[B26.5] cannot read why, against which request or by whom it was written, in any clause"
+          "title": "[B26.5] cannot read against which request or by whom it was written, in any clause"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "327e4337ba55d03ec484db2104e33e4105bace5576b36fcb195cdbcc21d7a5aa"
+      "failedOn": "2026-12-20",
+      "digest": "5632f9d7a6b030ff7e9ba7f2c626fe14a854ef1e8c43bbc142aeebe490295a8f"
     },
     {
       "id": "session-licence-passes-rows-through",
@@ -5394,8 +5479,220 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-18",
-      "digest": "5ea0edcfb97ccef38a8d8e3dce168907da3435b12b24ab0e41b8bfeca3f2eae4"
+      "failedOn": "2026-12-22",
+      "digest": "2f178cfe4d3fd3238b41f28eb6097134d76fef05e84e1fbc13b1c178381b067a"
+    },
+    {
+      "id": "second-trial-allowed",
+      "change": "The database's one-trial index (licence_grant_one_trial, 0029) is gone, so an organisation can hold a second trial that is not void, before, beside or after its first, and two staff runs at once can each write one. The staff tool's own look for a trial before its insert is left: it still refuses a second trial run after the first committed, so the tests that prove the index write the rows directly or race two runs past that look",
+      "migration": "DROP INDEX public.licence_grant_one_trial;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds one unique index over the trials that are not void, by organisation"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] refuses a second trial that is not void, whenever it lies"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] still refuses a second after the first was ended: an ended trial keeps its place"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
+        }
+      ],
+      "failedOn": "2026-12-21",
+      "digest": "b75ab4d11c718891ebd3e5dbb2bed2840b8e2f7087cf4fb22944f6b078d9b38c"
+    },
+    {
+      "id": "trial-screens-unbounded",
+      "change": "The database's cap of a trial at 5 screens (licence_grant_trial_screens, 0029) is gone, so a trial written by hand gives any number. The staff tool's parse check is the other layer, left here and taken out by trial-screens-unbounded-in-the-tool",
+      "migration": "ALTER TABLE public.licence_grant DROP CONSTRAINT licence_grant_trial_screens;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds the two limits of a trial, validated against the rows that existed"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] gives at most 5 screens; a licence that is no trial still gives more"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "399d340c791e7b0e0985b26a768c7fc13902ba7c34248be5f7e4f9b6bbb30a62"
+    },
+    {
+      "id": "trial-screens-unbounded-in-the-tool",
+      "change": "The staff tool's parse of --trial takes any --screens a licence takes, so staff are not told that a trial gives 1 to 5 screens. The database's check, the other layer, is left (trial-screens-unbounded takes it out)",
+      "edits": [
+        {
+          "file": "scripts/lib/provision-args.ts",
+          "find": "if (screens > LICENCE_TRIAL_SCREENS_MAX) {",
+          "replace": "if (screens < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] gives 1 to 5 screens, and refuses 6 with the reason"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "6b10a05fed549ac9d77ccf5c0da7c8f7a6980ad19a59124f2bc5935b62fa1164"
+    },
+    {
+      "id": "trial-term-unbounded",
+      "change": "The database's cap of a trial at 32 days (licence_grant_trial_term, 0029) is gone, so a trial written by hand lasts as long as any licence. The staff tool's own periods (7 or 30 days, moved to the 30th day at most) are left",
+      "migration": "ALTER TABLE public.licence_grant DROP CONSTRAINT licence_grant_trial_term;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] holds the two limits of a trial, validated against the rows that existed"
+        },
+        {
+          "file": "packages/db/test/migration-0029.integration.test.ts",
+          "title": "[B26.7] lasts at most 32 days of 24 hours, to the microsecond; a licence that is no trial still lasts longer"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "0318933c5224a4d758f8a536647b2b39818bc299980e836a910039d4abc1fe6c"
+    },
+    {
+      "id": "trial-voided-after-start",
+      "change": "licence-end --void no longer refuses a licence that has started, so a trial that counted can be voided, which frees the organisation's one trial and puts it back in try-out (shared decision 2)",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-terms.ts",
+          "find": "    if (startsAt <= now) {",
+          "replace": "    if (startsAt < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] --void sets the end to the start; a void licence is never changed again"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "dc750b4656e9672b87fd069812495e6da10754e86a4460a839ac18b87e2cd0f4"
+    },
+    {
+      "id": "licence-during-trial-starts-now",
+      "change": "A licence granted without --from while a trial counts starts now instead of when the trial ends, so the customer loses the rest of the trial and the two add up (shared decision 1)",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-terms.ts",
+          "find": "const period = periodNamed(terms, trial?.endsAt ?? now);",
+          "replace": "const period = periodNamed(terms, now);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "8e48a99ae05d290181b51d79a572ee0f20cc0e76eedea430c9d138a24e6f77a8"
+    },
+    {
+      "id": "trial-granted-outside-try-out",
+      "change": "licence-grant --trial no longer refuses an organisation that is not in try-out, so an active or locked organisation is given a free trial. The refusal of a second trial (the tool's look and licence_grant_one_trial) is left",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "if (state !== 'tryout') {",
+          "replace": "if (now < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] refuses a trial, writing nothing, unless the organisation is in try-out, and a second trial once one was given"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "5e409074d6a2f183611c0f93e7228d28c15017361cf17f336cd8bbbf1511a098"
+    },
+    {
+      "id": "session-trial-unmarked",
+      "change": "The API reads no licence row as a trial, so the session never says trial, every item's kind is licence, and a write refused after a trial alone gets the licence's sentence, not that the trial has ended",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "    trial: row.reason === 'trial',\n  };",
+          "replace": "    trial: false,\n  };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-trial.test.ts",
+          "title": "[B26.7] the session marks a trial as a trial while it alone counts, and each licence by its kind; a licence beside it is not a trial"
+        },
+        {
+          "file": "tests/integration/licence-trial.test.ts",
+          "title": "[B26.7] after a trial alone, the organisation is locked and a write is refused with the trial sentence; after a licence, with the licence one"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "b847efb21bbf772209f5578b2036bdc7b76b313dada724fdab78457f0caa5e14"
+    },
+    {
+      "id": "trial-period-a-day-short",
+      "change": "A trial ends a Sydney day early: at the end of the 6th or 29th day after the day it starts, not the 7th or 30th",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-terms.ts",
+          "find": "  return { startsAt: now, endsAt: endOfDayAfter(now, days) };",
+          "replace": "  return { startsAt: now, endsAt: endOfDayAfter(now, days - 1) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] runs from now to the end of the 7th or 30th Sydney day after today"
+        },
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] ends at midnight in Sydney across the end and the start of daylight time"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "b26c8c8c7b9a2a08bac9efd028943865f747b447bea1dc593f00790f4d14e92c"
+    },
+    {
+      "id": "trial-extension-unbounded",
+      "change": "licence-end --until moves a trial's last day past the 30th day after its first (only the database's 32 days of 24 hours are left, which a 31st day passes)",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-terms.ts",
+          "find": "  if (licence.trial === true && target > trialLatestEnd(startsAt)) {",
+          "replace": "  if (licence.trial === true && target > trialLatestEnd(startsAt) + 86_400_000 * 2) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/provision.test.ts",
+          "title": "[B26.7] moves a 7-day trial up to the 30th day after its first, and no further"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "e155c3dc5732bc1274ba11102350f2edccd477d446f6fd314303d636f380aaef"
     },
     {
       "id": "editor-retitles-published-map",
@@ -5693,6 +5990,2115 @@
       ],
       "failedOn": "2026-12-20",
       "digest": "f127aa9dab32736e8a4b1b833d222fc417cfbae1b144c8b5012aa195835e71c7"
+    },
+    {
+      "id": "wayfinding-again-repeated",
+      "change": "A publish of an earlier version again no longer compares the publish the member saw with the version's last one, so a request sent twice brings back a map a colleague withdrew in between",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "lastPublish?.getTime() !== Date.parse(body.again.publishedAt))",
+          "replace": "lastPublish === undefined)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-history.integration.test.ts",
+          "title": "[B27.1] never brings back a map withdrawn after the publish the member saw, however often the request is sent"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "bb9082d9184a2402171e10f45d9a8bfb8de02c0063dd45ddfe9cfececdab83a7"
+    },
+    {
+      "id": "wayfinding-public-part-keeps-hidden",
+      "change": "The publish stores the checked map whole as its public document, so a hidden store and its path reach visitors",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "  const publicMap = deriveWayfindingPublicMap(result.checked);",
+          "replace": "  const publicMap = result.checked.map;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.1] leaves the hidden features out"
+        },
+        {
+          "file": "apps/api/test/wayfinding.integration.test.ts",
+          "title": "[B27.1] publishes with the confirmation, derives the public document, and names the version it replaces"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a125929736f165b8f26efba00657ab0f930556a82fed2cd70c2b5e6ac1206522"
+    },
+    {
+      "id": "map-open-malformed-token-told-apart",
+      "change": "The open refuses a token of the wrong length with a 400 before it is hashed and looked up, so a malformed token is told apart from one never issued",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "      const tokenHash = sha256(token);",
+          "replace": "      if (token.length !== 43) throw new HttpError('validation_failed', 'This is not a link.');\n      const tokenHash = sha256(token);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.2] answers unknown, malformed, revoked, deleted, withdrawn, never published and switched-off alike, byte for byte"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "8654cb7a2d8b2acc35664eab6aaff14ef91c0ae821b97c05335a24d93dca4fea"
+    },
+    {
+      "id": "map-open-read-miss-told-apart",
+      "change": "A link the lookup found and the read under row-level security did not (revoked or withdrawn in between) answers its own 404 message, so it is told apart from a token never issued",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "        throw notAnswering();",
+          "replace": "        throw link === null\n          ? notAnswering()\n          : new HttpError('not_found', 'This link no longer opens a map.');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.2] answers a link revoked between the lookup and the read exactly like a token never issued"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "c6cebedc9ed6ab40222dc4b17860edabbaccb9689cb275199905f081e5a892de"
+    },
+    {
+      "id": "map-open-failure-guard-off",
+      "change": "The failure guard never refuses an address, so a prober gets a lookup for every token at the global limit",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "      if (failures.isBlocked(request.ip, credential)) {",
+          "replace": "      if (failures.isBlocked(request.ip, credential) && String(token) === '\\u0000never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.3] throttles failed lookups per client address, lets a recently verified link through, and audits per address, not per token"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "19ff980a33ad63797d7f23a99d453927f5f7bb6cd40e00135d0f36dda02cb7a7"
+    },
+    {
+      "id": "map-open-link-ceiling-off",
+      "change": "The ceiling per link is never reached, so any number of opens a minute is answered",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/map.ts",
+          "find": "      if (link !== null && !ceiling.take(link.linkId)) {",
+          "replace": "      if (link !== null && !ceiling.take(link.linkId) && String(token) === '\\u0000never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.3] holds one link to its ceiling of opens a minute, and counts only the opens it answered"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "da2cc6e2a45404778932d50524b913128867fabd58b7db53f1e0393e06ac4c2c"
+    },
+    {
+      "id": "map-document-kept-without-its-version",
+      "change": "The kept public documents are found without their version, so an open gets the document last kept, of any map or organisation; row-level security on the read that names the version is the layer left",
+      "edits": [
+        {
+          "file": "apps/api/src/map-documents.ts",
+          "find": "    const held = this.#held.get(versionId);",
+          "replace": "    const held = [...this.#held.values()].at(-1);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.4] an open in one organisation only ever returns that organisation’s public document"
+        },
+        {
+          "file": "tests/integration/map-open.test.ts",
+          "title": "[B27.4] never serves one organisation a document kept for another"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "4e07ea4c092681ecf5d7c2ccd6fe0073cf66625afe514ace9da143c6330da404"
+    },
+    {
+      "id": "wayfinding-import-depth-unchecked",
+      "change": "The import parses a document however deeply it nests, so JSON.parse and the checker read it before any limit",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "  if (jsonDepth(text, WAYFINDING_IMPORT_MAX_DEPTH) > WAYFINDING_IMPORT_MAX_DEPTH) {",
+          "replace": "  if (jsonDepth(text, WAYFINDING_IMPORT_MAX_DEPTH) > Number.MAX_SAFE_INTEGER) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.5] refuses text that is not JSON, nests too deeply, or is not a checked map"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "92f05e1fcb95c63b54c64092afe82a8b56a4637905ea84306a2fd75fe99636de"
+    },
+    {
+      "id": "wayfinding-sheet-without-host",
+      "change": "The printed sheet of a link's code no longer names the map host: neither under the code nor in its note",
+      "edits": [
+        {
+          "file": "apps/portal/src/features/wayfinding/LinkCodeDialog.tsx",
+          "find": "<p className=\"tx-wf-sheet__host\">{host}</p>",
+          "replace": "<p className=\"tx-wf-sheet__host\" />"
+        },
+        {
+          "file": "apps/portal/src/features/wayfinding/LinkCodeDialog.tsx",
+          "find": "The map opens on {host}. It never",
+          "replace": "The map opens on its own site. It never"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/features/wayfinding/WayfindingPages.test.tsx",
+          "title": "[B27.6] makes a link and shows its address, its code drawn here and the host under it"
+        }
+      ],
+      "failedOn": "2026-12-21",
+      "digest": "d33aad15d2fab658c71de1af34dfe7b383615cd24cecac683ee945d32c81cfe3"
+    },
+    {
+      "id": "wayfinding-step-free-takes-stairs",
+      "change": "The step-free profile trusts a connector's step_free flag on stairs and escalators",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.ts",
+          "find": "const NOT_STEP_FREE_KINDS: readonly WayfindingConnectorKind[] = ['stairs', 'escalator'];",
+          "replace": "const NOT_STEP_FREE_KINDS: readonly WayfindingConnectorKind[] = [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.test.ts",
+          "title": "[B27.7] never takes stairs or an escalator, whatever their step_free says"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "035349c29e2493af61a50080d9253b2ad7d26ab245a78fb6b711475b2bfc404b"
+    },
+    {
+      "id": "edge-forwards-map-on-portal-host",
+      "change": "The portal host forwards /map/v1/* to the API too, so the public route is reached from the portal's origin",
+      "edits": [
+        {
+          "file": "infra/deploy/Caddyfile",
+          "find": "\t@api path /api/* /player/*",
+          "replace": "\t@api path /api/* /player/* /map/v1/*"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/wayfinding-web/src/build-checks.test.ts",
+          "title": "[B27.8] forwards exactly /map/v1/* to the API, compressed, and no other host forwards it"
+        }
+      ],
+      "failedOn": "2026-12-20",
+      "digest": "b4864442444d23e18665c2dd70c6823153c14d024dbacf25f1bd90823e200dac"
+    },
+    {
+      "id": "edge-logs-visitor-address",
+      "change": "The edge's log filter keeps the visitor's address in every line Caddy writes",
+      "edits": [
+        {
+          "file": "infra/deploy/Caddyfile",
+          "find": "\t\t\t\trequest>remote_ip delete\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/wayfinding-web/src/build-checks.test.ts",
+          "title": "[B27.8] takes the visitor’s address, the headers and a signature out of every line"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "dc669d8ff2374b76e5eb9299b12b99f3c626c5ff148834d4eddb8f730cc934d2"
+    },
+    {
+      "id": "hold-ignores-the-notice",
+      "change": "A hold day is given with no `ended` or `parked` notice handed over (counted from 1970), so a screen whose organisation was never told shows the holding screen",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "    return sentAt === null ? null : { rule: 'organisation', from: holdFromOf(sentAt) };",
+          "replace": "    return { rule: 'organisation', from: holdFromOf(sentAt ?? 0) };"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "    return sentAt === null\n      ? null\n      : { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt, now) };",
+          "replace": "    return { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt ?? 0, now) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (A) holds nothing while the `ended` notice was not handed over, however long ago the lock"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (B) holds nothing for a row not handed over, a closed row, or with holds off"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "688960b77ef9b1456cf526d6d7ba127ec07f321a4370a1edccca8b166b067d80"
+    },
+    {
+      "id": "hold-ignores-the-30-days",
+      "change": "The hold starts when the notice is handed over, not 30 days later, so screens show the holding screen as soon as the warning is sent",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "    return sentAt === null ? null : { rule: 'organisation', from: holdFromOf(sentAt) };",
+          "replace": "    return sentAt === null ? null : { rule: 'organisation', from: sentAt };"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "      : { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt, now) };",
+          "replace": "      : { rule: 'parked', from: sentAt };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (A) holds a locked organisation from H, and not a millisecond before"
+        },
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] (B) holds a screen while parked from the H of its own open row, and no other screen"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "e92d1535be6d1364db663a43bb8bef8a84ca2ff14197f568b3dea2de7bcb603c"
+    },
+    {
+      "id": "parked-hold-counts-days-without-a-licence",
+      "change": "A parked screen's 30 days run on while its organisation has no licence, so after a new licence it is held earlier than its customer was told",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "      : { rule: 'parked', from: parkedHoldFromOf(facts.grants, sentAt, now) };",
+          "replace": "      : { rule: 'parked', from: holdFromOf(sentAt) };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] parked on day 0, locked from day 12, licensed again from day 33: held on day 52, reminded on day 45"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "193918e9dd6b06155df149d2016d6b76e3926cc5cd3b16515d979851ab3a976e"
+    },
+    {
+      "id": "hold-ignores-the-confirmation",
+      "change": "The notice job takes every contact as confirmed, both when it decides and at its read before a send, so an organisation with no confirmed contact has a notice claimed, sent to an address that never agreed and recorded as sent, which starts its hold",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "const confirmed = contacts.rows.filter((c) => c.confirmed_at !== null);",
+          "replace": "const confirmed = contacts.rows;"
+        },
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL`,",
+          "replace": "WHERE org_id = app_org_id() AND email = $1`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] claims no notice for an organisation with no confirmed contact, mails no notice, and still sends its contact a link"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "a3e66af60f424fdab5c94f7ac37dea3615488512e050d998bd4205f433ae5ce5"
+    },
+    {
+      "id": "hold-switch-ignored",
+      "change": "LICENCE_HOLDS_OFF is read as off whatever it says, so an API started with the switch on still holds screens",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "licenceHoldsOff: e.LICENCE_HOLDS_OFF,",
+          "replace": "licenceHoldsOff: false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds nothing, by rule A or B, in an API started with the switch on"
+        },
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[B26.8] is off unless set to exactly \"true\", and read by the API"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "9f4b184c26ca22bbea1ec953fe8c126d87cd514a60167603924c0e2e3830e87f"
+    },
+    {
+      "id": "unparked-screen-stays-held",
+      "change": "A screen whose open `parked` row is past its hold day is held without reading whether it is parked now, so a screen that is no longer parked keeps the holding screen until the job closes the row",
+      "edits": [
+        {
+          "file": "apps/api/src/holding.ts",
+          "find": "(await readParkingOfRows(tx, licences, now)).parked.has(displayId)",
+          "replace": "true"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds only the parked screen from the H of its own row, releases it at the next poll once it is no longer parked, and holds it by the old date when it is parked again before the row closed"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "05743085831b7faec2ea14b05a6746573bad4e24829e4b50abd9487cccd77dec"
+    },
+    {
+      "id": "active-organisation-held",
+      "change": "Any `ended` notice handed over counts whatever the organisation's state is now, so a renewed (active) organisation's screens stay on the holding screen for an earlier lock",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "  const state = licenceStateOf(facts.grants, now);\n  if (state.state === 'locked' && state.lockedSince !== null) {\n    const sentAt = endedSentAtOf(facts.notices, state.lockedSince);",
+          "replace": "  const state = licenceStateOf(facts.grants, now);\n  const old = facts.notices.find((n) => n.kind === 'ended' && n.sentAt !== null);\n  if (old?.sentAt) return { rule: 'organisation', from: holdFromOf(old.sentAt) };\n  if (state.state === 'locked' && state.lockedSince !== null) {\n    const sentAt = endedSentAtOf(facts.notices, state.lockedSince);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.8] holds nothing with holds off, in try-out, or once the organisation is active again"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "3e7d79aa366ad814852824652a1db526c820e1191f5ebbb662a86c8a2e222793"
+    },
+    {
+      "id": "heartbeat-accepts-any-unknown-id",
+      "change": "The heartbeat takes any id that is no publication of the screen as a holding id, not only a version 8 one, so a report naming an unknown publication is accepted instead of refused",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "!known.has(id) && isVersion8Uuid(id)",
+          "replace": "!known.has(id)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] never reads the screen's row, whatever ids the report names, and refuses an unknown id that is not version 8"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bc80e88ff78a9d5feb2639e7b76052def534971222fc4a2f08401122c0e25677"
+    },
+    {
+      "id": "holding-manifest-with-nothing-published",
+      "change": "The manifest route no longer answers 204 first for a screen with nothing published, so a held one is sent the holding manifest instead of keeping its own slate",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "        if (stored === undefined) return undefined;\n        const held = await readHeldDisplay(",
+          "replace": "        const held = await readHeldDisplay("
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] holds every screen with something published from H once `ended` was handed over, serves 304, writes nothing, and releases at the next poll after a renewal"
+        },
+        {
+          "file": "tests/integration/licence-hold.test.ts",
+          "title": "[B26.8] is never held, counted or dated, also past the hold day of its sent `parked` row"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "f4cefea4fbaf1edf95b79015075e7a2b5cfe0b2454d006c5cd41a72926124529"
+    },
+    {
+      "id": "notice-recorded-as-sent-before-sending",
+      "change": "The job records its claimed notices as sent before it hands anything to the mail server, so a send that fails leaves a notice marked sent, and a hold counted from a warning nobody got",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "      const taken = await sendNotices(deps, mail, orgId, decision, claimed.notices, counts);\n",
+          "replace": "      await committed(deps, orgId, counts, 'sent records', (tx) =>\n        recordSent(tx, [\n          {\n            ids: claimed.notices.map((n) => n.id),\n            at: deps.now,\n            recipients: decision.confirmed.length,\n          },\n        ]),\n      );\n      const taken = await sendNotices(deps, mail, orgId, decision, claimed.notices, counts);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] commits the notice row and its audit row before any message is sent; a send that fails leaves the claim and nothing marked sent"
+        },
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] gives an `ended` notice its sent_at only after a send succeeded: at the attempt that was taken, with how many it was taken for"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "834bd092a341814ec4982932ca7a19036bd024bc4273ae0ad728bab07cdc08e4"
+    },
+    {
+      "id": "notice-resent-within-24-hours",
+      "change": "An unsent notice gets another attempt at any later run, so a failing address is mailed every 15 minutes instead of once a day",
+      "edits": [
+        {
+          "file": "apps/api/src/licence-notices.ts",
+          "find": "const retryBefore = new Date(deps.now.getTime() - LICENCE_NOTICE_ATTEMPT_SPACING_MS);",
+          "replace": "const retryBefore = deps.now;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-notices.test.ts",
+          "title": "[B26.8] tries an unsent notice once in 24 hours: a second run within them claims and sends nothing, and the next after them is one more attempt"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "cf777c72b3a92de5a5036651f0011b33740fc2caf47f6caecf9f3c772eb34bd5"
+    },
+    {
+      "id": "limited-emergency-mail-for-any-message",
+      "change": "Staff are e-mailed after every emergency message an active organisation sends too, not only one sent under the licence's limits",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "                limited:\n                  restriction === null\n                    ? null\n                    : {",
+          "replace": "                limited:\n                  restriction === undefined\n                    ? null\n                    : {"
+        },
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "restriction.kind === 'parked'\n                            ? 'parked'",
+          "replace": "restriction?.kind === 'parked'\n                            ? 'parked'"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-emergency-staff-mail.test.ts",
+          "title": "[B26.8] sends staff nothing for an unlimited message, a refused one, a repeat by its key or a clear"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "065f725bf2a8c60760b1d41eedc47cd8f3a605b1efc92dc8744269f9f53be0a0"
+    },
+    {
+      "id": "limited-emergency-mail-skips-a-parked-target",
+      "change": "No staff e-mail follows a message limited because it reaches a parked screen",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "                  restriction === null\n                    ? null\n",
+          "replace": "                  restriction === null || restriction.kind === 'parked'\n                    ? null\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/licence-emergency-staff-mail.test.ts",
+          "title": "[B26.8] e-mails each staff address once for try-out, locked, a named parked screen and all screens with one parked, and the alert addresses still get theirs"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a53c8824a6d4d82c395e4f3c27f8dd8d709a5a3fc6b9d5cb388bac17775e7611"
+    },
+    {
+      "id": "session-contacts-for-every-role",
+      "change": "Every role's session reads and carries the licence contacts and the notices sent, so an Editor or Viewer sees the contacts' addresses",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "const readsContacts = can(role, 'member.manage');",
+          "replace": "const readsContacts = true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] gives Owners and Admins the licence contacts and notices sent, and Editors and Viewers neither key, by role name"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "f0f8a1e81a56cabaf6e5db09fe0bf668b1404a10281c51a90e750b9c175c546f"
+    },
+    {
+      "id": "session-contacts-hand-out-the-link-hash",
+      "change": "The session's contacts are read with the confirmation link's hash and handed on row for row, so Owners and Admins receive a column the contract does not name. The test's strict session schema refuses it",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "`SELECT email, confirmed_at IS NOT NULL AS confirmed\n",
+          "replace": "`SELECT email, confirmed_at IS NOT NULL AS confirmed, confirm_token_hash\n"
+        },
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "contacts: contacts.rows.map((row) => ({ email: row.email, confirmed: row.confirmed })),",
+          "replace": "contacts: contacts.rows.map((row) => ({ ...row })),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] lists every contact with whether it confirmed, ordered by address, and an empty list for none"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bc5925ef737b4db9f681ff20ec04e8323315c6879034ed46748a801a0ea2c97c"
+    },
+    {
+      "id": "session-lists-an-unsent-notice",
+      "change": "A notice tried but never handed over is listed as sent, dated by the instant it is about",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "`SELECT kind, sent_at, count(*)::int AS screens\n     FROM licence_notice\n     WHERE org_id = app_org_id() AND sent_at IS NOT NULL AND kind <> 'unreachable'\n     GROUP BY kind, sent_at,",
+          "replace": "`SELECT kind, coalesce(sent_at, about) AS sent_at, count(*)::int AS screens\n     FROM licence_notice\n     WHERE org_id = app_org_id() AND kind <> 'unreachable'\n     GROUP BY kind, coalesce(sent_at, about),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] lists only the notices handed over to the contacts, one line per e-mail, newest first, at most 50, and never staff's daily list"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "880625013de7917ba7a3072de7607f46831fcca5c48892842b8c6f00350418a3"
+    },
+    {
+      "id": "session-lists-the-daily-list",
+      "change": "Staff's daily list record (kind `unreachable`) is listed among the notices sent to the customer's contacts",
+      "edits": [
+        {
+          "file": "apps/api/src/licence.ts",
+          "find": "WHERE org_id = app_org_id() AND sent_at IS NOT NULL AND kind <> 'unreachable'",
+          "replace": "WHERE org_id = app_org_id() AND sent_at IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/licence-session.integration.test.ts",
+          "title": "[B26.8] lists only the notices handed over to the contacts, one line per e-mail, newest first, at most 50, and never staff's daily list"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "95c22dbc2a5eeccb21164a446e58b3f1776d9376af9f685b9794ac09f4c39ed9"
+    },
+    {
+      "id": "map-row-guard-off",
+      "change": "The insert guard of publication_map_asset (0030) is gone, so a publication's row may name a map version its manifest does not, or one whose size or hash the manifest gives wrongly",
+      "migration": "DROP TRIGGER publication_map_asset_insert_guard ON public.publication_map_asset;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0030.integration.test.ts",
+          "title": "[B28.1] refuses another version at the item’s position, and a position the manifest lacks"
+        },
+        {
+          "file": "packages/db/test/migration-0030.integration.test.ts",
+          "title": "[B28.1] refuses a manifest that promises other bytes than the stored document’s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "83fa11ba326a12cfaf54b9de338680574073c5630ac524fad772fca15ece3eb4"
+    },
+    {
+      "id": "map-row-guard-ignores-bytes",
+      "change": "The insert guard of publication_map_asset (0030) still holds the row to the version the manifest names, but no longer holds the manifest's size and SHA-256 to that version's stored public document",
+      "function": "public.publication_map_asset_guard()",
+      "find": "    AND pg_catalog.to_jsonb(v.public_bytes) = item -> 'map' -> 'bytes'\n    AND pg_catalog.encode(v.public_sha256, 'hex') = item -> 'map' ->> 'sha256';",
+      "replace": "    AND v.published;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0030.integration.test.ts",
+          "title": "[B28.1] refuses a manifest that promises other bytes than the stored document’s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a4ede5c66270d320b85836bd93f61695cc6f192255b73af87d1d02c0550e73c3"
+    },
+    {
+      "id": "push-map-row-unwritten",
+      "change": "A push writes a map into the manifest and no publication_map_asset row, so nothing holds the version it names",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  if (maps.length > 0) {",
+          "replace": "  if (maps.length > 1_000_000) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "7462f871c27d31d6766f8b9170f3c2d2b4e8497152c2947c6b30185cca82fc5c"
+    },
+    {
+      "id": "push-map-unlocked",
+      "change": "A push reads the map without locking it, so a publish, a withdrawal or a deletion commits between the push's read and its publication. The link's lock is left (push-link-unlocked takes it out)",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND deleted_at IS NULL\n     ${lock ? FOR_SHARE : NO_LOCK}`",
+          "replace": "AND deleted_at IS NULL\n     ${NO_LOCK}`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B28.1] a push against $what"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "82d9f5b04e6f4cfaeb3ad6a0d04b33bb9365763813f6fa2e666db9dcd4972c23"
+    },
+    {
+      "id": "push-link-unlocked",
+      "change": "A push reads the app's link without locking it, so a revocation commits between the push's read and its publication, and the screen shows the code of a revoked link. The map's lock is left (push-map-unlocked takes it out)",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND revoked_at IS NULL\n             ${lock ? FOR_SHARE : NO_LOCK}`",
+          "replace": "AND revoked_at IS NULL\n             ${NO_LOCK}`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B28.1] a push against $what"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "835a05552a78c7c811cde316ef497c83c6eb60983fe0ac8f4bd466465d0fe6c2"
+    },
+    {
+      "id": "push-map-isolation-off",
+      "change": "Isolation of the maps a push reads is taken out: every tenant policy admits every organisation (as tenant-policy-open) and the push's reads of the map, its version, its places and the link no longer name the organisation, so an app that names another organisation's map is told apart from one that names no map. The insert guard of 0030 is left",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) AND deleted_at IS NULL",
+          "replace": "WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) AND published`",
+          "replace": "WHERE id = ANY($1::uuid[]) AND published`"
+        },
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) AND revoked_at IS NULL",
+          "replace": "WHERE id = ANY($1::uuid[]) AND revoked_at IS NULL"
+        },
+        {
+          "file": "apps/api/src/wayfinding-places.ts",
+          "find": "WHERE v.id = $1 AND v.org_id = app_org_id()\n",
+          "replace": "WHERE v.id = $1\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1] refuses a push whose app names another organisation’s map or link as it refuses one never issued"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "2b337806cf46eb07886f29ff640dbe38f8085220b61d34804d93b1edc00b03e5"
+    },
+    {
+      "id": "wayfinding-app-map-told-apart",
+      "change": "A save of a Wayfinding app answers a map it cannot find (never issued, another organisation's, deleted) with 404 and one with nothing published with its own refusal, so the answer says which it is",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "  if (versionId === null) {",
+          "replace": "  if (map.rows[0] === undefined) throw new HttpError('not_found', 'No such map.');\n  if (versionId === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses a map that is not a published map of the organisation, with one answer"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ebf9b52d494cabf5788bf5af08db35f99c8daed8fd8965783060491d132e0e82"
+    },
+    {
+      "id": "wayfinding-app-place-unjudged",
+      "change": "A save of a Wayfinding app takes a place the published map's public part does not hold, as it was typed, so a hidden place's reference is stored for a screen",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "const hereRef = (await publicPlaces(tx, versionId, [settings.hereRef]))(settings.hereRef);",
+          "replace": "const hereRef =\n    (await publicPlaces(tx, versionId, [settings.hereRef]))(settings.hereRef) ?? settings.hereRef;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses a place that is hidden or unknown, so no hidden reference is stored for a screen"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "f64d334e54daab8a4b517793e0054abdc9eca79037fe18902c8ed44610c8c7eb"
+    },
+    {
+      "id": "wayfinding-app-link-unjudged",
+      "change": "A save of a Wayfinding app takes any link of the organisation, a revoked one or another map's included",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "AND map_id = $2 AND revoked_at IS NULL",
+          "replace": "AND $2::uuid IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses a link that is not a live link of the same map, with one answer"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bfc0ff639a1a0704104e3c92cb19c4bfcf0dc2ecc016e3921ead539727f6d470"
+    },
+    {
+      "id": "wayfinding-app-saved-while-off",
+      "change": "A Wayfinding app is created and edited while the organisation's wayfinding is switched off",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "      await requireSwitchedOn(tx);\n      const settings",
+          "replace": "      const settings"
+        },
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "      await requireSwitchedOn(tx);\n      const locked",
+          "replace": "      const locked"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-apps.integration.test.ts",
+          "title": "[B28.2] refuses create and edit with one answer for every id, and still lists, reads and deletes"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1370ebe8c7c58a6adbedb8ac5171a188fff63846c8010c6c82b8d29cf5eb31a2"
+    },
+    {
+      "id": "wayfinding-app-map-unlocked",
+      "change": "A save of a Wayfinding app reads its map without locking it, so a publish, a withdrawal or a deletion that commits meanwhile is not seen",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-apps.ts",
+          "find": "AND deleted_at IS NULL FOR SHARE`",
+          "replace": "AND deleted_at IS NULL`"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B28.2] an edit of the app against $what"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "3618751d7350d17395b7b9b4a51a9d422cad83c20a18dcdd0f5ecfaef32bf53c"
+    },
+    {
+      "id": "push-map-while-off",
+      "change": "A push no longer asks whether the organisation's wayfinding is switched on, so a map goes to a screen while it is off",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "if (!(await wayfindingSwitchedOn(tx))) {",
+          "replace": "if (apps.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses publish, the plan and push while wayfinding is switched off, lets no map be added to a playlist then, and publishes once it is on"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "69daa4f5e54567f433797d7cb3ecc78dd3e39e7abcaa87b5d84c8929f6642dc0"
+    },
+    {
+      "id": "push-map-link-revoked",
+      "change": "A push takes a revoked link, so the screen shows a code that opens nothing",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND revoked_at IS NULL",
+          "replace": "AND token IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "007110acccc7e83378d42b6184c646be6d32d8fe27a317c36cfa312c1d823854"
+    },
+    {
+      "id": "push-map-deleted",
+      "change": "A push takes the published version of a deleted map",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "AND deleted_at IS NULL",
+          "replace": "AND name IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8697fa2c8c3c2c9780b6900d0ed35127e284fa62bd2d9643f6ec366d42d2a55a"
+    },
+    {
+      "id": "push-map-place-hidden",
+      "change": "A push takes a place the published map's public part does not hold, so the reference of a place hidden since the save reaches the screen",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-app-records.ts",
+          "find": "places.get(versionId)?.(hereRef) ?? null;",
+          "replace": "places.get(versionId)?.(hereRef) ?? hereRef;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.2] refuses a push once the app’s link is revoked, its map withdrawn or deleted, or its place hidden by a later publish, and never names the place, the token or an id"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "ea5cf671ea7658812ae884cb0e2b93f2f1efa86bd265e50b7d87edcb39ccd671"
+    },
+    {
+      "id": "player-map-address-any-screen",
+      "change": "The media-urls route no longer holds the publication to the device's own screen, neither at the current publication nor at the map's row, so a player is given an address for the map of another screen of its organisation",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "WHERE display_id = $1 AND org_id = app_org_id() AND desired_publication_id = $2`,\n          [device.displayId, input.publicationId]",
+          "replace": "WHERE $1::uuid IS NOT NULL AND org_id = app_org_id() AND desired_publication_id = $2`,\n          [device.displayId, input.publicationId]"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "AND p.display_id = $2 AND pa.map_version_id = ANY($3::uuid[])",
+          "replace": "AND $2::uuid IS NOT NULL AND pa.map_version_id = ANY($3::uuid[])"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a243796f1ad33ec0bc7ea8185cecacad28a2e78bae5fdf8d26af24f36036ef7c"
+    },
+    {
+      "id": "player-map-file-any-screen",
+      "change": "The media route no longer holds a map to a publication of the device's own screen, neither when it reads the hash nor when it reads the document, so an address signed for one screen's player opens the map of another screen of its organisation",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "AND p.display_id = $2\n             AND pa.map_version_id = $3",
+          "replace": "AND $2::uuid IS NOT NULL\n             AND pa.map_version_id = $3"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "AND p.display_id = $2\n                   AND pa.map_version_id = $3",
+          "replace": "AND $2::uuid IS NOT NULL\n                   AND pa.map_version_id = $3"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a6dc39f1b5c0d26b0219e1b397427455c8e5d3588c20635679f56840d64ad7e6"
+    },
+    {
+      "id": "player-map-file-whole-document",
+      "change": "The media route serves the whole stored document of the map version, its hidden places included, in place of its public document",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "SELECT v.public_document\n",
+          "replace": "SELECT v.document AS public_document\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4d8457f3f9b69db782a9be2e61f8db1143eb5dcea2b4ce74e582cd96f9a39d20"
+    },
+    {
+      "id": "player-map-file-sniffed",
+      "change": "A map's file is served without X-Content-Type-Options, so a browser may take it for another type. Two layers send it, the route and helmet for every answer of the API, and both are taken out: with either one left the header is still sent",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "    .header('accept-ranges', 'none')\n    .header('x-content-type-options', 'nosniff')\n    .header('content-security-policy'",
+          "replace": "    .header('accept-ranges', 'none')\n    .header('content-security-policy'"
+        },
+        {
+          "file": "apps/api/src/app.ts",
+          "find": "    xFrameOptions: { action: 'deny' },\n",
+          "replace": "    xFrameOptions: { action: 'deny' },\n    xContentTypeOptions: false,\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "c517e5608844767979f3781978b157239265872e995342b526922463c40f8b6b"
+    },
+    {
+      "id": "player-map-file-unsandboxed",
+      "change": "A map's file is served without its sandbox policy",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "    .header('content-security-policy', \"default-src 'none'; sandbox\")\n    .header('content-disposition', `attachment; filename=\"tinnox-map-",
+          "replace": "    .header('content-disposition', `attachment; filename=\"tinnox-map-"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "50e606bf1f9da7a026f18c8d62fe36289d4ea45cb192c08484492a82b64867bd"
+    },
+    {
+      "id": "player-map-file-inline",
+      "change": "A map's file is served inline, so a browser opens it as a document instead of saving it",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "`attachment; filename=\"tinnox-map-",
+          "replace": "`inline; filename=\"tinnox-map-"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B28.1][B28.3] writes a map into manifest version 7 with its pinned version, place, direction, categories and code, and the screen’s own player downloads the public document"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "542bc890cdef72f3342bc9b5546decdf2878d4e336f0ff26c7f09bf169fd72e8"
+    },
+    {
+      "id": "player-map-file-kept-under-one-key",
+      "change": "The player's file route keeps and takes every map's public document under one key, so a screen whose file is answered from memory gets the bytes of whichever map was fetched first, another organisation's included",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "mapDocuments.get(claims.assetId)",
+          "replace": "mapDocuments.get('one')"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "mapDocuments.put(claims.assetId, document)",
+          "replace": "mapDocuments.put('one', document)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-bounds.integration.test.ts",
+          "title": "[B28.3] gives each screen the bytes of its own map version, kept in memory or not: two maps of two organisations, each fetched twice"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "11c6fd041ed0f64c445a72cb503d4bbc0da5934943d9457254ab1a8a86d5d733"
+    },
+    {
+      "id": "stored-map-hash-unchecked",
+      "change": "The player reads a stored map back without checking its SHA-256 again, so a map changed in the store is drawn",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/maps.ts",
+          "find": "if ((await sha256Hex(bytes)) !== file.sha256) {",
+          "replace": "if ((await sha256Hex(bytes)) === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/maps.test.ts",
+          "title": "[B28.4] draws the plain state for a stored file that changed, and reads it again at the next turn"
+        },
+        {
+          "file": "apps/player-web/src/core/maps.test.ts",
+          "title": "[B28.4] refuses a stored file of %s, before parsing it"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6232b9084a52d49648bfb21e53a8a242b136aed8f86031154689d47dec7d8cb5"
+    },
+    {
+      "id": "stored-map-read-unbounded",
+      "change": "The player asks its store for a map with no limit of its size, so a larger file under the map's hash is read into memory. The size check after the read is left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/maps.ts",
+          "find": "const limit = Math.min(file.bytes, WAYFINDING_V2_LIMITS.maxDocumentBytes);",
+          "replace": "const limit = Number.MAX_SAFE_INTEGER;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/maps.test.ts",
+          "title": "[B28.4] asks its store for no more than the map’s own size"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a604d96f01b80f488fd353f11636a55bc344e1b283da96f018a7ea237464d98c"
+    },
+    {
+      "id": "store-read-limit-ignored",
+      "change": "Neither store of the player holds a read into memory to the size it is asked for, so the body of a larger file, or of one of no stated size, is read",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/cache-assets.ts",
+          "find": "if (!Number.isSafeInteger(stored) || stored > maxBytes) {",
+          "replace": "if (stored < 0) {"
+        },
+        {
+          "file": "apps/player-web/src/platform/local-transport.ts",
+          "find": "if (!Number.isSafeInteger(length) || length > maxBytes) {",
+          "replace": "if (length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/cache-assets.test.ts",
+          "title": "[B28.4] refuses a stored file %s as a storage error, before its body is read"
+        },
+        {
+          "file": "apps/player-web/src/platform/local-transport.test.ts",
+          "title": "[B28.4] refuses an answer with %s as a storage error, before its body is read"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "54ed2ee2082ee265c7515b5d30d035d841bac8eade805cf54108d2c1163b8f9c"
+    },
+    {
+      "id": "map-name-as-markup",
+      "change": "The renderer writes a map's names into the page as markup",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-look.ts",
+          "find": "  el.textContent = text;\n  el.setAttribute('dir', 'auto');",
+          "replace": "  el.innerHTML = text;\n  el.setAttribute('dir', 'auto');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding.browser.test.ts",
+          "title": "[B28.5] never parses a name as markup"
+        },
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B28.5][B29.3] writes a name that is %s as text, in an element of its own"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "1b5880725cb670ee7f9e1bc7b45c67e9be5924526f3103dc97b1634d7b7c44df"
+    },
+    {
+      "id": "map-name-not-isolated",
+      "change": "The renderer draws a map's names without isolating them, so a direction override in one reorders the text beside it",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-look.ts",
+          "find": "  el.setAttribute('dir', 'auto');\n  el.style.setProperty('unicode-bidi', 'isolate');\n  return el;",
+          "replace": "  return el;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding.browser.test.ts",
+          "title": "[B28.5] keeps a direction override inside its own name: the time beside it stays as it is"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "4804a3f043d44cdd7b764f2b9e49bea89893e6d8ab47e24374f10747dd3b8df4"
+    },
+    {
+      "id": "map-screens-deleted-named",
+      "change": "The read of a map's screens names screens that were deleted, which keep their last publication",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "AND d.org_id = dd.org_id AND d.deleted_at IS NULL\n           WHERE m.id = $1",
+          "replace": "AND d.org_id = dd.org_id\n           WHERE m.id = $1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-map-screens.integration.test.ts",
+          "title": "[B28.6] leaves out a screen that was deleted, which keeps its last publication but is in no list and no push"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "e6d3f59344a1906dcf2aaea649f1f2833e38b674326fcc65b664cae09e2086db"
+    },
+    {
+      "id": "map-screens-isolation-off",
+      "change": "Isolation of the read of a map's screens is taken out: every tenant policy admits every organisation (as tenant-policy-open) and the reads of the map and of its screens no longer name the organisation, so one organisation reads the names of another's screens",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/wayfinding-map-rows.ts",
+          "find": "WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);",
+          "replace": "WHERE m.id = $1 AND m.deleted_at IS NULL`,\n    [id],\n  );\n  const row = rows[0];\n  return row === undefined ? null : toMapDto(row);"
+        },
+        {
+          "file": "apps/api/src/routes/wayfinding.ts",
+          "find": "WHERE m.id = $1 AND m.org_id = app_org_id()\n           GROUP BY d.id, d.name",
+          "replace": "WHERE m.id = $1\n           GROUP BY d.id, d.name"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-map-screens.integration.test.ts",
+          "title": "[B28.6] answers another organisation’s map and an id never issued alike, and names only the caller’s own screens"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "716fcd83c1171177bf37f43a641df7581b4a474e38e5e950d74ed1ad6337eb3f"
+    },
+    {
+      "id": "kiosk-session-logged",
+      "change": "The driver of a visitor's session writes each action, with its letter or its place, to the console",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "        this.#step({ kind: 'act', action, atMs });",
+          "replace": "        console.info(JSON.stringify(action));\n        this.#step({ kind: 'act', action, atMs });"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "6af9cd71b1403074d6a37836ba9ec4e1db215c2abeb7417ea2a0f5e676cbc8f3"
+    },
+    {
+      "id": "kiosk-session-kept-in-page",
+      "change": "The driver of a visitor's session leaves the last action in an attribute of the page, outside the drawing, where the next visitor's session finds it",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "        this.#step({ kind: 'act', action, atMs });",
+          "replace": "        document.body.dataset['last'] = JSON.stringify(action);\n        this.#step({ kind: 'act', action, atMs });"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "bb19e872bf244300d26d5d06a7290d2e2e19e8509735c35b1d57b19bbc0c7bcb"
+    },
+    {
+      "id": "kiosk-session-marked",
+      "change": "The presenter, which no lint rule of a session covers, leaves each action of a visitor among the browser's own performance marks, in the page's memory",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "        driver.act(action);\n",
+          "replace": "        performance.mark(JSON.stringify(action));\n        driver.act(action);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "73a0f7b4a5977a1b128d83163d74b7bb6264fe7aa3d0ccc77831fba142e43698"
+    },
+    {
+      "id": "kiosk-modules-unlinted",
+      "change": "Lint no longer keeps the modules of a visitor's session from the console, the stores and the page's channels",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    ...['indexedDB', 'caches', 'cookieStore', 'BroadcastChannel', 'Worker', 'SharedWorker'],\n",
+          "replace": ""
+        },
+        {
+          "file": "eslint.config.js",
+          "find": "    files: KIOSK_SESSION_FILES,\n    ignores: TEST_FILES,\n    rules: { 'no-console': 'error' },",
+          "replace": "    files: KIOSK_SESSION_FILES,\n    ignores: TEST_FILES,\n    rules: {},"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/kiosk-session-lint.test.ts",
+          "title": "[B29.1] the modules of a touch session"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "c28d850514478724887ba7e7c27762b28b5e3e0cc7e1e2353f35fa2e7534b85c"
+    },
+    {
+      "id": "kiosk-done-keeps-session",
+      "change": "\"Done\" goes back to the search with its letters and does not end the visitor's session",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "if (event.action.kind === 'done') return REST;",
+          "replace": "if (event.action.kind === 'done') return { ...now, route: null };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] every ending"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1938aad20a189dbd0097e7cf0be18c27c303f0f483a626938c1844e213a8a776"
+    },
+    {
+      "id": "kiosk-idle-never-ends",
+      "change": "A session whose visitor walked away stays on the screen after its warning has run out",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "    if (atMs - (state.warning?.sinceMs ?? due) >= WARNING_MS) return REST;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] every ending"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] asks at the idle time, counts 20 seconds down, and rests"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "c2b6937c519ea2bfa8f9ea6673f28d31008041675eee65ddd7c57e8f7f6547a6"
+    },
+    {
+      "id": "kiosk-message-keeps-session",
+      "change": "An emergency message holds new sessions back and leaves the one that is open, so its letters are there when the message goes",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "    this.#held = true;\n    this.endAll();",
+          "replace": "    this.#held = true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.2] drops every session at once, and lets none begin while a message holds them"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b6294f0cb2546be4c7ffc9e7a0231f45b5c8524cc5e39f4b179aed29d706bf1d"
+    },
+    {
+      "id": "kiosk-drawing-left-hidden",
+      "change": "The drawing hides a session's screen at rest and does not take it out of the page",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "    layer.replaceChildren();\n    root.replaceChildren(restBox);",
+          "replace": "    layer.style.setProperty('visibility', view?.screen === 'rest' ? 'hidden' : 'visible');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.2] leaves no element, text or attribute of a session behind"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "410d6f47107f7759ebb405730e638a4c01b8db6166aeba4c8eb744e340216d0e"
+    },
+    {
+      "id": "kiosk-session-kept-in-hidden-box",
+      "change": "The drawing leaves a session's screen in the page when the session ends while its box has no size",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.ts",
+          "find": "      if (view.screen === 'rest') {\n        sessionMap.forget();\n        clear();\n      }\n      return;\n",
+          "replace": "      return;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.2] leaves nothing of a session in a box that has no size when it ends"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "1722fcb7b2cb77d51f5c4d19edccef444bdd3bb4eb817c1f0057f29d86459eaa"
+    },
+    {
+      "id": "kiosk-touch-beside-a-playlist-of-one",
+      "change": "Touch comes on for a map that shares its playlist, when any other playlist of the publication holds one item",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "({ from, count }) => count === 1 && manifest.assets[from] === item,",
+          "replace": "({ count }) => count === 1,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] is on for the map that is alone in its own playlist, not for one beside a playlist of one"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "85db23344d565da7fbabf79a42df562ebf458e62066995bff81560c5d81c0491"
+    },
+    {
+      "id": "kiosk-link-in-page",
+      "change": "The kiosk's drawing puts a link beside the route's code",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk-map.ts",
+          "find": "  layer.append(words);",
+          "replace": "  layer.append(words, document.createElement('a'));"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/page-surface.test.ts",
+          "title": "[B29.3] no source makes a link, a field, a dialog or a way out, but the framed web page and the reload"
+        },
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.3] %s: nothing to use but buttons"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "ac485133a072475ab7e888a98f28def78a8e6f63045b7b15378f9189af5779fc"
+    },
+    {
+      "id": "kiosk-gestures-allowed",
+      "change": "The player's page cancels no menu, selection, drag, wheel or other button of a mouse. The styles that stop pinch and swipe are left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.ts",
+          "find": "    for (const type of CANCELLED) addEventListener(type, cancel, capture);\n    for (const type of MOUSE) addEventListener(type, cancelOther, capture);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.browser.test.ts",
+          "title": "[B29.3] cancels each gesture on every element, and leaves the main button to the page’s own"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] change nothing on the device’s %s screen"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a12f5d9d4a6d3f23b8bcbf649e37e78b53db5818e9fa0c361040102835912e9c"
+    },
+    {
+      "id": "player-reset-by-touch",
+      "change": "On a touch image a finger presses \"Reset this player\", so anyone at an unregistered kiosk brings up its pairing code",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/screens.ts",
+          "find": "      if (mouseOnly() && !(event instanceof PointerEvent && event.pointerType === 'mouse')) return;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/screens.browser.test.ts",
+          "title": "[B29.3] takes a mouse and nothing else on a touch image, and still asks twice (K10)"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "8b96f2926c5218a0e3f74b11ad5b427dc19d86fbdabdfb3a1b8514e88e00a208"
+    },
+    {
+      "id": "touch-image-unasked",
+      "change": "A map takes touches whatever the device's image says it can do",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "return this.#takesTouch ? item.touch : null;",
+          "replace": "return item.touch;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] that answers %s takes no touch"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "44c2c09157d0efa5f5e527c5f9f44fc0d835e7ca0a6790fdafa1872bdfc81ada"
+    },
+    {
+      "id": "touch-beside-other-content",
+      "change": "A map takes touches in a playlist that also holds other content",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "    if (!alone) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] a touch does nothing when %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "a28dbd5dd437c2b904a1ee1cc97efbeda50e3594da58f759d80562f369441643"
+    },
+    {
+      "id": "touch-out-of-reach",
+      "change": "A map takes touches on a panel or in a zone whose controls are too small or out of reach",
+      "edits": [
+        {
+          "file": "apps/player-web/src/ui/presenter.ts",
+          "find": "    if (!wayfindingKioskFits(box, place)) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/kiosk-presenter.browser.test.ts",
+          "title": "[B29.4] a touch does nothing when %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ada54b8f44c58c978c4d8118ca6dc4aa78fee7b2a841b1c6aae5f9cdf8f42455"
+    },
+    {
+      "id": "touch-answer-assumed",
+      "change": "The device's page takes a missing answer about touch, or one that does not name it, for a yes",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/device-web.ts",
+          "find": "{ window: false, frame: false, touch: null };",
+          "replace": "{ window: false, frame: false, touch: true };"
+        },
+        {
+          "file": "apps/player-web/src/platform/device-web.ts",
+          "find": "parsed.data.features[TOUCH_IMAGE_FEATURE] === true,",
+          "replace": "parsed.data.features[TOUCH_IMAGE_FEATURE] !== false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/device-web.test.ts",
+          "title": "[B29.4] is not known, which is never a yes, when %s"
+        },
+        {
+          "file": "apps/player-web/src/platform/device-web.test.ts",
+          "title": "[B29.4] is a no from a supervisor older than the page, which does not name it"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "fbf33d6228928ed0d197a6689553b4412db9ef1e14db85e3d5b28966a85ddde0"
+    },
+    {
+      "id": "touch-image-list-ignored",
+      "change": "The supervisor says that its image takes touches when the image's list does not name it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/web/assemble.ts",
+          "find": "    touch: listed(TOUCH_IMAGE_FEATURE) && !touchBesideWeb,",
+          "replace": "    touch: true,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/web/assemble.test.ts",
+          "title": "[B29.4] is false on an image without the name, with a later version of it, or with no list"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "56a34b05306728c8a8ce72e05edc60a22c2d92ec740a7fe712152ea6a9a9f152"
+    },
+    {
+      "id": "kiosk-code-place-unjudged",
+      "change": "The code's address takes a start and a destination of any form, so one can add a key to it",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "  if (![from, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] is null for %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4f2a9b08b92a64a998440e5e386252ae845c9a96164eb567668ade1f1b0b0243"
+    },
+    {
+      "id": "kiosk-code-link-unjudged",
+      "change": "The code's address begins with any text the item gives as its link",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "  if (!WayfindingCodeAddressSchema.safeParse(link).success) return null;",
+          "replace": "  if (link === null) return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] is null for %s"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "e949b7126deb4be42fca8dceb4e8a621d87ecd584bb6289f462c904dbf462496"
+    },
+    {
+      "id": "kiosk-code-carries-more",
+      "change": "The code's address says when the visitor asked as well as where to",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "${stepFree ? '&step-free=1' : ''}`;",
+          "replace": "${stepFree ? '&step-free=1' : ''}&at=${String(Date.now())}`;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] is the link, the start, the destination and at most the step-free choice"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.property.test.ts",
+          "title": "[B29.5] never faults, always has a view of its schema, and says only the one form of address"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "b4d8e7a9087c0dd0cb5b53e54c4658fa0c29490c2661fcdda1fb5ef7abf63711"
+    },
+    {
+      "id": "kiosk-code-loses-step-free",
+      "change": "The code of a route that avoids steps opens the route with steps on the phone",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "to.ref, route.avoidSteps),",
+          "replace": "to.ref, false),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.5] avoids steps and back, from the start each time, the code with it"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "d01645571a052776eb5f9fcfe990d245369503b2dd03722d7b1b106e28e29a47"
+    },
+    {
+      "id": "kiosk-code-address-written",
+      "change": "The drawing writes the code's address into the page beside its picture",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk-map.ts",
+          "find": "  layer.append(picture);",
+          "replace": "  picture.setAttribute('data-address', code.content);\n  layer.append(picture);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk.browser.test.ts",
+          "title": "[B29.5] draws the code of the address it was given, and writes the address nowhere"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "ef670492116c240d0f36e739ebcce6996ce0dab88706074936c20c30736764cc"
+    },
+    {
+      "id": "push-touch-beside-web",
+      "change": "A push takes a map that visitors can touch together with a web page",
+      "edits": [
+        {
+          "file": "packages/domain/src/playlist.ts",
+          "find": "  if (!touch || !items.some((item) => item.kind === 'web')) return [];",
+          "replace": "  if (touch || !touch) return [];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-screen.test.ts",
+          "title": "[B29.6] is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-screen.test.ts",
+          "title": "[B29.6] is refused when it is pushed as a playlist of its own"
+        },
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "175a7b74f669cad05de447801b35e7496e07c66324f67c9b7ca84efbf896268e"
+    },
+    {
+      "id": "push-touch-beside-web-across",
+      "change": "A push looks for a web page beside a touch map in one playlist only, not across the playlists of a schedule or the zones of a layout",
+      "edits": [
+        {
+          "file": "packages/domain/src/schedule.ts",
+          "find": "[...touchWithWebIssues(combined.items), ...input",
+          "replace": "[...input"
+        },
+        {
+          "file": "packages/domain/src/layout.ts",
+          "find": "[...touchWithWebIssues(combined.items), ...input",
+          "replace": "[...input"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-screen.test.ts",
+          "title": "[B29.6] is refused in a playlist, a schedule and a layout, whichever comes first, in one sentence"
+        },
+        {
+          "file": "apps/api/test/wayfinding-push.integration.test.ts",
+          "title": "[B29.6] refuses a map with touch on and a web page in one playlist, schedule or layout, by publish, the plan and push, naming neither"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "d10f43c84dccb794f5a3aa358bc589a42125f8bb4ed6bfe803f41ff3b737f025"
+    },
+    {
+      "id": "kiosk-limits-off",
+      "change": "The kiosk takes actions as fast as they come, and works out a route for each",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "      if (action.kind !== 'done' && atMs - this.#actedAtMs < KIOSK_ACTION_GAP_MS) return;\n      if (routes && atMs - this.#routedAtMs < KIOSK_ROUTE_GAP_MS) return;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] drops an action that comes too soon after the last one, and keeps none for later"
+        },
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] works out at most one route in half a second"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "aeede9de0ff88a7d5084e3b28726d55e807f07c9d7ab0bf388fa7959bf28e471"
+    },
+    {
+      "id": "kiosk-fault-told-with-error",
+      "change": "What was thrown in a session, whose text can hold a place's name, is passed on with the report of the fault",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.ts",
+          "find": "      } catch {\n        // What was thrown may hold a place's name: it is dropped here (section 8.8).\n        onFault?.();",
+          "replace": "      } catch (thrown) {\n        (onFault as ((thrown: unknown) => void) | undefined)?.(thrown);"
+        },
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "    } catch {\n      // With a session on the screen that is a fault; the resting view has no other to fall to.",
+          "replace": "    } catch (thrown) {\n      (this.#deps.onFault as (thrown: unknown) => void)(thrown);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] in the engine rests, and is told with nothing of what it was"
+        },
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] in the drawing rests, whether it throws or says so"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.7] ends the session and is told with nothing of what it was"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "447fe9fc0fcb8a1cd77ce6be85cc0d4291f954d34e1d8237452ef49492ebb4b4"
+    },
+    {
+      "id": "kiosk-fault-keeps-session",
+      "change": "A fault is reported and the visitor's session is left as it was",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/kiosk.ts",
+          "find": "    if (this.#disposed) return;\n    this.#rest();\n    this.#report();",
+          "replace": "    if (this.#disposed) return;\n    this.#report();"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/kiosk.test.ts",
+          "title": "[B29.7] in the drawing rests, whether it throws or says so"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "29dff13a860e032364a98ad1f28c80da69eb2074a7394bf69752fc1d3f53f813"
+    },
+    {
+      "id": "kiosk-touch-handling-allowed",
+      "change": "The player's page leaves pinch, swipe and overscroll to the browser. The cancelled events are left",
+      "edits": [
+        {
+          "file": "apps/player-web/src/styles.css",
+          "find": "  touch-action: none;\n  overscroll-behavior: none;\n  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* The output frame",
+          "replace": "  -webkit-user-select: none;\n  user-select: none;\n}\n\n/* The output frame"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/ui/input-rules.browser.test.ts",
+          "title": "[B29.3] takes touch handling, selection and overscroll from every element, its style or not"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] change nothing on the device’s %s screen"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] a pinch before the device’s first script changes nothing"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "75efd8b67c4c69b19f4069a474e6032ee8bac8a5d767c4aa16ec6a38e80def8a"
+    },
+    {
+      "id": "kiosk-first-paint-unheld",
+      "change": "The device's page holds the browser's gestures only once its script runs, and not from its first paint",
+      "edits": [
+        {
+          "file": "apps/player-web/build/shell-plugin.mjs",
+          "find": "<html lang=\"en-AU\" class=\"input-held\">",
+          "replace": "<html lang=\"en-AU\">"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-gestures.process.test.ts",
+          "title": "[B29.3] a pinch before the device’s first script changes nothing"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "98d9a7c7b11e14db6668dfdb03a27b9e686cd881392b743c2f4fbc37cdeb18e3"
+    },
+    {
+      "id": "kiosk-picture-carries-letters",
+      "change": "The kiosk's drawing asks for a picture whose address holds the letters a visitor typed, by an element that never joins the page",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk-find.ts",
+          "find": "  box.dataset['kiosk'] = 'typed';",
+          "replace": "  box.dataset['kiosk'] = 'typed';\n  document.createElement('img').src = `/x?${find.typed}`;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/page-surface.test.ts",
+          "title": "[B29.1] no module of a visitor’s session names an element or a property that loads an address"
+        },
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "85f84ff1346c6eaa40033e4a7b03f0406c88006932083a846b8d580c6f71ee9f"
+    },
+    {
+      "id": "kiosk-style-carries-letters",
+      "change": "The kiosk's drawing gives the box of typed letters a style whose picture's address holds them, by a form the source scan does not name",
+      "edits": [
+        {
+          "file": "packages/app-render/src/wayfinding-kiosk-find.ts",
+          "find": "  box.dataset['kiosk'] = 'typed';",
+          "replace": "  box.dataset['kiosk'] = 'typed';\n  box.style.setProperty('background-image', `image-set(\"/x?${find.typed}\" 1x)`);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/kiosk-two-runs.browser.test.ts",
+          "title": "[B29.1] nothing of a session leaves the %s"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "c217094c476eb1ba2dbcf751203da32af3a369a4ded28aded4808fd39bd0fd4c"
+    },
+    {
+      "id": "kiosk-driver-imports-unlinted",
+      "change": "Lint lets the driver of a visitor's session import the player's transports, stores and error log",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    only: ['apps/player-web'],\n    files: [KIOSK_DRIVER],\n    patterns: [\n",
+          "replace": "    only: ['apps/player-web'],\n    files: ['apps/player-web/src/core/none.ts'],\n    patterns: [\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/kiosk-session-lint.test.ts",
+          "title": "[B29.1] the modules of a touch session"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "db4facf42d9d1aede1ede5d1c11cb82896266bc01c26b961d6ae170891f61d0e"
+    },
+    {
+      "id": "wayfinding-closure-names-anything",
+      "change": "A closure keeps the references as the member sent them, whatever the published public map holds, so a hidden path's reference, or any text shaped like one, is sent to visitors",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-documents.ts",
+          "find": "    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)));",
+          "replace": "    const refs = asked.map((ref) => byKey.get(wayfindingRefKey(ref)) ?? ref);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/wayfinding-documents.test.ts",
+          "title": "[B27.9] refuses a hidden path like one that never was, by its place in the request"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] takes only what the published public map holds, a hidden path like one that never was"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "1517da9e25c8c2d0d8f04d682c28d8dc215d8b718ec5e4eae4d865a990d29d84"
+    },
+    {
+      "id": "wayfinding-closure-cuts-off-unasked",
+      "change": "A closure that takes places away is written without the member's confirmation, so one request quietly closes the way to them",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "      if (mustConfirm && !input.confirmsCutOff) throw notConfirmed(effect);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] refuses what cuts places off until it is confirmed, and says so in the audit row"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "91b5af475384aaec14534986db1752efb0b83236564968e4a74e639973121cf3"
+    },
+    {
+      "id": "wayfinding-closure-asks-the-lowest-vehicle-only",
+      "change": "What a closure cuts off is asked for the lowest vehicle alone, the one a closure hurts least, so one that cuts trucks off under a bar is called harmless and no confirmation is asked",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-closure-effect.ts",
+          "find": "  return [...new Set([LOWEST_VEHICLE_M, ...clearances])];\n",
+          "replace": "  return [LOWEST_VEHICLE_M];\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-closure-effect.test.ts",
+          "title": "[B27.9] asks about vehicles of every height: a truck loses the dock while a car goes under the bar"
+        }
+      ],
+      "failedOn": "2026-12-24",
+      "digest": "3355c1acf562eb4158533145078416ecafcbc86587b91921f6ca3f55e3de8ff8"
+    },
+    {
+      "id": "wayfinding-closure-judged-on-old-version",
+      "change": "The write no longer looks at the published version again under the map's lock, so a closure judged on one version is written on the version published meanwhile",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "        if (map.published_version_id !== input.versionId) throw stale();\n",
+          "replace": "        void map;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B27.9] a publish that is committing: the closure waits, and is refused as stale"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ca106d48a3ece6ed2db0174428270d6ec557829c6e5a6fab14886841a07068d7"
+    },
+    {
+      "id": "wayfinding-closure-end-needs-the-switch",
+      "change": "Ending a closure asks for the organisation's wayfinding switch, as adding one does, so a closure made before a switch-off cannot be undone",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/wayfinding-closures.ts",
+          "find": "    return changeAsOperator(ctx, request, async (tx) => {\n      const { rows } = await tx.query<ClosureRow>(\n        `UPDATE",
+          "replace": "    return changeAsOperator(ctx, request, async (tx) => {\n      await requireSwitchedOn(tx);\n      const { rows } = await tx.query<ClosureRow>(\n        `UPDATE"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is any Editor’s to do, also while wayfinding is switched off; adding one is not"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "4650bbc0954b73a29ad8e7b07a053e01429446889095635d2bf00aa6202e0a89"
+    },
+    {
+      "id": "wayfinding-publish-opens-a-closure-unasked",
+      "change": "A publish no longer refuses a version that lacks or draws differently what a closure names, so a path that was renamed or split is open to visitors again and nobody said so",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  if (unconfirmed.length > 0) {\n",
+          "replace": "  if (unconfirmed.length > 9_999) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused until the request names every such closure, and the refusal is audited"
+        },
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "8ee653f2d8ac2992bec34fd2ff875cfcc0d059c5d061b290934c596f54262ce2"
+    },
+    {
+      "id": "wayfinding-publish-passes-an-unseen-closure",
+      "change": "A publish no longer refuses while a closure is open that the member was not shown, so one added while the dialog was open is passed over",
+      "edits": [
+        {
+          "file": "apps/api/src/wayfinding-publish.ts",
+          "find": "  if (unseen.length > 0) {\n",
+          "replace": "  if (unseen.length > 9_999) {\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] is refused for a closure added after the member opened the publish, whatever it closes"
+        },
+        {
+          "file": "apps/api/test/races.integration.test.ts",
+          "title": "[B27.9] a closure that is committing: a publish that did not know of it waits, and is refused"
+        }
+      ],
+      "failedOn": "2026-12-25",
+      "digest": "bd4567232fe116ffd6a70ff90f8b61a38202b43d65bf14bafcea84f52050b94f"
+    },
+    {
+      "id": "wayfinding-publish-compares-references-only",
+      "change": "A path that keeps its reference counts as unchanged whatever its line, so one split under its old reference opens in part and nobody said so",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-same-ways.ts",
+          "find": "near(line, before) || near([...line].reverse(), before) ? [key] : []",
+          "replace": "line.length + before.length > 0 ? [key] : []"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/wayfinding-closures.integration.test.ts",
+          "title": "[B27.9] asks for a closed path that keeps its reference and only part of its line"
+        }
+      ],
+      "failedOn": "2026-12-23",
+      "digest": "ec07a75b25fa2d48427bacb6af0479ce1e5245bc381685c178e85c5e076c7338"
     }
   ]
 }

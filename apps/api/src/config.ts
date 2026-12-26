@@ -21,6 +21,7 @@
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
+ *   - DIRECTORY_APPS_ENABLED is exactly "true" or "false";
  *   - WEB_PAGES_ENABLED is exactly "true" or "false"; WEB_PAGES_TEST_SUFFIX, when set, is a name
  *     under the reserved .test domain.
  * Extra rules when NODE_ENV=production:
@@ -40,6 +41,7 @@ import { parseEnv } from 'node:util';
 import {
   assertWebAddressRules,
   isLoopbackAddress,
+  LICENCE_STAFF_EMAILS_MAX,
   LIMIT_ENV_VARS,
   limitsFromEnv,
   ROUTES,
@@ -192,6 +194,18 @@ const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
+   * The Directory app (CMS-142; docs/portal-v2/directory-app-plan.md section 11, decided
+   * 2026-12-22): "true" lets an operator create a directory, add one to a playlist and publish
+   * or push content that holds one; "false" (default) refuses all three, because no player
+   * reads the manifest version a directory needs until wayfinding step 3.3. Stored directories
+   * stay listed, editable and deletable, and a playlist keeps one it holds. Any other value
+   * stops the API at start-up.
+   */
+  DIRECTORY_APPS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
    * The end-to-end stack only (design section 9): one name under the reserved `.test` domain
    * whose hosts a web page's address may name, where the address rules refuse every other
    * reserved name. Production refuses to set it (T16). Lower case, as a host is after parsing.
@@ -236,6 +250,26 @@ const EnvSchema = z.object({
   PLAYER_UPDATE_ALERT_EMAILS: csv.pipe(
     z.array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses')).max(20),
   ),
+  /**
+   * TINNOX staff for every licence matter (docs/licence-email-phase-design.md section 4.3):
+   * e-mail addresses, comma separated. With none, the licence notice job may not send in
+   * production (licence-notices.ts): it only closes the notices of screens no longer parked, so
+   * no new notice goes out; a hold already announced still starts on its day.
+   */
+  LICENCE_STAFF_EMAILS: csv.pipe(
+    z
+      .array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses'))
+      .max(LICENCE_STAFF_EMAILS_MAX),
+  ),
+  /**
+   * The switch that turns every holding screen off (design section 6.9): "true" holds no screen
+   * and makes the notice job wait with `held` and `parked_held`. Read at start; "false" (default)
+   * leaves holds on. Any other value stops the API at start-up.
+   */
+  LICENCE_HOLDS_OFF: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 /** An environment as a process or a .env file gives it. */
@@ -349,6 +383,8 @@ export interface AppConfig {
   readonly mediaJobsDir: string;
   /** MEDIA_DOCUMENTS_ENABLED: PDF uploads are accepted and their pages stored (CMS-17). */
   readonly mediaDocumentsEnabled: boolean;
+  /** DIRECTORY_APPS_ENABLED: a directory may be created, added to a playlist and published (CMS-142). */
+  readonly directoryAppsEnabled: boolean;
   /** Web pages on screens (CMS-18). */
   readonly webPages: {
     /** WEB_PAGES_ENABLED: the environment's switch. The organisation's flag is the other. */
@@ -369,6 +405,10 @@ export interface AppConfig {
   readonly limits: Limits;
   /** TINNOX staff for the player update alert; empty means no result is claimed or mailed, and each run logs an error while one waits. */
   readonly playerUpdateAlertEmails: readonly string[];
+  /** TINNOX staff for licence matters (the notice job's e-mails and each limited emergency message's); empty in production, the licence notice job closes parked notices and sends nothing. */
+  readonly licenceStaffEmails: readonly string[];
+  /** LICENCE_HOLDS_OFF (design section 6.9): no screen is held, and the licence notice job holds back `held` and `parked_held` e-mails. */
+  readonly licenceHoldsOff: boolean;
   /** Null when SMTP_HOST is unset: no e-mail, so no alerts. */
   readonly mail: {
     readonly host: string;
@@ -809,6 +849,7 @@ export function loadConfig(
     mediaRoot: absoluteFromRepo(e.MEDIA_ROOT),
     mediaJobsDir: absoluteFromRepo(e.MEDIA_JOBS_DIR),
     mediaDocumentsEnabled: e.MEDIA_DOCUMENTS_ENABLED,
+    directoryAppsEnabled: e.DIRECTORY_APPS_ENABLED,
     webPages: Object.freeze({ enabled: e.WEB_PAGES_ENABLED, addressRules: webAddressRules }),
     trustProxy: 'value' in trustProxy ? trustProxy.value : false,
     secureCookies,
@@ -816,6 +857,8 @@ export function loadConfig(
     loginCookieName: secureCookies ? '__Host-tinnox_login' : 'tinnox_login',
     limits,
     playerUpdateAlertEmails: Object.freeze([...e.PLAYER_UPDATE_ALERT_EMAILS]),
+    licenceStaffEmails: Object.freeze([...e.LICENCE_STAFF_EMAILS]),
+    licenceHoldsOff: e.LICENCE_HOLDS_OFF,
     mail:
       e.SMTP_HOST === undefined || e.MAIL_FROM === undefined
         ? null

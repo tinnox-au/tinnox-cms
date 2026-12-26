@@ -74,7 +74,7 @@ const DIALOGS: readonly {
     refuse: () => deleteLayout.mockRejectedValueOnce(inUse('layout_in_use', 'display')),
     dialog: (
       <DeleteLayoutDialog
-        layout={{ id: ID(1), name: 'Menu band' }}
+        layout={{ id: ID(1), name: 'Menu band', assignedDisplayCount: 0 }}
         onClose={close}
         onDeleted={close}
         rowFocus="opener"

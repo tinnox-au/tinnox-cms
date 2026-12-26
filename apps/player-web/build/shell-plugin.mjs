@@ -9,6 +9,7 @@ const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO_DIR = resolve(APP_DIR, '..', '..');
 const DEFAULT_API_ORIGIN = 'http://localhost:4000';
 const HTML_PLACEHOLDER = '__API_ORIGIN__';
+const HTML_ROOT = '<html lang="en-AU">';
 const SW_PLACEHOLDER = '__TINNOX_SHELL_MANIFEST__';
 const SW_FILE = 'sw.js';
 
@@ -227,7 +228,12 @@ export function shellPlugin({ apiOrigin, platform = 'browser' }) {
           `index.html must contain ${HTML_PLACEHOLDER} in its Content-Security-Policy`,
         );
       }
-      return html.replaceAll(HTML_PLACEHOLDER, apiOrigin);
+      const page = html.replaceAll(HTML_PLACEHOLDER, apiOrigin);
+      if (platform !== 'device') return page;
+      // The device's page holds the input rules' styles before any script runs: a pinch in that
+      // moment would stay, since the rules then stop the one that undoes it (CMS-118, I1).
+      if (!page.includes(HTML_ROOT)) throw new Error(`index.html must begin with ${HTML_ROOT}`);
+      return page.replace(HTML_ROOT, '<html lang="en-AU" class="input-held">');
     },
     generateBundle(_options, bundle) {
       assertPlatformModules(platform, bundleModuleIds(bundle));

@@ -19,6 +19,7 @@ import {
 } from './wayfinding-checked.ts';
 import { findSegmentContacts } from './wayfinding-crossings.ts';
 import {
+  inPolygon,
   coordinateKey,
   localFrame,
   roundCoordinate,
@@ -35,7 +36,7 @@ import { WAYFINDING_V2_ROUTING } from './wayfinding-route-v2.ts';
 // and on a phone or a kiosk before a route is found.
 //
 // HOW IT READS. Only through `parseWayfindingMapV2`, which stops at a few problems however
-// hostile the document is. What that accepts is normalised without a word, as stage 1A does:
+// hostile the document is. What that accepts is normalised without a word, as stage 1A did:
 // coordinates are rounded to 7 decimals, and a coordinate that repeats the one before it is
 // dropped. Two ends are the same point only when the document wrote the same digits for both:
 // ends that differ there are refused even when they round to one coordinate.
@@ -240,6 +241,7 @@ export const WAYFINDING_V2_WARNING_CODES = [
   'level_ordinals_skip',
   'place_off_path',
   'sensitive_name_public',
+  'hidden_place_room_public',
   'profile_has_no_paths',
   'place_unreachable',
   'more_warnings_not_listed',
@@ -3139,6 +3141,41 @@ function checkSensitiveNames(pass: Pass): void {
   }
 }
 
+/**
+ * HIDDEN PLACE, ROOM PUBLIC: a public area with the name of a hidden place of its level, which
+ * stands in it or is the only one of that name there. The place is left out of the public part,
+ * but the room drawn for it still says the name and where it is. One hidden place is looked at
+ * for each name of a level, so the work stays in step with the map's size.
+ */
+function checkHiddenPlaceRooms(pass: Pass): void {
+  const key = (level: string, name: string) => `${level} ${wayfindingPlaceNameKey(name)}`;
+  const hidden = new Map<string, number>();
+  const shown = new Set<string>();
+  pass.map.places.features.forEach(({ properties: { audience, level, name } }, n) => {
+    if (audience === 'public') shown.add(key(level, name));
+    else hidden.set(key(level, name), n);
+  });
+  pass.map.areas.features.forEach(({ geometry, properties }, n) => {
+    const { name, audience, level } = properties;
+    if (audience !== 'public' || name === null) return;
+    const at = hidden.get(key(level, name));
+    const place = at === undefined ? undefined : pass.map.places.features[at];
+    if (at === undefined || place === undefined) return;
+    if (
+      shown.has(key(level, name)) &&
+      !inPolygon(place.geometry.coordinates, geometry.coordinates)
+    ) {
+      return;
+    }
+    pass.warnings.add(
+      'hidden_place_room_public',
+      { layer: 'areas', index: n },
+      null,
+      `${capital(label(pass, 'areas', n))} is named "${name}" and is public, but ${label(pass, 'places', at)} of the same name on its level is hidden, so visitors still see the room and its name. If the room should stay private too, set its "audience" to "hidden".`,
+    );
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // One pass, and the checker
 
@@ -3261,6 +3298,7 @@ function checkDocument(
     checkClearances(pass);
     checkOrdinals(pass);
     checkSensitiveNames(pass);
+    checkHiddenPlaceRooms(pass);
   }
   checkConnectorFlags(pass, net);
   const reach = checkReachability(pass, net, joined, stands, work, whole);

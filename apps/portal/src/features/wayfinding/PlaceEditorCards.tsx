@@ -1,0 +1,288 @@
+import { wayfindingRefKey, type WayfindingVersionDto } from '@tinnox/contracts';
+import type { Ref } from 'react';
+import {
+  PLACE_KIND_LABELS,
+  versionLabel,
+  type changeLines,
+  type DraftCheck,
+  type PlaceRow,
+} from '../../lib/wayfindingPlaces.ts';
+import { Undo2 } from '../../ui/icons.ts';
+import { Banner, Button, Card, CardHeader, Field, SearchField, Select } from '../../ui/index.ts';
+import { MapFindings } from './MapFindings.tsx';
+
+// The cards of the place editor that only show what it holds and say what was pressed
+// (PlaceEditor.tsx keeps every state, the draft and the save: FCX-03). `baseId` is the editor's
+// own, so each card's heading keeps the id its section is named by.
+
+/** Places the list shows at once: a map may have thousands, and a search finds the rest. */
+const LISTED = 100;
+
+export interface PlacesCardProps {
+  readonly baseId: string;
+  /** The version open, and the ones a member may start from instead. */
+  readonly version: WayfindingVersionDto;
+  readonly choices: readonly WayfindingVersionDto[];
+  /** A save or another version is on its way: no other version is chosen meanwhile. */
+  readonly busy: boolean;
+  readonly startRef: Ref<HTMLSelectElement>;
+  readonly onOpen: (versionId: string) => void;
+  readonly query: string;
+  readonly onQuery: (query: string) => void;
+  /** The places the search finds, as the edits leave them. */
+  readonly found: readonly PlaceRow[];
+  readonly selectedRef: string | null;
+  /** The keys (`wayfindingRefKey`) of the places with a change. */
+  readonly changed: ReadonlySet<string>;
+  readonly onSelect: (ref: string) => void;
+}
+
+/** "Places": the version to start from, the search and the list. */
+export function PlacesCard({
+  baseId,
+  version,
+  choices,
+  busy,
+  startRef,
+  onOpen,
+  query,
+  onQuery,
+  found,
+  selectedRef,
+  changed,
+  onSelect,
+}: PlacesCardProps) {
+  return (
+    <Card as="section" aria-labelledby={`${baseId}-find`}>
+      <CardHeader id={`${baseId}-find`} title="Places" size="title" />
+      <div className="tx-places-list">
+        <Field
+          label="Start from"
+          hint={
+            choices.length > 1
+              ? 'A draft waits that visitors do not see yet. Choose which of the two you change.'
+              : 'Your changes become a new draft. This version stays as it is.'
+          }
+        >
+          {(control) => (
+            <Select
+              {...control}
+              ref={startRef}
+              value={version.id}
+              disabled={busy}
+              data-testid="places-start-from"
+              onChange={(event) => {
+                onOpen(event.target.value);
+              }}
+            >
+              {[...(choices.some(({ id }) => id === version.id) ? [] : [version]), ...choices].map(
+                (version) => (
+                  <option key={version.id} value={version.id}>
+                    {versionLabel(version)}
+                  </option>
+                ),
+              )}
+            </Select>
+          )}
+        </Field>
+        <SearchField
+          label="Find a place"
+          placeholder="Name, code, level or kind…"
+          value={query}
+          onChange={onQuery}
+          data-testid="places-search"
+        />
+        <p className="tx-small tx-muted" role="status" data-testid="places-found">
+          {found.length > LISTED
+            ? `${String(found.length)} places. The first ${String(LISTED)} are listed: search to find the others.`
+            : found.length === 1
+              ? '1 place'
+              : `${String(found.length)} places`}
+        </p>
+        {found.length > 0 && (
+          <ul className="tx-places-list__rows" data-testid="places-list">
+            {found.slice(0, LISTED).map((row) => (
+              <li key={row.ref}>
+                <button
+                  type="button"
+                  className="tx-places-list__row"
+                  aria-pressed={row.ref === selectedRef}
+                  data-ref={row.ref}
+                  onClick={() => {
+                    onSelect(row.ref);
+                  }}
+                >
+                  <span>{row.name.trim() === '' ? 'No name' : row.name}</span>
+                  <span className="tx-places-list__meta">
+                    {[
+                      row.code,
+                      PLACE_KIND_LABELS[row.kind],
+                      row.level,
+                      row.audience === 'hidden' ? 'Hidden' : null,
+                      changed.has(wayfindingRefKey(row.ref)) ? 'Changed' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export interface ChangesCardProps {
+  readonly baseId: string;
+  readonly lines: ReturnType<typeof changeLines>;
+  /** The lines whose value another version has changed too, once the edits were put on it. */
+  readonly replaced: ReadonlySet<string> | null;
+  readonly locked: boolean;
+  /** The group that takes the focus when an undone change takes its button away. */
+  readonly draftRef: Ref<HTMLDivElement>;
+  readonly onUndo: (keys: ReadonlySet<string>) => void;
+  readonly onUndoAll: () => void;
+}
+
+/** "Changes": every change with its undo. */
+export function ChangesCard({
+  baseId,
+  lines,
+  replaced,
+  locked,
+  draftRef,
+  onUndo,
+  onUndoAll,
+}: ChangesCardProps) {
+  return (
+    <Card as="section" aria-labelledby={`${baseId}-changes`}>
+      <CardHeader
+        id={`${baseId}-changes`}
+        title="Changes"
+        size="title"
+        actions={
+          lines.length > 1 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-disabled={locked || undefined}
+              onClick={() => {
+                onUndoAll();
+              }}
+            >
+              Undo all
+            </Button>
+          ) : undefined
+        }
+      />
+      <div
+        ref={draftRef}
+        role="group"
+        aria-labelledby={`${baseId}-changes`}
+        tabIndex={-1}
+        data-testid="places-draft"
+      >
+        {lines.length === 0 ? (
+          <p className="tx-muted" data-testid="places-no-changes">
+            Nothing is changed yet.
+          </p>
+        ) : (
+          <ul className="tx-places-changes" data-testid="places-changes">
+            {lines.map((line) => (
+              <li key={line.key} className="tx-places-changes__row">
+                <span className="tx-places-changes__text">
+                  <strong>{line.place}</strong>
+                  {line.level !== null && ` (${line.level})`}. {line.what}:{' '}
+                  {line.from !== null && `${line.from} → `}
+                  {line.to}
+                  {replaced?.has(line.key) === true && (
+                    <>
+                      <br />
+                      <span data-testid="places-replaces">
+                        This version has another value here than the one you made the change on.
+                        Saving replaces it: undo your change to keep it.
+                      </span>
+                    </>
+                  )}
+                </span>
+                <Button
+                  size="sm"
+                  icon={Undo2}
+                  aria-label={`Undo ${line.what.toLowerCase()} of ${line.place}`}
+                  aria-disabled={locked || undefined}
+                  onClick={() => {
+                    onUndo(new Set([line.key]));
+                  }}
+                >
+                  Undo
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** "Before you save": what the checker says of the draft, and what the draft does to others. */
+export function ChecksCard({
+  baseId,
+  check,
+}: {
+  readonly baseId: string;
+  readonly check: DraftCheck;
+}) {
+  return (
+    <Card as="section" aria-labelledby={`${baseId}-checks`}>
+      <CardHeader id={`${baseId}-checks`} title="Before you save" size="title" />
+      <div className="tx-places__fields" role="status" data-testid="places-checks">
+        {!check.ok && (
+          <Banner tone="danger" title="These changes cannot be saved yet">
+            <ul className="tx-places-notes" data-testid="places-refusals">
+              {check.refusals.map((refusal, at) => (
+                <li key={`${String(at)}:${refusal.code}`}>{refusal.message}</li>
+              ))}
+            </ul>
+          </Banner>
+        )}
+        {check.ok &&
+          (['public', 'warning'] as const).map((tone) => {
+            const effects = check.effects.filter((effect) => effect.tone === tone);
+            return (
+              effects.length > 0 && (
+                <Banner
+                  key={tone}
+                  tone="warn"
+                  title={
+                    tone === 'public'
+                      ? 'Visitors will see more than before'
+                      : 'This changes something else'
+                  }
+                >
+                  <ul className="tx-places-notes" data-testid={`places-${tone}`}>
+                    {effects.map((effect) => (
+                      <li key={effect.key}>{effect.message}</li>
+                    ))}
+                  </ul>
+                </Banner>
+              )
+            );
+          })}
+        {check.ok && (
+          <MapFindings
+            findings={check.warnings}
+            label="New warnings of the map checker"
+            tone="warning"
+            testId="places-warnings"
+          />
+        )}
+        {check.ok && check.effects.length === 0 && check.warnings.length === 0 && (
+          <p>The map checker found nothing against these changes.</p>
+        )}
+      </div>
+    </Card>
+  );
+}

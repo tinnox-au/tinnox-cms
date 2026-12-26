@@ -15,6 +15,7 @@ import { ABSOLUTE } from './limits.ts';
 import { ManifestSchema, TransitionSchema } from './manifest.ts';
 import { DocumentPageNumberSchema, MediaDtoSchema } from './media.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
+import { WayfindingAppDtoSchema } from './wayfinding-screen.ts';
 import { WebPageDtoSchema } from './web-page.ts';
 
 /**
@@ -152,11 +153,29 @@ export const PlaylistWebItemDtoSchema = z
   .strict();
 export type PlaylistWebItemDto = z.infer<typeof PlaylistWebItemDtoSchema>;
 
+/**
+ * A playlist item that shows a map (CMS-117): the app item's fields, with the Wayfinding app
+ * under `wayfindingApp` where an app item has an `AppDto` under `app`. It is sent as an app item
+ * (`PlaylistAppItemInputSchema`, the Wayfinding app's id as `appId`).
+ */
+export const PlaylistWayfindingItemDtoSchema = z
+  .object({
+    id: PlaylistItemIdSchema,
+    position: z.number().int().nonnegative(),
+    appId: AppIdSchema,
+    durationMs: z.number().int().positive(),
+    /** Current Wayfinding app record. */
+    wayfindingApp: WayfindingAppDtoSchema,
+  })
+  .strict();
+export type PlaylistWayfindingItemDto = z.infer<typeof PlaylistWayfindingItemDtoSchema>;
+
 export const PlaylistItemDtoSchema = z.union([
   PlaylistMediaItemDtoSchema,
   PlaylistDocumentItemDtoSchema,
   PlaylistAppItemDtoSchema,
   PlaylistWebItemDtoSchema,
+  PlaylistWayfindingItemDtoSchema,
 ]);
 export type PlaylistItemDto = z.infer<typeof PlaylistItemDtoSchema>;
 
@@ -190,8 +209,15 @@ export function documentPagePlan(
   return pages.length === 0 ? { ok: false, reason: 'all_pages_skipped' } : { ok: true, pages };
 }
 
-/** What a playlist can hold: the media kinds, then apps, then web pages (CMS-18). */
-export const PLAYLIST_ITEM_KINDS = ['image', 'video', 'document', 'app', 'web'] as const;
+/** What a playlist can hold: the media kinds, then apps, web pages (CMS-18) and maps (CMS-117). */
+export const PLAYLIST_ITEM_KINDS = [
+  'image',
+  'video',
+  'document',
+  'app',
+  'web',
+  'wayfinding',
+] as const;
 export const PlaylistItemKindSchema = z.enum(PLAYLIST_ITEM_KINDS);
 export type PlaylistItemKind = z.infer<typeof PlaylistItemKindSchema>;
 
@@ -225,6 +251,11 @@ export const PlaylistSummaryDtoSchema = z
       .refine((kinds) => ascending(kinds.map((kind) => PLAYLIST_ITEM_KINDS.indexOf(kind))), {
         message: 'each kind once, in the order of PLAYLIST_ITEM_KINDS',
       }),
+    /**
+     * There, and true, when a map of the playlist has touch on (CMS-118): beside a web page a push
+     * refuses it (`wayfinding_touch_with_web`), which the layout editor says before the push.
+     */
+    holdsTouchMap: z.literal(true).optional(),
     /** The first distinct media ids in play order, for the thumbnail mosaic. */
     previewMediaIds: z.array(MediaIdSchema).max(PLAYLIST_PREVIEW_COUNT),
     /** How many displays have this playlist assigned. */
@@ -362,6 +393,22 @@ export const PUBLISH_REJECTION_CODES = [
   // the screen's route shows none (capability `webPages`); or web items in two zones of a layout.
   'web_pages_not_enabled',
   'web_in_more_than_one_zone',
+  // A wayfinding item (CMS-117, docs/wayfinding-plan.md section 6.5): the organisation's switch
+  // is off, or the screen's route shows no maps (capability `wayfinding`); what the Wayfinding
+  // app names is no longer fit at the push (its map deleted or with nothing published, its place
+  // not on the published map, its link revoked); maps in two zones of a layout; or a map with
+  // touch on in one publication with a web page (CMS-118).
+  'wayfinding_not_enabled',
+  'wayfinding_map_unavailable',
+  'wayfinding_place_hidden',
+  'wayfinding_link_unavailable',
+  'wayfinding_in_two_zones',
+  'wayfinding_touch_with_web',
+  // The built manifest is over the database's cap (CMS-142, Q11 a; measured before the insert).
+  'manifest_too_large',
+  // A directory (CMS-142) while DIRECTORY_APPS_ENABLED is off: no released player reads manifest
+  // version 7 yet.
+  'directory_not_enabled',
   // The organisation is in try-out or its licences have ended (docs/licence-phase-1-build-spec.md
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.

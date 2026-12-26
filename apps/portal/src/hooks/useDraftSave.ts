@@ -97,6 +97,7 @@ export interface DraftSaveOptions<S, D, A, V = void> {
    * made meanwhile answers 409 `stale` instead of being replaced: D24). A dialog on a list page reads the list again; a create dialog the list it creates
    * into, since it cannot know whether the object exists (WriteErrorNotice says to look there
    * first). Never sends the save again: a write without an Idempotency-Key could run twice.
+   * Also called once when `readOnly` ends: the page may have been open for long.
    */
   readonly reread: () => void;
   /** The role may not change this: nothing is taken, nothing is sent, leaving never asks. */
@@ -181,10 +182,10 @@ export interface DraftSave<D, V = void, S = unknown> extends AnyDraftSave {
    * names it. Until then the draft and the notice stay, so a read that fails loses nothing and
    * the person can load again. An edit, a discard or a save before the re-read answers calls the
    * reload off: the draft stays, still edited from the version it was, and is refused as stale in
-   * turn. Given to WriteErrorNotice as `onReload`, which asks first. False, and nothing is read,
-   * while a save is pending.
+   * turn. `onDropped` runs only when the draft is dropped. Given to WriteErrorNotice as `onReload`,
+   * which asks first. False, and nothing is read, while a save is pending.
    */
-  readonly reloadCurrent: () => boolean;
+  readonly reloadCurrent: (onDropped?: () => void) => boolean;
   /**
    * The version the draft was edited from, as a save sent now would be handed it
    * (`Submitted.editedFrom`): `saved` while the draft does not differ from it. For a form whose
@@ -276,17 +277,18 @@ interface Held<D> {
  *   changed, and answers `base`.
  *   A field the person did not touch that changed under the draft shows its old value until
  *   the save (D24): residual RES-56 in docs/security/controls.json.
- * - 41c (built; 409 `stale` on a whole-document PUT, D24): the playlist, schedule and layout
- *   editors give `editedFrom` to the API client, which sends its `updatedAt` as
- *   `expectedUpdatedAt`. It is `saved` as it stood when the draft last equalled it: the last
- *   answer, because `onSaved` stores it where `saved` comes from, but never a version that a
- *   re-read brought in under unsaved changes, which the person has not seen, unless it equals the
- *   draft of their own save whose answer was lost: that save went through, so the version is
- *   theirs. A `stale` answer is its own kind of `SaveFailure`: the draft stays, and
+ * - 41c (built; 409 `stale` on a whole-document PUT and on an app's content, D24): the playlist,
+ *   schedule, layout and app editors give `editedFrom` to the API client, which sends its
+ *   `updatedAt` as `expectedUpdatedAt`. It is `saved` as it stood when the draft last equalled it:
+ *   the last answer, because `onSaved` stores it where `saved` comes from, but never a version
+ *   that a re-read brought in under unsaved changes, which the person has not seen, unless it
+ *   equals the draft of their own save whose answer was lost: that save went through, so the
+ *   version is theirs. A `stale` answer is its own kind of `SaveFailure`: the draft stays, and
  *   `reloadCurrent` reads the current version once the person chooses it, and drops the draft
- *   when that read has answered.
- *   A save sent before the re-read brought the person's own lost version names the old one and
- *   is refused 409 `stale`: residual RES-57 in docs/security/controls.json.
+ *   when that read has answered. A screen's working hours do the same with the hours themselves
+ *   (`patchWorkingHours`).
+ *   A save of any of these sent before the re-read brought the person's own lost version names the
+ *   old one and is refused 409 `stale`: residual RES-57 in docs/security/controls.json.
  */
 export function useDraftSave<S, D, A, V = void>(
   options: DraftSaveOptions<S, D, A, V>,
@@ -332,6 +334,15 @@ export function useDraftSave<S, D, A, V = void>(
       mounted.current = false;
     };
   }, []);
+  // A form that opened read-only and may be changed now (useCanOnceGiven) shows `saved` as the page
+  // read it then, perhaps hours ago, and a save could send back what someone else changed since:
+  // what the server holds is read again. The fields are not held until it answers, because a read
+  // that fails shows nothing (RES-59) and would leave them locked.
+  const wasReadOnly = useRef(readOnly);
+  useEffect(() => {
+    if (wasReadOnly.current && !readOnly) latest.current.options.reread();
+    wasReadOnly.current = readOnly;
+  }, [readOnly]);
   const released = useRef(false);
   // The draft the last answer settled, while nothing has replaced it: what the server now holds,
   // whatever `saved` says until the page renders the answer it stored in `onSaved`.
@@ -381,12 +392,18 @@ export function useDraftSave<S, D, A, V = void>(
   // its 'stale' failure stay until `saved` moves (the re-read answered), so a read that fails
   // loses nothing and the notice, with its "Load the current version", stays. An edit, a discard
   // or a save meanwhile calls it off: the person went on with the draft.
-  const reloading = useRef<{ readonly from: S; readonly store: typeof store } | null>(null);
+  const reloading = useRef<{
+    readonly from: S;
+    readonly store: typeof store;
+    readonly onDropped: (() => void) | undefined;
+  } | null>(null);
   useLayoutEffect(() => {
     const asked = reloading.current;
     if (asked === null || asked.from === saved) return;
     reloading.current = null;
-    if (asked.store === store && !store.snapshot().pending) store.discard();
+    if (asked.store !== store || store.snapshot().pending) return;
+    store.discard();
+    asked.onDropped?.();
   });
 
   const edit = (next: D): boolean => {
@@ -403,9 +420,9 @@ export function useDraftSave<S, D, A, V = void>(
     return true;
   };
 
-  const reloadCurrent = (): boolean => {
+  const reloadCurrent = (onDropped?: () => void): boolean => {
     if (store.snapshot().pending) return false;
-    reloading.current = { from: saved, store };
+    reloading.current = { from: saved, store, onDropped };
     latest.current.options.reread();
     return true;
   };

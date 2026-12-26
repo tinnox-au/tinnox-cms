@@ -37,8 +37,9 @@ listens on 127.0.0.1 only and proxies `/api` to the API, so the session cookie i
   Any `401` returns the person to the sign-in screen.
 - Roles (stage C, `docs/portal-v2/stage-c.md` section 7): the portal reads
   `session.user.permissions`, never role names, except for the rank rule on the Users page.
-  `useCan(key)` hides a control the role lacks (hidden, not disabled); editors decide read-only
-  once, at mount (`useCanAtMount`). Hiding is a convenience; the API decides every request. A
+  `useCan(key)` hides a control the role lacks (hidden, not disabled); a page that opened
+  read-only becomes editable when the person comes back to it after the licence is renewed or
+  their role is raised, and once editable it stays so until it is closed (`useCanOnceGiven`). Hiding is a convenience; the API decides every request. A
   `403 forbidden` shows the API's "Your role doesn't allow this." without "Try again" and
   refreshes the session silently, so the router (and any draft) stays mounted. The session is
   also refreshed when the window gets focus or becomes visible, at most every 10 s; a refresh
@@ -84,7 +85,7 @@ src/routes.manifest.ts
                 pages; the accessibility spec keys its scans by its PagePath
 src/api         client (CSRF, 401, errors), typed endpoints, XHR upload
 src/hooks       useLoad: loading, polling while the tab is visible, keeping data on refresh errors
-src/session     session state; useCan and useCanAtMount (AuthenticatedSession.tsx)
+src/session     session state; useCan and useCanOnceGiven (AuthenticatedSession.tsx)
 src/shell       the application frame: sidebar, page header, Page and EditorPage, account
                 menu, push button, navigation data (nav.ts), sign-in and error screens,
                 RequirePermission and ForbiddenPage ("Your role doesn't allow this")

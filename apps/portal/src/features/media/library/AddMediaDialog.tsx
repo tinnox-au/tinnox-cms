@@ -333,7 +333,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
           Not sent. {entry.localMessage}
         </p>
       )}
-      <WriteErrorNotice failure={uploadFailure(entry)} {...UPLOAD_WORDS} />
+      <WriteErrorNotice failure={uploadFailure(entry)} {...UPLOAD_WORDS} background />
       {verdict?.kind === 'failed' && (
         <p className="tx-media-library__upload-note">
           <MediaFailureNote media={verdict.media} />

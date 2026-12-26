@@ -6,18 +6,19 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ESLint, type Linter } from 'eslint';
+import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
 import { loadSpecifiers } from './load-specifiers.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULE = 'no-restricted-imports';
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The no-restricted-imports messages for `code` at `path`. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved[RULE];
   const fixture = new ESLint({
     cwd: repoRoot,
@@ -89,6 +90,7 @@ describe('the layer table', { timeout: 30_000 }, () => {
 const APP = /^'.*' import is restricted from being used by a pattern\. Apps are not libraries\./;
 const RELATIVE = /Do not reach into another workspace by relative path\. Import '@tinnox\/<name>'/;
 const DEEP = /Do not import a file inside another package\. Import its entry/;
+const LAYOUT_LOOK = /The logic of the layout editor imports no component and no stylesheet/;
 const TEST_CODE = /Product code does not import test code\. Move what both need into a module/;
 // LINT-3: the pg message names only what the file group may use instead.
 const PG =
@@ -345,6 +347,39 @@ const ROWS: readonly {
     ],
   },
   {
+    // CMS-187: the layout editor's logic is apart from its look.
+    path: 'apps/portal/src/features/layouts/useFixture.ts',
+    forbidden: [
+      ['../../ui/index.ts', LAYOUT_LOOK],
+      ['../../ui/icons.ts', LAYOUT_LOOK],
+      ['../shared/index.ts', LAYOUT_LOOK],
+      ['../../ui', LAYOUT_LOOK],
+      ['../shared/ReadOnlyNote.tsx', LAYOUT_LOOK],
+      ['../../shell/EditorPage.tsx', LAYOUT_LOOK],
+      ['./LayoutPreview.tsx', LAYOUT_LOOK],
+      ['./layouts.css', LAYOUT_LOOK],
+      ['node:fs', BROWSER],
+    ],
+    allowed: [
+      'react',
+      '../../lib/layouts.ts',
+      '../push/PushContext.tsx',
+      '../../session/AuthenticatedSession.tsx',
+      '../shared/useRowFocusReturn.ts',
+      './useLayoutEdits.ts',
+    ],
+  },
+  {
+    path: 'apps/portal/src/lib/layoutFixture.ts',
+    forbidden: [['../ui/index.ts', LAYOUT_LOOK]],
+    allowed: ['./layoutGeometry.ts'],
+  },
+  {
+    path: 'apps/portal/src/features/layouts/LayoutFixture.tsx',
+    forbidden: [['fs', BROWSER]],
+    allowed: ['../../ui/index.ts', '../shared/index.ts', './LayoutPreview.tsx', './layouts.css'],
+  },
+  {
     path: 'apps/player-web/src/platform/fixture.ts',
     forbidden: [
       [
@@ -495,7 +530,7 @@ const SIDE_EFFECTS = '@typescript-eslint/no-import-type-side-effects';
 
 /** The messages of no-import-type-side-effects for `code` at `path`, as eslint.config.js resolves the rule there. */
 async function inlineTypeImportsFlagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved[SIDE_EFFECTS];
   const fixture = new ESLint({
     cwd: repoRoot,
@@ -692,7 +727,7 @@ describe('route files (rule (i), D6)', () => {
 
 /** The no-restricted-syntax messages for `code` at `path`, under the config the path resolves to. */
 async function syntaxFlagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const entry = resolved['no-restricted-syntax'];
   const fixture = new ESLint({
     cwd: repoRoot,

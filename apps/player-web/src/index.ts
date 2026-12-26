@@ -1,5 +1,11 @@
 import { PlayerApp } from './app.ts';
+import { selectedPlatform } from './platform/selected.ts';
 import { requireElement } from './ui/dom.ts';
+import { holdInput } from './ui/input-rules.ts';
+
+// Before anything else runs: on a device no gesture leaves the player, on no screen of it
+// (docs/wayfinding-kiosk-design.md, section 8.3). It waits for no answer about the image.
+if (selectedPlatform.device) holdInput();
 
 const app = new PlayerApp(
   requireElement('stage'),

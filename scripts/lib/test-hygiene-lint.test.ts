@@ -5,13 +5,14 @@ import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const RULES = ['no-restricted-syntax', 'no-restricted-properties'] as const;
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The messages of the restricted-syntax and restricted-properties rules for `code` at `path`. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const rules: Linter.RulesRecord = {};
   for (const rule of RULES) {
     const entry = resolved[rule];
@@ -127,7 +128,7 @@ describe('skipped and focused tests (U-15)', { timeout: 30_000 }, () => {
   it.each(['apps/portal/test/fixture.ts', 'apps/portal/src/componentTests.setup.ts'])(
     'keeps the portal selectors in %s',
     async (path) => {
-      const resolved = (await repository.calculateConfigForFile(path)) as Linter.Config;
+      const resolved = await resolvedConfig(repository, path);
       expect(JSON.stringify(resolved.rules?.['no-restricted-syntax'])).toContain(
         'dangerouslySetInnerHTML',
       );
@@ -458,5 +459,37 @@ describe('a status asserted as a range or a negation (RCX-03)', { timeout: 30_00
     expect(
       await flagged('packages/db/test/fixture.integration.test.ts', 'expect(row.ok).toBe(false);'),
     ).toEqual([expect.stringMatching(NOT_OK)]);
+  });
+});
+
+// Vitest browser mode's toHaveTextContent(text) is an exact match on the whole text, so its
+// negation passes whatever else the element shows (review of layout slice 4).
+describe('a text negated with the exact text matcher', { timeout: 30_000 }, () => {
+  const EMPTY_NEGATION = /^In Vitest browser mode \.not\.toHaveTextContent\(text\) passes/;
+
+  it.each([
+    "await expect.element(dialog).not.toHaveTextContent('Plant room');",
+    'await expect.element(dialog).not.toHaveTextContent(`${name}`);',
+    'await expect.element(dialog).not.toHaveTextContent(name);',
+    'await expect.element(dialog).not.toHaveTextContent(/Plant room/);',
+    "await expect.element(dialog).not['toHaveTextContent']('Plant room');",
+    "expect(dialog.element()).not.toHaveTextContent('Plant room');",
+  ])('flags %s in a component test', async (code) => {
+    for (const path of [
+      'apps/portal/src/features/fixture.test.tsx',
+      'apps/wayfinding-web/src/fixture.test.tsx',
+      'apps/api/src/fixture.test.ts',
+    ]) {
+      expect(await flagged(path, code), path).toEqual([expect.stringMatching(EMPTY_NEGATION)]);
+    }
+  });
+
+  it('leaves a text with no argument, an exact match and the substring matcher alone', async () => {
+    const code = [
+      'await expect.element(dialog).not.toHaveTextContent();',
+      "await expect.element(dialog).toHaveTextContent('Plant room');",
+      'await expect.element(dialog).not.toMatchTextContent(/Plant room/);',
+    ].join('\n');
+    expect(await flagged('apps/portal/src/features/fixture.test.tsx', code)).toEqual([]);
   });
 });

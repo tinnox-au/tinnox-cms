@@ -455,7 +455,7 @@ describe('version 5 publications', () => {
       ],
     );
 
-  // That version 5 is accepted and 6 refused is pinned in stage-b.integration.test.ts and
+  // Which manifest versions are accepted is pinned in stage-b.integration.test.ts and
   // rls.integration.test.ts.
   it('keep publication_asset rows to the media positions of the flat list, in every zone', async () => {
     const clock = { kind: 'app', appId: a.appId, durationMs: 5000 };

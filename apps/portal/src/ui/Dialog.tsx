@@ -62,12 +62,15 @@ function firstFocusable(root: Element | null): HTMLElement | null {
 /**
  * A search only narrows a list the person can scroll and tap. On a touch screen, focusing it
  * when the dialog opens would raise the on-screen keyboard over that list and the footer, so
- * the dialog keeps focus itself there. A field the person has to type into keeps it.
+ * the dialog keeps focus itself there. So it does for a field marked
+ * `data-autofocus="fine-pointer"`: the first field of a form of several parts that the keyboard
+ * would cover (the emergency message's Heading, over its severity, preview and screens). Any
+ * other field the person has to type into keeps it.
  */
 function skippedOnTouch(target: HTMLElement): boolean {
   return (
-    target instanceof HTMLInputElement &&
-    target.type === 'search' &&
+    ((target instanceof HTMLInputElement && target.type === 'search') ||
+      target.dataset.autofocus === 'fine-pointer') &&
     window.matchMedia('(pointer: coarse)').matches
   );
 }
@@ -79,7 +82,8 @@ function skippedOnTouch(target: HTMLElement): boolean {
  *
  * Focus on open goes to the first element marked `data-autofocus`, else the first control
  * in the body, else the first footer button, else the dialog itself; on a touch screen a search
- * field is passed over for the dialog itself (see `skippedOnTouch`). On close it returns
+ * field, or one marked `data-autofocus="fine-pointer"`, is passed over for the dialog itself
+ * (see `skippedOnTouch`). On close it returns
  * to the element that had focus before; when that element has gone, to `returnFocus()` or
  * the page's `main` landmark (see `guardReturnedFocus`).
  */

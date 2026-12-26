@@ -64,6 +64,12 @@ describe('no-raw-audit-insert (AG-3.1, D25)', { timeout: 30_000 }, () => {
         code: `await tx.query(\`${EXPIRY_STATEMENT}\`, [staff]);`,
         options: EXPIRY,
       },
+      {
+        // Code scanning alert 1 (js/redos): the comment run took twice as long per repetition,
+        // so 64 of them never finished; read one way only, they take no time.
+        name: 'a long run of comments after INSERT with no INTO',
+        code: `export const RUN = 'INSERT /*${'*//*'.repeat(64)}*/ x';`,
+      },
     ],
     invalid: [
       {

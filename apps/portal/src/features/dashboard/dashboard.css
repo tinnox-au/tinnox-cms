@@ -459,6 +459,11 @@ a.tx-dashboard-counter:focus-visible {
   color: var(--danger);
 }
 
+/* Parked: the warning tone of its badge, never the danger of blocked content. */
+.tx-dashboard-push__blocked--parked > svg {
+  color: var(--warn);
+}
+
 /* ---------- Library ---------- */
 
 .tx-dashboard-notes {

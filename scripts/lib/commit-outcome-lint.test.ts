@@ -10,12 +10,13 @@ import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
+import { resolvedConfig } from './lint-config.test-support.ts';
 
 const repository = new ESLint({ cwd: repoRoot });
 
 /** The messages of the restricted-syntax rule for `code` at `path`. */
 async function flagged(path: string, code: string): Promise<string[]> {
-  const resolved = ((await repository.calculateConfigForFile(path)) as Linter.Config).rules ?? {};
+  const resolved = (await resolvedConfig(repository, path)).rules ?? {};
   const rules: Linter.RulesRecord = {};
   const entry = resolved['no-restricted-syntax'];
   if (entry !== undefined) rules['no-restricted-syntax'] = entry;

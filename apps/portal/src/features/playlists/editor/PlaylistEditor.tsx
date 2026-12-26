@@ -1,4 +1,10 @@
-import type { MediaDto, PlaylistInput, WebPageDto, PlaylistDto } from '@tinnox/contracts';
+import type {
+  MediaDto,
+  PlaylistInput,
+  WayfindingAppDto,
+  WebPageDto,
+  PlaylistDto,
+} from '@tinnox/contracts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -32,11 +38,13 @@ import {
   type LibraryEntry,
   type ProblemTarget,
 } from '../../../lib/playlistEditor.ts';
-import { useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
+import { useCanOnceGiven, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
+import { touchWithWebNote } from '../../../lib/wayfindingApps.ts';
 import { documentWords } from '../../../lib/writeFailure.ts';
 import {
+  Banner,
   Button,
   ConfirmDialog,
   Icon,
@@ -72,16 +80,20 @@ export interface PlaylistEditorProps {
 /**
  * The editor of one playlist. The draft lives here until "Save draft" replaces the stored
  * playlist with it (`PUT /api/playlists/:id`, the whole item list); nothing reaches a screen
- * until it is pushed. Without `content.write` (decided when the page opens) it is read-only:
+ * until it is pushed. Without `content.write` (`useCanOnceGiven`) it is read-only:
  * no header actions, no library, nothing to drag, move, remove or change.
  */
 export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const { limits, features } = useSession();
   // Web pages are offered only while the organisation's switch is on (CMS-18 section 4.2).
   const webPagesOn = features.webPages;
+  // Maps likewise only while the organisation's wayfinding is switched on (W16); a held one stays.
+  const wayfindingOn = features.wayfinding;
+  // Directories likewise only while their switch is on (CMS-142); a held one stays in the list.
+  const directoryOn = features.directory;
   const toast = useToast();
   const push = usePush();
-  const readOnly = !useCanAtMount('content.write');
+  const readOnly = !useCanOnceGiven('content.write');
 
   const [saved, setSaved] = useState(initial);
   const reread = useReread(
@@ -136,7 +148,13 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
       ),
     [media.state],
   );
-  const loadApps = useCallback((signal: AbortSignal) => api.listApps(signal), []);
+  const loadApps = useCallback(
+    async (signal: AbortSignal) => {
+      const list = await api.listApps(signal);
+      return directoryOn ? list : list.filter((one) => one.content.type !== 'directory');
+    },
+    [directoryOn],
+  );
   const apps = useLoad(loadApps);
   const loadWebPages = useCallback(
     (signal: AbortSignal) =>
@@ -144,9 +162,22 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     [webPagesOn],
   );
   const webPages = useLoad(loadWebPages);
+  const loadMaps = useCallback(
+    (signal: AbortSignal) =>
+      wayfindingOn ? api.listWayfindingApps(signal) : Promise.resolve<WayfindingAppDto[]>([]),
+    [wayfindingOn],
+  );
+  const maps = useLoad(loadMaps);
 
   const validation = useMemo(() => validateEditorDraft(draft, limits), [draft, limits]);
   const errors = attempted && !validation.ok ? validation.errors : NO_EDITOR_ERRORS;
+  const touchWithWeb = touchWithWebNote(
+    'playlist',
+    draft.items.map((item) => ({
+      holdsWebPage: item.source === 'web',
+      holdsTouchMap: item.source === 'wayfinding' && item.wayfindingApp.touch !== null,
+    })),
+  );
   const problems = useMemo(() => listProblems(draft, errors), [draft, errors]);
 
   const announce = useCallback((text: string) => {
@@ -346,6 +377,14 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
           onDismiss={form.dismissFailure}
         />
 
+        {touchWithWeb !== null && (
+          <div data-testid="playlist-touch-web">
+            <Banner tone="warn" live="polite">
+              {touchWithWeb}
+            </Banner>
+          </div>
+        )}
+
         {/* The sequence is the work of the page: it takes the wide column with the library
             under it, and the details and the screens beside them (restyle mockup
             Playlist.dc.html). Below 1100 px the four stack in this order, so on a phone the
@@ -371,6 +410,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
               media={media}
               apps={apps}
               webPages={webPagesOn ? webPages : null}
+              maps={wayfindingOn ? maps : null}
               draft={draft}
               limits={limits}
               dragSource={dragSource}

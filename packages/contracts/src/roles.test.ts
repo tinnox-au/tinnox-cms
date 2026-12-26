@@ -82,15 +82,19 @@ describe('SessionResponseSchema', () => {
     csrfToken: 'c'.repeat(32),
     expiresAt: NOW,
     limits: DEFAULT_LIMITS,
-    features: { webPages: false, wayfinding: false },
+    features: { webPages: false, wayfinding: false, directory: true },
     licence: {
       state: 'active',
       screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
+      trial: false,
+      holdFrom: null,
+      held: false,
       licences: [
         {
           number: 'TNX-7K3M-9QWZ',
+          kind: 'licence',
           plan: 'essential',
           screens: 10,
           startsAt: '2026-06-30T14:00:00.000Z',
@@ -175,6 +179,7 @@ describe('members and invites', () => {
     const local = 'a'.repeat(254 - '@example.com'.length);
     expect(ok(InviteCreateSchema, invite({ email: `${local}@example.com` }))).toBe(true);
     expect(ok(InviteCreateSchema, invite({ email: 'zoë@exämple.de' }))).toBe(true);
+    expect(ok(InviteCreateSchema, invite({ email: "o'neil+tv_1@example.com" }))).toBe(true);
 
     const bad = [
       invite({ name: '' }),
@@ -189,6 +194,11 @@ describe('members and invites', () => {
       invite({ email: 'ann\u0085@example.com' }),
       invite({ email: 'ann\u202e@example.com' }),
       invite({ email: 'ann@example.com\u2066' }),
+      // Each means something to a shell, and staff copy the address into commands.
+      ...[...'$`;|&<>(){}\\"!'].map((character) =>
+        invite({ email: `ann${character}@example.com` }),
+      ),
+      invite({ email: 'ann$(id)@example.com' }),
       invite({ role: 'owner' }),
       invite({ role: 'operator' }),
       invite({ orgId: U(9) }),

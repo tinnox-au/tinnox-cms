@@ -1,6 +1,6 @@
 /**
  * Web pages in the Chrome-tab player (CMS-18, build step 8; docs/portal-v2/stage-c-web-pages.md
- * sections 3.1, 3.3, 4.1, 6 and 9). One paired production player (0.9.0) in a browser that
+ * sections 3.1, 3.3, 4.1, 6 and 9). One paired production player in a browser that
  * resolves the fixture name to the run's https fixture server (support/web-fixtures.ts); web pages,
  * playlists and layouts are made through the API here, the portal journey (23) makes them through
  * the UI. Each test pushes again to the same screen.

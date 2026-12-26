@@ -2,7 +2,13 @@
  * The error handler's answer to a COMMIT the database did not confirm (review round 3, SCX-03;
  * adoption plan step 24, D9), on a bare Fastify instance with the handler of every API route.
  */
-import { API_ERROR_CODES, ApiErrorSchema, ROUTES, STATUS_OF } from '@tinnox/contracts';
+import {
+  API_ERROR_CODES,
+  ApiErrorSchema,
+  AppCreateSchema,
+  ROUTES,
+  STATUS_OF,
+} from '@tinnox/contracts';
 import { CommitOutcomeUnknownError } from '@tinnox/db';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import pg from 'pg';
@@ -12,6 +18,7 @@ import {
   found,
   HttpError,
   notFound,
+  parseInput,
   registerErrorHandling,
 } from './errors.ts';
 import { createLogger } from './logger.ts';
@@ -174,5 +181,53 @@ describe('found (step 28, section 2.2)', () => {
       code: 'not_found',
       message: 'The tag was not found.',
     });
+  });
+});
+
+describe('parseInput of a new app (POST /api/apps)', () => {
+  const directory = {
+    name: 'Lobby board',
+    content: {
+      type: 'directory',
+      settings: {
+        title: 'Level 1',
+        columns: [
+          { kind: 'arrow', header: '' },
+          { kind: 'text', header: 'Tenant' },
+        ],
+        rows: [['left', 'Acme Pty Ltd']],
+        sort: 'manual',
+        textColour: '#ffffff',
+        backgroundColour: '#000000',
+        titleBarColour: '#000000',
+        titleTextColour: '#ffffff',
+        headerRowColour: '#222222',
+        headerTextColour: '#ffffff',
+        rowStripeColour: '#111111',
+        rowSlots: 'auto',
+        textSize: 'auto',
+        pageSeconds: 10,
+      },
+    },
+  };
+
+  it('accepts a directory (CMS-142)', () => {
+    expect(parseInput(AppCreateSchema, directory, 'app')).toEqual(directory);
+  });
+
+  it('refuses a directory with a bad cell, naming the cell', () => {
+    const bad = {
+      ...directory,
+      content: {
+        ...directory.content,
+        settings: { ...directory.content.settings, rows: [['sideways', 'Acme Pty Ltd']] },
+      },
+    };
+    expect(() => parseInput(AppCreateSchema, bad, 'app')).toThrow(
+      expect.objectContaining({
+        code: 'validation_failed',
+        details: [{ path: 'content.settings.rows.0.0', message: 'choose an arrow' }],
+      }),
+    );
   });
 });

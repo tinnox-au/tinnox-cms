@@ -69,7 +69,11 @@ export const ROUTES = Object.freeze({
 
   /** GET, POST. */
   apps: '/api/apps',
-  /** GET, PATCH (the type never changes), DELETE (409 `app_in_use` while a live playlist has it). */
+  /**
+   * GET, PATCH (the type never changes; 409 `stale` when the app was saved after the
+   * `expectedUpdatedAt` sent with its content: D24), DELETE (409 `app_in_use` while a live
+   * playlist has it).
+   */
   appPattern: '/api/apps/:id',
   app: (id: string) => `/api/apps/${enc(id)}`,
 
@@ -146,6 +150,11 @@ export const ROUTES = Object.freeze({
   alertRecipient: (id: string) => `/api/alert-recipients/${enc(id)}`,
   /** POST `{ token }`: public, the confirmation link's page calls it. A fixed path beside `:id`. */
   alertRecipientConfirm: '/api/alert-recipients/confirm',
+  /**
+   * POST `{ token }`: public, the page of a licence contact's confirmation link calls it
+   * (docs/licence-email-phase-design.md section 3.2).
+   */
+  licenceContactConfirm: '/api/licence-contacts/confirm',
 
   /**
    * GET: every active emergency message and the most recent ended ones (org.read). POST: send
@@ -168,7 +177,10 @@ export const ROUTES = Object.freeze({
   /** GET, PATCH (rename, retitle, site; refused 409 while switched off), DELETE (hides it). */
   wayfindingMapPattern: '/api/wayfinding/maps/:id',
   wayfindingMap: (id: string) => `/api/wayfinding/maps/${enc(id)}`,
-  /** GET: the map's versions, newest first, never a document. POST: import one (the body is the document). */
+  /**
+   * GET: the map's versions, newest first, never a document. POST: import one (the body is the
+   * document; `?versionsSeen=` for an edited map, 409 `stale` when another version came since).
+   */
   wayfindingMapVersionsPattern: '/api/wayfinding/maps/:id/versions',
   wayfindingMapVersions: (id: string) => `/api/wayfinding/maps/${enc(id)}/versions`,
   /**
@@ -187,9 +199,29 @@ export const ROUTES = Object.freeze({
   /** GET: the map's links, revoked ones too. POST: make one (map.link; refused 409 while switched off). */
   wayfindingMapLinksPattern: '/api/wayfinding/maps/:id/links',
   wayfindingMapLinks: (id: string) => `/api/wayfinding/maps/${enc(id)}/links`,
+  /** GET: the screens whose current publication holds a version of the map (`org.read`). */
+  wayfindingMapScreensPattern: '/api/wayfinding/maps/:id/screens',
+  wayfindingMapScreens: (id: string) => `/api/wayfinding/maps/${enc(id)}/screens`,
   /** POST: revoke a link (map.link); 404 once it is revoked. */
   wayfindingLinkRevokePattern: '/api/wayfinding/links/:id/revoke',
   wayfindingLinkRevoke: (id: string) => `/api/wayfinding/links/${enc(id)}/revoke`,
+  /**
+   * Closures of a map's paths and connectors (step 5.2). GET: in force, to come and just ended.
+   * POST: add one (201); it acts on the public map at once.
+   */
+  wayfindingMapClosuresPattern: '/api/wayfinding/maps/:id/closures',
+  wayfindingMapClosures: (id: string) => `/api/wayfinding/maps/${enc(id)}/closures`,
+  /** POST: end a closure before its time, or before it began. */
+  wayfindingClosureClearPattern: '/api/wayfinding/closures/:id/clear',
+  wayfindingClosureClear: (id: string) => `/api/wayfinding/closures/${enc(id)}/clear`,
+  /**
+   * Wayfinding apps (CMS-117; docs/wayfinding-plan.md section 6.5): a map on a screen. GET: every
+   * member reads them (also while wayfinding is switched off). POST: create one (201).
+   */
+  wayfindingApps: '/api/wayfinding/apps',
+  /** GET: one app. PATCH: edit it. DELETE: remove it (409 `app_in_use` while a playlist has it). */
+  wayfindingAppPattern: '/api/wayfinding/apps/:id',
+  wayfindingApp: (id: string) => `/api/wayfinding/apps/${enc(id)}`,
 
   /** GET: the playback report's summary, JSON (report.read; `PlaybackReportQuerySchema`). CMS-16. */
   reportsPlayback: '/api/reports/playback',

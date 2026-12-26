@@ -383,10 +383,9 @@ const TRIAL_MARGIN_MS = TRIAL_LIMITS.verdictLimitMs - TRIAL_LIMITS.healthyWithin
  */
 export function ladderSettingsOf(settings: UpdateSettings | null): LadderSettings {
   if (settings === null || settings.judge === 'none') return LADDER_SETTINGS;
-  return {
-    ...LADDER_SETTINGS,
-    startGraceMs: Math.max(START_GRACE_MS, settings.healthyWithinMs + TRIAL_MARGIN_MS),
-  };
+  const startGraceMs = Math.max(START_GRACE_MS, settings.healthyWithinMs + TRIAL_MARGIN_MS);
+  // Nor is a covered page restarted inside the trial: a visitor could fail an update that way.
+  return { ...LADDER_SETTINGS, startGraceMs, coveredHoldMs: startGraceMs };
 }
 
 /** The browser restart of step S3, with the watchdog's own action: not in its ladder's count. */

@@ -1,7 +1,7 @@
 /**
  * What the jobs that run with no request may change (adoption plan step 20; SCR-34): the
- * alert check (alerts.ts), the media pipeline (media/pipeline.ts) and the count of map link
- * opens (map-counts.ts).
+ * alert check (alerts.ts), the licence notice job (licence-notices.ts), the media pipeline
+ * (media/pipeline.ts) and the count of map link opens (map-counts.ts).
  *
  * A job has no operator and no credential. It enters every organisation in turn, each named by
  * its own lookup across all of them (`displayAlertOrgs`, `mediaProcessingJobs` of @tinnox/db);

@@ -151,7 +151,7 @@ describe('[B17] e-mail alerts for screens', () => {
     );
     const saved = await owner.fetch(`/api/displays/${screen.id}`, {
       method: 'PATCH',
-      json: { workingHours: hours },
+      json: { workingHours: hours, expectedWorkingHours: null },
     });
     expect(saved.status).toBe(200);
     await later(check);

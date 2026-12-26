@@ -40,6 +40,7 @@ import {
   type OrgTx,
 } from '@tinnox/db';
 import type { FastifyInstance } from 'fastify';
+import { isDeepStrictEqual } from 'node:util';
 import { changeAsOperator, licenceRequired, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
@@ -312,13 +313,19 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    * the display: what it plays stays its current publication until a push (decision
    * P2-05). A display has at most one of the three: assigning one takes the others
    * off the display.
-   * No version precondition: same-field edits are last-writer-wins (D24; residual RES-55 in
+   * The working hours are replaced whole, so a patch of them names the hours it was edited from,
+   * and answers 409 `stale` while others are stored (D24). The other fields have no
+   * precondition: same-field edits are last-writer-wins (residual RES-55 in
    * docs/security/controls.json).
    */
   app.patch(ROUTES.displayPattern, async (request): Promise<DisplayDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
-    const patch = parseInput(DisplayPatchSchema, request.body, 'display');
+    const { expectedWorkingHours, ...patch } = parseInput(
+      DisplayPatchSchema,
+      request.body,
+      'display',
+    );
     return changeAsOperator(
       ctx,
       request,
@@ -351,6 +358,17 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
           [id],
         );
         const current = found(locked.rows[0], 'The screen');
+        // Hours already stored as asked for are no conflict: a save sent again after a lost answer.
+        if (
+          patch.workingHours !== undefined &&
+          !isDeepStrictEqual(current.working_hours, expectedWorkingHours) &&
+          !isDeepStrictEqual(current.working_hours, patch.workingHours)
+        ) {
+          throw new HttpError(
+            'stale',
+            'These working hours were saved after the version this change was made on. Load the current version and make again any change they do not show.',
+          );
+        }
         // The combined result is re-checked: a canvas change can push an existing rectangle out of bounds.
         const spec = parseInput(
           CanvasSpecSchema,
@@ -517,20 +535,12 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    *    screen's pairing lock, so a delete that commits in between still answers 404.
    * 2. Not active, by the API's clock, as the session and the read-only gate judge it: 409
    *    licence_required and a `pairing.claim` denied row.
-   * 3. Active: the 'screen_licence' lock, then the screens in use with this one left out
-   *    (sec.screens_in_use: live players, and claims no player has collected yet), then the
-   *    claim when one more screen still fits under the limit, or when this screen already uses
-   *    a licence (its own player, or its own claim no player collected yet), so the claim adds
-   *    none (screenLimitOfClaim, through withCountedLimit); else 409 licence_limit_reached and a
-   *    denied row. So a new player for a screen that already uses a licence is never refused
-   *    for the limit, over it too (a licence ended while more screens were connected; spec 6.2,
-   *    Michael's "Yes, allow it"), while an organisation at or over its limit cannot connect a
-   *    screen that uses none yet. The state is read before the lock, with none (RES-136): no
-   *    licence write takes it (staff's tool writes licence_grant as the migrator), so a read
-   *    after it would not order a claim against a licence change either; the lock orders claims
-   *    against claims, and against what ends a screen's player (a revocation, a delete, a
-   *    player's reset), which takes it too (lockScreenLicences), so a screen judged to use a
-   *    licence still uses it when its player is replaced.
+   * 3. Active: under the 'screen_licence' lock, the claim, when it fits under the screen limit or
+   *    adds no screen (screenLimitOfClaim says what is counted, and why a new player for a screen
+   *    that uses a licence is never refused); else 409 licence_limit_reached and a denied row.
+   *    The state is read before the lock, with none (RES-136): no licence write takes it (staff's
+   *    tool writes licence_grant as the migrator), so a read after it would not order a claim
+   *    against a licence change either.
    * Both refusals come before pairingClaim, which is where wrong codes are counted, so neither
    * uses a wrong-code attempt and the code stays claimable.
    */
@@ -633,14 +643,17 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
             [id],
           );
           found(screens[0], 'The screen');
-          const { state, limit } = await readLicenceState(tx, ctx.now());
+          const { state, limit, trial } = await readLicenceState(tx, ctx.now());
           if (state !== 'active') {
-            return { value: refuse(licenceRequired(state)), audit: denied('licence_required') };
+            return {
+              value: refuse(licenceRequired(state, trial)),
+              audit: denied('licence_required'),
+            };
           }
           return withCountedLimit(
             tx,
             screenLimitOfClaim(id, limit, (inUse): Change<Decision<PairingClaimResponse>> => ({
-              value: refuse(licenceLimitReached(inUse, limit)),
+              value: refuse(licenceLimitReached(inUse, limit, trial)),
               audit: denied('licence_limit_reached'),
             })),
             () => claimCode(tx),
@@ -697,7 +710,7 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
     });
   });
 
-  // The same view for every display, in the order of the display list, in one query.
+  // The same view for every display, in the order of the display list.
   app.get(ROUTES.displaysStatus, async (request): Promise<DeliveryStatusListResponse> => {
     const session = operatorOf(request);
     return readOrg(db, session.orgId, async (tx) => ({

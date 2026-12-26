@@ -12,10 +12,12 @@ import {
   nextMigrationName,
   occurrences,
   outcomes,
+  parseShare,
   pendingUndo,
   proofDigest,
   readMutations,
   readReport,
+  shareOf,
   testOnly,
   titlePattern,
   verdicts,
@@ -656,5 +658,30 @@ describe('the runner’s pure parts', () => {
     expect(nextMigrationName(['0016_twin.sql', '0017_delete.sql', 'README'], 'grant-x')).toBe(
       '0018_mutation_grant_x.sql',
     );
+  });
+
+  it('reads a share as k/n, with k from 1 to n, and refuses any other form', () => {
+    expect(parseShare('3/7')).toEqual({ share: 3, of: 7 });
+    expect(parseShare('1/1')).toEqual({ share: 1, of: 1 });
+    for (const text of ['0/7', '8/7', '3', '3/0', 'a/7', '3/7x', ' 3/7', '-1/7', '1.5/7', '']) {
+      expect(parseShare(text), text).toBeUndefined();
+    }
+  });
+
+  it('puts every mutation in exactly one share, by its id, so an entry added or removed moves no other', () => {
+    const ids = Array.from({ length: 70 }, (_, n) => `mutation-${String(n)}`);
+    const shares = (list: readonly string[]) =>
+      [1, 2, 3, 4, 5, 6, 7].map((share) => list.filter((id) => shareOf(id, 7) === share));
+    const before = shares(ids);
+    expect(before.flat().sort()).toEqual([...ids].sort());
+    // Each night has some of them: the rotation leaves no night empty with a record this size.
+    for (const share of before) expect(share.length).toBeGreaterThan(0);
+    // The first entry removed and a new one added: every other entry keeps its night.
+    const after = shares([...ids.slice(1), 'mutation-new']);
+    before.forEach((share, n) => {
+      expect(after[n]?.filter((id) => id !== 'mutation-new')).toEqual(
+        share.filter((id) => id !== 'mutation-0'),
+      );
+    });
   });
 });

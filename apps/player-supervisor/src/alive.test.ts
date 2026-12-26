@@ -113,11 +113,66 @@ describe('the alive report', () => {
     expect(states).toEqual(['pairing', 'idle', 'playing']);
   });
 
+  it('keeps what a touch image’s page says of itself, with its time, and logs only a change', async () => {
+    const page = { visible: true, focused: false, touchPoints: 10 };
+    const send = async (more: object): Promise<void> => {
+      expect((await report(JSON.stringify({ state: 'playing', ...more }))).status).toBe(200);
+      clocks.advance(10_000);
+    };
+    // A page of an older build, or of an image without touch, says nothing of it.
+    await send({});
+    expect(await health()).not.toHaveProperty('page');
+    await send({ page });
+    await send({ page });
+    await send({ page: { ...page, focused: true } });
+    await send({ page: { ...page, focused: true, visible: false } });
+    await send({ page: { ...page, focused: true, visible: false } });
+    expect(await health()).toMatchObject({
+      page: { visible: false, focused: true, touchPoints: 10, at: '2026-12-01T10:00:50.000Z' },
+    });
+    // A page that loads again says nothing until it has asked about the image.
+    await send({});
+    expect(await health()).toMatchObject({ page: { at: '2026-12-01T10:00:50.000Z' } });
+    await send({ page: { ...page, focused: true, visible: false } });
+    expect(
+      captured
+        .events()
+        .filter(({ event }) => event === 'player_page')
+        .map(({ visible, focused, touchPoints }) => [visible, focused, touchPoints]),
+    ).toEqual([
+      [true, false, 10],
+      [true, true, 10],
+      [false, true, 10],
+    ]);
+    // The watchdog hears of a report, whatever it says of the page.
+    expect(heard).toBe(8);
+  });
+
+  it('logs a page whose facts keep changing at most 30 times an hour, and says which line is the last', async () => {
+    const page = { visible: true, focused: false, touchPoints: 10 };
+    const lines = () => captured.events().filter(({ event }) => event === 'player_page');
+    // A fact that changes at every report, every ten seconds, for an hour.
+    for (let n = 0; n < 360; n += 1) {
+      await report(JSON.stringify({ state: 'playing', page: { ...page, visible: n % 2 === 0 } }));
+      clocks.advance(10_000);
+    }
+    expect(lines()).toHaveLength(30);
+    expect(lines().map(({ noMoreThisHour }) => noMoreThisHour === true)).toEqual([
+      ...Array.from({ length: 29 }, () => false),
+      true,
+    ]);
+    // What the page last said is kept all the same, and the next hour has its lines again.
+    expect(await health()).toMatchObject({ page: { visible: false } });
+    await report(JSON.stringify({ state: 'playing', page }));
+    expect(lines()).toHaveLength(31);
+  });
+
   it.each([
     ['not JSON', 'alive'],
     ['a state that is not a phase', '{"state":"dancing"}'],
     ['a field more', '{"state":"playing","registration":"x"}'],
     ['no state', '{}'],
+    ['half of what a page says of itself', '{"state":"playing","page":{"visible":true}}'],
   ])('refuses %s and records nothing', async (_name, body) => {
     const response = await report(body);
     expect(response.status).toBe(400);

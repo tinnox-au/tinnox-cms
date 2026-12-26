@@ -76,7 +76,9 @@ export function useNewerBuild(
     () =>
       onSuspect?.(() => {
         const now = Date.now();
-        if (now - lastSuspectLook.current < suspectGapMs) return;
+        const since = now - lastSuspectLook.current;
+        // Below zero the computer's clock was set back: due, or it would wait until it caught up.
+        if (since >= 0 && since < suspectGapMs) return;
         lastSuspectLook.current = now;
         void lookNow();
       }),

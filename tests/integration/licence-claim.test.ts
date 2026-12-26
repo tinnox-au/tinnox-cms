@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   addMember,
+  arrangeAsDefiner,
   asMigratorIn,
   auditEvents,
   createDisplay,
@@ -529,6 +530,34 @@ describe('the screen limit at the pairing claim (licence spec 6.2)', () => {
     ]);
     expect(await statusOf(next)).toBe('pending');
     expect(await screensOf(owner)).toEqual({ limit: 2, inUse: 2 });
+  });
+
+  it('over the limit, gives a screen that uses a licence a new player also when the claim of another screen ends while it is judged', async () => {
+    const { org, owner, displayIds } = await licensed('Licence claim, another ends', 2, 2);
+    const [screen = '', other = ''] = displayIds;
+    await pairPlayer(t, owner, screen);
+    const uncollected = await newPairing(t);
+    expect((await claim(owner, other, uncollected.code)).status).toBe(200);
+    await moveLicences(org, 'end');
+    await addLicence(org, 1);
+
+    // Held at its second look at the screens in use. The first counted the other screen.
+    let looks = 0;
+    const held = holds.hold((text) => text.includes('s_in_use(') && ++looks === 2);
+    const replacement = claim(owner, screen, (await newPairing(t)).code);
+    await reachedBefore(held, replacement, 'the new player');
+    try {
+      // The other claim ends without the claim's lock: its player polls after the expiry.
+      await arrangeAsDefiner(
+        "UPDATE pairing_session SET expires_at = now() - interval '5 seconds' WHERE id = $1",
+        [uncollected.pairingId],
+      );
+      expect(await statusOf(uncollected)).toBe('expired');
+    } finally {
+      held.release();
+    }
+    expect((await replacement).status).toBe(200);
+    expect(await screensOf(owner)).toEqual({ limit: 1, inUse: 1 });
   });
 
   it('over the limit, puts a revocation, a reset and a delete of the screen a new player is claimed for after the claim: each waits for its screen_licence lock, so the claim never connects a screen that uses no licence any more', async () => {

@@ -29,6 +29,8 @@ import type {
   ScheduleSummaryDto,
   SiteDto,
   TagDto,
+  WayfindingAppDto,
+  WayfindingClosureDto,
   WayfindingLinkDto,
   WayfindingMapDto,
   WayfindingVersionDto,
@@ -42,19 +44,32 @@ import type { RenderResult } from 'vitest-browser-react';
 import { api } from './api/index.ts';
 import { AppEditor } from './features/apps/AppEditor.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
+import { CARLOW_HOUSE } from './features/apps/directoryFixtures.ts';
 import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
 import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
+import { AddClosureDialog } from './features/wayfinding/AddClosureDialog.tsx';
+import { AddWayfindingAppDialog } from './features/wayfinding/AddWayfindingAppDialog.tsx';
 import { CreateLinkDialog } from './features/wayfinding/CreateLinkDialog.tsx';
 import { CreateMapDialog } from './features/wayfinding/CreateMapDialog.tsx';
+import { EndAllClosuresDialog } from './features/wayfinding/EndAllClosuresDialog.tsx';
+import { EndClosureDialog } from './features/wayfinding/EndClosureDialog.tsx';
+import { EditWayfindingAppDialog } from './features/wayfinding/EditWayfindingAppDialog.tsx';
 import { ImportMapDialog } from './features/wayfinding/ImportMapDialog.tsx';
 import { MapDetailsDialog } from './features/wayfinding/MapDetailsDialog.tsx';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { sessionFor } from './session/session.test-support.tsx';
+import { WayfindingPlacesPage } from './features/wayfinding/WayfindingPlacesPage.tsx';
+import { PlaceListDialog } from './features/wayfinding/PlaceListDialog.tsx';
 import { PublishMapDialog } from './features/wayfinding/PublishMapDialog.tsx';
 import {
+  inventedHall,
   inventedMap,
   inventedPreview,
+  wayfindingClosure,
   wayfindingLink,
   wayfindingMap,
   wayfindingVersion,
+  WID,
 } from './features/wayfinding/wayfinding.test-support.ts';
 import { DisplayDetailPage } from './features/displays/DisplayDetailPage.tsx';
 import { DisplayWizardPage } from './features/displays/DisplayWizardPage.tsx';
@@ -80,7 +95,9 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
-import { ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
+import { ID, media, wayfindingApp, webPage } from './lib/mediaLibrary.test-support.ts';
+import { checkForEditing } from './lib/wayfinding.ts';
+import { closureMapOf } from './lib/wayfindingClosures.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
 
@@ -207,8 +224,8 @@ export interface DraftSaveCase {
     readonly movedUnder: MovedUnder;
   };
   /**
-   * For a form that saves a whole playlist, schedule or layout by PUT (D24; adoption plan step
-   * 41c), required for one: how its 409 `stale` is offered. 'reload' for an editor, whose draft
+   * For a form that saves a whole playlist, schedule or layout by PUT, or an app's content by
+   * PATCH (D24; adoption plan step 41c), required for one: how its 409 `stale` is offered. 'reload' for an editor, whose draft
    * stays and whose notice loads the current version after a confirmation; 'again' for a save
    * that reads the document afresh on every press (Add to playlist), where pressing again is the
    * way on. The cases check that each save names the version it was edited from, the one the
@@ -223,6 +240,11 @@ export interface DraftSaveCase {
    * loading the current version shows it, and that the next save names it.
    */
   readonly savedElsewhere?: (version: string, name: string) => void;
+  /**
+   * What `read` shows of the version `savedElsewhere` serves, for a row whose field is not the
+   * name. Without it, the name.
+   */
+  readonly shownElsewhere?: string;
   /**
    * For a 'reload' row whose page offers "Discard changes": discards the draft as a person does,
    * the confirmation included. After a 409 stale the case expects it to load the current version
@@ -355,6 +377,13 @@ const APP: AppDto = {
   createdAt: T,
   updatedAt: T,
 };
+/** A directory (CMS-142): its table is changed a cell at a time. */
+const DIRECTORY_APP: AppDto = {
+  ...APP,
+  id: ID(24),
+  name: 'Lobby directory',
+  content: { type: 'directory', settings: CARLOW_HOUSE },
+};
 const SCHEDULE: ScheduleDto = {
   id: ID(21),
   name: 'Shop week',
@@ -389,8 +418,22 @@ const LAYOUT: LayoutDto = {
   name: 'Foyer band',
   description: null,
   zones: [
-    { playlist: { id: ID(7), name: 'Foyer loop' }, x: 0, y: 0, width: 10_000, height: 8500 },
-    { playlist: { id: ID(8), name: 'Menu board' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+    {
+      playlist: { id: ID(7), name: 'Foyer loop' },
+      name: null,
+      x: 0,
+      y: 0,
+      width: 10_000,
+      height: 8500,
+    },
+    {
+      playlist: { id: ID(8), name: 'Menu board' },
+      name: null,
+      x: 0,
+      y: 8500,
+      width: 10_000,
+      height: 1500,
+    },
   ],
   assignedDisplayCount: 0,
   createdAt: T,
@@ -443,6 +486,9 @@ function serveScreenPage(held: HeldReads<unknown>) {
   vi.mocked(api.getDisplayStatus).mockReturnValue(never<DeliveryStatusView>());
   vi.mocked(api.listTags).mockResolvedValue([LOBBY_TAG, FOYER_TAG]);
   vi.mocked(api.patchDisplay).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
+  vi.mocked(api.patchWorkingHours).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );
 }
@@ -537,6 +583,18 @@ const WAYFINDING_SITES = {
   refreshError: null,
   fetchedAt: 0,
 } as const;
+/** The organisation's maps, one of them published, from which a Wayfinding app names its map. */
+const WAYFINDING_APP_MAPS = {
+  status: 'ready',
+  data: [wayfindingMap(1, { publishedVersionId: WID(201) })],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
+/** What the app dialogs read of the chosen map: its document and its links. */
+function serveWayfindingApp(): void {
+  vi.mocked(api.getWayfindingVersionDocument).mockResolvedValue(inventedMap());
+  vi.mocked(api.listWayfindingLinks).mockResolvedValue([]);
+}
 const leaveByRouter = async (_screen: RenderResult, router: Router) => {
   await router.navigate('/elsewhere');
 };
@@ -597,6 +655,17 @@ const WINTER = (args: readonly unknown[]): FolderDto => ({
 
 /** The reread a host gives a form: its page's `reload`, which the unknown-outcome cases count. */
 export const hostReread = vi.fn<() => void>();
+
+const ONE_CLOSURE = [wayfindingClosure(1)];
+/** A closure's end: the dialog asks about a year further off. */
+const NEXT_YEAR = String(new Date().getUTCFullYear() + 1);
+/** What can be closed on an invented map's published version, as the page gives it (step 5.2). */
+const HALL = {
+  status: 'ready',
+  data: closureMapOf(inventedHall()),
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
 
 /** A dialog open as its page opens it, closed by its own `onClose` (Cancel, Escape, close button). */
 function Opened({
@@ -880,6 +949,62 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: true,
       guard: 'unsaved',
     },
+    {
+      form: 'form',
+      name: 'the directory editor',
+      patch: {
+        sends: ['content'],
+        other: {
+          change: (screen) => screen.getByTestId('app-editor-name').fill('Foyer directory'),
+          sends: ['name'],
+        },
+        // The re-read after a lost answer brings a name someone else saved.
+        movedUnder: {
+          reread: () => {
+            vi.mocked(api.getApp).mockResolvedValue({
+              ...DIRECTORY_APP,
+              name: 'Tower directory',
+              updatedAt: MOVED_AT,
+            });
+          },
+          moves: 'name',
+        },
+      },
+      path: '/apps/:id',
+      at: `/apps/${DIRECTORY_APP.id}`,
+      element: () => <AppEditor initial={DIRECTORY_APP} />,
+      serve: (held) => {
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.getApp).mockResolvedValue(DIRECTORY_APP);
+        vi.mocked(api.patchApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<AppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('directory-row-0-cell-1'),
+      formRoot: (screen) => screen.getByTestId('app-editor-form'),
+      // Cancel leaves (and asks first); Delete sends no draft; the printed list reads the draft.
+      freeWhilePending: [
+        '[data-testid="app-editor-cancel"]',
+        '[data-testid="app-editor-menu"]',
+        '[data-testid="directory-print"]',
+      ],
+      change: (screen) => screen.getByTestId('directory-row-0-cell-1').fill('Acme Legal Group'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('directory-row-0-cell-1'), ' 2'),
+      read: (screen) => valueOf(screen.getByTestId('directory-row-0-cell-1')),
+      saveButton: (screen) => screen.getByTestId('app-editor-save'),
+      answer: (args) => ({ ...DIRECTORY_APP, ...bodyOf(args, 1) }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('app-editor-save-state')),
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getApp' },
+      refreshesPush: true,
+      guard: 'unsaved',
+      // A directory's rows are sent whole, so a save of them names its version, as a PUT does.
+      wholeDocument: 'reload',
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getApp).mockResolvedValue({ ...DIRECTORY_APP, name, updatedAt: version });
+      },
+      shownElsewhere: CARLOW_HOUSE.rows[0]?.[1],
+    },
   ],
   'features/media/detail/MediaEditor.tsx': [
     {
@@ -996,7 +1121,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
   ],
-  'features/layouts/LayoutEditor.tsx': [
+  'features/layouts/useLayoutEditor.ts': [
     {
       form: 'form',
       name: 'the layout editor',
@@ -1033,6 +1158,79 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       savedElsewhere: (version, name) => {
         vi.mocked(api.getLayout).mockResolvedValue({ ...LAYOUT, name, updatedAt: version });
       },
+    },
+    {
+      form: 'form',
+      name: "the layout editor's zone edges",
+      path: '/layouts/:id',
+      at: `/layouts/${LAYOUT.id}`,
+      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      serve: (held) => {
+        vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.replaceLayout).mockImplementation(
+          (...args) => held.read(...args) as Promise<LayoutDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('layout-zone-1-top'),
+      formRoot: (screen) => screen.getByTestId('layout-editor'),
+      freeWhilePending: [
+        '[data-testid="layout-cancel"]',
+        '[data-testid="layout-menu"]',
+        '[data-testid="layout-preview-shape"]',
+      ],
+      // The band's top edge moves down, leaving a gap: still a layout the server takes.
+      change: (screen) => screen.getByTestId('layout-zone-1-top').fill('90'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('layout-zone-1-top'), '{ArrowUp}'),
+      read: (screen) => valueOf(screen.getByTestId('layout-zone-1-top')),
+      saveButton: (screen) => screen.getByTestId('layout-save'),
+      // The answer of `PUT /api/layouts/:id`: the layout with the zones that were sent.
+      answer: (args) => ({
+        ...LAYOUT,
+        zones: (bodyOf(args, 1) as Parameters<typeof api.replaceLayout>[1]).zones.map(
+          ({ playlistId, name = null, ...box }) => ({
+            playlist: {
+              id: playlistId,
+              name: PLAYLISTS.find((p) => p.id === playlistId)?.name ?? '',
+            },
+            name,
+            ...box,
+          }),
+        ),
+        updatedAt: T,
+      }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('layout-save-state')),
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getLayout' },
+      refreshesPush: true,
+      guard: 'unsaved',
+      wholeDocument: 'reload',
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getLayout).mockResolvedValue({
+          ...LAYOUT,
+          name,
+          updatedAt: version,
+          zones: [
+            {
+              playlist: { id: ID(7), name: 'Foyer loop' },
+              name: null,
+              x: 0,
+              y: 0,
+              width: 10_000,
+              height: 8000,
+            },
+            {
+              playlist: { id: ID(8), name: 'Menu board' },
+              name: null,
+              x: 0,
+              y: 8000,
+              width: 10_000,
+              height: 2000,
+            },
+          ],
+        });
+      },
+      shownElsewhere: '80',
     },
   ],
   'features/displays/detail/useScreenDrafts.ts': [
@@ -1089,13 +1287,14 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...screenPage('tags'),
       form: 'tags',
       name: 'the screen page: Tags tab',
-      patch: { sends: ['tagIds'], movedUnder: displayMoved('name', MOVED_TEXT) },
+      patch: { sends: ['tagChanges'], movedUnder: displayMoved('name', MOVED_TEXT) },
       field: (screen) => screen.getByRole('option', { name: 'First floor' }),
       formRoot: (screen) => screen.getByTestId('screen-detail-tags'),
       change: (screen) => screen.getByRole('option', { name: 'First floor' }).click(),
       changeAgain: (screen) => screen.getByRole('option', { name: 'Ground floor' }).click(),
       read: (screen) => valueOf(screen.getByTestId('screen-detail-tag-picker-chosen')),
       saveButton: (screen) => screen.getByTestId('screen-detail-tags-save'),
+      answer: () => ({ ...DISPLAY, tagIds: [...DISPLAY.tagIds, FOYER_TAG.id] }),
       failureTitle: 'The tags were not saved',
       rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,
@@ -2245,6 +2444,118 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
   ],
+  'features/wayfinding/AddWayfindingAppDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Add Wayfinding app',
+      path: '/apps/wayfinding',
+      at: '/apps/wayfinding',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <AddWayfindingAppDialog
+              open={open}
+              onClose={onClose}
+              onAdded={() => undefined}
+              onReread={hostReread}
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.createWayfindingApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingAppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-app-name'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-app-add-dialog'),
+      // A body the form's own checks let through: a name, a published map and a place.
+      change: async (screen) => {
+        await screen.getByTestId('wayfinding-app-name').fill('Lobby map');
+        await screen.getByTestId('wayfinding-app-map').selectOptions(WID(101));
+        await expect.element(screen.getByTestId('wayfinding-app-place')).not.toBeDisabled();
+        await screen.getByTestId('wayfinding-app-place').selectOptions('kiosk');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-app-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-app-name')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-app-add-submit'),
+      // The answer of `POST /api/wayfinding/apps`: a new app with the name that was sent.
+      answer: (args) => wayfindingApp(9, { name: String(bodyOf(args, 0)['name']) }),
+      unsaved: (screen) => differs(screen.getByTestId('wayfinding-app-name'), ''),
+      failureTitle: 'The Wayfinding app was not added',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the app was added.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-app-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/EditWayfindingAppDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Edit Wayfinding app',
+      patch: {
+        sends: ['name'],
+        other: {
+          change: (screen) => screen.getByTestId('wayfinding-app-degrees').fill('180'),
+          sends: ['facingDegrees'],
+        },
+        movedUnder: HELD_AT_OPENING,
+      },
+      path: '/apps/wayfinding',
+      at: '/apps/wayfinding',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EditWayfindingAppDialog
+              app={open ? wayfindingApp(5, { mapId: WID(101), hereRef: 'kiosk' }) : null}
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+              maps={WAYFINDING_APP_MAPS}
+              onRereadMaps={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.patchWayfindingApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingAppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-app-name'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-app-edit-dialog'),
+      change: (screen) => screen.getByTestId('wayfinding-app-name').fill('Lift lobby'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('wayfinding-app-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('wayfinding-app-name')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-app-edit-submit'),
+      // The answer of `PATCH /api/wayfinding/apps/:id`: the app with the name that was sent.
+      answer: (args) => ({
+        ...wayfindingApp(5, { mapId: WID(101), hereRef: 'kiosk' }),
+        name: String(bodyOf(args, 1)['name']),
+      }),
+      // Save is offered exactly while the form differs from the app it opened with.
+      unsaved: (screen) => offered(screen.getByTestId('wayfinding-app-edit-submit')),
+      failureTitle: 'The Wayfinding app was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the change was saved.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('wayfinding-app-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
   'features/wayfinding/MapDetailsDialog.tsx': [
     {
       form: 'form',
@@ -2353,6 +2664,116 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
   ],
+  'features/wayfinding/PlaceEditor.tsx': [
+    {
+      form: 'form',
+      name: 'Edit the places of a wayfinding map',
+      path: '/apps/wayfinding/:id/places',
+      at: `/apps/wayfinding/${WID(101)}/places`,
+      // The page edits only while wayfinding is on for the organisation.
+      element: () => (
+        <AuthenticatedProvider
+          session={sessionFor('owner', {
+            features: { webPages: false, wayfinding: true, directory: true },
+          })}
+        >
+          <WayfindingPlacesPage />
+        </AuthenticatedProvider>
+      ),
+      serve: (held) => {
+        serveWayfindingApp();
+        vi.mocked(api.getWayfindingMap).mockResolvedValue(wayfindingMap(1));
+        vi.mocked(api.listWayfindingVersions).mockResolvedValue([wayfindingVersion(1)]);
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      // The fields show once a place is chosen in the list.
+      field: (screen) => screen.getByTestId('places-search'),
+      formRoot: (screen) => screen.getByTestId('place-fields'),
+      change: async (screen) => {
+        await screen.getByRole('button', { name: /Visitor kiosk/ }).click();
+        await screen.getByTestId('place-name').fill('Help desk');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('place-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('place-name')),
+      saveButton: (screen) => screen.getByTestId('places-save'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('places-changes').query() !== null,
+      failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'listWayfindingVersions' },
+      refreshesPush: false,
+      guard: 'unsaved',
+      // The map's page opens, where an Admin publishes the draft.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByText(`Landed on /apps/wayfinding/${WID(101)}`))
+          .toBeVisible();
+      },
+    },
+  ],
+  'features/wayfinding/PlaceListDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Update a map’s places from a list',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <PlaceListDialog
+              map={wayfindingMap(1)}
+              base={
+                open ? { checked: checkForEditing(inventedMap()).checked, versionsSeen: 1 } : null
+              }
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.importWayfindingVersion).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingVersionDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-place-list-file'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-place-list-dialog'),
+      // A list picked and read in the browser: Save is offered once a row changes a place.
+      change: async (screen) => {
+        await userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\nkiosk,Welcome desk\n'], 'a.csv', { type: 'text/csv' }),
+        );
+        await expect.element(screen.getByTestId('wayfinding-place-list-summary')).toBeVisible();
+      },
+      changeAgain: (screen) =>
+        userEvent.upload(
+          screen.getByTestId('wayfinding-place-list-file'),
+          new File(['Reference,Name\n'], 'other.csv', { type: 'text/csv' }),
+        ),
+      read: (screen) =>
+        screen.getByTestId('wayfinding-place-list-result').query()?.textContent ?? '',
+      saveButton: (screen) => screen.getByTestId('wayfinding-place-list-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/versions`: the new draft.
+      answer: () => wayfindingVersion(5),
+      unsaved: (screen) => screen.getByTestId('wayfinding-place-list-summary').query() !== null,
+      failureTitle: 'The list was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-place-list-file'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
   'features/wayfinding/PublishMapDialog.tsx': [
     {
       form: 'form',
@@ -2363,9 +2784,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         <Opened
           dialog={(open, onClose) => (
             <PublishMapDialog
+              nowPublishedAt={null}
               map={wayfindingMap(1)}
               target={open ? { version: wayfindingVersion(1), checked: inventedPreview() } : null}
               links={[]}
+              zone="Australia/Sydney"
               onClose={onClose}
               onPublished={() => undefined}
               onStale={() => undefined}
@@ -2375,6 +2798,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         />
       ),
       serve: (held) => {
+        vi.mocked(api.listWayfindingApps).mockResolvedValue([]);
+        vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
         vi.mocked(api.publishWayfindingMap).mockImplementation(
           (...args) => held.read(...args) as Promise<WayfindingMapDto>,
         );
@@ -2449,6 +2874,172 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       leave: leaveByRouter,
       settled: async (screen) => {
         await expect.element(screen.getByTestId('wayfinding-link-label')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/AddClosureDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Close part of a wayfinding map',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <AddClosureDialog
+              map={open ? wayfindingMap(1, { publishedVersionId: WID(201) }) : null}
+              choices={HALL}
+              closures={[]}
+              zone="Australia/Sydney"
+              zoneOfSite
+              onClose={onClose}
+              onAdded={() => undefined}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.listWayfindingClosures).mockResolvedValue({ items: [], startRefs: [] });
+        vi.mocked(api.createWayfindingClosure).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingClosureDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-closure-reason'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-closure-dialog'),
+      // The whole journey to the save: what, why, until when, what it does, and the confirmation.
+      change: async (screen) => {
+        await screen.getByTestId('wayfinding-closure-item-connector:lift').click();
+        await screen.getByTestId('wayfinding-closure-reason').selectOptions('works');
+        await screen.getByTestId('wayfinding-closure-until').fill(`${NEXT_YEAR}-01-10T09:00`);
+        await screen.getByTestId('wayfinding-closure-submit').click();
+        await screen.getByTestId('wayfinding-closure-confirm').click();
+      },
+      changeAgain: (screen) =>
+        screen.getByTestId('wayfinding-closure-reason').selectOptions('cleaning'),
+      read: (screen) => valueOf(screen.getByTestId('wayfinding-closure-reason')),
+      saveButton: (screen) => screen.getByTestId('wayfinding-closure-submit'),
+      // The answer of `POST /api/wayfinding/maps/:id/closures`: the closure as sent.
+      answer: (args) => {
+        expect(bodyOf(args, 1)).toEqual({
+          versionId: WID(201),
+          pathRefs: [],
+          connectorRefs: ['lift'],
+          reason: 'works',
+          startsAt: null,
+          endsAt: `${NEXT_YEAR}-01-09T22:00:00.000Z`,
+          confirmsCutOff: true,
+        });
+        return wayfindingClosure(1, { reason: 'works' });
+      },
+      unsaved: (screen) => valueOf(screen.getByTestId('wayfinding-closure-reason')) !== '',
+      failureTitle: 'Nothing was closed',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-closure-reason'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/EndClosureDialog.tsx': [
+    {
+      form: 'form',
+      name: 'End a wayfinding map closure',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EndClosureDialog
+              closure={open ? wayfindingClosure(1) : null}
+              map={HALL.data}
+              published
+              closures={[]}
+              zone="Australia/Sydney"
+              onClose={onClose}
+              onEnded={hostReread}
+              returnFocus="opener"
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.clearWayfindingClosure).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingClosureDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-end-closure-confirm'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-end-closure-dialog'),
+      // Nothing is typed: the one press is the change and the save.
+      sentByChange: true,
+      change: (screen) => screen.getByTestId('wayfinding-end-closure-confirm').click(),
+      changeAgain: (screen) => screen.getByTestId('wayfinding-end-closure-confirm').click(),
+      read: () => 'North lift',
+      saveButton: (screen) => screen.getByTestId('wayfinding-end-closure-confirm'),
+      answer: () => wayfindingClosure(1, { state: 'ended' }),
+      unsaved: (screen) => screen.getByText('The closure was not ended').query() !== null,
+      failureTitle: 'The closure was not ended',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-end-closure-confirm'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/wayfinding/EndAllClosuresDialog.tsx': [
+    {
+      form: 'form',
+      name: 'End all closures of a wayfinding map',
+      path: '/apps/wayfinding/:id',
+      at: `/apps/wayfinding/${wayfindingMap(1).id}`,
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EndAllClosuresDialog
+              closures={open ? ONE_CLOSURE : null}
+              map={HALL.data}
+              onClose={onClose}
+              onEnded={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.clearWayfindingClosure).mockImplementation(
+          (...args) => held.read(...args) as Promise<WayfindingClosureDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm'),
+      formRoot: (screen) => screen.getByTestId('wayfinding-end-all-closures-dialog'),
+      // Nothing is typed: the one press is the change and the save.
+      sentByChange: true,
+      change: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm').click(),
+      changeAgain: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm').click(),
+      read: () => 'North lift',
+      saveButton: (screen) => screen.getByTestId('wayfinding-end-all-closures-confirm'),
+      answer: () => wayfindingClosure(1, { state: 'ended' }),
+      unsaved: (screen) => screen.getByText('The closure was not ended').query() !== null,
+      failureTitle: 'The closure was not ended',
+      afterFailure: () => 'North lift',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('wayfinding-end-all-closures-confirm'))
+          .not.toBeInTheDocument();
       },
     },
   ],

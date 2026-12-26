@@ -37,6 +37,7 @@ function bySummary(
   change: Partial<Record<DeliverySummary, number>> = {},
 ): OverviewResponse['displays']['bySummary'] {
   return {
+    held: 0,
     unpaired: 0,
     nothing_published: 0,
     awaiting_player: 0,
@@ -100,6 +101,8 @@ function view(n: number, change: Partial<DeliveryStatusView> = {}): DeliveryStat
     summary: 'in_sync',
     parked: false,
     parkedFrom: null,
+    holdFrom: null,
+    playerSoftware: null,
     asOf: T,
     ...change,
   };
@@ -190,6 +193,14 @@ describe('screensEmptyText', () => {
     expect(screensEmptyText(false)).toBe(
       'An editor adds screens and pairs their players. What the players report then shows here.',
     );
+  });
+
+  it('says that no screen can be added while the organisation is read-only', () => {
+    for (const canSetup of [true, false]) {
+      expect(screensEmptyText(canSetup, true)).toBe(
+        'This organisation is read-only, so no screen can be added.',
+      );
+    }
   });
 });
 
@@ -290,6 +301,24 @@ describe('screensNeedingAttention', () => {
     expect(list.total).toBe(3);
     expect(list.rows.map((item) => item.display.name)).toEqual(['Atrium 2', 'Atrium 10', 'Foyer']);
     expect(list.rows.map((item) => item.kind)).toEqual(['error', 'not_reporting', 'not_reporting']);
+  });
+
+  it('lists held screens last, after errors and screens that stopped reporting (decision 22, point 3)', () => {
+    const list = screensNeedingAttention(displays, [
+      view(1, { summary: 'held', holdFrom: T }),
+      view(2, { summary: 'stale', stale: true }),
+      view(3, { summary: 'held', holdFrom: T }),
+      view(4, { summary: 'error' }),
+      view(5, { summary: 'stale', stale: true }),
+    ]);
+    expect(list.total).toBe(5);
+    expect(list.rows.map((item) => [item.kind, item.display.name])).toEqual([
+      ['error', 'Cafe'],
+      ['not_reporting', 'Atrium 10'],
+      ['not_reporting', 'Dock'],
+      ['holding', 'Atrium 2'],
+      ['holding', 'Foyer'],
+    ]);
   });
 
   it('leaves out screens that are only waiting', () => {
@@ -582,6 +611,19 @@ describe('pushOverview', () => {
     for (const states of [['changes'], [], ['nothing_assigned']] as PushState[][]) {
       expect(pushOverview(plan(states), 3, false).text).not.toContain('you push');
       expect(pushOverview(plan(states), 3, true).text).toBe(pushOverview(plan(states)).text);
+    }
+  });
+
+  it('says that nothing can be pushed while the organisation is read-only, or nothing at all', () => {
+    const text = (states: PushState[], canPush: boolean) =>
+      pushOverview(plan(states), 3, canPush, null, true).text;
+    for (const canPush of [true, false]) {
+      expect(text(['changes'], canPush)).toBe(
+        'This organisation is read-only, so nothing can be pushed.',
+      );
+      // The card still says "Nothing to push yet".
+      expect(text([], canPush)).toBeNull();
+      expect(text(['nothing_assigned'], canPush)).toBeNull();
     }
   });
 

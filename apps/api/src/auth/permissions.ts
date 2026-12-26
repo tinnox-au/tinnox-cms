@@ -74,20 +74,21 @@ export type KeyRule =
  * (approval 7).
  * - `active`: refused with 409 licence_required unless the organisation is active, in the
  *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
- * - `always`: never refused for a licence: a removal, and clearing an emergency message.
+ * - `always`: never refused for a licence: a removal, a sign-out, clearing an emergency message,
+ *   and closing part of a wayfinding map (a way that cannot be used is closed for visitors
+ *   whatever the licence: Michael, 24 December 2026).
  * - `route`: the gate lets it through, because the route decides for itself: its refusal must
- *   commit an audit row (sending an emergency message, within the licence's limits while
- *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12; and the
- *   pairing claim, upload, publish and push; spec 6.2 and 6.3, which
- *   slices S7 and S8 of its section 11 build).
+ *   commit an audit row (the pairing claim, upload, publish and push: spec 6.2 and 6.3; the
+ *   wayfinding map publish; and sending an emergency message, within the licence's limits while
+ *   read-only or to a parked screen: docs/licence-parked-screens-design.md section 3.12).
  */
 export type LicenceRule = 'active' | 'always' | 'route';
 export const LICENCE_RULES: readonly LicenceRule[] = Object.freeze(['active', 'always', 'route']);
 /**
  * A row of a route that only reads (read()): its statement is `read_only` and it can state no
- * licence rule. The read-only gate runs only in a write's permit, and issueWritePermit
- * (@tinnox/db) issues none for a `read_only` statement (AUD-6), so a read is never refused for a
- * licence.
+ * licence rule. The read-only gate runs in a write's permit, and issueWritePermit (@tinnox/db)
+ * issues none for a `read_only` statement (AUD-6); its other caller, `preCheck` of the wayfinding
+ * maps, runs for writes only. So a read is never refused for a licence.
  */
 export type ReadRule = KeyRule & {
   readonly audit: { readonly none: 'read_only' };
@@ -133,11 +134,11 @@ const write = (
 
 /**
  * Every operator route, the keys it needs (section 6.1), what it audits (D3) and, for a write,
- * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1): 88 entries, 39
- * GET and 49 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
- * path breaks the build. HEAD is read as GET (`routeKey`). A row is made with read() or
- * write(), so a route cannot be added without saying what it audits, nor a write without its
- * licence rule. Every write not marked `always` or `route` is `active`.
+ * what it asks of the licence (docs/licence-phase-1-build-spec.md section 6.1). Keyed by
+ * `${METHOD} ${pattern}` with the contract constants, so a renamed path breaks the build. HEAD is
+ * read as GET (`routeKey`). A row is made with read() or write(), so a route cannot be added
+ * without saying what it audits, nor a write without its licence rule. Every write not marked
+ * `always` or `route` is `active`.
  */
 export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.freeze({
   [`GET ${ROUTES.sites}`]: read(all('org.read')),
@@ -196,6 +197,15 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   [`GET ${ROUTES.webPagePattern}`]: read(all('org.read')),
   [`PATCH ${ROUTES.webPagePattern}`]: write(all('content.write'), 'active', 'app.update'),
   [`DELETE ${ROUTES.webPagePattern}`]: write(all('content.delete'), 'always', 'app.delete'),
+
+  // Wayfinding apps (CMS-117): app rows of the type `wayfinding`, a map on a screen, audited
+  // through the app actions with `{ type: 'wayfinding' }` and field names. The list, the read and
+  // the delete answer while the organisation's switch is off; POST and PATCH are refused then.
+  [`GET ${ROUTES.wayfindingApps}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingApps}`]: write(all('content.write'), 'active', 'app.create'),
+  [`GET ${ROUTES.wayfindingAppPattern}`]: read(all('org.read')),
+  [`PATCH ${ROUTES.wayfindingAppPattern}`]: write(all('content.write'), 'active', 'app.update'),
+  [`DELETE ${ROUTES.wayfindingAppPattern}`]: write(all('content.delete'), 'always', 'app.delete'),
 
   [`GET ${ROUTES.schedules}`]: read(all('org.read')),
   [`POST ${ROUTES.schedules}`]: write(all('content.write'), 'active', 'schedule.create'),
@@ -361,6 +371,7 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'wayfinding.withdraw',
   ),
   [`GET ${ROUTES.wayfindingMapLinksPattern}`]: read(all('org.read')),
+  [`GET ${ROUTES.wayfindingMapScreensPattern}`]: read(all('org.read')),
   [`POST ${ROUTES.wayfindingMapLinksPattern}`]: write(
     all('map.link'),
     'active',
@@ -370,6 +381,21 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     all('map.link'),
     'always',
     'wayfinding.link_revoke',
+  ),
+  // Closures (step 5.2): an Editor closes a path or a lift for a time, at once and with no
+  // publish (threat T29). Ending one is a removal, as revoking a link. Adding one is allowed
+  // while read-only too, as sending an emergency message is: "After a licence lapses: staff can
+  // still close a path or lift." (Michael, 24 December 2026). Nothing else of a map opens with it.
+  [`GET ${ROUTES.wayfindingMapClosuresPattern}`]: read(all('org.read')),
+  [`POST ${ROUTES.wayfindingMapClosuresPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.closure_add',
+  ),
+  [`POST ${ROUTES.wayfindingClosureClearPattern}`]: write(
+    all('map.write'),
+    'always',
+    'wayfinding.closure_clear',
   ),
 } satisfies Record<string, RouteRule>);
 
@@ -395,6 +421,7 @@ export const DISPLAY_PATCH_KEYS = Object.freeze({
   tagIds: 'screen.details',
   tagChanges: 'screen.details',
   workingHours: 'screen.hours',
+  expectedWorkingHours: 'screen.hours',
   alertOfflineMinutes: 'screen.alerts',
   alertBackOnline: 'screen.alerts',
   canvas: 'screen.setup',
@@ -631,10 +658,10 @@ export function permissionGuard(
 // --------------------------------------------------------------- the check in a write
 
 /**
- * First statement of every write transaction: re-reads the member row FOR SHARE (it waits for
- * a member change that is committing) and checks the role against the requirement the guard
- * resolved. Returns the role it read. Removed, gone or cut off (the session's sessions were
- * ended): 401. Role lacks the keys: 403 (reason `role_changed`).
+ * First statement of every operator's write, after the membership lock when the route takes it:
+ * re-reads the member row FOR SHARE (it waits for a member change that is committing) and checks
+ * the role against the requirement the guard resolved. Returns the role it read. Removed, gone or
+ * cut off (its sessions were ended): 401. Role lacks the keys: 403 (reason `role_changed`).
  */
 export async function assertStillAllowed(
   tx: OrgTx,
@@ -658,17 +685,34 @@ export async function assertStillAllowed(
 
 /**
  * What the customer reads when the read-only rule refuses a write: the organisation's state,
- * that it is read-only, and what to do (docs/licence-phase-1-build-spec.md section 6.5).
+ * that it is read-only, and what to do (docs/licence-phase-1-build-spec.md section 6.5), and, when
+ * it is locked after a trial alone, that the trial has ended (docs/licence-trials-design.md
+ * section 3.7).
  */
-export const LICENCE_REQUIRED_MESSAGES: Readonly<Record<Exclude<LicenceState, 'active'>, string>> =
-  Object.freeze({
-    tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
-    locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
-  });
+export const LICENCE_REQUIRED_MESSAGES: Readonly<
+  Record<Exclude<LicenceState, 'active'> | 'trialEnded', string>
+> = Object.freeze({
+  tryout: 'This organisation has no licence yet. It is read-only. Ask TINNOX to switch it on.',
+  locked: "This organisation's licence has ended. It is read-only. Ask TINNOX to renew it.",
+  trialEnded: "This organisation's trial has ended. It is read-only. Ask TINNOX for a licence.",
+});
+
+/**
+ * The read-only rule's sentence for `state`, the after-trial one when `trial` (trialCoverOf: every
+ * licence that has started was a trial). A try-out is never a trial's.
+ */
+export function licenceRequiredMessage(
+  state: Exclude<LicenceState, 'active'>,
+  trial: boolean,
+): string {
+  return LICENCE_REQUIRED_MESSAGES[state === 'locked' && trial ? 'trialEnded' : state];
+}
 
 /** The refusal of a write by the read-only rule: 409 licence_required (STATUS_OF). */
-export const licenceRequired = (state: Exclude<LicenceState, 'active'>): HttpError =>
-  new HttpError('licence_required', LICENCE_REQUIRED_MESSAGES[state]);
+export const licenceRequired = (
+  state: Exclude<LicenceState, 'active'>,
+  trial: boolean,
+): HttpError => new HttpError('licence_required', licenceRequiredMessage(state, trial));
 
 /**
  * The read-only rule (docs/licence-phase-1-build-spec.md section 6.1), in the permit's re-check
@@ -688,8 +732,8 @@ export async function assertLicenceAllows(
   // No lock (RES-136): tinnox_app holds SELECT alone on licence_grant (0026), so a write that reads
   // "active" just before a staff licence-end commits may itself commit just after it. The web
   // pages switch is read the same way (webPagesSwitchedOn, ../web-page-rows.ts).
-  const { state } = await readLicenceState(tx, now);
-  if (state !== 'active') throw licenceRequired(state);
+  const { state, trial } = await readLicenceState(tx, now);
+  if (state !== 'active') throw licenceRequired(state, trial);
 }
 
 // SEC-5: the re-check is always the requirement the guard resolved. A handler could once name its
@@ -770,10 +814,10 @@ export interface WriteOptions {
 
 /**
  * The permit of this request's write, from what `permissionGuard` resolved for it: the one place
- * a `WritePermit` is issued (SCR-34). Its re-check is [lockOrgMembership when lockMembership] →
- * assertStillAllowed → assertLicenceAllows by the API's clock, and hands the change the role it
- * read. It also carries what the route's row says it audits, which `changeOrg` holds the change
- * to.
+ * an operator's `WritePermit` is issued (SCR-34). Its re-check is [lockOrgMembership when
+ * lockMembership] → assertStillAllowed → assertLicenceAllows by the API's clock, and hands the
+ * change the role it read. It also carries what the route's row says it audits, which `changeOrg`
+ * holds the change to.
  */
 function writePermit(
   ctx: AppContext,
@@ -784,11 +828,8 @@ function writePermit(
   const required = requirementOf(request);
   const key = routeKey(request.method, request.routeOptions.url ?? '');
   const rule = ruleOf(key, ROUTE_PERMISSIONS);
-  // The guard marks every request it lets through, and lets none through without a row. A
-  // requirement the handler brought itself does not stand in for that.
-  if (request.permission === null || rule === undefined) {
-    throw new Error('a write ran outside the permission guard');
-  }
+  // The guard lets no request through without a row.
+  if (rule === undefined) throw new Error('a write ran outside the permission guard');
   return issueWritePermit({
     recheck: async (tx) => {
       if (options?.lockMembership === true) await lockOrgMembership(tx);

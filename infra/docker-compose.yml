@@ -32,7 +32,7 @@ services:
 
   keycloak:
     # Development identity provider only. Production uses a separately reviewed provider (see docs).
-    image: quay.io/keycloak/keycloak:26.8.2@sha256:c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0
+    image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
     restart: unless-stopped
     command: ['start-dev', '--import-realm']
     environment:
@@ -69,7 +69,7 @@ services:
   # web page and API at http://127.0.0.1:8025 show what was sent. Nothing leaves the machine.
   mailpit:
     # Tag and digest of the multi-arch index pulled on 2026-11-21 (Mailpit 1.33.0).
-    image: axllent/mailpit:v1.33.0@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     restart: unless-stopped
     environment:
       # No call home for the latest version.

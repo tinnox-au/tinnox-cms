@@ -50,6 +50,7 @@ import {
   Tags,
   Trash,
 } from '../../ui/icons.ts';
+import { elementByTestId } from '../shared/useRowFocusReturn.ts';
 import {
   DEMO_MEDIA,
   DEMO_STORAGE,
@@ -190,6 +191,8 @@ export function ListSection() {
     setStatuses(new Set());
     setTags(new Set());
     setPage(1);
+    // The button that calls this goes with the filters.
+    elementByTestId('styleguide-list-search')()?.focus();
   };
 
   const preview = (item: DemoMedia): string | null =>
@@ -350,6 +353,7 @@ export function ListSection() {
                 setQuery(next);
                 setPage(1);
               }}
+              data-testid="styleguide-list-search"
             />
             <div className="tx-cluster" role="group" aria-label="Status">
               {STATUSES.map((status) => (

@@ -14,12 +14,12 @@ import type { OrgTx } from './tx.ts';
  * The names are the keys the routes took before this helper existed, so an API process of the
  * previous release, still serving during a deploy, waits on the same locks. 'membership' is the
  * member-management lock of lockOrgMembership, which the 0013 trigger also takes.
- * 'emergency_trigger_count' is the hourly limit of emergency messages (CMS-14).
+ * 'emergency_trigger_count' is the limits on sending emergency messages (CMS-14).
  * 'screen_licence' is the screen limit of an organisation's licences, for the pairing claim
  * (docs/licence-phase-1-build-spec.md section 6.2), which a revocation also takes
  * (lockScreenLicences): no older release took it. 'wayfinding_count' is the ceilings on an
- * organisation's wayfinding maps, versions and links (CMS-116), one lock for all three, since
- * none of them is written often: no older release took it either.
+ * organisation's wayfinding maps, versions, links and open closures (CMS-116), one lock for all
+ * four, since none of them is written often: no older release took it either.
  */
 export type CountedLock =
   | 'folder_count'

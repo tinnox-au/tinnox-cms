@@ -7,10 +7,10 @@ import { useCallback, useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
-import { ALERT_ADDRESSES_EMPTY, guidanceText } from '../../lib/guidance.ts';
+import { ALERT_ADDRESS_BACK, ALERT_ADDRESSES_EMPTY, guidanceText } from '../../lib/guidance.ts';
 import { formatDate } from '../../lib/users.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
-import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useReadOnlyOrganisation } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { Bell, Plus } from '../../ui/icons.ts';
 import {
@@ -38,6 +38,9 @@ const STATUS: { readonly [K in AlertRecipientStatus]: { label: string; tone: Sta
   expired: { label: 'Expired: remove and add again', tone: 'neutral' },
 };
 
+/** An expired address while the organisation is read-only: it can be removed, but not added again. */
+const EXPIRED_WHILE_READ_ONLY = 'Expired';
+
 /**
  * Settings → Alerts (docs/portal-v2/stage-c-alerts.md section 6): the organisation's alert
  * addresses. Every screen alert goes to every confirmed address. Needs `alerts.manage`.
@@ -51,6 +54,7 @@ export function AlertsPage() {
   // organisation may not make, while removing one is allowed (licence spec 6.1;
   // MIXED_KEY_REMOVALS['alerts.manage']).
   const canAdd = useCan('alerts.manage');
+  const readOnlyOrganisation = useReadOnlyOrganisation();
 
   const addButton = (size: 'md' | 'lg') =>
     canAdd ? (
@@ -87,7 +91,9 @@ export function AlertsPage() {
       width: '260px',
       cell: (recipient) => (
         <StatusPill tone={STATUS[recipient.status].tone}>
-          {STATUS[recipient.status].label}
+          {recipient.status === 'expired' && readOnlyOrganisation
+            ? EXPIRED_WHILE_READ_ONLY
+            : STATUS[recipient.status].label}
         </StatusPill>
       ),
     },
@@ -226,6 +232,7 @@ export function RemoveAddressDialog({
   readonly onRemoved: () => void;
 }) {
   const toast = useToast();
+  const readOnlyOrganisation = useReadOnlyOrganisation();
   // Once the removed row is gone: the next row's Remove button, else the previous row's, else
   // "Add address" (ui/README.md, Dialog accessibility).
   const returnFocus = useRowFocusReturn(
@@ -296,8 +303,8 @@ export function RemoveAddressDialog({
       returnFocus={returnFocus}
     >
       <p>
-        <strong translate="no">{shown?.email}</strong> will receive no more screen alerts. To add it
-        again, its owner must confirm it again.
+        <strong translate="no">{shown?.email}</strong> will receive no more screen alerts.{' '}
+        {guidanceText(ALERT_ADDRESS_BACK, true, readOnlyOrganisation)}
       </p>
       <WriteErrorNotice failure={failure} {...REMOVE_WORDS} />
     </ConfirmDialog>

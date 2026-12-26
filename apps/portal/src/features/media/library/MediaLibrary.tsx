@@ -2,6 +2,7 @@ import type { FolderDto, MediaDto, MediaListResponse, MediaStatus } from '@tinno
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { useFileDrop } from '../../../hooks/useFileDrop.ts';
 import { useLoad, type LoadState } from '../../../hooks/useLoad.ts';
 import {
   FOLDER_NO_FILES,
@@ -93,6 +94,7 @@ import {
 } from '../../../ui/index.ts';
 import {
   elementByTestId,
+  Guidance,
   MediaThumb,
   MoveToFolderDialog,
   rowByTestId,
@@ -110,7 +112,6 @@ import { FolderChips } from './FolderChips.tsx';
 import { MediaFailureNote, MediaKindLabel, MediaStatusPill } from './MediaParts.tsx';
 import { MediaRowMenu } from './MediaRowMenu.tsx';
 import './mediaLibrary.css';
-import { useFileDrop } from './useFileDrop.ts';
 import { useLibraryQuery } from './useLibraryQuery.ts';
 import { useUploadQueue } from './useUploadQueue.ts';
 
@@ -425,6 +426,8 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
       <Button
         onClick={() => {
           replace(clearLibraryFilters(query));
+          // This button goes with the empty state.
+          elementByTestId('media-library-search')()?.focus();
         }}
         data-testid="media-library-clear-filters"
       >
@@ -435,7 +438,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
       case 'library_empty':
         return (
           <EmptyState variant="inline" icon={Images} title="No media yet" action={addButton('md')}>
-            {guidanceText(MEDIA_EMPTY, canWrite)}
+            <Guidance text={MEDIA_EMPTY} permission="content.write" />
           </EmptyState>
         );
       case 'kind_empty':
@@ -446,7 +449,10 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} yet`}
             action={addButton('md')}
           >
-            {guidanceText(MEDIA_KIND_EMPTY[kind === 'all' ? 'image' : kind], canWrite)}
+            <Guidance
+              text={MEDIA_KIND_EMPTY[kind === 'all' ? 'image' : kind]}
+              permission="content.write"
+            />
           </EmptyState>
         );
       case 'folder_missing':
@@ -468,7 +474,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} in this folder`}
             action={clear('Show all folders')}
           >
-            {guidanceText(FOLDER_NO_FILES, canWrite)}
+            {guidanceText(FOLDER_NO_FILES, canWrite) ?? undefined}
           </EmptyState>
         );
       case 'no_match':

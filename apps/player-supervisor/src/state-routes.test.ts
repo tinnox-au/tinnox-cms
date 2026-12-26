@@ -661,6 +661,46 @@ describe('the state routes and stored-state level 2 (manifest version 6, CMS-18)
     }
   });
 
+  it('stores a manifest of version 7 in the active and the staging record, and gives both back (level 3)', async () => {
+    await file.replaceRegistration(REGISTRATION);
+    const six = versionSix();
+    const manifest = {
+      ...six,
+      schemaVersion: 7,
+      assets: [
+        six.assets[0],
+        {
+          kind: 'wayfinding',
+          appId: 'e5f6a7b8-0000-4000-8000-000000000002',
+          durationMs: 30_000,
+          map: {
+            assetId: 'e5f6a7b8-0000-4000-8000-000000000081',
+            bytes: 2048,
+            sha256: 'cd'.repeat(32),
+          },
+          hereRef: 'main-gate',
+          facingDegrees: 90,
+          categories: [],
+          code: null,
+        },
+      ],
+    };
+    const activate = await callStateRoute(server.port, 'activate', {
+      registrationId: REGISTRATION.registrationId,
+      manifest,
+      at: AT,
+    });
+    expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([200, { activated: true }]);
+    const staging = { ...contractStaging(contractManifest(2)), manifest };
+    expect((await callStateRoute(server.port, 'putStaging', { staging })).status).toBe(200);
+    expect(await file.getActive()).toEqual({ manifest, activatedAt: AT });
+    expect(await file.getStaging()).toEqual(staging);
+    const active = await callStateRoute(server.port, 'getActive', null);
+    expect(JSON.parse(bodyText(active))).toEqual({ active: { manifest, activatedAt: AT } });
+    const staged = await callStateRoute(server.port, 'getStaging', null);
+    expect(JSON.parse(bodyText(staged))).toEqual({ staging });
+  });
+
   it('tells of a registration that is written or removed, with the one before it', async () => {
     const other = contractRegistration({
       registrationId: '7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2aff',

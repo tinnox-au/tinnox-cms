@@ -33,7 +33,7 @@ The customer asks. TINNOX staff approve and create the organisation and its firs
 | Staff create the organisation and first Owner with one command | "this is good" |
 | Try-out | "we need to incorporate another scenario, where the customer want the access but no media upload pairing and core CMS function, e.g., for them to try out the dashboard/workflow w/o subscription" |
 | Try-out needs approval | "Yes, approved first" |
-| Try-out detail | "We make it read only for now. Later on we can have a 7d 30d trial function"; "Try out will not end" |
+| Try-out detail | "We make it read only for now. Later on we can have a 7d 30d trial function"; "Try out will not end" (trials are built since: `licence-trials-design.md`, DEC-52) |
 | Price | "will not be the same" (agreed customer by customer; a later phase) |
 | Payment | "we allow both bank transfer and stripe, we open system on money arrival normally, but can make exception from staff control" |
 | More screens | "they can request it, this needs to be approved and reviewed for now, we dont need to automate this at this moment (can expand to automated later on)" |
@@ -145,7 +145,7 @@ One row is one licence. A tenant table: `org_id`, forced row-level security, the
 | `plan` | A closed list: `essential`, `professional`, `custom`. A label in phase 1 |
 | `screens` | How many screen licences this row gives. 1 to 10,000 |
 | `starts_at`, `ends_at` | The row counts in the half-open period `[starts_at, ends_at)`. `ends_at >= starts_at`, and at most 3,660 days apart (10 years). A row with `ends_at = starts_at` is **void**: it never counted |
-| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` |
+| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` _Note, 2026-12-20: and `trial` since the trials build (migration 0029, DEC-52), written only by `--trial`._ |
 | `request_ref` | The staff reference for the request (a quote, order or ticket number). Unique per organisation, which makes a repeated grant refuse |
 | `created_by` | The staff member who ran the command, as the provisioning tool already records `executedBy` |
 | `created_at` | |
@@ -167,7 +167,7 @@ One pure function in `packages/domain`, `licenceStateOf(grants, now)`. The clock
 
 It also returns: the screen limit (0 unless active); `activeUntil`, the instant the organisation would lock if nothing changes (the end of unbroken cover from now); and `lockedSince`, the latest end already passed.
 
-- A void licence is how staff undo a mistake. Ending a wrong first licence would leave the organisation locked for ever; voiding it returns the organisation to try-out.
+- A void licence is how staff undo a mistake. Ending a wrong first licence would leave the organisation locked for ever; voiding it returns the organisation to try-out. _Note, 2026-12-20: since the trials build, shared decision 2 (Michael, 2026-12-18) refuses `--void` once a licence has started; a licence that has started is ended with `--now`._
 - No timer moves a state. Time passing writes nothing, so there is nothing to audit when active becomes locked. Every change to a licence row is audited.
 
 ### 4.3 The licence number
@@ -193,7 +193,7 @@ They are added to the provisioning tool, `npm run provision -- <command>` (`scri
 | `org-create ... --try-out` | As today, and writes no licence |
 | `org-create ... --plan P --screens N --until D [--from D] --reason R` | As today, and writes the first licence in the same transaction, with its audit row. One of the two forms is required: an organisation is never a try-out by oversight |
 | `licence-grant --org ID --org-name "NAME" --plan P --screens N --until D [--from D] --reason R --request-ref X --executed-by S` | Writes one licence. Run twice with the same organisation and request reference, it answers "already written" and changes nothing |
-| `licence-end --org ID --org-name "NAME" --licence TNX-... (--until D | --now | --void) --request-ref X --executed-by S` | Sets a new end. A later date extends. `--void` sets the end to the start. The licence must belong to the named organisation |
+| `licence-end --org ID --org-name "NAME" --licence TNX-... (--until D | --now | --void) --request-ref X --executed-by S` | Sets a new end. A later date extends. `--void` sets the end to the start (since the trials build, only for a licence that has not started: shared decision 2, Michael, 2026-12-18). The licence must belong to the named organisation |
 | `licence-list --org ID` | Prints the organisation's licences. Writes nothing |
 
 - Each command follows the `org-feature` pattern (`scripts/lib/org-feature.ts:153-206`): read the `organization` row by id through `asDefiner`, enter that organisation with the id the row carries, write as `tinnox_migrator` under row-level security. The organisation id comes from the row, never from the argument (`AGENTS.md` section 2).
@@ -254,6 +254,8 @@ licence: {
 }
 ```
 
+_Note, 2026-12-20: since the trials build the summary also carries `trial`, and each licence its `kind` (`licence-trials-design.md` section 4.2, DEC-52)._
+
 The list is capped at the 50 newest. The summary carries no staff id, request reference or reason. Those stay in the row and in the detail of the `org.licence_grant` and `org.licence_end` audit rows. An organisation's Owners and Admins (`audit.read`) see that detail in their activity log (`GET /api/audit`), just as they already see the request reference and staff id of `membership.create` and `org.feature_set`. Michael chose this on 2026-12-17: "Yes, show them".
 
 ### 6.5 Error codes
@@ -267,8 +269,9 @@ The list is capped at the 50 newest. The summary carries no staff id, request re
 - Controls that would be refused are hidden through one licence-aware rule in `useCan` (`apps/portal/src/session/AuthenticatedSession.tsx:22-43`), plus the four places where one permission key covers both an "add" and a "remove".
 - A read-only **Licence** page, fed from the session: number, plan, screens, first day, last day, status.
 - An item in use cannot be deleted, and its message says to unassign it first; in a try-out or locked organisation unassigning is itself a change (it edits the screen or the playlist), so it is refused too. The portal says so where it matters: a read-only organisation can delete only what is not in use, and a renewed licence lets it change the rest. No rule changes. Michael chose this on 2026-12-17: "Explain it in the portal".
+- A window that takes away what cannot be put back now says so (Michael, 2026-12-24). While the organisation is read-only: no player can be paired (revoke, delete a paired screen, cancel a pairing), no address can be added (an alert address). The list of removed people leaves out that they can be invited again; the windows that remove a person or cancel an invite keep their words, which say that this can be done later. Over the screen limit, pairing again needs a free licence, and the window says so unless the deletion itself frees one; it counts the players it takes away, not a pairing code that no player has collected (`pairAgainLimit` in `apps/portal/src/lib/licence.ts`). Revoking a map link and withdrawing a map follow later.
 - A licence refusal from the API refreshes the session once, as a role refusal does (`apps/portal/src/api/client.ts:266-279`).
-- In phase 1 the existing "Editors make changes" lines stay under the banner. Licence-specific wording for those 41 lines is a later, separate change.
+- In phase 1 the existing "Editors make changes" lines stay under the banner. Licence-specific wording for those 41 lines is a later, separate change. Done in part on 2026-12-23 (Michael: "Take all five"): in try-out or locked the 12 read-only notes (`ReadOnlyNote`) now say "This organisation is read-only, so nothing here can be edited." The short hints are the second step, done on 2026-12-24 (Michael's yes to the table of hints) but for the Wayfinding pages: they say "This organisation is read-only, so no screen can be added." and the like, or nothing (`whileReadOnly` in `apps/portal/src/lib/guidance.ts`).
 
 ## 8. Tests, the seed and rollout
 
@@ -284,6 +287,7 @@ The list is capped at the 50 newest. The summary carries no staff id, request re
 - **"A lapse locks publishing, never playback" stays true in this phase** (DEC-26, test ENT-01). Michael's holding-screen decision changes that sentence when the e-mail phase builds it, with its own approvals: the notice table and its grant, the protocol amendment and the residuals.
 - **An organisation over its limit** (a licence ended while more screens were connected) shows "37 of 20 in use", cannot connect more, and can still publish to all its screens until slice S10 (parked screens) is built. Slice S10 (`docs/licence-parked-screens-design.md`) builds them.
 - **The pairing claim is the only way a screen is registered in the code today** (`db/migrations/0013_roles_and_members.sql:545`). The spec's pre-provisioned claim token and Huidu commissioning are not built. Whoever builds one must count it against the licence the same way.
+- **Added 2026-12-23:** the warning e-mails and the holding screen are built by the e-mail phase (`docs/licence-email-phase-design.md`) and are not yet live. With it, player routes read the licence, and a lapse locks publishing at once and playback only after a warning.
 
 **The repository's own acceptance tests for licences** (`docs/acceptance-tests.md:214-224`, all PROPOSED), and where this phase leaves each:
 

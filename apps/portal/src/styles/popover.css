@@ -61,6 +61,13 @@
   box-shadow: var(--shadow-2);
 }
 
+/* Forced colours drop the shadow and the fill's contrast: only a border still gives an edge. */
+@media (forced-colors: active) {
+  .tx-menu {
+    border: 1px solid CanvasText;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .tx-menu {
     transform-origin: top;

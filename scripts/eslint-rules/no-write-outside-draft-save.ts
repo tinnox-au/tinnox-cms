@@ -51,7 +51,11 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'duplicatePlaylist',
   'publish',
   'push',
+  // The confirmation links' public pages hold no field: each sends only the token from its link, on
+  // one press of "Confirm this address", busy on that button; a used link is answered "not valid",
+  // so a second send changes nothing.
   'confirmAlertRecipient',
+  'confirmLicenceContact',
   // Emergency messages (CMS-14): the trigger is sent from the confirmation step, which holds no
   // field and sends the request copied when "Review" was pressed (a screen list read again does
   // not change it); the panel's text is out of view and unchanged until the answer, which never
@@ -66,6 +70,10 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'deleteWayfindingMap',
   'withdrawWayfindingMap',
   'revokeWayfindingLink',
+  // Wayfinding apps (CMS-117, step 3.4): deleting one is one press in a ConfirmDialog with nothing
+  // typed, like deleteWebPage and deleteWayfindingMap. A press again after a lost answer changes
+  // nothing twice: the app is already gone, and the API answers 404.
+  'deleteWayfindingApp',
   'logout',
 ];
 

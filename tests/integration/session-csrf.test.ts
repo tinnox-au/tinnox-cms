@@ -77,6 +77,10 @@ const NOT_OPERATOR: Readonly<Record<string, { readonly class: RouteClass; readon
       class: 'public',
       is: "the confirmation link of an alert address, posted by the address's owner with the token from the e-mail (CMS-15)",
     },
+    [`POST ${ROUTES.licenceContactConfirm}`]: {
+      class: 'public',
+      is: "the confirmation link of a licence contact, posted by the address's owner with the token from the e-mail (licence e-mail design section 3.2)",
+    },
     [`POST ${ROUTES.playerPairing}`]: { class: 'pairing', is: 'a player asks for a pairing code' },
     [`GET ${ROUTES.playerPairingPollPattern}`]: {
       class: 'pairing',
@@ -205,7 +209,8 @@ async function rowOfEachKind(
       email: `${prefix.toLowerCase()}-alerts@example.com`,
     }),
     // A wayfinding map (CMS-116): every /api/wayfinding route is probed with its id, the link's
-    // revocation too, since each refusal is decided before any lookup.
+    // revocation and the Wayfinding app's routes (CMS-117) too, since each refusal is decided
+    // before any lookup.
     wayfinding: await createWayfindingMap(owner, { name: `${prefix} map` }),
   };
 }

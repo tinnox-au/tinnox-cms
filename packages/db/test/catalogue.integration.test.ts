@@ -1217,6 +1217,17 @@ describe('[B4] tenant tables', () => {
                  'CATALOGUE-1', 'catalogue.test')`,
         [org.orgId, licenceNumber()],
       );
+      // A licence contact and a licence notice (0035): the staff tool records the contact and the
+      // notice job writes the notice, so the migrator writes both inside the organisation.
+      await arrange.query('INSERT INTO licence_contact (org_id, email) VALUES ($1, $2)', [
+        org.orgId,
+        `licence-${org.orgId}@example.com`,
+      ]);
+      await arrange.query(
+        `INSERT INTO licence_notice (org_id, kind, about, first_attempt_at, last_attempt_at, attempts)
+         VALUES ($1, 'ending_60', now(), now(), now(), 1)`,
+        [org.orgId],
+      );
       // A wayfinding map with a published version, a link, a closure and a day of opens (0027).
       // No route writes them yet (steps 2.2 and 2.3) and tinnox_app may not write a closure at
       // all, so the migrator writes all five inside the organisation.
@@ -1253,6 +1264,36 @@ describe('[B4] tenant tables', () => {
         `INSERT INTO wayfinding_link_day (link_id, day, org_id, opens)
          VALUES ($1, current_date, $2, 1)`,
         [link.rows[0]?.id, org.orgId],
+      );
+      // A version 7 publication of that version with its map row (0030), as the push writes
+      // them: in one transaction, the manifest carrying the stored document's size and hash.
+      const publicationId = randomUUID();
+      await arrange.query(
+        `INSERT INTO publication (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
+         SELECT $1::uuid, $2, $3::uuid, $4,
+                jsonb_build_object(
+                  'schemaVersion', 7, 'publicationId', $1::uuid::text, 'displayId', $3::uuid::text,
+                  'assets', jsonb_build_array(jsonb_build_object(
+                    'kind', 'wayfinding',
+                    'map', jsonb_build_object(
+                      'assetId', v.id::text, 'bytes', v.public_bytes,
+                      'sha256', encode(v.public_sha256, 'hex'))))),
+                $5, $6
+         FROM wayfinding_map_version v WHERE v.id = $7`,
+        [
+          publicationId,
+          org.orgId,
+          org.displayId,
+          org.playlistId,
+          `catalogue-${publicationId}`,
+          org.membershipId,
+          version.rows[0]?.id,
+        ],
+      );
+      await arrange.query(
+        `INSERT INTO publication_map_asset (publication_id, position, org_id, map_version_id)
+         VALUES ($1, 0, $2, $3)`,
+        [publicationId, org.orgId, version.rows[0]?.id],
       );
       await arrange.query('COMMIT');
     } catch (error) {

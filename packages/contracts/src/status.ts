@@ -10,6 +10,9 @@ import { PlayerErrorSchema, PlayerStateSchema, StagingPhaseSchema } from './play
 
 /**
  * Single headline for the portal. Derived only from stored facts:
+ * - held: the screen is sent the holding screen (docs/licence-email-phase-design.md sections 6.1
+ *   and 6.6) and its player reports, an error included; decided after unpaired, nothing_published
+ *   and awaiting_player of a player that never reported, and stale
  * - unpaired: no active player registration
  * - nothing_published: no desired publication
  * - awaiting_player: paired, but no report received since registration
@@ -20,6 +23,7 @@ import { PlayerErrorSchema, PlayerStateSchema, StagingPhaseSchema } from './play
  * - in_sync: the player recently reported that it is playing the desired publication
  */
 export const DELIVERY_SUMMARIES = [
+  'held',
   'unpaired',
   'nothing_published',
   'awaiting_player',
@@ -31,6 +35,29 @@ export const DELIVERY_SUMMARIES = [
 ] as const;
 export const DeliverySummarySchema = z.enum(DELIVERY_SUMMARIES);
 export type DeliverySummary = z.infer<typeof DeliverySummarySchema>;
+
+const PlayerReleaseSchema = z
+  .string()
+  .regex(/^(?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2}$/, 'must be a release number');
+
+/**
+ * The player software that sent the last report, read from its version string. That string is a
+ * device's own text of up to 40 characters: one of any other form is `unknown`, and the text
+ * itself is never in an answer.
+ */
+export const PlayerSoftwareSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('browser'), version: PlayerReleaseSchema }).strict(),
+  z
+    .object({
+      kind: z.literal('device'),
+      version: PlayerReleaseSchema,
+      /** The sequence of the running release (`r13`), or null when the device did not say. */
+      release: z.number().int().positive().nullable(),
+    })
+    .strict(),
+  z.object({ kind: z.literal('unknown') }).strict(),
+]);
+export type PlayerSoftware = z.infer<typeof PlayerSoftwareSchema>;
 
 /** `GET /api/displays/:id/status` */
 export const DeliveryStatusViewSchema = z
@@ -79,6 +106,22 @@ export const DeliveryStatusViewSchema = z
      * drop is announced.
      */
     parkedFrom: UtcTimestampSchema.nullable(),
+    /**
+     * The hold day `H` of the screen (docs/licence-email-phase-design.md section 6.6): when
+     * the screen is held, the day the holding screen started; for a parked screen whose
+     * `parked` e-mail was handed over, the day it starts if the screen is still parked then.
+     * Null otherwise, for a screen with nothing published (section 6.1), and while holds are
+     * off (LICENCE_HOLDS_OFF, section 6.9). A screen is held exactly when this is set and not
+     * after `asOf`, whatever its `summary`: one that is unpaired, never reported or stale keeps
+     * that summary while held.
+     */
+    holdFrom: UtcTimestampSchema.nullable(),
+    /**
+     * What the last report said it is. Null without a report, and once the report is older than
+     * the heartbeat history is kept (`heartbeatLogRetentionHours`), although `lastHeartbeatAt`
+     * still has its time.
+     */
+    playerSoftware: PlayerSoftwareSchema.nullable(),
     /** Server time the view was computed. */
     asOf: UtcTimestampSchema,
   })

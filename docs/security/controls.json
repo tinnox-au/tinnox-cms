@@ -424,7 +424,7 @@
     },
     {
       "id": "B26.4",
-      "title": "Licences are written only by the staff tool: the runtime role cannot insert, change, delete or lock a licence row",
+      "title": "Licences are written only by the staff tool: the runtime role holds SELECT on nine columns of licence_grant, the reason among them (0029), and nothing else, so it cannot insert, change, delete or lock a licence row",
       "threats": [
         "T23"
       ],
@@ -432,7 +432,7 @@
     },
     {
       "id": "B26.5",
-      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the reason, the request reference and who wrote it, and the session's licence summary carries only the contract's keys, so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read",
+      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the request reference and who wrote it, the reason is read only in apps/api/src/licence.ts and holding.ts to tell a trial, and the session's licence summary carries only the contract's keys (`kind` and `trial`, never the reason), so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read",
       "threats": [
         "T23"
       ],
@@ -443,6 +443,212 @@
       "title": "Licences, parked screens: while an active organisation has more screens in use than licences, the screens it added last, as many as it is over, take no new publication (publish and push refuse each with screen_parked and its audit row; the push plan shows it blocked); a screen whose new player has not collected its credential keeps its place, so free replacements rotate nothing; a message that reaches a parked screen, and every message of a try-out or locked organisation, is limited to the highest severity, at most 60 minutes and 3 in 24 hours; and a coming drop of the limit is announced 14 days ahead with the screens it will park",
       "threats": [
         "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.7",
+      "title": "Licences, trials: the database caps a trial (migration 0029: at most 5 screens, at most 32 days, and one that is not void per organisation); the staff tool grants one only while the organisation is in try-out, ends it on the 7th or 30th Sydney day, extends it to the 30th day at most, never voids a licence that has started, and starts a licence granted during a trial when the trial ends; and the session says `trial` and each item's `kind`, never the reason",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.8",
+      "title": "Licences, the hold: No screen is held unless holds are on, and either its organisation is locked, or the screen is parked in an active organisation; the ended or parked notice was handed over for a confirmed contact; and 30 full days have passed since (for a parked screen, not counting days without a licence). Held means the holding manifest and nothing else, and the end of the reason ends it at the next poll. Registered beside it: TINNOX staff are e-mailed after each limited emergency message and no other; and the session gives the licence contacts and the notices handed over to Owners and Admins only, never a link's hash, an unsent notice or staff's daily list",
+      "threats": [
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.1",
+      "title": "Wayfinding, the public part: the public document is derived at the publish from the stored document checked again, with every hidden feature and what joins only hidden features left out, and stored and served as those bytes, never filtered at an open; the publish needs the W4 confirmation, recorded in the version row and its audit row; an earlier version is published again only through the same checks, only where today's rules derive the bytes stored, and only as the member saw it published last, so a request sent twice never undoes a withdrawal",
+      "threats": [
+        "T24"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.2",
+      "title": "Wayfinding, the open's one answer: every token is hashed and looked up the same way whatever its shape, and a token never issued, of the wrong shape, revoked, of a deleted, withdrawn or never published map, or of a switched-off organisation gets the same 404, byte for byte, a link revoked between the lookup and the read included",
+      "threats": [
+        "T25"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.3",
+      "title": "Wayfinding, the open's limits: failed lookups are counted per client address and refused with 429 before any lookup past 30 in 10 minutes, a recently verified token excepted, with one thresholded audit row per address; a link answers at most its ceiling of opens a minute",
+      "threats": [
+        "T30",
+        "T25"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.4",
+      "title": "Wayfinding, the open's organisation: the organisation comes only from the token's lookup, every read of the open runs under row-level security in it, and a public document kept in memory is served only to an open, or to a screen's file route, of the version its own read named, so one organisation's open never returns another's document",
+      "threats": [
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.5",
+      "title": "Wayfinding, the import: the size is held by the route's body limit before the text is read, the nesting is measured before it is parsed, and only a map the format 2 checker passes is stored, as the checker's own normalised text",
+      "threats": [
+        "T28"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.6",
+      "title": "Wayfinding, a false code: the code is drawn in the portal from the link record, never typed, and the printed sheet writes the map host under it, so a visitor can check where a code leads",
+      "threats": [
+        "T27"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.7",
+      "title": "Wayfinding, a safe route: the step-free profile never takes stairs or an escalator, whatever their step_free flag says, and finds no route rather than a wrong one",
+      "threats": [
+        "T29"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.8",
+      "title": "Wayfinding, the map host's edge: it forwards only /map/v1/* to the API, sends the page headers on the page, its files and a 404, and takes the visitor's address, headers and a signature out of every line Caddy writes",
+      "threats": [
+        "T25",
+        "T12"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B27.9",
+      "title": "Wayfinding, closures: one names only paths and connectors of the published public map, as that map writes them, with a reason from the closed list, so nothing a member typed reaches a visitor; one that takes places away, or whose effect cannot be worked out, is refused until the member confirms it, by the server's own route finder; it is judged again under the map's lock against the published version and what else is closed; a publish is refused while a closure in force or to come was not shown to the member, and while its version lacks or draws differently what such a closure names, until the member accepts that closure; what the standing closures cut off on a version to be published is shown by the publish dialog before the confirmation, which is the whole measure, and not refused by the server; and any holder of map.write ends it in one action, also while wayfinding is switched off, and adds one also while the organisation is read-only",
+      "threats": [
+        "T29",
+        "T24"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.1",
+      "title": "Maps on screens, the pinned version: a push writes into the manifest the published version of a map of the caller's own organisation, with the size and SHA-256 of its stored public document, and one row for each map item, which the database refuses when the manifest names another version, size or hash; a publish, a withdrawal, a deletion or a revocation waits for a push that is committing, and a push for it",
+      "threats": [
+        "T2",
+        "T24",
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.2",
+      "title": "Maps on screens, judged again: at every save of a Wayfinding app and at every push the organisation's switch is on, the map is one of its own with a published version, the place is in that version's public part and the link is one of that map, not revoked; a save is refused with one sentence for each field that says nothing about another organisation's id",
+      "threats": [
+        "T24",
+        "T26",
+        "T27"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.3",
+      "title": "Maps on screens, the player's file routes: a device is given an address for, and the bytes of, only the public document of a map version its own publication names, the one kept in memory included, sent as JSON with nosniff, a sandbox policy and as an attachment, so no browser runs it",
+      "threats": [
+        "T2",
+        "T24",
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.4",
+      "title": "Maps on screens, the player's checks: a map is kept only with the size and SHA-256 the manifest gives and only if it is JSON, both are checked again at every read, and a read asks the store for no more than the map's own size, which both stores hold before they read the body",
+      "threats": [
+        "T9",
+        "T28"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.5",
+      "title": "Maps on screens, text as text: a map's names reach the page as text and never as markup, each isolated so that a direction override in one does not change the text beside it",
+      "threats": [
+        "T5",
+        "T28"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B28.6",
+      "title": "Maps on screens, the read of a map's screens: it answers another organisation's map like an id never issued and names only the caller's own screens that are not deleted",
+      "threats": [
+        "T2",
+        "T26"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.1",
+      "title": "Touch kiosk, nothing leaves: with and without a visitor the whole player makes the same requests, store writes and console lines and the browser loads the same addresses, none of which holds what was typed or chosen; lint and a source scan keep the modules of a session from the transports, stores, logs and loading elements they name",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.2",
+      "title": "Touch kiosk, nothing is left: \"Done\", the time running out and every ending from outside give the one resting state, and the drawing then holds no element, text or attribute of the session",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.3",
+      "title": "Touch kiosk, no way out of the page: no source makes a link, a field, a dialog or a navigation but the framed web page and the one reload, a map's names stay text, the browser's gestures are cancelled, and the button that brings up a pairing code takes no touch on a touch image",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.4",
+      "title": "Touch kiosk, on only where it may be: the map plays alone, its controls fit within reach, and the device's image lists touch-1; until the image has said yes, no answer, an unclear one or an older supervisor is never one",
+      "threats": [
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.5",
+      "title": "Touch kiosk, the code's address: the pushed link, the start, the destination and at most the step-free choice as the visitor set it, nothing when one is not of its form, and written nowhere in the page",
+      "threats": [
+        "T27",
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.6",
+      "title": "Touch kiosk, the push: a map with touch on and a web page are refused together in a playlist, across a schedule and across a layout, in a sentence that names neither",
+      "threats": [
+        "T22",
+        "T31"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B29.7",
+      "title": "Touch kiosk, floods and faults: actions and routes faster than a person's are dropped, and a fault ends the session and is reported with nothing of what was thrown",
+      "threats": [
+        "T31"
       ],
       "proof": "test"
     },
@@ -639,7 +845,61 @@
       "threats": [],
       "proof": "none",
       "owner": "TINNOX (control matrix section 5)",
-      "reason": "No static or dynamic analysis and no independent review; the negative tests are those of B1 to B17"
+      "reason": "No dynamic analysis and no independent review; the static analysis is S20.1 to S20.6, and the negative tests are those of B1 to B17"
+    },
+    {
+      "id": "S20.1",
+      "title": "Semantic SAST in CI: no request data traced across modules into SQL text, a file path or a request's destination (CodeQL's js/sql-injection, js/path-injection, js/request-forgery) outside the expiring baseline",
+      "threats": [
+        "T2"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.2",
+      "title": "Semantic SAST in CI: a player supervisor request goes only where its configuration says, never to a destination from a network answer or an unchecked fetcher request (tinnox/player-request-destination)",
+      "threats": [
+        "T8",
+        "T18"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.3",
+      "title": "Semantic SAST in CI: no upload name, request data or parser output in the arguments of ffprobe, ffmpeg, pdfinfo or pdftoppm (tinnox/media-tool-argument)",
+      "threats": [
+        "T1"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.4",
+      "title": "Semantic SAST in CI: no request data in the statement given to a handle's query, through another module, a forged SqlFragment or a query taken off its handle (tinnox/sql-text)",
+      "threats": [
+        "T2"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.5",
+      "title": "Semantic SAST in CI: no upload name, request data or network-answer name in an object key or a file path in place of a generated or checked one (tinnox/storage-path)",
+      "threats": [
+        "T2",
+        "T18"
+      ],
+      "proof": "ci-step",
+      "step": "npm run check:sast -- sarif/javascript.sarif"
+    },
+    {
+      "id": "S20.6",
+      "title": "Semantic SAST in CI: each TINNOX query still reports its planted flows, so a CodeQL update cannot silence one",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "\"$CODEQL\" test run .github/codeql/queries/test"
     },
     {
       "id": "S21",
@@ -1201,7 +1461,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:605",
+      "source": "eslint.config.js:621",
       "controls": [
         "B4"
       ],
@@ -1218,7 +1478,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:592",
+      "source": "packages/db/src/sec.ts:619",
       "threats": [
         "T1"
       ],
@@ -1365,7 +1625,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1746",
+      "source": "eslint.config.js:1762",
       "controls": [
         "B16"
       ],
@@ -1382,7 +1642,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2866",
+      "source": "eslint.config.js:2961",
       "controls": [
         "B4"
       ],
@@ -1399,7 +1659,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1274",
+      "source": "eslint.config.js:1290",
       "controls": [
         "B3"
       ],
@@ -1433,7 +1693,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:780",
+      "source": "eslint.config.js:796",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1444,7 +1704,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:812",
+      "source": "eslint.config.js:828",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1455,7 +1715,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1150",
+      "source": "eslint.config.js:1166",
       "controls": [
         "B4",
         "B16"
@@ -1474,7 +1734,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1158",
+      "source": "eslint.config.js:1174",
       "controls": [
         "B4"
       ],
@@ -1491,7 +1751,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1155",
+      "source": "eslint.config.js:1171",
       "controls": [
         "B4"
       ],
@@ -1508,7 +1768,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1208",
+      "source": "eslint.config.js:1224",
       "controls": [
         "B4"
       ],
@@ -1525,7 +1785,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1087",
+      "source": "eslint.config.js:1103",
       "controls": [
         "B11"
       ],
@@ -1542,7 +1802,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1109",
+      "source": "eslint.config.js:1125",
       "threats": [
         "T4"
       ],
@@ -1556,7 +1816,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1021",
+      "source": "eslint.config.js:1037",
       "controls": [
         "B4"
       ],
@@ -1584,7 +1844,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:765",
+      "source": "apps/api/src/auth/permissions.ts:809",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1634,7 +1894,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:670",
+      "source": "apps/api/src/routes/player.ts:731",
       "controls": [
         "B4",
         "B7"
@@ -1670,7 +1930,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:527",
+      "source": "apps/api/src/routes/auth.ts:540",
       "controls": [
         "S24",
         "B2.2"
@@ -1763,7 +2023,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1868",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1979",
       "controls": [
         "B2.2"
       ],
@@ -1781,7 +2041,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1379",
+      "source": "apps/api/test/races.integration.test.ts:1349",
       "controls": [
         "B2.2",
         "B16"
@@ -1802,7 +2062,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1564",
+      "source": "apps/api/test/races.integration.test.ts:1533",
       "threats": [
         "T4"
       ],
@@ -1819,7 +2079,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1824",
+      "source": "apps/api/test/races.integration.test.ts:1794",
       "controls": [
         "B14"
       ],
@@ -1839,7 +2099,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1210",
+      "source": "apps/api/test/races.integration.test.ts:1179",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1850,7 +2110,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:690",
+      "source": "apps/api/src/routes/media.ts:687",
       "controls": [
         "B7"
       ],
@@ -1875,7 +2135,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2752",
+      "source": "eslint.config.js:2847",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1959,11 +2219,11 @@
       "findings": [
         "RES-55"
       ],
-      "reason": "A screen's PATCH has no version precondition: same-field edits by two people are last-writer-wins, and each is audited (D24).",
+      "reason": "A screen's PATCH has no version precondition, except for its working hours (409 stale while other hours are stored than those edited from), and merges only the tags (tagChanges): other same-field edits by two people are last-writer-wins, and each is audited (D24).",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
-      "source": "apps/api/src/routes/displays.ts:315",
+      "source": "apps/api/src/routes/displays.ts:318",
       "controls": [
         "B11"
       ],
@@ -1977,7 +2237,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/hooks/useDraftSave.ts:278",
+      "source": "apps/portal/src/hooks/useDraftSave.ts:279",
       "guard": {
         "file": "apps/portal/src/draftSaves.test.tsx",
         "title": "EAX-07, D24 (BEH-1, RES-56): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched"
@@ -1988,11 +2248,11 @@
       "findings": [
         "RES-57"
       ],
-      "reason": "After a lost whole-document save that did commit, the hook recognises its own lost draft when the automatic re-read brings it, and the next save names that version. A save sent before the re-read has brought it (Save pressed before the re-read answers, or after a re-read that failed, FE-6) names the old version and is refused 409 stale, worded \"saved after the version you are editing\"; in the first case, if the re-read then brings the person's own version, the header says \"Saved\" beside the stale notice. Replaces the residual worded at step 41c (BEH-4 of the group E review).",
+      "reason": "After a lost save that did commit, of a whole document, an app's content or a screen's working hours, the hook recognises its own lost draft when the automatic re-read brings it, and the next save names that version. A save sent before the re-read has brought it (Save pressed before the re-read answers, or after a re-read that failed, FE-6) names the old version and is refused 409 stale, worded \"saved after the version you are editing\"; in the first case, if the re-read then brings the person's own version, the header says \"Saved\" beside the stale notice. Working hours sent again unchanged are accepted: only hours edited further are refused. Replaces the residual worded at step 41c (BEH-4 of the group E review).",
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 29",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/hooks/useDraftSave.ts:289",
+      "source": "apps/portal/src/hooks/useDraftSave.ts:291",
       "guard": {
         "file": "apps/portal/src/hooks/useDraftSave.test.tsx",
         "title": "BEH-2, RES-57: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from"
@@ -2032,7 +2292,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/writeFailure.ts:193",
+      "source": "apps/portal/src/lib/writeFailure.ts:194",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2107,7 +2367,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/patchOf.ts:17",
+      "source": "apps/portal/src/lib/patchOf.ts:19",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2151,7 +2411,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1579",
+      "source": "eslint.config.js:1595",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2179,7 +2439,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1545",
+      "source": "eslint.config.js:1561",
       "controls": [
         "B16"
       ],
@@ -2193,7 +2453,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1472",
+      "source": "eslint.config.js:1488",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2226,7 +2486,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/draftSaves.test-support.tsx:202",
+      "source": "apps/portal/src/draftSaves.test-support.tsx:219",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2237,7 +2497,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/guidance.test.ts:59",
+      "source": "apps/portal/src/lib/guidance.test.ts:95",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2248,7 +2508,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/viewerTexts.test.tsx:195",
+      "source": "apps/portal/src/viewerTexts.test.tsx:203",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2280,11 +2540,11 @@
       "findings": [
         "RES-82"
       ],
-      "reason": "Each alert address is read again just before its send inside alerts.ts; a new notification that builds its list first passes every check. The one exception is the player update alert to TINNOX staff (design 14.4): its list is PLAYER_UPDATE_ALERT_EMAILS from the deployment's configuration, read at start-up, which no one removes at run time, so there is no removal to honour and it is not read again. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
+      "reason": "Each alert address and each licence contact is read again just before its send (alerts.ts, licence-notices.ts), each job in its own code; a new notification that builds its list first passes every check. The exception is e-mail to TINNOX staff: the player update alert (PLAYER_UPDATE_ALERT_EMAILS, design 14.4) and the licence e-mails to staff (LICENCE_STAFF_EMAILS, docs/licence-email-phase-design.md section 4.3). Each list is the deployment's configuration, read at start-up, which no one removes at run time, so there is no removal to honour and it is not read again; an address taken off a list gets staff e-mail until the API next starts with the new list. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
       "owner": "Michael",
-      "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22)",
+      "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22); and Michael, 2026-12-21 chat, asked \"Take all seven E5a review recommendations, as checked?\": \"Take all seven\" (point 3, which widens it to the licence contacts and to all e-mail to TINNOX staff)",
       "acceptedOn": "2026-11-22",
-      "source": "apps/api/src/alerts.ts:128",
+      "source": "apps/api/src/alerts.ts:129",
       "controls": [
         "B17"
       ],
@@ -2301,7 +2561,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:667",
+      "source": "scripts/lib/provision.ts:140",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2340,7 +2600,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:75",
+      "source": "packages/contracts/src/errors.ts:76",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2376,7 +2636,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:422",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -2390,7 +2650,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:422",
+      "source": "apps/api/src/auth/permissions.ts:449",
       "controls": [
         "B16"
       ],
@@ -2479,7 +2739,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/features/users/UsersPage.tsx:587",
+      "source": "apps/portal/src/features/users/UsersPage.tsx:596",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2512,7 +2772,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:498",
+      "source": "apps/portal/src/pageScans.test-support.tsx:545",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2552,7 +2812,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:536",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:531",
       "controls": [
         "B6"
       ],
@@ -2588,7 +2848,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1164",
+      "source": "infra/player-image/README.md:1172",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2618,49 +2878,13 @@
     },
     {
       "findings": [
-        "RES-110"
-      ],
-      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything. Since 19 December 2026 the committed roots are the three hardware roots of U2 and no development root, so no image built since carries it; the residual ends when the pilot's devices are reflashed with such an image and the key file is destroyed (docs/linux-player-update-design.md 18.7).",
-      "owner": "Michael",
-      "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
-      "acceptedOn": "2026-12-05",
-      "source": "scripts/player-release/image-check.ts:104",
-      "round": "2026-12-05-step15",
-      "controls": [
-        "B19.1"
-      ],
-      "threats": [
-        "T18"
-      ],
-      "reviewBy": "2027-03-04"
-    },
-    {
-      "findings": [
-        "RES-111"
-      ],
-      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and tells its child so (TINNOX_UPDATE_TEST_LIMITS=1, apps/player-supervisor/src/launcher/child.ts), which also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it, and every image build refuses the variable in the unit, its drop-ins, the manager's environment and the kernel command line (infra/player-image/README.md 19.7), so it is left to whoever can write the root (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
-      "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
-      "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:444",
-      "round": "2026-12-05-step15",
-      "controls": [
-        "B19.1"
-      ],
-      "threats": [
-        "T18"
-      ],
-      "reviewBy": "2027-03-04"
-    },
-    {
-      "findings": [
         "RES-112"
       ],
       "reason": "The alive reports a trial counts are not authenticated: any local process that sends the local header can report as the page (R6-3, RES-105), so it can make a release whose page is broken pass rule 2 of its trial (rules 1 and 3 come from the supervisor itself) or a good release fail and be marked bad. It cannot choose what is installed (docs/linux-player-update-design.md section 4).",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1166",
+      "source": "infra/player-image/README.md:1174",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2691,13 +2915,17 @@
       "findings": [
         "RES-114"
       ],
-      "reason": "In production the display_alerts loop does not run until REVIEWED_SMTP_HOSTS lists a mail host (apps/api/src/main.ts starts the alert loop only with a mailer), so no update alert is claimed, audited or mailed there. Condition: no unattended site (one nobody visits) goes live before the alert runs in production (DEC-39 U10 already puts the pointer route before any unattended site); until then a pilot site's rollbacks are found by a daily read of heartbeat_log by the database administrator.",
+      "reason": "In production the display_alerts loop does not run until REVIEWED_SMTP_HOSTS lists a mail host (apps/api/src/main.ts starts the alert loop only with a mailer), so no update alert is claimed, audited or mailed there. Condition: no unattended site (one nobody visits) goes live before the alert runs in production (DEC-39 U10 already puts the pointer route before any unattended site); until then a pilot site's rollbacks are found by a daily read of heartbeat_log by the database administrator. The same review gates licence e-mail (shared decision 16, 2026-12-18): \"That one approval switches on production e-mail for notices, holds and copy alerts. Until then nothing is held in production\" (copy alerts come with a later phase).",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review)",
       "acceptedOn": "2026-12-06",
       "source": "docs/linux-player-update-design.md:674",
+      "controls": [
+        "B26.8"
+      ],
       "threats": [
-        "T18"
+        "T18",
+        "T23"
       ],
       "reviewBy": "2027-03-06"
     },
@@ -2733,7 +2961,7 @@
       "findings": [
         "RES-117"
       ],
-      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts). The staff tool now records sequences of at most 8 digits (scripts/lib/player-update.ts, TOOL_MAX_SEQUENCE), so two fit beside a device version of up to 6 characters (player-device/0.5.0 has 5); what is left is a longer device version string, with which a result is still left out and no alert is raised. Heartbeat version 2 would carry the result in a field of its own.",
+      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts). The staff tool now records sequences of at most 8 digits (scripts/lib/player-update.ts, TOOL_MAX_SEQUENCE), so two fit beside a device version of up to 6 characters (player-device/0.10.0 has 6); what is left is a longer device version string, with which a result is still left out and no alert is raised. Heartbeat version 2 would carry the result in a field of its own.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
@@ -2761,9 +2989,9 @@
       "findings": [
         "RES-119"
       ],
-      "reason": "Nothing asks for a second person or a fresh sign-in before an emergency message is sent or cleared (no fresh sign-in exists for any action: SCR-24), so one taken-over Admin or Owner account can cover every screen of its organisation with a false message, up to 20 times an hour. Decision A of DEC-40 gives the key to Admins and Owners only, on the condition that the people expected to send messages are made Admins, which makes the accounts worth taking over more numerous. What limits it: text only in a fixed layout, a required expiry of at most 24 hours, the hourly limit, the audit row that names the sender, and a clear by any holder of the key. Not built yet, and part of what the design counts on: the banner every member sees (step 6) and the e-mail to the organisation's alert addresses on each trigger and clear (step 7).",
+      "reason": "Nothing asks for a second person or a fresh sign-in before an emergency message is sent or cleared (no fresh sign-in exists for any action: SCR-24), so one taken-over Admin or Owner account can cover every screen of its organisation with a false message, up to 20 times an hour. Decision A of DEC-40 gives the key to Admins and Owners only, on the condition that the people expected to send messages are made Admins, which makes the accounts worth taking over more numerous. What limits it: text only in a fixed layout, a required expiry of at most 24 hours, the hourly limit, the audit row that names the sender, and a clear by any holder of the key. Built since, and part of what the design counts on: the banner every member sees (step 6) and the e-mail to the organisation's confirmed alert addresses on each trigger and clear (step 7); in production the e-mail goes only once the mail provider review lists a host (RES-114).",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-06, decision A of DEC-40 (\"okay, deal\"): docs/portal-v2/stage-c-emergency.md section 12, with the trade stated in its section 7 (\"that trade was accepted with the decision\")",
+      "acceptedBy": "Michael, 2026-12-06, decision A of DEC-40 (\"okay, deal\"): docs/portal-v2/stage-c-emergency.md section 12, with the trade stated in its section 7 (\"that trade was accepted with the decision\"); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 7, which says what is built since)",
       "acceptedOn": "2026-12-06",
       "source": "apps/api/src/routes/emergency.ts:17",
       "controls": [
@@ -2782,7 +3010,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1201",
+      "source": "infra/player-image/README.md:1209",
       "controls": [
         "B19.9"
       ],
@@ -2815,7 +3043,7 @@
       "findings": [
         "RES-122"
       ],
-      "reason": "sec.play_record_purge (0021, CMS-16) deletes play batches and their records in every organisation, and tinnox_app may call it, as it may every sec.* function (AGENTS.md section 1). The retention is the caller's argument, and the function refuses only an age under nine days, the floor that keeps a replayed batch refused (docs/portal-v2/stage-c-playback-report.md sections 3.2 and 5.5). So a compromised runtime role can remove every organisation's play records older than nine days, 10 000 batches a call, where the configured retention is 93 days; it cannot remove newer ones, and it cannot edit any (no UPDATE or DELETE grant on either table). sec.heartbeat_log_purge has the same shape with a floor of one hour, over data kept for a day. A floor at the configured retention would need the limit in the database. Recorded at step 2 of CMS-16 for the owner's decision.",
+      "reason": "sec.play_record_purge (0021, CMS-16) deletes play batches and their records in every organisation, and tinnox_app may call it, as it may every sec.* function (AGENTS.md section 1). The retention is the caller's argument, and the function refuses only an age under nine days, the floor that keeps a replayed batch refused (docs/portal-v2/stage-c-playback-report.md sections 3.2 and 5.5). So a compromised runtime role can remove every organisation's play records older than nine days, 10 000 batches a call, where the configured retention is 93 days; it cannot remove newer ones, and it cannot edit any (no UPDATE or DELETE grant on either table). sec.heartbeat_log_purge has the same shape with a floor of one hour, over data kept for a day. A floor at the configured retention would need the limit in the database. Recorded at step 2 of CMS-16 for the owner's decision. Since 0032 (CMS-78) sec.play_total_purge has the same reach over the running totals of the playback report (play_quarter and play_day): tinnox_app may call it for every organisation, with any age of nine days or more, 100 000 rows of each table a call, where housekeeping asks for the configured retention and one day. The summary reads only the totals, so a total removed early is missing from it while the detail file still shows the records; while all the records of a block are kept, its total can be worked out again from them. tinnox_app cannot write or change a total (SELECT only on both tables). The acceptance of 2026-12-10 was given for sec.play_record_purge; the second function was added on 2026-12-23 and waits for the owner's decision.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, asked to accept residuals RES-122 and RES-123 or have them explained first: \"Accept both\"",
       "acceptedOn": "2026-12-10",
@@ -2829,7 +3057,7 @@
       "findings": [
         "RES-123"
       ],
-      "reason": "A play record is the player's own word (docs/portal-v2/stage-c-playback-report.md section 6.2; CMS-16, DEC-42). Whoever holds a device token, a changed player or a copy of one, can store plays that never happened through POST /player/plays, for that one display and for items that were really published to it, up to 8 days back and 400 000 records a day, until the player is revoked; nothing in the system can tell such a record from a true one. A cloned player (two copies with one token) records honestly in both places and doubles every count of its screen: records that share time in a zone are counted and logged, not refused. The server holds what it can: the display is the credential's, the item is read from the stored manifest, the time window, the bound of plays, one batch once, and the registration kept on every batch so a stolen credential's records can be told apart afterwards. The report says \"logged by the player\" and never \"audited\" or \"verified\". Evidence a player cannot forge alone is the deferred advertising work (spec 6.11). Recorded at step 3 of CMS-16 for the owner's decision.",
+      "reason": "A play record is the player's own word (docs/portal-v2/stage-c-playback-report.md section 6.2; CMS-16, DEC-42). Whoever holds a device token, a changed player or a copy of one, can store plays that never happened through POST /player/plays, for that one display and for items that were really published to it, up to 8 days back and 400 000 records a day, until the player is revoked; nothing in the system can tell such a record from a true one. A cloned player (two copies with one token) records honestly in both places and doubles every count of its screen: records that share time in a zone are counted and logged, not refused. The server holds what it can: the display is the credential's, the item is read from the stored manifest, the time window, the bound of plays, one batch once, and the registration kept on every batch so a stolen credential's records can be told apart afterwards. The report says \"logged by the player\" and never \"audited\" or \"verified\". Evidence a player cannot forge alone is the deferred advertising work (spec 6.11). Recorded at step 3 of CMS-16 for the owner's decision. Since 0032 (CMS-78) a false record is also added to the running totals the summary reads (play_quarter and play_day), and a total does not keep the registration. While all the records of a block are kept, its total can be worked out again from them without the false ones (no tool does it); once they are purged, a false total cannot be taken apart by registration. At today's retention a total outlives its records by about a day at most; totals kept longer than the records would make that longer. The acceptance of 2026-12-10 was given before the totals existed; what they add was recorded on 2026-12-23 and waits for the owner's decision.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, asked to accept residuals RES-122 and RES-123 or have them explained first: \"Accept both\"",
       "acceptedOn": "2026-12-10",
@@ -2869,7 +3097,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-10 chat, as relayed by the session that started board card CMS-75's fix: follow the review's recommendation for the security register (cover the device's radio in part, with no new control) and fix the WPA2 lock-in in a reasonable way; part (1), the downgrade itself, was decided on 2026-12-08 by board card CMS-74 (\"Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure\"); DEC-45",
       "acceptedOn": "2026-12-10",
-      "source": "infra/player-image/README.md:545",
+      "source": "infra/player-image/README.md:553",
       "controls": [],
       "threats": [
         "T21"
@@ -2932,7 +3160,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:136",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:132",
       "controls": [
         "B6"
       ],
@@ -3047,16 +3275,17 @@
       "findings": [
         "RES-136"
       ],
-      "reason": "The licence is read without a lock in six places: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssuesFor), and the parked decision of publish, push, the push plan, the status view and an emergency message's limits (readParking; docs/licence-parked-screens-design.md section 3.8). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\", or a screen as live, just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. Under a limit that holds still a screen can leave the parked set but never enter it, so the parked decision adds no window of its own. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
+      "reason": "The licence is read without a lock everywhere the API reads it: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssuesFor), the wayfinding map publish (routes/wayfinding.ts), the parked decision of publish, push, the push plan, the status view and an emergency message's limits (readParking; docs/licence-parked-screens-design.md section 3.8), the session's licence summary (readLicenceSummary), the licence notice job's read of the licences and parked screens (readLicencesAndParking), and the hold of the manifest and heartbeat routes (readHeldDisplay; docs/licence-email-phase-design.md section 6). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\", or a screen as live, just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. Under a limit that holds still a screen can leave the parked set but never enter it, so the parked decision adds no window of its own. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
       "acceptedOn": "2026-12-17",
-      "source": "apps/api/src/auth/permissions.ts:688",
+      "source": "apps/api/src/auth/permissions.ts:732",
       "controls": [
         "B26.1",
         "B26.2",
         "B26.3",
-        "B26.6"
+        "B26.6",
+        "B26.8"
       ],
       "threats": [
         "T23"
@@ -3071,7 +3300,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:230",
+      "source": "apps/api/src/licence.ts:273",
       "controls": [
         "B26.2",
         "B6"
@@ -3086,14 +3315,15 @@
       "findings": [
         "RES-138"
       ],
-      "reason": "Parked screens are built (B26.6; docs/licence-parked-screens-design.md): publish and push refuse a parked screen with screen_parked. Three things stay open. (1) A parked screen keeps its last publication with no end date until the e-mail phase ships the hold Michael decided on 2026-12-18 (shared decision 4, PR 199's rule 6(d): a holding screen 30 days after a warning e-mail about that screen), and in production until the mail provider review finishes (shared decision 16), so one paid licence can keep many parked screens showing content that does not change. (2) A parked screen shows its last publication as it plays: a web page item shows the page as it is now, so an organisation over its limit can still change what a parked screen shows through a page it controls, where TINNOX has switched web pages on for it. (3) Emergency messages reach parked screens within shared decision 5's limits (the highest severity, at most 60 minutes, at most 3 in 24 hours, checked when a message is sent); one sent before a screen was parked runs to its own end, at most 24 hours.",
+      "reason": "Parked screens are built (B26.6; docs/licence-parked-screens-design.md): publish and push refuse a parked screen with screen_parked. Three things stay open. (1) A parked screen keeps its last publication until it is held, 30 full days after its own e-mail was handed over for a confirmed contact, not counting days without a licence (B26.8). A screen whose e-mail was not handed over is never held (RES-158), none is held while holds are switched off (LICENCE_HOLDS_OFF), and in production none is held until licence e-mails are sent there (only after the mail provider's review, RES-114, shared decision 16, and with the staff list LICENCE_STAFF_EMAILS set, shared decision 7); so one paid licence can still keep many parked screens showing content that does not change. (2) A parked screen shows its last publication as it plays: a web page item shows the page as it is now, so an organisation over its limit can still change what a parked screen shows through a page it controls, where TINNOX has switched web pages on for it. (3) Emergency messages reach parked screens within shared decision 5's limits (the highest severity, at most 60 minutes, at most 3 in 24 hours, checked when a message is sent); one sent before a screen was parked runs to its own end, at most 24 hours.",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-18 chat: the shared decisions of the later licence phases, \"Approve all\" (shared decision 4: \"PR #199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds the parked screen's own warning e-mail, and the holding screen 30 days after it\"; shared decision 5, the limits on an emergency message; shared decision 15, the review date); and, asked \"Approve the open parked-screens items as recommended, so its build can start?\": \"Approve all\", which accepts item 18 of section 9 of docs/licence-parked-screens-design.md (RES-138 narrowed, not retired, to these three)",
+      "acceptedBy": "Michael, 2026-12-18 chat: the shared decisions of the later licence phases, \"Approve all\" (shared decision 4: \"PR #199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds the parked screen's own warning e-mail, and the holding screen 30 days after it\"; shared decision 5, the limits on an emergency message; shared decision 15, the review date); and, asked \"Approve the open parked-screens items as recommended, so its build can start?\": \"Approve all\", which accepts item 18 of section 9 of docs/licence-parked-screens-design.md (RES-138 narrowed, not retired, to these three); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 1, which rewords point (1) now that the hold is built); and Michael, 2026-12-24 chat, asked \"Do you accept all nine, which includes combining the five main-line licence branches, pushing them to the public GitHub repository and opening one pull request, or only some of them (tell me the numbers)?\": \"Accept all nine\" (item 8, which adds to point (1) that days without a licence do not count)",
       "acceptedOn": "2026-12-18",
-      "source": "apps/api/src/licence.ts:323",
+      "source": "apps/api/src/licence.ts:417",
       "controls": [
         "B26.3",
-        "B26.6"
+        "B26.6",
+        "B26.8"
       ],
       "threats": [
         "T23"
@@ -3117,6 +3347,373 @@
       ],
       "reviewBy": "2027-03-18",
       "round": "2026-12-18-cms-64-yubikey"
+    },
+    {
+      "findings": [
+        "RES-140"
+      ],
+      "reason": "The failure guard of POST /map/v1/open counts failed lookups per client address (IPv6 per /64) and refuses an address past 30 in 10 minutes before any lookup, except for a token verified on the same API process in the last 15 minutes. So a prober behind a campus's or a mobile carrier's shared address does not lock out visitors who open a link someone opened lately, but a visitor behind that address whose link nobody opened lately on that process gets 429 until the window ends, up to 10 minutes, as a player behind a throttled address does (prototype-m0 section 9). Accepted because the other choices are worse: no guard lets a source guess at the global limit, and an exception for every token would make the guard nothing; a token is 256 bits, so the guard is about cost and noise, not about guessing. The thresholded wayfinding.link_rejected rows show an address that is being throttled. The stage 2 firewall can throttle by more than the address. Review point L4 of the step 2.3 review (docs/wayfinding-plan.md section 14.10).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
+      "acceptedOn": "2026-12-20",
+      "source": "apps/api/src/routes/map.ts:231",
+      "controls": [
+        "B27.3"
+      ],
+      "threats": [
+        "T25",
+        "T30"
+      ],
+      "reviewBy": "2027-03-19"
+    },
+    {
+      "findings": [
+        "RES-141"
+      ],
+      "reason": "The ceiling on a link's answered opens (wayfindingLinkOpensPerMinute, 6000 a minute by default) is ten times what one client address may send (the API's global limit of 600 a minute), so one address cannot shut a link, but about ten client keys at their limit (ten IPv4 addresses, or ten IPv6 /64s, which one home /56 holds) can use up a link's minute and shut its code for every visitor until the minute ends, again each minute they keep it up. What one link can cost is bounded by the ceiling times the size of its public document (at most 8 MiB, served from memory after the first read) per API process per minute, ten times what it was before the step 2.3 re-check raised the ceiling. Both limits are per process and in memory (T15). Accepted for the test site and supervised pilots: an in-process limit cannot tell ten addresses of one person from ten visitors, and the stage 2 firewall and load balancer (deployment plan) are the layer that can; a busy real site is far below the ceiling. The Medium left by the re-check of step 2.3 (docs/wayfinding-plan.md section 14.10), which Michael asked to be recorded here.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
+      "acceptedOn": "2026-12-20",
+      "source": "apps/api/src/routes/map.ts:295",
+      "controls": [
+        "B27.3"
+      ],
+      "threats": [
+        "T30"
+      ],
+      "reviewBy": "2027-03-19"
+    },
+    {
+      "findings": [
+        "RES-142"
+      ],
+      "reason": "The open counter (apps/api/src/map-counts.ts) keeps the OrgId that the token's lookup named, with the link and the day, in memory from an answered open until the counting job writes it, up to a minute and longer while that organisation's write fails (at most three tries). The job writes through changeAsJob in that organisation, so a count kept or handed in wrongly would add opens to another organisation's link row, never read or change anything else: the job writes only wayfinding_link_day, whose key leads with the organisation and whose foreign key refuses a link of another organisation. Today only the route's own record() hands one in, right after the lookup and the read under row-level security answered for that organisation; nothing binds the kept OrgId to its request, as RES-09 says of a verified device. Accepted because binding it would mean a durable queue for a number that only shows whether a code is still scanned; a new caller of MapOpenCounts.record is the thing to look for in review.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
+      "acceptedOn": "2026-12-20",
+      "source": "apps/api/src/map-counts.ts:35",
+      "controls": [
+        "B27.4"
+      ],
+      "threats": [
+        "T26"
+      ],
+      "reviewBy": "2027-03-19"
+    },
+    {
+      "findings": [
+        "RES-143"
+      ],
+      "reason": "A map link's token is stored readable in its wayfinding_link row, unlike a device token or an alert confirmation token, of which only a hash is kept: tinnox_app reads it under row-level security and every member of the organisation, a Viewer included, gets it in the link list, because the push of phase 3 writes it into the code of every screen that shows the link and the portal draws the code from it. A link is a public, revocable address shown on screens and signs, and its token grants only the public map that scanning the code gives; whoever reads it from the database or a member's browser could also photograph the code. The hash stays for the sec.* lookup, so tinnox_definer never reads the token. Revocation stops it at once. Docs/wayfinding-plan.md section 7.3, item 4, and the step 2.1 review's note for step 2.7 (section 14.9).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-20 chat with the directing session of the wayfinding milestone, shown each residual's limit in a table and asked \"Do you accept the four residuals, RES-140 to RES-143, with you as owner and a review on 19 March 2027, or do you want to discuss them first?\": \"Yes, accept all four\" (docs/wayfinding-plan.md section 14.15)",
+      "acceptedOn": "2026-12-20",
+      "source": "apps/api/src/routes/wayfinding.ts:822",
+      "controls": [
+        "B27.2"
+      ],
+      "threats": [
+        "T25"
+      ],
+      "reviewBy": "2027-03-19"
+    },
+    {
+      "findings": [
+        "RES-144"
+      ],
+      "reason": "A trial's screens keep playing their last content after it ends, at no charge: for ever until licence e-mails are sent in production (only after the mail provider's review, RES-114, shared decision 16, and with the staff list LICENCE_STAFF_EMAILS set, shared decision 7); after that, for at least 30 days after the \"ended\" e-mail is really sent, for ever on a screen that stays offline or where no confirmed contact can be sent the e-mail, and for as long as holds are switched off (LICENCE_HOLDS_OFF). The organisation is locked and read-only the whole time, and it is bounded by 5 screens and one trial per organisation.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked to approve the licence trials design's section 9, option (b) and every item: \"Approve (b) and all\", which accepts item 18 of section 9 of docs/licence-trials-design.md (this residual, owner Michael, review 2027-03-12); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which rewords it now that the hold is built)",
+      "acceptedOn": "2026-12-18",
+      "source": "apps/api/src/licence.ts:136",
+      "controls": [
+        "B26.7",
+        "B26.8"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-145"
+      ],
+      "reason": "The staff tool takes no lock over the licence rows when it grants or ends a licence, so two runs at once for one try-out organisation, a trial and a licence, can both commit: at most 5 extra screens for at most 30 days, both audited and listed; and a licence granted without --from while the trial's end is changed at the same moment starts at the end that run read: up to 30 days late, the organisation locked until then, or the two periods adding up if the trial was extended. The one-trial index stops two trials. The licence contact write (replaceContacts in scripts/lib/provision.ts) takes a FOR NO KEY UPDATE lock on the organisation's row, so two contact changes at once run one after the other and never leave more than five; but a grant without --contact checks for a contact with an unlocked read, so a removal on request at the same moment can leave a licence with no contact, which fails safe: no new notices, and a hold already announced still starts on its day; the daily list names the organisation. Revisit before a second person or an unattended writer gets a licence command. The runbook's step after every trial or licence grant reads the printed list (docs/security/operations-and-release-checklist.md section 7.2).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-20 chat, asked \"Take Fable's two recommendations for trials?\": \"Yes, both\", which accepts the race between a trial and a licence as a residual, recorded in docs/security/controls.json, owner Michael, review 2027-03-12, with no lock over the licence rows in the licence commands; reworded on 2026-12-21, when Michael answered the e-mail phase's E3 questions with \"Take them all\" (point 4): the contact write locks the organisation's row, and a grant without --contact checks for a contact with an unlocked read, which fails safe; reworded again after Michael's \"Take all four\" of 2026-12-22 (the hold, point 3): a hold already announced still starts on its day",
+      "acceptedOn": "2026-12-20",
+      "source": "scripts/lib/provision.ts:601",
+      "controls": [
+        "B26.7"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-157"
+      ],
+      "reason": "The reference format of the staff tool's --request-ref and --confirmed-with (REFERENCE in scripts/lib/provision-args.ts, RequestRef in packages/contracts/src/licence.ts) keeps out \"@\" and spaces, so no e-mail address or full name, but not a one-word name such as a username, nor a web address. The same parser takes them for every provisioning command and for org-feature (scripts/lib/org-feature.ts), so they go into every audit row whose detail carries requestRef or confirmedWith: membership.create (org-create, fulfil), membership.role_change, membership.update (set-name), membership.remove, membership.mfa_reset (mfa-reset) and org.feature_set (ProvisioningRun in packages/contracts/src/audit.ts), and org.licence_grant, org.licence_end and org.licence_contact_set. These rows are append-only and kept for good, and the organisation's Owners and Admins read them in the activity log. Only the runbook's rule (docs/security/operations-and-release-checklist.md section 7) keeps a name or a web address out: a reference is a ticket, order or reply number, never a name, nor a web address.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-21 chat, asked the e-mail phase's E3 questions (item 8: correct the comment and record the gap as a residual, owner Michael, review 2027-03-12): \"Take them all\"; reworded on 2026-12-24, when Michael answered the licence quality questions with \"Take all thirteen\" (item 2): a web address fits too",
+      "acceptedOn": "2026-12-21",
+      "source": "packages/contracts/src/licence.ts:119",
+      "controls": [
+        "B11"
+      ],
+      "threats": [
+        "T12"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-158"
+      ],
+      "reason": "No notice, no hold: a screen whose e-mail was not handed over for a confirmed contact is never held. Production waits for RES-114 (shared decision 16). Staff see the daily list. Each staff e-mail (the copies e-mail, the stuck-notice e-mail and the daily list) is tried at most once, in the run that found it; a held or parked_held e-mail that keeps failing is told to staff once only.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 36); and Michael, 2026-12-21 chat, asked \"Take all eleven E5b recommendations, as checked?\": \"Take all eleven\" (point 1, the limit on staff e-mails)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-email-phase-design.md:923",
+      "controls": [
+        "B26.8"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-159"
+      ],
+      "reason": "Handed over is not read. Confirmation and the banner lower it.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 37)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-email-phase-design.md:924",
+      "controls": [
+        "B26.8"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-160"
+      ],
+      "reason": "The bypass: a player cut off, or one that ignores the holding manifest, keeps its content. The screen gets nothing new. During a hold the API still gives the files of the screen's assigned publication to that screen's credential. Only a player cut off from TINNOX shows as \"Not reporting\"; a player that ignores the holding screen but keeps reporting (older than 0.3.0, or a changed page) reads \"Holding screen\" while it shows its old content, and the portal does not flag it.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 38); and Michael, 2026-12-22 chat, asked \"Take all four final recommendations, as checked, or go through them one by one?\": \"Take all four\" (point 1, which rewords it); and Michael, 2026-12-24 chat, asked \"Do you take all fourteen as recommended, or only some?\": \"Accept all recommendations\" (item F, sentence 4, added to it)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-email-phase-design.md:925",
+      "controls": [
+        "B26.8"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-161"
+      ],
+      "reason": "A notice may arrive twice, at most once a day.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 41)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-email-phase-design.md:928",
+      "controls": [
+        "B26.8"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-146"
+      ],
+      "reason": "The held-save table finds a pointer drag surface by its computed touch-action: none (the layout canvas's handles), which a touch drag needs before the press; a pointer handler on an element without touch-action: none, such as a mouse-only drag, is not judged by it, so one left live while a save is pending is not caught. The layout canvas's move of a zone by mouse or pen is such a handler: the canvas drops its pointer handlers while form.locked, and its component test (features/layouts/LayoutCanvas.test.tsx) holds the canvas; a reviewer checks any other.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-22 chat, open question 6 of docs/portal-v2/layout-canvas-editor-plan.md: option (a), record the residual with Michael as owner and a review date",
+      "acceptedOn": "2026-12-22",
+      "source": "apps/portal/src/draftSaves.test.tsx:11",
+      "reviewBy": "2027-03-22"
+    },
+    {
+      "findings": [
+        "RES-147"
+      ],
+      "reason": "After TINNOX staff reset a lost authenticator, the account has a temporary password, sent to the person's mailbox, and no authenticator: until the person signs in, whoever reads that mailbox can sign in, choose the password and enrol an authenticator of their own. The same holds for a new account between its invitation and its first sign-in. The window opens only when staff act on the request of the organisation's Owner or an Admin, and closes at the first sign-in or after one day, when the temporary password stops working (TemporaryPasswordValidityDays in infra/aws/identity.yml, checked by infra/aws/verify-identity.sh and seen on the test pool on 22 December 2026). The staff tool ends the member's sessions, sets the cut-off and writes membership.mfa_reset. Docs/security/threat-model.md section 24.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-22 chat, shown the threat model's limit and the open item \"Decide whether the one-day mailbox window is registered as a residual in controls.json.\": \"yes\"; on 21 December he chose the one-day e-mail (\"email 1 day is good\"). Owner Michael and the review date are the register's usual ones, set by the session and reported to him",
+      "acceptedOn": "2026-12-22",
+      "source": "docs/security/threat-model.md:340",
+      "controls": [
+        "B1.1"
+      ],
+      "threats": [
+        "T11"
+      ],
+      "reviewBy": "2027-03-22"
+    },
+    {
+      "findings": [
+        "RES-148"
+      ],
+      "reason": "A route on a touch kiosk can be read by others, and stays after a visitor who leaves without \"Done\": 80 seconds at the default idle time, 200 at the longest setting, and up to ten minutes more while false touches, such as water on the glass, go on. The next person sees that somebody looked for a place, not who. Condition: customers with sensitive places are advised to set a shorter idle time. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1639",
+      "controls": [
+        "B29.2"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-149"
+      ],
+      "reason": "A mouse or a touchpad plugged into the kiosk's device works as a finger. Whoever reaches the ports can use the map as anyone at the glass can; the wheel and the other buttons do nothing. It is also the only way to press \"Reset this player\" on an unregistered kiosk (K10). The ports are the enclosure's to close (RES-150). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1641",
+      "controls": [
+        "B29.3"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-150"
+      ],
+      "reason": "Whoever opens a kiosk's enclosure reaches the ports, the memory card, the power and the start-up program: they can switch it off, take the card or start other software, and in the first seconds of a boot a keyboard works, before the image shuts it off. The phase protects against a visitor at the panel, not against someone in the enclosure. Condition: the enclosure is locked, with no port in reach, checked before the first kiosk at a site (docs/wayfinding-kiosk-installation.md section 4). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1642",
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-151"
+      ],
+      "reason": "A name on the customer's own map can mislead a visitor (\"Screen locked. Scan here\"). It shows as text and only where names show, never as a button or as the kiosk's own message, and only a member who may publish that map can write it. No software can tell a misleading name from a true one. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1643",
+      "controls": [
+        "B29.3"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-152"
+      ],
+      "reason": "A fault during a visit sends one fixed error line with its time, at most once an hour, so the server and the portal can tell that somebody was using that kiosk then, and nothing of what they typed or chose. Without the line a faulty kiosk would never be noticed. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1645",
+      "controls": [
+        "B29.7"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-153"
+      ],
+      "reason": "A kiosk that was removed in the portal and shows a pairing code can be claimed by another customer who reads the code, and would then show their content. It takes a mouse at the ports to bring the code up, or somebody present while a technician pairs it. A screen that is still paired shows no code on the device, where every keyboard is shut off, if the panel test confirms it (step 4.5). Condition: a kiosk is paired with nobody watching (docs/wayfinding-kiosk-installation.md sections 5 and 6). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1646",
+      "controls": [
+        "B29.3"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-154"
+      ],
+      "reason": "A broken panel that keeps pressing real buttons holds a visit open, so the kiosk is useless until the panel is replaced. The driver takes at most ten actions a second and two choices of a route, so the device keeps working and reporting. Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1647",
+      "controls": [
+        "B29.7"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-155"
+      ],
+      "reason": "In a Chrome tab on a touch computer a map takes touches with none of the Linux device's lockdown around it: anyone can leave the map for the browser and the computer. Condition: trials and demonstrations only, never at a site, where a kiosk is TINNOX's Linux player with the touch image (docs/wayfinding-kiosk-installation.md section 1). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1649",
+      "controls": [
+        "B29.4"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
+    },
+    {
+      "findings": [
+        "RES-156"
+      ],
+      "reason": "A kiosk can be dead to the touch and nobody is told: a panel that also reports keys is shut off whole, an ordinary image or an older player takes no touch, and a panel's size may not fit. The map shows as on any screen, without \"Touch to find your way\"; neither the portal nor a push says so, and nothing leaks. Condition: the installer checks that the words show and that one touch works (docs/wayfinding-kiosk-installation.md section 5, check 9). Reviewed at the pilot (step 4.8), and by the review date at the latest.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-23 chat with the directing session of the wayfinding milestone, shown the 15 risks of the touch kiosk in a table, each with its condition, and asked \"Do you accept my recommendations on the 15 risks, or would you change any?\": \"Yes, I accept recommendations.\" (docs/wayfinding-plan.md section 14.38)",
+      "acceptedOn": "2026-12-23",
+      "source": "docs/wayfinding-plan.md:1652",
+      "controls": [
+        "B29.4"
+      ],
+      "threats": [
+        "T31"
+      ],
+      "reviewBy": "2027-03-23"
     }
   ]
 }

@@ -1,6 +1,8 @@
+import type { ReactNode } from 'react';
+
 export interface InUseListProps {
-  /** The names the refusal lists, in its order; a name may appear more than once. */
-  readonly names: readonly string[];
+  /** The names the refusal lists, in its order, as text or as links; one may appear more than once. */
+  readonly names: readonly ReactNode[];
   readonly testId: string;
 }
 

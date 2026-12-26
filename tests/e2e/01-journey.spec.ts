@@ -192,7 +192,7 @@ async function expectDashboardMatchesOverview(): Promise<{ screens: number }> {
   const expected: Record<string, number> = {
     in_sync: (by['in_sync'] ?? 0) + (by['standing_by'] ?? 0),
     updating: (by['updating'] ?? 0) + (by['awaiting_player'] ?? 0) + (by['nothing_published'] ?? 0),
-    attention: (by['error'] ?? 0) + (by['stale'] ?? 0),
+    attention: (by['error'] ?? 0) + (by['stale'] ?? 0) + (by['held'] ?? 0),
     unpaired: by['unpaired'] ?? 0,
   };
   for (const [status, count] of Object.entries(expected)) {
@@ -726,6 +726,10 @@ test('[B6][F6] revoking the player stops its access; it shows the unregistered s
   // A reload stays unregistered; only the reset leaves this screen.
   await player.reload();
   await expect(player.getByTestId('revoked-title')).toBeVisible({ timeout: 30_000 });
+  // The button asks a second time (docs/wayfinding-kiosk-design.md, K10), and a press within a
+  // second of the first is a double-click.
+  await player.getByTestId('reset-player').click();
+  await player.waitForTimeout(1_100);
   await player.getByTestId('reset-player').click();
   const newCode = await pairingCode(player);
   expect(newCode).toHaveLength(8);
@@ -764,8 +768,9 @@ test('[B2.2][B11][S24] the audit trail records the journey without secrets', asy
     .poll(async () => (await operator.api.session()).authenticated, { timeout: 30_000 })
     .toBe(false);
   // Keycloak's end-session step sends the browser back with state=signed_out (T2.3). Only
-  // that redirect lands on the post-logout URI `/`: without it the address stays on /audit.
+  // that redirect lands on the post-logout URI `/`: without it the address stays on /audit. The
+  // address is waited for first: the portal shows the same notice on /audit before it leaves.
+  await expect(page).toHaveURL(`${PORTAL_URL}/`, { timeout: 30_000 });
   await expect(page.getByText('You have signed out.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('heading', { name: 'Sign in to TINNOX CMS' })).toBeVisible();
-  expect(page.url()).toBe(`${PORTAL_URL}/`);
 });

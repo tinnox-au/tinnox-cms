@@ -5,13 +5,14 @@ import {
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
-  manifestItemFiles,
+  MANIFEST_SCHEMA_VERSION_V7,
+  manifestItemDownloads,
   ManifestSchema,
   type Limits,
   type Manifest,
 } from '@tinnox/contracts';
 import { markPlanned, type PlannedPublication } from './planned.ts';
-import { buildPublicationDraft } from './playlist.ts';
+import { buildPublicationDraft, touchWithWebIssues } from './playlist.ts';
 import type {
   AppRecord,
   DisplayTarget,
@@ -39,18 +40,31 @@ export function needsV2(draft: PublicationDraft): boolean {
     draft.workingHours !== null ||
     draft.items.some(
       (item) =>
-        item.kind !== 'app' && (item.availableFrom !== null || item.availableUntil !== null),
+        // An app and a map have no availability window.
+        item.kind !== 'app' &&
+        item.kind !== 'wayfinding' &&
+        (item.availableFrom !== null || item.availableUntil !== null),
     )
   );
 }
 
 /**
- * The oldest manifest version that carries the draft: 6 with a web item (CMS-18; with a layout,
- * a schedule or neither), else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2
- * option, else 1. So version 6 is written exactly when an item is a web item, and every other
- * screen keeps getting the version it got before.
+ * The oldest manifest version that carries the draft: 7 with a map (wayfinding step 3.1) or a
+ * directory app (CMS-142; with a layout, a schedule or neither, and with web items or none),
+ * else 6 with a web item (CMS-18), else 5 with a layout, 4 with a schedule, 3 with an app, 2
+ * with a v2 option, else 1. So version 7 is written exactly when an item is a map or a
+ * directory, which versions 3 to 6 refuse, and version 6 exactly when one is a web item and
+ * neither, and every other screen keeps getting the version it got before.
  */
-export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 {
+export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  if (
+    draft.items.some(
+      (item) =>
+        item.kind === 'wayfinding' || (item.kind === 'app' && item.content.type === 'directory'),
+    )
+  ) {
+    return MANIFEST_SCHEMA_VERSION_V7;
+  }
   if (draft.items.some((item) => item.kind === 'web')) return MANIFEST_SCHEMA_VERSION_V6;
   if (draft.zones !== null) return MANIFEST_SCHEMA_VERSION_V5;
   if (draft.schedule !== null) return MANIFEST_SCHEMA_VERSION_V4;
@@ -95,12 +109,15 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   // shortcut: no per-player version negotiation; a v1 player keeps old content when v2 is needed. Add a schemaVersion signal on GET /player/manifest when a non-browser route ships.
   let candidate: unknown;
   if (version === MANIFEST_SCHEMA_VERSION) {
-    // Version 1 has no app or web items: manifestVersionFor gives 3 or 6 whenever there is one.
+    // Version 1 has no app, web or map items: manifestVersionFor gives 3, 6 or 7 whenever there
+    // is one.
     candidate = {
       ...header,
       schemaVersion: MANIFEST_SCHEMA_VERSION,
       assets: draft.items.flatMap((item) =>
-        item.kind === 'app' || item.kind === 'web' ? [] : [v1Asset(item)],
+        item.kind === 'app' || item.kind === 'web' || item.kind === 'wayfinding'
+          ? []
+          : [v1Asset(item)],
       ),
     };
   } else {
@@ -134,6 +151,20 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
             fallback: item.fallback === null ? null : { ...item.fallback },
             availableFrom: item.availableFrom,
             availableUntil: item.availableUntil,
+          };
+        }
+        // Only version 7 has maps: manifestVersionFor gives 7 whenever there is one.
+        if (item.kind === 'wayfinding') {
+          return {
+            kind: 'wayfinding',
+            appId: item.appId,
+            durationMs: item.durationMs,
+            map: { assetId: item.map.assetId, bytes: item.map.bytes, sha256: item.map.sha256 },
+            hereRef: item.hereRef,
+            facingDegrees: item.facingDegrees,
+            categories: [...item.categories],
+            code: item.code,
+            ...(item.touch === undefined ? {} : { touch: { ...item.touch } }),
           };
         }
         return {
@@ -189,6 +220,72 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   return parsed.data;
 }
 
+/** The cap of `publication_manifest_shape` on `pg_column_size(manifest)` (migration 0024). */
+export const MAX_MANIFEST_BYTES = 1_048_576;
+
+/**
+ * An upper bound on `pg_column_size(document::jsonb)` for a JSON text whose root is an object or
+ * an array, worked out without the database: the UTF-8 bytes inside string literals once each,
+ * and every other character (quotes, separators, brackets, digits, literals) eight times.
+ *
+ * Why eight. jsonb stores a 4-byte header for the whole value and 4 for each container, a 4-byte
+ * entry for each element, key and value, a string's or key's bytes unescaped, and a number as a
+ * numeric aligned to 4 bytes (up to 3 of padding; 6 bytes for zero, 8 for one base-10000 digit, at
+ * most 8 + 2 per digit). Charge each key and each value the separator before it (`[`, `{`, `,`
+ * or `:`), and each container its closing bracket:
+ * - a string or key of n bytes costs 4 + n against at least 3 characters outside it (24) and n;
+ * - a number of d characters costs at most 4 + 3 + 8 + 2d against d + 1 characters (8d + 8);
+ * - `true`, `false`, `null` cost 4 against at least 5; a container 4 + 3 + 4 against 2 (16);
+ * - the root container's 8 bytes against its closing bracket.
+ * The worst case is a one-digit number, 15 bytes for 2 characters: 7.5 a character. Whitespace
+ * and escapes only add characters; duplicate keys, which jsonb drops, only remove bytes.
+ * The 32 more cover a root scalar's wrapping array, should one ever be measured.
+ */
+export function manifestBytesBound(text: string): number {
+  let inside = 0;
+  let outside = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (!inString) {
+      outside += 1;
+      inString = code === 0x22;
+    } else if (code === 0x22) {
+      outside += 1;
+      inString = false;
+    } else if (code === 0x5c) {
+      // An escape: the next character is never the closing quote. Both count as written, at
+      // least the byte the escape stands for.
+      inside += 2;
+      i += 1;
+    } else {
+      // UTF-8 bytes of a UTF-16 unit; a surrogate pair is 4 bytes, 2 for each half.
+      inside += code < 0x80 ? 1 : code < 0x800 || (code >= 0xd800 && code <= 0xdfff) ? 2 : 3;
+    }
+  }
+  return inside + 8 * outside + 32;
+}
+
+/**
+ * Why a built manifest cannot be stored (CMS-142, Q11 a): `bytes`, its size as the database
+ * measures it, is over the cap. `path` names what was published, as a whole.
+ */
+export function manifestSizeIssues(
+  bytes: number,
+  path: 'playlist' | 'schedule' | 'layout',
+): PublishIssue[] {
+  if (bytes <= MAX_MANIFEST_BYTES) return [];
+  const kb = (n: number) => Math.ceil(n / 1024);
+  return [
+    {
+      index: null,
+      code: 'manifest_too_large',
+      path,
+      message: `The ${path} is too large to send to a screen: it makes a screen document of ${kb(bytes)} KB, and the most is ${kb(MAX_MANIFEST_BYTES)} KB. Remove some items: each app or web page item carries a full copy of its settings.`,
+    },
+  ];
+}
+
 export interface PlanPublicationInput {
   readonly display: DisplayTarget;
   readonly items: readonly DraftItem[];
@@ -204,6 +301,11 @@ export interface PlanPublicationInput {
    * organisation's flag, both on. Absent or false: a web item is refused.
    */
   readonly webPagesEnabled?: boolean;
+  /**
+   * Whether directories are switched on (DIRECTORY_APPS_ENABLED, CMS-142). Absent or false: a
+   * directory item is refused.
+   */
+  readonly directoryEnabled?: boolean;
 }
 
 // The type only: markPlanned stays off the package's entry (planned.ts, DEC-23).
@@ -216,7 +318,8 @@ export type PlanPublicationResult =
 /**
  * The publishing rule, independent of any route implementation:
  * 1. the playlist must be valid and every item ready;
- * 2. the target route must accept the resulting draft.
+ * 2. it must not hold a map with touch on beside a web page;
+ * 3. the target route must accept the resulting draft.
  * On success the caller assigns an id and calls `buildManifest`.
  */
 export function planPublication(input: PlanPublicationInput): PlanPublicationResult {
@@ -228,27 +331,28 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
     input.limits,
     input.playback,
     { enabled: input.webPagesEnabled === true },
+    input.directoryEnabled === true,
   );
   if (!built.ok) return built;
-  const issues = input.route.validate(built.draft);
+  const issues = [...touchWithWebIssues(built.draft.items), ...input.route.validate(built.draft)];
   if (issues.length > 0) return { ok: false, issues };
   return { ok: true, draft: markPlanned(built.draft) };
 }
 
 /**
- * Distinct asset ids of every file a manifest names, in first-use order: its media items' and its
- * web items' fallback images (`manifestItemFiles`), so a fallback gets a download URL as any
- * other asset.
+ * Distinct asset ids of every file a manifest names, in first-use order: its media items', its
+ * web items' fallback images and its wayfinding items' maps (`manifestItemDownloads`), so each
+ * gets a download URL as any other asset.
  */
 export function manifestAssetIds(manifest: Manifest): string[] {
-  return [...new Set(manifest.assets.flatMap(manifestItemFiles).map((a) => a.assetId))];
+  return [...new Set(manifest.assets.flatMap(manifestItemDownloads).map((a) => a.assetId))];
 }
 
 /** Total bytes a player must store for a manifest (each distinct asset once). */
 export function manifestStorageBytes(manifest: Manifest): number {
   const seen = new Set<string>();
   let total = 0;
-  for (const asset of manifest.assets.flatMap(manifestItemFiles)) {
+  for (const asset of manifest.assets.flatMap(manifestItemDownloads)) {
     if (seen.has(asset.sha256)) continue;
     seen.add(asset.sha256);
     total += asset.bytes;

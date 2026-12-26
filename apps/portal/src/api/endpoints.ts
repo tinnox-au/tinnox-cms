@@ -42,10 +42,15 @@ import {
   TagListResponseSchema,
   WebPageDtoSchema,
   WebPageListResponseSchema,
+  WayfindingAppDtoSchema,
+  WayfindingAppListResponseSchema,
+  WayfindingClosureDtoSchema,
+  WayfindingClosureListResponseSchema,
   WayfindingLinkDtoSchema,
   WayfindingLinkListResponseSchema,
   WayfindingMapDtoSchema,
   WayfindingMapListResponseSchema,
+  WayfindingMapScreensResponseSchema,
   WayfindingVersionDtoSchema,
   WayfindingVersionListResponseSchema,
   type AlertRecipientDto,
@@ -103,11 +108,18 @@ import {
   type WebPageCreate,
   type WebPageDto,
   type WebPagePatch,
+  type WayfindingAppCreate,
+  type WayfindingAppDto,
+  type WayfindingAppPatch,
+  type WayfindingClosureCreate,
+  type WayfindingClosureDto,
+  type WayfindingClosureListResponse,
   type WayfindingLinkCreate,
   type WayfindingLinkDto,
   type WayfindingMapCreate,
   type WayfindingMapDto,
   type WayfindingMapPatch,
+  type WayfindingMapScreensResponse,
   type WayfindingPublishRequest,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
@@ -139,7 +151,7 @@ export function pushRefusedForLicence(
 const CreatedPlaylistSchema = z.union([PlaylistDtoSchema, PlaylistSummaryDtoSchema]);
 
 /**
- * The stored version a whole-document save starts from: the playlist, schedule or layout as the
+ * The stored version a whole-document save starts from: the playlist, schedule, layout or app as the
  * API answered it. Its `updatedAt` travels as `expectedUpdatedAt` (D24, adoption plan step 41c),
  * so a save can only name a version that was read, never one made up.
  */
@@ -147,6 +159,12 @@ export interface StoredVersion {
   readonly id: string;
   readonly updatedAt: string;
 }
+
+/**
+ * A PATCH with no whole set of tags (D24): a form sends the tags it put on and took off
+ * (`tagChanges`), so it cannot write over what someone else changed since it was opened.
+ */
+type WithoutTagSet<P extends { tagIds?: unknown }> = Omit<P, 'tagIds'>;
 
 /** Query of `GET /api/audit`. The filters combine, and paging with `before` keeps them. */
 export interface AuditQuery {
@@ -177,11 +195,25 @@ export interface Endpoints {
   getDisplay(id: string, signal?: AbortSignal): Promise<DisplayDto>;
   createDisplay(input: DisplayCreateInput): Promise<DisplayDto>;
   /**
-   * Also sets the description, the tags (the complete new set) and the assigned playlist,
+   * Also sets the description, the tags (what to add and remove) and the assigned playlist,
    * schedule or layout: a display has at most one, so assigning one clears the others.
-   * Assigning changes nothing on the display until a push.
+   * Assigning changes nothing on the display until a push. Not the working hours:
+   * `patchWorkingHours`.
    */
-  patchDisplay(id: string, patch: ChangedFields<DisplayPatch>): Promise<DisplayDto>;
+  patchDisplay(
+    id: string,
+    patch: ChangedFields<
+      Omit<WithoutTagSet<DisplayPatch>, 'workingHours' | 'expectedWorkingHours'>
+    >,
+  ): Promise<DisplayDto>;
+  /**
+   * The working hours, edited from those of `from`. They are replaced whole, so they are sent with
+   * the hours they were edited from: 409 `stale` while other hours are stored (D24).
+   */
+  patchWorkingHours(
+    from: Pick<DisplayDto, 'id' | 'workingHours'>,
+    patch: ChangedFields<Pick<DisplayPatch, 'workingHours'>>,
+  ): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -192,8 +224,8 @@ export interface Endpoints {
 
   listMedia(signal?: AbortSignal): Promise<MediaListResponse>;
   getMedia(id: string, signal?: AbortSignal): Promise<MediaDto>;
-  /** Name, description, default duration (images only), folder and tags (the complete new set). */
-  patchMedia(id: string, patch: ChangedFields<MediaPatch>): Promise<MediaDto>;
+  /** Name, description, default duration (images only), folder and tags (what to add and remove). */
+  patchMedia(id: string, patch: ChangedFields<WithoutTagSet<MediaPatch>>): Promise<MediaDto>;
   /**
    * The playlists that contain a media item, the displays currently given it, and the web pages
    * that fall back to it (CMS-18).
@@ -217,8 +249,14 @@ export interface Endpoints {
   listApps(signal?: AbortSignal): Promise<AppDto[]>;
   getApp(id: string, signal?: AbortSignal): Promise<AppDto>;
   createApp(input: AppCreate): Promise<AppDto>;
-  /** `content.type` must be the app's own type. */
-  patchApp(id: string, patch: ChangedFields<AppPatch>): Promise<AppDto>;
+  /**
+   * `content.type` must be the app's own type. Content is replaced whole, so it is sent with the
+   * version of `from` (D24); a name or a description alone is not.
+   */
+  patchApp(
+    from: StoredVersion,
+    patch: ChangedFields<Omit<AppPatch, 'expectedUpdatedAt'>>,
+  ): Promise<AppDto>;
   /** 409 `app_in_use` while a live playlist contains the app. */
   deleteApp(id: string): Promise<void>;
 
@@ -262,11 +300,13 @@ export interface Endpoints {
   /**
    * Imports a map the browser's checker passed as a draft (`map.write`): only a checked map can be
    * sent. The body is its normalised document; the server checks it again and answers 400 with
-   * the checker's findings as details.
+   * the checker's findings as details. A map edited here names `versionsSeen`, how many versions
+   * the page saw it have: 409 `stale` when another came since, and nothing is stored.
    */
   importWayfindingVersion(
     mapId: string,
     checked: CheckedWayfindingMap,
+    versionsSeen?: number,
   ): Promise<WayfindingVersionDto>;
   /**
    * Publishes a draft (`map.publish`, W4). 409 `stale` when another publish or a withdrawal came
@@ -281,6 +321,48 @@ export interface Endpoints {
   createWayfindingLink(mapId: string, input: WayfindingLinkCreate): Promise<WayfindingLinkDto>;
   /** Revokes a link for good (`map.link`): its printed code stops working. */
   revokeWayfindingLink(id: string): Promise<WayfindingLinkDto>;
+  /**
+   * What is closed on a map (step 5.2; `org.read`): in force, to come and ended in the last days,
+   * with the places besides the entrances that visitors start from.
+   */
+  listWayfindingClosures(
+    mapId: string,
+    signal?: AbortSignal,
+  ): Promise<WayfindingClosureListResponse>;
+  /**
+   * Closes paths, lifts, stairs or doors for a time (`map.write`). 409 `stale` when another version
+   * was published or another closure added meanwhile; 409 `conflict` naming `confirmsCutOff` when
+   * it cuts places off and the member has not confirmed that.
+   */
+  createWayfindingClosure(
+    mapId: string,
+    input: WayfindingClosureCreate,
+  ): Promise<WayfindingClosureDto>;
+  /** Ends a closure now, or takes back one to come. 404 when it has ended already. */
+  clearWayfindingClosure(id: string): Promise<WayfindingClosureDto>;
+  /**
+   * The screens whose current publication holds a version of the map, how many of them show a
+   * version that is no longer the published one, and the first few of those by name (CMS-117).
+   */
+  getWayfindingMapScreens(
+    mapId: string,
+    signal?: AbortSignal,
+  ): Promise<WayfindingMapScreensResponse>;
+
+  /**
+   * Wayfinding apps, a map on a screen (CMS-117). Every member reads them, also while the
+   * organisation's wayfinding is switched off. Creating and editing need `content.write` and
+   * answer 409 `conflict` while it is off; deleting needs `content.delete`. A refused field is a
+   * 400 `validation_failed` with one sentence for it. An edit sends the categories it added and
+   * removed, never the whole set, which would write over a colleague's (D24).
+   */
+  listWayfindingApps(signal?: AbortSignal): Promise<WayfindingAppDto[]>;
+  createWayfindingApp(input: WayfindingAppCreate): Promise<WayfindingAppDto>;
+  patchWayfindingApp(
+    id: string,
+    patch: ChangedFields<Omit<WayfindingAppPatch, 'categories'>>,
+  ): Promise<WayfindingAppDto>;
+  deleteWayfindingApp(id: string): Promise<void>;
 
   /** A summary's `holdsWebPage` says whether the playlist holds a web page (`playlistSummary.ts`). */
   listPlaylists(signal?: AbortSignal): Promise<PortalPlaylistSummary[]>;
@@ -386,6 +468,11 @@ export interface Endpoints {
   removeAlertRecipient(id: string): Promise<void>;
   /** Public: the confirmation page posts the token from its link. 404 for any link not valid. */
   confirmAlertRecipient(token: string): Promise<void>;
+  /**
+   * Public: the licence contact confirmation page posts the token from its link
+   * (docs/licence-email-phase-design.md section 3.2). 404 for any link not valid.
+   */
+  confirmLicenceContact(token: string): Promise<void>;
 
   /**
    * Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md). Every active message and
@@ -435,6 +522,13 @@ export function createEndpoints(client: ApiClient): Endpoints {
     patchDisplay(id, patch) {
       return client.request(
         { method: 'PATCH', path: ROUTES.display(id), body: patch },
+        DisplayDtoSchema,
+      );
+    },
+    patchWorkingHours(from, patch) {
+      const body = { ...patch, expectedWorkingHours: from.workingHours };
+      return client.request(
+        { method: 'PATCH', path: ROUTES.display(from.id), body },
         DisplayDtoSchema,
       );
     },
@@ -526,8 +620,10 @@ export function createEndpoints(client: ApiClient): Endpoints {
     createApp(input) {
       return client.request({ method: 'POST', path: ROUTES.apps, body: input }, AppDtoSchema);
     },
-    patchApp(id, patch) {
-      return client.request({ method: 'PATCH', path: ROUTES.app(id), body: patch }, AppDtoSchema);
+    patchApp(from, patch) {
+      const body =
+        patch.content === undefined ? patch : { ...patch, expectedUpdatedAt: from.updatedAt };
+      return client.request({ method: 'PATCH', path: ROUTES.app(from.id), body }, AppDtoSchema);
     },
     deleteApp(id) {
       return client.requestNoContent({ method: 'DELETE', path: ROUTES.app(id) });
@@ -589,9 +685,14 @@ export function createEndpoints(client: ApiClient): Endpoints {
         z.record(z.string(), z.unknown()),
       );
     },
-    importWayfindingVersion(mapId, checked) {
+    importWayfindingVersion(mapId, checked, versionsSeen) {
+      const path = ROUTES.wayfindingMapVersions(mapId);
       return client.request(
-        { method: 'POST', path: ROUTES.wayfindingMapVersions(mapId), body: checked.map },
+        {
+          method: 'POST',
+          path: versionsSeen === undefined ? path : `${path}?versionsSeen=${String(versionsSeen)}`,
+          body: checked.map,
+        },
         WayfindingVersionDtoSchema,
       );
     },
@@ -626,6 +727,51 @@ export function createEndpoints(client: ApiClient): Endpoints {
         { method: 'POST', path: ROUTES.wayfindingLinkRevoke(id), body: {} },
         WayfindingLinkDtoSchema,
       );
+    },
+    listWayfindingClosures(mapId, signal) {
+      return client.request(
+        get(ROUTES.wayfindingMapClosures(mapId), signal),
+        WayfindingClosureListResponseSchema,
+      );
+    },
+    createWayfindingClosure(mapId, input) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingMapClosures(mapId), body: input },
+        WayfindingClosureDtoSchema,
+      );
+    },
+    clearWayfindingClosure(id) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingClosureClear(id), body: {} },
+        WayfindingClosureDtoSchema,
+      );
+    },
+    getWayfindingMapScreens(mapId, signal) {
+      return client.request(
+        get(ROUTES.wayfindingMapScreens(mapId), signal),
+        WayfindingMapScreensResponseSchema,
+      );
+    },
+
+    async listWayfindingApps(signal) {
+      return (
+        await client.request(get(ROUTES.wayfindingApps, signal), WayfindingAppListResponseSchema)
+      ).items;
+    },
+    createWayfindingApp(input) {
+      return client.request(
+        { method: 'POST', path: ROUTES.wayfindingApps, body: input },
+        WayfindingAppDtoSchema,
+      );
+    },
+    patchWayfindingApp(id, patch) {
+      return client.request(
+        { method: 'PATCH', path: ROUTES.wayfindingApp(id), body: patch },
+        WayfindingAppDtoSchema,
+      );
+    },
+    deleteWayfindingApp(id) {
+      return client.requestNoContent({ method: 'DELETE', path: ROUTES.wayfindingApp(id) });
     },
 
     async listPlaylists(signal) {
@@ -817,6 +963,13 @@ export function createEndpoints(client: ApiClient): Endpoints {
       return client.requestNoContent({
         method: 'POST',
         path: ROUTES.alertRecipientConfirm,
+        body: { token },
+      });
+    },
+    confirmLicenceContact(token) {
+      return client.requestNoContent({
+        method: 'POST',
+        path: ROUTES.licenceContactConfirm,
         body: { token },
       });
     },

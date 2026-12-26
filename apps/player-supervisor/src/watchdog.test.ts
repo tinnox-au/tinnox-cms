@@ -235,6 +235,7 @@ async function rig(options: RigOptions = {}): Promise<Rig> {
   const make = () =>
     Watchdog.open({
       elapsed: () => clock.t,
+      touchImage: false,
       store,
       restartBrowser: action('browser', options.browser),
       restartDevice: action('device', options.device),
@@ -559,6 +560,7 @@ describe('the watchdog', () => {
     const events: string[] = [];
     const watchdog = await Watchdog.open({
       elapsed: () => clock.t,
+      touchImage: false,
       store: new MemoryStore('armed'),
       restartBrowser: null,
       restartDevice: null,
@@ -617,14 +619,21 @@ type PageMode = 'healthy' | 'frozen' | 'fatal' | 'flaky';
 interface Outcome {
   deviceRestarts: number;
   browserRestarts: number;
+  coveredRestarts: number;
   violations: string[];
 }
 
-async function simulate(seed: number, hours: number): Promise<Outcome> {
+/** With `touch`, a kiosk whose page a visitor covers, and one signal that counts. */
+async function simulate(seed: number, hours: number, touch = false): Promise<Outcome> {
   const rand = random(seed);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(rand() * items.length)] as T;
   const store = new MemoryStore(pick(['absent', 'armed', 'disarmed', 'corrupt'] as const));
-  const outcome: Outcome = { deviceRestarts: 0, browserRestarts: 0, violations: [] };
+  const outcome: Outcome = {
+    deviceRestarts: 0,
+    browserRestarts: 0,
+    coveredRestarts: 0,
+    violations: [],
+  };
   const STEP = 5_000;
 
   let clock = { t: 0 };
@@ -643,10 +652,14 @@ async function simulate(seed: number, hours: number): Promise<Outcome> {
     const run = clock;
     return Watchdog.open({
       elapsed: () => run.t,
+      touchImage: touch,
+      settings: { ...LADDER_SETTINGS, inFrontSignals: ['visible'] },
       store,
       restartBrowser: action('browser'),
       restartDevice: action('device'),
-      record: () => Promise.resolve(),
+      record: async (event) => {
+        if (event === 'watchdog_covered') outcome.coveredRestarts += 1;
+      },
     });
   };
 
@@ -655,6 +668,9 @@ async function simulate(seed: number, hours: number): Promise<Outcome> {
   let pageStart = clock.t;
   let lastPageReport: number | null = null;
   let nextFlaky = 0;
+  let visitor = false;
+  let covered = false;
+  let lastSaid: number | null = null;
   // The world's own measure of the reports, per run: the stretch with no silence.
   let streakStart: number | null = null;
   // A flag armed before the simulation counts as a stretch earned before it.
@@ -693,7 +709,17 @@ async function simulate(seed: number, hours: number): Promise<Outcome> {
       }
       lastPageReport = t;
       longestSinceDevice = Math.max(longestSinceDevice, t - streakStart);
-      watchdog.report();
+      if (touch) {
+        // A load's first report says nothing of the page.
+        const first = lastSaid === null || lastSaid < pageStart;
+        lastSaid = t;
+        // Someone comes now and then, and covers the page again and again while there.
+        if (rand() < 1 / 200) visitor = !visitor;
+        if (visitor && rand() < 0.5) covered = true;
+        watchdog.report(first ? null : { visible: !covered, focused: true, touchPoints: 1 });
+      } else {
+        watchdog.report();
+      }
     }
     await watchdog.tick();
 
@@ -702,6 +728,7 @@ async function simulate(seed: number, hours: number): Promise<Outcome> {
       if (a === 'browser') {
         outcome.browserRestarts += 1;
         pageStart = t;
+        covered = false;
         if (mode === 'frozen' && rand() < 0.5) mode = 'healthy';
         if (mode === 'fatal' && rand() < 0.05) mode = 'healthy';
       } else {
@@ -748,6 +775,22 @@ describe('the bound on device restarts', () => {
     // Not vacuous: the runs restarted the device and the browser.
     expect(devices).toBeGreaterThan(5);
     expect(browsers).toBeGreaterThan(devices * 3);
+  }, 60_000);
+
+  it('holds on a kiosk whose page is covered again and again', async () => {
+    let devices = 0;
+    let covered = 0;
+    const violations: string[] = [];
+    for (let seed = 1; seed <= 24; seed += 1) {
+      const outcome = await simulate(seed, 24, true);
+      devices += outcome.deviceRestarts;
+      covered += outcome.coveredRestarts;
+      violations.push(...outcome.violations);
+    }
+    expect(violations).toEqual([]);
+    // Not vacuous: covering the page restarted browsers, and devices went down.
+    expect(covered).toBeGreaterThan(100);
+    expect(devices).toBeGreaterThan(5);
   }, 60_000);
 
   it('never restarts a device that has not reported for REARM_MS, whatever the store says first', async () => {

@@ -36,7 +36,7 @@ import {
 } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { purgePlayRecords } from '../src/housekeeping.ts';
+import { purgePlayRecords, purgePlayTotals } from '../src/housekeeping.ts';
 import {
   PLAY_BATCH_FACTS_SQL,
   PLAY_ITEMS_SQL,
@@ -47,11 +47,13 @@ import {
   appItem,
   asMigratorIn,
   assignLayout,
+  assignPlaylist,
   assignSchedule,
   capturedLogs,
   createApp,
   createDisplay,
   createLayout,
+  createWayfindingApp,
   createOrg,
   createPlaylist,
   createSchedule,
@@ -61,6 +63,7 @@ import {
   layoutZones,
   pairPlayer,
   PLAYER_ORIGIN,
+  publishedWayfindingMap,
   publishImages,
   push,
   reachedBefore,
@@ -70,6 +73,7 @@ import {
   signIn,
   startTestApp,
   statementHolds,
+  switchWayfinding,
   type Operator,
   type PairedPlayer,
   type TestApp,
@@ -545,6 +549,61 @@ describe('POST /player/plays', () => {
       expect(logged(batch['batchId'])).toMatchObject([
         { msg: 'play records were dropped', droppedBy: { zone: 3, item_index: 1 } },
       ]);
+    });
+
+    it('[B21] stores a map’s play by its Wayfinding app, in a playlist and in a zone of a layout (manifest version 7)', async () => {
+      await switchWayfinding(orgA, true);
+      const campus = await publishedWayfindingMap(alice, 'Plays campus');
+      // No code: this suite's API has no map host (MAP_ORIGIN), which a link's address needs.
+      const map = await createWayfindingApp(alice, campus, { name: 'Plays map', linkId: null });
+      const image = (await readyImage(t, alice)).id;
+
+      // A playlist of an image and the map.
+      const single = await createDisplay(alice, orgA, 'Map in a playlist');
+      const playlist = await createPlaylist(alice, 'Map loop', [
+        imageItem(image),
+        appItem(map.id, 30),
+      ]);
+      await assignPlaylist(alice, single.id, playlist);
+      expect((await push(alice, [single.id])).status).toBe(200);
+      const singlePublication = (await desiredPublicationId(alice, single.id)) ?? '';
+      const singlePlayer = await pairPlayer(t, alice, single.id);
+      expect(
+        await replyOf(
+          await send(
+            singlePlayer,
+            envelope([rec(singlePublication, { itemIndex: 1, durationMs: 30_000 })]),
+          ),
+        ),
+      ).toEqual({ stored: 1, dropped: 0, duplicate: false });
+      expect(
+        (await recordsOf(orgA, single.id)).map((r) => [r.item_index, r.zone, r.media_id, r.app_id]),
+      ).toEqual([[1, 0, null, map.id]]);
+
+      // A layout: an image in the main zone, the map in the band, which is zone 1.
+      const zoned = await createDisplay(alice, orgA, 'Map in a zone');
+      const main = await createPlaylist(alice, 'Beside the map', [imageItem(image)]);
+      const band = await createPlaylist(alice, 'The map', [appItem(map.id, 30)]);
+      const layout = await createLayout(alice, 'Image and map', layoutZones(main, band, 40));
+      await assignLayout(alice, zoned.id, layout.id);
+      expect((await push(alice, [zoned.id])).status).toBe(200);
+      const zonedPublication = (await desiredPublicationId(alice, zoned.id)) ?? '';
+      const zonedPlayer = await pairPlayer(t, alice, zoned.id);
+      expect(
+        await replyOf(
+          await send(
+            zonedPlayer,
+            envelope([
+              rec(zonedPublication, { itemIndex: 1, zone: 1, durationMs: 30_000 }),
+              // The map's index in the main zone is no item of it.
+              rec(zonedPublication, { itemIndex: 1, zone: 0, durationMs: 30_000 }),
+            ]),
+          ),
+        ),
+      ).toEqual({ stored: 1, dropped: 1, duplicate: false });
+      expect(
+        (await recordsOf(orgA, zoned.id)).map((r) => [r.item_index, r.zone, r.media_id, r.app_id]),
+      ).toEqual([[1, 1, null, map.id]]);
     });
 
     it('stores a hundred records in one batch, identical ones included, and logs that they overlap', async () => {
@@ -1557,6 +1616,140 @@ describe('POST /player/plays', () => {
       expect(purged.records).toBeGreaterThanOrEqual(1);
       expect(await batchesOf(orgA, s.id)).toEqual([]);
       expect(await recordsOf(orgA, s.id)).toEqual([]);
+    });
+
+    it('removes the totals of blocks a day past the retention, in every organisation, in rounds, and keeps the rest', async () => {
+      const purge = (
+        size?: { rowsPerRound: number; maxRounds: number },
+        retentionDays = t.config.limits.playRecordRetentionDays,
+      ) =>
+        purgePlayTotals({
+          db: t.ctx.db,
+          limits: { ...t.config.limits, playRecordRetentionDays: retentionDays },
+          ...(size === undefined ? {} : { size }),
+        });
+      await purge();
+      const mine = await playing(alice, orgA, 'Totals, mine', 1);
+      const theirs = await playing(bob, orgB, 'Totals, theirs', 1);
+      /** Plants one record that ended `days` days (and a minute more) ago; the trigger adds it up. */
+      const plant = (org: TestOrg, on: { id: string; publicationId: string }, days: number) =>
+        asMigratorIn(org.orgId, (client) =>
+          client.query(
+            `WITH b AS (
+               INSERT INTO play_batch (org_id, display_id, registration_id, batch_id, sent_at,
+                                       records, dropped, lost)
+               SELECT $1, $2, pr.id, gen_random_uuid(), now(), 1, 0, 0
+               FROM player_registration pr WHERE pr.display_id = $2 AND pr.revoked_at IS NULL
+               RETURNING id
+             )
+             INSERT INTO play_record (org_id, display_id, batch, publication_id, item_index, zone,
+                                      media_id, ended_at, duration_ms, plays, end_reason, obscured,
+                                      clock, time_uncertain, evidence_type)
+             SELECT $1, $2, b.id, $3, 0, 0, gen_random_uuid(),
+                    now() - make_interval(days => $4, mins => 1), 1000, 1, 'completed', 'none',
+                    'server', false, 'logged'
+             FROM b`,
+            [org.orgId, on.id, on.publicationId, days],
+          ),
+        );
+      const totals = async (org: TestOrg, id: string): Promise<unknown> => {
+        let found: unknown;
+        await asMigratorIn(org.orgId, async (client) => {
+          const { rows } = await client.query<{ quarters: number; days: number }>(
+            `SELECT (SELECT count(*)::int FROM play_quarter WHERE display_id = $1) AS quarters,
+                    (SELECT count(*)::int FROM play_day WHERE display_id = $1) AS days`,
+            [id],
+          );
+          found = rows[0];
+        });
+        return found;
+      };
+      for (const days of [97, 96, 95, 92, 0]) await plant(orgA, mine, days);
+      await plant(orgB, theirs, 95);
+
+      // One row of each table a round, two rounds: the bound, with old rows left.
+      expect(await purge({ rowsPerRound: 1, maxRounds: 2 })).toEqual({
+        quarters: 2,
+        days: 2,
+        rounds: 2,
+        stopped: 'round_bound',
+      });
+      // Oldest first: the two oldest of the first organisation went.
+      expect(await totals(orgA, mine.id)).toEqual({ quarters: 3, days: 3 });
+      expect(await totals(orgB, theirs.id)).toEqual({ quarters: 1, days: 1 });
+      expect(await purge()).toEqual({ quarters: 2, days: 2, rounds: 1, stopped: 'short_round' });
+      expect(await totals(orgA, mine.id)).toEqual({ quarters: 2, days: 2 });
+      expect(await totals(orgB, theirs.id)).toEqual({ quarters: 0, days: 0 });
+      // Under the function's floor of nine days the run reports the refusal and removes nothing:
+      // a day is added to the retention, so 7 is the first that asks for less.
+      const refused = await purge(undefined, 7);
+      expect(refused).toMatchObject({ quarters: 0, days: 0, rounds: 0, stopped: 'failed' });
+      expect(String((refused.error as Error).message)).toMatch(/at least nine days/);
+      expect(await totals(orgA, mine.id)).toEqual({ quarters: 2, days: 2 });
+    });
+
+    it('keeps the totals of a day until its last record is past the retention, and goes on while either table has a full round', async () => {
+      const kept = await playing(alice, orgA, 'Totals, edges', 1);
+      const media = randomUUID();
+      /** Plants records of one item that ended at `ends` (SQL for a set of instants). */
+      const plant = (ends: string) =>
+        asMigratorIn(orgA.orgId, (client) =>
+          client.query(
+            `WITH b AS (
+               INSERT INTO play_batch (org_id, display_id, registration_id, batch_id, sent_at,
+                                       records, dropped, lost)
+               SELECT $1, $2, pr.id, gen_random_uuid(), now(), 1, 0, 0
+               FROM player_registration pr WHERE pr.display_id = $2 AND pr.revoked_at IS NULL
+               RETURNING id
+             )
+             INSERT INTO play_record (org_id, display_id, batch, publication_id, item_index, zone,
+                                      media_id, ended_at, duration_ms, plays, end_reason, obscured,
+                                      clock, time_uncertain, evidence_type)
+             SELECT $1, $2, b.id, $3, 0, 0, $4, e.at, 1000, 1, 'completed', 'none', 'server',
+                    false, 'logged'
+             FROM b CROSS JOIN (${ends}) AS e(at)`,
+            [orgA.orgId, kept.id, kept.publicationId, media],
+          ),
+        );
+      const left = async (): Promise<unknown> => {
+        let found: unknown;
+        await asMigratorIn(orgA.orgId, async (client) => {
+          const { rows } = await client.query<{ quarters: number; days: number }>(
+            `SELECT (SELECT count(*)::int FROM play_quarter WHERE display_id = $1) AS quarters,
+                    (SELECT count(*)::int FROM play_day WHERE display_id = $1) AS days`,
+            [kept.id],
+          );
+          found = rows[0];
+        });
+        return found;
+      };
+      const purge = (size?: { rowsPerRound: number; maxRounds: number }) =>
+        purgePlayTotals({
+          db: t.ctx.db,
+          limits: t.config.limits,
+          ...(size === undefined ? {} : { size }),
+        });
+      await purge();
+
+      // Exactly the retention ago: its blocks started before that, and are kept a day longer.
+      const { playRecordRetentionDays: days } = t.config.limits;
+      await plant(`SELECT now() - make_interval(days => ${String(days)})`);
+      expect(await purge()).toMatchObject({ quarters: 0, days: 0 });
+      expect(await left()).toEqual({ quarters: 1, days: 1 });
+
+      // Six quarters of one old day: the days run short in the first round, the quarters do not.
+      await plant(
+        `SELECT date_trunc('day', now(), 'UTC') - make_interval(days => ${String(days + 5)})
+                + make_interval(mins => 15 * n) FROM generate_series(0, 5) AS n`,
+      );
+      expect(await left()).toEqual({ quarters: 7, days: 2 });
+      expect(await purge({ rowsPerRound: 2, maxRounds: 100 })).toEqual({
+        quarters: 6,
+        days: 1,
+        rounds: 4,
+        stopped: 'short_round',
+      });
+      expect(await left()).toEqual({ quarters: 1, days: 1 });
     });
   });
 });

@@ -23,9 +23,10 @@ import {
   expectPhoneWidth,
   usePortalDocument,
 } from './a11y.test-support.ts';
-import { apiClient } from './api/index.ts';
+import { api, apiClient } from './api/index.ts';
 import { routes } from './App.tsx';
 import {
+  DIRECTORY_PAGE_SCANS,
   LICENCE_SCANS,
   MID_WIDTH,
   MID_WIDTH_PAGES,
@@ -40,7 +41,7 @@ import {
 } from './pageScans.test-support.tsx';
 import { expectSelectionBarFits, PHONE_WIDTH } from './ui/selectionBar.test-support.ts';
 import { BUILD_META_NAME } from './lib/buildId.ts';
-import { ID } from './lib/mediaLibrary.test-support.ts';
+import { app, ID } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES } from './routes.manifest.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
@@ -269,6 +270,32 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
     }
   }
 
+  // Card CMS-142: the app editor with a Directory open, a paged one and the read-only table.
+  for (const scheme of SCHEMES) {
+    for (const scan of DIRECTORY_PAGE_SCANS) {
+      it(`${scan.name} (${scheme})`, async () => {
+        await emulateColorScheme(scheme);
+        vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(scan.role));
+        vi.mocked(api.getApp).mockResolvedValue(
+          app(1, {
+            name: 'Lobby directory',
+            content: { type: 'directory', settings: scan.settings },
+          }),
+        );
+        const screen = await render(
+          <SessionProvider>
+            <SignedIn at={`/apps/${ID(1)}`} />
+          </SessionProvider>,
+        );
+        const ready = scan.ready(screen);
+        for (const locator of Array.isArray(ready) ? ready : [ready]) {
+          await expect.element(locator).toBeInTheDocument();
+        }
+        await expectAccessible(`page ${scan.name} (${scheme})`);
+      });
+    }
+  }
+
   // Card CMS-47 (FE-10): the bar of a list page with rows ticked, which no first-state scan shows.
   // The viewport is set to a phone's, so the bar is the one a phone shows; it is scanned, and measured.
   for (const scheme of SCHEMES) {
@@ -312,11 +339,9 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       await expect.element(screen.getByRole('heading', { name: 'Clock 1' })).toBeInTheDocument();
       await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
       const column = document.querySelector<HTMLElement>('.tx-shell__column');
-      const strip = document.querySelector('.tx-new-build');
+      const strip = document.querySelector('.tx-notice-strip');
       const header = document.querySelector('.tx-page-header');
       if (column === null || strip === null || header === null) throw new Error('no shell');
-      // The strip is a direct child of the column: publishHeight writes the offset there.
-      expect(strip.parentElement).toBe(column);
       // The page is short: make the column tall enough for the header to stay stuck.
       const filler = document.createElement('div');
       filler.style.blockSize = '4000px';
@@ -327,7 +352,7 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       await expect
         .poll(() => header.getBoundingClientRect().top)
         .toBeCloseTo(strip.getBoundingClientRect().height, 0);
-      expect(column.style.getPropertyValue('--tx-notice-h')).not.toBe('');
+      expect(document.documentElement.style.getPropertyValue('--tx-notice-h')).not.toBe('');
     } finally {
       served.mockRestore();
       meta.remove();

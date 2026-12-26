@@ -92,7 +92,7 @@ describe('[B17] alert e-mails', () => {
     expect(confirmationEmail('Acme Pty Ltd', 'https://portal.example', 'TOKEN', 7)).toStrictEqual({
       subject: 'Confirm alert e-mails from TINNOX CMS',
       text: [
-        'Acme Pty Ltd asked to send screen alerts to this address. To agree, open this link within 7 days:',
+        'Acme Pty Ltd asked to send screen alerts to this address. To agree, open this link within 7 days and press "Confirm this address":',
         '',
         'https://portal.example/alerts/confirm#TOKEN',
         '',
@@ -110,6 +110,16 @@ describe('[B17] alert e-mails', () => {
     expect(mail.text).toContain('https://portal.example/alerts/confirm#TOKEN');
     expect(mail.text).toContain('ignore this e-mail and nothing more will be sent');
   });
+});
+
+it('breaks up a web address in the screen name of every alert, in the subject and the body', () => {
+  const named = { ...screen, name: 'Pay at\nhttps://x.example' };
+  const offline = offlineEmail(named, at, 60);
+  const online = onlineEmail(named, at);
+  for (const { text } of [offline, online, updateAlertEmail(named, 12, 'f', 13)])
+    expect(text).toMatch(/^Screen: Pay at https: \/\/x\. example\nSite: Head office\n/);
+  expect(offline.subject).toBe('Screen not reporting: Pay at https: //x. example');
+  expect(online.subject).toBe('Screen reporting again: Pay at https: //x. example');
 });
 
 describe('[UPD-03] player update alert e-mail', () => {

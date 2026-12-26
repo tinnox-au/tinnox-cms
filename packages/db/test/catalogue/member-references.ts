@@ -78,7 +78,7 @@ export const MEMBER_REFERENCES: Readonly<Record<string, MemberReference>> = {
   },
   'public.wayfinding_closure.created_by': {
     closes: 'record only',
-    how: "Who closed the paths or connectors. It is the organisation's closure once made: removing the member, or ending their sessions, does not reopen them. It ends at its end time, or when any holder of map.write clears it (docs/wayfinding-plan.md section 6.2; phase 5 writes closures, no route does yet).",
+    how: "Who closed the paths or connectors. It is the organisation's closure once made: removing the member, or ending their sessions, does not reopen them. It ends at its end time, or when any holder of map.write clears it (docs/wayfinding-plan.md section 6.2; apps/api/src/routes/wayfinding-closures.ts).",
   },
   'public.wayfinding_link.created_by': {
     closes: 'record only',

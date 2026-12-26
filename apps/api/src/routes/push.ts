@@ -69,7 +69,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.get(ROUTES.push, async (request): Promise<PushPlanResponse> => {
     const session = operatorOf(request);
     return readOrg(db, session.orgId, async (tx) => {
-      const assessments = await loadPushPlan(tx, ctx);
+      const assessments = await loadPushPlan(tx, ctx, request.log);
       return { items: assessments.map(toPlanRow), pendingCount: pendingCount(assessments) };
     });
   });
@@ -120,10 +120,7 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
             audit: unaudited('nothing_changed'),
           };
         }
-        // A try-out or locked organisation (licence spec 6.3, read without a lock: RES-136) has
-        // every screen with content rejected with licence_required alone, and an active one over
-        // its limit every parked screen with content with screen_parked alone (parked screens,
-        // section 3.3), whatever its push state: nothing is published.
+        // A refusal by the licences stands alone, whatever the content or the push state.
         const refusedByLicence = await readLicenceIssuesFor(
           tx,
           ctx,
@@ -176,7 +173,14 @@ export function registerPushRoutes(app: FastifyInstance, ctx: AppContext): void 
           via: 'push',
         });
         return {
-          value: { displayId, outcome: 'published', publicationId: made.value.id, issues: [] },
+          value: made.value.ok
+            ? { displayId, outcome: 'published', publicationId: made.value.row.id, issues: [] }
+            : {
+                displayId,
+                outcome: 'rejected',
+                publicationId: null,
+                issues: issueDetails(made.value.issues),
+              },
           audit: made.audit,
         };
       },

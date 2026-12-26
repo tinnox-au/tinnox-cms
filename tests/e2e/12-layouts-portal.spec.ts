@@ -42,7 +42,14 @@ let displayId = '';
 
 interface StoredLayout {
   name: string;
-  zones: { playlist: { id: string }; x: number; y: number; width: number; height: number }[];
+  zones: {
+    name?: string | null;
+    playlist: { id: string };
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }[];
 }
 
 async function storedLayout(id: string): Promise<StoredLayout> {
@@ -144,6 +151,11 @@ test('a layout is created through the dialog by keyboard', async () => {
   await expect(name).toBeFocused();
 
   await page.keyboard.type(layoutName);
+  // The starting shape is one stop, on the band.
+  await page.keyboard.press('Tab');
+  await expect(
+    dialog.getByRole('radio', { name: 'Main zone and a band along the bottom' }),
+  ).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(main).toBeFocused();
   // A native select is the platform's own control and its keys differ by platform, so the
@@ -153,8 +165,7 @@ test('a layout is created through the dialog by keyboard', async () => {
   await expect(band).toBeFocused();
   await band.selectOption({ label: bandName });
   await expect(band).toHaveValue(bandId);
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  for (let back = 0; back < 3; back += 1) await page.keyboard.press('Shift+Tab');
   await expect(name).toBeFocused();
   await page.keyboard.press('Enter');
 
@@ -231,6 +242,9 @@ test('the band height is raised by keyboard, and the preview gives the pixel siz
   const firstSave = saveAnswer();
   await saveLayout(page);
   await expect(notifications(page).getByText('Layout saved').first()).toBeVisible();
+  await expect(
+    notifications(page).getByText('Nothing changes on a screen until you push.').first(),
+  ).toBeVisible();
   let answer = await firstSave;
   for (const key of ['ArrowUp', 'ArrowDown']) {
     const before = ((await answer.json()) as { updatedAt: string }).updatedAt;
@@ -299,6 +313,12 @@ test('LYX-05: the layout is assigned on the screen page, and a push brings the s
   await expect(after).toHaveAttribute('data-state', 'up_to_date');
   await expect(after.getByTestId('push-row-state')).toContainText('Up to date');
   await closePushDialog(page);
+
+  // The layout's editor names the screen, with a link to its page.
+  await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
+  await expect(
+    page.getByTestId('layout-fact-screens').getByRole('link', { name: screenName }),
+  ).toHaveAttribute('href', `/screens/${displayId}`);
 });
 
 test('a layout on a screen, and a playlist in a layout, cannot be deleted', async () => {
@@ -309,6 +329,8 @@ test('a layout on a screen, and a playlist in a layout, cannot be deleted', asyn
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   const dialog = page.getByRole('dialog', { name: `Delete ${layoutName}?` });
   await expect(dialog).toBeVisible();
+  // The list knows how many screens have it: the dialog says so before the server is asked.
+  await expect(dialog.getByText('Assigned to 1 screen')).toBeVisible();
   await page.getByTestId('layouts-delete-dialog-confirm').click();
   await expect(dialog.getByTestId('layouts-delete-screens')).toContainText(screenName);
   await expect(dialog.getByText('layout_in_use')).toBeVisible();
@@ -361,7 +383,9 @@ test('assigning a playlist to the screen replaces its layout, and the dialog say
 
   // Free again: the editor says so.
   await page.goto(`${PORTAL_URL}/layouts/${layoutId}`);
-  await expect(page.getByTestId('layout-fact-screens')).toHaveText('Not assigned');
+  const screens = page.getByTestId('layout-fact-screens');
+  await expect(screens).toContainText('Not assigned');
+  await expect(screens.getByRole('link')).toHaveAttribute('href', '/screens');
 });
 
 test('the layouts pages fit a phone without sideways scrolling', async () => {
@@ -393,6 +417,128 @@ test('an unassigned layout is deleted from its editor', async () => {
   await expect(notifications(page).getByText(`${layoutName} deleted`)).toBeVisible();
   await expect(page.getByTestId(`layouts-row-${layoutId}`)).toHaveCount(0);
   expect((await operator.api.get(`/api/layouts/${layoutId}`)).status()).toBe(404);
+});
+
+test('zones are sized by their edge fields, split, made main, removed and brought back with Undo, and stored to the basis point', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout edges ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  const zone = (n: number, part: string) => page.getByTestId(`layout-zone-${String(n)}-${part}`);
+  const choose = async (n: number, item: string) => {
+    await zone(n, 'actions').click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await expect(zone(0, 'bottom')).toHaveValue('85');
+
+  // A third of the height, typed to the hundredth: the preset ends and its band field goes.
+  await zone(0, 'bottom').fill('33.33');
+  await zone(1, 'top').fill('33.33');
+  await expect(page.getByLabel('Band height (%)')).toHaveCount(0);
+  await expect(zone(0, 'size')).toContainText('100 × 33.33 %');
+  await expect(zone(1, 'size')).toContainText('100 × 66.67 %');
+
+  // Zone 2 halved into columns; the new right half goes last and needs a playlist.
+  await choose(1, 'Split into columns');
+  await expect(zone(2, 'left')).toHaveValue('50');
+  await zone(2, 'playlist').selectOption({ label: bandName });
+
+  // The new zone becomes the main zone; the others keep their order.
+  await choose(2, 'Make main zone');
+  await expect(zone(0, 'left')).toHaveValue('50');
+  await expect(zone(0, 'playlist')).toHaveValue(bandId);
+
+  // The full-width top strip removed: the two zones under it grow up across it.
+  await choose(1, 'Remove zone');
+  await expect(zone(2, 'playlist')).toHaveCount(0);
+  await expect(zone(0, 'top')).toHaveValue('0');
+  await expect(zone(1, 'top')).toHaveValue('0');
+
+  await page.getByTestId('layout-undo').click();
+  await expect(page.getByTestId('layout-editor-announcer')).toHaveText('Undone: Zone 2 removed.');
+  await expect(zone(1, 'bottom')).toHaveValue('33.33');
+  await expect(zone(2, 'playlist')).toHaveValue(bandId);
+
+  await saveLayout(page);
+  expect(await storedLayout(id)).toMatchObject({
+    zones: [
+      { playlist: { id: bandId }, x: 5_000, y: 3_333, width: 5_000, height: 6_667 },
+      { playlist: { id: mainId }, x: 0, y: 0, width: 10_000, height: 3_333 },
+      { playlist: { id: bandId }, x: 0, y: 3_333, width: 5_000, height: 6_667 },
+    ],
+  });
+});
+
+test('a band is resized by dragging the edge it shares with the main zone, and the stored basis points follow', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout drag ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  const band = page.getByTestId('layout-preview-zone-1');
+  await band.scrollIntoViewIfNeeded();
+  // Clear of the main zone's handle along the shared edge, which is selected at the start.
+  await band.click({ position: { x: 8, y: 20 } });
+  const handle = page.getByTestId('layout-preview-handle-1-n');
+  await expect(handle).toBeVisible();
+  const from = await handle.boundingBox();
+  const content = await page.getByTestId('layout-preview-content').boundingBox();
+  if (from === null || content === null) throw new Error('the handle and the canvas are drawn');
+
+  // Up by a tenth of the content height, in steps: the line snaps to 75 %.
+  const x = from.x + from.width / 2;
+  const y = from.y + from.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - content.height / 10, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
+  await expect(page.getByTestId('layout-zone-0-bottom')).toHaveValue('75');
+  await expect(page.getByTestId('layout-band-percent')).toHaveValue('25');
+
+  await saveLayout(page);
+  expect((await storedLayout(id)).zones).toMatchObject(presetZones(25));
+});
+
+test('a zone is named and an edge set in the pixels of the shape shown, and both are stored', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout named ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  await page.getByTestId('layout-zone-1-name').fill('Ticker');
+  await expect(page.getByRole('group', { name: 'Band · Ticker' })).toBeVisible();
+  await expect(page.getByTestId('layout-preview-zone-1')).toContainText('Band · Ticker');
+
+  // Landscape is 1920 × 1080: 810 px down is three quarters.
+  await page.getByRole('radio', { name: 'Pixels' }).check();
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('918');
+  await page.getByTestId('layout-zone-1-top').fill('810');
+  await page.getByTestId('layout-zone-0-bottom').fill('810');
+  await saveLayout(page);
+
+  const [main, band] = presetZones(25);
+  expect((await storedLayout(id)).zones).toMatchObject([
+    { ...main, name: null },
+    { ...band, name: 'Ticker' },
+  ]);
+  // Per cent again after a reload: the unit is a way to type, not part of the layout.
+  await page.reload();
+  await expect(page.getByTestId('layout-zone-1-name')).toHaveValue('Ticker');
+  await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
 });
 
 test('no CSP violation and no web storage on the layouts pages', async () => {

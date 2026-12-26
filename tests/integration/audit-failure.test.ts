@@ -63,14 +63,17 @@ import {
   addMember,
   assignPlaylist,
   checkAlerts,
+  checkLicenceNotices,
   CLOCK,
   confirmAlertAddress,
+  confirmLicenceContact,
   createApp,
   createDisplay,
   createLayout,
   createOrg,
   createPlaylist,
   createSchedule,
+  createWayfindingApp,
   createWayfindingMap,
   createWebPage,
   declaredAudit,
@@ -78,7 +81,10 @@ import {
   heartbeatBody,
   imageItem,
   lastConfirmationToken,
+  licenceContact,
+  licenceContactWithLink,
   layoutZones,
+  lockedOrg,
   migratorUrl,
   newPairing,
   offRouteWriter,
@@ -93,6 +99,9 @@ import {
   switchWayfinding,
   switchWebPages,
   webPageBody,
+  publishedWayfindingMap,
+  wayfindingAppBody,
+  wayfindingClosureBody,
   wayfindingTestMap,
   importWayfindingVersion,
   startTestApp,
@@ -284,7 +293,10 @@ function directory(accounts: Readonly<Record<string, IdpAccount>>): IdpDirectory
   };
 }
 
-/** licence-grant's arguments for `org`, named `name`: 2 screens for a year from now. */
+/**
+ * licence-grant's arguments for `org`, named `name`: 2 screens for a year from now, with the
+ * licence contact a licence is never written without.
+ */
 function licenceFor(org: TestOrg, name: string): LicenceGrantArgs {
   return {
     orgId: org.orgId,
@@ -296,6 +308,7 @@ function licenceFor(org: TestOrg, name: string): LicenceGrantArgs {
     reason: 'contract',
     requestRef: 'REQ-L1',
     executedBy: STAFF,
+    contacts: { emails: ['licences@example.com'], confirmedWith: 'T-1' },
   };
 }
 
@@ -607,6 +620,72 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       state: () => countOf('licence_grant', 'org_id', licensed.orgId),
       whenAuditFails: 'failed',
       whenAudited: 'committed',
+    };
+  }),
+  // The licence contacts (licence e-mail design section 3.1), here through licence-grant: when the
+  // contacts' row fails, the licence written in the same change is not kept either.
+  'org.licence_contact_set': via(OFF_ROUTE, async () => {
+    const licensed = await createOrg('Licence contacts, audit failure');
+    return {
+      attempt: () =>
+        command(() =>
+          licenceGrant(
+            provisioning,
+            directory({}),
+            licenceFor(licensed, 'Licence contacts, audit failure'),
+          ),
+        ),
+      state: async () => [
+        await countOf('licence_grant', 'org_id', licensed.orgId),
+        await countOf('licence_contact', 'org_id', licensed.orgId),
+      ],
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  // The public confirmation of a licence contact (licence e-mail design section 3.2).
+  'org.licence_contact_confirm': via(route('POST', ROUTES.licenceContactConfirm), async () => {
+    const contact = await licenceContactWithLink(org, 'audit-failure@example.com');
+    return {
+      // The link is not used up by the failure: the same token confirms afterwards.
+      attempt: () => status(confirmLicenceContact(t, contact.token)),
+      state: () => rowOf('licence_contact', contact.id),
+      whenAuditFails: 500,
+      whenAudited: 204,
+    };
+  }),
+  // The licence notice job (licence e-mail design sections 3.2 and 5.2). It runs over every
+  // organisation; this contact's row and e-mail are the answer.
+  'org.licence_contact_confirm_issued': via(OFF_ROUTE, async () => {
+    const address = 'audit-failure-link@example.com';
+    const contactId = await licenceContact(await createOrg('Licence link, audit failure'), address);
+    return {
+      attempt: async () => {
+        await checkLicenceNotices(t);
+        return `${String(t.sentMail.filter((mail) => mail.to === address).length)} e-mail(s)`;
+      },
+      state: () => rowOf('licence_contact', contactId),
+      whenAuditFails: '0 e-mail(s)',
+      whenAudited: '1 e-mail(s)',
+    };
+  }),
+  'org.licence_notice': via(OFF_ROUTE, async () => {
+    const address = 'audit-failure-notice@example.com';
+    const now = t.ctx.now();
+    // Locked for two days, so its `ended` notice is due, with one confirmed contact.
+    const locked = await lockedOrg(
+      'Licence notice, audit failure',
+      new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000),
+    );
+    await licenceContact(locked, address, now);
+    return {
+      attempt: async () => {
+        await checkLicenceNotices(t);
+        return `${String(t.sentMail.filter((mail) => mail.to === address).length)} e-mail(s)`;
+      },
+      state: () => countOf('licence_notice', 'org_id', locked.orgId),
+      whenAuditFails: '0 e-mail(s)',
+      whenAudited: '1 e-mail(s)',
     };
   }),
   'org.licence_end': via(OFF_ROUTE, async () => {
@@ -930,7 +1009,8 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       204,
     );
   }),
-  // A web page (CMS-18) is written through the same three actions, by routes of its own.
+  // A web page (CMS-18) and a Wayfinding app (CMS-117) are written through the same three
+  // actions, by routes of their own.
   'app.create': [
     via(route('POST', ROUTES.apps), async () =>
       change(
@@ -947,6 +1027,20 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
         201,
       ),
     ),
+    via(route('POST', ROUTES.wayfindingApps), async () => {
+      const map = await publishedWayfindingMap(owner, 'Screen map A');
+      return change(
+        () =>
+          send(
+            owner,
+            'POST',
+            ROUTES.wayfindingApps,
+            wayfindingAppBody(map, { name: 'Never audited Wayfinding app' }),
+          ),
+        () => countOf('app', 'name', 'Never audited Wayfinding app'),
+        201,
+      );
+    }),
   ],
   'app.update': [
     via(route('PATCH', ROUTES.appPattern), async () => {
@@ -969,6 +1063,19 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
         200,
       );
     }),
+    via(route('PATCH', ROUTES.wayfindingAppPattern), async () => {
+      const map = await publishedWayfindingMap(owner, 'Screen map B');
+      const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app A' });
+      return change(
+        () =>
+          send(owner, 'PATCH', ROUTES.wayfindingApp(made.id), {
+            name: 'Wayfinding app A renamed',
+            facingDegrees: 180,
+          }),
+        () => rowOf('app', made.id),
+        200,
+      );
+    }),
   ],
   'app.delete': [
     via(route('DELETE', ROUTES.appPattern), async () => {
@@ -984,6 +1091,15 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       return change(
         () => send(owner, 'DELETE', `/api/web-pages/${page.id}`),
         () => rowOf('app', page.id),
+        204,
+      );
+    }),
+    via(route('DELETE', ROUTES.wayfindingAppPattern), async () => {
+      const map = await publishedWayfindingMap(owner, 'Screen map C');
+      const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app B' });
+      return change(
+        () => send(owner, 'DELETE', ROUTES.wayfindingApp(made.id)),
+        () => rowOf('app', made.id),
         204,
       );
     }),
@@ -1390,6 +1506,36 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
     return change(
       () => send(owner, 'POST', ROUTES.wayfindingLinkRevoke(linkId)),
       () => rowOf('wayfinding_link', linkId),
+      200,
+    );
+  }),
+  'wayfinding.closure_add': via(route('POST', ROUTES.wayfindingMapClosuresPattern), async () => {
+    const map = await publishedWayfindingMap(owner, 'Map H');
+    return change(
+      () =>
+        send(
+          owner,
+          'POST',
+          ROUTES.wayfindingMapClosures(map.mapId),
+          wayfindingClosureBody(map.versionId),
+        ),
+      () => countOf('wayfinding_closure', 'map_id', map.mapId),
+      201,
+    );
+  }),
+  'wayfinding.closure_clear': via(route('POST', ROUTES.wayfindingClosureClearPattern), async () => {
+    const map = await publishedWayfindingMap(owner, 'Map I');
+    const closureId = await created(
+      send(
+        owner,
+        'POST',
+        ROUTES.wayfindingMapClosures(map.mapId),
+        wayfindingClosureBody(map.versionId),
+      ),
+    );
+    return change(
+      () => send(owner, 'POST', ROUTES.wayfindingClosureClear(closureId)),
+      () => rowOf('wayfinding_closure', closureId),
       200,
     );
   }),

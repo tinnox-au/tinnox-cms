@@ -4,23 +4,30 @@ import { settle, termsOfStatement } from '@tinnox/db';
 import { withOrg, testOrgId, type Pool } from '@tinnox/db/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { keycloakDirectory } from './idp.ts';
-import { LICENCE_NUMBER_PATTERN } from '@tinnox/contracts';
-import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
+import { LICENCE_NUMBER_PATTERN, LicenceGrantAuditDetailSchema } from '@tinnox/contracts';
+import { endOfSydneyDay, startOfSydneyDay, sydneyDateOf, type LicenceGrant } from '@tinnox/domain';
 import {
-  LICENCE_TERM_MAX_MS,
-  OUTCOME_UNKNOWN,
-  PROVISION_COMMANDS,
   READ_ONLY_PROVISION_COMMANDS,
   RefusedError,
   UsageError,
-  drawLicenceNumber,
-  licencePeriod,
   USAGE,
   parseInvocation,
+  reference,
+  staffId,
+} from './provision-args.ts';
+import {
+  LICENCE_TERM_MAX_MS,
+  licencePeriod,
   plannedEnd,
+  trialLatestEnd,
+  trialPeriod,
+} from './licence-terms.ts';
+import { drawLicenceNumber, trialNotes } from './licence-records.ts';
+import {
+  OUTCOME_UNKNOWN,
+  PROVISION_COMMANDS,
   provisionStatement,
   reportEnd,
-  sydneyDateOf,
   type Result,
 } from './provision.ts';
 
@@ -94,6 +101,7 @@ describe('provision-member arguments', () => {
         requestRef: 'REQ-1',
         executedBy: 'sam',
         licence: 'try-out',
+        contacts: null,
       },
     });
     expect(
@@ -130,9 +138,25 @@ describe('provision-member arguments', () => {
       requestRef: 'REQ-4',
       executedBy: 'sam',
       approvedBy: 'lee',
+      usedRecently: [],
       mode: 'promote',
       membershipId: MEMBER,
     });
+    const used = (...ids: string[]) => [
+      'restore-owner',
+      ...approval,
+      '--promote',
+      MEMBER,
+      ...ids.flatMap((id) => ['--used-recently', id]),
+    ];
+    // One person named twice is one person.
+    expect(parseInvocation(used(INVITE, MEMBER, INVITE)).args).toMatchObject({
+      mode: 'promote',
+      usedRecently: [INVITE, MEMBER],
+    });
+    expect(usage(used('alex'))).toBe('--used-recently must be a lower-case UUID');
+    expect(usage([...used(), '--used-recently'])).toMatch(/--used-recently <value>/);
+    expect(USAGE).toContain('[--used-recently <membershipId> ...]');
     expect(
       parseInvocation([
         'restore-owner',
@@ -141,8 +165,18 @@ describe('provision-member arguments', () => {
         'kim=Kim Sample',
         '--replaces',
         MEMBER,
+        '--replaces',
+        INVITE,
       ]).args,
-    ).toMatchObject({ mode: 'successor', successor: { username: 'kim', name: 'Kim Sample' } });
+    ).toEqual({
+      requestRef: 'REQ-4',
+      executedBy: 'sam',
+      approvedBy: 'lee',
+      usedRecently: [],
+      mode: 'successor',
+      successor: { username: 'kim', name: 'Kim Sample' },
+      replaces: [MEMBER, INVITE],
+    });
   });
 
   it('refuses a staff id that is not a plain id', () => {
@@ -161,6 +195,38 @@ describe('provision-member arguments', () => {
     expect(
       usage([...base.slice(0, -1), '--request-ref', 'REQ-1', '--confirmed-with', 'a b']),
     ).toMatch(/--confirmed-with/);
+    const fulfil = ['fulfil', INVITE, '--username', 'alex', '--executed-by', 'sam'];
+    expect(usage([...base, 'PO#17'])).toBe(
+      '--request-ref must be the quote, order or ticket number, up to 64 letters, digits and . _ : / - (no spaces, no @); not a web address',
+    );
+    expect(usage([...fulfil, '--confirmed-with', 'alex@example.com'])).toBe(
+      '--confirmed-with must be the ticket or reply number, up to 64 letters, digits and . _ : / - (no spaces, no @); not a web address',
+    );
+    expect(USAGE).toContain(
+      'References: a quote, order, ticket or reply number, 1 to 64 letters, digits and . _ : / - ; not a web address.',
+    );
+  });
+
+  it('takes exactly the references and the staff ids that a licence audit row allows', () => {
+    const { requestRef, executedBy } = LicenceGrantAuditDetailSchema.shape;
+    const takes = (parser: typeof reference, value: string): boolean => {
+      try {
+        return parser(value, '--option') === value;
+      } catch {
+        return false;
+      }
+    };
+    const printable = Array.from({ length: 95 }, (_, n) => String.fromCharCode(0x20 + n));
+    for (const value of [
+      ...printable.flatMap((c) => [c, `a${c}`]),
+      'a'.repeat(40),
+      'a'.repeat(41),
+    ]) {
+      expect(takes(staffId, value), value).toBe(executedBy.safeParse(value).success);
+    }
+    for (const value of [...printable, '', 'R'.repeat(64), 'R'.repeat(65)]) {
+      expect(takes(reference, value), value).toBe(requestRef.safeParse(value).success);
+    }
   });
 
   it('refuses a name the API would refuse', () => {
@@ -225,6 +291,48 @@ describe('provision-member arguments', () => {
     expect(usage(['restore-owner', ...approval, '--successor', 'kim=Kim'])).toMatch(
       /either --promote/,
     );
+    expect(
+      usage(['restore-owner', ...approval, '--promote', MEMBER, '--successor', 'kim=Kim']),
+    ).toMatch(/either --promote/);
+    const successor = ['restore-owner', ...approval, '--successor', 'kim=Kim'];
+    expect(usage([...successor, '--replaces', MEMBER, '--replaces', 'kim'])).toMatch(
+      /--replaces must be a lower-case UUID/,
+    );
+    expect(usage([...successor, '--replaces', MEMBER, '--replaces', MEMBER])).toBe(
+      `--replaces names ${MEMBER} twice`,
+    );
+  });
+
+  it('takes UTC or a name with a slash as the time zone, never a short name or an Etc/ name', () => {
+    const org = ['org-create', '--org-name', 'Org', ...OWNER, '--try-out', '--timezone'];
+    for (const zone of ['UTC', 'Australia/Lord_Howe', 'America/Argentina/Buenos_Aires']) {
+      expect(parseInvocation([...org, zone]).args).toMatchObject({ timezone: zone });
+    }
+    // Each is a zone Intl knows, hours from what an Australian reads in it, or UTC's other names.
+    for (const zone of ['EST', 'CST', 'ACT', 'Etc/GMT+10', 'etc/gmt+10', 'Etc/UTC', 'GMT', 'utc']) {
+      expect(() => new Intl.DateTimeFormat('en-AU', { timeZone: zone }), zone).not.toThrow();
+      expect(usage([...org, zone]), zone).toBe(
+        '--timezone must be UTC or a name from the IANA time zone list, such as Australia/Sydney or Australia/Brisbane; many towns are not on it. Short names and Etc/ names are refused: EST, for example, is 5 hours behind UTC',
+      );
+    }
+    for (const zone of [
+      'Mars/Olympus',
+      'Australia/Cairns',
+      'Australia/',
+      '/Sydney',
+      'Australia/Sydney ',
+      '',
+    ]) {
+      expect(usage([...org, zone]), zone).toMatch(
+        /^--timezone must be UTC or a name from the IANA time zone list/,
+      );
+    }
+  });
+
+  it('takes the name of the first site from --site-name', () => {
+    expect(
+      parseInvocation([...ORG_CREATE, '--try-out', '--site-name', 'Depot']).args,
+    ).toMatchObject({ siteName: 'Depot' });
   });
 });
 
@@ -361,7 +469,10 @@ describe('what the CLI reports for how a command ended (step 27)', () => {
     const failed = terminal();
     const failure = Promise.reject<Result>(new Error('connect ECONNREFUSED'));
     expect(reportEnd(await settle(failure), failed)).toBe(1);
-    expect(failed.err).toEqual(['connect ECONNREFUSED']);
+    expect(failed.err).toEqual([
+      'connect ECONNREFUSED',
+      'Nothing was written. Running it again is safe.',
+    ]);
   });
 
   it('unknown: says so with exit 1, never as a refusal or a failure that invites a second run', async () => {
@@ -386,7 +497,7 @@ describe('what the CLI reports for how a command ended (step 27)', () => {
     expect(reportEnd(ended, t)).toBe(1);
     expect(t.err).toEqual([OUTCOME_UNKNOWN]);
     expect(OUTCOME_UNKNOWN).toBe(
-      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant and licence-end may be run again unchanged (a repeat that finds its change made writes nothing)',
+      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end and licence-contact may be run again unchanged (a repeat that finds its change made writes nothing)',
     );
     // The lines of a command that may not have been applied are not printed as done.
     expect(t.out).toEqual([]);
@@ -427,6 +538,8 @@ const LICENCE = [
   '--reason',
   'pilot',
 ];
+/** The licence contact every licence is recorded with (licence e-mail design section 3.1). */
+const CONTACT = ['--contact', 'licences@example.com', '--confirmed-with', 'T-9'];
 const END = [
   'licence-end',
   '--org',
@@ -482,6 +595,7 @@ describe('the licence commands: arguments', () => {
         reason: 'contract',
         requestRef: 'Q-2027-001',
         executedBy: 'sam',
+        contacts: null,
       },
     });
     expect(parseInvocation([...GRANT, '--from', '2027-07-01']).args).toMatchObject({
@@ -537,6 +651,26 @@ describe('the licence commands: arguments', () => {
     expect(usage(['licence-list'])).toBe('--org is required');
   });
 
+  it('refuses a request reference that is an e-mail address or holds a space, in every command that records one', () => {
+    const by = ['--request-ref', 'REQ-1', '--executed-by', 'sam'];
+    for (const argv of [
+      GRANT,
+      [...END, '--now'],
+      [...ORG_CREATE, '--try-out'],
+      ['set-name', '--username', 'alex', '--name', 'Alex Example', ...by],
+      ['mfa-reset', '--username', 'alex', ...by],
+      ['restore-owner', '--promote', MEMBER, '--approved-by', 'lee', ...by],
+      CONTACT_SET,
+    ]) {
+      expect(parseInvocation(argv).command).toBe(argv[0]);
+      for (const ref of ['alex@example.com', 'REQ 1']) {
+        expect(usage(withValue(argv, '--request-ref', ref)), argv[0]).toMatch(
+          /--request-ref must be the quote, order or ticket number/,
+        );
+      }
+    }
+  });
+
   it('refuses an option given twice, even with the same value', () => {
     expect(usage([...GRANT, '--plan', 'professional'])).toBe('--plan is given more than once');
     expect(usage([...GRANT, '--from', '2027-07-01', '--from', '2027-07-02'])).toBe(
@@ -559,21 +693,23 @@ describe('the licence commands: arguments', () => {
     expect(parseInvocation([...ORG_CREATE, '--try-out']).args).toMatchObject({
       licence: 'try-out',
     });
-    expect(parseInvocation([...ORG_CREATE, ...LICENCE, '--from', '2027-02-01']).args).toMatchObject(
-      {
-        licence: {
-          plan: 'essential',
-          screens: 5,
-          from: '2027-02-01',
-          until: '2027-12-31',
-          reason: 'pilot',
-        },
+    expect(
+      parseInvocation([...ORG_CREATE, ...LICENCE, ...CONTACT, '--from', '2027-02-01']).args,
+    ).toMatchObject({
+      licence: {
+        plan: 'essential',
+        screens: 5,
+        from: '2027-02-01',
+        until: '2027-12-31',
+        reason: 'pilot',
       },
-    );
+    });
     expect(usage(ORG_CREATE)).toMatch(/give --try-out .* or its first licence/);
-    expect(usage([...ORG_CREATE, '--try-out', ...LICENCE])).toMatch(/not both/);
+    expect(usage([...ORG_CREATE, '--try-out', ...LICENCE])).toMatch(/not more than one/);
     // Any one licence option is the licence form: the rest are then required.
-    expect(usage([...ORG_CREATE, '--try-out', '--from', '2027-02-01'])).toMatch(/not both/);
+    expect(usage([...ORG_CREATE, '--try-out', '--from', '2027-02-01'])).toMatch(
+      /not more than one/,
+    );
     expect(usage([...ORG_CREATE, '--plan', 'essential'])).toBe('--screens is required');
     expect(usage([...ORG_CREATE, '--try-out=yes'])).toMatch(/--try-out/);
   });
@@ -584,11 +720,15 @@ describe('the licence commands: arguments', () => {
         '--plan must be one of essential, professional, custom',
       );
     }
-    for (const reason of ['Contract', 'trial', 'hardware-included', '']) {
+    for (const reason of ['Contract', 'hardware-included', '']) {
       expect(usage(withValue(GRANT, '--reason', reason)), reason).toBe(
         '--reason must be one of contract, pilot, demo, hardware_included, staff_exception',
       );
     }
+    // 'trial' is a reason since 0029, but only --trial gives it (docs/licence-trials-design.md 3.8).
+    expect(usage(withValue(GRANT, '--reason', 'trial'))).toBe(
+      "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
+    );
   });
 
   it('takes 1 to 10000 screens in plain digits, and nothing else', () => {
@@ -682,6 +822,383 @@ describe('the licence commands: arguments', () => {
   });
 });
 
+/** licence-grant of a 30-day trial of 3 screens. */
+const TRIAL_GRANT = [
+  ...without(without(withValue(GRANT, '--screens', '3'), '--until'), '--reason'),
+  '--trial',
+  '30',
+];
+
+describe('a trial: arguments (docs/licence-trials-design.md section 3.8)', () => {
+  it('takes --trial 7 or 30 with --plan and --screens, in licence-grant and org-create', () => {
+    expect(parseInvocation(TRIAL_GRANT).args).toEqual({
+      orgId: ORG,
+      orgName: 'Example Signage',
+      plan: 'professional',
+      screens: 3,
+      trial: 30,
+      requestRef: 'Q-2027-001',
+      executedBy: 'sam',
+      contacts: null,
+    });
+    expect(parseInvocation(withValue(TRIAL_GRANT, '--trial', '7')).args).toMatchObject({
+      trial: 7,
+    });
+    const created = parseInvocation([
+      ...ORG_CREATE,
+      '--trial',
+      '7',
+      '--plan',
+      'essential',
+      '--screens',
+      '2',
+      ...CONTACT,
+    ]);
+    expect(created.command === 'org-create' && created.args.licence).toEqual({
+      plan: 'essential',
+      screens: 2,
+      trial: 7,
+    });
+  });
+
+  it('refuses --until, --from and --reason beside --trial: a trial gets its own rules', () => {
+    for (const extra of [
+      ['--until', '2027-02-14'],
+      ['--from', '2027-02-01'],
+      ['--reason', 'pilot'],
+    ]) {
+      expect(usage([...TRIAL_GRANT, ...extra]), extra[0]).toBe(
+        `--trial takes no ${extra[0] ?? ''}: a trial starts now, its reason is trial, and its last day follows from the number`,
+      );
+    }
+  });
+
+  it('takes no length but 7 and 30', () => {
+    for (const value of ['14', '1', '31', '07', '7.0', '30d', '']) {
+      expect(usage(withValue(TRIAL_GRANT, '--trial', value)), value).toBe(
+        '--trial must be 7 or 30 (days)',
+      );
+    }
+  });
+
+  it('[B26.7] gives 1 to 5 screens, and refuses 6 with the reason', () => {
+    expect(parseInvocation(withValue(TRIAL_GRANT, '--screens', '5')).args).toMatchObject({
+      screens: 5,
+    });
+    expect(usage(withValue(TRIAL_GRANT, '--screens', '6'))).toBe(
+      'a trial gives 1 to 5 screens, not 6: a larger evaluation is a licence with --reason pilot',
+    );
+    expect(usage(withValue(TRIAL_GRANT, '--screens', '0'))).toBe(
+      '--screens must be a whole number from 1 to 10000, written in digits',
+    );
+    expect(usage(without(TRIAL_GRANT, '--plan'))).toBe('--plan is required');
+  });
+
+  it('org-create takes exactly one of --try-out, a trial and a licence', () => {
+    const trial = ['--trial', '7', '--plan', 'essential', '--screens', '2'];
+    expect(usage([...ORG_CREATE, '--try-out', ...trial])).toMatch(/not more than one/);
+    expect(usage([...ORG_CREATE, ...trial, '--until', '2027-12-31'])).toMatch(
+      /--trial takes no --until/,
+    );
+    expect(usage(ORG_CREATE)).toMatch(/--try-out .*a trial \(--trial 7\|30/);
+  });
+
+  it('says in the usage when a licence without --from starts during a trial', () => {
+    expect(USAGE.replace(/\n/g, ' ')).toContain(
+      "--from starts at its first instant (without --from, now, or the day after a running trial's last day; never before today)",
+    );
+  });
+
+  it('names --trial in the usage', () => {
+    expect(USAGE).toMatch(/--trial 7\|30/);
+    expect(USAGE).toMatch(/1 to 5 screens, one per\norganisation, only while it is in try-out/);
+  });
+});
+
+/** licence-contact with a list of two. */
+const CONTACT_SET = [
+  'licence-contact',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--set',
+  'Ops@Example.com,billing@example.com',
+  '--request-ref',
+  'Q-2027-003',
+  '--confirmed-with',
+  'T-9',
+  '--executed-by',
+  'sam',
+];
+
+describe('licence contacts: arguments (docs/licence-email-phase-design.md section 3.1)', () => {
+  it('licence-contact takes the list as alert addresses are taken: trimmed and lower-cased', () => {
+    expect(parseInvocation(CONTACT_SET)).toEqual({
+      command: 'licence-contact',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        emails: ['ops@example.com', 'billing@example.com'],
+        removedOnRequest: false,
+        requestRef: 'Q-2027-003',
+        confirmedWith: 'T-9',
+        executedBy: 'sam',
+      },
+    });
+    expect(
+      parseInvocation(withValue(CONTACT_SET, '--set', ' ops@example.com ')).args,
+    ).toMatchObject({ emails: ['ops@example.com'] });
+  });
+
+  it('takes 1 to 5 addresses, and none only with --removed-on-request, which takes none', () => {
+    const five = ['a', 'b', 'c', 'd', 'e'].map((n) => `${n}@example.com`);
+    expect(parseInvocation(withValue(CONTACT_SET, '--set', five.join(','))).args).toMatchObject({
+      emails: five,
+    });
+    expect(usage(withValue(CONTACT_SET, '--set', [...five, 'f@example.com'].join(',')))).toBe(
+      '--set names 6 addresses: an organisation has 1 to 5 licence contacts',
+    );
+    expect(usage(withValue(CONTACT_SET, '--set', ''))).toMatch(
+      /^--set names no address: .* --set "" --removed-on-request$/,
+    );
+    expect(
+      parseInvocation([...withValue(CONTACT_SET, '--set', ''), '--removed-on-request']).args,
+    ).toMatchObject({ emails: [], removedOnRequest: true });
+    expect(usage([...CONTACT_SET, '--removed-on-request'])).toBe(
+      '--removed-on-request goes only with --set "": it removes the last licence contact',
+    );
+  });
+
+  it('refuses an address an alert address could not be, and one address twice', () => {
+    for (const bad of [
+      'not-an-address',
+      'Ops <ops@example.com>',
+      'ops@example.com;billing@example.com',
+      '"ops"@example.com',
+      'ops@example.com,',
+      'a@b',
+    ]) {
+      expect(usage(withValue(CONTACT_SET, '--set', bad)), bad).toMatch(/^--set, address \d: /);
+    }
+    expect(usage(withValue(CONTACT_SET, '--set', 'ops@example.com,OPS@example.com'))).toBe(
+      '--set names one address twice (compared in lower case)',
+    );
+  });
+
+  it('refuses an address that carries an invisible character or starts or ends with a stray one, as a pasted address can', () => {
+    const UNSEEN =
+      'the contact address has a character in it that cannot be seen. Type the address again by hand instead of pasting it';
+    const ENDS =
+      'the contact address must start with a letter, a digit or _ and end with a letter or a digit. Type it without the full stop, or without the quotes or other marks around it';
+    const PLAIN = 'the contact address must be a plain address like name@example.com';
+    const refused = (characters: string) =>
+      `TINNOX does not accept these characters in an address: ${characters}. Check the address against the request, or ask the customer for another one.`;
+    for (const [bad, why] of [
+      ['ops@example.com\u200b', UNSEEN],
+      ['o\u00adps@example.com', UNSEEN],
+      ['\u2060ops@example.com', UNSEEN],
+      ['ops\u3164@example.com', UNSEEN],
+      ['\ufe0fops@example.com', UNSEEN],
+      ['ops@example.com.', ENDS],
+      ["'ops@example.com'", ENDS],
+      ['"ops@example.com"', ENDS],
+      ['\u201cops@example.com', ENDS],
+      ["'ops@example.com", ENDS],
+      ['<ops@example.com>', refused('< >')],
+      ['(ops@example.com)', refused('( )')],
+      ...[...'$`;|&<>(){}\\"!'].map(
+        (character) => [`r${character}d@example.com`, refused(character)] as const,
+      ),
+      ['$ops@example.com', refused('$')],
+      // Each character once, in the order they stand in.
+      ['r&d!&x@exa$mple.com', refused('& ! $')],
+      // Wrong in another way, with such a character or without one.
+      ['ops:x@example.com', PLAIN],
+      ['r&d:x@example.com', PLAIN],
+      ['r&d', 'work e-mail address must look like name@example.com'],
+      ['r&d @example.com', 'work e-mail address must look like name@example.com'],
+      // The words of the invite's own check stay.
+      ['Ops <ops@example.com>', 'work e-mail address must look like name@example.com'],
+      ['ops@example.com;pat@example.com', 'work e-mail address must look like name@example.com'],
+      ['<ops', 'work e-mail address must look like name@example.com'],
+      ['ops\u202e@example.com', 'work e-mail address must not contain text-direction characters'],
+      ['ops\u0007@example.com', 'work e-mail address must not contain control characters'],
+    ] as const) {
+      expect(
+        usage(withValue(CONTACT_SET, '--set', `billing@example.com,${bad}`)),
+        JSON.stringify(bad),
+      ).toBe(`--set, address 2: ${why}`);
+    }
+    // Letters of any script stay as they are taken now; the second ends in a combining vowel sign.
+    for (const taken of [
+      'josé@bücher.example',
+      'ops@example.இந்தியா',
+      '_ops@example.com',
+      '1@example.com',
+    ]) {
+      expect(parseInvocation(withValue(CONTACT_SET, '--set', taken)).args).toMatchObject({
+        emails: [taken],
+      });
+    }
+  });
+
+  it('refuses every missing option of licence-contact', () => {
+    for (const option of [
+      '--org',
+      '--org-name',
+      '--set',
+      '--request-ref',
+      '--confirmed-with',
+      '--executed-by',
+    ]) {
+      expect(usage(without(CONTACT_SET, option)), option).toBe(`${option} is required`);
+    }
+    expect(usage(withValue(CONTACT_SET, '--confirmed-with', 'ops@example.com'))).toMatch(
+      /--confirmed-with must be the ticket or reply number/,
+    );
+  });
+
+  it('licence-grant takes --contact, repeated or as a comma list, with --confirmed-with', () => {
+    expect(parseInvocation([...GRANT, ...CONTACT]).args).toMatchObject({
+      contacts: { emails: ['licences@example.com'], confirmedWith: 'T-9' },
+    });
+    expect(
+      parseInvocation([
+        ...GRANT,
+        '--contact',
+        'a@example.com,b@example.com',
+        '--contact',
+        'C@example.com',
+        '--confirmed-with',
+        'T-9',
+      ]).args,
+    ).toMatchObject({
+      contacts: { emails: ['a@example.com', 'b@example.com', 'c@example.com'] },
+    });
+    expect(usage([...GRANT, '--contact', 'licences@example.com'])).toBe(
+      '--confirmed-with is required',
+    );
+    expect(
+      usage([...GRANT, ...withValue(CONTACT, '--confirmed-with', 'licences@example.com')]),
+    ).toMatch(/--confirmed-with must be the ticket or reply number/);
+    expect(usage([...GRANT, '--confirmed-with', 'T-9'])).toBe(
+      '--confirmed-with goes with --contact, which names the licence contacts',
+    );
+    expect(usage([...GRANT, '--contact', '', '--confirmed-with', 'T-9'])).toBe(
+      '--contact must name an address',
+    );
+    expect(
+      usage([...GRANT, '--contact', 'a@example.com,a@example.com', '--confirmed-with', 'T-9']),
+    ).toBe('--contact names one address twice (compared in lower case)');
+  });
+
+  it('org-create needs --contact with a licence or a trial, and takes none with --try-out', () => {
+    expect(usage([...ORG_CREATE, ...LICENCE])).toBe(
+      '--contact and --confirmed-with are required with a licence or a trial: every licence leaves at least one licence contact',
+    );
+    expect(usage([...ORG_CREATE, '--trial', '7', '--plan', 'essential', '--screens', '2'])).toBe(
+      '--contact and --confirmed-with are required with a licence or a trial: every licence leaves at least one licence contact',
+    );
+    expect(usage([...ORG_CREATE, '--try-out', ...CONTACT])).toMatch(
+      /^--try-out takes no --contact/,
+    );
+    expect(parseInvocation([...ORG_CREATE, ...LICENCE, ...CONTACT]).args).toMatchObject({
+      contacts: { emails: ['licences@example.com'], confirmedWith: 'T-9' },
+    });
+  });
+
+  it('names licence-contact and --removed-on-request in the usage', () => {
+    expect(USAGE).toMatch(/licence-contact --org <id> --org-name <name> --set <address>/);
+    expect(USAGE).toMatch(/--set "" --removed-on-request/);
+  });
+});
+
+describe('the period of a trial (docs/licence-trials-design.md section 3.3)', () => {
+  it('[B26.7] runs from now to the end of the 7th or 30th Sydney day after today', () => {
+    // NOW is 14:00 on 15 January 2027 in Sydney (UTC+11).
+    expect(trialPeriod(7, NOW)).toEqual({
+      startsAt: NOW,
+      endsAt: Date.parse('2027-01-22T13:00:00.000Z'), // 00:00 on 23 January, Sydney
+    });
+    expect(trialPeriod(30, NOW).endsAt).toBe(Date.parse('2027-02-14T13:00:00.000Z'));
+    expect(sydneyDateOf(trialPeriod(30, NOW).endsAt - 1)).toBe('2027-02-14');
+  });
+
+  it('[B26.7] ends at midnight in Sydney across the end and the start of daylight time', () => {
+    // Granted 10:00 on 28 March 2027 (UTC+11); daylight time ends on 4 April.
+    const april = Date.parse('2027-03-27T23:00:00.000Z');
+    expect(trialPeriod(7, april).endsAt).toBe(Date.parse('2027-04-04T14:00:00.000Z'));
+    // Granted 23:30 on 30 September 2027 (UTC+10); daylight time starts on 3 October.
+    const october = Date.parse('2027-09-30T13:30:00.000Z');
+    expect(trialPeriod(7, october).endsAt).toBe(Date.parse('2027-10-07T13:00:00.000Z'));
+  });
+
+  it('stays within the database cap of 32 days of 24 hours at its longest', () => {
+    // Granted at the first instant of 10 March 2027 in Sydney: a full first day, 30 more, and the
+    // hour daylight time gives back on 4 April.
+    const start = Date.parse('2027-03-09T13:00:00.000Z');
+    const { endsAt } = trialPeriod(30, start);
+    expect(endsAt - start).toBe(31 * DAY + HOUR);
+    expect(endsAt - start).toBeLessThanOrEqual(32 * DAY);
+  });
+});
+
+describe('the end of a trial moved by licence-end (docs/licence-trials-design.md section 3.3)', () => {
+  const trial = { ...trialPeriod(7, NOW), trial: true };
+
+  it('[B26.7] moves a 7-day trial up to the 30th day after its first, and no further', () => {
+    expect(trialLatestEnd(NOW)).toBe(Date.parse('2027-02-14T13:00:00.000Z'));
+    expect(plannedEnd(trial, { how: 'until', until: '2027-02-14' }, NOW + HOUR)).toEqual({
+      change: true,
+      endsAt: Date.parse('2027-02-14T13:00:00.000Z'),
+    });
+    expect(
+      refusal(() => plannedEnd(trial, { how: 'until', until: '2027-02-15' }, NOW + HOUR)),
+    ).toBe(
+      "--until 2027-02-15 is past a trial's longest: its last day can be 2027-02-14 (Sydney) at the latest, the 30th day after its first; nothing was written. More than that is a licence",
+    );
+  });
+
+  it('counts the 30 days in Sydney days across the end of daylight time', () => {
+    // Granted 10:00 on 20 March 2027 (UTC+11); its 30th day after, 19 April, is in UTC+10.
+    const march = Date.parse('2027-03-19T23:00:00.000Z');
+    const autumn = { ...trialPeriod(7, march), trial: true };
+    expect(trialLatestEnd(march)).toBe(Date.parse('2027-04-19T14:00:00.000Z'));
+    expect(plannedEnd(autumn, { how: 'until', until: '2027-04-19' }, march + HOUR)).toEqual({
+      change: true,
+      endsAt: Date.parse('2027-04-19T14:00:00.000Z'),
+    });
+    expect(
+      refusal(() => plannedEnd(autumn, { how: 'until', until: '2027-04-20' }, march + HOUR)),
+    ).toMatch(/its last day can be 2027-04-19 \(Sydney\) at the latest/);
+  });
+
+  it('leaves a licence that is not a trial to the licence bound', () => {
+    const licence = { ...trial, trial: false };
+    expect(plannedEnd(licence, { how: 'until', until: '2027-02-15' }, NOW + HOUR)).toMatchObject({
+      change: true,
+    });
+    expect(
+      plannedEnd(
+        { startsAt: trial.startsAt, endsAt: trial.endsAt },
+        { how: 'until', until: '2027-12-31' },
+        NOW + HOUR,
+      ),
+    ).toMatchObject({ change: true });
+  });
+
+  it('still ends a trial now, or earlier', () => {
+    expect(plannedEnd(trial, { how: 'now' }, NOW + HOUR)).toEqual({
+      change: true,
+      endsAt: NOW + HOUR,
+    });
+    expect(plannedEnd(trial, { how: 'until', until: '2027-01-16' }, NOW + HOUR)).toMatchObject({
+      change: true,
+    });
+  });
+});
+
 describe('the period of a new licence', () => {
   it('ends after the last instant of --until in Sydney: the day is included', () => {
     const period = licencePeriod({ from: null, until: '2028-06-30' }, NOW);
@@ -757,6 +1274,114 @@ describe('the period of a new licence', () => {
   });
 });
 
+describe('a licence granted while a trial counts (docs/licence-trials-design.md section 3.6)', () => {
+  // A 7-day trial of 3 screens granted at NOW: its last day is 22 January 2027 in Sydney.
+  const running = {
+    licenceNumber: 'TNX-TR1A-0001',
+    screens: 3,
+    endsAt: trialPeriod(7, NOW).endsAt,
+    others: [],
+  };
+  const org = { id: '0b7e1a2c-aaaa-4bbb-8ccc-dddddddddddd', name: "Sam's Cafe" };
+
+  it('starts when the trial ends without --from, and the report names the trial and the first day', () => {
+    const period = licencePeriod({ from: null, until: '2028-01-22' }, NOW + HOUR, running);
+    expect(period).toEqual({ startsAt: running.endsAt, endsAt: endOfSydneyDay('2028-01-22') });
+    expect(trialNotes({ ...period, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence starts when trial TNX-TR1A-0001 ends: the trial's last day is 2027-01-22 and the licence's first day is 2027-01-23 (Sydney).",
+    ]);
+  });
+
+  it('starts on --from when staff give one, today included, and the report says the two add up and how to end the trial', () => {
+    const period = licencePeriod({ from: '2027-01-15', until: '2028-01-14' }, NOW + HOUR, running);
+    expect(period.startsAt).toBe(startOfSydneyDay('2027-01-15'));
+    expect(trialNotes({ ...period, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-15 until the trial's last day, 2027-01-22 (Sydney): this licence's 2 screens and the trial's 3. To end the trial now, run this the way you ran this command:",
+      // The name is one word of the command line, whatever it holds.
+      `  licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --now --request-ref <ref> --executed-by <staff>`,
+    ]);
+    // A first day after the trial's last adds nothing up; no trial, nothing to say.
+    const later = licencePeriod({ from: '2027-02-01', until: '2028-01-14' }, NOW + HOUR, running);
+    expect(trialNotes({ ...later, screens: 2 }, running, org, NOW + HOUR)).toEqual([]);
+    expect(trialNotes({ ...period, screens: 2 }, undefined, org, NOW + HOUR)).toEqual([]);
+  });
+
+  it('offers the end of the trial on the day before the licence starts, when that is a later day: never a day with no licence', () => {
+    const later = licencePeriod({ from: '2027-01-18', until: '2028-01-14' }, NOW + HOUR, running);
+    expect(trialNotes({ ...later, screens: 2 }, running, org, NOW + HOUR)).toEqual([
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-18 until the trial's last day, 2027-01-22 (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:",
+      `  licence-end --org ${org.id} --org-name 'Sam'\\''s Cafe' --licence TNX-TR1A-0001 --until 2027-01-17 --request-ref <ref> --executed-by <staff>`,
+    ]);
+    // The end it names is the licence's own start, and licence-end takes it.
+    const trial = { ...trialPeriod(7, NOW), trial: true };
+    expect(plannedEnd(trial, { how: 'until', until: '2027-01-17' }, NOW + HOUR)).toEqual({
+      change: true,
+      endsAt: later.startsAt,
+    });
+  });
+
+  it('warns before either command when the licence ends before the trial and no other licence counts then', () => {
+    const notes = (from: string, others: readonly LicenceGrant[] = []): string[] => {
+      const short = licencePeriod({ from, until: '2027-01-20' }, NOW + HOUR, running);
+      return trialNotes({ ...short, screens: 2 }, { ...running, others }, org, NOW + HOUR);
+    };
+    const warning =
+      "Ending the trial early leaves the organisation locked after the licence's last day, 2027-01-20 (Sydney): the trial would have run until 2027-01-22.";
+    expect(notes('2027-01-18')).toEqual([
+      warning,
+      "The licence and trial TNX-TR1A-0001 add up from 2027-01-18 until the licence's last day, 2027-01-20 (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:",
+      expect.stringContaining(' --until 2027-01-17 '),
+    ]);
+    expect(notes('2027-01-15')).toEqual([
+      warning,
+      expect.stringContaining('To end the trial now, run this the way you ran this command:'),
+      expect.stringContaining(' --now '),
+    ]);
+    const other = (from: string, until: string): LicenceGrant[] => [
+      { screens: 1, ...licencePeriodUnjudged({ from, until }), trial: false },
+    ];
+    expect(notes('2027-01-18', other('2027-01-21', '2027-12-31'))).toHaveLength(2);
+    // One that has ended by then, or starts only after a day with none, keeps nothing open.
+    expect(notes('2027-01-18', other('2027-01-15', '2027-01-20'))[0]).toBe(warning);
+    expect(notes('2027-01-18', other('2027-01-22', '2027-12-31'))[0]).toBe(warning);
+  });
+
+  it("cleans control and text-direction characters from the organisation's name in the command to copy", () => {
+    const period = licencePeriod({ from: '2027-01-15', until: '2028-01-14' }, NOW + HOUR, running);
+    const named = { ...org, name: 'A\u001b[2J\u202eB' };
+    expect(trialNotes({ ...period, screens: 2 }, running, named, NOW + HOUR)[1]).toContain(
+      "--org-name 'A?[2J?B' --licence",
+    );
+  });
+
+  it("judges the moved start by the licence's own refusals", () => {
+    // --until inside the trial: the licence would end before it starts.
+    expect(
+      refusal(() => licencePeriod({ from: null, until: '2027-01-20' }, NOW + HOUR, running)),
+    ).toMatch(
+      /--until 2027-01-20 ends the licence at or before its start \(2027-01-22T13:00:00.000Z\): without --from it starts when trial TNX-TR1A-0001 ends; nothing was written/,
+    );
+    // With --from the trial moved nothing, and the refusal does not name it.
+    expect(
+      refusal(() =>
+        licencePeriod({ from: '2027-01-20', until: '2027-01-18' }, NOW + HOUR, running),
+      ),
+    ).toMatch(/ends the licence at or before its start \(2027-01-19T13:00:00.000Z\); nothing/);
+    // The term runs from the trial's end: exactly the bound is taken, a day more is refused.
+    expect(sydneyDateOf(running.endsAt + LICENCE_TERM_MAX_MS)).toBe('2037-01-30');
+    expect(() =>
+      licencePeriod({ from: null, until: '2037-01-29' }, NOW + HOUR, running),
+    ).not.toThrow();
+    expect(
+      refusal(() => licencePeriod({ from: null, until: '2037-01-30' }, NOW + HOUR, running)),
+    ).toMatch(/more than 3660 days of 24 hours/);
+    // The same dates from now, with no trial, are over the bound: the start did move.
+    expect(() => licencePeriod({ from: null, until: '2037-01-29' }, NOW + HOUR)).toThrow(
+      RefusedError,
+    );
+  });
+});
+
 function licencePeriodUnjudged(dates: { from: string; until: string }) {
   return { startsAt: startOfSydneyDay(dates.from), endsAt: endOfSydneyDay(dates.until) };
 }
@@ -786,6 +1411,10 @@ describe('the new end of a licence', () => {
     expect(plannedEnd(atEnd, { how: 'until', until: '2027-06-30' }, NOW)).toMatchObject({
       change: false,
     });
+    // Also once that day has passed: a command whose outcome was unknown may be run again.
+    expect(
+      plannedEnd(atEnd, { how: 'until', until: '2027-06-30' }, atEnd.endsAt + DAY),
+    ).toMatchObject({ change: false });
   });
 
   it('--until refuses an end at or before the start, before now, or over the bound, and an ended licence', () => {
@@ -794,6 +1423,14 @@ describe('the new end of a licence', () => {
         plannedEnd(upcoming, { how: 'until', until: sydneyDateOf(upcoming.startsAt - DAY) }, NOW),
       ),
     ).toMatch(/at or before its start.*--void/);
+    // The day before a licence's first day ends at its very start: a void, which is never undone.
+    const july = { startsAt: startOfSydneyDay('2027-07-01'), endsAt: endOfSydneyDay('2028-06-30') };
+    expect(refusal(() => plannedEnd(july, { how: 'until', until: '2027-06-30' }, NOW))).toMatch(
+      /at or before its start.*--void/,
+    );
+    expect(refusal(() => plannedEnd(current, { how: 'until', until: '2026-12-01' }, NOW))).toMatch(
+      /at or before its start.*use --now/,
+    );
     expect(refusal(() => plannedEnd(current, { how: 'until', until: '2027-01-14' }, NOW))).toMatch(
       /before now.*--now/,
     );
@@ -826,13 +1463,28 @@ describe('the new end of a licence', () => {
     expect(plannedEnd(ended, { how: 'now' }, NOW)).toMatchObject({ change: false });
   });
 
-  it('--void sets the end to the start; a void licence is never changed again', () => {
-    for (const licence of [current, upcoming, ended]) {
-      expect(plannedEnd(licence, { how: 'void' }, NOW)).toEqual({
-        change: true,
-        endsAt: licence.startsAt,
-      });
-    }
+  it('[B26.7] --void sets the end to the start; a void licence is never changed again', () => {
+    expect(plannedEnd(upcoming, { how: 'void' }, NOW)).toEqual({
+      change: true,
+      endsAt: upcoming.startsAt,
+    });
+    // Only a licence that never counted: one that has started is ended, not voided (shared
+    // decision 2, docs/licence-trials-design.md section 3.5), from its first instant on.
+    expect(refusal(() => plannedEnd(current, { how: 'void' }, NOW))).toBe(
+      `the licence has started (it started ${new Date(current.startsAt).toISOString()}): only a licence that never counted may be voided; end it with --now`,
+    );
+    expect(refusal(() => plannedEnd(ended, { how: 'void' }, NOW))).toMatch(
+      /has started .*: only a licence that never counted may be voided; it ended at /,
+    );
+    const startsNow = { startsAt: NOW, endsAt: NOW + 300 * DAY };
+    expect(refusal(() => plannedEnd(startsNow, { how: 'void' }, NOW))).toMatch(
+      /only a licence that never counted may be voided/,
+    );
+    expect(plannedEnd(startsNow, { how: 'void' }, NOW - 1)).toMatchObject({ change: true });
+    // A trial starts the moment it is granted, so it can never be voided back into try-out.
+    expect(
+      refusal(() => plannedEnd({ ...trialPeriod(7, NOW), trial: true }, { how: 'void' }, NOW)),
+    ).toMatch(/only a licence that never counted may be voided; end it with --now/);
     expect(plannedEnd(voided, { how: 'void' }, NOW)).toMatchObject({ change: false });
     for (const end of [{ how: 'now' }, { how: 'until', until: '2028-06-30' }] as const) {
       expect(refusal(() => plannedEnd(voided, end, NOW))).toMatch(/void.*never changed again/);
@@ -895,8 +1547,13 @@ describe('the commands that only read', () => {
     expect(PROVISION_COMMANDS['org-create'].audits).toEqual([
       'membership.create',
       'org.licence_grant',
+      'org.licence_contact_set',
     ]);
-    expect(PROVISION_COMMANDS['licence-grant'].audits).toEqual(['org.licence_grant']);
+    expect(PROVISION_COMMANDS['licence-grant'].audits).toEqual([
+      'org.licence_grant',
+      'org.licence_contact_set',
+    ]);
+    expect(PROVISION_COMMANDS['licence-contact'].audits).toEqual(['org.licence_contact_set']);
     expect(PROVISION_COMMANDS['licence-end'].audits).toEqual(['org.licence_end']);
   });
 });

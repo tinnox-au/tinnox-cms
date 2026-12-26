@@ -676,6 +676,7 @@ async function main(): Promise<void> {
     restartBrowser,
     restartDevice: config.restartDeviceCommand && commandAction(config.restartDeviceCommand),
     record: watchdogRecord,
+    touchImage: web.features.touch,
     // A judged run: the start grace covers the trial's whole healthy window (design 7.4).
     settings: ladderSettingsOf(settings),
   }).then((opened) => {
@@ -684,7 +685,7 @@ async function main(): Promise<void> {
       opened.stop();
       return;
     }
-    alive.onReport(() => opened.report());
+    alive.onReport((page) => opened.report(page));
     opened.start();
   });
 

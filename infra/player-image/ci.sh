@@ -10,8 +10,9 @@
 #          one with a throwaway key whose private half is deleted before the build starts,
 #          both with throwaway trust files (make-throwaway-trust.sh: a development root for the
 #          test build, a plain root for the field build) whose private
-#          keys are deleted too, and a placeholder file host, then the release packaging as a dry
-#          run.
+#          keys are deleted too, and a placeholder file host, then the touch kiosk's bench image
+#          (README.md section 21), which no release ever packages, then the release packaging as a
+#          dry run.
 #          TINNOX_CHECK_PR_HEAD (set by the workflow on a pull request) names the pull request's
 #          head in the notes, since GitHub checks out its merge commit.
 # release  TINNOX_RELEASE_TAG must be a tag player-image-v<version> on HEAD, HEAD must be on
@@ -20,9 +21,8 @@
 #          one SSH public key line (the key that may log in to it). Both with the committed
 #          trust files (trust/ here), the file host TINNOX_FILE_HOST (https; never a .invalid
 #          host, nor this machine) and the factory release's sequence TINNOX_FACTORY_SEQUENCE,
-#          both of which must be set.
-#          While trust/roots.json lists a development root (the pilot, DEC-39), the field image
-#          is built with tinnox.trust_development_root y, which its notes and inspection say.
+#          both of which must be set. The field image refuses a development root in them
+#          (README.md 19.4).
 #
 # Neither mode puts a Wi-Fi profile in an image, whatever local/wifi.env holds, and both use
 # the default host name. Out, here (git ignores out/):
@@ -69,7 +69,7 @@ trap 'rm -rf "$keys"' EXIT
 chmod 700 "$keys"
 
 # What this run may not take from the environment of whoever runs it.
-unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMENT_ROOT TINNOX_WIFI_SAE
+unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_WIFI_SAE TINNOX_TOUCH
 export TINNOX_WIFI_FILE=none
 # The API origin every image from CI is built for (README.md 17.2, 18.4).
 api=https://app.test.tinnox-one.com.au
@@ -121,12 +121,6 @@ if [ "$mode" = release ]; then
     fail "HEAD is not on origin/main; a release is built from a merged commit only"
   [ -z "$(git -C "$here" status --porcelain)" ] || fail "the working tree has changes; a release is built from the tagged commit only"
   label=$tag
-  # The committed roots decide the field build's switch (README.md 19.4): y while they list a
-  # development root (the pilot's images, RES-110), n once they hold the hardware roots only. The
-  # image check refuses either value if it does not match the roots.
-  [ -f "$here/trust/roots.json" ] || fail "there is no trust/roots.json (trust/README.md)"
-  field_development_root=$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(Array.isArray(r.roots) && r.roots.some((x) => x !== null && x.development === true) ? "y" : "n");' "$here/trust/roots.json") ||
-    fail "trust/roots.json cannot be read"
   pubkey=${TINNOX_RELEASE_PUBKEY:-}
   if [ -n "$pubkey" ]; then
     lines=$(printf '%s\n' "$pubkey" | grep -c .)
@@ -151,7 +145,6 @@ else
   "$here/make-throwaway-trust.sh" "$keys/trust-field" root "$api"
   export TINNOX_FILE_HOST=https://player-releases.invalid
   unset TINNOX_FACTORY_SEQUENCE
-  field_development_root=n
 fi
 
 rm -rf "$ci"
@@ -180,18 +173,24 @@ bash -n "$here/pi-card-writes.sh" || fail "pi-card-writes.sh does not parse"
 # pi-checks.sh runs the checks of README.md 19.9 on a bench Pi and never runs here either.
 bash -n "$here/pi-checks.sh" || fail "pi-checks.sh does not parse"
 "$here/pi-checks.sh" --print-remote | bash -n || fail "the device part of pi-checks.sh does not parse"
+# pi-touch-bench.sh tries flags on a bench Pi with a touch panel (README.md section 21): the same.
+bash -n "$here/pi-touch-bench.sh" || fail "pi-touch-bench.sh does not parse"
+"$here/pi-touch-bench.sh" --print-remote | bash -n || fail "the device part of pi-touch-bench.sh does not parse"
+# pi-touch-gestures.sh plays the escape list's gestures there (21.6). --check plays them against nothing.
+bash -n "$here/pi-touch-gestures.sh" || fail "pi-touch-gestures.sh does not parse"
+"$here/pi-touch-gestures.sh" --check || fail "pi-touch-gestures.sh plays something a touch panel cannot do"
 
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it
   trust_dir=''
   [ "$mode" = release ] || trust_dir="$keys/trust-$variant"
   if [ "$variant" = test ]; then
-    TINNOX_TRUST_DIR=$trust_dir TINNOX_TRUST_DEVELOPMENT_ROOT=n TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
+    TINNOX_TRUST_DIR=$trust_dir TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
     expect test 'present  /usr/sbin/sshd' 'present  /usr/sbin/avahi-daemon' \
       'present  /etc/ssh/sshd_config.d/01pubkey-only.conf' \
       'Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2282000)'
   else
-    TINNOX_TRUST_DIR=$trust_dir TINNOX_TRUST_DEVELOPMENT_ROOT=$field_development_root "$here/build.sh" field
+    TINNOX_TRUST_DIR=$trust_dir "$here/build.sh" field
     expect field 'absent   /usr/sbin/sshd' 'absent   /usr/sbin/avahi-daemon' \
       'absent   /etc/ssh/sshd_config.d/01pubkey-only.conf' \
       'Wi-Fi WPA3 (SAE): driver default'
@@ -300,30 +299,20 @@ for variant in $variants; do
     fail "the $variant image's fetcher unit has other settings than its three"
   ! grep -Eq '^tinnox-fetcher\.service: (EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|PrivateNetwork=|IP(Address|Ingress|Egress)[A-Za-z]*=|ReadWritePaths=|SupplementaryGroups=|ExecStartPre=|ExecStartPost=)' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's fetcher unit has a setting the reviewed unit does not"
-  # Nobody could hand the manager test limits from the kernel command line (RES-111).
+  # Nobody could hand the manager test limits from the kernel command line (README.md 19.7).
   awk '/^== cmdline.txt/ { getline; found = 1; bad = ($0 ~ /systemd\.setenv|TINNOX_/) } END { exit !(found && !bad) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line sets an environment"
   # The updates of step 15 (README.md section 19), from the image check's own lines: build.sh ran
   # it, the device's readers, on /opt/tinnox as the finished image file holds it, for this product,
-  # origin, variant and switch, and it ended with ok. So the roots read (a development root only on
-  # the test build, or on a field build with the switch), the key set counts under them and admits
-  # a release key for this image, and the factory release is whole, unsigned and for this origin.
-  # The throwaway trust of check mode is known exactly; the committed trust of a release is
-  # whatever the owner made (trust/README.md). A field image trusts a development root only with
-  # the switch (RES-110), and the test image is built without it.
+  # origin and variant, and it ended with ok. So the roots read (a development root only on the
+  # test build), the key set counts under them and admits a release key for this image, and the
+  # factory release is whole, unsigned and for this origin. The throwaway trust of check mode is
+  # known exactly; the committed trust of a release is whatever the owner made (trust/README.md).
   expect "$variant" 'image-check: ok'
   if [ "$mode" = check ] && [ "$variant" = test ]; then
     expect test 'image-check: roots: 1, threshold 1, development roots: 1'
   fi
-  if [ "$variant" = field ] && [ "$field_development_root" = y ]; then
-    expect field 'build switch trust_development_root: y' \
-      'image-check: a field image that trusts a development root: tinnox.trust_development_root is y'
-    grep -Eq '^image-check: roots: [1-8], threshold [1-8], development roots: [1-8]$' "$here/out/field/inspection.txt" ||
-      fail "the field image was built with trust_development_root y but its roots hold no development root"
-  else
-    expect "$variant" 'build switch trust_development_root: n'
-  fi
-  if [ "$variant" = field ] && [ "$field_development_root" = n ]; then
+  if [ "$variant" = field ]; then
     grep -Eq '^image-check: roots: [1-8], threshold [1-8], development roots: 0$' "$here/out/field/inspection.txt" ||
       fail "the field image's roots hold a development root"
   fi
@@ -564,6 +553,25 @@ for variant in $variants; do
   "$here/check-large-media.sh" "$variant"
 done
 
+# The touch kiosk's bench image (CMS-118, README.md section 21): the test build with
+# TINNOX_TOUCH=bench, in check mode only, through the same guards. Its inspection must show what
+# makes it one, and nothing of web pages; the packaging below never sees it. The ordinary images
+# above must not say touch-1, which their own `image features file:` line holds.
+if [ "$mode" = check ]; then
+  TINNOX_TOUCH=bench TINNOX_TRUST_DIR="$keys/trust-test" TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
+  expect test-touch-bench 'image features file: fetcher-1 touch-1' 'image features file mode: 0644, owner 0' \
+    'image-check: ok' 'image-check: image features: fetcher-1, touch-1' \
+    'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
+    'policy URLBlocklist: ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "view-source:*", "*"]' \
+    'absent   /usr/lib/systemd/system/tinnox-web.service' 'absent   /usr/libexec/tinnox/web-window' \
+    'absent   /usr/share/tinnox/web/policy/tinnox-web.json' 'user tinnox-web: none' \
+    'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
+    'present  /usr/sbin/sshd'
+  [ -f "$here/out/test-touch-bench/tinnox-player-test-touch-bench.img" ] || fail "the touch image has another name than tinnox-player-test-touch-bench.img"
+  cp "$here/out/test-touch-bench/inspection.txt" "$metadata/tinnox-player-test-touch-bench-$label.inspection.txt"
+  cp "$here/out/test-touch-bench/manifest" "$metadata/tinnox-player-test-touch-bench-$label.manifest.txt"
+fi
+
 # The release packaging. A dry run in check mode: only `gh release create` (the workflow's last
 # step) differs between a pull request and a tag.
 #
@@ -589,9 +597,6 @@ for variant in $variants; do
   else
     holds="Holds no SSH server, no mDNS responder, no Wi-Fi profile, no key, no password and no sudo grant. Nobody can log in"
     key=''
-    if grep -qx 'build switch trust_development_root: y' "$here/out/field/inspection.txt"; then
-      holds="$holds. **Trusts the pilot's development root** (\`tinnox.trust_development_root: y\`, RES-110): whoever holds that one key file can sign updates for every device running it"
-    fi
   fi
   notes_images="$notes_images
 ### \`$name.img.gz\`

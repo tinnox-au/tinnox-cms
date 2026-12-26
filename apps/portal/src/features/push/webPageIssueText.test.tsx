@@ -1,6 +1,6 @@
 /**
- * The portal's plain reasons for the two web publish codes (CMS-18, `pushIssueText`) at each of
- * the three places a push issue is shown: the push dialog, the playlist editor's push card and the
+ * The portal's plain reasons for the two web publish codes (CMS-18, `pushIssueText`) and for a map
+ * a screen cannot show (CMS-117) at each of the three places a push issue is shown: the push dialog, the playlist editor's push card and the
  * screen page's content card. Each case fails if its place goes back to the server's sentence.
  */
 import type { DisplayDto, PushPlanResponse, PlaylistDto } from '@tinnox/contracts';
@@ -23,6 +23,7 @@ const T = '2026-12-13T03:00:00.000Z';
 const SERVER = 'The server’s own sentence.';
 const NOT_ENABLED = pushIssueText({ code: 'web_pages_not_enabled', message: SERVER });
 const TWO_ZONES = pushIssueText({ code: 'web_in_more_than_one_zone', message: SERVER });
+const NO_MAPS = pushIssueText({ code: 'wayfinding_not_enabled', message: SERVER });
 
 const PLAN: PushPlanResponse = {
   items: [
@@ -35,6 +36,7 @@ const PLAN: PushPlanResponse = {
       issues: [
         { path: 'items[0]', code: 'web_pages_not_enabled', message: SERVER },
         { path: 'layout', code: 'web_in_more_than_one_zone', message: SERVER },
+        { path: 'items[1]', code: 'wayfinding_not_enabled', message: SERVER },
       ],
       lastPushedAt: null,
     },
@@ -105,13 +107,15 @@ function PushCardHost() {
 async function expectPlainReasons(screen: Awaited<ReturnType<typeof render>>) {
   await expect.element(screen.getByText(NOT_ENABLED, { exact: false })).toBeVisible();
   await expect.element(screen.getByText(TWO_ZONES, { exact: false })).toBeVisible();
+  await expect.element(screen.getByText(NO_MAPS, { exact: false })).toBeVisible();
   expect(screen.getByText(SERVER, { exact: false }).query()).toBeNull();
 }
 
-describe('the plain reasons for the web publish codes', () => {
+describe('the plain reasons for the web and map publish codes', () => {
   it('are not the server’s sentence', () => {
     expect(NOT_ENABLED).not.toBe(SERVER);
     expect(TWO_ZONES).not.toBe(SERVER);
+    expect(NO_MAPS).toMatch(/^Maps cannot be shown on this screen yet: /);
   });
 
   it('show in the push dialog', async () => {

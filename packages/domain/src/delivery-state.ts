@@ -2,6 +2,7 @@ import {
   localWallClock,
   withinWorkingHours,
   type DeliveryStatusView,
+  type PlayerSoftware,
   type DeliverySummary,
   type Heartbeat,
   type PlayerError,
@@ -88,6 +89,38 @@ export function reduceHeartbeat(current: ReportedState, event: HeartbeatEvent): 
       errors: r.errors.map((e) => ({ ...e })),
       lastHeartbeatAt: event.receivedAt.toISOString(),
     },
+  };
+}
+
+/**
+ * Whether `id` is an RFC 9562 version 8 UUID (version nibble 8, variant 10): the form of a holding
+ * id (docs/licence-email-phase-design.md section 6.5). A stored publication's id is version 4; the
+ * nil id and every other version are not this form.
+ */
+export function isVersion8Uuid(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+}
+
+/**
+ * `state` with every mention of an id of `holdingIds` stored as none
+ * (docs/licence-email-phase-design.md section 6.5): a holding id is the id of no publication, so
+ * nothing stored may name it. The active item index goes with the active id, as the table pairs
+ * them; a staging of one is no staging; an error about one is kept without the id.
+ */
+export function withoutHoldingIds(
+  state: ReportedState,
+  holdingIds: ReadonlySet<string>,
+): ReportedState {
+  const strip = (id: string | null) => (id !== null && holdingIds.has(id) ? null : id);
+  const active = state.activePublicationId !== null && holdingIds.has(state.activePublicationId);
+  return {
+    ...state,
+    downloadedPublicationId: strip(state.downloadedPublicationId),
+    activePublicationId: strip(state.activePublicationId),
+    activeItemIndex: active ? null : state.activeItemIndex,
+    staging:
+      state.staging !== null && holdingIds.has(state.staging.publicationId) ? null : state.staging,
+    errors: state.errors.map((e) => ({ ...e, publicationId: strip(e.publicationId) })),
   };
 }
 
@@ -231,11 +264,39 @@ export interface StatusViewInput {
    */
   readonly parked: boolean;
   readonly parkedFrom: string | null;
+  /**
+   * Whether the screen shows the holding screen now, and its hold day (holdOf and holdDayOf;
+   * docs/licence-email-phase-design.md sections 6.1 and 6.6), as the caller decided them.
+   */
+  readonly held: boolean;
+  readonly holdFrom: string | null;
+  /** The version string of the active registration's newest kept report, or null for none. */
+  readonly reportedVersion: string | null;
+}
+
+// `player-web/<release>`, and `player-device/<release> r<running>` with an update's result after it
+// (apps/player-web/src/platform/device-platform.ts). Sequences have 1 to 15 digits and no leading
+// zero, so each is a safe integer.
+// Literals, not `new RegExp`: the players bundle this package, and a literal nobody uses drops out.
+const BROWSER_VERSION = /^player-web\/((?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2})$/;
+const DEVICE_VERSION =
+  /^player-device\/((?:0|[1-9][0-9]{0,3})(?:\.(?:0|[1-9][0-9]{0,3})){2})(?: r([1-9][0-9]{0,14})(?: [fdxien][1-9][0-9]{0,14})?)?$/;
+
+/** The parts of a reported version string; any string of another form is unknown. */
+function playerSoftwareOf(version: string): PlayerSoftware {
+  const browser = BROWSER_VERSION.exec(version)?.[1];
+  if (browser !== undefined) return { kind: 'browser', version: browser };
+  const device = DEVICE_VERSION.exec(version);
+  if (device?.[1] === undefined) return { kind: 'unknown' };
+  const release = device[2] === undefined ? null : Number(device[2]);
+  return { kind: 'device', version: device[1], release };
 }
 
 /**
  * Builds the portal's delivery view from stored facts only. Reports that came
  * from a registration that is no longer the active one are not shown as current.
+ * A held screen is `held` once it is paired and its player reports (section 6.6): what it
+ * shows is ours, so its player's own state, an error included, is not its summary.
  */
 export function buildDeliveryStatusView(input: StatusViewInput): DeliveryStatusView {
   const paired = input.activeRegistrationId !== null;
@@ -248,6 +309,7 @@ export function buildDeliveryStatusView(input: StatusViewInput): DeliveryStatusV
   else if (reported.lastHeartbeatAt === null)
     summary = input.desired === null ? 'nothing_published' : 'awaiting_player';
   else if (stale) summary = 'stale';
+  else if (input.held) summary = 'held';
   else if (input.desired === null) summary = 'nothing_published';
   else if (reported.playerState === 'error') summary = 'error';
   // shortcut: also true for a moment between activation and the first item; a heartbeat v2 state would make it exact.
@@ -286,6 +348,11 @@ export function buildDeliveryStatusView(input: StatusViewInput): DeliveryStatusV
     summary,
     parked: input.parked,
     parkedFrom: input.parkedFrom,
+    holdFrom: input.holdFrom,
+    playerSoftware:
+      reportIsCurrent && input.reportedVersion !== null
+        ? playerSoftwareOf(input.reportedVersion)
+        : null,
     asOf: input.now.toISOString(),
   };
 }

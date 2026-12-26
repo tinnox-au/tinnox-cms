@@ -15,6 +15,7 @@ import {
   Skeleton,
   SkeletonGroup,
 } from '../../ui/index.ts';
+import { useFreshPlaylists } from '../shared/useFreshPlaylists.ts';
 import { ScheduleEditor, SCHEDULES_BACK } from './ScheduleEditor.tsx';
 import './schedules.css';
 
@@ -36,13 +37,14 @@ export function ScheduleEditorPage() {
     [id],
   );
   const { state, reload } = useLoad(load);
+  const freshPlaylists = useFreshPlaylists();
 
   if (state.status === 'ready') {
     return (
       <ScheduleEditor
         key={state.data.schedule.id}
         initial={state.data.schedule}
-        playlists={state.data.playlists}
+        playlists={freshPlaylists ?? state.data.playlists}
       />
     );
   }

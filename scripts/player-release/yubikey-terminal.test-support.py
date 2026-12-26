@@ -75,8 +75,8 @@ elif action == "pin":
     os.write(master, (PIN + "\n").encode("ascii"))
 else:
     os.kill(pid, getattr(signal, action))
-# Read on until the child has gone: a terminal with unread output does not close, so a child
-# that writes as it leaves would wait for this side for ever.
+# Read on until the child has gone: on macOS a terminal with unread output does not close, so a
+# child that writes as it leaves would wait for this side for ever.
 status = None
 while status is None and time.monotonic() < deadline:
     ready, _, _ = select.select([master], [], [], 0.05)
@@ -93,6 +93,16 @@ if status is None:
     os.kill(pid, signal.SIGKILL)
     os.waitpid(pid, 0)
     result["exit"] = "killed after the deadline"
+# Linux lets the child leave with its last line still unread (after this side's read, before its
+# waitpid): read what it left, up to end of file (macOS) or EIO (Linux).
+while select.select([master], [], [], 0)[0]:
+    try:
+        chunk = os.read(master, 1024)
+    except OSError:
+        break
+    if not chunk:
+        break
+    shown += chunk
 result["echoAfter"] = echo()
 result["shown"] = shown.decode("utf-8", "replace")
 print(json.dumps(result))

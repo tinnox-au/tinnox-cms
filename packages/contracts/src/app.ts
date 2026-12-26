@@ -1,22 +1,42 @@
 import { z } from 'zod';
-import { AppIdSchema, LocalDateTimeSchema, UtcTimestampSchema } from './ids.ts';
+import { ColourSchema } from './colour.ts';
+import { DirectorySettingsSchema } from './directory.ts';
+import {
+  AppIdSchema,
+  ExpectedUpdatedAtSchema,
+  LocalDateTimeSchema,
+  UtcTimestampSchema,
+} from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { appTextSchema, DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
+import { WAYFINDING_APP_TYPE } from './wayfinding-screen.ts';
 import { WEB_APP_TYPE } from './web-page.ts';
 
-/** Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0007). */
-export const APP_TYPES = ['clock', 'date', 'countdown', 'ticker', 'qr', 'text'] as const;
+/**
+ * Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0031).
+ * A directory (CMS-142) rides in manifest version 7 only; versions 3 to 6 take the other six.
+ */
+export const APP_TYPES = [
+  'clock',
+  'date',
+  'countdown',
+  'ticker',
+  'qr',
+  'text',
+  'directory',
+] as const;
 export const AppTypeSchema = z.enum(APP_TYPES);
 export type AppType = z.infer<typeof AppTypeSchema>;
 
 /**
- * Every type an app row may have: the built-in apps and the web page (CMS-18,
- * `web-page.ts`). The twin of `app_type_known` once build step 2 widens it. A web page is an app
+ * Every type an app row may have: the built-in apps, the web page (CMS-18,
+ * `web-page.ts`) and the Wayfinding app (CMS-117, `wayfinding-screen.ts`). The twin of
+ * `app_type_known` (migrations 0024, 0030 and 0031). A web page is an app
  * row so that "where is this used", the playlist item of kind `app` and the play
  * record's `app_id` work for it unchanged; it is not a built-in app, so it is not in
  * `APP_TYPES`, which the Apps page and the manifest's `app` item read.
  */
-export const LIBRARY_APP_TYPES = [...APP_TYPES, WEB_APP_TYPE] as const;
+export const LIBRARY_APP_TYPES = [...APP_TYPES, WEB_APP_TYPE, WAYFINDING_APP_TYPE] as const;
 export const LibraryAppTypeSchema = z.enum(LIBRARY_APP_TYPES);
 export type LibraryAppType = z.infer<typeof LibraryAppTypeSchema>;
 
@@ -31,15 +51,13 @@ export const APP_TEXT_LIMITS = {
   body: 280,
 } as const;
 
-/** Lower case only: `<input type="color">` always gives lower case. */
-export const ColourSchema = z.string().regex(/^#[0-9a-f]{6}$/, 'expected a colour like #ffffff');
-export type Colour = z.infer<typeof ColourSchema>;
-
 const style = { textColour: ColourSchema, backgroundColour: ColourSchema };
 
 /*
- * Invariant: settings objects are flat (string and boolean values only). The push comparison
- * (domain push.ts `sameContent`) compares them key by key with `===` and relies on it.
+ * Invariant: settings objects are JSON values: strings, numbers, booleans, and arrays and objects
+ * of them (a directory's `columns` and `rows`, directory.ts); never `undefined`. The push
+ * comparison (domain push.ts `sameJson`) and the editor's (portal lib/apps.ts `sameOnceTidied`)
+ * compare them as such: arrays in order, objects key by key in any order.
  */
 
 export const ClockSettingsSchema = z
@@ -105,6 +123,7 @@ export const AppContentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ticker'), settings: TickerSettingsSchema }).strict(),
   z.object({ type: z.literal('qr'), settings: QrSettingsSchema }).strict(),
   z.object({ type: z.literal('text'), settings: TextSettingsSchema }).strict(),
+  z.object({ type: z.literal('directory'), settings: DirectorySettingsSchema }).strict(),
 ]);
 export type AppContent = z.infer<typeof AppContentSchema>;
 
@@ -140,6 +159,9 @@ export type AppCreate = z.infer<typeof AppCreateSchema>;
 
 /**
  * `PATCH /api/apps/:id`: at least one field. `content.type` must match the stored type.
+ * `content` replaces every setting, a directory's rows among them, so it is sent with the version
+ * it was edited from (D24): another stored version answers 409 `stale`. The name and the
+ * description are single fields, last-writer-wins, and are sent without one.
  * `DELETE /api/apps/:id` answers 409 `app_in_use` while a live playlist contains the app.
  */
 export const AppPatchSchema = z
@@ -147,7 +169,12 @@ export const AppPatchSchema = z
     name: NameSchema.optional(),
     description: DescriptionInputSchema.optional(),
     content: AppContentSchema.optional(),
+    expectedUpdatedAt: ExpectedUpdatedAtSchema.optional(),
   })
   .strict()
-  .refine((p) => Object.keys(p).length > 0, { message: 'send at least one field' });
+  .refine((p) => Object.keys(p).length > 0, { message: 'send at least one field' })
+  .refine((p) => (p.content === undefined) === (p.expectedUpdatedAt === undefined), {
+    path: ['expectedUpdatedAt'],
+    message: 'send it with content, and only with content',
+  });
 export type AppPatch = z.infer<typeof AppPatchSchema>;

@@ -23,8 +23,6 @@ import {
   WayfindingPlaceV2Schema,
   wayfindingRefKey,
   WayfindingRefSchema,
-  WAYFINDING_AREA_KINDS,
-  WAYFINDING_PLACE_KINDS,
   type WayfindingCoordinate,
   type WayfindingMapV2,
 } from './index.ts';
@@ -161,6 +159,7 @@ describe('the limits and the closed lists of format 2', () => {
       maxNameLength: ABSOLUTE.maxNameLength,
       maxShortNameLength: 8,
       maxCodeLength: 32,
+      maxHoursLength: 120,
       maxRefLength: 64,
       minOrdinal: -20,
       maxOrdinal: 200,
@@ -202,11 +201,6 @@ describe('the limits and the closed lists of format 2', () => {
       'groceries',
       'major',
     ]);
-  });
-
-  it('keep every kind of format 1, so a format 1 map converts without loss', () => {
-    for (const kind of WAYFINDING_PLACE_KINDS) expect(WAYFINDING_V2_PLACE_KINDS).toContain(kind);
-    for (const kind of WAYFINDING_AREA_KINDS) expect(WAYFINDING_V2_AREA_KINDS).toContain(kind);
   });
 });
 
@@ -492,6 +486,33 @@ describe('places, paths and areas', () => {
     expect(JSON.stringify({ name: 'G\ud8003' })).toMatch(/\\ud800/);
   });
 
+  it("says in its own words that a text is too long, never in the schema library's", () => {
+    const cases: [number, (map: WayfindingMapV2, text: string) => void][] = [
+      [
+        WAYFINDING_V2_LIMITS.maxNameLength,
+        (map, t) => (first(map.places.features).properties.name = t),
+      ],
+      [
+        WAYFINDING_V2_LIMITS.maxNameLength,
+        (map, t) => (first(map.paths.features).properties.name = t),
+      ],
+      [
+        WAYFINDING_V2_LIMITS.maxCodeLength,
+        (map, t) => (first(map.places.features).properties.code = t),
+      ],
+      [
+        WAYFINDING_V2_LIMITS.maxShortNameLength,
+        (map, t) => (first(map.levels.features).properties.short_name = t),
+      ],
+    ];
+    for (const [max, set] of cases) {
+      const parsed = parseWayfindingMapV2(changed((map) => set(map, 'n'.repeat(max + 1))));
+      expect(parsed.ok ? [] : parsed.issues.map((issue) => issue.message)).toEqual([
+        `text here can be at most ${max} characters`,
+      ]);
+      expect(parseWayfindingMapV2(changed((map) => set(map, 'n'.repeat(max)))).ok).toBe(true);
+    }
+  });
   it('let two places share a name: a place is found by its reference', () => {
     const toilets = changed((map) => {
       map.places.features = [
@@ -657,6 +678,23 @@ describe('places, paths and areas', () => {
     // The bounded way in holds the same rules.
     expect(parseWayfindingMapV2(logo('koto-sushi')).ok).toBe(true);
     expect(parseWayfindingMapV2(logo('logos/koto.png')).ok).toBe(false);
+  });
+
+  it('let a place say its opening hours in one line, or leave them out', () => {
+    const hours = (value: unknown) =>
+      changed((map) => {
+        Object.assign(first(map.places.features).properties, { hours: value });
+      });
+    for (const text of ['Mon to Fri 9 am to 5 pm', 'x'.repeat(120)]) {
+      expect(accepts(hours(text)), text).toBe(true);
+      expect(parseWayfindingMapV2(hours(text)).ok).toBe(true);
+    }
+    for (const text of ['', '  ', null, 9, 'x'.repeat(121), 'Mon\nTue', 'Mon \u202e9 to 5']) {
+      expect(accepts(hours(text)), String(text)).toBe(false);
+      expect(parseWayfindingMapV2(hours(text)).ok).toBe(false);
+    }
+    const bare = WayfindingMapV2Schema.parse(changed(() => undefined));
+    expect('hours' in first(bare.places.features).properties).toBe(false);
   });
 });
 

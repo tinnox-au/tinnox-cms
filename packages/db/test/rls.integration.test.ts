@@ -46,6 +46,7 @@ const TENANT_TABLES = [
   'playlist_item',
   'publication',
   'publication_asset',
+  'publication_map_asset',
   'display_delivery',
   'heartbeat_log',
   'audit_event',
@@ -67,12 +68,16 @@ const TENANT_TABLES = [
   'emergency_delivery',
   'play_batch',
   'play_record',
+  'play_quarter',
+  'play_day',
   'licence_grant',
   'wayfinding_map',
   'wayfinding_map_version',
   'wayfinding_link',
   'wayfinding_closure',
   'wayfinding_link_day',
+  'licence_contact',
+  'licence_notice',
 ] as const;
 /**
  * Rows that `createOrg` gives one organisation, where that is not exactly one:
@@ -80,12 +85,15 @@ const TENANT_TABLES = [
  * layout has two zones, invites are requests nobody has made yet, alert episodes and
  * addresses come from the alert check and an Admin, TINNOX staff assign a display to an
  * update channel, emergency messages are sent by an Admin and acknowledged by a player,
- * play batches and their records come from a player, TINNOX staff grant a licence, and an
- * organisation has no wayfinding map, version, link, closure or count of opens until it
- * makes one.
+ * play batches and their records come from a player, and a trigger adds the records up,
+ * TINNOX staff grant a licence and record its licence contacts, and the notice job writes
+ * notices, and an organisation has no wayfinding map, version, link,
+ * closure or count of opens until it makes one, and so no map on a screen
+ * (publication_map_asset).
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
+  publication_map_asset: 0,
   heartbeat_log: 0,
   tag: 2,
   layout_zone: 2,
@@ -98,12 +106,16 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   emergency_delivery: 0,
   play_batch: 0,
   play_record: 0,
+  play_quarter: 0,
+  play_day: 0,
   licence_grant: 0,
   wayfinding_map: 0,
   wayfinding_map_version: 0,
   wayfinding_link: 0,
   wayfinding_closure: 0,
   wayfinding_link_day: 0,
+  licence_contact: 0,
+  licence_notice: 0,
 };
 const LOCKED_TABLES = [
   'session',
@@ -1351,7 +1363,7 @@ describe('immutable publications and append-only audit', () => {
     expect(
       await pgCode(insert(id, { ...good, displayId: b.displayId }, 'key-aaaaaaaaaaaaaaaa')),
     ).toBe(PG.check);
-    expect(await pgCode(insert(id, { ...good, schemaVersion: 7 }, 'key-aaaaaaaaaaaaaaaa'))).toBe(
+    expect(await pgCode(insert(id, { ...good, schemaVersion: 8 }, 'key-aaaaaaaaaaaaaaaa'))).toBe(
       PG.check,
     );
     expect(await pgCode(insert(id, { ...good, assets: [] }, 'key-aaaaaaaaaaaaaaaa'))).toBe(

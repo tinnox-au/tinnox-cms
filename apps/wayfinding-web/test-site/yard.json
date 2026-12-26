@@ -1,0 +1,414 @@
+{
+  "format": 2,
+  "levels": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [134.9978193, -30.0013041],
+              [135.0022326, -30.0013041],
+              [135.0022326, -29.9982463],
+              [134.9978193, -29.9982463],
+              [134.9978193, -30.0013041]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "ground",
+          "ordinal": 0,
+          "name": "Ground",
+          "short_name": "G",
+          "building": null,
+          "outdoor": true,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "buildings": {
+    "type": "FeatureCollection",
+    "features": []
+  },
+  "areas": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [135.0001558, -29.9998651],
+              [135.0008827, -29.9998651],
+              [135.0008827, -29.9992356],
+              [135.0001558, -29.9992356],
+              [135.0001558, -29.9998651]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "warehouse-a",
+          "level": "ground",
+          "kind": "building",
+          "name": "Warehouse A",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [134.9990654, -29.9990557],
+              [134.9998962, -29.9990557],
+              [134.9998962, -29.9987409],
+              [134.9990654, -29.9987409],
+              [134.9990654, -29.9990557]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "truck-park",
+          "level": "ground",
+          "kind": "parking",
+          "name": "Truck Park",
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [134.9983385, -30.0008544],
+              [135.0017134, -30.0008544],
+              [135.0017134, -29.998696],
+              [134.9983385, -29.998696],
+              [134.9983385, -30.0008544]
+            ]
+          ]
+        },
+        "properties": {
+          "ref": "area-aztl5jb1",
+          "level": "ground",
+          "kind": "yard",
+          "name": null,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "places": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [134.9984423, -29.999946]
+        },
+        "properties": {
+          "ref": "main-gate",
+          "level": "ground",
+          "kind": "gate",
+          "name": "Main Gate",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0011008, -30.0007554]
+        },
+        "properties": {
+          "ref": "dock-1",
+          "level": "ground",
+          "kind": "dock",
+          "name": "Dock 1",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [134.9994808, -29.9990107]
+        },
+        "properties": {
+          "ref": "truck-parking",
+          "level": "ground",
+          "kind": "parking",
+          "name": "Truck Parking",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [134.9988785, -29.9999281]
+        },
+        "properties": {
+          "ref": "driver-kiosk",
+          "level": "ground",
+          "kind": "kiosk",
+          "name": "Driver Kiosk",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0005192, -30.000054]
+        },
+        "properties": {
+          "ref": "weighbridge",
+          "level": "ground",
+          "kind": "weighbridge",
+          "name": "Weighbridge",
+          "code": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Point",
+          "coordinates": [135.0015992, -29.9987769]
+        },
+        "properties": {
+          "ref": "site-office",
+          "level": "ground",
+          "kind": "office",
+          "name": "Site Office",
+          "code": null,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "paths": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [134.9984423, -30],
+            [134.9989616, -30]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "Gate Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [134.9989616, -30],
+            [135, -30]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "South Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135, -30],
+            [135.0010384, -30]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "South Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0010384, -30],
+            [135.0011423, -29.9995503],
+            [135.0010384, -29.9991007]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "East Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0010384, -29.9991007],
+            [135, -29.9991007]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "North Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "vehicles",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135, -29.9991007],
+            [134.9989616, -29.9991007]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "North Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [134.9989616, -29.9991007],
+            [134.9989616, -30]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "West Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135, -30],
+            [135, -29.9991007]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "Middle Road",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": 4.2,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0010384, -29.9991007],
+            [135.00135, -29.9990107],
+            [135.0015577, -29.9988309]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": "Workshop Lane",
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      },
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [135.0010384, -30],
+            [135.00108, -30.0003597],
+            [135.0010384, -30.0007195]
+          ]
+        },
+        "properties": {
+          "ref": null,
+          "level": "ground",
+          "name": null,
+          "modes": "vehicle",
+          "step_free": true,
+          "oneway": "no",
+          "max_height_m": null,
+          "audience": "public"
+        }
+      }
+    ]
+  },
+  "connectors": {
+    "type": "FeatureCollection",
+    "features": []
+  }
+}

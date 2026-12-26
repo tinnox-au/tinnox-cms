@@ -205,10 +205,10 @@ describe('manifest v1', () => {
     expect(parseManifest(manifest())).toMatchObject({ ok: true });
   });
   it('distinguishes an unsupported version from a malformed document', () => {
-    expect(parseManifest(manifest({ schemaVersion: 7 }))).toMatchObject({
+    expect(parseManifest(manifest({ schemaVersion: 8 }))).toMatchObject({
       ok: false,
       reason: 'unsupported_version',
-      message: 'manifest schemaVersion 7 is not supported (expected 1, 2, 3, 4, 5 or 6)',
+      message: 'manifest schemaVersion 8 is not supported (expected 1, 2, 3, 4, 5, 6 or 7)',
     });
     expect(parseManifest({ hello: 'world' })).toMatchObject({ ok: false, reason: 'malformed' });
     expect(parseManifest('<html>')).toMatchObject({ ok: false, reason: 'malformed' });
@@ -432,7 +432,12 @@ describe('built-in apps', () => {
     const content = { type: 'qr', settings: SETTINGS.qr };
     expect(AppCreateSchema.parse({ name: ' Menu ', content })).toEqual({ name: 'Menu', content });
     expect(ok(AppCreateSchema, { name: 'Menu' })).toBe(false);
-    expect(ok(AppPatchSchema, { content })).toBe(true);
+    // Content is replaced whole, so it names the version it was edited from, and only it (D24).
+    const expectedUpdatedAt = '2026-12-24T01:02:03.123Z';
+    expect(ok(AppPatchSchema, { content, expectedUpdatedAt })).toBe(true);
+    expect(ok(AppPatchSchema, { name: 'Menu' })).toBe(true);
+    expect(ok(AppPatchSchema, { content })).toBe(false);
+    expect(ok(AppPatchSchema, { name: 'Menu', expectedUpdatedAt })).toBe(false);
     expect(ok(AppPatchSchema, {})).toBe(false);
     expect(ok(AppPatchSchema, { type: 'clock' })).toBe(false);
   });
@@ -1079,6 +1084,14 @@ describe('other request schemas', () => {
     ]) {
       expect(LoginQuerySchema.safeParse({ returnTo: bad }).success, bad).toBe(false);
     }
+  });
+  it('takes prompt=login and no other prompt at sign-in', () => {
+    expect(LoginQuerySchema.safeParse({ prompt: 'login' }).success).toBe(true);
+    expect(LoginQuerySchema.safeParse({ prompt: 'login', returnTo: '/displays' }).success).toBe(
+      true,
+    );
+    for (const bad of ['none', 'consent', 'login consent', ''])
+      expect(LoginQuerySchema.safeParse({ prompt: bad }).success, bad).toBe(false);
   });
   it('validates signed media URL parameters and worker results', () => {
     const q = { pub: U(2), reg: U(5), exp: '1794640000', sig: 'A'.repeat(43) };

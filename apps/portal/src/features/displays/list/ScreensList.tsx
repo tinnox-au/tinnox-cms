@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
-import { guidanceText, SCREENS_EMPTY } from '../../../lib/guidance.ts';
+import { SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
   assignedContent,
@@ -15,6 +15,7 @@ import {
 import { runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import { sendChanges } from '../../../lib/patchOf.ts';
 import { formatCount, pluralCount } from '../../../lib/dashboard.ts';
+import { heldParkedCount } from '../../../lib/licence.ts';
 import { applyListView, DEFAULT_PAGE_SIZE, type SortState } from '../../../lib/listView.ts';
 import {
   assignedDetail,
@@ -41,6 +42,7 @@ import {
   type ScreenRow,
   type ScreenStatusFilter,
 } from '../../../lib/screensList.ts';
+import { pairAgainLimit } from '../../../lib/licence.ts';
 import { revokeOutcomeText } from '../../../lib/screenDetail.ts';
 import {
   isWriteUnconfirmed,
@@ -87,12 +89,13 @@ import {
   useToast,
   WriteErrorNotice,
 } from '../../../ui/index.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
+import { useCan, useRefreshSession, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
 import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import {
   elementByTestId,
+  Guidance,
   PlaylistPickerDialog,
   PushStatePill,
   rowByTestId,
@@ -228,6 +231,7 @@ export function ScreensList() {
     data;
   const tags = useTags('display');
   const { plan, planError, refresh: refreshPush, openDialog: openPushDialog } = usePush();
+  const refreshSession = useRefreshSession();
   const toast = useToast();
   const canSetup = useCan('screen.setup');
   // On a phone Add screen follows the search in the markup, so it shares the search's line
@@ -369,6 +373,13 @@ export function ScreensList() {
     [statusesFailed, rows],
   );
 
+  // How many parked screens show the holding screen now, for the parked notice; null until the
+  // statuses are known, so the notice gives no count rather than a wrong one (decision 22).
+  const heldParked = useMemo(
+    () => (statusList === null ? null : heldParkedCount(statusList)),
+    [statusList],
+  );
+
   // A tag that was deleted somewhere else stops filtering.
   const tagFilter = useMemo(
     () => (tags.status === 'ready' ? pruneSelection(tagFilterRaw, tags.byId.keys()) : tagFilterRaw),
@@ -432,14 +443,23 @@ export function ScreensList() {
     setQuery('');
     setTagFilter(new Set());
     setStatusFilter(new Set());
+    // The button that calls this goes with the filters.
+    elementByTestId('screens-search')()?.focus();
+  };
+
+  /** Reads all that a revoked player or a deleted screen changes, the licence's count included. */
+  const refreshScreens = () => {
+    // Statuses with the list: a stale status naming the screen would reload the list again.
+    reloadDisplays();
+    reloadStatuses();
+    refreshPush();
+    refreshSession();
   };
 
   const refreshAll = () => {
-    reloadDisplays();
-    reloadStatuses();
+    refreshScreens();
     if (sites.status !== 'ready') reloadSites();
     tags.reload();
-    refreshPush();
   };
 
   // ---- Assign content -------------------------------------------------------------------
@@ -514,17 +534,13 @@ export function ScreensList() {
           name: target.name,
           text: revokeOutcomeText(result.revokedRegistrationId, result.cancelledPairingCount),
         });
-        reloadDisplays();
-        reloadStatuses();
+        refreshScreens();
       })
       .catch((error: unknown) => {
         const failure = writeFailureOf(error);
         setRevokeFailure({ name: target.name, failure });
         // The player may or may not have been revoked: the list says which (SCR-11).
-        if (failure.kind === 'unconfirmed') {
-          reloadDisplays();
-          reloadStatuses();
-        }
+        if (failure.kind === 'unconfirmed') refreshScreens();
       })
       .finally(() => {
         setRevoke((state) => ({ ...state, open: false, busy: false }));
@@ -625,19 +641,12 @@ export function ScreensList() {
         setDeleteTarget(null);
       }}
       onDeleted={(display, alreadyGone) => {
-        // Statuses with the list: a stale status naming the screen would reload the list again.
-        reloadDisplays();
-        reloadStatuses();
-        refreshPush();
+        refreshScreens();
         if (alreadyGone) toast.info(`${display.name} was already deleted`);
         else toast.success(`${display.name} deleted`);
       }}
-      onUnsure={() => {
-        // The server may have deleted it: the list shows what is true now.
-        reloadDisplays();
-        reloadStatuses();
-        refreshPush();
-      }}
+      // The server may have deleted it: the list shows what is true now.
+      onUnsure={refreshScreens}
       rowFocus={{
         mode: 'row',
         order: list.rows.map(rowId),
@@ -656,9 +665,7 @@ export function ScreensList() {
       }}
       onDeleted={(ids) => {
         setSelected((current) => setMany(current, ids, false));
-        reloadDisplays();
-        reloadStatuses();
-        refreshPush();
+        refreshScreens();
       }}
       rowFocus={{
         mode: 'bulk',
@@ -737,11 +744,16 @@ export function ScreensList() {
   if (displays.status === 'error') {
     return (
       <Page title="Screens">
-        <ErrorNotice
-          error={displays.error}
-          title="The screens could not be loaded"
-          onRetry={reloadDisplays}
-        />
+        <div className="tx-stack">
+          {/* The licence banner leaves these to this page (LicenceBanner.tsx). */}
+          <OverScreenLimitNotice held={heldParked} />
+          <ParkingSoonNotice soon={null} />
+          <ErrorNotice
+            error={displays.error}
+            title="The screens could not be loaded"
+            onRetry={reloadDisplays}
+          />
+        </div>
       </Page>
     );
   }
@@ -778,7 +790,7 @@ export function ScreensList() {
               ) : undefined
             }
           >
-            {guidanceText(SCREENS_EMPTY, canSetup)}
+            <Guidance text={SCREENS_EMPTY} permission="screen.setup" />
           </EmptyState>
         </div>
         {deleteDialog}
@@ -847,7 +859,7 @@ export function ScreensList() {
       actions={canSendEmergency ? <SendEmergencyButton /> : undefined}
     >
       <div className="tx-stack tx-screens">
-        <OverScreenLimitNotice />
+        <OverScreenLimitNotice held={heldParked} />
         <ParkingSoonNotice soon={parkingSoon} />
         {displays.status === 'ready' && displays.refreshError !== null && (
           <ErrorNotice
@@ -1094,7 +1106,8 @@ export function ScreensList() {
 
         <p className="tx-small tx-muted tx-screens-note">
           Status is what the player of each screen last reported, with the time of that report. It
-          is not proof of what the screen shows.
+          is not proof of what the screen shows. A screen that is in sync plays what was last pushed
+          to it; changes waiting are not on it yet.
         </p>
 
         {canSelect && (
@@ -1241,6 +1254,7 @@ export function RevokePlayerDialog({
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }) {
+  const again = pairAgainLimit(useSession().licence, 1);
   return (
     <ConfirmDialog
       open={open}
@@ -1254,7 +1268,7 @@ export function RevokePlayerDialog({
     >
       <p>
         The player paired with “{screenName ?? 'this screen'}” will lose access immediately. To use
-        it again it must be paired with a new code.
+        it again it must be paired with a new code.{again !== null && ` ${again}`}
       </p>
     </ConfirmDialog>
   );

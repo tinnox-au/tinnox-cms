@@ -193,6 +193,42 @@ describe('useDraftSave: no input while a save is pending (FCX-03)', () => {
   });
 });
 
+describe('useDraftSave: a form that opened read-only and may be changed now', () => {
+  const NEWER: Screen = { ...LOBBY, name: 'Entrance', updatedAt: 2 };
+
+  it('reads again once what the server holds, and shows it', async () => {
+    const hook = await mount({ readOnly: true });
+    expect(reread).not.toHaveBeenCalled();
+    await hook.rerender({ readOnly: false });
+    expect(reread).toHaveBeenCalledTimes(1);
+    // Not held back until the read answers: one that fails would leave the form locked.
+    expect(hook.result.current).toMatchObject({ locked: false, draft: { name: 'Lobby' } });
+    await hook.rerender({ readOnly: false, saved: NEWER });
+    expect(reread).toHaveBeenCalledTimes(1);
+    expect(hook.result.current).toMatchObject({ dirty: false, draft: { name: 'Entrance' } });
+    expect(hook.result.current.editedFrom()).toBe(NEWER);
+  });
+
+  it('keeps what was typed before the read answered, edited from the version it was', async () => {
+    const hook = await mount({ readOnly: true });
+    await hook.rerender({ readOnly: false });
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.rerender({ readOnly: false, saved: NEWER });
+    expect(hook.result.current).toMatchObject({ dirty: true, draft: { name: 'Foyer' } });
+    expect(hook.result.current.editedFrom()).toBe(LOBBY);
+  });
+
+  it('reads nothing again when it could be changed from the start, or never can', async () => {
+    const editable = await mount();
+    await editable.rerender({ saved: NEWER });
+    const locked = await mount({ readOnly: true });
+    await locked.rerender({ saved: NEWER });
+    expect(reread).not.toHaveBeenCalled();
+  });
+});
+
 describe('useDraftSave: an answer settles only the draft that was sent (FCX-03)', () => {
   it('a draft of another subject, typed while the save was on its way, is neither replaced nor marked saved', async () => {
     const hook = await mount({ subject: 'screen-1' });

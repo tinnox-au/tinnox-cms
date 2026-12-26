@@ -72,7 +72,7 @@ The one-time code changes every 30 seconds, and Keycloak accepts each code once.
 8. Back on the display page, the status panel shows the desired, downloaded and player-reported active publication, the current item, the last report time, and any delivery errors. A report older than the stale limit is marked stale.
 9. Edit and save the playlist again: the player keeps showing the published version until you publish again.
 10. Stop the network (or the API) and the player keeps playing from its cache; it reports again when the network returns.
-11. **Revoke player** on the display page: the player loses access at its next contact, removes its cached content and shows the unregistered screen, with **Reset this player** to pair again. On a registered player, press `d` for diagnostics and the two-step local reset.
+11. **Revoke player** on the display page: the player loses access at its next contact, removes its cached content and shows the unregistered screen, with **Reset this player** (press it, wait a second, press it again) to pair again. On a registered player, press `d` for diagnostics and the two-step local reset.
 
 ### Tests
 
@@ -87,6 +87,7 @@ The one-time code changes every 30 seconds, and Keycloak accepts each code once.
 | Dependency audit | `npm run audit` | network access to the npm registry |
 | Secret scan | `npm run scan:secrets` | Docker (gitleaks container, no network) |
 | Backup and restore exercise | `npm run backup:verify` | infra up, API stopped |
+| Which of these a change needs | `npm run review:change` (in Claude Code, `/review-change` also runs them and reviews the change against `AGENTS.md`) | nothing running; compares with `origin/main` |
 
 The end-to-end suite writes screenshots of key states and its measurements to `tests/.run/evidence/` (gitignored). The evidence cited in the validation record lives in `docs/evidence/`; refresh it deliberately with `E2E_EVIDENCE_DIR=docs/evidence npm run test:e2e`. At the end of a run the saved operator sessions are signed out and their browser states deleted. Results of the last full run are in [`docs/prototype-validation.md`](docs/prototype-validation.md).
 
@@ -128,7 +129,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 
 | Step | Read | Why | Time |
 |---|---|---|---|
-| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 51 numbered decisions (DEC-01 to DEC-51), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
+| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 54 numbered decisions (DEC-01 to DEC-54), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
 | 2 | [`docs/open-questions.md`](docs/open-questions.md), sections 2.1 and 6 | **What TINNOX still has to answer (Q13 to Q26), and what happens next.** Q13 (which vendor gave API access) and Q14 (which controller each product package uses) block the controller adapter work and the Huidu hardware order. Platform work can start without them. | 15 min |
 | 3 | [`docs/tinnox-mvp-spec.md`](docs/tinnox-mvp-spec.md), sections 1 to 4 | **What release 1 does and does not include**: purpose, the eight product principles, personas and scenarios, and the in-scope and out-of-scope tables. Sections 5 to 20 are detail you can skim. | 30 min |
 | 4 | [`docs/implementation-backlog.md`](docs/implementation-backlog.md), sections 0, 2 and 3 | **How it gets built, and in what order.** It covers the first milestone ("one display, one site, honest states"), a 5-phase plan of about 22 weeks for two to three engineers, and the main risks. Section 1 lists the epics (A to N) in detail. | 20 min |
@@ -141,7 +142,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 ### While you review: what to look for
 
 - **DECIDED versus PROPOSED.** Rows marked DECIDED came from TINNOX's answers to Q1 to Q12. Rows marked PROPOSED are recommendations. These are where your judgement matters most.
-- **Commercial assumptions:** pricing tiers (DEC-25), plan retention (DEC-19), and "a lapse locks publishing, never playback" (DEC-26).
+- **Commercial assumptions:** pricing tiers (DEC-25), plan retention (DEC-19), and "a lapse locks publishing at once, and playback only after a warning" (DEC-26).
 - **Support access (DEC-17, "B+").** Should TINNOX staff see customer content only when the customer grants access?
 - **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne.
 - **Hardware (DEC-20, DEC-21)**: Raspberry Pi CM5 boxes for LED walls, RK3588 Android boxes for kiosks, and Huidu cards driven directly for simple signs.
@@ -164,7 +165,7 @@ flowchart LR
 
 | Document | What it is | Size |
 |---|---|---|
-| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-51), the page TINNOX approves | 111 lines |
+| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-54), the page TINNOX approves | 111 lines |
 | [`open-questions.md`](docs/open-questions.md) | Blockers, questions for TINNOX (Q1 to Q26 with answers so far), assumptions (A-numbers), things that need real hardware, and next actions | 142 lines |
 | [`gaps-and-first-steps.md`](docs/gaps-and-first-steps.md) | Review of 9 November 2026: first-two-weeks checklist, launch baseline for security and Australian compliance, what is deferred until a large buyer appears, hardware list, and inconsistencies in the pack | 184 lines |
 
@@ -178,7 +179,7 @@ flowchart LR
 | [`linux-player-build-plan.md`](docs/linux-player-build-plan.md) | The current plan for the Linux player (option A of DEC-36): evidence from the first Pi test, design, decisions L1 to L7, steps and tests by phase, model routing and risks. It supersedes Epic F of the backlog where they differ | 297 lines |
 | [`linux-player-update-design.md`](docs/linux-player-update-design.md) | The design for step 15 of that plan, player updates without a visit: the signed release, the fixed launcher, download, swap, trial and rollback, the threats, and what builds before the hardware is there. **PROPOSED**: it opens with decisions U1 to U12 for the owner, and nothing in it is built | 370 lines |
 | [`linux-player-initial-phase-handover.md`](docs/linux-player-initial-phase-handover.md) | Handover for the rest of the Linux player's initial phase, written on 4 December 2026: what is merged and what was shown on the Pi 5, the steps left before a supervised pilot (the test API accepting the device origin, a clean flash, the device checks, tests T3 and T4), how to work with the device and the recipe, and the open points | 172 lines |
-| [`wayfinding-plan.md`](docs/wayfinding-plan.md) | The plan for the wayfinding milestone, indoor and outdoor: what buyers ask (the Monash tender), how map platforms and signage products do it and where this plan differs, the map format with levels and step-free routes, maps in the CMS, the public link and phone page, the map on screens and the touch kiosk, threats T23 to T30, phases 0 to 6 with a builder and a reviewer per step, and tender coverage. **PROPOSED**: it opens with decisions W1 to W16, of which W5 (touch), W12, W14 (touch before customer upkeep) and W16 (switched on per customer) are decided; phase 0 lacks only the walk on a phone, and phase 1 lacks only the measurements on a phone and the Pi 5 | 773 lines |
+| [`wayfinding-plan.md`](docs/wayfinding-plan.md) | The plan for the wayfinding milestone, indoor and outdoor: what buyers ask (the Monash tender), how map platforms and signage products do it and where this plan differs, the map format with levels and step-free routes, maps in the CMS, the public link and phone page, the map on screens and the touch kiosk, threats T24 to T31, phases 0 to 6 with a builder and a reviewer per step, and tender coverage. **PROPOSED**: it opens with decisions W1 to W16, of which W5 (touch), W12, W14 (touch before customer upkeep) and W16 (switched on per customer) are decided; phase 0 lacks only the walk on a phone, and phase 1 lacks only the measurements on a phone and the Pi 5 | 773 lines |
 | [`sso-design.md`](docs/sso-design.md) | Design note for single sign-on with a client's identity provider (CMS-70): one Cognito SAML or OIDC provider per client organisation, sign-in routed by e-mail domain and decided by the token, the client's second factor, no account linking, sign-out scope. **PROPOSED**, nothing in it is built; it opens with what must be decided before the production user pool is created | 214 lines |
 | [`acceptance-tests.md`](docs/acceptance-tests.md) | The tests that define "done" for release 1, grouped by area (isolation, provisioning, media, scheduling, publishing, offline, updates, monitoring, Huidu, licensing) | 214 lines |
 | [`hardware-test-pi5-round-1.md`](docs/hardware-test-pi5-round-1.md) | Round 1 of the hardware tests (CMS-4): the browser player on a Raspberry Pi 5, its setup, checks R1 to R9 and a summary of the results | 356 lines |
@@ -186,6 +187,7 @@ flowchart LR
 | [`hardware-test-tb40-tb50-round-1.md`](docs/hardware-test-tb40-tb50-round-1.md) | Test plan, not yet run: the Linux player on a Pi 5 into a NovaStar TB40 or TB50 in sync mode, with a PC monitor on its HDMI OUT. Model and firmware limits, choices for the unit and firmware, checks TB-01 to TB-12 (sync mode, preset and custom EDID, RGB range, pixel-exact at the custom mode, HDMI OUT, Scale and Output Position, signal loss, 48 kHz audio) and TB-B1 to TB-B4 with one receiving card and LED module added | 438 lines |
 | [`led-wall-design-note.md`](docs/led-wall-design-note.md) | Design note for LED video walls on the Linux player (CMS-84), decided as DEC-46 and cut down after a complexity review: no code per sending card for content; one screen UI with an LED preset and no screen type yet; a player rule draws a screen with a content rectangle 1:1 from the signal's top-left; four small cards (pairing code on a wall, LED placement, install runbook, an image hook for the output mode) after the bench; output report, CMS mode picker and HDMI-CEC deferred. Comparison with Yodeck. Research in [`docs/research/led-walls-2026-12-10/`](docs/research/led-walls-2026-12-10/) | 150 lines |
 | [`led-install-runbook.md`](docs/led-install-runbook.md) | The install runbook for an LED wall behind a NovaStar or Huidu sending box (CMS-88, DEC-46): identify the box, read the signal size, pair, set the canvas and content rectangle, set the box in its vendor tool, publish a wall-size test image and check its four corners. Verified only on the MCTRL300 bench's stage A, not on LED modules | 200 lines |
+| [`wayfinding-kiosk-installation.md`](docs/wayfinding-kiosk-installation.md) | How to install a wayfinding touch kiosk (CMS-118): the mounting height, the clear floor, the locked enclosure, the checks at the site, pairing again with a mouse, a kiosk taken out of the portal, and what to tell the customer. No kiosk has been installed by it yet; its unproven lines are marked | 124 lines |
 
 ### 3. Context: background you can consult as needed
 
@@ -238,7 +240,7 @@ The docs use a few conventions throughout. Once you know them, the documents rea
 
 | ID | Meaning | Defined in |
 |---|---|---|
-| DEC-01 to DEC-51 | Decisions | `decisions-2026-11.md` |
+| DEC-01 to DEC-54 | Decisions | `decisions-2026-11.md` |
 | Q1 to Q12 | Questions TINNOX has already answered | `open-questions.md` section 2 |
 | Q13 to Q26 | Open questions for TINNOX. **The same questions are also called Q-T1 to Q-T14** (Q-T1 = Q13, Q-T2 = Q14, and so on). | `open-questions.md` section 2.1 |
 | A1, A2, … | Assumptions | `open-questions.md` section 4 |

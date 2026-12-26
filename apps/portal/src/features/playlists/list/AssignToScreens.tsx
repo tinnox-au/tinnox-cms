@@ -1,6 +1,6 @@
 import type { DisplayDto, PlaylistSummaryDto } from '@tinnox/contracts';
 import { useState } from 'react';
-import { isRoleRefusal } from '../../../api/client.ts';
+import { isRefusedForAll } from '../../../api/client.ts';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useOpening } from '../../../hooks/useOpening.ts';
@@ -130,8 +130,8 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
   const canPush = canPushAfterAssign(done.length, pushView);
   const note = assignResultNote(shown?.name ?? '', done.length);
   const nothingWaiting = done.length > 0 && !canPush;
-  // A refusal by role is the same for every screen and every retry: no "Try again".
-  const roleRefused = failed.some((failure) => isRoleRefusal(failure.error));
+  // Every screen and every retry would be refused the same way: no "Try again".
+  const refusedForAll = failed.some((failure) => isRefusedForAll(failure.error));
   // A screen whose answer was lost may have the playlist now: never "not changed" (SCR-11).
   const unsure = failed.some((failure) => isWriteUnconfirmed(failure.error));
 
@@ -188,7 +188,7 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
             >
               Close
             </Button>
-            {failed.length > 0 && !roleRefused && (
+            {failed.length > 0 && !refusedForAll && (
               <Button
                 variant={done.length === 0 ? 'primary' : 'secondary'}
                 busy={busy}
@@ -298,8 +298,8 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
           </ul>
           {nothingWaiting && (
             <p className="tx-small tx-muted" data-testid="playlists-assign-nothing-waiting">
-              None of these screens has changes waiting, so there is nothing to push now. Push to
-              screens says why for each one.
+              None of these screens has changes that can be pushed now. Push to screens says why for
+              each one.
             </p>
           )}
         </div>

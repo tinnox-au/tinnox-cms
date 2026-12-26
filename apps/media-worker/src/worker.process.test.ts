@@ -182,10 +182,11 @@ describe('a worker that cannot confine, with documents off', () => {
     });
     const alive = join(run.jobsDir, 'outbox', '.worker-alive');
     const jobId = run.job(image);
-    const marker = join(run.jobsDir, 'outbox', `${jobId}.started`);
-    for (let tries = 0; tries < 5000 && !existsSync(marker); tries += 1) await sleep(1);
-    const atStart = statSync(alive).mtimeMs;
     expect(await run.verdict(jobId)).toMatchObject({ outcome: 'accepted' });
+    // The job began when the worker wrote its start marker, which nothing rewrites, so its time
+    // is read afterwards. A loop that waited for the marker could read the file's time late on a
+    // busy runner, past a touch, and fail when the job then ended before the next one (CMS-141).
+    const atStart = statSync(join(run.jobsDir, 'outbox', `${jobId}.started`)).mtimeMs;
     expect(atVerdict).toBeGreaterThan(atStart);
   });
 

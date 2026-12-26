@@ -15,6 +15,8 @@ export class DomStage {
   readonly #root: HTMLElement;
   readonly #canvasEl: HTMLDivElement;
   readonly #boxes = new Map<number, HTMLDivElement>();
+  /** How many layers with controls are on the stage (holdControls). */
+  #controls = 0;
   /** The view each showing zone's box was last placed from. */
   readonly #views = new Map<number, Manifest>();
   /** What the canvas follows: zone 0's last view, or a secondary zone's while zone 0 shows nothing. */
@@ -63,11 +65,14 @@ export class DomStage {
   }
 
   /**
-   * The zone shows nothing; the canvas is hidden when no zone shows anything. When the zone the
-   * canvas followed lets go, the canvas follows another zone still showing (`canvasZone`).
+   * The zone shows nothing, so its opaque box is hidden until it is placed again: left where it
+   * was, it would cover a later layout. The canvas is hidden when no zone shows anything. When the
+   * zone the canvas followed lets go, the canvas follows another zone still showing (`canvasZone`).
    */
   release(zone: number): void {
     this.#views.delete(zone);
+    const box = this.#boxes.get(zone);
+    if (box !== undefined) box.hidden = true;
     const next = canvasZone(this.#frame?.zone ?? null, this.#views.keys());
     if (next === null) {
       this.#canvasEl.hidden = true;
@@ -77,6 +82,56 @@ export class DomStage {
     if (next === this.#frame?.zone || view === undefined) return;
     this.#frame = { zone: next, view };
     this.#layout();
+  }
+
+  /**
+   * Where a showing zone's box is as its viewer sees it, in CSS px: its size, the height of the
+   * whole picture, and how far the box ends above the picture's lower edge. A turned screen's
+   * viewer sees the window's sides swapped. Null while the zone shows nothing.
+   *
+   * Worked out from the zone's own view as `layoutBoxes` lays it out, not read off the page: a
+   * zone that takes a publication with another canvas or rotation before the main zone does has
+   * no box on the page until the main zone follows (LYX-01), and what is asked is the place it
+   * will have then.
+   */
+  boxInView(zone: number): (Size & { readonly viewHeight: number; readonly above: number }) | null {
+    const view = this.#views.get(zone);
+    if (view === undefined || !this.#boxes.has(zone)) return null;
+    const window = { width: this.#root.clientWidth, height: this.#root.clientHeight };
+    const layout = layoutBoxes(view, new Map([[zone, view]]), window, displayRectOf(view));
+    const box = layout?.boxes.get(zone);
+    if (layout === null || box === undefined) return null;
+    const { rotation, canvas } = layout;
+    const viewHeight = rotation === 90 || rotation === 270 ? window.width : window.height;
+    // The canvas is laid out as its viewer sees it and then turned. Fitted, that frame is the
+    // whole window. At scale 1 it is the canvas itself, whose turned footprint starts at the
+    // window's top-left: the viewer's floor is the window's own lower or right edge at 0 and
+    // 270 degrees, and the footprint's edge at 90 and 180.
+    const floor =
+      layout.placement.kind === 'one-to-one' && (rotation === 90 || rotation === 180)
+        ? view.canvas.height
+        : viewHeight;
+    const px = (value: number): number => Math.round(value * 100) / 100;
+    return {
+      width: px(box.width),
+      height: px(box.height),
+      viewHeight: px(viewHeight),
+      above: px(floor - (canvas.y + box.y + box.height)),
+    };
+  }
+
+  /**
+   * The page hides the stage from assistive technology, since signage is pictures (index.html).
+   * It may not while a button is in it: a keyboard reaches one that nothing names. Until the
+   * returned call.
+   */
+  holdControls(): () => void {
+    this.#controls += 1;
+    this.#root.removeAttribute('aria-hidden');
+    return () => {
+      this.#controls -= 1;
+      if (this.#controls === 0) this.#root.setAttribute('aria-hidden', 'true');
+    };
   }
 
   /** Takes a zone's box off the canvas (zones 1 and up). */

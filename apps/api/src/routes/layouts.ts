@@ -2,7 +2,7 @@
  * Layouts (stage B, slice 4): a named split of a screen into two to four zones, each a
  * rectangle in basis points of the screen's content area with its own playlist; zone 0
  * is the main zone. A layout is an editable draft, as a playlist is: a push copies every
- * zone into an immutable publication (../publishing.ts, manifest version 5), so editing
+ * zone into an immutable publication (../publishing.ts, manifest version 5 or later), so editing
  * or deleting a layout never changes what a display is playing.
  */
 import {
@@ -22,7 +22,7 @@ import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
 import { bigintToNumber, iso } from '../db-helpers.ts';
 import { lockAtVersion } from '../document-version.ts';
-import { found, HttpError, notFound, parseInput } from '../errors.ts';
+import { HttpError, notFound, parseInput } from '../errors.ts';
 
 interface LayoutZoneRow {
   id: string;
@@ -33,6 +33,7 @@ interface LayoutZoneRow {
   assigned_display_count: string;
   playlist_id: string;
   playlist_name: string;
+  zone_name: string | null;
   x_bp: number;
   y_bp: number;
   width_bp: number;
@@ -57,7 +58,8 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
        LIMIT $1
      )
      SELECT l.id, l.name, l.description, l.created_at, l.updated_at, l.assigned_display_count,
-            p.id AS playlist_id, p.name AS playlist_name, z.x_bp, z.y_bp, z.width_bp, z.height_bp
+            p.id AS playlist_id, p.name AS playlist_name, z.name AS zone_name,
+            z.x_bp, z.y_bp, z.width_bp, z.height_bp
      FROM l
      JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = app_org_id()
      JOIN playlist p ON p.id = z.playlist_id AND p.org_id = z.org_id
@@ -68,6 +70,7 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
   for (const row of rows) {
     const zone = {
       playlist: { id: row.playlist_id, name: row.playlist_name },
+      name: row.zone_name,
       x: row.x_bp,
       y: row.y_bp,
       width: row.width_bp,
@@ -99,24 +102,23 @@ interface Replacing {
 
 /**
  * Writes the whole layout: a new one (`replacing` null) or a replacement of `replacing.id`,
- * refused with 409 stale when the stored version is not the one it names.
- * Returns null when the layout to replace does not exist. The audit event travels with the
- * DTO, so the caller returns it as the change.
+ * refused with 404 when there is no such layout and with 409 stale when the stored version is
+ * not the one it names.
  */
 async function saveLayout(
   tx: OrgTx,
   session: OperatorSession,
   replacing: Replacing | null,
   input: LayoutInput,
-): Promise<Change<LayoutDto> | null> {
-  const id = replacing?.id ?? null;
+): Promise<Change<LayoutDto>> {
   if (replacing !== null) {
     // Held until commit, and the version read under it, before the zones are touched. A push
     // takes a share lock on the same row before it reads the zones (loadLayoutDrafts), so it
     // publishes this edit whole or not at all; a second save waits here and then finds the
     // version this one writes.
-    const live = await lockAtVersion(tx, 'layout', replacing.id, replacing.expectedUpdatedAt);
-    if (!live) return null;
+    if (!(await lockAtVersion(tx, 'layout', replacing.id, replacing.expectedUpdatedAt))) {
+      throw notFound('The layout');
+    }
   }
 
   // Identifiers compare without regard to letter case and the database answers in
@@ -144,7 +146,7 @@ async function saveLayout(
   }
 
   let layoutId: string;
-  if (id === null) {
+  if (replacing === null) {
     const inserted = await tx.query<{ id: string }>(
       `INSERT INTO layout (org_id, name, description)
        VALUES (app_org_id(), $1, $2) RETURNING id`,
@@ -154,26 +156,29 @@ async function saveLayout(
     if (created === undefined) throw new Error('layout insert returned no row');
     layoutId = created;
   } else {
-    layoutId = id;
+    layoutId = replacing.id;
     // Zone rows are replaced as a set: they have no UPDATE grant (migration 0011).
-    await tx.query('DELETE FROM layout_zone WHERE layout_id = $1 AND org_id = app_org_id()', [id]);
+    await tx.query('DELETE FROM layout_zone WHERE layout_id = $1 AND org_id = app_org_id()', [
+      layoutId,
+    ]);
     // Always touches the row, so updated_at reflects zone changes too.
     await tx.query(
       `UPDATE layout
        SET name = $2, description = CASE WHEN $3::boolean THEN $4::text ELSE description END
        WHERE id = $1 AND org_id = app_org_id()`,
-      [id, input.name, input.description !== undefined, input.description ?? null],
+      [layoutId, input.name, input.description !== undefined, input.description ?? null],
     );
   }
   // Position 0 is the main zone.
   await tx.query(
-    `INSERT INTO layout_zone (layout_id, position, org_id, playlist_id, x_bp, y_bp, width_bp, height_bp)
-     SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.x_bp, t.y_bp, t.width_bp, t.height_bp
-     FROM unnest($2::uuid[], $3::int[], $4::int[], $5::int[], $6::int[])
-          WITH ORDINALITY AS t(playlist_id, x_bp, y_bp, width_bp, height_bp, ordinal)`,
+    `INSERT INTO layout_zone (layout_id, position, org_id, playlist_id, name, x_bp, y_bp, width_bp, height_bp)
+     SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.name, t.x_bp, t.y_bp, t.width_bp, t.height_bp
+     FROM unnest($2::uuid[], $3::text[], $4::int[], $5::int[], $6::int[], $7::int[])
+          WITH ORDINALITY AS t(playlist_id, name, x_bp, y_bp, width_bp, height_bp, ordinal)`,
     [
       layoutId,
       zones.map((zone) => zone.playlistId),
+      zones.map((zone) => zone.name ?? null),
       zones.map((zone) => zone.x),
       zones.map((zone) => zone.y),
       zones.map((zone) => zone.width),
@@ -187,7 +192,7 @@ async function saveLayout(
     audit: {
       actorType: 'operator',
       actorId: session.membershipId,
-      action: id === null ? 'layout.create' : 'layout.update',
+      action: replacing === null ? 'layout.create' : 'layout.update',
       objectType: 'layout',
       objectId: layoutId,
       result: 'success',
@@ -198,8 +203,8 @@ async function saveLayout(
 }
 
 /**
- * A playlist went away between the check in `saveLayout` and the write: its foreign key or its
- * guard refuses.
+ * The last line behind the FOR SHARE of `saveLayout`, which keeps every playlist live until
+ * commit: without it, a zone's foreign key or its guard refuses a playlist deleted meanwhile.
  */
 const playlistDeletedMeanwhile = (): HttpError =>
   new HttpError(
@@ -214,7 +219,7 @@ const PLAYLIST_GONE = {
 const layoutInUse = (message: string, details?: { path: string; message: string }[]): HttpError =>
   new HttpError('layout_in_use', message, details === undefined ? {} : { details });
 
-/** A display took the layout between the check of its delete and the DELETE. */
+/** The last line behind the delete's FOR UPDATE, which an assignment's FOR SHARE waits for. */
 const ASSIGNED_MEANWHILE = {
   display_assigned_layout_fk: () =>
     layoutInUse('This layout has just been assigned to a screen. Try again.'),
@@ -232,16 +237,9 @@ export function registerLayoutRoutes(app: FastifyInstance, ctx: AppContext): voi
   app.post(ROUTES.layouts, async (request, reply): Promise<LayoutDto> => {
     const session = operatorOf(request);
     const input = parseInput(LayoutInputSchema, request.body, 'layout');
-    const dto = await changeAsOperator(
-      ctx,
-      request,
-      async (tx) => {
-        const saved = await saveLayout(tx, session, null, input);
-        if (saved === null) throw new Error('created layout is not visible');
-        return saved;
-      },
-      { constraints: PLAYLIST_GONE },
-    );
+    const dto = await changeAsOperator(ctx, request, (tx) => saveLayout(tx, session, null, input), {
+      constraints: PLAYLIST_GONE,
+    });
     void reply.code(201);
     return dto;
   });
@@ -264,15 +262,9 @@ export function registerLayoutRoutes(app: FastifyInstance, ctx: AppContext): voi
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     const input = parseInput(LayoutReplaceSchema, request.body, 'layout');
     const replacing = { id, expectedUpdatedAt: input.expectedUpdatedAt };
-    return changeAsOperator(
-      ctx,
-      request,
-      async (tx) => {
-        const saved = found(await saveLayout(tx, session, replacing, input), 'The layout');
-        return saved;
-      },
-      { constraints: PLAYLIST_GONE },
-    );
+    return changeAsOperator(ctx, request, (tx) => saveLayout(tx, session, replacing, input), {
+      constraints: PLAYLIST_GONE,
+    });
   });
 
   // Refused while a display has the layout assigned: the operator assigns other

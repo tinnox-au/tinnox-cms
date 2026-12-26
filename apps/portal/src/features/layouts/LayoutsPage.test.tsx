@@ -32,8 +32,22 @@ function layout(n: number): LayoutDto {
     name: `Layout ${String(n)}`,
     description: null,
     zones: [
-      { playlist: { id: ID(8), name: 'Menu' }, x: 0, y: 0, width: 10_000, height: 8500 },
-      { playlist: { id: ID(9), name: 'Ticker' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+      {
+        playlist: { id: ID(8), name: 'Menu' },
+        name: null,
+        x: 0,
+        y: 0,
+        width: 10_000,
+        height: 8500,
+      },
+      {
+        playlist: { id: ID(9), name: 'Ticker' },
+        name: null,
+        x: 0,
+        y: 8500,
+        width: 10_000,
+        height: 1500,
+      },
     ],
     assignedDisplayCount: 0,
     createdAt: T,
@@ -105,5 +119,15 @@ describe('LayoutsPage', () => {
     await expect.element(dialog).not.toBeVisible();
     await expect.element(actions).toHaveFocus();
     expect(deleteLayout).not.toHaveBeenCalled();
+  });
+
+  it('puts focus in the search field when Clear search brings the list back', async () => {
+    const screen = await renderPage([ONE, TWO]);
+    const search = screen.getByTestId('layouts-search');
+    await search.fill('zzzz');
+    await screen.getByText('Clear search').click();
+    await expect.element(screen.getByTestId(`layouts-row-${ONE.id}`)).toBeVisible();
+    await expect.element(search).toHaveValue('');
+    await expect.element(search).toHaveFocus();
   });
 });

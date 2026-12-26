@@ -8,6 +8,7 @@
  * loadMediaRow) are held by the type checker where their read handlers call them.
  */
 import { readOrg, type OrgReadTx, type OrgTx, type Database } from '@tinnox/db';
+import type { FastifyBaseLogger } from 'fastify';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { ORG } from './change.test-support.ts';
 import type { AppContext } from './context.ts';
@@ -27,6 +28,7 @@ import {
   lockPublishKey,
   type LockOn,
 } from './publishing.ts';
+import { loadWayfindingAppRecords } from './wayfinding-app-records.ts';
 import { updateTags } from './tags.ts';
 
 describe('the handle a read helper takes (SCR-34)', () => {
@@ -35,17 +37,21 @@ describe('the handle a read helper takes (SCR-34)', () => {
     expectTypeOf(loadStatusViews).parameter(0).toEqualTypeOf<OrgReadTx>();
     expectTypeOf(loadPushPlan).parameter(0).toEqualTypeOf<OrgReadTx>();
     expectTypeOf(findPublicationByKey).parameter(0).toEqualTypeOf<OrgReadTx>();
-    const reads = async (db: Database, ctx: AppContext): Promise<void> => {
+    const reads = async (db: Database, ctx: AppContext, log: FastifyBaseLogger): Promise<void> => {
       await readOrg(db, ORG, usedBytes);
       await readOrg(db, ORG, (tx) => loadStatusViews(tx, ctx, null));
-      await readOrg(db, ORG, (tx) => loadPushPlan(tx, ctx));
+      await readOrg(db, ORG, (tx) => loadPushPlan(tx, ctx, log));
       await readOrg(db, ORG, (tx) => findPublicationByKey(tx, 'a-display-id', 'a-key'));
     };
     // Inside a change the same helpers take its handle.
-    const inAChange = async (ctx: AppContext, write: OrgTx): Promise<void> => {
+    const inAChange = async (
+      ctx: AppContext,
+      write: OrgTx,
+      log: FastifyBaseLogger,
+    ): Promise<void> => {
       await usedBytes(write);
       await loadStatusViews(write, ctx, null);
-      await loadPushPlan(write, ctx);
+      await loadPushPlan(write, ctx, log);
     };
     expect([reads, inAChange]).toHaveLength(2);
   });
@@ -53,13 +59,19 @@ describe('the handle a read helper takes (SCR-34)', () => {
   it('may be asked to lock only inside a change: a row lock is refused in a read (25006)', () => {
     expectTypeOf<LockOn<OrgTx>>().toEqualTypeOf<boolean>();
     expectTypeOf<LockOn<OrgReadTx>>().toEqualTypeOf<false>();
-    const cases = async (ctx: AppContext, read: OrgReadTx, write: OrgTx): Promise<void> => {
+    const cases = async (
+      ctx: AppContext,
+      read: OrgReadTx,
+      write: OrgTx,
+      log: FastifyBaseLogger,
+    ): Promise<void> => {
       await loadPlaylistDrafts(read, [], false);
       await loadScheduleDrafts(read, [], false);
       await loadLayoutDrafts(read, [], false);
       await loadMediaRecords(read, [], false);
-      await loadAppRecords(read, [], false);
-      await assessDisplays(read, ctx, [], { lock: false, keepDraft: false });
+      await loadAppRecords(ctx, read, [], false);
+      await loadWayfindingAppRecords(read, [], false, null);
+      await assessDisplays(read, ctx, [], { lock: false, keepDraft: false, log });
       // @ts-expect-error FOR SHARE on the playlists of a read-only transaction
       await loadPlaylistDrafts(read, [], true);
       // @ts-expect-error FOR SHARE on the schedules
@@ -69,7 +81,9 @@ describe('the handle a read helper takes (SCR-34)', () => {
       // @ts-expect-error FOR KEY SHARE on the media
       await loadMediaRecords(read, [], true);
       // @ts-expect-error FOR KEY SHARE on the apps
-      await loadAppRecords(read, [], true);
+      await loadAppRecords(ctx, read, [], true);
+      // @ts-expect-error FOR SHARE on the maps and links a Wayfinding app names
+      await loadWayfindingAppRecords(read, [], true, null);
       // @ts-expect-error and all of them at once, as a push holds what it publishes
       await assessDisplays(read, ctx, [], { lock: true, keepDraft: true });
       // A change locks what it reads, or not.

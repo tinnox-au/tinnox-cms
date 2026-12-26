@@ -11,6 +11,8 @@ import { licenceStateOf, licenceStatusOf } from '@tinnox/domain';
 import { readOrg, withCountedLimit, type OrgReadTx, type OrgTx } from '@tinnox/db';
 import { databaseOn, testOrgId, withOrg, type Pool } from '@tinnox/db/testing';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { AppContext } from './context.ts';
+import { loadStatusViews } from './display-state.ts';
 import { HttpError } from './errors.ts';
 import {
   licenceGrantOf,
@@ -33,6 +35,8 @@ import {
 const DAY = 86_400_000;
 const NOW = new Date('2027-03-15T02:30:00.000Z');
 const at = (days: number): Date => new Date(NOW.getTime() + days * DAY);
+/** No notice handed over, holds on: what the hold fields read with nothing to rest on. */
+const NO_HOLD = { notices: [], holdsOff: false } as const;
 
 let drawn = 0;
 /** A licence number of its own for each row, counted (the order's last key compares it). */
@@ -51,6 +55,7 @@ function row(o: Partial<LicenceRow> & { from: number; to: number }): LicenceRow 
     starts_at: at(from),
     ends_at: at(to),
     created_at: at(Math.min(from, 0)),
+    reason: 'contract',
     ...rest,
   };
 }
@@ -62,6 +67,7 @@ describe('licenceGrantOf', () => {
       screens: 7,
       startsAt: at(-10).getTime(),
       endsAt: at(20).getTime(),
+      trial: false,
     });
   });
 
@@ -115,16 +121,20 @@ describe('licenceSummaryOfRows', () => {
     const upcoming = row({ from: 335, to: 700, plan: 'custom', screens: 30 });
     const ended = row({ from: -400, to: -30 });
     const voided = row({ from: 2, to: 2 });
-    const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4);
+    const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4, NO_HOLD);
     expect(summary).toEqual({
       state: 'active',
       screens: { limit: 12, inUse: 4, drop: null },
       // The upcoming licence starts where the current one ends, so the cover runs on to its end.
       activeUntil: at(700).toISOString(),
       lockedSince: null,
+      trial: false,
+      holdFrom: null,
+      held: false,
       licences: [
         {
           number: upcoming.licence_number,
+          kind: 'licence',
           plan: 'custom',
           screens: 30,
           startsAt: at(335).toISOString(),
@@ -133,6 +143,7 @@ describe('licenceSummaryOfRows', () => {
         },
         {
           number: voided.licence_number,
+          kind: 'licence',
           plan: 'professional',
           screens: 20,
           startsAt: at(2).toISOString(),
@@ -141,6 +152,7 @@ describe('licenceSummaryOfRows', () => {
         },
         {
           number: current.licence_number,
+          kind: 'licence',
           plan: 'essential',
           screens: 12,
           startsAt: at(-30).toISOString(),
@@ -149,6 +161,7 @@ describe('licenceSummaryOfRows', () => {
         },
         {
           number: ended.licence_number,
+          kind: 'licence',
           plan: 'professional',
           screens: 20,
           startsAt: at(-400).toISOString(),
@@ -166,7 +179,7 @@ describe('licenceSummaryOfRows', () => {
 
   it("gives each listed licence the domain's status at the same now", () => {
     const rows = [row({ from: -5, to: 5 }), row({ from: -9, to: -5 }), row({ from: 9, to: 9 })];
-    const summary = licenceSummaryOfRows(rows, NOW, 0);
+    const summary = licenceSummaryOfRows(rows, NOW, 0, NO_HOLD);
     const byNumber = new Map(rows.map((r) => [r.licence_number, r]));
     for (const item of summary.licences) {
       const source = byNumber.get(item.number);
@@ -181,7 +194,7 @@ describe('licenceSummaryOfRows', () => {
     const voids = Array.from({ length: LICENCE_SUMMARY_MAX + 5 }, (_, i) =>
       row({ from: -2000 + i, to: -2000 + i }),
     );
-    const summary = licenceSummaryOfRows([counting, ...voids], NOW, 0);
+    const summary = licenceSummaryOfRows([counting, ...voids], NOW, 0, NO_HOLD);
     expect(summary.licences).toHaveLength(LICENCE_SUMMARY_MAX);
     expect(summary.licences.map((item) => item.number)).not.toContain(counting.licence_number);
     expect(summary.licences.map((item) => item.number)).toEqual(
@@ -199,17 +212,21 @@ describe('licenceSummaryOfRows', () => {
   });
 
   it('says tryout with no licence, and locked since the latest end once all have ended', () => {
-    expect(licenceSummaryOfRows([], NOW, 0)).toEqual({
+    expect(licenceSummaryOfRows([], NOW, 0, NO_HOLD)).toEqual({
       state: 'tryout',
       screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
+      trial: false,
+      holdFrom: null,
+      held: false,
       licences: [],
     });
     const summary = licenceSummaryOfRows(
       [row({ from: -90, to: -10 }), row({ from: -200, to: -60 }), row({ from: 5, to: 5 })],
       NOW,
       3,
+      NO_HOLD,
     );
     expect(summary).toMatchObject({
       state: 'locked',
@@ -223,33 +240,87 @@ describe('licenceSummaryOfRows', () => {
     const base = row({ from: -100, to: 300, screens: 20 });
     const topUp = (to: number) => row({ from: -10, to, screens: 5 });
     // 25 in use on 25 licences: the top-up's end parks 5.
-    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 25).screens).toEqual({
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 25, NO_HOLD).screens).toEqual({
       limit: 25,
       inUse: 25,
       drop: { at: at(14).toISOString(), limit: 20 },
     });
     // 15 days ahead is past the notice: nothing yet.
-    expect(licenceSummaryOfRows([base, topUp(15)], NOW, 25).screens.drop).toBeNull();
+    expect(licenceSummaryOfRows([base, topUp(15)], NOW, 25, NO_HOLD).screens.drop).toBeNull();
     // Screens that still fit: no drop to announce.
-    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 20).screens.drop).toBeNull();
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 20, NO_HOLD).screens.drop).toBeNull();
     // The end of all cover is the lock, which activeUntil announces.
-    expect(licenceSummaryOfRows([topUp(10)], NOW, 5).screens.drop).toBeNull();
+    expect(licenceSummaryOfRows([topUp(10)], NOW, 5, NO_HOLD).screens.drop).toBeNull();
     expect(
-      LicenceSummarySchema.safeParse(licenceSummaryOfRows([base, topUp(14)], NOW, 25)).success,
+      LicenceSummarySchema.safeParse(licenceSummaryOfRows([base, topUp(14)], NOW, 25, NO_HOLD))
+        .success,
     ).toBe(true);
   });
 
+  it('gives the hold day of rule A once `ended` about this lock was handed over, and held from it (e-mail phase, section 6.6)', () => {
+    const rows = [row({ from: -90, to: -10 })];
+    // `ended` handed over at 14:30 Friday 5 March 2027 AEDT; H is 05:00 Monday 5 April AEST.
+    const H = '2027-04-04T19:00:00.000Z';
+    const ended = (about: Date, sentAt: Date) =>
+      ({
+        kind: 'ended',
+        about: about.getTime(),
+        displayId: null,
+        sentAt: sentAt.getTime(),
+        closedAt: null,
+      }) as const;
+    const told = {
+      notices: [ended(at(-10), new Date(at(-10).getTime() + 3_600_000))],
+      holdsOff: false,
+    };
+    const before = licenceSummaryOfRows(rows, NOW, 2, told);
+    expect(before).toMatchObject({ state: 'locked', holdFrom: H, held: false });
+    expect(LicenceSummarySchema.safeParse(before).success).toBe(true);
+    expect(licenceSummaryOfRows(rows, new Date(Date.parse(H) - 1), 2, told)).toMatchObject({
+      held: false,
+    });
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, told)).toMatchObject({
+      holdFrom: H,
+      held: true,
+    });
+    // Holds off: neither, so the banner reads as before the hold (section 6.9).
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, { ...told, holdsOff: true })).toMatchObject({
+      holdFrom: null,
+      held: false,
+    });
+    // An `ended` about an earlier lock, or none handed over: nothing to rest on.
+    const earlier = { notices: [ended(at(-60), at(-60))], holdsOff: false };
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, earlier)).toMatchObject({
+      holdFrom: null,
+      held: false,
+    });
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, NO_HOLD)).toMatchObject({
+      holdFrom: null,
+      held: false,
+    });
+    // Active, or try-out: no organisation hold, whatever the notices.
+    const active = [row({ from: -10, to: 300 })];
+    expect(licenceSummaryOfRows(active, new Date(H), 2, told)).toMatchObject({
+      holdFrom: null,
+      held: false,
+    });
+  });
+
   it('[B26.5] carries no staff field: exactly the keys of the contract', () => {
-    const summary = licenceSummaryOfRows([row({ from: -1, to: 1 })], NOW, 0);
+    const summary = licenceSummaryOfRows([row({ from: -1, to: 1 })], NOW, 0, NO_HOLD);
     expect(Object.keys(summary).sort()).toEqual([
       'activeUntil',
+      'held',
+      'holdFrom',
       'licences',
       'lockedSince',
       'screens',
       'state',
+      'trial',
     ]);
     expect(Object.keys(summary.licences[0] ?? {}).sort()).toEqual([
       'endsAt',
+      'kind',
       'number',
       'plan',
       'screens',
@@ -259,24 +330,58 @@ describe('licenceSummaryOfRows', () => {
   });
 
   it('refuses a plan this build does not know rather than list it', () => {
-    expect(() => licenceSummaryOfRows([row({ from: -1, to: 1, plan: 'gold' })], NOW, 0)).toThrow(
-      /plan/,
-    );
+    expect(() =>
+      licenceSummaryOfRows([row({ from: -1, to: 1, plan: 'gold' })], NOW, 0, NO_HOLD),
+    ).toThrow(/plan/);
+  });
+});
+
+describe('a trial in the summary (docs/licence-trials-design.md section 4.2)', () => {
+  it('marks a trial as a trial while it alone counts, and each item by its kind, never its reason', () => {
+    const trial = row({ from: -2, to: 5, screens: 3, reason: 'trial' });
+    const coming = row({ from: 5, to: 365, screens: 2 });
+    const summary = licenceSummaryOfRows([trial, coming], NOW, 0, NO_HOLD);
+    expect(summary).toMatchObject({ state: 'active', trial: true, screens: { limit: 3 } });
+    expect(summary.licences.map((item) => [item.number, item.kind])).toEqual([
+      [coming.licence_number, 'licence'],
+      [trial.licence_number, 'trial'],
+    ]);
+    expect(JSON.stringify(summary)).not.toMatch(/reason|contract/);
+    expect(LicenceSummarySchema.safeParse(summary).success).toBe(true);
+  });
+
+  it('is not a trial while a licence counts beside it, and is one when locked after a trial alone', () => {
+    const trial = row({ from: -2, to: 5, screens: 3, reason: 'trial' });
+    expect(
+      licenceSummaryOfRows([trial, row({ from: -1, to: 365, screens: 2 })], NOW, 0, NO_HOLD),
+    ).toMatchObject({ state: 'active', trial: false, screens: { limit: 5 } });
+    expect(
+      licenceSummaryOfRows(
+        [row({ from: -40, to: -10, screens: 3, reason: 'trial' })],
+        NOW,
+        0,
+        NO_HOLD,
+      ),
+    ).toMatchObject({ state: 'locked', trial: true });
+    expect(licenceSummaryOfRows([], NOW, 0, NO_HOLD).trial).toBe(false);
+    expect(licenceStateOfRows([trial], NOW)).toMatchObject({ state: 'active', trial: true });
   });
 });
 
 describe('licenceStateOfRows', () => {
   it("is the domain's state over every row, judged at the clock it is given", () => {
     const rows = [row({ from: -10, to: 1, screens: 3 }), row({ from: -4, to: 2, screens: 5 })];
-    expect(licenceStateOfRows(rows, NOW)).toEqual(
-      licenceStateOf(rows.map(licenceGrantOf), NOW.getTime()),
-    );
+    expect(licenceStateOfRows(rows, NOW)).toEqual({
+      ...licenceStateOf(rows.map(licenceGrantOf), NOW.getTime()),
+      trial: false,
+    });
     expect(licenceStateOfRows(rows, NOW)).toMatchObject({ state: 'active', limit: 8 });
     expect(licenceStateOfRows(rows, at(3))).toEqual({
       state: 'locked',
       limit: 0,
       activeUntil: null,
       lockedSince: at(2).getTime(),
+      trial: false,
     });
     expect(() => licenceStateOfRows(rows, new Date(Number.NaN))).toThrow(RangeError);
   });
@@ -337,23 +442,55 @@ describe('the reads on a connection', () => {
       limit: 0,
       activeUntil: null,
       lockedSince: at(3).getTime(),
+      trial: false,
     });
     const reads = sent.filter((text) => text.includes('licence_grant'));
     expect(reads).toHaveLength(2);
     for (const text of reads) {
       expect(text).toMatch(/WHERE org_id = app_org_id\(\)/);
-      expect(text).not.toMatch(/reason|request_ref|created_by/);
+      expect(text).not.toMatch(/request_ref|created_by/);
     }
   });
 
   it('readLicenceSummary gives the same state, the count read on the same handle, and the list', async () => {
     const { db, sent } = poolAnswering(rows, 6);
-    const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, NOW));
-    expect(summary).toEqual(licenceSummaryOfRows(rows, NOW, 6));
+    const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, NOW, false));
+    expect(summary).toEqual(licenceSummaryOfRows(rows, NOW, 6, NO_HOLD));
     expect(summary).toMatchObject({ state: 'active', screens: { limit: 9, inUse: 6 } });
     expect(sent.some((text) => text.includes('sec.screens_in_use'))).toBe(true);
-    const lockedLater = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, later));
+    expect(sent.some((text) => text.includes('licence_notice'))).toBe(false);
+    const lockedLater = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, later, false));
     expect(lockedLater).toMatchObject({ state: 'locked', lockedSince: at(3).toISOString() });
+    expect(lockedLater).toMatchObject({ holdFrom: null, held: false });
+    // Only while locked, holds on, are the notices read, and only the organisation's own.
+    const notices = sent.filter((text) => text.includes('licence_notice'));
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/WHERE org_id = app_org_id\(\) AND kind = 'ended'/);
+    await readOrg(db, ORG, (tx) => readLicenceSummary(tx, later, true));
+    expect(sent.filter((text) => text.includes('licence_notice'))).toHaveLength(1);
+  });
+
+  it('loadStatusViews reads the notices only while a rule can hold: locked or a screen parked, holds on', async () => {
+    const { db, sent } = poolAnswering(rows, 0);
+    const views = (now: Date, licenceHoldsOff: boolean) => {
+      const ctx = {
+        now: () => now,
+        config: { licenceHoldsOff, limits: { heartbeatStaleAfterSeconds: 60 } },
+      } as unknown as AppContext;
+      return readOrg(db, ORG, (tx) => loadStatusViews(tx, ctx, null));
+    };
+    const noticeReads = () => sent.filter((text) => text.includes('licence_notice'));
+    // Active, and no screen in use (sec.displays_in_use answers none), so nothing is parked.
+    await views(NOW, false);
+    expect(sent.some((text) => text.includes('sec.displays_in_use'))).toBe(true);
+    expect(noticeReads()).toHaveLength(0);
+    // Locked, holds off: rule A could hold, but LICENCE_HOLDS_OFF reads nothing.
+    await views(later, true);
+    expect(noticeReads()).toHaveLength(0);
+    // Locked, holds on: the one statement, the organisation's own.
+    await views(later, false);
+    expect(noticeReads()).toHaveLength(1);
+    expect(noticeReads()[0]).toMatch(/WHERE org_id = app_org_id\(\) AND sent_at IS NOT NULL/);
   });
 });
 
@@ -364,8 +501,8 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
   /**
    * A claim of DISPLAY under `limit` on a fake connection whose count of screens in use is
    * `others` with DISPLAY left out and `all` with nothing left out (one more when DISPLAY
-   * already uses a licence): what it decided, and the statements it sent besides the
-   * transaction's own.
+   * already uses a licence, and is then among the displays in use): what it decided, and the
+   * statements it sent besides the transaction's own.
    */
   async function claimAt(
     others: number,
@@ -383,8 +520,10 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
             if (!/^(BEGIN|COMMIT|ROLLBACK)$|set_config/.test(text)) sent.push({ text, values });
             if (text.includes('AS in_org')) return Promise.resolve({ rows: [{ in_org: true }] });
             if (text.includes('sec.screens_in_use')) {
-              const leftOut = (values as unknown[] | undefined)?.[0];
-              return Promise.resolve({ rows: [{ in_use: leftOut === null ? all : others }] });
+              return Promise.resolve({ rows: [{ in_use: others }] });
+            }
+            if (text.includes('sec.displays_in_use')) {
+              return Promise.resolve({ rows: all > others ? [{ display_id: DISPLAY }] : [] });
             }
             return Promise.resolve({ rows: [] });
           },
@@ -425,7 +564,7 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
     expect(sent[1]).toEqual({ text: 'SELECT sec.screens_in_use($1) AS in_use', values: [DISPLAY] });
   });
 
-  it('when one more does not fit, counts again under the lock with nothing left out, after the first count, to see whether the screen already uses a licence', async () => {
+  it('when one more does not fit, asks under the lock, after the count, which screens use a licence, to see whether this one already does', async () => {
     for (const [others, limit, all] of [
       [1, 1, 1],
       [2, 1, 3],
@@ -434,46 +573,57 @@ describe('the screen limit of a pairing claim (spec 6.2)', () => {
       expect(sent.map((statement) => statement.values)).toEqual([
         ['screen_licence'],
         [DISPLAY],
-        [null],
+        undefined,
       ]);
-      expect(sent[2]?.text).toBe('SELECT sec.screens_in_use($1) AS in_use');
+      expect(sent[2]?.text).toBe('SELECT display_id FROM sec.displays_in_use() AS display_id');
     }
   });
 
+  it("says a trial's screens are in use at a trial's limit (docs/licence-trials-design.md 3.7), and keeps the licence words over it", () => {
+    expect(screenLimitMessage(3, 3, true)).toBe(
+      "This trial's 3 screens are in use. Ask TINNOX for a licence, or disconnect a screen.",
+    );
+    expect(screenLimitMessage(1, 1, true)).toBe(
+      "This trial's 1 screen is in use. Ask TINNOX for a licence, or disconnect a screen.",
+    );
+    expect(screenLimitMessage(5, 3, true)).toBe(screenLimitMessage(5, 3, false));
+    expect(licenceLimitReached(3, 3, true).message).toBe(screenLimitMessage(3, 3, true));
+  });
+
   it('names what the customer reads (spec 6.5): at the limit that every licence is in use, over it both numbers, one licence in the singular', () => {
-    expect(screenLimitMessage(120, 120)).toBe(
+    expect(screenLimitMessage(120, 120, false)).toBe(
       'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
     );
-    expect(screenLimitMessage(2, 2)).toBe(
+    expect(screenLimitMessage(2, 2, false)).toBe(
       'All 2 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
     );
-    expect(screenLimitMessage(1, 1)).toBe(
+    expect(screenLimitMessage(1, 1, false)).toBe(
       "This organisation's 1 screen licence is in use. Ask TINNOX for more, or disconnect a screen.",
     );
-    expect(screenLimitMessage(3, 1)).toBe(
+    expect(screenLimitMessage(3, 1, false)).toBe(
       '3 screens are connected and this organisation has 1 screen licence. Ask TINNOX for more, or disconnect screens.',
     );
-    expect(screenLimitMessage(3, 2)).toBe(
+    expect(screenLimitMessage(3, 2, false)).toBe(
       '3 screens are connected and this organisation has 2 screen licences. Ask TINNOX for more, or disconnect screens.',
     );
-    expect(screenLimitMessage(37, 20)).toBe(
+    expect(screenLimitMessage(37, 20, false)).toBe(
       '37 screens are connected and this organisation has 20 screen licences. Ask TINNOX for more, or disconnect screens.',
     );
     // Under the limit no claim is refused; the words would still be the limit's, never a count
     // below it.
-    expect(screenLimitMessage(0, 1)).toBe(screenLimitMessage(1, 1));
-    expect(screenLimitMessage(5, 120)).toBe(screenLimitMessage(120, 120));
+    expect(screenLimitMessage(0, 1, false)).toBe(screenLimitMessage(1, 1, false));
+    expect(screenLimitMessage(5, 120, false)).toBe(screenLimitMessage(120, 120, false));
   });
 
   it('refuses with 409 licence_limit_reached and those words', () => {
-    const refusal = licenceLimitReached(120, 120);
+    const refusal = licenceLimitReached(120, 120, false);
     expect(refusal).toBeInstanceOf(HttpError);
     expect(refusal).toMatchObject({
       statusCode: 409,
       code: 'licence_limit_reached',
       message: 'All 120 screen licences are in use. Ask TINNOX for more, or disconnect a screen.',
     });
-    expect(licenceLimitReached(3, 1)).toMatchObject({
+    expect(licenceLimitReached(3, 1, false)).toMatchObject({
       statusCode: 409,
       code: 'licence_limit_reached',
       message:

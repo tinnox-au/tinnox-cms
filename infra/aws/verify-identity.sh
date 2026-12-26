@@ -113,8 +113,10 @@ check 'people sign in with their e-mail address' \
   "$(jq -rc '.UsernameAttributes // []' <<<"$pool")" '["email"]'
 check 'an e-mail address is not required of everyone (DEC-44)' \
   "$(jq -r '[.SchemaAttributes[]? | select(.Name == "email") | .Required][0] // false' <<<"$pool")" false
-check 'nobody recovers an account alone' \
-  "$(jq -rc '[.AccountRecoverySetting.RecoveryMechanisms[]?.Name]' <<<"$pool")" '["admin_only"]'
+check 'a forgotten password is reset by e-mail and by nothing else' \
+  "$(jq -rc '[.AccountRecoverySetting.RecoveryMechanisms[]?.Name]' <<<"$pool")" '["verified_email"]'
+check 'a temporary password lasts one day' \
+  "$(jq -r .Policies.PasswordPolicy.TemporaryPasswordValidityDays <<<"$pool")" 1
 check 'the pool cannot be deleted by accident' "$(jq -r .DeletionProtection <<<"$pool")" ACTIVE
 check 'the pool is on the tier that reports the second factor' "$(jq -r .UserPoolTier <<<"$pool")" ESSENTIALS
 

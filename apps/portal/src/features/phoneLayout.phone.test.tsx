@@ -1,5 +1,5 @@
 /**
- * Phone-width layout of four pages (CMS-96, CMS-97), which the page scans (pages.a11y.test.tsx)
+ * Phone-width layout of five pages (CMS-96, CMS-97, CMS-111), which the page scans (pages.a11y.test.tsx)
  * open but do not measure:
  *
  * - Settings → Alerts: on a phone an address is broken over lines and shown whole, not drawn
@@ -11,6 +11,8 @@
  * - Screens: while the table is phone-narrow, from a 320 px page, it fits its card with its
  *   checkbox column and the longest report ages; the age wraps under its status. Over the screen
  *   limit, the sticky header is no taller and the warning sits in the page.
+ * - Licence: from a 320 px phone to a 1180 px tablet the licences table fits its card, its
+ *   columns leaving by priority; the licence number and its status always stay.
  *
  * Each page is opened in the real application frame, as in listFilterRow.phone.test.tsx.
  */
@@ -22,7 +24,7 @@ import { box, one, open } from '../appFrame.test-support.tsx';
 import { ALERT_RECIPIENT, T } from '../dialogScans.test-support.tsx';
 import { ID } from '../lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from '../pageScans.test-support.tsx';
-import { OVER_LIMIT_LICENCE, sessionFor } from '../session/session.test-support.tsx';
+import { HELD_LICENCE, OVER_LIMIT_LICENCE, sessionFor } from '../session/session.test-support.tsx';
 import { setPageWidth } from '../testFrame.test-support.ts';
 import { LOBBY } from './reports/playback.test-support.ts';
 import '../styles/index.css';
@@ -136,6 +138,38 @@ describe('phone-width layout', () => {
     }
   });
 
+  it('Licence: the contacts and the notices sent start on the line of their titles', async () => {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(
+      sessionFor('owner', {
+        licence: {
+          ...HELD_LICENCE,
+          contacts: [{ email: 'licences@example.com', confirmed: true }],
+          notices: [{ kind: 'ended', sentAt: '2028-07-01T00:00:00.000Z', screens: 1 }],
+        },
+      }),
+    );
+    for (const width of [...PHONE_WIDTHS, 1280]) {
+      await setPageWidth(width);
+      const screen = await open('/licence');
+      for (const [title, table] of [
+        ['licence-contacts-title', 'licence-contacts'],
+        ['licence-notices-title', 'licence-notices'],
+      ] as const) {
+        await expect.element(screen.getByTestId(table)).toBeInTheDocument();
+        await expect
+          .poll(
+            () => {
+              const first = one('thead th', screen.getByTestId(table).element());
+              return box(first).left + parseFloat(getComputedStyle(first).paddingInlineStart);
+            },
+            { message: `${table} at ${String(width)} px` },
+          )
+          .toBeCloseTo(box(one(`#${title}`)).left, 0);
+      }
+      await cleanup();
+    }
+  });
+
   it('Playlist editor: stacked, the library follows the sequence; from 1100 px the side column is beside them', async () => {
     await setPageWidth(PHONE_WIDTHS[1]);
     // The playlist serveOrganisation answers with (pageScans.test-support.tsx).
@@ -207,6 +241,30 @@ describe('phone-width layout', () => {
           message: `how far the table reaches past its card at ${String(width)} px`,
         })
         .toBeLessThanOrEqual(0);
+    }
+  });
+
+  it('Licence: the table fits its card from a phone to a tablet, with the number and its status', async () => {
+    await setPageWidth(320);
+    const screen = await open('/licence');
+    await expect.element(screen.getByTestId('licence-table')).toBeInTheDocument();
+    const scroller = one('[data-testid="licence-table"] .tx-table-scroll');
+    const shown = () =>
+      [...one('thead tr', scroller).children]
+        .filter((cell) => box(cell).width > 0)
+        .map((cell) => cell.textContent);
+
+    for (const width of [320, 390, 430, 768, 1024, 1180]) {
+      await setPageWidth(width);
+      const at = `at ${String(width)} px`;
+      await expect
+        .poll(() => scroller.scrollWidth - scroller.clientWidth, {
+          message: `how far the table reaches past its card ${at}`,
+        })
+        .toBeLessThanOrEqual(0);
+      expect(shown(), `the columns ${at}`).toEqual(
+        expect.arrayContaining(['Licence number', 'Status']),
+      );
     }
   });
 

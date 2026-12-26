@@ -16,7 +16,8 @@
 // a media element of the device's own page only: the supervisor takes that path without the
 // header and instead requires the browser's own Sec-Fetch-Site: same-origin and a
 // Sec-Fetch-Dest of MEDIA_ELEMENT_DESTS, which no page can set or forge
-// (apps/player-supervisor/src/guard.ts). It answers as `read` does.
+// (apps/player-supervisor/src/guard.ts). It answers as `read` does, but for a map's document
+// (MAP_FILE_MEDIA_TYPE), which no element plays: 404, as for a file the store does not have.
 //
 // Answers. A JSON route answers 200 with its `response`. `read` answers the bytes: 200 for the
 // whole file, 206 for one range of it, 416 when the range lies outside it. Every other answer is a
@@ -40,7 +41,7 @@
 // completes the count is answered `stored: true` when the SHA-256 matches, and 422 with no file
 // left when it does not, exactly as `put`. `abandonParts` drops an upload that will not finish.
 // Nothing of an upload survives a restart of the supervisor.
-import { MANIFEST_MEDIA_TYPES, ManifestMediaTypeSchema } from '@tinnox/contracts';
+import { MANIFEST_MEDIA_TYPES, MAP_FILE_MEDIA_TYPE } from '@tinnox/contracts';
 import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 
@@ -56,7 +57,7 @@ export const MEDIA_PATH_PREFIX = `${LOCAL_PATH_PREFIX}media/`;
 /** The Sec-Fetch-Dest values of the elements that may load a media path: <video> and <img>. */
 export const MEDIA_ELEMENT_DESTS: readonly string[] = ['video', 'image'];
 
-/** The route of a media element's read: GET only, answered as `read`. */
+/** The route of a media element's read: GET only, answered as `read`, but 404 for a map. */
 export const MEDIA_ELEMENT_ROUTE_PATH = `${MEDIA_PATH_PREFIX}:store/:sha256`;
 
 /** A SHA-256 as the manifest gives it: 64 lower-case hex digits. */
@@ -80,9 +81,13 @@ export function assetStoreName(orgId: string, registrationId: string): string {
   return name;
 }
 
-/** The media types a store keeps: those of a manifest. */
-export const ASSET_MEDIA_TYPES = MANIFEST_MEDIA_TYPES;
-export const AssetMediaTypeSchema = ManifestMediaTypeSchema;
+/**
+ * The types of the files a store keeps: a manifest's media types, and a map's public document
+ * (manifest version 7, stored-state level 3). A store reads each of them; it writes a map only
+ * once the level its release writes holds one (apps/player-supervisor/src/file-asset-store.ts).
+ */
+export const ASSET_MEDIA_TYPES = [...MANIFEST_MEDIA_TYPES, MAP_FILE_MEDIA_TYPE] as const;
+export const AssetMediaTypeSchema = z.enum(ASSET_MEDIA_TYPES);
 
 /** The query parameter of `put` and `appendPart`: the byte count the manifest declares. */
 export const ASSET_BYTES_PARAM = 'bytes';

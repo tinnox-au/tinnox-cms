@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PAGE_MESSAGES, type PageMessageKey } from '../core/page-messages.ts';
 import { parseFragment } from '../core/fragment.ts';
-import { devMapText, shoppingCentreDocument } from '../core/site.test-support.ts';
+import { shoppingCentreDocument } from '../core/site.test-support.ts';
 import { loadPage, type PageLoad } from './page-source.ts';
 
 // How the page gets its map for the address it was opened with: through the link, or, with no
@@ -161,21 +161,13 @@ describe('the visitor’s sentences', () => {
 });
 
 describe('a page opened with no link (development and preview)', () => {
-  it('reads the map files, as it did before', async () => {
+  it('reads the map file, and opens no link', async () => {
     const asked = origin({
-      'map/roads.geojson': () => new Response(devMapText('roads')),
-      'map/places.geojson': () => new Response(devMapText('places')),
-      'map/areas.geojson': () => new Response(devMapText('areas')),
+      'map/site.json': () => new Response(JSON.stringify(shoppingCentreDocument())),
     });
-    const load = await loadPage(NO_LINK);
-    expect(load.kind).toBe('files');
+    expect((await loadPage(NO_LINK)).kind).toBe('files');
     expect(asked).toContain('map/site.json');
     expect(asked).not.toContain('/map/v1/open');
-  });
-
-  it('reads a format 2 file first', async () => {
-    origin({ 'map/site.json': () => new Response(JSON.stringify(shoppingCentreDocument())) });
-    expect((await loadPage(NO_LINK)).kind).toBe('files');
   });
 
   it('says to open a link when the server has no map file at all', async () => {
@@ -184,18 +176,12 @@ describe('a page opened with no link (development and preview)', () => {
   });
 
   it('says to open a link when the host answers every address with its own web page', async () => {
-    const page = () =>
-      new Response('<!doctype html><title>The map</title>', {
-        headers: { 'content-type': 'text/html; charset=utf-8' },
-      });
-    origin(
-      Object.fromEntries(
-        ['site.json', 'roads.geojson', 'places.geojson', 'areas.geojson'].map((name) => [
-          `map/${name}`,
-          page,
-        ]),
-      ),
-    );
+    origin({
+      'map/site.json': () =>
+        new Response('<!doctype html><title>The map</title>', {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }),
+    });
     const load = await loadPage(NO_LINK);
     expect(messageOf(load)).toBe('no_link');
     expect(load).toMatchObject({ detail: [] });
@@ -205,11 +191,7 @@ describe('a page opened with no link (development and preview)', () => {
     origin({ 'map/site.json': () => new Response('not json') });
     const load = await loadPage(NO_LINK);
     expect(load.kind).toBe('unreadable');
-    origin({
-      'map/roads.geojson': () => new Response('{}', { status: 500 }),
-      'map/places.geojson': () => new Response(devMapText('places')),
-      'map/areas.geojson': () => new Response(devMapText('areas')),
-    });
+    origin({ 'map/site.json': () => new Response('{}', { status: 500 }) });
     expect((await loadPage(NO_LINK)).kind).toBe('unreadable');
   });
 });

@@ -24,15 +24,22 @@ import {
   type ScheduleInput,
   type ScheduleSummaryDto,
   type TagDto,
+  type WorkingHours,
 } from '@tinnox/contracts';
-import { permissionsOf } from '@tinnox/domain';
+import { checkWayfindingMapV2, permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
-import { app, webPage } from '../lib/mediaLibrary.test-support.ts';
+import {
+  inventedMap,
+  wayfindingClosure,
+  wayfindingVersion,
+} from '../features/wayfinding/wayfinding.test-support.ts';
+import { app, ID, webPage, wayfindingApp } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
+import { checkForEditing } from '../lib/wayfinding.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const DISPLAY = '22222222-2222-4222-8222-222222222222';
@@ -81,6 +88,11 @@ const media: MediaDto = {
   updatedAt: AT,
 };
 
+const MONDAY_ONLY: WorkingHours = [
+  { start: '09:00', end: '17:00' },
+  ...Array.from({ length: 6 }, () => null),
+];
+
 const display: DisplayDto = {
   id: DISPLAY,
   siteId: SITE,
@@ -119,6 +131,8 @@ const status: DeliveryStatusView = {
   summary: 'unpaired',
   parked: false,
   parkedFrom: null,
+  holdFrom: null,
+  playerSoftware: null,
   asOf: AT,
 };
 
@@ -197,8 +211,9 @@ const layout: LayoutDto = {
   id: LAYOUT,
   name: 'Menu with band',
   description: null,
-  zones: layoutInput.zones.map(({ playlistId, ...box }) => ({
+  zones: layoutInput.zones.map(({ playlistId, name = null, ...box }) => ({
     playlist: { id: playlistId, name: 'Reception loop' },
+    name,
     ...box,
   })),
   assignedDisplayCount: 1,
@@ -290,6 +305,7 @@ const overview: OverviewResponse = {
     total: 2,
     paired: 1,
     bySummary: {
+      held: 0,
       unpaired: 1,
       nothing_published: 0,
       awaiting_player: 0,
@@ -338,15 +354,19 @@ async function harness(
             csrfToken: CSRF,
             expiresAt: AT,
             limits: DEFAULT_LIMITS,
-            features: { webPages: false, wayfinding: false },
+            features: { webPages: false, wayfinding: false, directory: true },
             licence: {
               state: 'active',
               screens: { limit: 10, inUse: 0, drop: null },
               activeUntil: '2027-06-30T14:00:00.000Z',
               lockedSince: null,
+              holdFrom: null,
+              held: false,
+              trial: false,
               licences: [
                 {
                   number: 'TNX-7K3M-9QWZ',
+                  kind: 'licence',
                   plan: 'essential',
                   screens: 10,
                   startsAt: '2026-06-30T14:00:00.000Z',
@@ -433,7 +453,7 @@ describe('endpoints: reads', () => {
         ROUTES.playlists,
         { items: [summary] },
         (api) => api.listPlaylists(signal),
-        [{ ...summary, holdsWebPage: false }],
+        [{ ...summary, holdsWebPage: false, holdsWayfinding: false }],
       ],
       [ROUTES.playlist(PLAYLIST), playlist, (api) => api.getPlaylist(PLAYLIST, signal), playlist],
       [
@@ -630,14 +650,18 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.display(DISPLAY),
-        { description: 'By the door', tagIds: [TAG], assignedPlaylistId: PLAYLIST },
+        {
+          description: 'By the door',
+          tagChanges: { add: [TAG], remove: [] },
+          assignedPlaylistId: PLAYLIST,
+        },
         display,
         (api) =>
           api.patchDisplay(
             DISPLAY,
             changed({
               description: 'By the door',
-              tagIds: [TAG],
+              tagChanges: { add: [TAG], remove: [] },
               assignedPlaylistId: PLAYLIST,
             }),
           ),
@@ -650,6 +674,19 @@ describe('endpoints: changes', () => {
         { ...display, assignedPlaylist: null },
         (api) => api.patchDisplay(DISPLAY, changed({ assignedPlaylistId: null })),
         { ...display, assignedPlaylist: null },
+      ],
+      [
+        'PATCH',
+        ROUTES.display(DISPLAY),
+        // Replaced whole, so sent with the hours they were edited from (D24).
+        { workingHours: null, expectedWorkingHours: MONDAY_ONLY },
+        display,
+        (api) =>
+          api.patchWorkingHours(
+            { id: DISPLAY, workingHours: MONDAY_ONLY },
+            changed({ workingHours: null }),
+          ),
+        display,
       ],
       [
         'PATCH',
@@ -686,7 +723,12 @@ describe('endpoints: changes', () => {
       [
         'PATCH',
         ROUTES.mediaItem(MEDIA),
-        { name: 'Spring poster', defaultDurationMs: 8000, folderId: null, tagIds: [] },
+        {
+          name: 'Spring poster',
+          defaultDurationMs: 8000,
+          folderId: null,
+          tagChanges: { add: [], remove: [TAG] },
+        },
         media,
         (api) =>
           api.patchMedia(
@@ -695,7 +737,7 @@ describe('endpoints: changes', () => {
               name: 'Spring poster',
               defaultDurationMs: 8000,
               folderId: null,
-              tagIds: [],
+              tagChanges: { add: [], remove: [TAG] },
             }),
           ),
         media,
@@ -745,8 +787,17 @@ describe('endpoints: changes', () => {
         ROUTES.app(clock.id),
         { name: 'Lobby clock' },
         { ...clock, name: 'Lobby clock' },
-        (api) => api.patchApp(clock.id, changed({ name: 'Lobby clock' })),
+        (api) => api.patchApp(clock, changed({ name: 'Lobby clock' })),
         { ...clock, name: 'Lobby clock' },
+      ],
+      [
+        'PATCH',
+        ROUTES.app(clock.id),
+        // Content is replaced whole, so it names the version it was edited from (D24).
+        { content: clock.content, expectedUpdatedAt: clock.updatedAt },
+        clock,
+        (api) => api.patchApp(clock, changed({ content: clock.content })),
+        clock,
       ],
       [
         'PUT',
@@ -871,13 +922,21 @@ describe('endpoints: changes', () => {
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
       api.patchTag(TAG, { colour: 'red' }),
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
-      api.patchApp(DISPLAY, { name: 'Lobby clock' }),
+      api.patchApp({ id: DISPLAY, updatedAt: AT }, { name: 'Lobby clock' }),
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
       api.patchMember(MEMBER, { role: 'viewer' }),
       // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
       api.renameFolder(FOLDER, { name: 'Menus' }),
       // @ts-expect-error A patch of a field the route does not take is refused too.
       api.patchTag(TAG, changed({ tagIds: [TAG] })),
+      // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
+      api.patchDisplay(DISPLAY, changed({ tagIds: [TAG] })),
+      // @ts-expect-error A whole set of tags would write over a colleague's: send `tagChanges`.
+      api.patchMedia(MEDIA, changed({ tagIds: [TAG] })),
+      // @ts-expect-error Hours name the ones they were edited from: use `patchWorkingHours`.
+      api.patchDisplay(DISPLAY, changed({ workingHours: null })),
+      // @ts-expect-error A whole set of categories would write over a colleague's: send `categoryChanges`.
+      api.patchWayfindingApp(DISPLAY, changed({ categories: [] })),
     ];
     expect(handWritten).toBeTypeOf('function');
   });
@@ -938,6 +997,15 @@ describe('endpoints: changes', () => {
     await expect(api.confirmAlertRecipient('t'.repeat(43))).resolves.toBeUndefined();
     expect(calls[0]?.method).toBe('POST');
     expect(calls[0]?.path).toBe(ROUTES.alertRecipientConfirm);
+    expect(calls[0]?.body).toEqual({ token: 't'.repeat(43) });
+    expect(calls[0]?.headers[HEADERS.csrf]).toBeUndefined();
+  });
+
+  it('posts the licence contact confirmation token in the body, without the CSRF token', async () => {
+    const { api, calls } = await harness(null, 204);
+    await expect(api.confirmLicenceContact('t'.repeat(43))).resolves.toBeUndefined();
+    expect(calls[0]?.method).toBe('POST');
+    expect(calls[0]?.path).toBe(ROUTES.licenceContactConfirm);
     expect(calls[0]?.body).toEqual({ token: 't'.repeat(43) });
     expect(calls[0]?.headers[HEADERS.csrf]).toBeUndefined();
   });
@@ -1277,6 +1345,124 @@ describe('endpoints: emergency messages (CMS-14, the routes of build step 3)', (
   });
 });
 
+describe('endpoints: closures of a wayfinding map (step 5.2)', () => {
+  const closure = wayfindingClosure(1);
+  const { mapId } = closure;
+
+  it('lists with GET, adds with POST under the map, ends with POST under the closure', async () => {
+    const answer = { items: [closure], startRefs: ['kiosk'] };
+    const listed = await harness(answer);
+    expect(await listed.api.listWayfindingClosures(mapId)).toEqual(answer);
+    expect(listed.last().method).toBe('GET');
+    expect(listed.last().path).toBe(`/api/wayfinding/maps/${mapId}/closures`);
+
+    const body = {
+      versionId: ID(4),
+      pathRefs: ['west'],
+      connectorRefs: [],
+      reason: 'works' as const,
+      startsAt: null,
+      endsAt: closure.endsAt,
+      confirmsCutOff: false,
+    };
+    const added = await harness(closure, 201);
+    expect(await added.api.createWayfindingClosure(mapId, body)).toEqual(closure);
+    expect(added.last().method).toBe('POST');
+    expect(added.last().path).toBe(`/api/wayfinding/maps/${mapId}/closures`);
+    expect(added.last().body).toEqual(body);
+    expect(added.last().headers[HEADERS.csrf]).toBe(CSRF);
+
+    const ended = await harness(closure);
+    await ended.api.clearWayfindingClosure(closure.id);
+    expect(ended.last().method).toBe('POST');
+    expect(ended.last().path).toBe(`/api/wayfinding/closures/${closure.id}/clear`);
+  });
+});
+
+describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
+  const made = wayfindingApp(6);
+
+  it('lists the apps with GET at /api/wayfinding/apps', async () => {
+    const { api, last } = await harness({ items: [made] });
+    expect(await api.listWayfindingApps()).toEqual([made]);
+    expect(last().method).toBe('GET');
+    expect(last().path).toBe('/api/wayfinding/apps');
+  });
+
+  it('adds one with POST, edits one with PATCH of the changed fields, deletes one with DELETE', async () => {
+    const body = {
+      name: made.name,
+      mapId: made.mapId,
+      hereRef: made.hereRef,
+      facingDegrees: made.facingDegrees,
+      categories: [],
+      linkId: null,
+    };
+    const added = await harness(made, 201);
+    expect(await added.api.createWayfindingApp(body)).toEqual(made);
+    expect(added.last().method).toBe('POST');
+    expect(added.last().path).toBe('/api/wayfinding/apps');
+    expect(added.last().body).toEqual(body);
+    expect(added.last().headers[HEADERS.csrf]).toBe(CSRF);
+
+    const edited = await harness({ ...made, facingDegrees: 180 });
+    await edited.api.patchWayfindingApp(made.id, changed({ facingDegrees: 180 }));
+    expect(edited.last().method).toBe('PATCH');
+    expect(edited.last().path).toBe(`/api/wayfinding/apps/${made.id}`);
+    expect(edited.last().body).toEqual({ facingDegrees: 180 });
+
+    const deleted = await harness(null, 204);
+    await expect(deleted.api.deleteWayfindingApp(made.id)).resolves.toBeUndefined();
+    expect(deleted.last().method).toBe('DELETE');
+    expect(deleted.last().path).toBe(`/api/wayfinding/apps/${made.id}`);
+  });
+
+  it('sends a version with how many the page saw, and without the count for a plain import', async () => {
+    const checked = checkForEditing(inventedMap()).checked;
+    const { api, last } = await harness(wayfindingVersion(3), 201);
+    await api.importWayfindingVersion(made.mapId, checked, 2);
+    expect(last().method).toBe('POST');
+    expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions?versionsSeen=2`);
+    expect(last().body).toEqual(checked.map);
+    await api.importWayfindingVersion(made.mapId, checked);
+    expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions`);
+  });
+
+  it('reads the screens that show a map with GET at /api/wayfinding/maps/:id/screens', async () => {
+    const answer = {
+      current: 1,
+      older: 2,
+      olderScreens: [{ id: made.id, name: 'Foyer screen' }],
+    };
+    const { api, last } = await harness(answer);
+    expect(await api.getWayfindingMapScreens(made.mapId)).toEqual(answer);
+    expect(last().method).toBe('GET');
+    expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/screens`);
+  });
+
+  it('refuses an answer that names more screens than the contract lists', async () => {
+    const screens = Array.from({ length: 6 }, (_, n) => ({ id: ID(n + 1), name: `Screen ${n}` }));
+    const { api } = await harness({ current: 0, older: 6, olderScreens: screens });
+    await expect(api.getWayfindingMapScreens(made.mapId)).rejects.toThrow();
+  });
+});
+
+describe('endpoints: a new version of a wayfinding map (CMS-155)', () => {
+  const made = wayfindingVersion(7);
+  const check = checkWayfindingMapV2(inventedMap());
+  if (!check.ok) throw new Error('the invented map passes the checker');
+
+  it('posts the document alone, and names the versions seen only when a page gives them', async () => {
+    const first = await harness(made);
+    expect(await first.api.importWayfindingVersion(made.mapId, check.checked)).toEqual(made);
+    expect(first.last().method).toBe('POST');
+    expect(first.last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions`);
+    const second = await harness(made);
+    await second.api.importWayfindingVersion(made.mapId, check.checked, 0);
+    expect(second.last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions?versionsSeen=0`);
+  });
+});
+
 describe('endpoints: web pages (CMS-18, the routes step 7 assumes of step 3)', () => {
   const page = webPage(5);
 
@@ -1346,10 +1532,19 @@ describe('endpoints: web pages (CMS-18, the routes step 7 assumes of step 3)', (
     expect(await api.getPlaylist(PLAYLIST)).toEqual(answer);
   });
 
+  it('takes `wayfinding` out of a summary’s kinds into holdsWayfinding', async () => {
+    const { api } = await harness({
+      items: [{ ...summary, kinds: ['image', 'wayfinding'] }],
+    });
+    expect(await api.listPlaylists()).toEqual([
+      { ...summary, kinds: ['image'], holdsWebPage: false, holdsWayfinding: true },
+    ]);
+  });
+
   it('takes `web` out of a summary’s kinds into holdsWebPage', async () => {
     const { api } = await harness({ items: [{ ...summary, kinds: ['image', 'app', 'web'] }] });
     expect(await api.listPlaylists()).toEqual([
-      { ...summary, kinds: ['image', 'app'], holdsWebPage: true },
+      { ...summary, kinds: ['image', 'app'], holdsWebPage: true, holdsWayfinding: false },
     ]);
   });
 });

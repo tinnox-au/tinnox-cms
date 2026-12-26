@@ -9,11 +9,13 @@ import {
   type PlaylistItemInput,
   type PlaylistInput,
   type PlaylistDto,
+  type TagDelta,
 } from '@tinnox/contracts';
 import { documentItemInput, newDocumentItem, SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
+import { MAX_TAGS_PER_ITEM, tagDeltaBetween } from './tagColours.ts';
 
 /**
  * The form of the media details page as pure logic: the draft an operator edits, what
@@ -36,7 +38,10 @@ export interface MediaDetailDraft {
   readonly availableUntil: string;
 }
 
-/** The fields of the form, named as `MediaPatchSchema` names them. */
+/**
+ * The fields of the form, named as `MediaPatchSchema` names them; the tags as the item does
+ * (`tagIds`), though a save sends what was put on and taken off (`tagChanges`).
+ */
 export const MEDIA_DETAIL_FIELDS = [
   'name',
   'description',
@@ -149,24 +154,10 @@ function durationChange(
   return parsed.ms === media.defaultDurationMs ? UNCHANGED : { changed: true, value: parsed.ms };
 }
 
-/** The ids once each, in the order given. Ids are compared without regard to letter case. */
-function distinctIds(ids: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const id of ids) {
-    const key = id.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(id);
-  }
-  return result;
-}
-
-function tagsChange(draft: MediaDetailDraft, media: MediaDto): Change<string[]> {
-  const next = distinctIds(draft.tagIds);
-  const current = new Set(media.tagIds.map((id) => id.toLowerCase()));
-  const same = next.length === current.size && next.every((id) => current.has(id.toLowerCase()));
-  return same ? UNCHANGED : { changed: true, value: next };
+/** The tags put on and taken off: a save never sends the whole set (D24, `tagDeltaBetween`). */
+function tagsChange(draft: MediaDetailDraft, media: MediaDto): Change<TagDelta> {
+  const value = tagDeltaBetween(media.tagIds, draft.tagIds);
+  return value.add.length + value.remove.length === 0 ? UNCHANGED : { changed: true, value };
 }
 
 /** The fields whose value would differ after a save, in the order of the form. */
@@ -204,7 +195,7 @@ export interface MediaFields {
   readonly description: string | null;
   readonly defaultDurationMs: number | null;
   readonly folderId: string | null;
-  readonly tagIds: string[];
+  readonly tagChanges: TagDelta;
   readonly availableFrom: string | null;
   readonly availableUntil: string | null;
 }
@@ -215,7 +206,7 @@ function storedFields(media: MediaDto): MediaFields {
     description: media.description,
     defaultDurationMs: media.defaultDurationMs,
     folderId: media.folderId,
-    tagIds: media.tagIds,
+    tagChanges: { add: [], remove: [] },
     availableFrom: media.availableFrom,
     availableUntil: media.availableUntil,
   };
@@ -230,8 +221,9 @@ export type MediaDetailResult =
     }
   | { readonly ok: false; readonly errors: MediaDetailErrors };
 
-function isField(value: unknown): value is MediaDetailField {
-  return MEDIA_DETAIL_FIELDS.some((field) => field === value);
+/** The field of the form a path of the body belongs to: `tagChanges` is the Tags field. */
+function fieldAt(key: unknown): MediaDetailField | undefined {
+  return MEDIA_DETAIL_FIELDS.find((field) => field === (key === 'tagChanges' ? 'tagIds' : key));
 }
 
 const TOO_LONG: { readonly [K in 'name' | 'description']: (length: number) => string } = {
@@ -263,9 +255,6 @@ function schemaMessage(
   if (field === 'availableFrom' || field === 'availableUntil') {
     return 'Enter a full date and time, year 1000 or later.';
   }
-  if (field === 'tagIds' && issue.code === 'too_big') {
-    return `One item carries at most ${ABSOLUTE.maxTagsPerItem} tags. Remove some.`;
-  }
   return issue.message;
 }
 
@@ -288,6 +277,10 @@ export function validateMediaDraft(
   const duration = durationChange(draft, media, limits);
   if (duration.changed && 'problem' in duration) errors.defaultDurationMs = duration.problem;
   const tags = tagsChange(draft, media);
+  // Over all the tags the item would carry: the schema sees only the ones put on.
+  if (tags.changed && new Set(draft.tagIds).size > MAX_TAGS_PER_ITEM) {
+    errors.tagIds = `One item carries at most ${MAX_TAGS_PER_ITEM} tags. Remove some.`;
+  }
   const from = windowValue(draft.availableFrom);
   const until = windowValue(draft.availableUntil);
   // Each field as it would be stored: what did not change keeps the stored value exactly.
@@ -297,7 +290,7 @@ export function validateMediaDraft(
     defaultDurationMs:
       duration.changed && 'value' in duration ? duration.value : stored.defaultDurationMs,
     folderId: draft.folderId,
-    tagIds: tags.changed ? tags.value : stored.tagIds,
+    tagChanges: tags.changed ? tags.value : stored.tagChanges,
     availableFrom: from,
     availableUntil: until,
   };
@@ -322,7 +315,7 @@ export function validateMediaDraft(
     const parsed = MediaPatchSchema.safeParse(patch);
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
-        const field = issue.path[0];
+        const field = fieldAt(issue.path[0]);
         // The order was checked above; the schema's order issue on a well-formed side only
         // repeats that the other side is malformed, and that side carries the message.
         if (
@@ -331,7 +324,7 @@ export function validateMediaDraft(
         ) {
           continue;
         }
-        if (isField(field)) errors[field] ??= schemaMessage(field, issue, patch);
+        if (field !== undefined) errors[field] ??= schemaMessage(field, issue, patch);
         else errors.form ??= issue.message;
       }
     } else if (Object.keys(errors).length === 0) {
@@ -370,8 +363,8 @@ export function withoutError(
 export function fieldErrorsFromApi(details: readonly ApiErrorDetail[]): MediaDetailErrors {
   const errors: { -readonly [K in keyof MediaDetailErrors]: string } = {};
   for (const detail of details) {
-    const field = detail.path.split(/[.[]/, 1)[0];
-    if (!isField(field)) continue;
+    const field = fieldAt(detail.path.split(/[.[]/, 1)[0]);
+    if (field === undefined) continue;
     const message = detail.message.trim();
     errors[field] ??=
       message === ''

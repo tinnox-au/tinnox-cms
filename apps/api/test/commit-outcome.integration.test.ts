@@ -61,6 +61,7 @@ import {
   capturedLogs,
   CLOCK,
   createApp,
+  createWayfindingApp,
   createWebPage,
   createDisplay,
   createLayout,
@@ -92,6 +93,9 @@ import {
   versionOf,
   waitForLockWaiters,
   webPageBody,
+  publishedWayfindingMap,
+  wayfindingAppBody,
+  wayfindingClosureBody,
   wayfindingTestMap,
   createWayfindingMap,
   importWayfindingVersion,
@@ -616,6 +620,35 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       () => rowOf('app', page.id),
     );
   }),
+  // Wayfinding apps (CMS-117): app rows of their own type, on a published map of the organisation.
+  'POST /api/wayfinding/apps': operator(async () => {
+    const map = await publishedWayfindingMap(owner, 'Screen map A');
+    const name = `Outcome Wayfinding app ${randomUUID()}`;
+    return change(
+      () => send(owner, 'POST', '/api/wayfinding/apps', wayfindingAppBody(map, { name })),
+      () => countOf('app', 'name', name),
+    );
+  }),
+  'PATCH /api/wayfinding/apps/:id': operator(async () => {
+    const map = await publishedWayfindingMap(owner, 'Screen map B');
+    const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app A' });
+    return change(
+      () =>
+        send(owner, 'PATCH', `/api/wayfinding/apps/${made.id}`, {
+          name: 'Wayfinding app A renamed',
+          facingDegrees: 180,
+        }),
+      () => rowOf('app', made.id),
+    );
+  }),
+  'DELETE /api/wayfinding/apps/:id': operator(async () => {
+    const map = await publishedWayfindingMap(owner, 'Screen map C');
+    const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app B' });
+    return change(
+      () => send(owner, 'DELETE', `/api/wayfinding/apps/${made.id}`),
+      () => rowOf('app', made.id),
+    );
+  }),
   'POST /api/schedules': operator(async () => {
     const [playlist] = await twoPlaylists('Schedule create');
     const name = `Outcome hours ${randomUUID()}`;
@@ -1015,6 +1048,46 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       },
     };
   }),
+  // The check runs in a worker before the transaction opens: nothing of it is struck.
+  'POST /api/wayfinding/maps/:id/closures': operator(
+    async () => {
+      const { mapId, versionId } = await publishedWayfindingMap(owner, 'Map H');
+      return change(
+        () =>
+          send(
+            owner,
+            'POST',
+            `/api/wayfinding/maps/${mapId}/closures`,
+            wayfindingClosureBody(versionId),
+          ),
+        () => countOf('wayfinding_closure', 'map_id', mapId),
+      );
+    },
+    { audits: ['wayfinding.closure_add:success:works'] },
+  ),
+  // After the lost COMMIT answer the closure is ended: a repeat answers 404 and writes nothing.
+  'POST /api/wayfinding/closures/:id/clear': operator(async () => {
+    const { mapId, versionId } = await publishedWayfindingMap(owner, 'Map I');
+    const closureId = await created(
+      send(
+        owner,
+        'POST',
+        `/api/wayfinding/maps/${mapId}/closures`,
+        wayfindingClosureBody(versionId),
+      ),
+    );
+    const clear = (): Promise<Response> =>
+      send(owner, 'POST', `/api/wayfinding/closures/${closureId}/clear`);
+    return {
+      send: clear,
+      state: () => rowOf('wayfinding_closure', closureId),
+      afterUnknown: async () => {
+        const mark = await newestAuditRow();
+        await expectError(await clear(), 'not_found');
+        expect(await auditRowsAfter(mark)).toEqual([]);
+      },
+    };
+  }),
 
   // One autocommit statement stores the login state (poolAsTx): there is no transaction whose
   // COMMIT could be lost, and the route audits nothing (login_state, D3).
@@ -1165,6 +1238,44 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       };
     },
     audits: ['alert_recipient.confirm:success'],
+  },
+  // Public, as the alert confirmation above (docs/licence-email-phase-design.md section 3.2). The
+  // staff tool adds contacts and the notice job stores links; arranged here as they leave them, an
+  // unconfirmed contact with one counted link out.
+  'POST /api/licence-contacts/confirm': {
+    through: 'changePreOrg',
+    arrange: async () => {
+      const token = randomBytes(32).toString('base64url');
+      let id = '';
+      await asMigratorIn(org.orgId, async (client) => {
+        const added = await client.query<{ id: string }>(
+          'INSERT INTO licence_contact (org_id, email) VALUES ($1, $2) RETURNING id',
+          [org.orgId, `contact-${randomUUID()}@example.com`],
+        );
+        id = added.rows[0]?.id ?? '';
+        await client.query(
+          `UPDATE licence_contact
+           SET confirm_token_hash = $2, confirm_expires_at = now() + interval '14 days',
+               confirm_links = confirm_links + 1
+           WHERE id = $1`,
+          [id, sha256(token)],
+        );
+      });
+      const confirm = (): Promise<Response> =>
+        fetch(`${t.url}/api/licence-contacts/confirm`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+      return {
+        send: confirm,
+        state: () => rowOf('licence_contact', id),
+        afterUnknown: async () => {
+          await expectError(await confirm(), 'not_found');
+        },
+      };
+    },
+    audits: ['org.licence_contact_confirm:success'],
   },
 
   'POST /player/pairing': {
@@ -1972,10 +2083,12 @@ describe('the desired pointer moves only to a publication the request inserted f
     'GET /api/auth/callback': 303,
     'POST /api/auth/logout': 200,
     'POST /api/alert-recipients/confirm': 204,
+    'POST /api/licence-contacts/confirm': 204,
     'POST /api/emergency-messages/:id/clear': 200,
     'POST /api/wayfinding/maps/:id/publish': 200,
     'POST /api/wayfinding/maps/:id/withdraw': 200,
     'POST /api/wayfinding/links/:id/revoke': 200,
+    'POST /api/wayfinding/closures/:id/clear': 200,
     'POST /player/media-urls': 200,
     'POST /player/heartbeat': 200,
     'POST /player/plays': 200,
@@ -2309,6 +2422,48 @@ describe('the desired pointer moves only to a publication the request inserted f
         return () => send(owner, 'DELETE', `/api/web-pages/${page.id}`);
       },
       'published',
+    ],
+    // No playlist can hold a Wayfinding app yet (CMS-117: the playlist routes take one from a
+    // later step), so no screen can show one: each write is sent while another screen of the
+    // organisation is published, and must leave that screen's pointer where it was.
+    [
+      'POST /api/wayfinding/apps',
+      'a Wayfinding app created while a published screen shows something else',
+      async () => {
+        await publishedDisplay('Screen beside a new Wayfinding app');
+        const map = await publishedWayfindingMap(owner, 'Screen map D');
+        return () =>
+          send(
+            owner,
+            'POST',
+            '/api/wayfinding/apps',
+            wayfindingAppBody(map, { name: 'Wayfinding app C' }),
+          );
+      },
+    ],
+    [
+      'PATCH /api/wayfinding/apps/:id',
+      'a Wayfinding app edited while a published screen shows something else',
+      async () => {
+        await publishedDisplay('Screen beside an edited Wayfinding app');
+        const map = await publishedWayfindingMap(owner, 'Screen map E');
+        const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app D' });
+        return () =>
+          send(owner, 'PATCH', `/api/wayfinding/apps/${made.id}`, {
+            name: 'Wayfinding app D renamed',
+            hereRef: 'desk',
+          });
+      },
+    ],
+    [
+      'DELETE /api/wayfinding/apps/:id',
+      'a Wayfinding app deleted while a published screen shows something else',
+      async () => {
+        await publishedDisplay('Screen beside a deleted Wayfinding app');
+        const map = await publishedWayfindingMap(owner, 'Screen map F');
+        const made = await createWayfindingApp(owner, map, { name: 'Wayfinding app E' });
+        return () => send(owner, 'DELETE', `/api/wayfinding/apps/${made.id}`);
+      },
     ],
     [
       'PUT /api/schedules/:id',

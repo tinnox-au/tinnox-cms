@@ -26,6 +26,7 @@ import {
   LAYOUT_UNITS,
   LayoutDtoSchema,
   ScheduleDtoSchema,
+  WayfindingAppDtoSchema,
   WebPageDtoSchema,
   type AppContent,
   type ApiError,
@@ -39,6 +40,7 @@ import {
   type Role,
   type ScheduleDto,
   type ScheduleEventInput,
+  type WayfindingAppDto,
   type WebPageDto,
 } from '@tinnox/contracts';
 import {
@@ -66,6 +68,11 @@ import pg from 'pg';
 import sharp from 'sharp';
 import { expect } from 'vitest';
 import { runDisplayAlerts, type DisplayAlertDeps, type DisplayAlertResult } from '../src/alerts.ts';
+import {
+  runLicenceNotices,
+  type LicenceNoticeDeps,
+  type LicenceNoticeResult,
+} from '../src/licence-notices.ts';
 import { buildApp } from '../src/app.ts';
 import { IdentityProviderError, type IdentityProvider } from '../src/auth/oidc.ts';
 import { ROUTE_PERMISSIONS } from '../src/auth/permissions.ts';
@@ -478,8 +485,8 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /**
  * A licence number, TNX-XXXX-XXXX in Crockford Base32, from node:crypto. licence_grant_number_key
  * is unique across the whole database and every test creates organisations, so the number is
- * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/provision.ts, which
- * the API's tests may not import.)
+ * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/licence-records.ts,
+ * which the API's tests may not import.)
  */
 export function fixtureLicenceNumber(): string {
   const characters = Array.from(randomBytes(8), (byte) => CROCKFORD.charAt(byte & 31)).join('');
@@ -1179,7 +1186,7 @@ export function wayfindingTestMap(): {
     geometry: { type: 'Point', coordinates: [lon, -30.00001] },
     properties: { ref, level: 'ground', kind, name, code: null, audience },
   });
-  const path = (from: number, to: number, audience: string) => ({
+  const path = (ref: string, from: number, to: number, audience: string) => ({
     type: 'Feature',
     geometry: {
       type: 'LineString',
@@ -1189,7 +1196,7 @@ export function wayfindingTestMap(): {
       ],
     },
     properties: {
-      ref: null,
+      ref,
       level: 'ground',
       name: null,
       modes: 'walk',
@@ -1234,7 +1241,10 @@ export function wayfindingTestMap(): {
       place('desk', 'information', 'Desk', 135.00029, 'public'),
       place('store', 'room', 'Store', 135.00059, 'hidden'),
     ]),
-    paths: fc([path(135, 135.0003, 'public'), path(135.0003, 135.0006, 'hidden')]),
+    paths: fc([
+      path('corridor', 135, 135.0003, 'public'),
+      path('store-way', 135.0003, 135.0006, 'hidden'),
+    ]),
     connectors: fc([]),
   };
 }
@@ -1266,6 +1276,99 @@ export async function importWayfindingVersion(
   if (response.status !== 201)
     throw new Error(`map import failed: ${response.status} ${await response.text()}`);
   return ((await response.json()) as { id: string }).id;
+}
+
+/** A published map with one link that starts nowhere: what a Wayfinding app names. */
+export interface PublishedWayfindingMap {
+  readonly mapId: string;
+  readonly versionId: string;
+  readonly linkId: string;
+  readonly token: string;
+}
+
+/**
+ * Creates a map of `operator`'s organisation, imports wayfindingTestMap, publishes it and makes
+ * one link. The organisation's wayfinding switch must be on.
+ */
+export async function publishedWayfindingMap(
+  operator: Operator,
+  name = 'Campus map',
+): Promise<PublishedWayfindingMap> {
+  const mapId = await createWayfindingMap(operator, { name });
+  const versionId = await importWayfindingVersion(operator, mapId);
+  const published = await operator.fetch(`/api/wayfinding/maps/${mapId}/publish`, {
+    method: 'POST',
+    json: { versionId, replacesVersionId: null, confirmation: 'public_and_safe_1' },
+  });
+  if (published.status !== 200)
+    throw new Error(`map publish failed: ${published.status} ${await published.text()}`);
+  const made = await createWayfindingLink(operator, mapId);
+  return { mapId, versionId, linkId: made.id, token: made.token };
+}
+
+/** Creates a link of the map that starts nowhere and returns its id and token. */
+export async function createWayfindingLink(
+  operator: Operator,
+  mapId: string,
+): Promise<{ id: string; token: string }> {
+  const response = await operator.fetch(`/api/wayfinding/maps/${mapId}/links`, {
+    method: 'POST',
+    json: { label: 'Lobby screen', startRef: null },
+  });
+  if (response.status !== 201)
+    throw new Error(`link create failed: ${response.status} ${await response.text()}`);
+  return (await response.json()) as { id: string; token: string };
+}
+
+/** A valid Wayfinding app body for `map`: the screen stands at the public place `entry`. */
+export function wayfindingAppBody(
+  map: Pick<PublishedWayfindingMap, 'mapId' | 'linkId'>,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  return {
+    name: 'Lobby map',
+    mapId: map.mapId,
+    hereRef: 'entry',
+    facingDegrees: 90,
+    categories: ['food'],
+    linkId: map.linkId,
+    ...overrides,
+  };
+}
+
+/**
+ * The body that closes `corridor`, the one public path of wayfindingTestMap, for an hour from
+ * now. It cuts the desk off from the entry, so it is confirmed.
+ */
+export function wayfindingClosureBody(
+  versionId: string,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  return {
+    versionId,
+    pathRefs: ['corridor'],
+    connectorRefs: [],
+    reason: 'works',
+    startsAt: null,
+    endsAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    confirmsCutOff: true,
+    ...overrides,
+  };
+}
+
+/** Creates a Wayfinding app through the API and returns it. The switch must be on. */
+export async function createWayfindingApp(
+  operator: Operator,
+  map: Pick<PublishedWayfindingMap, 'mapId' | 'linkId'>,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Promise<WayfindingAppDto> {
+  const response = await operator.fetch('/api/wayfinding/apps', {
+    method: 'POST',
+    json: wayfindingAppBody(map, overrides),
+  });
+  if (response.status !== 201)
+    throw new Error(`Wayfinding app create failed: ${response.status} ${await response.text()}`);
+  return WayfindingAppDtoSchema.parse(await response.json());
 }
 
 /** Creates a web page through the API and returns it. The switches must be on. */
@@ -1491,6 +1594,32 @@ export function checkAlerts(
     playerUpdateAlertEmails: overrides.playerUpdateAlertEmails ?? t.config.playerUpdateAlertEmails,
     logger: overrides.logger ?? { error: () => undefined },
     shouldStop: overrides.shouldStop,
+  });
+}
+
+/**
+ * Runs the licence notice job once (src/licence-notices.ts), at the app's clock unless given
+ * another, sending through `ctx.mail` unless given another, to a mail server it can sign in to
+ * unless given another check, with holds on and logging nowhere.
+ * Its clock stands still at the run's start unless given another, so sent_at is that start.
+ */
+export function checkLicenceNotices(
+  t: TestApp,
+  overrides: Partial<Omit<LicenceNoticeDeps, 'db' | 'portalOrigin'>> = {},
+): Promise<LicenceNoticeResult> {
+  const now = overrides.now ?? t.ctx.now();
+  return runLicenceNotices({
+    db: t.ctx.db,
+    now,
+    clock: () => now,
+    mail: t.ctx.mail,
+    verifyMail: () => Promise.resolve(),
+    portalOrigin: t.config.portalOrigin,
+    staffEmails: t.config.licenceStaffEmails,
+    production: false,
+    holdsOff: false,
+    logger: { error: () => undefined },
+    ...overrides,
   });
 }
 

@@ -27,12 +27,14 @@ function trustedWallClock(
 }
 
 /**
- * The schedule of a manifest: version 4's, or version 6's when it has one (version 6 is version
- * 3's, 4's or 5's shape with web items); null for every other manifest.
+ * The schedule of a manifest: version 4's, or version 6's or 7's when it has one (each is version
+ * 3's, 4's or 5's shape with more item kinds); null for every other manifest.
  */
 export function scheduleOf(manifest: Manifest): ManifestSchedule | null {
   if (manifest.schemaVersion === 4) return manifest.schedule;
-  if (manifest.schemaVersion === 6) return manifest.schedule ?? null;
+  if (manifest.schemaVersion === 6 || manifest.schemaVersion === 7) {
+    return manifest.schedule ?? null;
+  }
   return null;
 }
 
@@ -94,12 +96,13 @@ export function playableIndexes(
   const covering = schedule === null ? [] : coveringAt(schedule, local);
   for (const candidate of [...covering, 0]) {
     if (candidate !== 0 && skipSlices.has(candidate)) continue;
-    // Apps have no availability window; working hours above apply to them too.
+    // Apps and maps have no availability window; working hours above apply to them too.
     const playable = indexesOf(candidate).filter((index) => {
       const asset = manifest.assets[index];
       return (
         asset !== undefined &&
         (asset.kind === 'app' ||
+          asset.kind === 'wayfinding' ||
           ((asset.availableFrom ?? '') <= local.stamp &&
             (asset.availableUntil === null || local.stamp < asset.availableUntil)))
       );

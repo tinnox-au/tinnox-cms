@@ -2,6 +2,7 @@ import { ABSOLUTE, rectsOverlap, type Canvas, type LayoutBox, type Rect } from '
 import { effectiveContentRect, zoneRect } from './geometry.ts';
 import type { PlanPublicationResult } from './manifest.ts';
 import { markPlanned } from './planned.ts';
+import { touchWithWebIssues } from './playlist.ts';
 import { planSources, type PlanPlaylist } from './sources.ts';
 import type { PublicationDraft, PublicationValidator, PublishIssue } from './types.ts';
 
@@ -20,7 +21,7 @@ export interface LayoutPlanInput {
 }
 
 /**
- * The checks of `checkLayoutZones` that span zones, on a zone set as stored: two to
+ * The checks of `LayoutInputSchema` that span zones, on a zone set as stored: two to
  * ABSOLUTE.maxLayoutZones zones (`zone_count_out_of_range` at `layout`), and no zone overlapping
  * an earlier one (`zone_overlap` at `zones[n]`; touching is allowed). The API's schema refuses
  * such a layout, but `layout_zone` holds any count and overlap (LYX-03, D7: cross-row, so held
@@ -58,8 +59,10 @@ function zoneSetIssues(zones: readonly LayoutBox[]): PublishIssue[] {
  * are then resolved to whole pixels of this display's content area; a zone under 16 px either way
  * blocks the display (`zone_too_small` at `zones[n]`) and nothing is planned. Then every zone's
  * playlist is planned on its own (`planSources`, issues at `zones[n].playlist` or
- * `zones[n].items[k]`, the total at `layout`), and the draft holds every zone's items in one list, main zone first, with one
- * `zones` entry per zone. The route judges the combined draft last (`layout`).
+ * `zones[n].items[k]`, the total at `layout`). At most one zone may hold web pages, and at most
+ * one may hold maps (issues at `zones[n].playlist` of every later one). The draft holds every
+ * zone's items in one list, main zone first, with one `zones` entry per zone. It is judged last
+ * (`layout`): touch beside a web page, then the route.
  */
 export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationResult {
   const shape = zoneSetIssues(input.zones);
@@ -115,6 +118,24 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
     };
   }
 
+  // At most one zone may hold maps too (CMS-117; Michael, 22 December 2026): each is a full
+  // drawing with its own directory, heavy on a small device, and one is what a visitor reads.
+  const mapZones = drafts.flatMap((d, n) =>
+    d.items.some((item) => item.kind === 'wayfinding') ? [n] : [],
+  );
+  if (mapZones.length > 1) {
+    const [first, ...rest] = mapZones;
+    return {
+      ok: false,
+      issues: rest.map((n) => ({
+        index: null,
+        code: 'wayfinding_in_two_zones',
+        path: `zones[${n}].playlist`,
+        message: `Zone ${n + 1} of the layout shows a Wayfinding app, and so does zone ${(first ?? 0) + 1}. Wayfinding apps can play in one zone of a layout only: choose a playlist without Wayfinding apps for every other zone, or assign other content.`,
+      })),
+    };
+  }
+
   const [main] = drafts;
   // Unreachable: with no issue there is one draft per zone.
   if (main === undefined) throw new Error('a layout always has a main zone');
@@ -131,7 +152,7 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
       return { rect, count: d.items.length, transition: d.transition, shuffle: d.shuffle };
     }),
   };
-  const issues = input.route.validate(combined);
+  const issues = [...touchWithWebIssues(combined.items), ...input.route.validate(combined)];
   if (issues.length > 0) {
     return { ok: false, issues: issues.map((issue) => ({ ...issue, path: 'layout' })) };
   }

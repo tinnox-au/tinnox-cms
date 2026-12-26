@@ -15,11 +15,12 @@ import { isApiRequestError, isOutcomeUnknown } from '../api/client.ts';
  * reaches every form.
  * - `refused`: the server answered and changed nothing.
  * - `unconfirmed`: the answer was lost; the server may or may not have made the change.
- * - `stale`: a whole-document save (playlist, schedule, layout) named a version the server no
+ * - `stale`: a whole-document save (playlist, schedule, layout, app) named a version the server no
  *   longer holds, 409 `stale` (D24, adoption plan step 41c): the document was saved after the
  *   edit started, by someone else, from another tab, or by an earlier save of this person's whose
  *   answer was lost, and nothing was changed. The draft stays; every save of it is refused again
- *   until the current version is loaded, which discards it.
+ *   until the current version is loaded, which discards it. A save of a screen's working hours
+ *   names the hours it was edited from, and is refused the same way.
  */
 export interface SaveFailure {
   readonly kind: 'refused' | 'unconfirmed' | 'stale';
@@ -95,8 +96,8 @@ export interface WriteErrorWords {
    */
   readonly reread: ReactNode | ((error: unknown) => ReactNode);
   /**
-   * What a 409 `stale` says (D24): only the whole-document saves of a playlist, a schedule or a
-   * layout can get one. Without it, STALE_WORDS.
+   * What a 409 `stale` says (D24): only the saves of a playlist, a schedule, a layout, an app's
+   * content or a screen's working hours can get one. Without it, STALE_WORDS.
    */
   readonly stale?: StaleWords;
 }
@@ -119,9 +120,9 @@ export const STALE_WORDS: StaleWords = {
 };
 
 /**
- * The words of an editor of a whole document saved by PUT (playlist, schedule, layout): a refusal
- * and a lost answer as `savedWords` words them, except that saving again after a lost answer is
- * said to be refused if that save went through after all, and what a 409 `stale` says (D24,
+ * The words of an editor of a whole document (a playlist, schedule or layout; an app): a refusal
+ * and a lost answer as `savedWords` words them, and what a 409 `stale` says, also to a save made
+ * again after a lost one that went through after all (D24,
  * adoption plan step 41c; BEH-2 of the group E review). The draft is kept, and
  * the notice offers to load the current version (`onReload` of WriteErrorNotice), which discards
  * it after a confirmation; until then every save is refused, and the notice says so. There is no
@@ -131,12 +132,12 @@ export const STALE_WORDS: StaleWords = {
  */
 export function documentWords(
   refused: string,
-  document: 'playlist' | 'schedule' | 'layout',
+  document: 'playlist' | 'schedule' | 'layout' | 'app',
 ): WriteErrorWords {
   return {
     refused,
     unconfirmed: 'The save could not be confirmed',
-    reread: `The ${document} is being read again. If your changes then no longer show as unsaved, they were saved. If they still do, save again: should the lost save have gone through after all, that save is refused, and loading the current version shows your change.`,
+    reread: `The ${document} is being read again. If your changes still show as unsaved after that, save again.`,
     stale: {
       title: `This ${document} was saved after the version you are editing`,
       detail: `It was saved by someone else, from another tab or window, or by an earlier save of yours whose answer was lost. Your changes are still here, but they were not saved, and every save is refused until you load the current version. Loading it discards your unsaved changes, so note anything you want to keep first.`,
@@ -155,7 +156,7 @@ export function savedWords(refused: string, object: string): WriteErrorWords {
     unconfirmed: 'The save could not be confirmed',
     // "Is being read": the read is started, and one that fails shows nothing (useReread, FE-6).
     // Saving again is safe for these forms: a PATCH sends only what the person changed (BEH-1).
-    reread: `${object} is being read again. If your changes then no longer show as unsaved, they were saved; if they still do, save them again.`,
+    reread: `${object} is being read again. If your changes still show as unsaved after that, save again.`,
   };
 }
 

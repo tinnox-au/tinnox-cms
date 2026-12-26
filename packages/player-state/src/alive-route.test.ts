@@ -28,6 +28,22 @@ describe('AliveRequestSchema', () => {
     expect(valid({ state: 'idle', reason: null })).toBe(false);
   });
 
+  it('takes what a touch image’s page says of itself: three facts, all of them, and nothing else', () => {
+    const page = { visible: true, focused: false, touchPoints: 10 };
+    expect(valid({ state: 'playing', page })).toBe(true);
+    for (const wrong of [
+      {},
+      { visible: true, focused: true },
+      { ...page, visible: 'visible' },
+      { ...page, touchPoints: -1 },
+      { ...page, touchPoints: 1.5 },
+      { ...page, pointer: 'touch' },
+      null,
+    ]) {
+      expect(valid({ state: 'playing', page: wrong }), JSON.stringify(wrong)).toBe(false);
+    }
+  });
+
   it('refuses any other field', () => {
     expect(valid({ state: 'playing', sequence: 13, release: 13 })).toBe(false);
   });
