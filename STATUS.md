@@ -993,6 +993,11 @@ from: CMS-114
 **Evidence**
 Merged to main with every check that ran passed: the editor's save flow, warnings, permissions, Undo and focus are in hooks with no component or stylesheet import, held by a lint rule
 
+### CMS-189
+
+**Notes**
+- 26 Dec: Pull requests 364 to 367 are open for parts 1 to 3, stacked, for review. Part 4 (plan for a Rust trial) waits for Michael.
+
 ### CMS-190
 from: CMS-185
 
