@@ -483,7 +483,7 @@ Rules:
 
 ### Heartbeat version 2 (CMS-14: emergency messages)
 
-Status, 2026-12-06: the schemas are in `packages/contracts` (`HeartbeatV2Schema`, `HeartbeatResponseV2Schema`, `packages/contracts/src/player.ts`; the message, `packages/contracts/src/emergency.ts`). The API accepts version 2 (build step 4 of `docs/portal-v2/stage-c-emergency.md`; `apps/api/src/routes/player.ts`, `apps/api/src/player-emergency.ts`), and `player-web/0.6.0` sends it (step 5, `apps/player-web/README.md`, "Emergency messages"), falling back to version 1 against an API without it. Version 3 is reserved for the Linux device's telemetry.
+Status, 2026-12-06: the schemas are in `packages/contracts` (`HeartbeatV2Schema`, `HeartbeatResponseV2Schema`, `packages/contracts/src/player.ts`; the message, `packages/contracts/src/emergency.ts`). The API accepts version 2 (build step 4 of `docs/portal-v2/stage-c-emergency.md`; `apps/api/src/routes/player.ts`, `apps/api/src/player-emergency.ts`), and `player-web/0.6.0` sends it (step 5, `apps/player-web/README.md`, "Emergency messages"), falling back to version 1 against an API without it. Version 3 is below; the Linux device's telemetry takes a later version.
 
 Body `HeartbeatV2Schema`: version 1 with `"schemaVersion": 2` and one more field, the message the player is drawing at the moment it sends, or `null`:
 
@@ -504,7 +504,7 @@ Response `200` (`HeartbeatResponseV2Schema`): the version 1 reply and `emergency
 Rules:
 
 - **The server answers in the version it was asked in.** A version 1 report gets the version 1 reply, unchanged; `emergency` is never sent to it, because a version 1 player refuses an unknown field and would count the heartbeat as failed.
-- **Which version a body is.** Only a body whose `schemaVersion` is the number `2` is read as version 2 and held to `HeartbeatV2Schema`: without `emergency`, or with anything in it but one `id` that is a UUID, it is `400 validation_failed`. Every other body, one with no version or an unknown one included, is read as version 1 and answered as it always was. Every rule of version 1 above (sequence, display, publications, shape, lock wait, rate limit) holds for version 2 unchanged.
+- **Which version a body is.** Only a body whose `schemaVersion` is the number `2` is read as version 2 and held to `HeartbeatV2Schema`: without `emergency`, or with anything in it but one `id` that is a UUID, it is `400 validation_failed`. The number `3` is version 3 (below). Every other body, one with no version or an unknown one included, is read as version 1 and answered as it always was. Every rule of version 1 above (sequence, display, publications, shape, lock wait, rate limit) holds for version 2 unchanged.
 - **A server without version 2** answers a version 2 report `400 validation_failed` (version 1 is `schemaVersion: 1` and strict). A player that gets `400` to a version 2 report sends version 1, and asks in version 2 again once an hour (`player-web/0.6.0`; one request an hour, so a stray `400` cannot turn messages off until a restart). The API with version 2 is deployed before a player that sends it is served or released.
 - **Which message.** Only a message that targets the credential's display and is active (not cleared, and the server's `now()` before its expiry). Of several, the highest severity, then the newest. Never a message of another display or organisation.
 - **Ignored reports too.** A reply to a report ignored for a stale `seq` (`accepted: false`) names the current message all the same, so it never takes a message down by mistake. Its `emergency` field is not looked at and nothing of it is stored.
@@ -517,6 +517,26 @@ Rules:
 - **Nothing is stored on the device.** After any restart the player shows no message until a reply names one. `401 device_revoked` clears it with everything else.
 - **Drawing.** Text only, set with `textContent` and styled through CSSOM, fitted at the largest size that fits and shrunk below the usual floors only when the text does not fit there (`EMERGENCY_FIT`), on a layer above every zone and slate, in the phases that send heartbeats (`idle`, `playing`, `faulted`), outside working hours too. It is not a player phase, and playback carries on underneath. The severity is also a word ("Emergency", "Warning", "Notice"), never colour alone; nothing moves, flashes or plays sound.
 - **The acknowledgement** (`emergency` in the report) is stored with the report, and the first time a display names a message the server records when. An id that is not a message targeting this display (an id never issued, a message for other screens, another organisation's: all three get the same answer) is stored as none and changes nothing else (a cleared or expired message that targets it still counts until 10 minutes after its expiry: the player may name it once more after it ended, and a cleared one stays on an offline screen until its expiry): the report is accepted and answered as usual, never refused, because a refused heartbeat gets no reply and a player with no reply keeps its message. It is the player's word, not proof of what the panel shows: the portal says "reported showing".
+
+### Heartbeat version 3 (copied players)
+
+Body `HeartbeatV3Schema` (`packages/contracts/src/player.ts`): version 2 with `"schemaVersion": 3` and one more field, `run`, a UUID. The API accepts it from the release with migration 0036, and `player-web/0.13.0` sends it. Design: `docs/licence-copied-players-design.md` section 6.
+
+```json
+{ "schemaVersion": 3, "...": "every field of version 2, with its rules", "run": "uuid" }
+```
+
+Response `200`: the version 2 reply, unchanged.
+
+Rules:
+
+- **The run** is a random id the page draws once, when it starts. It is the same in every report of that page and different after a reload. The player keeps it in memory only: it never stores it, logs it or sends it on another route.
+- **What it is for.** Two copies of one player share a credential, so their runs take turns. A run that comes back after another one has reported is a return, and ten returns within ten minutes mean that copies are running. TINNOX staff are told; the reply says nothing of it and the player does nothing about it.
+- **Without `run`**, or with one that is not a UUID, a version 3 report is `400 validation_failed`. A report of version 1 or 2 counts as one run of its own, "none".
+- **Which reports count.** Every report that passed every check that can refuse it, one ignored for a stale `seq` included. An ignored report changes nothing else, and its answer is unchanged. A refused report does not count, nor does one whose registration was revoked before the write.
+- **A new registration** starts with no runs.
+- **A server without version 3** answers a version 3 report `400 validation_failed`. The player then sends version 2, and version 1 if that is refused too, and asks in version 3 again once an hour. The API with version 3 is deployed before a player that sends it is served or released.
+- Every other rule of versions 1 and 2 above holds unchanged.
 
 What the portal derives (`GET /api/displays/:id/status`, `DeliveryStatusViewSchema`): `summary` is `unpaired`, `nothing_published`, `awaiting_player`, `stale`, `updating`, `standing_by`, `error` or `in_sync`. `standing_by` means the player holds the desired publication and reports nothing is due to show now (idle, no active publication); it is also reported for a moment between activation and the first item. Reports from a registration that is no longer the active one are not shown as current.
 
