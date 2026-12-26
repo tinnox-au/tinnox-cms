@@ -1,5 +1,5 @@
 {
-  "about": "A staff passage, hidden, runs 60 m east. The Lobby is 4 m west of its west end and the Café 4 m east of its east end. The public way goes round, from the one end to the other: 40 m north, 60 m east, 40 m south. The Vault, hidden too, is 1 m from the middle of the passage. Below is a hidden cellar with a corridor under the passage, reached by a hidden lift at the east end; the Store is at its west end.",
+  "about": "A staff passage, hidden, runs 60 m east. The Lobby is 4 m west of its west end and the Café 4 m east of its east end. The public way goes round, from the one end to the other: 40 m north, 60 m east, 40 m south. The Vault, hidden too, is 1 m from the middle of the passage. Below is a hidden cellar with a corridor under the passage, reached by a hidden lift at the east end; the Store is at its west end. Above is a public gallery over the passage, with the Deck at its east end. Stairs lead to it at the west end, hidden stairs at the east end.",
   "map": {
     "format": 2,
     "levels": {
@@ -51,6 +51,30 @@
             "building": null,
             "outdoor": false,
             "audience": "hidden"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0008308, -30.0001799],
+                [135.0008308, -29.9994604],
+                [134.9997923, -29.9994604],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "up",
+            "ordinal": 1,
+            "name": "Level 1",
+            "short_name": "L1",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
           }
         }
       ]
@@ -106,6 +130,18 @@
             "name": "Store",
             "code": null,
             "audience": "hidden"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135.0006231, -30] },
+          "properties": {
+            "ref": "deck",
+            "level": "up",
+            "kind": "cafe",
+            "name": "Deck",
+            "code": null,
+            "audience": "public"
           }
         }
       ]
@@ -174,6 +210,26 @@
             "max_height_m": null,
             "audience": "hidden"
           }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0006231, -30]
+            ]
+          },
+          "properties": {
+            "ref": "gallery",
+            "level": "up",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
         }
       ]
     },
@@ -196,6 +252,48 @@
             "levels": ["cellar", "g"],
             "modes": "walk",
             "step_free": true,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "hidden"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135, -30],
+              [135, -30]
+            ]
+          },
+          "properties": {
+            "ref": "stairs",
+            "kind": "stairs",
+            "name": null,
+            "levels": ["g", "up"],
+            "modes": "walk",
+            "step_free": false,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0006231, -30],
+              [135.0006231, -30]
+            ]
+          },
+          "properties": {
+            "ref": "staff-stairs",
+            "kind": "stairs",
+            "name": null,
+            "levels": ["g", "up"],
+            "modes": "walk",
+            "step_free": false,
             "direction": "both",
             "max_height_m": null,
             "audience": "hidden"
@@ -390,6 +488,74 @@
           ]
         ]
       }
+    },
+    {
+      "name": "never by hidden stairs, though they join two public floors",
+      "question": {
+        "from": { "kind": "place", "ref": "cafe" },
+        "to": { "kind": "place", "ref": "deck" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["round", "gallery"],
+        "rides": ["stairs"],
+        "lengthM": 200,
+        "timeS": 181.67,
+        "startOffPathM": 4,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0006231, -30],
+            [135.0006231, -29.9996403],
+            [135, -29.9996403],
+            [135, -30]
+          ],
+          [
+            [135, -30],
+            [135.0006231, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "by them for the organisation",
+      "question": {
+        "from": { "kind": "place", "ref": "cafe" },
+        "to": { "kind": "place", "ref": "deck" },
+        "profile": { "kind": "walk" },
+        "audience": "all"
+      },
+      "answer": {
+        "kind": "route",
+        "paths": [],
+        "rides": ["staff-stairs"],
+        "lengthM": 0,
+        "timeS": 15,
+        "startOffPathM": 4,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135.0006231, -30],
+            [135.0006231, -30]
+          ],
+          [
+            [135.0006231, -30],
+            [135.0006231, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "with both ends unknown, the start is named",
+      "question": {
+        "from": { "kind": "place", "ref": "nowhere" },
+        "to": { "kind": "place", "ref": "vault" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "unknown_place", "end": "from", "nearestPathM": null }
     }
   ]
 }

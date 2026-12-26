@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { describe, expect, it } from 'vitest';
 import {
   measureWayfindingV2,
@@ -193,4 +196,29 @@ describe('the route finder at the limits', () => {
     for (const ms of Object.values(times)) expect(ms).toBeLessThan(500);
     // The budgets above are of work done; the test's own limit is the clock's, so it is wide.
   }, 30_000);
+});
+
+it('finds a route along one path of 99,000 points with 600 KB of stack', async () => {
+  // In a worker, because the stack of a thread is set when it starts: a call with a point an
+  // argument (Math.min(...xs)) needs about 800 KB.
+  const url = (file: string) => JSON.stringify(new URL(file, import.meta.url).href);
+  const worker = new Worker(
+    `(async () => {
+      const { buildWayfindingGraphV2 } = await import(${url('./wayfinding-graph-v2.ts')});
+      const { findWayfindingRouteV2 } = await import(${url('./wayfinding-route-v2.ts')});
+      const t = await import(${url('./wayfinding-v2.test-support.ts')});
+      const line = Array.from({ length: 99000 }, (_, n) => [n / 5, (n % 2) / 20]);
+      const graph = buildWayfindingGraphV2(t.checkedForTest(t.mapV2({
+        levels: [t.levelV2('g', 0, t.box(-50, -50, 20000, 50))],
+        places: [t.placeV2('a', 'g', 'room', 'A', [0, 1]), t.placeV2('b', 'g', 'room', 'B', [19000, 1])],
+        paths: [t.pathV2('g', line)],
+      })));
+      const [from, to] = ['a', 'b'].map((ref) => ({ kind: 'place', ref }));
+      const found = findWayfindingRouteV2(graph, { from, to, profile: { kind: 'walk' } });
+      require('node:worker_threads').parentPort.postMessage(found.kind);
+    })()`,
+    { eval: true, resourceLimits: { stackSizeMb: 0.6 } },
+  );
+  expect(await once(worker, 'message')).toEqual(['route']);
+  await worker.terminate();
 });

@@ -1,5 +1,5 @@
 {
-  "about": "Two floors, each with a corridor 100 m east for walkers and vehicles, in three paths that meet at 20 m and at 40 m: f0-a, f0-b, f0-c below and f1-a, f1-b, f1-c above. An escalator at 20 m goes up only, and is wrongly marked step-free. A lift at 40 m has a step, and is marked not step-free. A ramp for walkers and vehicles is at 100 m, 2.2 m high. The Door is at the west end below, the Shop at the west end above.",
+  "about": "Two floors, each with a corridor east for walkers and vehicles, in three paths that meet at 20 m and at 40 m: f0-a, f0-b, f0-c below and f1-a, f1-b, f1-c above. An escalator at 20 m goes up only, and is wrongly marked step-free. A lift at 40 m has a step, and is marked not step-free. A ramp for walkers and vehicles, 2.2 m high, leads from 100 m below to 88 m above, where the corridor above ends. The Door is at the west end below, the Shop at the west end above.",
   "map": {
     "format": 2,
     "levels": {
@@ -195,7 +195,7 @@
             "type": "LineString",
             "coordinates": [
               [135.0004154, -30],
-              [135.0010384, -30]
+              [135.0009138, -30]
             ]
           },
           "properties": {
@@ -262,7 +262,7 @@
             "type": "MultiPoint",
             "coordinates": [
               [135.0010384, -30],
-              [135.0010384, -30]
+              [135.0009138, -30]
             ]
           },
           "properties": {
@@ -363,7 +363,7 @@
             [135.0010384, -30]
           ],
           [
-            [135.0010384, -30],
+            [135.0009138, -30],
             [135.0004154, -30],
             [135.0002077, -30],
             [135, -30]
@@ -395,7 +395,7 @@
             [135.0010384, -30]
           ],
           [
-            [135.0010384, -30],
+            [135.0009138, -30],
             [135.0004154, -30],
             [135.0002077, -30],
             [135, -30]

@@ -170,7 +170,7 @@ describe('a place is put on the path at its door, whoever asks', () => {
   });
 
   it('settles ties at the 3 m by every path of the level, not only by those within it', () => {
-    // Four step-free paths under a micrometre apart, 3 m further than the stepped one at the door.
+    // Four step-free paths, each under a micrometre from the next, 3 m further than the stepped one at the door.
     // Two within a micrometre are as near, and the reference decides: a before b. Then c is nearer
     // than a, and stays before d, as near as c. So c is chosen, and is too far. Were a, the
     // furthest, left out, b would stay before c, and d, nearer than b, would be chosen.

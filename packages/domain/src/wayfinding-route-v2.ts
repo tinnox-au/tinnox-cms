@@ -1174,7 +1174,7 @@ interface Doors {
 }
 
 const doorsOf = new WeakMap<WayfindingGraphV2, Doors>();
-/** How much further than `standInM` a chosen path can be, by ties alone (see `doorHits`). */
+/** The allowance for ties past `standInM`: they add at most 0.1 m, twice (see `doorHits`). */
 const TIES_M = 0.25;
 
 function doorsFor(graph: WayfindingGraphV2): Doors {

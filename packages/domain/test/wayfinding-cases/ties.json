@@ -1,5 +1,5 @@
 {
-  "about": "On floor 0 two corridors run 100 m east, 10 m apart: a-north and b-south. The Desk is midway between their west ends, joined to them by link-north and link-south. The Kiosk is 60 m east, exactly between the two corridors, 5 m from each. Floors 1 and 2 have a corridor each, hall-1 and hall-2, 40 m east from above the Desk. Stairs: a-low from floor 0 to 1 and through from 0 by 1 to 2, both at the Desk; b-high from 1 to 2 at the east end. The Terrace is on floor 2 at the east end.",
+  "about": "On floor 0 two corridors run 100 m east, 10 m apart: a-north and b-south. The Desk is midway between their west ends, joined to them by link-north and link-south. The Kiosk is 60 m east, exactly between the two corridors, 5 m from each. Floors 1 and 2 have a corridor each, hall-1 and hall-2, 40 m east from above the Desk. Stairs: a-low from floor 0 to 1 and through from 0 by 1 to 2, both at the Desk; b-high from 1 to 2 at the east end. A lift joins all three floors at the Desk. The Terrace is on floor 2 at the east end.",
   "map": {
     "format": 2,
     "levels": {
@@ -313,6 +313,28 @@
             "max_height_m": null,
             "audience": "public"
           }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135, -30],
+              [135, -30],
+              [135, -30]
+            ]
+          },
+          "properties": {
+            "ref": "lift",
+            "kind": "lift",
+            "name": null,
+            "levels": ["f0", "f1", "f2"],
+            "modes": "walk",
+            "step_free": true,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
         }
       ]
     }
@@ -425,6 +447,34 @@
           ],
           [
             [135.0004154, -30],
+            [135.0004154, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a lift is waited for once, however far it goes",
+      "question": {
+        "from": { "kind": "place", "ref": "desk" },
+        "to": { "kind": "place", "ref": "terrace" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["hall-2"],
+        "rides": ["lift"],
+        "lengthM": 40,
+        "timeS": 75.33,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135, -30]
+          ],
+          [
+            [135, -30],
             [135.0004154, -30]
           ]
         ]

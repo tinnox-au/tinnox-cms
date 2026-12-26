@@ -1,5 +1,5 @@
 {
-  "about": "A yard. The bridge road runs 100 m east under a bridge 3.5 m high. The ring road leaves its west end, goes 60 m north, 100 m east and 60 m south to its east end: 220 m, 4.5 m high, one-way for vehicles that way round. The haul road, for vehicles only, runs 30 m south from the west end. The turnstile path, for walkers, leads 60 m further east from the east end, one-way for everyone. The Gate is 5 m west of the west end, the Dock 5 m south of the east end, the Exit 5 m past the turnstile path.",
+  "about": "A yard. The bridge road runs 100 m east under a bridge 3.5 m high. The ring road leaves its west end, goes 60 m north, 100 m east and 60 m south to its east end: 220 m, 4.5 m high, one-way for vehicles that way round. The haul road, for vehicles only, runs 30 m south from the west end. The lane leads out from the east end, to 40 m east and 40 m north of it: 4.5 m high, one-way for everyone, vehicles too. The turnstile path, for walkers, leads 60 m further east from the east end, one-way for everyone. The Gate is 5 m west of the west end, the Dock 5 m south of the east end, the Exit 5 m past the turnstile path.",
   "map": {
     "format": 2,
     "levels": {
@@ -156,6 +156,26 @@
             "step_free": true,
             "oneway": "all",
             "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0010384, -30],
+              [135.0014538, -29.9996403]
+            ]
+          },
+          "properties": {
+            "ref": "lane",
+            "level": "yard",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "all",
+            "max_height_m": 4.5,
             "audience": "public"
           }
         }
@@ -375,7 +395,7 @@
         "to": { "kind": "place", "ref": "exit" },
         "profile": { "kind": "vehicle", "heightM": 3.4 }
       },
-      "answer": { "kind": "none", "reason": "no_route", "end": "to", "nearestPathM": 65 }
+      "answer": { "kind": "none", "reason": "no_route", "end": "to", "nearestPathM": 45.96 }
     },
     {
       "name": "a truck of no height is not guessed at",
@@ -438,6 +458,39 @@
           ]
         ]
       }
+    },
+    {
+      "name": "a truck out by the lane",
+      "question": {
+        "from": { "kind": "place", "ref": "dock" },
+        "to": { "kind": "position", "level": "yard", "lon": 135.0012461, "lat": -29.9998201 },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["lane"],
+        "rides": [],
+        "lengthM": 28.28,
+        "timeS": 6.79,
+        "startOffPathM": 5,
+        "endOffPathM": 0,
+        "lowestClearanceM": 4.5,
+        "lines": [
+          [
+            [135.0010384, -30],
+            [135.0012461, -29.9998201]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "never in by it",
+      "question": {
+        "from": { "kind": "position", "level": "yard", "lon": 135.0012461, "lat": -29.9998201 },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "vehicle", "heightM": 3.4 }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
     },
     {
       "name": "a walker there is put on the nearest path for walkers",
@@ -528,6 +581,21 @@
           ]
         ]
       }
+    },
+    {
+      "name": "but never over 50 m, whatever the phone says",
+      "question": {
+        "from": {
+          "kind": "position",
+          "level": "yard",
+          "lon": 135.0003115,
+          "lat": -30.0004946,
+          "accuracyM": 80
+        },
+        "to": { "kind": "place", "ref": "dock" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": { "kind": "none", "reason": "off_map", "end": "from", "nearestPathM": 55 }
     }
   ]
 }
