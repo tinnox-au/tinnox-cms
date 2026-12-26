@@ -1036,3 +1036,6 @@ Linux player: update the operating system without a visit (two-copy image, `docs
 - No residual is accepted: each comes to Michael with its test result before the piece that causes it is merged (section 10).
 - The migration for heartbeat version 3 is agreed in principle only.
 - CMS-164 changes the same recipe files: the layout piece starts from its result.
+
+**Notes**
+- 26 Dec: Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on switching web pages on at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105
