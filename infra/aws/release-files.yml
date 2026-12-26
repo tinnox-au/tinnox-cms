@@ -107,8 +107,8 @@ Resources:
   # Only this distribution reads, through its origin access control (aws:SourceArn names the
   # distribution, so another distribution, of this account or another, cannot). Nothing
   # reaches the bucket without TLS. Writing is left to this account's own identities, by
-  # their own policies: today a person in CloudShell; a role for the signing workflow comes
-  # with U1 (board card CMS-68), and is not here.
+  # their own policies: a person's own session. The signing workflow's role (release-signing.yml)
+  # only signs and cannot upload.
   #
   # s3:ListBucket is granted on purpose. Without it S3 answers a missing object with 403;
   # with it, 404. The device reads the two differently (design 13.1, trial.ts): at the end
