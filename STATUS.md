@@ -1034,6 +1034,7 @@ from: CMS-37
 **Notes**
 - 26 Dec: 26 Dec: due before the production environment stack, which makes the data disk; the database stack comes after it. Check both key ids afterwards.
 - 26 Dec: Michael 26 Dec, "Yes, every disk": the key covers the server's system disk too. Give the nightly snapshot role the right to use the key, and see one completed snapshot before the first customer.
+- 26 Dec: Also: refuse a deletion wait under 30 days, alert when the key is disabled or scheduled for deletion, and settle the key of the database's master password and the key in Melbourne.
 
 ### CMS-193
 from: CMS-37
