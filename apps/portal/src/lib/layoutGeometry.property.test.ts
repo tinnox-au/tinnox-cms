@@ -19,6 +19,7 @@ import {
   unitsFromPixels,
   type Handle,
 } from './layoutGeometry.ts';
+import { allBoxes, swapZones, withPresetDerived, zoneDraftOf } from './layouts.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 
 // Plan section 8.1, and D11: every run draws a fresh seed, and a failure prints the seed and the
@@ -380,6 +381,36 @@ describe('fillBox: properties', () => {
           if (!rectsOverlap(box, other)) expect(rectsOverlap(grown, other), String(k)).toBe(false);
         });
       }),
+    );
+  });
+});
+
+describe('swapZones: properties', () => {
+  it('keeps the set of boxes and every playlist in place, and a second swap restores the draft', () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(tilingArb, crossArb, insetArb, typedArb),
+        fc.nat(),
+        fc.nat(),
+        (boxes, a, b) => {
+          const [from, to] = [a % boxes.length, b % boxes.length];
+          const draft = withPresetDerived({
+            name: 'Foyer',
+            description: '',
+            bandPercent: null,
+            zones: boxes.map((box, n) => zoneDraftOf(box, { playlistId: ID(n), name: `Z${n}` })),
+          });
+          const swapped = swapZones(draft, from, to)!;
+          const after = allBoxes(swapped)!;
+          expect(after[from]).toEqual(boxes[to]);
+          expect(after[to]).toEqual(boxes[from]);
+          const sorted = (set: readonly LayoutBox[]) =>
+            set.map((box) => JSON.stringify(box)).sort();
+          expect(sorted(after)).toEqual(sorted(boxes));
+          expect(swapped.zones.map((zone) => zone.playlistId)).toEqual(boxes.map((_, n) => ID(n)));
+          expect(swapZones(swapped, from, to)).toEqual(draft);
+        },
+      ),
     );
   });
 });

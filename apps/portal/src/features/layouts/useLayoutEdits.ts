@@ -18,6 +18,7 @@ import {
   recheckedGeometry,
   removeZone,
   splitZone,
+  swapZones,
   withBand,
   withEdge,
   withoutLayoutError,
@@ -27,6 +28,7 @@ import {
   zoneAnnouncement,
   zoneDraftOf,
   zoneEditOf,
+  zoneInSentence,
   zoneLabel,
   type LayoutDraft,
   type LayoutErrors,
@@ -74,6 +76,7 @@ function withDraggedBoxes(start: LayoutDraft, boxes: readonly LayoutBox[]): Layo
 export interface ZoneActions {
   readonly split: (index: number, into: 'columns' | 'rows') => void;
   readonly fill: (index: number, axis: 'x' | 'y') => void;
+  readonly swap: (index: number, other: number) => void;
   readonly makeMain: (index: number) => void;
   readonly remove: (index: number) => void;
 }
@@ -174,8 +177,8 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
   /**
    * Every typed change and zone action goes through here. Refused while a drag is on too: it
    * writes the zones from its press. A `step` is recorded for Undo; `clear` says which messages
-   * the change makes stale. A drag, Undo, Redo and leaving a field write the draft themselves:
-   * they record their step in another way.
+   * the change makes stale. A move or resize, Undo, Redo and leaving a field write the draft
+   * themselves: they record their step in another way.
    */
   const edit = (
     next: LayoutDraft,
@@ -199,6 +202,22 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
     edit(next, { label, group: null }, (held) =>
       withoutLayoutError(withoutZoneErrors(held), 'bandPercent'),
     );
+
+  /** From the menu, which puts the focus back on its button, or by a drag. A geometry edit: messages about a playlist or a name stay. */
+  const swap = (index: number, other: number) => {
+    const next = swapZones(draft, index, other);
+    const label = `${labels[index] ?? ''} swapped with ${zoneInSentence(labels[other] ?? '')}`;
+    if (next === null || !edit(next, { label, group: null }, recheckedEdges)) return;
+    setSelected(index);
+    const boxes = allBoxes(next);
+    const said = [index, other].flatMap((at) => {
+      const box = boxes?.[at];
+      return box === undefined
+        ? []
+        : [zoneAnnouncement(zoneLabel(at, next.bandPercent !== null), box)];
+    });
+    announce(withBandNews(said.join(' '), draft, next));
+  };
 
   const drag = useZoneDrag({
     draft,
@@ -233,6 +252,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
       // The press may have come before the blur of a field, which finds the preset again.
       form.edit(withPresetDerived(start));
     },
+    onSwap: swap,
   });
 
   const travel = (to: typeof undone, done: 'Undone' | 'Redone') => {
@@ -339,6 +359,7 @@ export function useLayoutEdits({ form, saved, min, focusLater }: LayoutEditsOpti
         }
         focusLater(`layout-zone-${String(index)}-actions`);
       },
+      swap,
       makeMain: (index) => {
         const label = labels[index] ?? '';
         if (!act(mainFirst(draft, index), `${label} made the main zone`)) return;

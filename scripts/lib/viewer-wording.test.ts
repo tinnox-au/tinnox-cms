@@ -86,6 +86,7 @@ describe('the rule data', () => {
       'Redo',
       'Make',
       'Fill',
+      'Swap',
     ]);
   });
 });

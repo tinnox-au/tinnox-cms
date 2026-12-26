@@ -162,7 +162,8 @@ function ZoneReadout({
  * which is decoration: not what a screen shows, whose fit and crop differ.
  * For an editor (plan slice 2) the selected zone is outlined solid,
  * and its handles sit on its inner edges in an overlay over it; a press drags an edge, or the zone
- * where it has room; `ZoneReadout` gives its numbers. Nothing in the frame takes focus: the edge
+ * where it has room, or onto another to swap the two where it has none; `ZoneReadout` gives its
+ * numbers. Nothing in the frame takes focus: the edge
  * fields are the keyboard form of every drag.
  */
 // shortcut: one playlist thumbnail per zone, no playback or 1:1 zoom in the preview.

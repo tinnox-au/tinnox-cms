@@ -1,6 +1,6 @@
 # Layout editor: a canvas for zones (implementation plan)
 
-Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
+Date: 2026-12-21. Status: questions 1 to 6 are answered (section 11); slices 1 to 4 are built. Questions 7 and 8 are answered: zone names and edges in pixels were built after the slices (CMS-172), and the rest of question 7 stays deferred. Swapping two zones was built later (CMS-184; 4.4). The sections below describe the four slices as planned; question 7 records what it adds to them. A usability test on 2026-12-25 found what CMS-173 then changed: sections 4, 7 and 8 describe the editor with those changes, and three of them go past the first plan (the preview that stays in view, the undo keys, a second starting shape). Asked whether to start on the fixes, Michael answered "Yes fix all".
 
 Scope: `apps/portal`, its tests and docs, and one word list the Viewer walk uses (`packages/domain/src/viewer-wording.ts`).
 
@@ -27,7 +27,7 @@ Each choice, with its reason in a line or two.
 4. **A typed overlap is shown, then refused at Save.** Refusing it while typing would flash an error on the way from "8" to "80".
 5. **The canvas is not a tab stop.** The frame stays `role="img"` (`apps/portal/src/features/displays/detail/CanvasFrame.tsx:58-63`). The edge Steppers are the keyboard form of every drag.
 6. **Handles sit only on edges inside the content area, never on its border.** Edges that touch move together. A tiling is resized by its split lines, and the frame clips no handle (`apps/portal/src/features/displays/detail/screenDetail.css:327`, `:338`).
-7. **A zone's body can be dragged only when it has room to move.** In a full tiling no zone can move, so resizing is the gesture there. Swapping zones is later work.
+7. **A zone's body moves only when it has room to move.** In a full tiling no zone can move, so there a drag of the body swaps the zone with the one it is dropped on (since CMS-184), and the handles resize.
 8. **On touch, only handles drag.** A touch on a zone's body selects the zone, and the page still scrolls.
 9. **Snapping is always on.** A dragged edge snaps to the canvas edge or another zone's edge within a small tolerance. Otherwise it snaps to whole per cent. A setting to turn it off is part of open question 3.
 10. **Least size for a drag, a Split or a Fill.** It is 16 px on the chosen shape and on every screen that uses the layout, and never under 1 %.
@@ -97,7 +97,7 @@ DEC-30 is decided by the client. It makes Yodeck's "interaction patterns (sectio
 - align, distribute and Fill space;
 - multi-select;
 - more presets and a gallery (the create dialog offers one other starting shape since CMS-173: a main zone with two zones beside it);
-- adding a zone into a gap, and swapping zones by drag;
+- adding a zone into a gap;
 - handles on the canvas border;
 - a setting that turns snapping off.
 
@@ -150,11 +150,18 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 ### 4.4 Drag to move
 
 - A move uses a **mouse or pen only**. It starts from a press on a zone that has room to move in some direction. Movement under 3 px is a click.
-- In a full tiling, every side of every zone meets the border or a neighbour. Such a zone has no room. In the preset and after every Split, nothing moves. The cursor shows `move` only when the zone has room.
+- In a full tiling, every side of every zone meets the border or a neighbour. Such a zone has no room. In the preset and after every Split, nothing moves. The cursor shows `move` when the zone has room and `grab` when it has none.
 - The zone follows the pointer. Its edges snap (5.3). It is blocked at neighbours and at the border. It is never pushed and never drawn overlapping.
 - A `pointercancel`, or a lost capture before release, puts the zone back where the drag began (6.4).
 - On release, a polite live region says where the zone is, for example: "Zone 2: left 50 %, right 100 %, top 0 %, bottom 85 %."
 - Text is not selected during a drag.
+- **Swap** (CMS-184). A drag of a zone with no room swaps it with the zone it is released over: the two trade their edges, and each keeps its playlist, name and number, so the main zone stays the main zone in its new place. The set of boxes is unchanged, so a swap makes no overlap, gap or small zone that was not there.
+  - While it is on, the zone dragged is dimmed in a thick dashed frame and the zone under the pointer is lit in a thick solid one, both over whatever the zone holds. The draft does not change before the release.
+  - A zone with no room and under 24 px across is covered by its own handle while it is selected, so a press there resizes it. Drag the other zone onto it, or use the menu.
+  - Where typing made two zones overlap, the point counts as the dragged zone's own while it is on it.
+  - A release over the zone itself, over a gap or outside the frame does nothing, and so do a `pointercancel`, a lost capture and a read of the layout during the drag.
+  - Messages about a playlist or a name stay with their zone; geometry messages are checked again, as after a Fill (4.17).
+  - The same swap is in each zone's actions menu, "Swap with {zone}", one item for each other zone, also for a zone that has room to move. While an edge does not read the items are disabled with "Edges do not read".
 
 ### 4.5 Resize
 
@@ -163,7 +170,7 @@ This is an exception to "paired number fields stay side by side on a phone" (`de
 - Handles sit in an overlay over the selected zone, not inside it, because a zone clips its content (`layouts.css:188`).
 - **Small zones and strips:**
   - A zone under 48 px on screen across an axis shows at most one handle on that axis, on its top (or left) inner edge, and no corner handle; under 24 px it is the bottom (or right) one when the first has no room for its box, and a zone under 24 px both ways shows the corner of its two edges only.
-  - A content area under 48 px across an axis, such as a long LED strip, gets no handle on that axis. The fields do that job, and the hint says so (7.2).
+  - A content area under 48 px across an axis, such as a long LED strip, gets no handle on that axis. The fields do that job (7.2).
 - Where hit boxes overlap, a corner is on top of an edge, and an edge is on top of the body.
 - **Edges that touch move together.** These edges move with the dragged one:
   - every zone edge on the same line whose span overlaps the dragged edge's span by more than 0 bp, gathered until nothing new joins;
@@ -247,7 +254,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 | Arrow Up, Arrow Down | an edge or band Stepper | ±1 % (`Stepper.tsx:50-51`) |
 | Page Up, Page Down | the same | ±10 % (`Stepper.tsx:52-53`) |
 | Enter, Space | Undo, Redo, a zone's actions button | Press |
-| Arrows, Home, End, typeahead, Escape | a zone's actions menu | The existing menu pattern (`design-system.md:163`) |
+| Arrows, Home, End, typeahead, Escape | a zone's actions menu | The existing menu pattern (`design-system.md:163`). Swap with another zone is here too. |
 | Ctrl+Z, Cmd+Z | inside a text field or Stepper | The browser's own text undo for that field |
 | Ctrl+Z or Cmd+Z; with Shift, or Ctrl+Y | outside a text field, with no menu or dialog open | Undo; Redo |
 
@@ -262,7 +269,7 @@ Each zone has an actions `IconButton` named "Actions for {zone label}", which op
 - One step is one of these:
   - one drag, recorded on release, and only if the boxes changed;
   - one visit to one field: every change in it until focus leaves. A press of a Stepper button that takes no focus (Safari) is a step of its own;
-  - one action: Split, Remove, Make main zone, Fill, or a playlist choice.
+  - one action: Split, Remove, Make main zone, Fill, Swap (from the menu or by a drag), or a playlist choice.
 - History keeps at most 100 steps, in memory only (no web storage, `eslint.config.js:59`, `:89`).
 - **History belongs to the stored version.**
   - It is kept across the person's own save (`onSaved`, `LayoutEditor.tsx:130`).
@@ -315,7 +322,7 @@ Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors
   - the canvas is the picture it is today;
   - a zone without a name shows no Zone name field;
   - the note "You can view this layout. Editors make changes." stays (`LayoutEditor.tsx:273`).
-- **The Viewer walk is taught the new verbs.** Slice 1 adds "Split", "Undo", "Redo" and "Make" to `CONTROL_WORDS`, and slice 3 adds "Fill" (`packages/domain/src/viewer-wording.ts:66`). "Remove" is already an instruction word (`:46`). The list is checked against control names only, so sentences are not affected. Then an enabled control with one of these names, shown to a Viewer, fails the e2e Viewer walk.
+- **The Viewer walk is taught the new verbs.** Slice 1 adds "Split", "Undo", "Redo" and "Make" to `CONTROL_WORDS`, slice 3 adds "Fill", and CMS-184 adds "Swap" (`packages/domain/src/viewer-wording.ts:66`). "Remove" is already an instruction word (`:46`). The list is checked against control names only, so sentences are not affected. Then an enabled control with one of these names, shown to a Viewer, fails the e2e Viewer walk.
 - Before each addition, search for enabled controls a Viewer sees whose names start with the word. The only "Undo" label in portal source today is in the styleguide (`apps/portal/src/features/styleguide/ActionSections.tsx:569`). The list's own test pins its contents (`scripts/lib/viewer-wording.test.ts:81`) and is updated too.
 - The one sentence that tells an editor to drag is a `Guided` entry with no Viewer text (`lib/guidance.ts:13-34`).
 
@@ -330,7 +337,7 @@ Since CMS-183 a zone also shows the first thumbnail of its playlist, for editors
   - `zones.N.x` goes to Left, `zones.N.y` to Top, `zones.N.width` to Right, and `zones.N.height` to Bottom;
   - `zones.N` (an overlap) goes to Left. The page's own check, which runs first, puts an overlap at the later zone's edge that has least to move, among the edges that can clear the earlier zone;
   - `zones.N.playlistId` goes to the Playlist select, as today.
-- **After a geometry edit** (a field, a drag or Fill), the geometry checks run again. Every geometry message that is no longer true is dropped. An overlap's message stays at the field where it was shown while the zones overlap, whichever edge is then nearest.
+- **After a geometry edit** (a field, a drag, Fill or Swap), the geometry checks run again. Every geometry message that is no longer true is dropped. An overlap's message stays at the field where it was shown while the zones overlap, whichever edge is then nearest.
   - Example: Save says zone 3 overlaps zone 2. The editor moves zone 2's Right edge so the two zones only touch. Zone 3's message and its summary line go.
 - A save that fails scrolls its notice into view below the page header, and the focus stays on Save. When the session ends with unsaved work, the sign-in screen says that it is lost; keeping the draft across a sign-in is not built, because page data would then outlive the session.
 - Structural edits and Undo or Redo clear all zone messages (4.8). Playlist messages behave as today.
@@ -617,7 +624,7 @@ Behaviour that changes in `lib/layouts.ts`:
 
 ### 6.4 From input to draft
 
-Every write goes through one function in `LayoutEditor` (since CMS-161 `edit` in `useLayoutEdits`; a drag, Undo, Redo and leaving a field call `form.edit` themselves):
+Every write goes through one function in `LayoutEditor` (since CMS-161 `edit` in `useLayoutEdits`; a move or resize, Undo, Redo and leaving a field call `form.edit` themselves):
 
 ```ts
 const editLayout = (next: LayoutDraft, label: string, group: string | null, record = true): boolean => {
@@ -636,7 +643,7 @@ const editLayout = (next: LayoutDraft, label: string, group: string | null, reco
 - **Body press.** `onClick` on a zone selects it, for any pointer type. A scroll fires no click, so a touch that scrolls selects nothing.
 - **Mouse or pen press on a zone**, when `!form.locked` and `allBoxes(draft) !== null`:
   - select the zone;
-  - if `canMove`, call `setPointerCapture`, measure the content box and set the ref.
+  - call `setPointerCapture`, measure the content box and set the ref: a move if `canMove`, otherwise a swap (CMS-184). A swap writes nothing on a move but its marks, which are state; its release calls the same function as the menu's Swap.
 - **Handle press** (any pointer type), under the same conditions: call `setPointerCapture`, measure the content box and set the ref.
 - **Pointer move.** Ignore other pointer ids, and movement under 3 px. Otherwise call `editLayout(withBoxes(startDraft, dragged(...)), '', null, false)`. Nothing is recorded yet.
 - **Pointer up.** `settleDrag(true, 'up')` gives `'commit'`:
@@ -678,6 +685,7 @@ const editLayout = (next: LayoutDraft, label: string, group: string | null, reco
 |---|---|
 | Select a zone | Focus any control in its fieldset |
 | Drag to move | The Left and Right, or Top and Bottom, Steppers (arrows ±1 %, Page keys ±10 %, typing to 0.01 %) |
+| Drag a zone with no room onto another (swap) | "Swap with {zone}" in either zone's actions menu |
 | Drag an edge | That edge's Stepper |
 | Drag a shared edge (two or more zones change) | Each zone's Stepper |
 | Drag a corner | Two Steppers |
@@ -700,16 +708,17 @@ For 2.5.8, the handles are not focusable, and axe's target-size rule judges focu
   - after Split: the new zone's Playlist select;
   - after Remove: the actions button of the first zone that took its place, otherwise of the main zone;
   - after Make main zone: the moved zone's actions button;
+  - after Swap from the menu: the same zone's actions button;
   - after Undo or Redo: it stays on the button ("Saved" may be spoken beside "Undone: …" when the step leads back to the saved version, since both are true); after a key it stays where it is, or goes to Undo when its control went with the zone;
   - a failed Save still focuses the summary (`LayoutEditor.tsx:179-190`).
 - **Announcements.** One polite live region. It speaks:
-  - the new edges after a drag, a Fill or a Split;
+  - the new edges after a drag, a Fill or a Split, and of both zones after a swap;
   - "The main zone is removed; zone 2 is now the main zone.";
   - "Zone 3 is now the main zone.";
   - "Undone: {label}." and "Redone: {label}."
 
   It does not speak on every pointer move, or when focus moves into a fieldset.
-- **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields." While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
+- **Hint.** `LAYOUT_CANVAS_HINT` sits under the frame, for editors only: "Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card." While an edge does not read, `LAYOUT_CANVAS_PAUSED` takes its place. It is read through `guidanceText`, so a Viewer gets nothing (lint `NO_ROLE_TEXT`).
 - **Nothing is shown by colour alone.** A selected zone has a solid outline (the others are dashed) and the word "Selected" in its fieldset.
 - **Motion.** No transitions are added.
 - **Target size.** The Steppers keep 40 px buttons on touch (`controls.css:326-338`).
@@ -947,7 +956,7 @@ Gated by question 1, option (a).
 - **Tests**: unit and component only.
 - **Proves:** a zone that would block a real screen's push is named while editing, with no new read.
 
-**Cut, possible later:** canvas keys; swapping zones by drag; zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
+**Cut, possible later:** canvas keys; zoom; a taller frame; more presets; align; adding a zone into a gap; handles on the border.
 
 ## 10. Risks and things unverified pending runtime
 

@@ -1,7 +1,15 @@
 import { ABSOLUTE } from '@tinnox/contracts';
 import type { leastSize } from '../../lib/layoutGeometry.ts';
-import { allBoxes, fillZone, splitZone, type LayoutDraft } from '../../lib/layouts.ts';
 import {
+  allBoxes,
+  fillZone,
+  splitZone,
+  zoneInSentence,
+  zoneLabel,
+  type LayoutDraft,
+} from '../../lib/layouts.ts';
+import {
+  ArrowLeftRight,
   ArrowsFromAxisDashedHorizontal,
   ArrowsFromAxisDashedVertical,
   ArrowUpToLine,
@@ -24,7 +32,7 @@ export interface LayoutZoneActionsProps {
   readonly actions: ZoneActions;
 }
 
-/** The menu of one zone: split, fill, make main, remove; an action that cannot run says why. */
+/** The menu of one zone: split, fill, swap, make main, remove; an action that cannot run says why. */
 export function LayoutZoneActions(props: LayoutZoneActionsProps) {
   const { index, label, locked } = props;
   return (
@@ -108,6 +116,22 @@ function Items({ draft, index, least, actions }: LayoutZoneActionsProps) {
       >
         Fill height
       </MenuItem>
+      {draft.zones.map(
+        (_zone, other) =>
+          other !== index && (
+            <MenuItem
+              key={other}
+              icon={ArrowLeftRight}
+              disabled={!readable}
+              hint={readable ? undefined : 'Edges do not read'}
+              onSelect={() => {
+                actions.swap(index, other);
+              }}
+            >
+              {`Swap with ${zoneInSentence(zoneLabel(other, draft.bandPercent !== null))}`}
+            </MenuItem>
+          ),
+      )}
       {index > 0 && (
         <MenuItem
           icon={ArrowUpToLine}

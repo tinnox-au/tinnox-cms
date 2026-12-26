@@ -141,7 +141,7 @@ describe('LayoutEditor: the canvas (layout canvas editor plan, slice 2)', () => 
     await expect
       .element(screen.getByTestId('layout-preview-hint'))
       .toHaveTextContent(
-        'Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields.',
+        'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card.',
       );
   });
 
@@ -647,5 +647,302 @@ describe('LayoutEditor: a drag and what happens beside it (layout canvas editor 
     send(zone, 'pointermove', 11, 0, { clientX });
     send(zone, 'pointerup', 11, 0, { clientX });
     await expect.element(edge).toHaveValue('75');
+  });
+});
+
+/** The main zone beside zone 2, which leaves a gap under it: the main zone has no room, zone 2 has. */
+const GAPPED: LayoutDto = {
+  ...LAYOUT,
+  zones: LAYOUT.zones.map((zone, index) => ({
+    ...zone,
+    x: index * 5000,
+    y: 0,
+    width: 5000,
+    height: index === 0 ? 10_000 : 5000,
+  })),
+};
+
+/**
+ * A mouse press held on zone `index`'s body, sent as events with the capture stood in for: a real
+ * mouse cannot be looked at half way. Points are parts of the content box.
+ */
+async function pressed(screen: Screen, index: number, x: number, y: number) {
+  const zone = screen.getByTestId(`layout-preview-zone-${String(index)}`).element();
+  await expect.element(screen.getByTestId('layout-preview-hint')).toBeVisible();
+  const held = new Set<number>();
+  vi.spyOn(zone, 'setPointerCapture').mockImplementation((id) => {
+    held.add(id);
+  });
+  vi.spyOn(zone, 'hasPointerCapture').mockImplementation((id) => held.has(id));
+  const send = (type: string, atX: number, atY: number, more: PointerEventInit = {}) => {
+    const { left, top, width, height } = rectOf(screen, 'layout-preview-content');
+    const event = new PointerEvent(type, {
+      bubbles: true,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: left + atX * width,
+      clientY: top + atY * height,
+      ...more,
+    });
+    if (type === 'pointerup' || type === 'pointercancel') held.delete(event.pointerId);
+    zone.dispatchEvent(event);
+  };
+  send('pointerdown', x, y);
+  return send;
+}
+
+/** The swap marks drawn, by zone. */
+const marks = (screen: Screen) =>
+  [...screen.container.querySelectorAll('[data-testid^="layout-preview-zone-"]')].map((zone) =>
+    zone.getAttribute('data-swap'),
+  );
+
+async function expectUntouched(screen: Screen) {
+  await frames();
+  expect(marks(screen).filter((mark) => mark !== null)).toEqual([]);
+  await expect.element(screen.getByTestId('layout-undo')).toHaveAttribute('aria-disabled', 'true');
+  await expect
+    .element(screen.getByTestId('layout-save-state'))
+    .toHaveAttribute('data-dirty', 'false');
+  await expect.element(screen.getByTestId('layout-editor-announcer')).toHaveTextContent('');
+}
+
+describe('LayoutEditor: a drag that swaps two zones (CMS-184)', () => {
+  it('swaps a zone with no room with the one it is dropped on, as one Undo step, and selects it', async () => {
+    const screen = await renderEditor();
+    const band = screen.getByTestId('layout-preview-zone-1');
+    await expect.element(band).toHaveAttribute('data-swappable', 'true');
+    expect(getComputedStyle(band.element()).cursor).toBe('grab');
+
+    // Clear of the main zone's handle along the shared edge.
+    await userEvent.dragAndDrop(band, screen.getByTestId('layout-preview-zone-0'), {
+      sourcePosition: { x: 20, y: 25 },
+      targetPosition: { x: 20, y: 20 },
+    });
+    const top = screen.getByTestId('layout-zone-0-top');
+    await expect.element(top).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-zone-1-bottom')).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-zone-0-playlist')).toHaveValue(ID(1));
+    await expect.element(band).toHaveAttribute('data-selected', 'true');
+    await expect
+      .element(screen.getByTestId('layout-editor-announcer'))
+      .toHaveTextContent(
+        'Zone 2: left 0 %, right 100 %, top 0 %, bottom 85 %. Main zone: left 0 %, right 100 %, top 85 %, bottom 100 %. The band is now zone 2.',
+      );
+    expect(marks(screen)).toEqual([null, null]);
+
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('0');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    await expect
+      .element(screen.getByTestId('layout-undo'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('layout-redo').click();
+    await expect.element(top).toHaveValue('85');
+  });
+
+  it('swaps what was typed in a field the press takes the focus from, and one Undo gives it back', async () => {
+    const screen = await renderEditor();
+    // Both edges at 80: the preset again, found only once the field is left.
+    await screen.getByTestId('layout-zone-0-bottom').fill('80');
+    const top = screen.getByTestId('layout-zone-1-top');
+    await top.fill('80');
+    await expect.element(screen.getByTestId('layout-band-percent')).not.toBeInTheDocument();
+    await userEvent.dragAndDrop(
+      screen.getByTestId('layout-preview-zone-0'),
+      screen.getByTestId('layout-preview-zone-1'),
+      { sourcePosition: { x: 20, y: 20 }, targetPosition: { x: 20, y: 30 } },
+    );
+    await expect.element(screen.getByTestId('layout-zone-0-top')).toHaveValue('80');
+    await expect.element(top).toHaveValue('0');
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(top).toHaveValue('80');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('20');
+  });
+
+  it('marks both zones by more than colour while it is on, and changes nothing before the release', async () => {
+    replaceLayout.mockClear();
+    const screen = await renderEditor();
+    // One step for Undo and Save to refuse.
+    const playlist = screen.getByTestId('layout-zone-0-playlist');
+    await playlist.selectOptions('Playlist 3');
+    const send = await pressed(screen, 0, 0.5, 0.3);
+    await frames();
+    expect(marks(screen)).toEqual([null, null]);
+    send('pointermove', 0.5, 0.4);
+    await vi.waitFor(() => {
+      expect(marks(screen)).toEqual(['from', null]);
+    });
+    send('pointermove', 0.5, 0.95);
+    await vi.waitFor(() => {
+      expect(marks(screen)).toEqual(['from', 'to']);
+    });
+    const borders = [0, 1].map(
+      (index) =>
+        getComputedStyle(
+          screen.getByTestId(`layout-preview-zone-${String(index)}`).element(),
+          '::after',
+        ).borderTopStyle,
+    );
+    expect(borders).toEqual(['dashed', 'solid']);
+
+    await screen.getByTestId('layout-undo').click();
+    await screen.getByTestId('layout-save').click();
+    await screen.getByTestId('layout-name').fill('Typed during the drag');
+    await expect.element(playlist).toHaveValue(ID(3));
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Foyer band');
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    await expect.element(screen.getByTestId('layout-band-percent')).toHaveValue('15');
+    expect(replaceLayout).not.toHaveBeenCalled();
+
+    // Back over itself: the other mark goes.
+    send('pointermove', 0.5, 0.4);
+    await vi.waitFor(() => {
+      expect(marks(screen)).toEqual(['from', null]);
+    });
+    send('pointerup', 0.5, 0.4);
+    await vi.waitFor(() => {
+      expect(marks(screen)).toEqual([null, null]);
+    });
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    // Only the playlist's own step is there to take back.
+    await screen.getByTestId('layout-undo').click();
+    await expect.element(playlist).toHaveValue(ID(1));
+    await expect
+      .element(screen.getByTestId('layout-undo'))
+      .toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it.each([
+    { name: 'a release outside the frame', type: 'pointerup', x: 0.5, y: 1.2 },
+    { name: 'a cancel over another zone', type: 'pointercancel', x: 0.5, y: 0.95 },
+    { name: 'a lost capture over another zone', type: 'lostpointercapture', x: 0.5, y: 0.95 },
+  ])('swaps nothing on $name', async ({ type, x, y }) => {
+    const screen = await renderEditor();
+    const send = await pressed(screen, 0, 0.5, 0.3);
+    send('pointermove', x, y);
+    await vi.waitFor(() => {
+      expect(marks(screen)[0]).toBe('from');
+    });
+    send(type, x, y);
+    // The browser's own end, and a release that comes late.
+    send('lostpointercapture', x, y);
+    send('pointerup', 0.5, 0.95);
+    await expectUntouched(screen);
+  });
+
+  it('swaps nothing over a gap, and moves the gap when it swaps with a smaller zone', async () => {
+    const screen = await renderEditor('editor', GAPPED);
+    // A zone with room still moves.
+    await expect
+      .element(screen.getByTestId('layout-preview-zone-1'))
+      .not.toHaveAttribute('data-swappable');
+    const send = await pressed(screen, 0, 0.2, 0.2);
+    send('pointermove', 0.8, 0.9);
+    send('pointerup', 0.8, 0.9);
+    await expectUntouched(screen);
+
+    const pen = { pointerType: 'pen' };
+    send('pointerdown', 0.2, 0.2, pen);
+    send('pointermove', 0.8, 0.2, pen);
+    send('pointerup', 0.8, 0.2, pen);
+    await expect.element(screen.getByTestId('layout-zone-0-left')).toHaveValue('50');
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('50');
+    await expect.element(screen.getByTestId('layout-zone-1-bottom')).toHaveValue('100');
+  });
+
+  it.each([
+    { name: 'a move under 3 px', y: 0.95, dy: 2, more: {} },
+    { name: 'a finger, which scrolls the page', y: 0.3, dy: 0, more: { pointerType: 'touch' } },
+    { name: 'a second mouse button', y: 0.3, dy: 0, more: { button: 2 } },
+  ])('starts no swap by $name', async ({ y, dy, more }) => {
+    const screen = await renderEditor();
+    // From the band's middle: 2 px up stays under the threshold.
+    const send = await pressed(screen, 1, 0.5, 0.95);
+    send('pointercancel', 0.5, 0.95);
+    const { top, height } = rectOf(screen, 'layout-preview-content');
+    send('pointerdown', 0.5, 0.95, more);
+    const clientY = top + y * height - dy;
+    send('pointermove', 0.5, y, { ...more, clientY });
+    await frames();
+    expect(marks(screen)).toEqual([null, null]);
+    send('pointerup', 0.5, 0.3, more);
+    await expectUntouched(screen);
+  });
+
+  it('ignores a second pointer, whose release swaps nothing', async () => {
+    const screen = await renderEditor();
+    const send = await pressed(screen, 0, 0.5, 0.3);
+    send('pointermove', 0.5, 0.95);
+    send('pointerdown', 0.5, 0.3, { pointerId: 2 });
+    send('pointermove', 0.5, 0.3, { pointerId: 2 });
+    send('pointerup', 0.5, 0.3, { pointerId: 2 });
+    await vi.waitFor(() => {
+      expect(marks(screen)).toEqual(['from', 'to']);
+    });
+    send('pointerup', 0.5, 0.95);
+    await expect.element(screen.getByTestId('layout-zone-0-top')).toHaveValue('85');
+  });
+
+  it('starts nothing while an edge does not read', async () => {
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-zone-1-left').clear();
+    const main = screen.getByTestId('layout-preview-zone-0');
+    await expect.element(main).not.toHaveAttribute('data-swappable');
+    const send = await pressed(screen, 0, 0.5, 0.3);
+    send('pointermove', 0.5, 0.95);
+    send('pointerup', 0.5, 0.95);
+    await frames();
+    expect(marks(screen)).toEqual([null]);
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+  });
+
+  it('drops a swap, marks and all, when the layout is read again under it', async () => {
+    replaceLayout.mockRejectedValueOnce(
+      new ApiRequestError({ status: 409, code: 'stale', message: 'Stale.', fromApi: true }),
+    );
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-name').fill('Mine');
+    await screen.getByTestId('layout-save').click();
+    let answer: (layout: LayoutDto) => void = () => undefined;
+    getLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await screen.getByRole('button', { name: 'Load the current version' }).click();
+    await screen.getByTestId('stale-reload-dialog-confirm').click();
+    const send = await pressed(screen, 0, 0.5, 0.3);
+    send('pointermove', 0.5, 0.95);
+    await vi.waitFor(() => {
+      expect(marks(screen)).toEqual(['from', 'to']);
+    });
+    answer({ ...banded(8000, '2026-12-13T03:05:00.000Z'), name: 'Theirs' });
+    await expect.element(screen.getByTestId('layout-name')).toHaveValue('Theirs');
+    // At once: the zone that is dragged may be gone, and its end with it.
+    expect(marks(screen)).toEqual([null, null]);
+    send('pointerup', 0.5, 0.95);
+    await expectUntouched(screen);
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('80');
+  });
+
+  it('offers none of it to a Viewer or while a save is on its way', async () => {
+    const viewer = await renderEditor('viewer');
+    const main = viewer.getByTestId('layout-preview-zone-0');
+    await expect.element(main).not.toHaveAttribute('data-swappable');
+    expect(getComputedStyle(main.element()).cursor).toBe('auto');
+    await userEvent.dragAndDrop(main, viewer.getByTestId('layout-preview-zone-1'));
+    await expect.element(viewer.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
+    await viewer.unmount();
+
+    replaceLayout.mockReturnValue(new Promise<never>(() => undefined));
+    const screen = await renderEditor();
+    await screen.getByTestId('layout-name').fill('Mine');
+    await screen.getByTestId('layout-save').click();
+    const held = screen.getByTestId('layout-preview-zone-0');
+    await expect.element(held).not.toHaveAttribute('data-swappable');
+    await userEvent.dragAndDrop(held, screen.getByTestId('layout-preview-zone-1'));
+    await frames();
+    await expect.element(screen.getByTestId('layout-zone-0-bottom')).toHaveValue('85');
   });
 });

@@ -308,7 +308,7 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
 export const LAYOUT_CANVAS_HINT: Guided = {
   fact: '',
   action:
-    'Drag an edge of the selected zone to resize it; edges that touch move together. Where no handle shows, use the fields.',
+    'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card.',
 };
 
 /** In place of `LAYOUT_CANVAS_HINT` while a zone has no box to drag. */
