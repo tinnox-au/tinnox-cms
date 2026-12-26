@@ -612,10 +612,10 @@ export type ManifestItemV8 = z.infer<typeof ManifestItemV8Schema>;
 /**
  * Manifest version 8 (CMS-199, docs/portal-v2/schedule-event-dates.md section 3): version 7 with
  * a first and a last day on every event of `schedule`, and with the app settings of today, the
- * place for what the text app gains (CMS-200). No player reads it yet (`PLAYER_MANIFEST_VERSION`
- * of the player), so until one does it may still gain a field, optional and absent when not used.
- * The first player that reads it freezes it: an addition after that is version 9. A player that
- * does not read it reports `manifest_unsupported_version` and keeps its last content.
+ * place for what the text app gains (CMS-200). The browser player reads it; no Linux release does
+ * yet, and none may before CMS-200's part is in. Until then it may still gain a field, optional
+ * and absent when not used; after that an addition is version 9. A player that does not read it
+ * reports `manifest_unsupported_version` and keeps its last content.
  */
 export const ManifestV8Schema = manifestV2Object
   .extend({
@@ -731,14 +731,14 @@ export const ManifestBeforeV6Schema = z.discriminatedUnion('schemaVersion', [
 export type ManifestBeforeV6 = z.infer<typeof ManifestBeforeV6Schema>;
 
 /**
- * The manifest in a player's stored records: versions 1 to 7, 6 with its web items (stored-state
- * level 2) and 7 with its maps and directories (level 3). The browser player stores what it
- * parses. The device stores a version only once the level its supervisor writes holds it
- * (`DEVICE_STORED_MANIFEST_VERSION`, 7 since release 0.11.0): a new version is read for one
- * release before it is written, so that a rollback never finds a record it cannot read. The
- * release that reads level 3, 0.10.0, still wrote level 2; 0.11.0 writes version 7. Version 8 is
- * not in it until it is complete and the players read it, as level 4
- * (docs/portal-v2/schedule-event-dates.md section 4).
+ * The manifest in a device's stored records: versions 1 to 7, 6 with its web items (stored-state
+ * level 2) and 7 with its maps and directories (level 3). The device stores a version only once
+ * the level its supervisor writes holds it (`DEVICE_STORED_MANIFEST_VERSION`, 7 since release
+ * 0.11.0): a new version is read for one release before it is written, so that a rollback never
+ * finds a record it cannot read. The release that reads level 3, 0.10.0, still wrote level 2;
+ * 0.11.0 writes version 7. Version 8 joins it as level 4 once it is complete
+ * (docs/portal-v2/schedule-event-dates.md section 4). The browser player stores what it parses
+ * (`ManifestSchema`).
  */
 export const StoredManifestSchema: z.ZodType<Manifest> = z.discriminatedUnion('schemaVersion', [
   ManifestV1Schema,

@@ -6,6 +6,7 @@ import {
   makeManifest,
   makeManifestV2,
   makeManifestV4,
+  makeManifestV8,
   makeRegistration,
   REGISTRATION_ID,
 } from '../core/fakes.test-support.ts';
@@ -43,6 +44,30 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
     store = await open();
     expect((await store.getRegistration())?.registrationId).toBe(REGISTRATION_ID);
     expect((await store.getActive())?.manifest).toEqual(manifest);
+    store.close();
+  });
+
+  it('keeps a version 8 publication across a reload: a tab stores every version it reads', async () => {
+    const [a, b] = [(await makeAsset(1)).asset, (await makeAsset(2)).asset];
+    const event = { playlist: 1, days: EVERY_DAY, start: '09:00', end: '17:00' };
+    const dated = makeManifestV8(
+      [{ items: [a] }, { items: [b] }],
+      [{ ...event, startDate: '2026-12-01', endDate: '2026-12-31' }],
+    );
+    let store = await open();
+    await store.replaceRegistration(makeRegistration());
+    await store.activate(REGISTRATION_ID, dated, '2026-11-14T03:00:00.000Z');
+    await store.putStaging({
+      manifest: dated,
+      phase: 'ready',
+      assetsDone: 2,
+      assetsTotal: 2,
+      startedAt: '2026-11-14T03:01:00.000Z',
+    });
+    store.close();
+    store = await open();
+    expect((await store.getActive())?.manifest).toEqual(dated);
+    expect((await store.getStaging())?.manifest).toEqual(dated);
     store.close();
   });
 

@@ -120,8 +120,8 @@ describe('manifest v8: version 7 with dates on the events', () => {
     });
   });
 
-  it('is not a stored format yet: no player takes it before it is complete', () => {
-    // docs/portal-v2/schedule-event-dates.md section 4: the players' step adds it, as level 4.
+  it('is not a stored format of the device yet: a Linux release may read it only once it is complete', () => {
+    // docs/portal-v2/schedule-event-dates.md section 4: the Linux player's step adds it, as level 4.
     for (const doc of [v8(), flat(), { ...flat(), zones: ZONES }]) {
       expect(StoredManifestSchema.safeParse(doc).success).toBe(false);
     }
