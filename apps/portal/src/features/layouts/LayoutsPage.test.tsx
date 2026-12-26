@@ -200,7 +200,7 @@ describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
     await expect.element(screen.getByText('Duplicated as “Copy of Layout 1”')).toBeVisible();
   });
 
-  it('says why a refused copy was not made', async () => {
+  it('says why a refused copy was not made, until the next press, which makes one', async () => {
     const screen = await renderPage([ONE]);
     getLayout.mockResolvedValue(ONE);
     duplicateLayout.mockRejectedValue(
@@ -216,7 +216,9 @@ describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
     await expect
       .element(notice.getByText(/A playlist in this layout does not exist/))
       .toBeVisible();
-    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    duplicateLayout.mockResolvedValue(COPY);
+    await pressDuplicate(screen);
+    await expect.element(screen.getByText('Duplicated as “Copy of Layout 1”')).toBeVisible();
     await expect.element(notice).not.toBeInTheDocument();
   });
 
@@ -239,8 +241,11 @@ describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
     const screen = await renderPage([ONE]);
     getLayout.mockRejectedValue(lost());
     await pressDuplicate(screen);
-    await expect.element(screen.getByText('“Layout 1” was not duplicated')).toBeVisible();
+    const title = screen.getByText('“Layout 1” was not duplicated');
+    await expect.element(title).toBeVisible();
     expect(duplicateLayout).not.toHaveBeenCalled();
+    await screen.getByRole('button', { name: 'Dismiss' }).click();
+    await expect.element(title).not.toBeInTheDocument();
   });
 
   it('is offered to an editor between Edit and Delete, and a Viewer has no menu', async () => {
