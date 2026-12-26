@@ -109,7 +109,7 @@ describe('ffprobe', () => {
     const stderr = "[hevc @ 0x1] Codec (hevc) not on whitelist 'h264'\n";
     expect((await probe({ kind: 'failed', code: 1, stderr })).verdict).toMatchObject({
       errorCode: 'unsupported_codec',
-      errorDetail: 'codec hevc',
+      errorDetail: 'a track uses codec hevc',
     });
     for (const run of [
       { kind: 'failed', code: 1, stderr: 'moov atom not found\n' },

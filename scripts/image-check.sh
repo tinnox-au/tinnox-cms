@@ -19,7 +19,7 @@
 #   5. starts the API image with the container options of the api service of
 #      infra/deploy/compose.yml, read from that file, and the worker through that file itself,
 #      and waits until the image's own HEALTHCHECK says healthy and /readyz sees the database
-#      and the worker;
+#      and the worker, and until release.sh's own check of the worker passes;
 #   6. runs apps/api/scripts/live-check.mjs against the container: the real Keycloak
 #      sign-in, CSRF and origin refusals, pairing, uploads inspected by the worker, playlists,
 #      publishing, the manifest, signed media URLs, heartbeats, revocation, the audit trail
@@ -209,6 +209,13 @@ case "$ready" in
   *'"status":"ready"'*'"database":true'*'"mediaWorker":true'*) echo "readyz: $ready" ;;
   *) fail "readyz did not see the database and the worker within 60 s: ${ready:-no answer}" ;;
 esac
+
+step "the release's own check of the media worker"
+# release.sh's function on the real container, asked for what an environment with documents needs.
+container_of() { deploy_compose ps --quiet "$1"; }
+log() { echo "$*"; }
+eval "$(sed -n '/^check_media_worker() {$/,/^}$/p' infra/deploy/release.sh)"
+MEDIA_DOCUMENTS_ENABLED=true check_media_worker
 
 step 'live check against the container'
 LIVE_API_ORIGIN="$ORIGIN" node apps/api/scripts/live-check.mjs

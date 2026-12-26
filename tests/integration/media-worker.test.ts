@@ -145,7 +145,31 @@ describe('upload validation by the isolated worker', () => {
     const media = (await (await operator.fetch(`/api/media/${verdict.id}`)).json()) as {
       errorDetail: string | null;
     };
-    expect(media.errorDetail).toBe('codec hevc');
+    expect(media.errorDetail).toBe('a track uses codec hevc');
+  });
+
+  it('keeps no video decoder among the sounds ffprobe may open, by its own word', () => {
+    // inspect.test.ts takes SOUND_DECODERS at its name; this asks the image's ffprobe about the
+    // image's own list. " A....D aac   AAC (Advanced Audio Coding)": the first letter is the kind.
+    const script = `
+      import { execFileSync } from 'node:child_process';
+      import { SOUND_DECODERS } from './apps/media-worker/src/video.ts';
+      const listed = execFileSync('ffprobe', ['-v', 'error', '-decoders'], { encoding: 'utf8' });
+      const sounds = new Set([...listed.matchAll(/^ A\\S{5} (\\S+)/gm)].map((row) => row[1]));
+      const others = SOUND_DECODERS.filter((name) => !sounds.has(name));
+      console.log(JSON.stringify({ known: SOUND_DECODERS.length > 0 && sounds.has('aac'), others }));
+    `;
+    const said = execFileSync(
+      'docker',
+      ['run', '--rm', '--network', 'none', '--entrypoint', 'node', WORKER_IMAGE].concat([
+        '--disable-warning=ExperimentalWarning',
+        '--input-type=module',
+        '--eval',
+        script,
+      ]),
+      { encoding: 'utf8' },
+    );
+    expect(JSON.parse(said)).toEqual({ known: true, others: [] });
   });
 
   it('rejects unsupported codecs and disguised or damaged files with a specific reason', async () => {

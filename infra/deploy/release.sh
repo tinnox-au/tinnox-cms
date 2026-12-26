@@ -14,11 +14,15 @@
 #      check_licence_holds_switch);
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
-#   4. waits until the API's dependencies answer (/readyz).
+#   4. waits until the API's dependencies answer (/readyz);
+#   5. requires that the media worker can confine its parsers: one that cannot refuses every
+#      upload and looks healthy (see check_media_worker).
 #
 # If a migration fails the API stays stopped: the schema is then between two releases,
 # and neither the old code nor the new one is known to be right for it. The portal and
 # the player still load; every request to the API fails until a release succeeds.
+# If step 5 fails the new release is live and recorded as the current one; the worker then
+# refuses uploads, unless the server was only too busy for its self-test.
 #
 # It prints no setting and no secret. Its output goes back to whoever started the release
 # and into /var/log/tinnox-release.log.
@@ -254,6 +258,37 @@ wait_until_ready() {
   fail 'the API did not become ready within a minute: see its log in CloudWatch'
 }
 
+# A worker that cannot confine its parsers refuses every upload, and its container still says
+# healthy: that check asks only whether the worker is alive (docs/portal-v2/stage-c-documents.md
+# section 5.2, "No mixed mode"). So the new container runs the worker's own self-test, and must
+# pass what the worker asks for: confinement, and with documents on a PDF rendered under it. Its
+# exit status does not say which of the two failed, so the line it prints is read. Three tries,
+# because a busy server can make one time out; the worker tries again as well.
+check_media_worker() {
+  local id attempt said=''
+  id=$(container_of media-worker)
+  [ -n "$id" ] || fail 'there is no media worker container after the start'
+  for attempt in 1 2 3; do
+    [ "$attempt" = 1 ] || sleep 5
+    said=$(docker exec "$id" node --disable-warning=ExperimentalWarning \
+      apps/media-worker/src/main.ts --self-test 2>&1 | tail -n 1) || true
+    case "$said" in
+      *'"confined":true,"documents":true,'*) ;;
+      *'"confined":true,"documents":false,'*) [ "$MEDIA_DOCUMENTS_ENABLED" != true ] || continue ;;
+      *) continue ;;
+    esac
+    log 'the media worker can confine its parsers'
+    return 0
+  done
+  log "the media worker's self-test: ${said:-it said nothing}"
+  case "$said" in
+    *'"confined":true,'*)
+      log 'only PDF documents fail: to take images and videos, set MEDIA_DOCUMENTS_ENABLED to false and release again'
+      ;;
+  esac
+  fail "the media worker's self-test did not pass in three tries, so it probably refuses every upload. The rest of the release is live. See the lines above, and the last worker_mode line of the worker's log"
+}
+
 tidy() {
   # Old release directories hold only the compose file and this script.
   find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null |
@@ -285,4 +320,5 @@ log 'started the containers'
 wait_until_ready
 printf '%s %s\n' "$TINNOX_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RELEASES_DIR/current"
 tidy
+check_media_worker
 log "release of $TINNOX_TAG to $TINNOX_ENV finished"

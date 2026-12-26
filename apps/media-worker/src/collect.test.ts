@@ -351,6 +351,11 @@ describe('[B8] what a hostile child sends is a violation, and nothing of it is a
       [R(rejected('document_too_large_for_quota'))],
     ],
     [
+      'the code for a worker that cannot confine its parsers, which only the parent knows',
+      'a code the worker may not send',
+      [R(rejected('inspection_unavailable'))],
+    ],
+    [
       'a document code on a file it never called a document',
       'did not call a document',
       [R(rejected('document_encrypted'))],

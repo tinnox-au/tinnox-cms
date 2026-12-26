@@ -75,7 +75,7 @@ export const MEDIA_ERROR_FACTS: { readonly [K in MediaErrorCode]: string } = {
   empty_file: 'The file is empty.',
   inspection_timeout: 'The file took too long to inspect and was rejected.',
   inspection_failed: 'The file could not be inspected.',
-  inspection_unavailable: 'This server cannot check files at the moment.',
+  inspection_unavailable: 'The server could not check this file when it was uploaded.',
   document_encrypted: 'This PDF is protected with a password.',
   document_too_many_pages: 'This PDF has too many pages.',
   document_render_failed: 'A page of this PDF could not be converted.',
