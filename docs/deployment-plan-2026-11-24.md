@@ -436,18 +436,18 @@ These wait for legal advice. This plan takes no position on them.
 6. How long may the keyed address fingerprint of a failed map link be kept
    (`docs/wayfinding-privacy-draft.md` section 4)?
 
-### 9.4 Work that follows, for Michael to agree
+### 9.4 Work that follows
 
-Nothing here is started or on the board.
+Michael agreed these six on 26 December 2026 ("OK, approved"). The board says where each stands.
 
-| # | Work | Needed before |
+| Card | Work | Needed before |
 | --- | --- | --- |
-| 1 | The production account: people's access, `infra/aws/account.yml` first (the action record starts only then), the region policy to name Melbourne, the image and deploy stack, and a deploy workflow that can release to a second environment (it is written for `test` only) | The production environment is created |
-| 2 | An encryption key setting in `infra/aws/database.yml` and for the data disk in `infra/aws/environment.yml` | The production database is created |
-| 3 | The sign-in address: a trial on the test pool, then the setting in `infra/aws/identity.yml`, a certificate in AWS's US East region and an address record on the bare domain | The first person outside TINNOX signs in |
-| 4 | Production's own numbers: the database's disk limit and a low-space warning, the days of backups, and the days of server logs (30 today; DEC-18 proposes 90) | The first external customer |
-| 5 | Daily play totals kept 25 months: a migration, because one age covers both totals tables today, and a setting that may exceed 366 days. The report still shows at most 93 days until it is extended | About 90 days after the first customer's first play |
-| 6 | The tool that deletes a departed customer: a design first | The first external customer |
+| CMS-191 | The production account: people's access, `infra/aws/account.yml` first (the action record starts only then), the region policy to name Melbourne, the image and deploy stack, and a deploy workflow that can release to a second environment (it is written for `test` only) | The production environment is created |
+| CMS-192 | An encryption key setting in `infra/aws/database.yml` and for the data disk in `infra/aws/environment.yml` | The production database is created |
+| CMS-107 | The sign-in address: a trial on the test pool, then the setting in `infra/aws/identity.yml`, a certificate in AWS's US East region and an address record on the bare domain | The first person outside TINNOX signs in |
+| CMS-193 | Production's own numbers: the database's disk limit and a low-space warning, the days of backups, and the days of server logs (30 today; DEC-18 proposes 90) | The first external customer |
+| CMS-194 | Daily play totals kept 25 months: a migration, because one age covers both totals tables today, and a setting that may exceed 366 days. The report still shows at most 93 days until it is extended | About 90 days after the first customer's first play |
+| CMS-195 | The tool that deletes a departed customer: a design first | The first external customer |
 
 For the Linux player's own plan, not listed as work here: the production file host's stack goes in
 the production account; the production signing key can stay where it is; no production device image
