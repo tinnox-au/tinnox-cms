@@ -431,35 +431,139 @@ interface Hit {
   readonly distance: number;
 }
 
-/** Distances within this are equal: the tie goes to the path's key, then the segment. */
+/** Distances within this are equal: float noise never picks a path or a point of one. */
 const SAME_DISTANCE_M = 1e-6;
 
-/** True when `a` is a better point to snap to than `b`: nearer, or as near and first by key. */
-function nearer(graph: WayfindingGraphV2, a: Hit, b: Hit | null): boolean {
-  if (b === null) return true;
-  if (Math.abs(a.distance - b.distance) > SAME_DISTANCE_M) return a.distance < b.distance;
-  const [ka, kb] = [item(graph.edges, a.edge).key, item(graph.edges, b.edge).key];
-  if (ka !== kb) return ka < kb;
-  return a.segment < b.segment || (a.segment === b.segment && a.t < b.t);
+/** Which segments of a path count, by their ends: all of them, or those a heading fits. */
+type Fits = (edge: number, a: Xy, b: Xy) => boolean;
+const everySegment: Fits = () => true;
+
+/** How far `here` is from path `edge` by the segments that fit; Infinity when none does. */
+function distanceToPath(graph: WayfindingGraphV2, edge: number, here: Xy, fits: Fits): number {
+  const { xy } = item(graph.edges, edge);
+  let least = Infinity;
+  for (let segment = 0; segment + 1 < xy.length; segment += 1) {
+    const [a, b] = [item(xy, segment), item(xy, segment + 1)];
+    if (fits(edge, a, b)) least = Math.min(least, nearestOnSegment(here, a, b).distance);
+  }
+  return least;
 }
 
-/** Calls `visit` with the nearest point of each segment of each edge of `level` that `take` keeps. */
-function eachHit(
+/** The point of path `edge` at `distance`, how far the path is: on the first segment as near. */
+function hitAt(
+  graph: WayfindingGraphV2,
+  edge: number,
+  here: Xy,
+  distance: number,
+  fits: Fits,
+): Hit {
+  const { xy } = item(graph.edges, edge);
+  for (let segment = 0; ; segment += 1) {
+    const [a, b] = [item(xy, segment), item(xy, segment + 1)];
+    if (!fits(edge, a, b)) continue;
+    const hit = nearestOnSegment(here, a, b);
+    if (hit.distance <= distance + SAME_DISTANCE_M) return { edge, segment, ...hit };
+  }
+}
+
+/** How many more points of paths may be measured: the fence of `wayfindingDoorsV2`. */
+interface Work {
+  left: number;
+}
+
+/**
+ * The nearest point of each path of `level` that `take` admits and that is no more than `within`
+ * metres further from `here` than the nearest of them. One for each path, however many points it
+ * has: a path drawn in centimetres has thousands beside one place.
+ */
+function pathsNear(
+  graph: WayfindingGraphV2,
+  level: number,
+  here: Xy,
+  within: number,
+  take: (edge: number) => boolean,
+  fits: Fits = everySegment,
+  work?: Work,
+): Hit[] {
+  const boxes = boxesOf(graph);
+  // Twice the tie: no rounding leaves out a path that is as near.
+  const window = within + 2 * SAME_DISTANCE_M;
+  let least = Infinity;
+  const near: { readonly edge: number; readonly distance: number }[] = [];
+  for (const edge of item(graph.levels, level).edges) {
+    const far = least + window;
+    const box = edge * 4;
+    if ((boxes[box] ?? 0) - here.x > far || here.x - (boxes[box + 1] ?? 0) > far) continue;
+    if ((boxes[box + 2] ?? 0) - here.y > far || here.y - (boxes[box + 3] ?? 0) > far) continue;
+    if (!take(edge)) continue;
+    if (work !== undefined) work.left -= item(graph.edges, edge).xy.length;
+    const distance = distanceToPath(graph, edge, here, fits);
+    if (distance === Infinity || distance > far) continue;
+    least = Math.min(least, distance);
+    near.push({ edge, distance });
+  }
+  return near
+    .filter(({ distance }) => distance <= least + window)
+    .map(({ edge, distance }) => hitAt(graph, edge, here, distance, fits));
+}
+
+/**
+ * The nearest of `hits` whose path `take` admits. Of the paths no more than `SAME_DISTANCE_M`
+ * further than that, the first by key: measured from the nearest of all, never from one path to
+ * the next, so the order the layer lists them in decides nothing.
+ */
+function nearestOf(
+  graph: WayfindingGraphV2,
+  hits: readonly Hit[],
+  take: (edge: number) => boolean,
+): Hit | null {
+  const admitted = hits.filter(({ edge }) => take(edge));
+  const least = admitted.reduce((so, { distance }) => Math.min(so, distance), Infinity);
+  const key = ({ edge }: Hit) => item(graph.edges, edge).key;
+  return admitted
+    .filter(({ distance }) => distance <= least + SAME_DISTANCE_M)
+    .reduce<Hit | null>((a, b) => (a === null || key(b) < key(a) ? b : a), null);
+}
+
+const everyPath = () => true;
+
+/** The path of `level` nearest to `here` among those `take` admits, at its nearest point. */
+function nearestPath(
   graph: WayfindingGraphV2,
   level: number,
   here: Xy,
   take: (edge: number) => boolean,
-  visit: (hit: Hit, a: Xy, b: Xy) => void,
-): void {
-  for (const edge of item(graph.levels, level).edges) {
-    if (!take(edge)) continue;
-    const { xy } = item(graph.edges, edge);
-    for (let segment = 0; segment + 1 < xy.length; segment += 1) {
-      const [a, b] = [item(xy, segment), item(xy, segment + 1)];
-      const { t, distance } = nearestOnSegment(here, a, b);
-      visit({ edge, segment, t, distance }, a, b);
+  fits: Fits = everySegment,
+): Hit | null {
+  return nearestOf(graph, pathsNear(graph, level, here, 0, take, fits), everyPath);
+}
+
+/**
+ * A box round each path of a graph, as four numbers: the least and the most x, the least and the
+ * most y. A path whose box is too far need not be measured, which is what makes a large map
+ * quick. The one thing kept of a graph from one question to the next, and it is of the map
+ * alone: a touch kiosk asks for one visitor after another on one graph, and nothing a visitor
+ * chose may stay (docs/wayfinding-kiosk-design.md 10).
+ */
+const boxesKept = new WeakMap<WayfindingGraphV2, Float64Array>();
+
+function boxesOf(graph: WayfindingGraphV2): Float64Array {
+  const kept = boxesKept.get(graph);
+  if (kept !== undefined) return kept;
+  const boxes = new Float64Array(graph.edges.length * 4);
+  graph.edges.forEach(({ xy }, edge) => {
+    let [minX, maxX, minY, maxY] = [Infinity, -Infinity, Infinity, -Infinity];
+    // Not Math.min(...xs): a path may have 100,000 points, too many arguments for a small stack.
+    for (const { x, y } of xy) {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
     }
-  }
+    boxes.set([minX, maxX, minY, maxY], edge * 4);
+  });
+  boxesKept.set(graph, boxes);
+  return boxes;
 }
 
 /** The compass bearing of the step from `a` to `b`, in degrees. */
@@ -522,32 +626,24 @@ type EndResult = Anchor | WayfindingNoRouteV2;
  * (wayfinding-checked.ts, item 7), so no distance limit is judged again here. When the profile
  * may not use that path (its modes, steps, clearance, a closure, or a hidden path on a public
  * route), the nearest path it may use stands in only if it is no more than `standInM` further
- * away; otherwise the place cannot be reached by this profile now. A public place whose door is
- * on a hidden path is not reached in public by a path that only passes 40 m from it.
+ * away; otherwise (null) the place cannot be reached by this profile now. A public place whose
+ * door is on a hidden path is not reached in public by a path that only passes 40 m from it.
  */
 function placeAnchor(
   rules: Rules,
   index: number,
-  side: 'from' | 'to',
-  atTheDoor?: readonly Hit[],
-): EndResult {
+  near: readonly Hit[] = pathsAtDoor(rules.graph, index),
+): Anchor | null {
   const { graph } = rules;
   const place = item(graph.places, index);
-  let door: Hit | null = null;
-  let usable: Hit | null = null;
-  const take = (hit: Hit) => {
-    if (nearer(graph, hit, door)) door = hit;
-    if (pathAdmits(rules, hit.edge) && nearer(graph, hit, usable)) usable = hit;
-  };
-  if (atTheDoor === undefined) eachHit(graph, place.level, place.xy, () => true, take);
-  else atTheDoor.forEach(take);
-  const [atDoor, chosen] = [door as Hit | null, usable as Hit | null];
+  const door = nearestOf(graph, near, everyPath);
+  const chosen = nearestOf(graph, near, (edge) => pathAdmits(rules, edge));
   if (
-    atDoor === null ||
+    door === null ||
     chosen === null ||
-    !(chosen.distance <= atDoor.distance + WAYFINDING_V2_ROUTING.standInM)
+    !(chosen.distance <= door.distance + WAYFINDING_V2_ROUTING.standInM)
   ) {
-    return { kind: 'none', reason: 'no_route', end: side, nearestPathM: chosen?.distance ?? null };
+    return null;
   }
   const { ref, name, kind, code } = place;
   return anchorAt(graph, chosen, place.level, place.xy, [place.lon, place.lat], {
@@ -556,6 +652,12 @@ function placeAnchor(
     kind,
     code,
   });
+}
+
+/** The paths a place's door may be on: its nearest, and those near enough to stand in for it. */
+function pathsAtDoor(graph: WayfindingGraphV2, index: number, work?: Work): Hit[] {
+  const { level, xy } = item(graph.places, index);
+  return pathsNear(graph, level, xy, WAYFINDING_V2_ROUTING.standInM, everyPath, everySegment, work);
 }
 
 /**
@@ -589,12 +691,8 @@ function positionAnchor(
   const here = toMetres(localFrame(graph.origin), end.lon, end.lat);
 
   // First the nearest, which bounds the window the others are chosen in.
-  let nearest: Hit | null = null;
   const admits = (edge: number) => pathAdmits(rules, edge);
-  eachHit(graph, level, here, admits, (hit) => {
-    if (nearer(graph, hit, nearest)) nearest = hit;
-  });
-  const found = nearest as Hit | null;
+  const found = nearestPath(graph, level, here, admits);
   if (found === null || !(found.distance <= reach)) {
     return { kind: 'none', reason: 'off_map', end: side, nearestPathM: found?.distance ?? null };
   }
@@ -605,29 +703,24 @@ function positionAnchor(
         Math.min(Math.max(WAYFINDING_V2_ROUTING.headingWindowM, accuracy), allowance),
       reach,
     );
-    const along = (hit: Hit, a: Xy, b: Xy) => {
+    const along: Fits = (edge, a, b) => {
       if (heading === null) return true;
       const forward = bearing(a, b);
       const off = Math.min(
         angleBetween(heading, forward),
-        pathAdmitsBackward(rules, hit.edge) ? angleBetween(heading, forward + 180) : 180,
+        pathAdmitsBackward(rules, edge) ? angleBetween(heading, forward + 180) : 180,
       );
       return off <= WAYFINDING_V2_ROUTING.headingToleranceDeg;
     };
-    const picked: { own: { hit: Hit; along: boolean } | null; headed: Hit | null } = {
-      own: null,
-      headed: null,
+    const own =
+      onPath === null ? null : nearestPath(graph, level, here, (e) => e === onPath && admits(e));
+    const headed = heading === null ? null : nearestPath(graph, level, here, admits, along);
+    const fitsAt = ({ edge, segment }: Hit) => {
+      const { xy } = item(graph.edges, edge);
+      return along(edge, item(xy, segment), item(xy, segment + 1));
     };
-    eachHit(graph, level, here, admits, (hit, a, b) => {
-      if (!(hit.distance <= window)) return;
-      const fits = along(hit, a, b);
-      if (hit.edge === onPath && nearer(graph, hit, picked.own?.hit ?? null)) {
-        picked.own = { hit, along: fits };
-      }
-      if (heading !== null && fits && nearer(graph, hit, picked.headed)) picked.headed = hit;
-    });
-    const { own, headed } = picked;
-    chosen = (own?.along === true ? own.hit : null) ?? headed ?? found;
+    const inWindow = (hit: Hit | null) => (hit !== null && hit.distance <= window ? hit : null);
+    chosen = inWindow(own !== null && fitsAt(own) ? own : null) ?? inWindow(headed) ?? found;
   }
   return anchorAt(graph, chosen, level, here, [end.lon, end.lat], null);
 }
@@ -652,9 +745,10 @@ function resolveEnd(
     if (index === undefined) return none('unknown_place');
     const place = item(graph.places, index);
     if (rules.publicOnly && place.audience === 'hidden') return none('unknown_place');
-    const near = placeAnchor(rules, index, side, doorHits(graph, index));
-    // No way in by the door: `nearestPathM` is then asked of the whole level.
-    return 'kind' in near ? placeAnchor(rules, index, side) : near;
+    const anchor = placeAnchor(rules, index);
+    if (anchor !== null) return anchor;
+    const nearest = nearestPath(graph, place.level, place.xy, (edge) => pathAdmits(rules, edge));
+    return { ...none('no_route'), nearestPathM: nearest?.distance ?? null };
   }
   if (end.kind !== 'position') return none('unknown_place');
   const level = graph.levelIndex(end.level);
@@ -1167,66 +1261,32 @@ function assemble(
   };
 }
 
-/** What `doorHits` keeps of a graph: a box round each edge, and the hits of each place asked for. */
-interface Doors {
-  readonly boxes: readonly { minX: number; maxX: number; minY: number; maxY: number }[];
-  readonly hits: Map<number, readonly Hit[]>;
+/** For each place of `graph`, by index, the paths its door may be on. */
+export interface WayfindingDoorsV2 {
+  readonly graph: WayfindingGraphV2;
+  readonly paths: readonly (readonly Hit[])[];
 }
 
-const doorsOf = new WeakMap<WayfindingGraphV2, Doors>();
-/** The allowance for ties past `standInM`: they add at most 0.1 m, twice (see `doorHits`). */
-const TIES_M = 0.25;
-
-function doorsFor(graph: WayfindingGraphV2): Doors {
-  const boxes = graph.edges.map(({ xy }) => {
-    const box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-    // Not Math.min(...xs): a path may have 100,000 points, too many arguments for a small stack.
-    for (const { x, y } of xy) {
-      box.minX = Math.min(box.minX, x);
-      box.maxX = Math.max(box.maxX, x);
-      box.minY = Math.min(box.minY, y);
-      box.maxY = Math.max(box.maxY, y);
-    }
-    return box;
-  });
-  const doors = { boxes, hits: new Map<number, readonly Hit[]>() };
-  doorsOf.set(graph, doors);
-  return doors;
-}
+/** The most points of paths measured, and the most paths kept, to find the doors of a map. */
+const DOORS_WORK = { points: 60_000_000, kept: 1_000_000 };
 
 /**
- * The hits of `eachHit` that can be a place's way in: those no further than its nearest plus
- * `standInM`, in the same order. They depend on the map alone, so each place's are worked out
- * once, when it is first asked for: measuring every path from a place is what takes the time on a
- * large map. A path whose box is too far is not measured.
- *
- * `TIES_M` more is kept, so that `placeAnchor` chooses from these as it does from the whole level.
- * `nearer` lets a tie go to a path up to `SAME_DISTANCE_M` further, and ties can follow one
- * another, but over a map's 100,000 coordinates they add up to no more than 0.1 m: once for the
- * door, once for the path that stands in for it.
+ * The paths beside every place of a map, for asking `wayfindingReachV2` many times: they depend
+ * on neither the profile nor the closures, and finding them is most of its work. Null when the
+ * map is so crowded, thousands of places each beside thousands of paths or points of a path,
+ * that this would take seconds or much of a worker's memory.
  */
-function doorHits(graph: WayfindingGraphV2, index: number): readonly Hit[] {
-  const { boxes, hits } = doorsOf.get(graph) ?? doorsFor(graph);
-  const known = hits.get(index);
-  if (known !== undefined) return known;
-  const { level, xy } = item(graph.places, index);
-  const window = WAYFINDING_V2_ROUTING.standInM + TIES_M;
-  let nearest = Infinity;
-  const near: Hit[] = [];
-  const inReach = (edge: number) => {
-    const box = item(boxes, edge);
-    const dx = Math.max(box.minX - xy.x, 0, xy.x - box.maxX);
-    const dy = Math.max(box.minY - xy.y, 0, xy.y - box.maxY);
-    return Math.hypot(dx, dy) <= nearest + window;
-  };
-  eachHit(graph, level, xy, inReach, (hit) => {
-    if (hit.distance > nearest + window) return;
-    nearest = Math.min(nearest, hit.distance);
-    near.push(hit);
-  });
-  const kept = near.filter((hit) => hit.distance <= nearest + window);
-  hits.set(index, kept);
-  return kept;
+export function wayfindingDoorsV2(graph: WayfindingGraphV2): WayfindingDoorsV2 | null {
+  const work: Work = { left: DOORS_WORK.points };
+  let kept = 0;
+  const paths: (readonly Hit[])[] = [];
+  for (const index of graph.places.keys()) {
+    const near = pathsAtDoor(graph, index, work);
+    kept += near.length;
+    if (work.left < 0 || kept > DOORS_WORK.kept) return null;
+    paths.push(near);
+  }
+  return { graph, paths };
 }
 
 /** What `wayfindingReachV2` is asked: `findWayfindingRouteV2`'s question, for many places at once. */
@@ -1237,6 +1297,8 @@ export interface WayfindingReachRequestV2 {
   readonly closed?: WayfindingClosuresV2 | undefined;
   /** True: asks for the ways back instead, the places that have a route TO each of `from`. */
   readonly towards?: boolean | undefined;
+  /** This graph's `wayfindingDoorsV2`, when more than one question is asked of it. */
+  readonly doors?: WayfindingDoorsV2 | undefined;
 }
 
 /**
@@ -1249,8 +1311,8 @@ export interface WayfindingReachRequestV2 {
  * holds the two to the same answer.
  *
  * Throws a TypeError for a graph `buildWayfindingGraphV2` did not make, for a profile that is
- * not one of the three, for a vehicle with no height, and for closures that are not lists of
- * references.
+ * not one of the three, for a vehicle with no height, for closures that are not lists of
+ * references, and for the doors of another graph.
  */
 export function wayfindingReachV2(
   graph: WayfindingGraphV2,
@@ -1259,7 +1321,10 @@ export function wayfindingReachV2(
   if (!WayfindingGraphV2.is(graph)) {
     throw new TypeError('Not a wayfinding graph: a route is found only on a built graph.');
   }
-  const { profile, closed, towards = false } = request;
+  const { profile, closed, towards = false, doors } = request;
+  if (doors !== undefined && doors.graph !== graph) {
+    throw new TypeError('the doors are those of another graph');
+  }
   // Anything else would pass the rules below as a walker, stairs and all.
   if (!WAYFINDING_V2_PROFILES.some((known) => known === profile.kind)) {
     throw new TypeError('a profile is walk, step_free or vehicle');
@@ -1279,8 +1344,7 @@ export function wayfindingReachV2(
   // A place's door depends on the profile and the closures alone, so it is found once.
   const ends = graph.places.map((place, index): Anchor | null => {
     if (place.audience === 'hidden') return null;
-    const end = placeAnchor(rules, index, 'to', doorHits(graph, index));
-    return 'kind' in end ? null : end;
+    return placeAnchor(rules, index, doors?.paths[index]);
   });
   return request.from.map((ref) => {
     const index = graph.placeIndex(ref);

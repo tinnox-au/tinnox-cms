@@ -414,6 +414,39 @@ describe('what a closure cuts off', () => {
     expect(performance.now() - began).toBeLessThan(500);
   });
 
+  it.each([
+    // Kept: 1,001 paths of 2 m beside each of 1,000 places.
+    ['paths beside every place', 1000, 1001, 2],
+    // Measured: one path of 95,000 points beside each of 640 places.
+    ['points of a path beside every place', 640, 1, 95_000],
+  ])(
+    'says it cannot say for a map crowded with %s',
+    (_, places, paths, points) => {
+      const graph = buildWayfindingGraphV2(
+        checkedForTest(
+          mapV2({
+            levels: [levelV2('g', 0, box(-10, -10, 20, 20))],
+            places: Array.from({ length: places }, (_none, n) =>
+              placeV2(`p${n}`, 'g', n === 0 ? 'entrance' : 'room', `Room ${n}`, [1, 0.5]),
+            ),
+            paths: Array.from({ length: paths }, (_none, n) =>
+              pathV2(
+                'g',
+                Array.from({ length: points }, (_point, at) => [
+                  (2 * at) / (points - 1),
+                  n / paths + (at % 2) * 0.01,
+                ]),
+                { ref: `w${n}` },
+              ),
+            ),
+          }),
+        ),
+      );
+      expect(wayfindingClosureEffect(graph, [], { paths: ['w0'] })).toBeNull();
+    },
+    30_000,
+  );
+
   it('says it cannot say for a map of very many heights of bar: each is a vehicle to ask about', () => {
     // 3,000 driveways from three gates. Under one height of bar they are four ways of travelling
     // to ask about; under a bar each of its own height, three thousand.

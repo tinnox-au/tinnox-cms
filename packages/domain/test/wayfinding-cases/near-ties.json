@@ -1,0 +1,210 @@
+{
+  "about": "Paths a, b and c start 11.83 m from the Gate, to the north, the south-west and the east, and lead away from it. By the coordinates c is the nearest, b is 0.00000064 m further and a 0.0000014 m further: b is as near as c, and a is not. Path d joins the far ends of a and b, path e those of b and c. The Hut stands on a, 11.83 m from its start.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9993, -30.000712],
+                [135.0007, -30.000712],
+                [135.0007, -29.999312],
+                [134.9993, -29.999312],
+                [134.9993, -30.000712]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "yard",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": true,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -30] },
+          "properties": {
+            "ref": "gate",
+            "level": "yard",
+            "kind": "entrance",
+            "name": "Gate",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -29.9997872] },
+          "properties": {
+            "ref": "hut",
+            "level": "yard",
+            "kind": "room",
+            "name": "Hut",
+            "code": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -29.9998936],
+              [135, -29.999468]
+            ]
+          },
+          "properties": {
+            "ref": "a",
+            "level": "yard",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [134.9999104, -30.0000728],
+              [134.999552, -30.000364]
+            ]
+          },
+          "properties": {
+            "ref": "b",
+            "level": "yard",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0001216, -30.0000152],
+              [135.000608, -30.000076]
+            ]
+          },
+          "properties": {
+            "ref": "c",
+            "level": "yard",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -29.999468],
+              [134.999552, -30.000364]
+            ]
+          },
+          "properties": {
+            "ref": "d",
+            "level": "yard",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [134.999552, -30.000364],
+              [135.000608, -30.000076]
+            ]
+          },
+          "properties": {
+            "ref": "e",
+            "level": "yard",
+            "name": null,
+            "modes": "walk",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "connectors": { "type": "FeatureCollection", "features": [] }
+  },
+  "cases": [
+    {
+      "name": "the door is measured from the nearest path of all, not from one as near to another",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "hut" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["b", "d", "a"],
+        "rides": [],
+        "lengthM": 191.39,
+        "timeS": 159.49,
+        "startOffPathM": 11.83,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [134.9999104, -30.0000728],
+            [134.999552, -30.000364],
+            [135, -29.999468],
+            [135, -29.9997872]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "and it stays there when that leaves no way",
+      "question": {
+        "from": { "kind": "place", "ref": "gate" },
+        "to": { "kind": "place", "ref": "hut" },
+        "profile": { "kind": "walk" },
+        "closed": { "paths": ["d"] }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
+    }
+  ]
+}

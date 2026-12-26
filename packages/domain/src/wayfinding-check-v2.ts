@@ -1409,11 +1409,19 @@ const SAME_DISTANCE_M = 1e-6;
 /** The answer of `nearestSegment`: one object, reused. `segment` is -1 when there is none. */
 const nearest = { segment: -1, gap: Infinity, along: 0 };
 
+/** A segment that may be the answer, while the nearest of all is still looked for. */
+interface NearSegment {
+  readonly segment: number;
+  readonly gap: number;
+  readonly along: number;
+}
+
 /**
  * The segment of a level nearest to a point, no further than `reach`, among the paths `usable`
  * marks (all when null). Looks ring by ring outwards from the point's cell and stops once
- * nothing nearer can lie further out. Of two as near as each other the route finder's choice:
- * the path that comes first by its key, then the earlier segment, then the earlier point.
+ * nothing nearer can lie further out. The route finder's choice (its `nearestPath`): of the
+ * paths no more than `SAME_DISTANCE_M` further than the nearest of all, the first by its key;
+ * and on it the first segment no more than that further than the path's own nearest.
  */
 function nearestSegment(
   net: Network,
@@ -1427,17 +1435,16 @@ function nearestSegment(
   nearest.segment = -1;
   nearest.gap = Infinity;
   nearest.along = 0;
+  // Every segment within two ties of the least gap so far: the second for a path's own.
+  let least = Infinity;
+  let near: NearSegment[] = [];
   const { cell, ox, oy, nx, ny, start, items } = grid;
   const { x, y, pathOf, seen } = net;
   net.search += 1;
   const search = net.search;
   const [cx, cy] = [Math.floor((px - ox) / cell), Math.floor((py - oy) / cell)];
   // A cell `ring` cells away holds nothing nearer than `ring - 1` cells' widths.
-  for (
-    let ring = 0;
-    (ring - 1) * cell <= Math.min(reach, nearest.gap + SAME_DISTANCE_M);
-    ring += 1
-  ) {
+  for (let ring = 0; (ring - 1) * cell <= Math.min(reach, least) + 2 * SAME_DISTANCE_M; ring += 1) {
     if (work.left <= 0) break;
     const [r0, r1] = [Math.max(0, cy - ring), Math.min(ny - 1, cy + ring)];
     for (let r = r0; r <= r1; r += 1) {
@@ -1458,24 +1465,34 @@ function nearestSegment(
           const raw = squared === 0 ? 0 : ((px - ax) * dx + (py - ay) * dy) / squared;
           const along = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
           const gap = span(px - (ax + along * dx), py - (ay + along * dy));
-          if (gap > reach) continue;
-          let better = nearest.segment === -1 || gap < nearest.gap - SAME_DISTANCE_M;
-          if (!better && gap <= nearest.gap + SAME_DISTANCE_M) {
-            const [mine, theirs] = [int(pathOf, segment), int(pathOf, nearest.segment)];
-            if (mine !== theirs) better = pathKey(net, mine) < pathKey(net, theirs);
-            else {
-              better =
-                segment < nearest.segment || (segment === nearest.segment && along < nearest.along);
-            }
+          if (gap > Math.min(reach, least) + 2 * SAME_DISTANCE_M) continue;
+          if (gap < least) {
+            least = gap;
+            near = near.filter((other) => other.gap <= least + 2 * SAME_DISTANCE_M);
           }
-          if (better) {
-            nearest.segment = segment;
-            nearest.gap = gap;
-            nearest.along = along;
-          }
+          near.push({ segment, gap, along });
         }
       }
     }
+  }
+  if (least > reach) return nearest;
+  const gaps = new Map<number, number>();
+  for (const { segment, gap } of near) {
+    const path = int(pathOf, segment);
+    gaps.set(path, Math.min(gap, gaps.get(path) ?? Infinity));
+  }
+  let chosen = -1;
+  for (const [path, gap] of gaps) {
+    if (gap > least + SAME_DISTANCE_M) continue;
+    if (chosen === -1 || pathKey(net, path) < pathKey(net, chosen)) chosen = path;
+  }
+  const limit = (gaps.get(chosen) ?? Infinity) + SAME_DISTANCE_M;
+  for (const { segment, gap, along } of near) {
+    if (int(pathOf, segment) !== chosen || gap > limit) continue;
+    if (nearest.segment !== -1 && segment > nearest.segment) continue;
+    nearest.segment = segment;
+    nearest.gap = gap;
+    nearest.along = along;
   }
   return nearest;
 }

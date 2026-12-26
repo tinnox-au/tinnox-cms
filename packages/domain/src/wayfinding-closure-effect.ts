@@ -2,6 +2,7 @@ import type { WayfindingPlaceKindV2 } from '@tinnox/contracts';
 import type { WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   WAYFINDING_V2_PROFILES,
+  wayfindingDoorsV2,
   wayfindingReachV2,
   type WayfindingClosuresV2,
   type WayfindingProfileV2,
@@ -85,7 +86,8 @@ export interface WayfindingClosureEffect {
 /**
  * What `closed` takes away on `graph`, the graph of a map's PUBLIC part; null when the map has no
  * entrance and no place of `otherStarts`, so nobody can say where visitors start, or has too many
- * starts or too many clearances to ask about (WAYFINDING_CLOSURE_EFFECT_WORK). A place that is
+ * starts or too many clearances to ask about (WAYFINDING_CLOSURE_EFFECT_WORK), or is too crowded
+ * to find the doors of its places (`wayfindingDoorsV2`). A place that is
  * itself a start counts when another start reaches it; a kiosk is where people stand, never a
  * place they are sent to, so it is not counted. For the ways out it is: whoever stands there
  * wants to leave.
@@ -113,6 +115,8 @@ export function wayfindingClosureEffect(
   const walks = profiles * 2 * (starts.length + exits.length);
   const work = walks * (paths + places) + 2 * places * paths;
   if (starts.length === 0 || work > WAYFINDING_CLOSURE_EFFECT_WORK) return null;
+  const doors = wayfindingDoorsV2(graph);
+  if (doors === null) return null;
   const from = starts.map((start) => start.ref);
   const out = exits.map((exit) => exit.ref);
   const isExit = new Set(exits.map((exit) => exit.index));
@@ -121,7 +125,7 @@ export function wayfindingClosureEffect(
     // One height at a time: each vehicle is compared with itself, and only its places are held.
     for (const profile of asked(kind)) {
       const reached = (request: WayfindingClosuresV2 | undefined) =>
-        wayfindingReachV2(graph, { from, profile, closed: request }).map(
+        wayfindingReachV2(graph, { from, profile, closed: request, doors }).map(
           (places, n) =>
             new Set(
               [...places].filter(
@@ -130,7 +134,7 @@ export function wayfindingClosureEffect(
             ),
         );
       const leaving = (request: WayfindingClosuresV2 | undefined) =>
-        wayfindingReachV2(graph, { from: out, profile, closed: request, towards: true }).map(
+        wayfindingReachV2(graph, { from: out, profile, closed: request, towards: true, doors }).map(
           (places) => new Set([...places].filter((index) => !isExit.has(index))),
         );
       addLoss(ways, reached(undefined), reached(closed));
