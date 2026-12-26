@@ -1017,6 +1017,9 @@ Michael merged PR 362 with its checks passed: the route cases, the README with t
 ### CMS-191
 from: CMS-37
 
+**Notes**
+- 26 Dec: 26 Dec: also the owner's approval of release signing, with a rehearsal, before the repository goes private (GitHub's Team plan drops it; plan 8.2), and Melbourne switched on for the new account.
+
 ### CMS-192
 from: CMS-37
 
