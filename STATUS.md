@@ -36,7 +36,6 @@ None.
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
-| CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | proposed | - | 9 Dec |
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
@@ -87,6 +86,7 @@ None.
 | CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
 | CMS-188 | Layouts: duplicate a layout from the list | Michael 26 Dec | - | 26 Dec |
+| CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
