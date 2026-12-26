@@ -1044,3 +1044,4 @@ Linux player: update the operating system without a visit (two-copy image, `docs
 
 **Notes**
 - 26 Dec: Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on switching web pages on at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105
+- 26 Dec: Review of PR 361 adds build work, 1 of 2: a rollback deadline apart from the judge; one choice of what goes next, a running release's image included; valid target and able to run asked apart; the launcher's protocol read from the image
