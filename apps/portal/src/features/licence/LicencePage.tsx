@@ -1,4 +1,12 @@
-import { LICENCE_SUMMARY_MAX, type LicenceSummaryItem } from '@tinnox/contracts';
+import {
+  LICENCE_CONTACT_LINE,
+  LICENCE_NOTICES_LISTED_MAX,
+  LICENCE_SUMMARY_MAX,
+  type LicenceContactSummary,
+  type LicenceNoticeSent,
+  type LicenceSummary,
+  type LicenceSummaryItem,
+} from '@tinnox/contracts';
 import {
   firstDayLabel,
   lastDayLabel,
@@ -7,6 +15,7 @@ import {
   LICENCE_STATE_TONES,
   LICENCE_STATUS_LABELS,
   LICENCE_STATUS_TONES,
+  licenceNoticeName,
   licenceStateLabel,
   licenceStateLine,
   parkedCount,
@@ -28,7 +37,7 @@ import {
   StatusPill,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { MonitorCheck } from '../../ui/icons.ts';
+import { Inbox, MonitorCheck } from '../../ui/icons.ts';
 import { ParkingText } from '../shared/ParkingText.tsx';
 
 /**
@@ -98,6 +107,110 @@ const COLUMNS: readonly DataTableColumn<LicenceSummaryItem>[] = [
   },
 ];
 
+// The two cards of the licence contacts and the notices sent (docs/licence-email-phase-design.md
+// section 6.6; decision 22, points 2 and 4; words final with item 45, decision 23, and decision 32).
+
+const CONTACT_COLUMNS: readonly DataTableColumn<LicenceContactSummary>[] = [
+  {
+    id: 'address',
+    header: 'Address',
+    grow: true,
+    cell: (contact) => (
+      <span className="tx-break" translate="no">
+        {contact.email}
+      </span>
+    ),
+  },
+  {
+    id: 'confirmed',
+    header: 'Confirmed',
+    width: '180px',
+    cell: (contact) =>
+      contact.confirmed ? (
+        <StatusPill tone="ok">Confirmed</StatusPill>
+      ) : (
+        <StatusPill tone="neutral">Not confirmed yet</StatusPill>
+      ),
+  },
+];
+
+/** The addresses TINNOX records for licence notices, and whether each has confirmed. */
+function ContactsCard({ contacts }: { readonly contacts: readonly LicenceContactSummary[] }) {
+  return (
+    <Card as="section" flush aria-labelledby="licence-contacts-title">
+      <div className="tx-card__head">
+        <CardHeader id="licence-contacts-title" title="Licence contacts" />
+      </div>
+      {contacts.length === 0 ? (
+        <EmptyState icon={Inbox} title="No licence contacts" level={3} variant="inline">
+          No licence notice is sent until TINNOX records an address and it confirms. To add one, ask
+          TINNOX.
+        </EmptyState>
+      ) : (
+        <>
+          <p className="tx-card__note" data-testid="licence-contacts-lead">
+            TINNOX sends licence notices to the confirmed addresses below. To change the list, ask
+            TINNOX.
+            {contacts.every((contact) => !contact.confirmed) &&
+              ' No address below has confirmed yet, so no notice is sent until one does.'}
+          </p>
+          <DataTable
+            caption="Licence contacts"
+            columns={CONTACT_COLUMNS}
+            rows={contacts}
+            rowId={(contact) => contact.email}
+            testId="licence-contacts"
+            density="compact"
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** The notices handed over to the licence contacts, newest first: one line per e-mail. */
+function NoticesCard({ licence }: { readonly licence: LicenceSummary }) {
+  const notices = licence.notices ?? [];
+  const columns: readonly DataTableColumn<LicenceNoticeSent>[] = [
+    { id: 'notice', header: 'Notice', grow: true, cell: (n) => licenceNoticeName(n, licence) },
+    {
+      id: 'sent',
+      header: 'Sent',
+      numeric: true,
+      nowrap: true,
+      cell: (notice) => firstDayLabel(notice.sentAt),
+    },
+  ];
+  return (
+    <Card as="section" flush aria-labelledby="licence-notices-title">
+      <div className="tx-card__head">
+        <CardHeader id="licence-notices-title" title="Notices sent" />
+      </div>
+      {notices.length === 0 ? (
+        <EmptyState icon={Inbox} title="No notices sent yet" level={3} variant="inline">
+          No licence notice has been e-mailed to this organisation’s licence contacts.
+        </EmptyState>
+      ) : (
+        <>
+          <p className="tx-card__note tx-muted" data-testid="licence-notices-note">
+            Days are in Sydney time.
+            {notices.length >= LICENCE_NOTICES_LISTED_MAX &&
+              ` The ${String(LICENCE_NOTICES_LISTED_MAX)} newest notices are listed. Any older ones are in the activity log.`}
+          </p>
+          <DataTable
+            caption="Notices sent"
+            columns={columns}
+            rows={notices}
+            rowId={(notice) => `${notice.kind}-${notice.sentAt}`}
+            testId="licence-notices"
+            density="compact"
+          />
+        </>
+      )}
+    </Card>
+  );
+}
+
 /**
  * The organisation's licences, read-only, for every role (docs/licence-phase-1-build-spec.md
  * section 7): its state and the screens in use at the top, then each licence with its licence
@@ -130,6 +243,16 @@ export function LicencePage() {
               </Fact>
             </Facts>
             <p data-testid="licence-state-line">{licenceStateLine(licence)}</p>
+            {/* TINNOX's contact line (decision 23, point 1), for Owners and Admins: the roles the
+                session gives the contacts to, as the contacts card below. No full stop after it. */}
+            {licence.contacts !== undefined && (
+              <p data-testid="licence-contact-line">
+                Contact TINNOX:{' '}
+                <span className="tx-break" translate="no">
+                  {LICENCE_CONTACT_LINE}
+                </span>
+              </p>
+            )}
             {over !== null && (
               <p data-testid="licence-over-limit">
                 <ParkingText words={over} />
@@ -178,6 +301,10 @@ export function LicencePage() {
             </>
           )}
         </section>
+
+        {/* For Owners and Admins: the session carries these two only for them. */}
+        {licence.contacts !== undefined && <ContactsCard contacts={licence.contacts} />}
+        {licence.notices !== undefined && <NoticesCard licence={licence} />}
       </div>
     </Page>
   );

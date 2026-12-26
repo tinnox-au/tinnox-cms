@@ -21,11 +21,30 @@ import {
   LICENCE_DROP_NOTICE_DAYS,
   LICENCE_TERM_MAX_DAYS,
   LICENCE_END_HOWS,
+  HOLD_AFTER_NOTICE_DAYS,
+  LICENCE_DROP_NAMES_MAX,
+  LICENCE_HOLD_REMINDER_DAYS,
+  LICENCE_STAFF_EMAILS_MAX,
+  LICENCE_YEARLY_MIN_DAYS,
+  LICENCE_CONFIRM_LINKS_MAX,
+  LICENCE_CONFIRM_LINK_DAYS,
+  LICENCE_CONTACTS_MAX,
+  LICENCE_CONTACTS_MIN,
+  LICENCE_NOTICE_ATTEMPT_SPACING_MS,
+  LICENCE_HOLD_START_HOUR,
+  LICENCE_NOTICE_DUE_HOUR,
+  LICENCE_NOTICE_KINDS,
+  LICENCE_NOTICE_STEPS,
+  LicenceContactConfirmAuditDetailSchema,
+  LicenceContactConfirmIssuedAuditDetailSchema,
+  LicenceContactSetAuditDetailSchema,
+  LicenceNoticeAuditDetailSchema,
   LicenceEndAuditDetailSchema,
   LicenceGrantAuditDetailSchema,
   LicenceNumberSchema,
   LicenceReasonSchema,
   LicenceSummarySchema,
+  LICENCE_NOTICES_LISTED_MAX,
   STATUS_OF,
   type LicenceSummary,
 } from './index.ts';
@@ -49,6 +68,8 @@ const SUMMARY: LicenceSummary = {
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
   trial: false,
+  holdFrom: null,
+  held: false,
   licences: [ITEM],
 };
 
@@ -151,6 +172,8 @@ describe('licence summary', () => {
         activeUntil: null,
         lockedSince: null,
         trial: false,
+        holdFrom: null,
+        held: false,
         licences: [],
       }),
     ).toBe(true);
@@ -163,6 +186,55 @@ describe('licence summary', () => {
         licences: [{ ...ITEM, status: 'ended' }],
       }),
     ).toBe(true);
+  });
+
+  it('carries the hold day and whether the organisation is held (e-mail phase, section 6.6)', () => {
+    const held = {
+      ...SUMMARY,
+      state: 'locked',
+      activeUntil: null,
+      lockedSince: '2028-06-30T14:00:00.000Z',
+      holdFrom: '2028-07-31T14:00:00.000Z',
+      held: true,
+    };
+    expect(ok(LicenceSummarySchema, held)).toBe(true);
+    expect(ok(LicenceSummarySchema, { ...held, holdFrom: '1 August' })).toBe(false);
+    expect(ok(LicenceSummarySchema, { ...held, held: 'yes' })).toBe(false);
+    const { holdFrom: _from, ...withoutFrom } = held;
+    const { held: _held, ...withoutHeld } = held;
+    expect(ok(LicenceSummarySchema, withoutFrom)).toBe(false);
+    expect(ok(LicenceSummarySchema, withoutHeld)).toBe(false);
+  });
+
+  it("carries an Owner's or Admin's contacts and notices sent, and nothing more of either (decision 22)", () => {
+    const contact = { email: 'licences@example.com', confirmed: true };
+    const sent = { kind: 'parked', sentAt: '2028-07-01T00:00:00.000Z', screens: 2 };
+    const full = { ...SUMMARY, contacts: [contact], notices: [sent] };
+    expect(ok(LicenceSummarySchema, full)).toBe(true);
+    expect(ok(LicenceSummarySchema, { ...SUMMARY, contacts: [], notices: [] })).toBe(true);
+    expect(ok(LicenceSummarySchema, { ...full, notices: [{ ...sent, kind: 'unreachable' }] })).toBe(
+      false,
+    );
+    expect(ok(LicenceSummarySchema, { ...full, notices: [{ ...sent, screens: 0 }] })).toBe(false);
+    for (const extra of [{ confirmToken: 'x' }, { id: ITEM.number }]) {
+      expect(ok(LicenceSummarySchema, { ...full, contacts: [{ ...contact, ...extra }] })).toBe(
+        false,
+      );
+    }
+    for (const extra of [
+      { displayId: '0b9c3a3e-5b8e-4f3a-9a52-3c2d1e0f4a5b' },
+      { about: sent.sentAt },
+      { recipients: 1 },
+    ]) {
+      expect(ok(LicenceSummarySchema, { ...full, notices: [{ ...sent, ...extra }] })).toBe(false);
+    }
+    expect(ok(LicenceSummarySchema, { ...full, contacts: Array(6).fill(contact) })).toBe(false);
+    expect(
+      ok(LicenceSummarySchema, {
+        ...full,
+        notices: Array(LICENCE_NOTICES_LISTED_MAX + 1).fill(sent),
+      }),
+    ).toBe(false);
   });
 
   it('refuses unknown keys, at the top, in screens and in a licence', () => {
@@ -357,5 +429,80 @@ describe('the audit details of the licence actions', () => {
     expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, screens: 0 })).toBe(false);
     expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, startsAt: '2027-07-01' })).toBe(false);
     expect(ok(LicenceEndAuditDetailSchema, { ...END, how: 'extend' })).toBe(false);
+  });
+});
+
+describe('the e-mail phase lists and details (docs/licence-email-phase-design.md sections 3, 4 and 5)', () => {
+  const uuid = '00000000-0000-4000-8000-0000000000d1';
+  const at = '2027-03-01T22:00:00.000Z';
+
+  it('keeps the closed lists and values of the design', () => {
+    expect(LICENCE_NOTICE_KINDS).toEqual([
+      'ending_60',
+      'ending_14',
+      'ending_7',
+      'ending_3',
+      'ending_1',
+      'drop',
+      'ended',
+      'hold_7',
+      'hold_1',
+      'held',
+      'renewed',
+      'parked',
+      'parked_hold_7',
+      'parked_held',
+      'unreachable',
+    ]);
+    expect(LICENCE_NOTICE_STEPS).toEqual(['attempt', 'sent', 'closed']);
+    expect(HOLD_AFTER_NOTICE_DAYS).toBe(30);
+    expect(LICENCE_HOLD_START_HOUR).toBe(5);
+    expect(LICENCE_NOTICE_DUE_HOUR).toBe(9);
+    expect(LICENCE_NOTICE_ATTEMPT_SPACING_MS).toBe(86_400_000);
+    expect([LICENCE_CONTACTS_MIN, LICENCE_CONTACTS_MAX]).toEqual([1, 5]);
+    expect([LICENCE_CONFIRM_LINK_DAYS, LICENCE_CONFIRM_LINKS_MAX]).toEqual([14, 3]);
+    expect(LICENCE_HOLD_REMINDER_DAYS).toEqual([7, 1]);
+    expect(LICENCE_YEARLY_MIN_DAYS).toBe(60);
+    expect(LICENCE_DROP_NAMES_MAX).toBe(50);
+    expect(LICENCE_STAFF_EMAILS_MAX).toBe(20);
+  });
+
+  it('closes the notice detail: no extra field, a known kind and step', () => {
+    const base = { kind: 'ended', about: at, step: 'attempt', attempt: 1 };
+    expect(ok(LicenceNoticeAuditDetailSchema, base)).toBe(true);
+    expect(
+      ok(LicenceNoticeAuditDetailSchema, { ...base, step: 'sent', recipients: 2, displayId: uuid }),
+    ).toBe(true);
+    expect(ok(LicenceNoticeAuditDetailSchema, { ...base, to: 'a@x.test' })).toBe(false);
+    expect(ok(LicenceNoticeAuditDetailSchema, { ...base, kind: 'other' })).toBe(false);
+    expect(ok(LicenceNoticeAuditDetailSchema, { ...base, step: 'later' })).toBe(false);
+    expect(ok(LicenceNoticeAuditDetailSchema, { ...base, attempt: 0 })).toBe(false);
+    expect(ok(LicenceNoticeAuditDetailSchema, { ...base, step: 'sent', recipients: 0 })).toBe(
+      false,
+    );
+  });
+
+  it('closes the contact details', () => {
+    const set = {
+      before: 0,
+      after: 2,
+      requestRef: 'REQ-1',
+      confirmedWith: 'ops',
+      executedBy: 'mf',
+    };
+    expect(ok(LicenceContactSetAuditDetailSchema, set)).toBe(true);
+    // 0 is the last contact removed on request (section 3.1, 2026-12-21).
+    expect(ok(LicenceContactSetAuditDetailSchema, { ...set, after: 0 })).toBe(true);
+    expect(ok(LicenceContactSetAuditDetailSchema, { ...set, after: -1 })).toBe(false);
+    expect(ok(LicenceContactSetAuditDetailSchema, { ...set, after: 6 })).toBe(false);
+    expect(ok(LicenceContactSetAuditDetailSchema, { ...set, requestRef: 'a@x.test' })).toBe(false);
+    expect(ok(LicenceContactConfirmIssuedAuditDetailSchema, { contactId: uuid, link: 3 })).toBe(
+      true,
+    );
+    expect(ok(LicenceContactConfirmIssuedAuditDetailSchema, { contactId: uuid, link: 4 })).toBe(
+      false,
+    );
+    expect(ok(LicenceContactConfirmAuditDetailSchema, { contactId: uuid })).toBe(true);
+    expect(ok(LicenceContactConfirmAuditDetailSchema, { contactId: uuid, token: 'x' })).toBe(false);
   });
 });

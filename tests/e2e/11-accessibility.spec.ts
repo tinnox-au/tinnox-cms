@@ -273,6 +273,26 @@ for (const scheme of ['light', 'dark'] as const) {
       }
     });
 
+    test('the public licence contact confirm page', async ({ browser }) => {
+      // Opened from an e-mail by someone with no session: a context without cookies.
+      const context = await browser.newContext({ colorScheme: scheme });
+      try {
+        const visitor = await context.newPage();
+        await visitor.goto(`${PORTAL_URL}/licence/confirm#not-a-valid-code`);
+        // It sends nothing on load: the button waits for a press.
+        const confirm = visitor.getByRole('button', { name: 'Confirm this address' });
+        await expect(confirm).toBeVisible();
+        await expectAccessible(visitor, `licence confirm page, before the press (${scheme})`);
+        await confirm.click();
+        await expect(
+          visitor.getByText('This link is not valid any more', { exact: true }),
+        ).toBeVisible();
+        await expectAccessible(visitor, `licence confirm page, not valid (${scheme})`);
+      } finally {
+        await context.close();
+      }
+    });
+
     test('the Users page invite dialog', async () => {
       // The operator is the seeded Owner, so the dialog offers every role it can invite.
       const page = operator.page;

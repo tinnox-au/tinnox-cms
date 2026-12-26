@@ -4,23 +4,43 @@
 // reset (docs/linux-player-build-plan.md, step 9), and the player's clock wired to the store and
 // the heartbeat (step 16, OFF-06). It runs in the component project, in headless Chromium, because
 // PlayerApp needs a real DOM.
-import type { ManifestVersion, PlayBatch } from '@tinnox/contracts';
-import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  HeartbeatV2Schema,
+  manifestEtag,
+  ROUTES,
+  type HeartbeatV2,
+  type Manifest,
+  type ManifestV3,
+  type ManifestVersion,
+  type PlayBatch,
+} from '@tinnox/contracts';
+import { holdingManifest, type HoldingDisplay } from '@tinnox/domain';
+import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DISPLAY_ID,
   EVERY_DAY,
   makeAppItem,
+  makeAsset,
   makeManifestV3,
   makeManifestV4,
   makeManifestV6,
   makeWebItem,
   MemoryAssetStore,
   MemoryStateStore,
+  sha256Of,
+  type TestAsset,
 } from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
 import type { PlatformWeb } from './core/web.ts';
-import type { OpenFailure, PlayerPlatform, PlayerStorage } from './platform/platform.ts';
+import type {
+  MediaOwner,
+  OpenFailure,
+  PlayerPlatform,
+  PlayerStorage,
+} from './platform/platform.ts';
+import stylesheet from './styles.css?inline';
 import { RESET_PRESS_GAP_MS } from './ui/screens.ts';
 
 // The API origin is written into the bundle by the build (vite.config.ts); there is no build here.
@@ -65,6 +85,8 @@ function fakeState(reads: (() => Promise<RegistrationRecord | null>)[]): StateSt
 interface FakePlatform extends PlayerPlatform {
   readonly opens: number;
   readonly wipes: number;
+  /** What each purge of the media stores was told to keep; null for nothing. */
+  readonly purges: (MediaOwner | null)[];
   /** The alive state the page would report now (PlayerPlatform.start). */
   readonly alive: () => PlayerPhase | null;
   /** Whether the page would report `nothing_due` with an idle state now. */
@@ -81,6 +103,7 @@ function fakePlatform(options: {
 }): FakePlatform {
   let opens = 0;
   let wipes = 0;
+  const purges: (MediaOwner | null)[] = [];
   let alive: () => PlayerPhase | null = () => {
     throw new Error('the platform was not started');
   };
@@ -94,7 +117,10 @@ function fakePlatform(options: {
       if (options.assets === undefined) throw new Error('not used in this test');
       return options.assets;
     },
-    purgeMedia: () => Promise.resolve(),
+    purgeMedia: (keep) => {
+      purges.push(keep);
+      return Promise.resolve();
+    },
     estimate: () => Promise.resolve(null),
     wipe: () => {
       wipes += 1;
@@ -108,6 +134,7 @@ function fakePlatform(options: {
     get wipes() {
       return wipes;
     },
+    purges,
     alive: () => alive(),
     nothingDue: () => nothingDue(),
     version: 'player-test/0',
@@ -1018,4 +1045,341 @@ describe('[B23.5] PlayerApp web pages (CMS-18)', () => {
       await (app as Awaited<ReturnType<typeof boot>> | null)?.reset();
     }
   }, 40_000);
+});
+
+// docs/licence-email-phase-design.md, sections 6.2 to 6.7 and 11: the API answers the manifest poll
+// with a ready-made manifest while a screen is held, and with the stored publication again after
+// it. The player knows of holds only that it keeps its files during one (core/staging.ts); these hold
+// that what it does with any manifest gives the holding screen the design describes.
+describe('PlayerApp holding screen', () => {
+  const API = 'http://127.0.0.1:9';
+  /** Ids as apps/api/src/holding.ts makes them: version 8. */
+  const HELD_ID = '9c1f0b7e-52d4-8a36-b0c8-6e7f1a2b3c4d';
+  const HELD_ID_TURNED = '1d7a4e20-8b3c-8f59-9e61-0a4b5c6d7e8f';
+  const HELD_WORDS = 'Screen paused\nThe owner can turn it back on.';
+  const DISPLAY: HoldingDisplay = {
+    id: DISPLAY_ID,
+    canvas: { width: 1920, height: 1080 },
+    contentRect: null,
+    rotation: 0,
+    workingHours: null,
+    timeZone: 'Australia/Sydney',
+  };
+  const heldManifest = (
+    publicationId: string,
+    display: Partial<HoldingDisplay> = {},
+  ): ManifestV3 => ({ ...holdingManifest({ ...DISPLAY, ...display }), publicationId });
+
+  /** Undone after each test, last first, before the file's `afterEach` empties the body. */
+  const cleanup: (() => unknown)[] = [];
+  afterEach(async () => {
+    for (const undo of cleanup.splice(0).reverse()) await undo();
+  });
+
+  /** The page's own stylesheet, for these tests only. */
+  beforeEach(() => {
+    const style = document.createElement('style');
+    style.textContent = stylesheet;
+    document.body.append(style);
+  });
+
+  /** An image the browser really decodes, on screen for an hour. */
+  async function picture(colour: string): Promise<TestAsset> {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 36;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 64, 36);
+    const blob = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/png');
+    });
+    const data = new Uint8Array(await blob!.arrayBuffer());
+    const { asset } = await makeAsset(0, { durationMs: 3_600_000 });
+    return { data, asset: { ...asset, bytes: data.byteLength, sha256: await sha256Of(data) } };
+  }
+
+  /** The player API as these tests need it: one manifest at a time, and media answered by hand. */
+  function server(manifest: Manifest, now: () => number = Date.now) {
+    const s = {
+      manifest,
+      media: new Map<string, () => Promise<Response> | Response>(),
+      mediaAsked: [] as string[],
+      reports: [] as HeartbeatV2[],
+      revoked: false,
+    };
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input instanceof Request ? input.url : input)).pathname;
+      const { publicationId } = s.manifest;
+      if (s.revoked) return new Response(null, { status: 401 });
+      if (path === ROUTES.playerManifest) {
+        const known = new Headers(init?.headers).get('if-none-match');
+        return known === manifestEtag(publicationId)
+          ? new Response(null, { status: 304 })
+          : Response.json({ manifest: s.manifest });
+      }
+      if (path === ROUTES.playerHeartbeat) {
+        // The contract the server checks a report against, the holding id in it included.
+        s.reports.push(HeartbeatV2Schema.parse(JSON.parse(init?.body as string)));
+        return Response.json({
+          accepted: true,
+          ignoredReason: null,
+          desiredPublicationId: publicationId,
+          serverTime: new Date(now()).toISOString(),
+          nextHeartbeatInMs: 1_000,
+          emergency: null,
+        });
+      }
+      if (path === ROUTES.playerMediaUrls) {
+        const asked = JSON.parse(init?.body as string) as { assetIds: string[] };
+        return Response.json({
+          publicationId,
+          urls: asked.assetIds.map((assetId) => ({
+            assetId,
+            url: `${API}${ROUTES.playerMedia(assetId)}`,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          })),
+        });
+      }
+      for (const [assetId, answer] of s.media) {
+        if (path !== ROUTES.playerMedia(assetId)) continue;
+        s.mediaAsked.push(assetId);
+        return answer();
+      }
+      return new Response(null, { status: 404 });
+    });
+    return s;
+  }
+
+  const activeLayer = (): HTMLElement | null =>
+    document.querySelector<HTMLElement>('[data-testid="active-layer"]');
+
+  /** What a viewer sees: a slate, a picture (its asset id), an app's words, or nothing. */
+  function drawn(): string {
+    if (!document.getElementById('screen')!.hidden) return 'slate';
+    const layer = activeLayer();
+    if (layer?.checkVisibility({ visibilityProperty: true }) !== true) return 'blank';
+    return layer.dataset.assetId ?? layer.innerText;
+  }
+
+  /** Everything drawn from now on, in order, read at every change of the page. */
+  function watch(): string[] {
+    const seen = [drawn()];
+    const observer = new MutationObserver(() => {
+      const now = drawn();
+      if (now !== seen.at(-1)) seen.push(now);
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true });
+    cleanup.push(() => {
+      observer.disconnect();
+    });
+    return seen;
+  }
+
+  async function boot(
+    state: MemoryStateStore,
+    assets: MemoryAssetStore,
+    wallClock: Clock = { now: Date.now },
+  ) {
+    const platform = fakePlatform({ retryMs: null, opens: [() => Promise.resolve(state)], assets });
+    const { app, diagnostics } = mount(platform, undefined, { wallClock });
+    diagnostics.hidden = true;
+    cleanup.push(() => app.reset());
+    await app.boot();
+    return { app, platform };
+  }
+
+  /** The player has reported that it holds and plays this publication, with nothing on the way. */
+  const reportsPlaying = (s: { reports: HeartbeatV2[] }, publicationId: string) =>
+    vi.waitFor(
+      () =>
+        expect(s.reports.at(-1)).toMatchObject({
+          downloadedPublicationId: publicationId,
+          activePublicationId: publicationId,
+          playerState: 'playing',
+          staging: null,
+          errors: [],
+        }),
+      { timeout: 10_000 },
+    );
+
+  it('stages the holding manifest with no media to fetch, draws "Screen paused" and reports its id', async () => {
+    const s = server(heldManifest(HELD_ID));
+    const state = new MemoryStateStore();
+    await boot(state, new MemoryAssetStore());
+
+    await vi.waitFor(() => expect(drawn()).toBe(HELD_WORDS), { timeout: 8_000 });
+    const layer = activeLayer()!;
+    const colours = getComputedStyle(layer.firstElementChild!);
+    expect(colours.color).toBe('rgb(255, 255, 255)');
+    expect(colours.backgroundColor).toBe('rgb(30, 42, 58)');
+    expect(layer.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))).toBe(true);
+    expect(state.active?.manifest).toEqual(s.manifest);
+    expect(s.mediaAsked).toEqual([]);
+    await reportsPlaying(s, HELD_ID);
+  }, 30_000);
+
+  it('is black outside the working hours, and draws the holding screen when they begin', async () => {
+    // Monday 21 December 2026, 22:00 in Sydney; every day opens at 08:00.
+    let now = Date.UTC(2026, 11, 21, 11, 0, 0);
+    const hours = EVERY_DAY.map(() => ({ start: '08:00', end: '18:00' }));
+    server(heldManifest(HELD_ID, { workingHours: hours }), () => now);
+    const { app, platform } = await boot(new MemoryStateStore(), new MemoryAssetStore(), {
+      now: () => now,
+    });
+
+    await vi.waitFor(() => expect(platform.nothingDue()).toBe(true), { timeout: 8_000 });
+    expect(app.phase).toBe('idle');
+    expect(drawn()).toBe('blank');
+    expect(document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.id).toBe('stage');
+    expect(getComputedStyle(document.getElementById('stage')!).backgroundColor).toBe(
+      'rgb(0, 0, 0)',
+    );
+
+    // Tuesday, 08:00.
+    now += 10 * 60 * 60_000;
+    await vi.waitFor(() => expect(drawn()).toBe(HELD_WORDS), { timeout: 12_000 });
+  }, 30_000);
+
+  it('keeps the holding screen while a file of content changed during the hold is pending, missing or corrupt, and switches with no blank once every file is verified', async () => {
+    const [first, old] = [await picture('#cc0000'), await picture('#00cc00')];
+    const second = await picture('#0000cc');
+    const own = makeManifestV3([first.asset, old.asset]);
+    const changed = makeManifestV3([first.asset, second.asset]);
+    const state = new MemoryStateStore();
+    state.active = { manifest: own, activatedAt: '2026-12-19T02:00:00.000Z' };
+    const assets = new MemoryAssetStore();
+    assets.seed(first);
+    assets.seed(old);
+    const s = server(own);
+    await boot(state, assets);
+    await vi.waitFor(() => expect(drawn()).toBe(first.asset.assetId), { timeout: 8_000 });
+
+    // The hold starts: the player lets go of its own content, and keeps its files.
+    const seen = watch();
+    s.manifest = heldManifest(HELD_ID);
+    await vi.waitFor(() => expect(drawn()).toBe(HELD_WORDS), { timeout: 10_000 });
+    await reportsPlaying(s, HELD_ID);
+    expect(await assets.list()).toEqual([first.asset.sha256, old.asset.sha256]);
+
+    /** Still on the holding screen, in what it draws, keeps and reports. */
+    const stillHeld = (staging: Partial<HeartbeatV2['staging'] & object>, errors: string[]) =>
+      vi.waitFor(
+        () => {
+          const report = s.reports.at(-1);
+          expect(report?.staging).toMatchObject({
+            publicationId: changed.publicationId,
+            ...staging,
+          });
+          expect(report?.errors.map((error) => error.code)).toEqual(errors);
+          expect(report?.downloadedPublicationId).toBe(HELD_ID);
+          expect(report?.activePublicationId).toBe(HELD_ID);
+          expect(state.active?.manifest.publicationId).toBe(HELD_ID);
+          expect(seen).toEqual([first.asset.assetId, HELD_WORDS]);
+        },
+        { timeout: 10_000 },
+      );
+
+    // The hold ends. The first file is there already; the second is on its way.
+    let answerSecond: (response: Response) => void = () => undefined;
+    s.media.set(
+      second.asset.assetId,
+      () =>
+        new Promise((resolve) => {
+          answerSecond = resolve;
+        }),
+    );
+    s.manifest = changed;
+    await stillHeld({ phase: 'downloading', assetsDone: 1, assetsTotal: 2 }, []);
+
+    // It cannot be had.
+    answerSecond(new Response(null, { status: 404 }));
+    await stillHeld({ phase: 'failed', assetsDone: 1 }, ['download_failed']);
+
+    // The next try (the network returned) gets as many bytes, but not the right ones.
+    const corrupt = second.data.slice();
+    corrupt[corrupt.length - 1] = (corrupt.at(-1) ?? 0) ^ 0xff;
+    s.media.set(second.asset.assetId, () => new Response(corrupt));
+    dispatchEvent(new Event('online'));
+    await stillHeld({ phase: 'failed', assetsDone: 1 }, ['integrity_mismatch', 'download_failed']);
+    expect(await assets.list()).toEqual([first.asset.sha256, old.asset.sha256]);
+
+    // The right bytes: verified, and only then on screen.
+    s.media.set(second.asset.assetId, () => new Response(second.data));
+    dispatchEvent(new Event('online'));
+    await reportsPlaying(s, changed.publicationId);
+    expect(seen).toEqual([first.asset.assetId, HELD_WORDS, first.asset.assetId]);
+    expect(s.mediaAsked).toEqual([
+      second.asset.assetId,
+      second.asset.assetId,
+      second.asset.assetId,
+    ]);
+    // What only the content before the hold needed goes now.
+    await vi.waitFor(async () =>
+      expect(await assets.list()).toEqual([first.asset.sha256, second.asset.sha256]),
+    );
+  }, 60_000);
+
+  it('keeps its files through a hold and a restart, and is back on its own content with no blank and no request for media', async () => {
+    const [first, second] = [await picture('#cc0000'), await picture('#00cc00')];
+    const own = makeManifestV3([first.asset, second.asset]);
+    const state = new MemoryStateStore();
+    state.active = { manifest: own, activatedAt: '2026-12-19T02:00:00.000Z' };
+    const assets = new MemoryAssetStore();
+    assets.seed(first);
+    assets.seed(second);
+    const s = server(own);
+    const before = await boot(state, assets);
+    await vi.waitFor(() => expect(drawn()).toBe(first.asset.assetId), { timeout: 8_000 });
+    s.manifest = heldManifest(HELD_ID);
+    await reportsPlaying(s, HELD_ID);
+    expect(assets.deleted).toEqual([]);
+
+    // The page goes and comes back during the hold. The fake platform's wipe keeps the stores.
+    await before.app.reset();
+    for (const id of ['stage', 'screen', 'diagnostics']) document.getElementById(id)!.remove();
+    s.reports.length = 0;
+    const { platform } = await boot(state, assets);
+    await reportsPlaying(s, HELD_ID);
+    expect(drawn()).toBe(HELD_WORDS);
+    expect(platform.purges).not.toContain(null);
+
+    const seen = watch();
+    s.manifest = own;
+    await reportsPlaying(s, own.publicationId);
+    expect(seen).toEqual([HELD_WORDS, first.asset.assetId]);
+    expect(s.mediaAsked).toEqual([]);
+    expect(assets.deleted).toEqual([]);
+  }, 60_000);
+
+  it('still asks for every file to be removed when the player is revoked or reset during a hold', async () => {
+    const s = server(heldManifest(HELD_ID));
+    const { app, platform } = await boot(new MemoryStateStore(), new MemoryAssetStore());
+    await reportsPlaying(s, HELD_ID);
+    expect(platform.purges).not.toContain(null);
+    s.revoked = true;
+    await vi.waitFor(() => expect(platform.purges.at(-1)).toBeNull(), { timeout: 8_000 });
+    expect(app.phase).toBe('revoked');
+    expect(platform.wipes).toBe(0);
+    await app.reset();
+    expect(platform.wipes).toBe(1);
+  }, 30_000);
+
+  it('replaces one holding screen by another, here of the screen turned, with no blank between', async () => {
+    const s = server(heldManifest(HELD_ID));
+    const state = new MemoryStateStore();
+    await boot(state, new MemoryAssetStore());
+    await vi.waitFor(() => expect(drawn()).toBe(HELD_WORDS), { timeout: 8_000 });
+    const layer = activeLayer()!;
+    const canvas = document.querySelector<HTMLElement>('[data-testid="canvas"]')!;
+    expect(canvas.style.transform).toBe('');
+
+    const seen = watch();
+    s.manifest = heldManifest(HELD_ID_TURNED, { rotation: 90 });
+    await reportsPlaying(s, HELD_ID_TURNED);
+    expect(layer.isConnected).toBe(false);
+    expect(canvas.style.transform).toContain('rotate(90deg)');
+    expect(state.active?.manifest).toEqual(s.manifest);
+    expect(seen).toEqual([HELD_WORDS]);
+  }, 30_000);
 });

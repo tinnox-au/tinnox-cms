@@ -17,6 +17,7 @@ import {
 } from '@tinnox/contracts';
 import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
 import { countLabel } from './listView.ts';
+import { SCREENS_ON_HOLD } from './guidance.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 
@@ -26,9 +27,16 @@ import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 export const WAYFINDING_APPS_INTRO =
   'A Wayfinding app puts one of your published maps on a screen, with a “You are here” mark and a directory. It plays in a playlist like an image.';
 
-/** Said where a map is withdrawn, deleted or published again, or a link revoked (DEC-33). */
-export const SCREENS_KEEP_NOTE =
+const SCREENS_KEEP_NOTE =
   'Screens keep showing what their last push gave them until they are pushed again.';
+
+/**
+ * Said where a map is withdrawn, deleted or published again, or a link revoked (DEC-33). `held`
+ * is the session's: the sentence, and what a window says of screens after it, is then about the
+ * time after the hold.
+ */
+export const screensKeepNote = (held: boolean): string =>
+  held ? `${SCREENS_ON_HOLD} ${SCREENS_KEEP_NOTE}` : SCREENS_KEEP_NOTE;
 
 /** At the top of the edit dialog of an app whose map is no longer published. */
 export const APP_MAP_GONE =
@@ -64,7 +72,9 @@ export function screensNoticeWords(
   published: boolean,
   on: boolean,
   mayPush: boolean,
+  held: boolean,
 ): ScreensNoticeWords {
+  const keep = screensKeepNote(held);
   const many = older !== 1;
   const count = many ? `${String(older)} screens` : '1 screen';
   const sentence = published
@@ -73,7 +83,7 @@ export function screensNoticeWords(
   if (!on) {
     return {
       sentence,
-      tail: `${SCREENS_KEEP_NOTE} Wayfinding is not switched on, so a push to ${many ? 'these screens' : 'this screen'} is refused until TINNOX turns it on.`,
+      tail: `${keep} Wayfinding is not switched on, so a push to ${many ? 'these screens' : 'this screen'} is refused until TINNOX turns it on.`,
       canPush: false,
     };
   }
@@ -81,13 +91,13 @@ export function screensNoticeWords(
     ? {
         sentence,
         tail: mayPush
-          ? `${SCREENS_KEEP_NOTE} Push ${many ? 'them' : 'it'} to give ${many ? 'them' : 'it'} the version published now.`
-          : SCREENS_KEEP_NOTE,
+          ? `${keep} Push ${many ? 'them' : 'it'} to give ${many ? 'them' : 'it'} the version published now.`
+          : keep,
         canPush: true,
       }
     : {
         sentence,
-        tail: `${SCREENS_KEEP_NOTE} ${many ? 'They go' : 'It goes'} on showing it until ${many ? 'they are' : 'it is'} given other content and pushed.`,
+        tail: `${keep} ${many ? 'They go' : 'It goes'} on showing it until ${many ? 'they are' : 'it is'} given other content and pushed.`,
         canPush: false,
       };
 }

@@ -1,21 +1,35 @@
-import { type LicenceSummary } from '@tinnox/contracts';
-import { instructionsIn } from '@tinnox/domain';
+import {
+  type DeliveryStatusView,
+  type LicenceNoticeSent,
+  type LicenceSummary,
+  type LicenceSummaryItem,
+} from '@tinnox/contracts';
+import { endOfSydneyDay, instructionsIn, sydneyHourOn } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_LICENCE,
   BOOKED_TRYOUT_LICENCE,
+  COMING_LICENCE,
   ENDING_SOON_LICENCE,
   ENDING_SOON_NOW,
+  HELD_LICENCE,
   LOCKED_LICENCE,
   OVER_LIMIT_LICENCE,
   TRIAL_ENDED_LICENCE,
+  TRIAL_HELD_LICENCE,
   TRIAL_LICENCE,
+  TRIAL_WARNED_LICENCE,
   TRYOUT_LICENCE,
+  WARNED_LICENCE,
   withUpcoming,
 } from '../session/session.test-support.tsx';
 import { guidanceText } from './guidance.ts';
 import {
-  ENDING_SOON_MS,
+  endingBannerFrom,
+  heldParkedCount,
+  holdingFromLabel,
+  holdingSinceText,
+  licenceNoticeName,
   firstDayLabel,
   inUseLicenceNote,
   lastDayLabel,
@@ -27,7 +41,6 @@ import {
   licenceStateLabel,
   licenceStateLine,
   nextLicenceStart,
-  overScreenLimit,
   pairAgainLimit,
   parkedCount,
   parkedFromLabel,
@@ -93,7 +106,7 @@ describe('the licence banner (licence spec section 7)', () => {
 
   it('says when a locked licence ended, by its last day in Sydney', () => {
     const fact =
-      'Your licence ended on 30 June 2028. Screens keep playing. Nothing can be changed until it is renewed.';
+      'Your licence ended on 30 June 2028. Screens keep playing for now. Nothing can be changed until it is renewed.';
     expect(readings(LOCKED_LICENCE, Date.parse('2028-08-01T00:00:00.000Z'))).toEqual({
       manager: `${fact} Ask TINNOX to renew it.`,
       editor: `${fact} An Owner or an Admin of this organisation can ask TINNOX to renew it.`,
@@ -109,22 +122,60 @@ describe('the licence banner (licence spec section 7)', () => {
   it('names the Sydney day a licence ended with licence-end --now, not the UTC one', () => {
     const ended = { ...LOCKED_LICENCE, lockedSince: '2028-06-30T20:00:00.000Z' };
     expect(readings(ended, Date.parse('2028-08-01T00:00:00.000Z'))?.viewer).toBe(
-      'Your licence ended on 1 July 2028. Screens keep playing. Nothing can be changed until it is renewed.',
+      'Your licence ended on 1 July 2028. Screens keep playing for now. Nothing can be changed until it is renewed.',
     );
   });
 
-  it('says when it ends, from 60 days before the organisation would lock', () => {
+  it('says when it ends, from 00:00 Sydney 60 days before the end of yearly cover', () => {
     const fact =
-      'Your licence ends on 30 June 2028. After that, screens keep playing, but nothing can be changed until it is renewed.';
+      'Your licence ends on 30 June 2028. After that, nothing can be changed until it is renewed, and screens keep playing for at least 30 days after we e-mail that it has ended.';
     expect(readings(ENDING_SOON_LICENCE, ENDING_SOON_NOW)).toEqual({
       manager: `${fact} Ask TINNOX to renew it before then.`,
       editor: `${fact} An Owner or an Admin of this organisation can ask TINNOX to renew it.`,
       viewer: fact,
     });
-    const until = Date.parse(ENDING_SOON_LICENCE.activeUntil ?? '');
-    expect(licenceBanner(ENDING_SOON_LICENCE, until - ENDING_SOON_MS)?.kind).toBe('ending');
-    expect(licenceBanner(ENDING_SOON_LICENCE, until - ENDING_SOON_MS - 1)).toBeNull();
-    expect(ENDING_SOON_MS).toBe(60 * DAY_MS);
+    // The last day is 30 June 2028: L - 59 is 2 May, whose 00:00 in Sydney (AEST) is 14:00 UTC
+    // the day before, the day the first e-mail is due at 09:00.
+    const from = Date.parse('2028-05-01T14:00:00.000Z');
+    expect(
+      endingBannerFrom(ENDING_SOON_LICENCE, Date.parse(ENDING_SOON_LICENCE.activeUntil!)),
+    ).toBe(from);
+    expect(licenceBanner(ENDING_SOON_LICENCE, from)?.kind).toBe('ending');
+    expect(licenceBanner(ENDING_SOON_LICENCE, from - 1)).toBeNull();
+  });
+
+  it('starts 7 days before the end of monthly cover, and 60 when no listed licence ends then', () => {
+    // A 30-day licence, last day 30 June 2028: from 00:00 on 24 June (L - 6) in Sydney.
+    const month: LicenceSummary = {
+      ...ENDING_SOON_LICENCE,
+      licences: [
+        {
+          ...(ENDING_SOON_LICENCE.licences[0] as LicenceSummaryItem),
+          startsAt: '2028-05-31T14:00:00.000Z',
+        },
+      ],
+    };
+    const until = Date.parse(month.activeUntil!);
+    const from = Date.parse('2028-06-23T14:00:00.000Z');
+    expect(endingBannerFrom(month, until)).toBe(from);
+    expect(licenceBanner(month, from - 1)).toBeNull();
+    expect(licenceBanner(month, from)?.kind).toBe('ending');
+    // The list stops at 50: with no listed licence ending at activeUntil, the yearly 60 days.
+    expect(endingBannerFrom({ ...month, licences: [] }, until)).toBe(
+      Date.parse('2028-05-01T14:00:00.000Z'),
+    );
+    // A trial that ends at activeUntil and decides it (the longest that ends then): L - 2.
+    const trialDecides: LicenceSummary = {
+      ...month,
+      licences: [
+        { ...(TRIAL_LICENCE.licences[0] as LicenceSummaryItem) },
+        {
+          ...(month.licences[0] as LicenceSummaryItem),
+          startsAt: '2028-06-25T14:00:00.000Z',
+        },
+      ],
+    };
+    expect(endingBannerFrom(trialDecides, until)).toBe(Date.parse('2028-06-27T14:00:00.000Z'));
   });
 
   it('names a licence on file that starts later, and asks nobody for one', () => {
@@ -137,7 +188,7 @@ describe('the licence banner (licence spec section 7)', () => {
     });
     // Locked, with its renewal already granted.
     const locked =
-      'Your licence ended on 30 June 2028. Screens keep playing. Nothing can be changed until it is renewed. The next licence starts on 15 July 2028.';
+      'Your licence ended on 30 June 2028. Screens keep playing for now. Nothing can be changed until it is renewed. The next licence starts on 15 July 2028.';
     expect(readings(withUpcoming(LOCKED_LICENCE), Date.parse('2028-07-05T00:00:00.000Z'))).toEqual({
       manager: locked,
       editor: locked,
@@ -145,7 +196,7 @@ describe('the licence banner (licence spec section 7)', () => {
     });
     // Ending, with a renewal that starts after a gap.
     const ending =
-      'Your licence ends on 30 June 2028. After that, screens keep playing, but nothing can be changed until it is renewed. The next licence starts on 15 July 2028.';
+      'Your licence ends on 30 June 2028. After that, nothing can be changed until it is renewed, and screens keep playing for at least 30 days after we e-mail that it has ended. The next licence starts on 15 July 2028.';
     expect(readings(withUpcoming(ENDING_SOON_LICENCE), ENDING_SOON_NOW)).toEqual({
       manager: ending,
       editor: ending,
@@ -166,10 +217,16 @@ describe('the licence banner (licence spec section 7)', () => {
     expect(nextLicenceStart(two, -Infinity)).toBe('15 July 2028');
   });
 
-  it('shows nothing while the licence is active and not ending soon', () => {
+  it('shows nothing while the licence is active and not ending soon, nor parked on the two pages that say it', () => {
     expect(licenceBanner(ACTIVE_LICENCE, Date.parse('2026-12-17T00:00:00.000Z'))).toBe(null);
-    // Over the limit is not a banner: the Screens page and the Licence page say it.
-    expect(licenceBanner(OVER_LIMIT_LICENCE, Date.parse('2026-12-17T00:00:00.000Z'))).toBe(null);
+    // Over the limit is a banner everywhere but the Screens page and the Licence page, whose
+    // own notices say it (decision 22, point 1).
+    expect(licenceBanner(OVER_LIMIT_LICENCE, Date.parse('2026-12-17T00:00:00.000Z'))?.kind).toBe(
+      'parked',
+    );
+    expect(licenceBanner(OVER_LIMIT_LICENCE, Date.parse('2026-12-17T00:00:00.000Z'), false)).toBe(
+      null,
+    );
   });
 
   it('gives a Viewer no instruction, and an Editor none the Viewer walk counts', () => {
@@ -185,8 +242,281 @@ describe('the licence banner (licence spec section 7)', () => {
     // ACTIVE_LICENCE is every test session's licence. The banner starts 60 days before its end
     // by the real clock; this fails a year before that, so the fixture is dated again in time.
     const until = Date.parse(ACTIVE_LICENCE.activeUntil ?? '');
-    expect(until - Date.now()).toBeGreaterThan(ENDING_SOON_MS + 365 * DAY_MS);
+    expect(endingBannerFrom(ACTIVE_LICENCE, until) - Date.now()).toBeGreaterThan(365 * DAY_MS);
     expect(licenceBanner(ACTIVE_LICENCE, Date.now())).toBeNull();
+  });
+});
+
+describe("the e-mail phase's rows of the one banner table (section 15; decision 22)", () => {
+  const AFTER = Date.parse('2028-08-05T00:00:00.000Z');
+  const ASK_RENEW =
+    'Ask TINNOX to renew it. Renewing brings back every screen the licence covers within minutes.';
+  const WHO_RENEW = 'An Owner or an Admin of this organisation can ask TINNOX to renew it.';
+  const ASK_LICENCE =
+    'Ask TINNOX for a licence. When a licence starts, every screen it covers comes back within minutes.';
+  const WHO_LICENCE = 'An Owner or an Admin of this organisation can ask TINNOX for a licence.';
+
+  it('warns of the hold day once the `ended` e-mail was handed over, each role its own words', () => {
+    const line =
+      'Your licence ended on 30 June 2028. Screens keep playing until 31 July 2028; from 1 August 2028 they show a holding screen. Nothing can be changed until it is renewed.';
+    expect(licenceBanner(WARNED_LICENCE, AFTER)).toMatchObject({
+      kind: 'warned',
+      tone: 'warn',
+      title: 'Licence ended',
+    });
+    expect(readings(WARNED_LICENCE, AFTER)).toEqual({
+      manager: `${line} ${ASK_RENEW}`,
+      editor: `${line} ${WHO_RENEW}`,
+      viewer: line,
+    });
+  });
+
+  it('says the screens are held once the hold has started', () => {
+    const line =
+      'Your licence ended on 30 June 2028. Your screens show a holding screen until it is renewed. Nothing can be changed until then.';
+    expect(licenceBanner(HELD_LICENCE, AFTER)).toMatchObject({
+      kind: 'held',
+      tone: 'warn',
+      title: 'Screens on hold',
+    });
+    expect(readings(HELD_LICENCE, AFTER)).toEqual({
+      manager: `${line} ${ASK_RENEW}`,
+      editor: `${line} ${WHO_RENEW}`,
+      viewer: line,
+    });
+  });
+
+  it("gives a trial the locked row's trial words, and its own title while warned", () => {
+    const warned =
+      'Your trial ended on 30 June 2028. Screens keep playing until 31 July 2028; from 1 August 2028 they show a holding screen. Nothing can be changed until a licence starts.';
+    expect(licenceBanner(TRIAL_WARNED_LICENCE, AFTER)).toMatchObject({
+      kind: 'warned',
+      title: 'Trial ended',
+    });
+    expect(readings(TRIAL_WARNED_LICENCE, AFTER)).toEqual({
+      manager: `${warned} ${ASK_LICENCE}`,
+      editor: `${warned} ${WHO_LICENCE}`,
+      viewer: warned,
+    });
+    const held =
+      'Your trial ended on 30 June 2028. Your screens show a holding screen until a licence starts. Nothing can be changed until then.';
+    expect(licenceBanner(TRIAL_HELD_LICENCE, AFTER)).toMatchObject({
+      kind: 'held',
+      title: 'Screens on hold',
+    });
+    expect(readings(TRIAL_HELD_LICENCE, AFTER)).toEqual({
+      manager: `${held} ${ASK_LICENCE}`,
+      editor: `${held} ${WHO_LICENCE}`,
+      viewer: held,
+    });
+  });
+
+  it('names a licence on file that starts after the hold day, and asks nobody', () => {
+    const later = '2028-08-14T14:00:00.000Z';
+    const warned = `Your licence ended on 30 June 2028. Screens keep playing until 31 July 2028; from 1 August 2028 they show a holding screen. Nothing can be changed until it is renewed. The next licence starts on 15 August 2028.`;
+    expect(readings(withUpcoming(WARNED_LICENCE, later), AFTER)).toEqual({
+      manager: warned,
+      editor: warned,
+      viewer: warned,
+    });
+    const held = `Your licence ended on 30 June 2028. Your screens show a holding screen until it is renewed. Nothing can be changed until then. The next licence starts on 15 August 2028.`;
+    expect(readings(withUpcoming(HELD_LICENCE, later), AFTER)?.editor).toBe(held);
+  });
+
+  it('keeps the plain ended words, with no hold day, when the licence on file starts on or before it', () => {
+    const plain =
+      'Your licence ended on 30 June 2028. Screens keep playing for now. Nothing can be changed until it is renewed.';
+    // 00:00 Sydney on 15 July, and on the hold day, whose hold starts at 05:00.
+    for (const starts of ['2028-07-14T14:00:00.000Z', '2028-07-31T14:00:00.000Z']) {
+      const booked = withUpcoming(WARNED_LICENCE, starts);
+      expect(licenceBanner(booked, AFTER)?.kind).toBe('locked');
+      expect(readings(booked, AFTER)?.manager).toMatch(
+        new RegExp(`^${plain} The next licence starts on (15 July|1 August) 2028\\.$`),
+      );
+    }
+    // A millisecond after the hold starts: the hold comes first.
+    const late = new Date(Date.parse(WARNED_LICENCE.holdFrom!) + 1).toISOString();
+    expect(licenceBanner(withUpcoming(WARNED_LICENCE, late), AFTER)?.kind).toBe('warned');
+    const trial = withUpcoming(TRIAL_WARNED_LICENCE, '2028-07-14T14:00:00.000Z');
+    expect(licenceBanner(trial, AFTER)?.kind).toBe('trial-ended');
+  });
+
+  it('reads as locked while holds are off: no hold day, so never warned or held', () => {
+    const off = { ...HELD_LICENCE, holdFrom: null, held: false };
+    expect(licenceBanner(off, AFTER)?.kind).toBe('locked');
+    expect(readings(off, AFTER)).toEqual(readings(LOCKED_LICENCE, AFTER));
+  });
+
+  it('says screens are parked, without the held count, each role its own words', () => {
+    const line =
+      '17 screens are parked: 37 are connected and this organisation has 20 screen licences. They keep playing what they have but get nothing new, and each shows a holding screen 30 days after we e-mail that it is parked.';
+    expect(licenceBanner(OVER_LIMIT_LICENCE, AFTER)).toMatchObject({
+      kind: 'parked',
+      tone: 'warn',
+      title: 'Screens parked',
+    });
+    expect(readings(OVER_LIMIT_LICENCE, AFTER)).toEqual({
+      manager: `${line} Ask TINNOX for more licences, or disconnect screens you no longer need.`,
+      editor: `${line} An Owner or an Admin of this organisation can ask TINNOX for more licences.`,
+      viewer: line,
+    });
+    const one = { ...ACTIVE_LICENCE, screens: { limit: 1, inUse: 2, drop: null } };
+    expect(readings(one, AFTER)?.viewer).toBe(
+      '1 screen is parked: 2 are connected and this organisation has 1 screen licence. It keeps playing what it has but gets nothing new, and shows a holding screen 30 days after we e-mail that it is parked.',
+    );
+  });
+
+  it('says fewer screens are coming, from the drop the session announces', () => {
+    const line =
+      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 5 screens added last will be parked from that day. The Screens page shows which.';
+    expect(licenceBanner(COMING_LICENCE, AFTER)).toMatchObject({
+      kind: 'coming',
+      tone: 'warn',
+      title: 'Fewer screen licences soon',
+    });
+    expect(readings(COMING_LICENCE, AFTER)).toEqual({
+      manager: `${line} Ask TINNOX for more licences, or disconnect screens you no longer need.`,
+      editor: `${line} An Owner or an Admin of this organisation can ask TINNOX for more licences.`,
+      viewer: line,
+    });
+    const one = { ...COMING_LICENCE, screens: { ...COMING_LICENCE.screens, inUse: 21 } };
+    expect(readings(one, AFTER)?.viewer).toContain(
+      'If nothing changes, the screen added last will be parked from that day.',
+    );
+  });
+
+  it('shows the most urgent row: ending over parked over coming, and parked over coming', () => {
+    const endingAndParked = {
+      ...ENDING_SOON_LICENCE,
+      screens: { limit: 20, inUse: 37, drop: null },
+    };
+    expect(licenceBanner(endingAndParked, ENDING_SOON_NOW)?.kind).toBe('ending');
+    expect(licenceBanner(endingAndParked, ENDING_SOON_NOW - 60 * DAY_MS)?.kind).toBe('parked');
+    const parkedAndComing = {
+      ...OVER_LIMIT_LICENCE,
+      screens: { limit: 22, inUse: 25, drop: { at: '2027-03-02T13:00:00.000Z', limit: 20 } },
+    };
+    expect(licenceBanner(parkedAndComing, AFTER)?.kind).toBe('parked');
+    const trialAndParked = { ...TRIAL_LICENCE, screens: { limit: 3, inUse: 4, drop: null } };
+    expect(licenceBanner(trialAndParked, AFTER)?.kind).toBe('trial');
+    // On the Screens and Licence pages neither shows, and coming never takes parked's place.
+    expect(licenceBanner(parkedAndComing, AFTER, false)).toBeNull();
+    expect(licenceBanner(COMING_LICENCE, AFTER, false)).toBeNull();
+    expect(licenceBanner(endingAndParked, ENDING_SOON_NOW, false)?.kind).toBe('ending');
+  });
+
+  it('gives a Viewer no instruction in any of the new rows', () => {
+    for (const licence of [
+      WARNED_LICENCE,
+      HELD_LICENCE,
+      TRIAL_WARNED_LICENCE,
+      TRIAL_HELD_LICENCE,
+      OVER_LIMIT_LICENCE,
+      COMING_LICENCE,
+    ]) {
+      const read = readings(licence, AFTER);
+      expect(instructionsIn([read?.viewer ?? ''])).toEqual([]);
+      expect(read?.viewer).not.toMatch(/\bAsk\b/);
+      expect(instructionsIn([read?.editor ?? ''])).toEqual([]);
+    }
+  });
+});
+
+describe('held screens and the notices sent (sections 6.6 and 6.10; decision 22)', () => {
+  const view = (over: Partial<DeliveryStatusView>): DeliveryStatusView =>
+    ({
+      parked: false,
+      holdFrom: null,
+      asOf: '2028-08-05T00:00:00.000Z',
+      summary: 'in_sync',
+      ...over,
+    }) as DeliveryStatusView;
+
+  it('counts the parked screens held by their view: a hold day set and not after asOf', () => {
+    expect(
+      heldParkedCount([
+        view({ parked: true, holdFrom: '2028-07-31T14:00:00.000Z' }),
+        view({ parked: true, holdFrom: '2028-08-05T00:00:00.000Z', summary: 'stale' }),
+        view({ parked: true, holdFrom: '2028-08-05T00:00:00.001Z' }),
+        view({ parked: true, holdFrom: null }),
+        view({ parked: false, holdFrom: '2028-07-31T14:00:00.000Z' }),
+      ]),
+    ).toBe(2);
+  });
+
+  it('adds how many show the holding screen to the Screens page notice, and nothing without a count', () => {
+    const fact = (held: number | null) => parkedNotice(OVER_LIMIT_LICENCE, held)?.line.fact;
+    expect(fact(2)).toContain(
+      'Each shows a holding screen 30 days after we e-mail that it is parked. 2 of them show a holding screen. No other screen can be paired.',
+    );
+    expect(fact(1)).toContain('1 of them shows a holding screen.');
+    expect(fact(0)).toBe(fact(null));
+    expect(fact(null)).not.toContain('of them');
+    // One parked screen, held: its own words, without "keeps playing" or the 30 days (decision 23, 5a).
+    const one = { ...ACTIVE_LICENCE, screens: { limit: 1, inUse: 2, drop: null } };
+    expect(parkedNotice(one, 1)?.line.fact).toBe(
+      '2 screens are connected and this organisation has 1 screen licence. The screen added last is parked: nothing new can be pushed to it, and it shows a holding screen now. No other screen can be paired.',
+    );
+    expect(parkedNotice(one, 0)?.line.fact).toContain('it keeps playing what it has');
+  });
+
+  it("labels a held screen's badge and its own page by its hold day in Sydney", () => {
+    expect(holdingFromLabel('2028-07-31T14:00:00.000Z')).toBe('Holding screen from 1 Aug');
+    expect(holdingSinceText('2028-07-31T14:00:00.000Z')).toBe(
+      'Holding screen since 1 August 2028.',
+    );
+  });
+
+  it('names each notice sent without a day count, "trial" where the e-mail said it', () => {
+    const name = (
+      kind: LicenceNoticeSent['kind'],
+      sentAt: string,
+      licence = LOCKED_LICENCE,
+      screens = 1,
+    ) => licenceNoticeName({ kind, sentAt, screens }, licence);
+    // While the licence counted, and after it ended.
+    expect(name('ending_60', '2028-05-02T00:00:00.000Z')).toBe('Licence ending');
+    expect(name('ending_1', '2028-06-30T00:00:00.000Z')).toBe('Licence ending');
+    expect(name('ended', '2028-07-01T00:00:00.000Z')).toBe('Licence ended');
+    // A trial's: the cover when it was sent, and the cover that ended at the lock.
+    expect(name('ending_3', '2028-06-28T00:00:00.000Z', TRIAL_ENDED_LICENCE)).toBe('Trial ending');
+    expect(name('ended', '2028-07-01T00:00:00.000Z', TRIAL_ENDED_LICENCE)).toBe('Trial ended');
+    // Decision 24: an ending warning by its own kind; 3 days is only a trial's, 7, 14 and 60 never.
+    expect(name('ending_7', '2028-06-24T00:00:00.000Z', TRIAL_LICENCE)).toBe('Licence ending');
+    expect(name('ending_14', '2028-06-17T00:00:00.000Z', TRIAL_LICENCE)).toBe('Licence ending');
+    expect(name('ending_60', '2028-05-02T00:00:00.000Z', TRIAL_LICENCE)).toBe('Licence ending');
+    expect(name('ending_3', '2028-06-28T00:00:00.000Z', LOCKED_LICENCE)).toBe('Trial ending');
+    // A trial customer's licence recorded the usual way, from the day after the trial, does not
+    // turn its warnings into a licence's; the last-day one is named from the licences started then.
+    const trialThenLicence = withUpcoming(TRIAL_LICENCE, '2028-06-30T14:00:00.000Z');
+    expect(name('ending_3', '2028-06-28T00:00:00.000Z', trialThenLicence)).toBe('Trial ending');
+    expect(name('ending_1', '2028-06-29T23:00:00.000Z', trialThenLicence)).toBe('Trial ending');
+    expect(name('ending_1', '2028-06-29T23:00:00.000Z', TRIAL_LICENCE)).toBe('Trial ending');
+    // "Trial ended" stays after a licence is recorded later, also one from that same day (--from
+    // today starts at the lock).
+    const lockDay = withUpcoming(TRIAL_ENDED_LICENCE, '2028-06-30T14:00:00.000Z');
+    expect(name('ended', '2028-06-30T23:00:00.000Z', lockDay)).toBe('Trial ended');
+    const later = withUpcoming(TRIAL_ENDED_LICENCE, '2028-07-10T00:00:00.000Z');
+    expect(name('ended', '2028-06-30T23:00:00.000Z', later)).toBe('Trial ended');
+    expect(name('hold_7', '2028-07-25T00:00:00.000Z')).toBe('Holding screen coming');
+    expect(name('hold_1', '2028-07-31T00:00:00.000Z')).toBe('Holding screen coming');
+    expect(name('held', '2028-08-01T00:00:00.000Z')).toBe('Holding screen started');
+    expect(name('renewed', '2028-08-01T00:00:00.000Z')).toBe('Licence renewed');
+    // Decision 23, 2b: a trial moved later, a licence after a trial, then a licence after that.
+    expect(name('renewed', '2028-06-20T00:00:00.000Z', TRIAL_LICENCE)).toBe('Trial extended');
+    const afterTrial = withUpcoming(TRIAL_ENDED_LICENCE, '2028-06-30T14:00:00.000Z');
+    expect(name('renewed', '2028-06-29T00:00:00.000Z', afterTrial)).toBe('Licence in place');
+    const renewedAgain = withUpcoming(afterTrial, '2029-06-30T14:00:00.000Z');
+    expect(name('renewed', '2029-06-01T00:00:00.000Z', renewedAgain)).toBe('Licence renewed');
+    expect(name('drop', '2028-08-01T00:00:00.000Z')).toBe('Fewer screen licences coming');
+    expect(name('parked', '2028-08-01T00:00:00.000Z')).toBe('Screen parked');
+    expect(name('parked', '2028-08-01T00:00:00.000Z', LOCKED_LICENCE, 3)).toBe('3 screens parked');
+    expect(name('parked_hold_7', '2028-08-01T00:00:00.000Z')).toBe(
+      'Parked screens: holding screen coming',
+    );
+    expect(name('parked_held', '2028-08-01T00:00:00.000Z')).toBe(
+      'Parked screens: holding screen started',
+    );
   });
 });
 
@@ -211,13 +541,13 @@ describe('the screens in use', () => {
   });
 
   it('is over the limit only while active with more in use than licensed', () => {
-    expect(overScreenLimit(OVER_LIMIT_LICENCE)).toBe(true);
-    expect(overScreenLimit(ACTIVE_LICENCE)).toBe(false);
-    expect(
-      overScreenLimit({ ...ACTIVE_LICENCE, screens: { limit: 10, inUse: 10, drop: null } }),
-    ).toBe(false);
+    expect(parkedCount(OVER_LIMIT_LICENCE)).toBeGreaterThan(0);
+    expect(parkedCount(ACTIVE_LICENCE)).toBe(0);
+    expect(parkedCount({ ...ACTIVE_LICENCE, screens: { limit: 10, inUse: 10, drop: null } })).toBe(
+      0,
+    );
     // Locked: no licence counts, and the banner says so.
-    expect(overScreenLimit(LOCKED_LICENCE)).toBe(false);
+    expect(parkedCount(LOCKED_LICENCE)).toBe(0);
   });
 });
 
@@ -230,7 +560,7 @@ describe('pairing a player again after it was taken from its screen (Michael, 20
   it('is limited for one player exactly while the organisation is over its limit', () => {
     for (const inUse of [0, 19, 20, 21, 37]) {
       expect(pairAgainLimit(using(inUse), 1) !== null, String(inUse)).toBe(
-        overScreenLimit(using(inUse)),
+        parkedCount(using(inUse)) > 0,
       );
     }
   });
@@ -265,7 +595,7 @@ describe('a trial (docs/licence-trials-design.md section 3.7; the one banner tab
   const TRIAL_LINE =
     'This is a trial. It ends on 30 June 2028. After that, screens keep playing for now, but nothing can be changed until a licence starts.';
   const ENDED_LINE =
-    'Your trial ended on 30 June 2028. Screens keep playing. Nothing can be changed until a licence starts.';
+    'Your trial ended on 30 June 2028. Screens keep playing for now. Nothing can be changed until a licence starts.';
 
   it("shows the trial's banner for the whole trial, in place of the ending banner, each role its own words", () => {
     for (const now of [Date.parse('2028-06-01T00:00:00.000Z'), ENDING_SOON_NOW]) {
@@ -291,6 +621,24 @@ describe('a trial (docs/licence-trials-design.md section 3.7; the one banner tab
       title: 'Trial',
     });
     expect(licenceBanner(TRIAL_LICENCE, end - 1)?.tone).toBe('warn');
+  });
+
+  it("turns it at 00:00 Sydney on the day of the trial's first ending e-mail, also when the clocks change", () => {
+    // Clocks go forward on 3 October 2027 and back on 2 April 2028, each here the last day.
+    for (const [lastDay, firstWarned] of [
+      ['2027-10-03', '2027-10-01'],
+      ['2028-04-02', '2028-03-31'],
+    ] as const) {
+      const endsAt = new Date(endOfSydneyDay(lastDay)).toISOString();
+      const trial = {
+        ...TRIAL_LICENCE,
+        activeUntil: endsAt,
+        licences: TRIAL_LICENCE.licences.map((item) => ({ ...item, endsAt })),
+      };
+      const turns = sydneyHourOn(firstWarned, 0);
+      expect(licenceBanner(trial, turns - 1)?.tone, lastDay).toBe('info');
+      expect(licenceBanner(trial, turns)?.tone, lastDay).toBe('warn');
+    }
   });
 
   it('stays information in those 3 days when a licence on file starts as the trial ends, as nothing locks then (DEC-52)', () => {
@@ -338,7 +686,10 @@ describe('a trial (docs/licence-trials-design.md section 3.7; the one banner tab
 
   it('reads a licence beside a trial as a licence: the trial flag decides, not the list', () => {
     const together = { ...TRIAL_LICENCE, trial: false };
-    expect(licenceBanner(together, ENDING_SOON_NOW)?.kind).toBe('ending');
+    // Its listed trial ends at activeUntil, so the trial's rule says when: from L - 2.
+    expect(licenceBanner(together, Date.parse(TRIAL_LICENCE.activeUntil!) - DAY_MS)?.kind).toBe(
+      'ending',
+    );
     expect(licenceStateLabel(together)).toBe('Active');
   });
 
@@ -433,7 +784,7 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
 
   it('words the over-limit notice: the fact for everyone, then what to do and whom to ask', () => {
     expect(guidanceText(OVER.line, false)).toBe(
-      '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. No other screen can be paired.',
+      '37 screens are connected and this organisation has 20 screen licences. The 17 screens added last are parked: they keep playing what they have, and nothing new can be pushed to them. Each shows a holding screen 30 days after we e-mail that it is parked. No other screen can be paired.',
     );
     expect(OVER.line.action).toBe(
       'Disconnect screens that are no longer used to unpark the others.',
@@ -450,7 +801,7 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
       screens: { limit: 1, inUse: 2, drop: null },
     });
     expect(one?.line.fact).toBe(
-      '2 screens are connected and this organisation has 1 screen licence. The screen added last is parked: it keeps playing what it has, and nothing new can be pushed to it. No other screen can be paired.',
+      '2 screens are connected and this organisation has 1 screen licence. The screen added last is parked: it keeps playing what it has, and nothing new can be pushed to it. It shows a holding screen 30 days after we e-mail that it is parked. No other screen can be paired.',
     );
     expect(parkedNotice(ACTIVE_LICENCE)).toBeNull();
     // Locked or in try-out nothing is parked, however many are connected.
@@ -469,7 +820,7 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
       { name: 'Bar', from: later },
     ]);
     expect(guidanceText(words?.line ?? { fact: '' }, false)).toBe(
-      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 3 screens added last will be parked: Front window and Lobby from 3 March 2027; Bar from 7 March 2027. They will keep playing what they have, but nothing new can be pushed to them.',
+      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 3 screens added last will be parked: Front window and Lobby from 3 March 2027; Bar from 7 March 2027. They will keep playing what they have, but nothing new can be pushed to them. Each shows a holding screen 30 days after we e-mail that it is parked.',
     );
     expect(words?.line.action).toBe(
       'Disconnect screens that are no longer used before then to keep the others live.',
@@ -486,7 +837,7 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
     );
     // One screen: the singular, and its name.
     expect(parkingSoonNotice(SOON, [{ name: 'Bar', from: at }])?.line.fact).toBe(
-      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the screen added last will be parked: Bar from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it.',
+      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the screen added last will be parked: Bar from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. It shows a holding screen 30 days after we e-mail that it is parked.',
     );
     // The five named are the soonest: a later drop's screens come after the first's, whatever
     // the list's order, and inside a day the list's order holds.
@@ -504,7 +855,7 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
 
   it('says the same on the Licence page with a count in place of the names', () => {
     expect(parkingSoonSummary(SOON)?.line.fact).toBe(
-      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 5 screens added last will be parked; the Screens page names them. They will keep playing what they have, but nothing new can be pushed to them.',
+      'From 3 March 2027 this organisation will have 20 screen licences, and 25 screens are connected. If nothing changes, the 5 screens added last will be parked; the Screens page names them. They will keep playing what they have, but nothing new can be pushed to them. Each shows a holding screen 30 days after we e-mail that it is parked.',
     );
     expect(parkingSoonSummary(ACTIVE_LICENCE)).toBeNull();
     expect(
@@ -548,7 +899,7 @@ describe('parked screens (docs/licence-parked-screens-design.md sections 3.9 and
     // The Sydney day: midnight there is the evening before in UTC.
     expect(parkedFromLabel('2027-09-29T14:00:00.000Z')).toBe('Parked from 30 Sept');
     expect(parkedFromText('2027-03-02T13:00:00.000Z')).toBe(
-      'From 3 March 2027 this screen will be parked, if nothing changes. It will keep playing what it has, but nothing new can be pushed to it.',
+      'From 3 March 2027 this screen will be parked, if nothing changes. Nothing new can be pushed to it then. It shows a holding screen 30 days after we e-mail that it is parked.',
     );
   });
 });

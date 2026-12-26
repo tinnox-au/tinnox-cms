@@ -106,7 +106,7 @@ ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/migrate.ts
 #   docker build -f apps/api/Dockerfile --target provision -t tinnox-cms-provision .
 FROM base AS provision
 COPY scripts/provision-member.ts scripts/player-update.ts scripts/org-feature.ts ./scripts/
-COPY scripts/lib/env.ts scripts/lib/idp.ts scripts/lib/provision.ts scripts/lib/player-update.ts scripts/lib/org-feature.ts scripts/lib/sigv4.ts ./scripts/lib/
+COPY scripts/lib/env.ts scripts/lib/idp.ts scripts/lib/provision.ts scripts/lib/licence-records.ts scripts/lib/licence-terms.ts scripts/lib/provision-args.ts scripts/lib/player-update.ts scripts/lib/org-feature.ts scripts/lib/sigv4.ts ./scripts/lib/
 ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/provision-member.ts"]
 
 # The API image. It is the last stage, so a build without --target makes it.

@@ -733,6 +733,7 @@ interface DataTableProps<T> {
   empty?: ReactNode; // an EmptyState with variant="inline"
   footer?: ReactNode; // the Pagination
   density?: 'default' | 'compact'; // 64 or 48 px rows
+  testId?: string; // on the table's card
   rowTestId?: (row: T) => string;
   narrowRowNote?: (row: T) => ReactNode; // a line across the row, under it, only in a phone-narrow table; null for none
   className?: string;
@@ -888,7 +889,7 @@ interface CardHeaderProps {
 
 Accessibility: `CardHeader` renders a real heading (default `h2`) in the caption style (13 px / 600, `--ink-2`); `size="title"` is the 21 px / 600 card title. Pick `level` so the page outline stays in order. Cards are white (`--surface`) with a 20 px radius, no border and no shadow.
 
-A titled section card (design-system.md section 7: Pending invites, Recent messages, each screen of the Playback report) is a `flush` card that starts with `<div className="tx-card__head">` (the title and any total on a 24 px inset; a `CardHeader` may sit in it), then a table, whose first column stays on the title's 24 px line at every width, or a one-line note or a notice in `<p className="tx-muted tx-card__note">` (or a `div` around an `ErrorNotice`) on the same inset.
+A titled section card (design-system.md section 7: Pending invites, Recent messages, each screen of the Playback report, the Licence page's contacts and notices) is a `flush` card that starts with `<div className="tx-card__head">` (the title and any total on a 24 px inset; a `CardHeader` may sit in it), then a table, whose first column stays on the title's 24 px line at every width, or a one-line note or a notice in `<p className="tx-muted tx-card__note">` (or a `div` around an `ErrorNotice`) on the same inset. A note may also stand above the table.
 
 ## EmptyState
 

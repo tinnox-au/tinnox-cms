@@ -138,7 +138,7 @@ describe('the audit statements of the application', { timeout: 30_000 }, () => {
     const app = await builtApp();
     try {
       const stated = [...Object.keys(ROUTE_PERMISSIONS), ...Object.keys(OTHER_ROUTE_AUDIT)];
-      expect(stated).toHaveLength(98 + 17);
+      expect(stated).toHaveLength(98 + 18);
       for (const route of stated) {
         const [method = '', url = ''] = route.split(' ');
         expect(app.hasRoute({ method, url }), route).toBe(true);
@@ -259,6 +259,7 @@ describe('the statements of the changes with no operator behind them (D3)', () =
     ]);
     expect(jobGrants).toEqual([
       ['display_alerts', ['alert_closed_silently']],
+      ['licence_notices', undefined],
       ['media_pipeline', undefined],
       ['wayfinding_counts', undefined],
     ]);

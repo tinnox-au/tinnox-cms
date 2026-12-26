@@ -28,6 +28,7 @@ const VIEW: DeliveryStatusView = {
   summary: 'in_sync',
   parked: false,
   parkedFrom: null,
+  holdFrom: null,
   playerSoftware: null,
   asOf: T,
 };
@@ -46,7 +47,7 @@ describe('StatusHeadline: parked screens', () => {
     await expect
       .element(screen.getByTestId('screen-detail-parked'))
       .toHaveTextContent(
-        'Keeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.',
+        'It shows a holding screen 30 days after we e-mail that it is parked. Nothing new can be pushed to it while more screens are connected than licensed.',
       );
     // The sentence is beside the badge already, so the badge does not repeat it for screen
     // readers: each is read once.
@@ -58,7 +59,7 @@ describe('StatusHeadline: parked screens', () => {
     await expect
       .element(screen.getByTestId('screen-detail-parked'))
       .toHaveTextContent(
-        'From 3 March 2027 this screen will be parked, if nothing changes. It will keep playing what it has, but nothing new can be pushed to it.',
+        'From 3 March 2027 this screen will be parked, if nothing changes. Nothing new can be pushed to it then. It shows a holding screen 30 days after we e-mail that it is parked.',
       );
     await expect
       .element(screen.getByTestId('screen-detail-licence-pills'))
@@ -70,5 +71,61 @@ describe('StatusHeadline: parked screens', () => {
     await expect.element(screen.getByTestId('status-headline')).toBeVisible();
     expect(screen.getByTestId('screen-detail-parked').query()).toBeNull();
     expect(screen.getByTestId('screen-detail-licence-pills').query()).toBeNull();
+  });
+});
+
+describe('StatusHeadline: held screens (docs/licence-email-phase-design.md sections 6.6 and 6.10)', () => {
+  /** The hold starts at 05:00 on 1 August 2028 in Sydney; the view computed after it. */
+  const H = '2028-07-31T19:00:00.000Z';
+  const AFTER = '2028-08-05T00:00:00.000Z';
+
+  it('dates the holding screen of a held screen that reports, with no Held badge', async () => {
+    const screen = await renderHeadline({ ...VIEW, summary: 'held', holdFrom: H, asOf: AFTER });
+    await expect
+      .element(screen.getByTestId('screen-detail-held'))
+      .toMatchTextContent(/^Holding screen since 1 August 2028\.$/);
+    expect(screen.getByTestId('screen-detail-licence-pills').query()).toBeNull();
+  });
+
+  it('marks a held screen that has stopped reporting Held, and says what that means', async () => {
+    const screen = await renderHeadline({
+      ...VIEW,
+      summary: 'stale',
+      stale: true,
+      holdFrom: H,
+      asOf: AFTER,
+    });
+    expect(screen.getByTestId('screen-detail-licence-pills').element().textContent).toBe('Held');
+    await expect
+      .element(screen.getByTestId('screen-detail-held'))
+      .toHaveTextContent(
+        'Holding screen since 1 August 2028. A player paired to this screen gets a holding screen instead of its content.',
+      );
+  });
+
+  it('says from when a parked screen told of its hold shows the holding screen', async () => {
+    const screen = await renderHeadline({ ...VIEW, parked: true, holdFrom: H, asOf: T });
+    expect(screen.getByTestId('screen-detail-licence-pills').element().textContent).toBe(
+      'ParkedHolding screen from 1 Aug',
+    );
+    expect(screen.getByTestId('screen-detail-held').query()).toBeNull();
+  });
+
+  it('once a parked screen is held, gives its hold day and no second 30 days (decision 23, 5c)', async () => {
+    const screen = await renderHeadline({
+      ...VIEW,
+      summary: 'held',
+      parked: true,
+      holdFrom: H,
+      asOf: AFTER,
+    });
+    await expect
+      .element(screen.getByTestId('screen-detail-held'))
+      .toMatchTextContent(/^Holding screen since 1 August 2028\.$/);
+    await expect
+      .element(screen.getByTestId('screen-detail-parked'))
+      .toMatchTextContent(
+        /^Nothing new can be pushed to it while more screens are connected than licensed\.$/,
+      );
   });
 });

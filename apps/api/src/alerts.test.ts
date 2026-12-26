@@ -112,6 +112,16 @@ describe('[B17] alert e-mails', () => {
   });
 });
 
+it('breaks up a web address in the screen name of every alert, in the subject and the body', () => {
+  const named = { ...screen, name: 'Pay at\nhttps://x.example' };
+  const offline = offlineEmail(named, at, 60);
+  const online = onlineEmail(named, at);
+  for (const { text } of [offline, online, updateAlertEmail(named, 12, 'f', 13)])
+    expect(text).toMatch(/^Screen: Pay at https: \/\/x\. example\nSite: Head office\n/);
+  expect(offline.subject).toBe('Screen not reporting: Pay at https: //x. example');
+  expect(online.subject).toBe('Screen reporting again: Pay at https: //x. example');
+});
+
 describe('[UPD-03] player update alert e-mail', () => {
   it('names the screen, site, organisation, running release and the result in words, and links the screen', () => {
     const mail = updateAlertEmail(screen, 12, 'f', 13);

@@ -270,7 +270,7 @@ This section is how.
 - It answers `{ at, limit }`, or nothing.
 - A drop to 0 is not a drop. It is the lock, which the "ending soon" banner already announces from `activeUntil`.
 - A renewal already on file, starting as the old licence ends, means no drop.
-- The API, staff's tool and the e-mail phase's notice job share this function, so they cannot disagree.
+- The API and the e-mail phase's notice job share this function, so they cannot disagree. Staff's tool looks further: see "A smaller licence after a gap" below.
 
 **The session** gains `licence.screens.drop: { at, limit } | null`.
 - It is the next drop within 14 days (shared decision 8).
@@ -302,7 +302,14 @@ The day is the Sydney day that holds `at`, as licence dates are shown (spec 4.4)
 - The trial and offer commands of the later designs print the same report, so they warn the same way.
 - The tool warns and does not refuse.
 
+**A smaller licence after a gap** (added 2026-12-24). When a licence ends, some days pass with none, and then a licence for fewer screens starts, screens are parked on that day.
+- The shared function stops where cover runs out, so the portal and the e-mails do not say in advance that screens will be parked on that day. (They do name the day the next licence starts.) The same holds for a smaller licence on file while the organisation is locked or in try-out.
+- Staff's tool does see it: `limitDropsAcrossGaps` (`packages/domain/src/licence.ts`), used by the tool alone, looks past the gap and prints the same "Later" line.
+- **Accepted by Michael, 2026-12-24 ("Take all thirteen", item 12):** in this rare case (staff must type a later first day) staff tell the customer. Each parked screen still gets its own e-mail, 30 days before it is held (section 3.11).
+
 ### 3.11 The holding screen for a parked screen: PR 199's decision 6(d)
+
+Added 2026-12-23: the hold and the warning e-mails are built by the e-mail phase (`licence-email-phase-design.md` section 6.10) and are not yet live.
 
 **DECIDED by Michael, 2026-12-18 ("Approve all"), shared decision 4.** PR 199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds:
 - the parked screen's own warning e-mail;
@@ -574,7 +581,7 @@ The build follows sections 3 to 7, approved as they are. Where it differs, it is
 
 - **Migration 0028, not 0027.** Wayfinding's step 2.1 (pull request 214) merged `0027_wayfinding_maps.sql` to main first, so this design's migration is `0028_displays_in_use.sql`, with `packages/db/test/migration-0028.integration.test.ts` and the no-op seeder `packages/db/test/levels/seed-0028.ts`. The later licence phases move up one (trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032).
 
-- **Two statements, not one (section 3.6).** Lint forbids SQL in the API that calls a `sec.*` function directly (`NO_RAW_SEC` in `eslint.config.js`): it must go through its wrapper in `packages/db/src/sec.ts`. So `screensInUseInOrder` (`apps/api/src/licence.ts`) asks `displaysInUse` which screens are in use, then orders them with a plain statement. Under READ COMMITTED the second statement can only drop a display deleted in between, which only moves screens up. The reader the e-mail phase should use is `readParking`, which returns the parked set, the next drop and each screen's `parkedFrom` (`Parking`); `parkingOf` is the same rule as a pure function. There is no `parkedScreens(tx, limit)`.
+- **Two statements, not one (section 3.6).** Lint forbids SQL in the API that calls a `sec.*` function directly (`NO_RAW_SEC` in `eslint.config.js`): it must go through its wrapper in `packages/db/src/sec.ts`. So `readParking` (`apps/api/src/licence.ts`) asks `displaysInUse` which screens are in use, then orders them with a plain statement. Under READ COMMITTED the second statement can only drop a display deleted in between, which only moves screens up. The reader the e-mail phase should use is `readParking`, which returns the parked set, the next drop and each screen's `parkedFrom` (`Parking`); `parkingOf` is the same rule as a pure function. There is no `parkedScreens(tx, limit)`.
 - **Every drop within the 14 days is announced (section 3.10).** `limitDropsOf` (`packages/domain/src/licence.ts`) finds every coming drop that parks more screens than any moment before it, and `nextLimitDropOf` is its first. `parkedFrom` names each screen from the first drop that parks it, so a screen a second drop parks is named 14 days before that drop, as shared decision 8 asks, not only before the first. The session's `drop` is still the first drop. Staff's tool prints one `WARNING: from <day> …` line for every coming drop, at any distance.
 - **The ordering query runs only when needed.** `readParking` orders the screens in use only when one is parked or a drop is announced.
 - **Only Emergency messages count against the 3 a day (section 3.12).** Every message the limit lets through is of the highest severity, so the count takes Emergency messages only: routine notices and warnings sent before screens were parked, or before an organisation locked, use up nothing. It still counts an Emergency message sent before its screen was parked, and a cleared one. The count's refusal says how many were sent and how long until one more may be sent, and sends a `Retry-After`. When more than 3 were sent before the restriction began (say 5, while nothing was parked), one more may be sent only when the count falls below 3, so the wait runs to the third oldest of the five leaving the 24 hours, not the oldest, and the refusal says "5 Emergency messages were sent …, more than the 3 a parked screen may show".

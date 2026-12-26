@@ -7,6 +7,8 @@ import type { WayfindingMapDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { PublishClosures } from './PublishClosures.tsx';
 import { PublishMapDialog } from './PublishMapDialog.tsx';
@@ -48,19 +50,21 @@ const west = (n: number, more: Parameters<typeof wayfindingClosure>[1] = {}) =>
   });
 
 const dialogOf = (map: WayfindingMapDto = MAP) => (
-  <ToastProvider>
-    <PublishMapDialog
-      map={map}
-      target={{ version: DRAFT, checked: null }}
-      links={[]}
-      zone="Australia/Sydney"
-      nowPublishedAt={null}
-      onClose={vi.fn()}
-      onPublished={vi.fn()}
-      onStale={vi.fn()}
-      onReread={vi.fn()}
-    />
-  </ToastProvider>
+  <AuthenticatedProvider session={sessionFor('owner')}>
+    <ToastProvider>
+      <PublishMapDialog
+        map={map}
+        target={{ version: DRAFT, checked: null }}
+        links={[]}
+        zone="Australia/Sydney"
+        nowPublishedAt={null}
+        onClose={vi.fn()}
+        onPublished={vi.fn()}
+        onStale={vi.fn()}
+        onReread={vi.fn()}
+      />
+    </ToastProvider>
+  </AuthenticatedProvider>
 );
 const show = (map?: WayfindingMapDto) => render(dialogOf(map));
 type Screen = Awaited<ReturnType<typeof show>>;

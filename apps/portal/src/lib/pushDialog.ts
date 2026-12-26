@@ -17,6 +17,7 @@ import {
 } from '@tinnox/contracts';
 import {
   isParkedPlanRow,
+  parkedHoldSentence,
   presentPushRow as presentSharedPushRow,
   presentPushState as presentSharedPushState,
 } from './screenStatusPush.ts';
@@ -128,7 +129,8 @@ const GROUP_TEXT: {
   },
   parked: {
     title: 'Parked',
-    note: 'More screens are connected than licensed, and these were added last. Each keeps playing what it has.',
+    // The hold sentence in place of "Each keeps playing what it has." (decision 22, point 1).
+    note: `More screens are connected than licensed, and these were added last. ${parkedHoldSentence(false)}`,
   },
   up_to_date: {
     title: 'Up to date',
@@ -531,9 +533,10 @@ export function reportAttempt(summary: PushAttemptSummary): PushAttemptReport | 
       `${was(summary.rejectedForLicence)} rejected: the organisation has no active licence, so nothing can be pushed. ${keeps(summary.rejectedForLicence)}`,
     );
   }
+  // The hold sentence in place of "It keeps the version it has." (decision 22, point 1).
   if (summary.rejectedParked > 0) {
     lines.push(
-      `${was(summary.rejectedParked)} not pushed: ${summary.rejectedParked === 1 ? 'it is' : 'they are'} parked, because more screens are connected than licensed. ${keeps(summary.rejectedParked)}`,
+      `${was(summary.rejectedParked)} not pushed: ${summary.rejectedParked === 1 ? 'it is' : 'they are'} parked, because more screens are connected than licensed. ${parkedHoldSentence(summary.rejectedParked === 1)}`,
     );
   }
   if (summary.unanswered > 0) {
@@ -645,9 +648,10 @@ export function nothingWaitingNotice(rows: readonly PushPlanRow[]): PushIdleNoti
         `${blocked === 1 ? '1 screen is' : `${blocked} screens are`} blocked. Fix the assigned content, then push.`,
       );
     }
+    // The hold sentence in place of "It keeps playing what it has." (decision 22, point 1).
     if (parked > 0) {
       says.push(
-        `${parked === 1 ? '1 screen is' : `${parked} screens are`} parked, because more screens are connected than licensed. ${parked === 1 ? 'It keeps' : 'They keep'} playing what ${parked === 1 ? 'it has' : 'they have'}.`,
+        `${parked === 1 ? '1 screen is' : `${parked} screens are`} parked, because more screens are connected than licensed. ${parkedHoldSentence(parked === 1)}`,
       );
     }
     return { tone: 'warn', title: 'Nothing can be pushed right now', text: says.join(' ') };

@@ -150,6 +150,11 @@ export const ROUTES = Object.freeze({
   alertRecipient: (id: string) => `/api/alert-recipients/${enc(id)}`,
   /** POST `{ token }`: public, the confirmation link's page calls it. A fixed path beside `:id`. */
   alertRecipientConfirm: '/api/alert-recipients/confirm',
+  /**
+   * POST `{ token }`: public, the page of a licence contact's confirmation link calls it
+   * (docs/licence-email-phase-design.md section 3.2).
+   */
+  licenceContactConfirm: '/api/licence-contacts/confirm',
 
   /**
    * GET: every active emergency message and the most recent ended ones (org.read). POST: send

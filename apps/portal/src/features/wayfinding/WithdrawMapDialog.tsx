@@ -1,7 +1,8 @@
 import type { WayfindingMapDto } from '@tinnox/contracts';
 import { api } from '../../api/index.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
-import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { screensKeepNote } from '../../lib/wayfindingApps.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { ConfirmDialog, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
 import { useConfirmedAction } from './useConfirmedAction.ts';
 
@@ -39,6 +40,7 @@ export function WithdrawMapDialog({
   onStale,
   returnFocus,
 }: WithdrawMapDialogProps) {
+  const { held } = useSession().licence;
   const { shown, busy, failure, confirm } = useConfirmedAction(map, {
     run: ({ id, publishedVersionId }) =>
       publishedVersionId === null ? undefined : api.withdrawWayfindingMap(id, publishedVersionId),
@@ -75,7 +77,7 @@ export function WithdrawMapDialog({
         printed codes work again after the next publish.
       </p>
       <p data-testid="wayfinding-withdraw-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this map goes on showing it, and a push to it is
+        {screensKeepNote(held)} A screen that shows this map goes on showing it, and a push to it is
         refused, until a version is published again, its Wayfinding app names another published map,
         or the screen is given other content.
       </p>

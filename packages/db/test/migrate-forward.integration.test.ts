@@ -199,6 +199,8 @@ describe('the chain from 0004 to the newest migration', () => {
       display_alert: 1,
       display_delivery: 4,
       display_tag: 1,
+      licence_contact: 2,
+      licence_notice: 1,
       display_update: 2,
       emergency_delivery: 2,
       emergency_message: 2,

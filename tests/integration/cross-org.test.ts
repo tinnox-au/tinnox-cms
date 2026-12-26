@@ -23,6 +23,7 @@ import {
   expectError,
   heartbeatBody,
   importWayfindingVersion,
+  licenceContact,
   layoutZones,
   newPairing,
   pairPlayer,
@@ -1044,6 +1045,222 @@ describe('organisation isolation through the API', () => {
     expect(ownStatus.active).toBeNull();
   });
 
+  it('gives another organisation nothing of a held organisation’s hold: its holding id is taken as any version 8 id is, its publication, display id and screen status answer as ids never issued, and the other’s session, overview and status list read as before', async () => {
+    const DAY = 86_400_000;
+    const NEVER_ISSUED_HOLDING = '0f0e0d0c-0b0a-8908-8706-050403020100';
+    const errorOf = async (response: Response): Promise<unknown> => {
+      const { error } = (await response.json()) as { error: { code: string; message: string } };
+      return { status: response.status, code: error.code, message: error.message };
+    };
+    const reads = async (): Promise<unknown> => {
+      const session = (await (await bob.fetch('/api/session')).json()) as {
+        licence: { holdFrom: string | null; held: boolean; contacts?: unknown; notices?: unknown };
+      };
+      const overview = (await (await bob.fetch('/api/overview')).json()) as {
+        displays: { bySummary: Record<string, number> };
+      };
+      const listed = (await (await bob.fetch('/api/displays/status')).json()) as {
+        items: { displayId: string; summary: string }[];
+      };
+      return {
+        holdFrom: session.licence.holdFrom,
+        held: session.licence.held,
+        // The Licence page's lists (decision 22): B's own, whatever C has.
+        contacts: session.licence.contacts,
+        notices: session.licence.notices,
+        bySummary: overview.displays.bySummary,
+        listed: listed.items.map((item) => [item.displayId, item.summary]),
+      };
+    };
+    const delivery = async (displayId: string): Promise<unknown> => {
+      let row: unknown;
+      await asMigratorIn(orgB.orgId, async (migrator) => {
+        const { rows } = await migrator.query(
+          'SELECT * FROM display_delivery WHERE org_id = $1 AND display_id = $2',
+          [orgB.orgId, displayId],
+        );
+        row = rows[0];
+      });
+      return row;
+    };
+    // A licence contact and a notice handed over in each organisation (decision 22): each
+    // session lists its own and nothing of the other's.
+    const sentNotice = (orgId: string, kind: string, sentAt: Date) =>
+      asMigratorIn(orgId, (migrator) =>
+        migrator.query(
+          `INSERT INTO licence_notice
+             (org_id, kind, display_id, about, first_attempt_at, last_attempt_at, attempts,
+              sent_at, recipients)
+           VALUES ($1, $2, NULL, $3, $3, $3, 1, $3, 1)`,
+          [orgId, kind, sentAt],
+        ),
+      );
+    const bobAddress = `bob-${randomUUID()}@example.com`;
+    await licenceContact(orgB, bobAddress, new Date());
+    await sentNotice(orgB.orgId, 'ending_60', new Date(t.ctx.now().getTime() - 2 * DAY));
+    const bobBefore = await reads();
+    expect(bobBefore).toMatchObject({
+      contacts: [{ email: bobAddress, confirmed: true }],
+      notices: [{ kind: 'ending_60', screens: 1 }],
+    });
+
+    // C: locked 45 days, told 40 days ago, so its screen, which has something published, is held now (rule A).
+    const orgC = await createOrg('Isolation C (held)', { licenceScreens: 1 });
+    const carol = await signIn(t, orgC);
+    const display = await createDisplay(carol, orgC, 'Held isolation display');
+    // Something published: a screen with nothing published is never held (section 6.1).
+    const theirPublication = (
+      await publishImages(carol, display.id, [(await readyImage(t, carol)).id])
+    ).publicationId;
+    const player = await pairPlayer(t, carol, display.id);
+    const lockedSince = new Date(t.ctx.now().getTime() - 45 * DAY);
+    await asMigratorIn(orgC.orgId, async (migrator) => {
+      await migrator.query(
+        `UPDATE licence_grant
+         SET starts_at = least(starts_at, $2::timestamptz - interval '30 days'), ends_at = $2
+         WHERE org_id = $1 AND ends_at > $2`,
+        [orgC.orgId, lockedSince],
+      );
+      await migrator.query(
+        `INSERT INTO licence_notice
+           (org_id, kind, display_id, about, first_attempt_at, last_attempt_at, attempts, sent_at,
+            recipients)
+         VALUES ($1, 'ended', NULL, $2, $2, $2, 1, $3, 1)`,
+        [orgC.orgId, lockedSince, new Date(t.ctx.now().getTime() - 40 * DAY)],
+      );
+    });
+    const carolAddress = `carol-${randomUUID()}@example.com`;
+    await licenceContact(orgC, carolAddress);
+    await sentNotice(orgC.orgId, 'held', new Date(t.ctx.now().getTime() - 10 * DAY));
+    const carolSession = await (await carol.fetch('/api/session')).text();
+    expect(carolSession).toContain(carolAddress);
+    expect(carolSession).not.toContain(bobAddress);
+    expect(
+      (JSON.parse(carolSession) as { licence: { notices: { kind: string }[] } }).licence.notices,
+    ).toEqual([
+      expect.objectContaining({ kind: 'held' }),
+      expect.objectContaining({ kind: 'ended' }),
+    ]);
+    expect(await (await bob.fetch('/api/session')).text()).not.toContain(carolAddress);
+    const held = await fetch(`${t.url}/player/manifest`, { headers: player.headers });
+    expect(held.status).toBe(200);
+    const holdingId = ((await held.json()) as { manifest: { publicationId: string } }).manifest
+      .publicationId;
+    expect(holdingId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-8/);
+    // B's session, overview and list show nothing of the hold (read before B's reports below,
+    // which change B's own summary).
+    expect(await reads()).toEqual(bobBefore);
+
+    // B's player names C's holding id, and then a version 8 id never issued: each is taken as a
+    // holding id by its form and stored as none (section 6.5), with the same answer.
+    const answerOf = async (response: Response): Promise<unknown> => {
+      expect(response.status).toBe(200);
+      const { accepted, ignoredReason, desiredPublicationId } = (await response.json()) as {
+        accepted: boolean;
+        ignoredReason: unknown;
+        desiredPublicationId: string | null;
+      };
+      return { accepted, ignoredReason, desiredPublicationId };
+    };
+    const foreign = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_000, { downloadedPublicationId: holdingId }),
+    );
+    const unknown = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_001, { downloadedPublicationId: NEVER_ISSUED_HOLDING }),
+    );
+    const foreignAnswer = await answerOf(foreign);
+    expect(foreignAnswer).toEqual({
+      accepted: true,
+      ignoredReason: null,
+      desiredPublicationId: b.publicationId,
+    });
+    expect(await answerOf(unknown)).toEqual(foreignAnswer);
+    // The same through the other two fields that name a publication.
+    for (const [seq, fields] of [
+      [
+        3_000_002,
+        (id: string) => ({
+          staging: { publicationId: id, phase: 'downloading', assetsDone: 0, assetsTotal: 1 },
+        }),
+      ],
+      [
+        3_000_004,
+        (id: string) => ({ activePublicationId: id, activeItemIndex: 0, playerState: 'playing' }),
+      ],
+    ] as const) {
+      const theirs = await sendHeartbeat(
+        t,
+        b.player,
+        heartbeatBody(b.displayId, seq, fields(holdingId)),
+      );
+      const none = await sendHeartbeat(
+        t,
+        b.player,
+        heartbeatBody(b.displayId, seq + 1, fields(NEVER_ISSUED_HOLDING)),
+      );
+      expect(await answerOf(theirs)).toEqual(await answerOf(none));
+    }
+    // B's stored report names neither.
+    const stored = JSON.stringify(await delivery(b.displayId));
+    expect(stored).not.toContain(holdingId);
+    expect(stored).not.toContain(NEVER_ISSUED_HOLDING);
+    // C's publication, and an id never issued that is no version 8 id: the same 409, and
+    // nothing stored.
+    const deliveryBefore = await delivery(b.displayId);
+    const theirs = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_006, { downloadedPublicationId: theirPublication }),
+    );
+    const none = await sendHeartbeat(
+      t,
+      b.player,
+      heartbeatBody(b.displayId, 3_000_007, { downloadedPublicationId: randomUUID() }),
+    );
+    expect(theirs.status).toBe(409);
+    expect(await errorOf(theirs)).toEqual(await errorOf(none));
+    // C's display id, and one never issued: the same 403, before any lookup.
+    const theirDisplay = await sendHeartbeat(t, b.player, heartbeatBody(display.id, 3_000_010));
+    const noDisplay = await sendHeartbeat(t, b.player, heartbeatBody(randomUUID(), 3_000_011));
+    expect(theirDisplay.status).toBe(403);
+    expect(await errorOf(theirDisplay)).toEqual(await errorOf(noDisplay));
+    // And C's player naming B's publication is refused the same, held or not.
+    const reverse = await sendHeartbeat(
+      t,
+      player,
+      heartbeatBody(display.id, 3_000_020, { downloadedPublicationId: b.publicationId }),
+    );
+    const reverseNone = await sendHeartbeat(
+      t,
+      player,
+      heartbeatBody(display.id, 3_000_021, { downloadedPublicationId: randomUUID() }),
+    );
+    expect(reverse.status).toBe(409);
+    expect(await errorOf(reverse)).toEqual(await errorOf(reverseNone));
+    // No state written for B by any of the refused reports.
+    expect(await delivery(b.displayId)).toEqual(deliveryBefore);
+
+    // B's manifest is its own: C's holding id as If-None-Match is no match, not a 304.
+    const own = await fetch(`${t.url}/player/manifest`, {
+      headers: { ...b.player.headers, 'if-none-match': `"${holdingId}"` },
+    });
+    expect(own.status).toBe(200);
+    expect(
+      ((await own.json()) as { manifest: { publicationId: string } }).manifest.publicationId,
+    ).toBe(b.publicationId);
+
+    // The portal: C's held screen is a screen never issued to B (404, same answer).
+    const theirStatus = await bob.fetch(`/api/displays/${display.id}/status`);
+    const noStatus = await bob.fetch(`/api/displays/${randomUUID()}/status`);
+    expect(theirStatus.status).toBe(404);
+    expect(await errorOf(theirStatus)).toEqual(await errorOf(noStatus));
+    expect(bobBefore).toMatchObject({ holdFrom: null, held: false });
+  });
+
   it('[B4] ignores organisation ids supplied in the request', async () => {
     const withQuery = await bob.fetch(`/api/displays?orgId=${orgA.orgId}`);
     const text = await withQuery.text();
@@ -1938,6 +2155,7 @@ describe('organisation isolation through the API', () => {
       'GET /api/session': none('the caller’s own session'),
       'POST /api/auth/logout': none('the caller’s own session'),
       'POST /api/alert-recipients/confirm': none('a confirmation token, not an id'),
+      'POST /api/licence-contacts/confirm': none('a confirmation token, not an id'),
       // The token names the organisation, as a device credential does; what an open in one
       // organisation can return of another is in map-open.test.ts (wayfinding step 2.3).
       'POST /map/v1/open': none('the token of a public map link, not an id'),
@@ -2346,6 +2564,25 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
+    // No route adds a row to the licence e-mail tables (0035): TINNOX's staff tool records a contact
+    // and the notice job writes a notice. One of each in every organisation, written as the
+    // migrator inside the organisation.
+    for (const org of [orgA, orgB]) {
+      await asMigratorIn(org.orgId, async (migrator) => {
+        await migrator.query(
+          `INSERT INTO licence_contact (org_id, email)
+           VALUES ($1, $2) ON CONFLICT (org_id, email) DO NOTHING`,
+          [org.orgId, `licence-${org.orgId}@example.com`],
+        );
+        await migrator.query(
+          `INSERT INTO licence_notice
+             (org_id, kind, about, first_attempt_at, last_attempt_at, attempts)
+           VALUES ($1, 'ending_60', now(), now(), now(), 1)
+           ON CONFLICT ON CONSTRAINT licence_notice_once DO NOTHING`,
+          [org.orgId],
+        );
+      });
+    }
     // A day of opens is written by the public open, which map-open.test.ts drives: one on each
     // organisation's own link, written as the migrator inside the organisation. Its closure is
     // the one its world made through the route.
@@ -2409,6 +2646,8 @@ describe('organisation isolation through the API', () => {
           'app',
           'audit_event',
           'licence_grant',
+          'licence_contact',
+          'licence_notice',
           'wayfinding_map',
           'wayfinding_map_version',
           'wayfinding_link',

@@ -239,6 +239,13 @@ const AlertConfirmPage = lazy(async () => ({
 
 const ALERT_CONFIRM_PATH = /^\/alerts\/confirm\/?$/;
 
+/** As the alert confirmation: a licence contact opens it from its confirmation e-mail. */
+const LicenceConfirmPage = lazy(async () => ({
+  default: (await import('./features/licence/LicenceConfirmPage.tsx')).LicenceConfirmPage,
+}));
+
+const LICENCE_CONFIRM_PATH = /^\/licence\/confirm\/?$/;
+
 export function App() {
   if (StyleguidePage !== null && STYLEGUIDE_PATH.test(window.location.pathname)) {
     return (
@@ -252,6 +259,15 @@ export function App() {
       <StandaloneErrorBoundary>
         <Suspense fallback={<LoadingScreen />}>
           <AlertConfirmPage />
+        </Suspense>
+      </StandaloneErrorBoundary>
+    );
+  }
+  if (LICENCE_CONFIRM_PATH.test(window.location.pathname)) {
+    return (
+      <StandaloneErrorBoundary>
+        <Suspense fallback={<LoadingScreen />}>
+          <LicenceConfirmPage />
         </Suspense>
       </StandaloneErrorBoundary>
     );

@@ -124,7 +124,7 @@ const PARKED_ISSUE: PushIssue = {
   path: 'playlist',
   code: 'screen_parked',
   message:
-    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It keeps playing what it has. New content reaches it once screens are disconnected or TINNOX adds licences.',
+    'This screen is parked: 3 screens are connected and this organisation has 2 screen licences, so the one added last is parked. It shows a holding screen 30 days after we e-mail that it is parked. New content reaches it once screens are disconnected or TINNOX adds licences.',
 };
 
 describe('a parked screen (docs/licence-parked-screens-design.md sections 3.3 and 3.9)', () => {
@@ -133,7 +133,7 @@ describe('a parked screen (docs/licence-parked-screens-design.md sections 3.3 an
     await expect
       .element(
         screen.getByText(
-          '1 screen was not pushed: it is parked, because more screens are connected than licensed. It keeps the version it has.',
+          '1 screen was not pushed: it is parked, because more screens are connected than licensed. It shows a holding screen 30 days after we e-mail that it is parked.',
         ),
       )
       .toBeVisible();
@@ -170,7 +170,7 @@ describe('a parked screen (docs/licence-parked-screens-design.md sections 3.3 an
     await expect
       .element(screen.getByTestId('push-idle'))
       .toHaveTextContent(
-        'Nothing can be pushed right now1 screen is parked, because more screens are connected than licensed. It keeps playing what it has.',
+        'Nothing can be pushed right now1 screen is parked, because more screens are connected than licensed. It shows a holding screen 30 days after we e-mail that it is parked.',
       );
     expect(screen.getByTestId('push-idle').element().textContent).not.toContain('Fix');
     await expect.element(screen.getByTestId('push-group-parked')).toBeVisible();

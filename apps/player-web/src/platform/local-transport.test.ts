@@ -833,7 +833,7 @@ describe('the version string', () => {
     );
   });
 
-  it('keeps the result exactly while the whole string fits: with 0.11.0, 8 and 8 digits, not 8 and 9', () => {
+  it('keeps the result exactly while the whole string fits: with 0.12.0, 8 and 8 digits, not 8 and 9', () => {
     const base = `player-device/${PLAYER_RELEASE}`;
     for (let release = 1; release <= 15; release += 1) {
       for (const result of [release - 1, release, release + 1].filter((d) => d >= 1 && d <= 15)) {
@@ -852,14 +852,14 @@ describe('the version string', () => {
         ).toBe(expected);
       }
     }
-    // The figures for 0.11.0, a release of six characters: the longest sequences the staff
+    // The figures for 0.12.0, a release of six characters: the longest sequences the staff
     // tool records (8 digits each, RES-117) make exactly 40 characters, so a result still fits;
     // one digit more in either and it is left out.
     const failed = (sequence: number) => launcher({ result: 'failed', sequence });
     expect(deviceVersion(99_999_999, failed(99_999_999))).toBe(
-      'player-device/0.11.0 r99999999 f99999999',
+      'player-device/0.12.0 r99999999 f99999999',
     );
-    expect(deviceVersion(99_999_999, failed(999_999_999))).toBe('player-device/0.11.0 r99999999');
+    expect(deviceVersion(99_999_999, failed(999_999_999))).toBe('player-device/0.12.0 r99999999');
   });
 });
 

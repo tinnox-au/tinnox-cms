@@ -47,7 +47,7 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
   'sec.display_alert_orgs()': {
     returns: 'TABLE(org_id uuid)',
     crossOrg: true,
-    why: 'The alert check runs with no session and visits every organisation; organization is under the tenant policy. Returns ids only; every read of tenant data then runs inside withOrg.',
+    why: "The alert check and the licence notice job (0035; docs/licence-email-phase-design.md section 5.2) run with no session and visit every organisation; organization is under the tenant policy. Returns ids only; every read and write of tenant data then runs inside that organisation's own transaction.",
   },
   'sec.displays_in_use()': {
     returns: 'SETOF uuid',
@@ -58,6 +58,11 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     returns: 'integer',
     crossOrg: true,
     why: 'Housekeeping removes heartbeat history of every organisation by age (at least one hour). Returns a count.',
+  },
+  'sec.licence_contact_by_token_hash(bytea)': {
+    returns: 'TABLE(org_id uuid, contact_id uuid)',
+    crossOrg: true,
+    why: 'A licence contact confirms its address from a link opened by someone with no session, so the organisation is unknown until the token is found (0035; docs/licence-email-phase-design.md section 5.3, item 22). A cross-organisation read of ids only: takes the SHA-256 of the token and returns the organisation and contact id of an unconfirmed contact whose link has not expired, never the address; unknown, used and expired tokens return no row.',
   },
   'sec.login_state_put(bytea,text,text,text,integer)': {
     returns: 'void',

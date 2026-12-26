@@ -7,10 +7,11 @@
  * waiting; the trigger is never disabled.
  */
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
+  LicenceContactSetAuditDetailSchema,
   LicenceEndAuditDetailSchema,
   LicenceGrantAuditDetailSchema,
   inviteReference,
@@ -24,39 +25,45 @@ import {
   type MigratorPool,
 } from '@tinnox/db/migrate';
 import {
+  backendPid,
   removeAuditFault,
   testOrgId,
+  waitForLockWaiters,
   whileAuditFails,
   withOrg,
   withoutOrg,
   wrappedMigratorPool,
 } from '@tinnox/db/testing';
-import { endOfSydneyDay, startOfSydneyDay } from '@tinnox/domain';
+import { endOfSydneyDay, startOfSydneyDay, sydneyDateOf } from '@tinnox/domain';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
 import {
-  LicenceDiffersError,
-  PROVISION_COMMANDS,
   READ_ONLY_PROVISION_COMMANDS,
   RefusedError,
-  drawLicenceNumber,
+  parseInvocation,
+  type ContactsGiven,
+  type LicenceEndArgs,
+  type LicenceGrantArgs,
+  type ProvisionCommand,
+} from '../../scripts/lib/provision-args.ts';
+import { drawLicenceNumber } from '../../scripts/lib/licence-records.ts';
+import {
+  LicenceDiffersError,
+  PROVISION_COMMANDS,
   fulfil,
+  licenceContact,
   licenceEnd,
   licenceGrant,
   mfaReset,
   orgCreate,
-  parseInvocation,
   pending,
   provisionStatement,
   reportEnd,
   restoreOwner,
   runInvocation,
   setName,
-  sydneyDateOf,
-  type LicenceGrantArgs,
   type ProvisionAuditAction,
-  type ProvisionCommand,
 } from '../../scripts/lib/provision.ts';
 import {
   addAlertAddress,
@@ -78,6 +85,8 @@ import {
 
 const STAFF = 'sam.staff';
 const APPROVAL = { requestRef: 'REQ-40', executedBy: STAFF, approvedBy: 'lee.staff' } as const;
+/** `restore-owner` without --used-recently. */
+const RESTORE = { ...APPROVAL, usedRecently: [] } as const;
 
 let t: TestApp;
 /** The provisioning connection, as the CLI opens it. */
@@ -164,6 +173,48 @@ async function waitUntilExpired(org: TestOrg, inviteId: string): Promise<void> {
     if (passed) return;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
+}
+
+/** An `auth.login` row of the past. As the administrator: the database stamps every other row. */
+async function signedInAt(
+  org: TestOrg,
+  { membershipId }: { readonly membershipId: string },
+  at: Date,
+  result: 'success' | 'denied' = 'success',
+): Promise<void> {
+  const admin = await superuser();
+  try {
+    await admin.query("SET session_replication_role = 'replica'");
+    await admin.query(LOGIN_ROW, [at, org.orgId, membershipId, result]);
+  } finally {
+    await admin.end();
+  }
+}
+
+const LOGIN_ROW = `INSERT INTO public.audit_event
+    (occurred_at, org_id, actor_type, actor_id, action, object_type, object_id, result)
+  VALUES ($1, $2, 'operator', $3, 'auth.login', 'membership', $3, $4)`;
+
+async function superuser(): Promise<pg.Client> {
+  const url = new URL(migratorUrl());
+  url.username = 'postgres';
+  url.password = encodeURIComponent(process.env['POSTGRES_SUPERUSER_PASSWORD'] ?? '');
+  const client = new pg.Client({ connectionString: url.toString() });
+  await client.connect();
+  return client;
+}
+
+/** The member has signed in once, as --promote asks, with no row in the activity history. */
+async function markSignedIn(
+  org: TestOrg,
+  { membershipId }: { readonly membershipId: string },
+): Promise<void> {
+  await withOrg(pool, org.orgId, (tx) =>
+    tx.query(
+      'UPDATE membership SET first_signed_in_at = now() WHERE id = $1 AND org_id = app_org_id()',
+      [membershipId],
+    ),
+  );
 }
 
 interface InviteRow {
@@ -977,7 +1028,7 @@ describe('the customer a member command acts on', () => {
     ]);
 
     const promoted = await restoreOwner(pool, idp, {
-      ...APPROVAL,
+      ...RESTORE,
       mode: 'promote',
       membershipId: editor.membershipId,
     });
@@ -985,14 +1036,14 @@ describe('the customer a member command acts on', () => {
 
     const solo = await createOrg('Named first, successor');
     const restored = await restoreOwner(pool, idp, {
-      ...APPROVAL,
+      ...RESTORE,
       mode: 'successor',
       successor: { username: 'quinn', name: 'Quinn Example' },
-      replaces: solo.membershipId,
+      replaces: [solo.membershipId],
     });
     expect(restored.lines.slice(0, 2)).toEqual([
       `Organisation "Named first, successor" (${solo.orgId}):`,
-      `Owner membership ${restored.ownerId} created; membership ${solo.membershipId} removed (0 session(s) ended, 0 invite(s) cancelled).`,
+      `Owner membership ${restored.ownerId} created.`,
     ]);
   });
 });
@@ -1021,9 +1072,27 @@ describe('provision-member org-create', () => {
       requestRef: 'REQ-11',
       executedBy: STAFF,
       licence: 'try-out' as const,
+      contacts: null,
     };
 
-    const result = await orgCreate(pool, idp, args);
+    const started = Date.now();
+    // Told before anything is written, so staff can look the organisation up if the run is lost.
+    const told: { line: string; made: Promise<number> }[] = [];
+    const result = await orgCreate(pool, idp, args, (line) => {
+      told.push({ line, made: organisationsNamed(orgName) });
+    });
+    expect(told.map(({ line }) => line)).toEqual([
+      `New organisation id: ${result.orgId}. If this command ends without saying that the organisation was created, that it was refused or that nothing was written, run \`licence-list --org ${result.orgId}\` before you run it again. The answer "no organisation has this id" means that nothing was created.`,
+    ]);
+    expect(await told[0]?.made).toBe(0);
+    // Perth is 8 hours ahead of UTC all year. The minute is the database's, so either side counts.
+    const perth = (at: number) => new Date(at + 8 * 3_600_000).toISOString();
+    const minutes = [-1, 0, 1, 2].map((n) => perth(started + n * 60_000).slice(11, 16));
+    const zone = result.lines.find((line) => line.startsWith('Time zone '));
+    expect(zone).toMatch(
+      /^Time zone Australia\/Perth: the time there is now [A-Z][a-z]+ \d+ [A-Z][a-z]+ \d{4} at \d\d:\d\d\.$/,
+    );
+    expect(minutes).toContain(zone?.slice(-6, -1));
     expect(result.licenceNumber).toBeNull();
     expect(await licences(result.orgId)).toEqual([]);
     expect(await audits(result.orgId, 'org.licence_grant')).toEqual([]);
@@ -1119,12 +1188,32 @@ describe('provision-member restore-owner', () => {
     expect(outcome.stderr).toMatch(/second person/);
   });
 
+  it('says that nothing was written when no command could start', async () => {
+    const outcome = await promisify(execFile)(
+      join(repoRoot, 'node_modules', '.bin', 'tsx'),
+      ['scripts/provision-member.ts', 'licence-list', '--org', randomUUID()],
+      // Nothing listens on port 1.
+      {
+        cwd: repoRoot,
+        env: { ...process.env, DATABASE_MIGRATOR_URL: 'postgres://tinnox_migrator@127.0.0.1:1/x' },
+      },
+    ).then(
+      () => null,
+      (error: { code?: number; stderr?: string }) => error,
+    );
+    expect(outcome?.code).toBe(1);
+    expect(outcome?.stderr?.trimEnd().split('\n')).toEqual([
+      expect.stringContaining('ECONNREFUSED'),
+      'Nothing was written.',
+    ]);
+  });
+
   it('--promote makes a signed-in member an Owner, and refuses one who never signed in', async () => {
     const org = await createOrg('Provision promote');
     const admin = await addMember(org, 'admin', 'Harper Admin');
     const promote = () =>
       restoreOwner(pool, directory(), {
-        ...APPROVAL,
+        ...RESTORE,
         mode: 'promote',
         membershipId: admin.membershipId,
       });
@@ -1133,7 +1222,7 @@ describe('provision-member restore-owner', () => {
     expect((await member(org.orgId, admin.membershipId)).role).toBe('admin');
 
     await signIn(t, admin);
-    expect(await promote()).toMatchObject({ ownerId: admin.membershipId, removedId: null });
+    expect(await promote()).toMatchObject({ ownerId: admin.membershipId, removedIds: [] });
     expect((await member(org.orgId, admin.membershipId)).role).toBe('owner');
     expect(await audits(org.orgId, 'membership.role_change')).toEqual([
       systemRow('membership', admin.membershipId, {
@@ -1155,12 +1244,14 @@ describe('provision-member restore-owner', () => {
     expect(
       await refusal(() =>
         restoreOwner(pool, directory(), {
-          ...APPROVAL,
+          ...RESTORE,
           mode: 'promote',
           membershipId: removed.membershipId,
         }),
       ),
-    ).toMatch(/was removed/);
+    ).toBe(
+      'the member was removed. A removed member comes back only through an invite that an active Owner or Admin asks for (`fulfil`); --successor takes an account that was never a member of any organisation',
+    );
     expect(await members(org.orgId)).toEqual(before);
     expect(await audits(org.orgId, 'membership.role_change')).toHaveLength(1);
   });
@@ -1170,6 +1261,7 @@ describe('provision-member restore-owner', () => {
     const gone = await addMember(org, 'editor');
     await removeMember(org, gone);
     const old = await signIn(t, org);
+    await signedInAt(org, org, new Date());
     const request = await invite(org, {
       role: 'admin',
       name: 'Old Request',
@@ -1188,10 +1280,10 @@ describe('provision-member restore-owner', () => {
     expect(
       await refusal(() =>
         restoreOwner(pool, idp, {
-          ...APPROVAL,
+          ...RESTORE,
           mode: 'successor',
           successor: { username: 'disabled', name: 'Dale Disabled' },
-          replaces: org.membershipId,
+          replaces: [org.membershipId],
         }),
       ),
     ).toMatch(/account is disabled/);
@@ -1200,14 +1292,15 @@ describe('provision-member restore-owner', () => {
     ]);
 
     const result = await restoreOwner(pool, idp, {
-      ...APPROVAL,
+      ...RESTORE,
+      usedRecently: [org.membershipId],
       mode: 'successor',
       successor: { username: 'quinn', name: 'Quinn Example' },
-      replaces: org.membershipId,
+      replaces: [org.membershipId],
     });
 
     expect(result).toMatchObject({
-      removedId: org.membershipId,
+      removedIds: [org.membershipId],
       sessionsEnded: 1,
       invitesCancelled: 1,
     });
@@ -1236,6 +1329,7 @@ describe('provision-member restore-owner', () => {
         reactivated: false,
         reason: 'owner_recovery',
         ...APPROVAL,
+        usedRecently: [org.membershipId],
       }),
     ]);
     expect(await audits(org.orgId, 'membership.remove')).toEqual([
@@ -1245,6 +1339,7 @@ describe('provision-member restore-owner', () => {
         invitesCancelled: 1,
         reason: 'owner_recovery',
         ...APPROVAL,
+        usedRecently: [org.membershipId],
       }),
     ]);
     const successor = await signIn(t, {
@@ -1260,14 +1355,324 @@ describe('provision-member restore-owner', () => {
     expect(
       await refusal(() =>
         restoreOwner(pool, idp, {
-          ...APPROVAL,
+          ...RESTORE,
           mode: 'successor',
           successor: { username: 'rowan', name: 'Rowan Example' },
-          replaces: busy.membershipId,
+          replaces: [busy.membershipId],
         }),
       ),
-    ).toMatch(/only active member/);
+    ).toMatch(/first id has 2 active members, and you named 1 of them;/);
     expect((await members(busy.orgId)).filter((m) => !m.removed)).toHaveLength(2);
+  });
+
+  it('--replaces, given for everyone who is gone, leaves only the new Owner', async () => {
+    // Both Owners are gone, and the one other member has never signed in, so nobody can be promoted.
+    const org = await createOrg('Provision successor, both Owners gone');
+    const second = await addMember(org, 'owner', 'Sasha Second');
+    const editor = await addMember(org, 'editor', 'Eden Editor');
+    const sessions = [await signIn(t, org), await signIn(t, second)];
+    for (const owner of [org, second]) await signedInAt(org, owner, new Date());
+    const requests = [
+      await invite(org, { name: 'One', email: 'one@example.com', invitedBy: org.membershipId }),
+      await invite(org, { name: 'Two', email: 'two@example.com', invitedBy: second.membershipId }),
+      await invite(org, { name: 'Tre', email: 'tre@example.com', invitedBy: second.membershipId }),
+    ];
+    const quinn = account('quinn@example.com');
+
+    const result = await restoreOwner(pool, directory({ quinn }), {
+      ...RESTORE,
+      usedRecently: [second.membershipId, org.membershipId],
+      mode: 'successor',
+      successor: { username: 'quinn', name: 'Quinn Example' },
+      replaces: [editor.membershipId, second.membershipId, org.membershipId],
+    });
+
+    const gone = [
+      { id: org.membershipId, previousRole: 'owner', sessionsEnded: 1, invitesCancelled: 1 },
+      { id: second.membershipId, previousRole: 'owner', sessionsEnded: 1, invitesCancelled: 2 },
+      { id: editor.membershipId, previousRole: 'editor', sessionsEnded: 0, invitesCancelled: 0 },
+    ];
+    expect(result).toEqual({
+      ownerId: result.ownerId,
+      removedIds: gone.map(({ id }) => id),
+      sessionsEnded: 2,
+      invitesCancelled: 3,
+      lines: [
+        `Organisation "Provision successor, both Owners gone" (${org.orgId}):`,
+        `Owner membership ${result.ownerId} created.`,
+        `Membership ${org.membershipId} (Owner) removed: 1 session(s) ended, 1 invite(s) cancelled.`,
+        `Membership ${second.membershipId} (Owner) removed: 1 session(s) ended, 2 invite(s) cancelled.`,
+        `Membership ${editor.membershipId} (Editor) removed: 0 session(s) ended, 0 invite(s) cancelled.`,
+        'Disable the identity-provider account of everyone removed.',
+      ],
+    });
+    expect((await members(org.orgId)).filter((m) => !m.removed)).toMatchObject([
+      { id: result.ownerId, oidc_sub: quinn.subject, role: 'owner', display_name: 'Quinn Example' },
+    ]);
+    for (const session of sessions) {
+      expect((await session.fetch('/api/displays')).status).toBe(401);
+    }
+    for (const request of requests) {
+      expect(await inviteRow(org, request)).toMatchObject({ status: 'cancelled', email: null });
+    }
+    expect(await audits(org.orgId, 'invite.cancel')).toHaveLength(3);
+    expect(await audits(org.orgId, 'membership.create')).toHaveLength(1);
+    expect(await audits(org.orgId, 'membership.remove')).toEqual(
+      gone.map(({ id, ...detail }) =>
+        systemRow('membership', id, {
+          ...detail,
+          reason: 'owner_recovery',
+          ...APPROVAL,
+          usedRecently: [second.membershipId, org.membershipId],
+        }),
+      ),
+    );
+  });
+
+  it('stops for everyone it takes for gone who signed in within 7 days, until --used-recently names each', async () => {
+    const day = (at: Date) =>
+      new Intl.DateTimeFormat('en-AU', { dateStyle: 'long', timeZone: 'Australia/Sydney' }).format(
+        at,
+      );
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+    const [ownerLast, editorLast] = [ago(3), ago(6.9)];
+    const org = await createOrg('Provision used recently');
+    const second = await addMember(org, 'owner', 'Sasha Second');
+    const editor = await addMember(org, 'editor', 'Eden Editor');
+    const quiet = await addMember(org, 'viewer', 'Vic Viewer');
+    await signedInAt(org, org, ownerLast);
+    await signedInAt(org, org, ago(5));
+    await signedInAt(org, second, ago(8));
+    await signedInAt(org, editor, ago(8));
+    await signedInAt(org, editor, editorLast);
+    // Not a sign-in: refused at the door, and a sign-in long ago.
+    await signedInAt(org, quiet, ago(1), 'denied');
+    await signedInAt(org, quiet, ago(300));
+    await markSignedIn(org, editor);
+    const before = await members(org.orgId);
+    const everyone = [org, second, editor, quiet].map(({ membershipId }) => membershipId);
+    const quinn = account('quinn@example.com');
+    const replace = (...usedRecently: string[]) =>
+      restoreOwner(pool, directory({ quinn }), {
+        ...APPROVAL,
+        usedRecently,
+        mode: 'successor',
+        successor: { username: 'quinn', name: 'Quinn Example' },
+        replaces: everyone,
+      });
+    const promote = (membershipId: string, ...usedRecently: string[]) =>
+      restoreOwner(pool, directory(), {
+        ...APPROVAL,
+        usedRecently,
+        mode: 'promote',
+        membershipId,
+      });
+
+    // Everyone who was here lately, in one refusal.
+    const stops = (id: string, role: string, last: Date) =>
+      `Membership ${id} (${role}) last signed in to TINNOX on ${day(last)}. Nothing was written. Check with that person first; if they are really gone, run the command again with --used-recently ${id}.`;
+    const ownerStops = stops(org.membershipId, 'Owner', ownerLast);
+    const editorStops = stops(editor.membershipId, 'Editor', editorLast);
+    expect(await refusal(() => replace())).toBe([ownerStops, editorStops].join('\n'));
+    // Naming one person does not let the other go.
+    expect(await refusal(() => replace(org.membershipId))).toBe(editorStops);
+    expect(await refusal(() => replace(editor.membershipId))).toBe(ownerStops);
+
+    // An id it does not stop for: here long ago, another customer's member who was here today, nobody.
+    const stray = (id: string) =>
+      `--used-recently names ${id}, but the command does not stop for that id: it is not somebody this command checks, or they did not sign in within the last 7 days. Nothing was written. Run the command again without --used-recently for this id.`;
+    const other = await createOrg('Provision used recently, another customer');
+    await signedInAt(other, other, ago(0));
+    const nobody = randomUUID();
+    for (const id of [second.membershipId, quiet.membershipId, other.membershipId, nobody]) {
+      expect(await refusal(() => replace(org.membershipId, editor.membershipId, id))).toBe(
+        stray(id),
+      );
+    }
+    expect(await refusal(() => replace(editor.membershipId, nobody))).toBe(
+      [ownerStops, stray(nobody)].join('\n'),
+    );
+
+    // --promote asks about the Owners, not about the member it makes an Owner.
+    expect(await refusal(() => promote(editor.membershipId))).toBe(
+      `Owner ${org.membershipId} last signed in to TINNOX on ${day(ownerLast)}. Nothing was written. Ask that Owner first: while a licence or a trial counts, they can make this person an Owner on the Users page. If that Owner is really gone, run the command again with --used-recently ${org.membershipId}.`,
+    );
+    expect(
+      await refusal(() => promote(editor.membershipId, org.membershipId, editor.membershipId)),
+    ).toBe(stray(editor.membershipId));
+    expect(await members(org.orgId)).toEqual(before);
+    for (const action of ['membership.create', 'membership.remove', 'membership.role_change']) {
+      expect(await audits(org.orgId, action)).toEqual([]);
+    }
+
+    // With each of them named it goes on, and every membership row says who was named.
+    await promote(editor.membershipId, org.membershipId);
+    expect(await audits(org.orgId, 'membership.role_change')).toEqual([
+      systemRow('membership', editor.membershipId, {
+        from: 'editor',
+        to: 'owner',
+        sessionsEnded: 0,
+        invitesCancelled: 0,
+        reason: 'owner_recovery',
+        ...APPROVAL,
+        usedRecently: [org.membershipId],
+      }),
+    ]);
+    const named = [org.membershipId, editor.membershipId];
+    const { ownerId } = await replace(...named);
+    expect((await members(org.orgId)).filter((m) => !m.removed)).toMatchObject([{ id: ownerId }]);
+    for (const action of ['membership.create', 'membership.remove']) {
+      const rows = await audits(org.orgId, action);
+      expect(rows).toHaveLength(action === 'membership.create' ? 1 : 4);
+      for (const row of rows) expect(row).toMatchObject({ detail: { usedRecently: named } });
+    }
+  });
+
+  it.each(['promote', 'successor'] as const)(
+    '--%s waits for an Owner who is signing in, and then stops',
+    async (mode) => {
+      const org = await createOrg(`Provision sign-in under way, ${mode}`);
+      const editor = await addMember(org, 'editor', 'Eden Editor');
+      await markSignedIn(org, editor);
+      // As the sign-in does: the member's row first, its audit row last, both in one transaction.
+      const signingIn = await superuser();
+      try {
+        await signingIn.query('BEGIN');
+        await signingIn.query("SET LOCAL session_replication_role = 'replica'");
+        await signingIn.query('SELECT 1 FROM public.membership WHERE id = $1 FOR NO KEY UPDATE', [
+          org.membershipId,
+        ]);
+        await signingIn.query(LOGIN_ROW, [new Date(), org.orgId, org.membershipId, 'success']);
+        const run = restoreOwner(pool, directory({ quinn: account('quinn@example.com') }), {
+          ...RESTORE,
+          ...(mode === 'promote'
+            ? { mode, membershipId: editor.membershipId }
+            : {
+                mode,
+                successor: { username: 'quinn', name: 'Quinn Example' },
+                replaces: [org.membershipId, editor.membershipId],
+              }),
+        }).then(
+          () => 'an Owner was made',
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+        await waitForLockWaiters(
+          t.testSql('reads which backend waits for the row of the Owner who is signing in'),
+          backendPid(signingIn),
+          1,
+          'the run never waited for the Owner who is signing in',
+          { waiter: run },
+        );
+        await signingIn.query('COMMIT');
+        expect(await run).toMatch(
+          new RegExp(
+            `^${mode === 'promote' ? `Owner ${org.membershipId}` : `Membership ${org.membershipId} \\(Owner\\)`} last signed in to TINNOX on `,
+            'u',
+          ),
+        );
+      } finally {
+        await signingIn.end();
+      }
+      expect((await members(org.orgId)).filter((m) => !m.removed)).toMatchObject([
+        { id: org.membershipId, role: 'owner' },
+        { id: editor.membershipId, role: 'editor' },
+      ]);
+    },
+  );
+
+  it('--replaces refuses any list but the active members, and changes nothing', async () => {
+    const org = await createOrg('Provision successor, wrong list');
+    const second = await addMember(org, 'owner', 'Sasha Second');
+    const left = await addMember(org, 'viewer', 'Lee Left');
+    await removeMember(org, left);
+    const other = await createOrg('Provision successor, another customer');
+    const before = [await members(org.orgId), await members(other.orgId)];
+    const run = (replaces: readonly string[]) =>
+      refusal(() =>
+        restoreOwner(pool, directory({ quinn: account('quinn@example.com') }), {
+          ...RESTORE,
+          mode: 'successor',
+          successor: { username: 'quinn', name: 'Quinn Example' },
+          replaces,
+        }),
+      );
+    const both = [org.membershipId, second.membershipId];
+
+    expect(await run([randomUUID()])).toBe(
+      'no membership has the first --replaces id; nothing was written',
+    );
+    expect(await run([org.membershipId])).toBe(
+      '--replaces must name every active member of one organisation and nobody else: the organisation of the first id has 2 active members, and you named 1 of them; nothing was written. If someone is still there, do not replace anybody: if that person is an Owner, no new Owner is needed, and another member who has signed in can be made an Owner with --promote',
+    );
+    // One name twice is one name: it does not stand for the other member.
+    expect(await run([org.membershipId, org.membershipId])).toMatch(/you named 1 of them;/);
+    // Someone removed before, another customer's member, an id nobody has.
+    for (const stranger of [left.membershipId, other.membershipId, randomUUID()]) {
+      expect(await run([...both, stranger])).toMatch(
+        /first id has 2 active members, and you named 2 of them and 1 more id\(s\);/,
+      );
+    }
+    // The first id is another customer's: the counts are that customer's, and the answer says so.
+    expect(await run([other.membershipId, ...both])).toMatch(
+      /organisation of the first id has 1 active member, and you named 1 of them and 2 more id\(s\);/,
+    );
+    expect([await members(org.orgId), await members(other.orgId)]).toEqual(before);
+    for (const action of ['membership.create', 'membership.remove', 'invite.cancel']) {
+      expect(await audits(org.orgId, action)).toEqual([]);
+    }
+  });
+
+  it('--replaces sees a member who joins while it starts, and refuses', async () => {
+    const org = await createOrg('Provision successor, joined meanwhile');
+    const request = await invite(org, {
+      name: 'Jo Joins',
+      email: 'jo@example.com',
+      invitedBy: org.membershipId,
+    });
+    const secondPool = await connectMigrator(process.env['TEST_DATABASE_MIGRATOR_URL'] ?? '', {
+      applicationName: 'tinnox-provision',
+    });
+    // The invite is fulfilled after the command has found the organisation and before it holds the
+    // organisation's membership lock.
+    let reached: () => void = () => undefined;
+    const atLock = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let release: () => void = () => undefined;
+    const joined = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const racing = intercepted(pool, async (text) => {
+      if (!text.includes('pg_advisory_xact_lock')) return;
+      reached();
+      await joined;
+    });
+    try {
+      const refused = refusal(() =>
+        restoreOwner(racing, directory({ quinn: account('quinn@example.com') }), {
+          ...RESTORE,
+          mode: 'successor',
+          successor: { username: 'quinn', name: 'Quinn Example' },
+          replaces: [org.membershipId],
+        }),
+      );
+      await Promise.race([atLock, refused]);
+      await fulfil(secondPool, directory({ jo: account('jo@example.com') }), {
+        inviteId: request,
+        username: 'jo',
+        confirmedWith: 'TICKET-9',
+        executedBy: STAFF,
+      }).finally(() => {
+        release();
+      });
+      expect(await refused).toMatch(/first id has 2 active members, and you named 1 of them;/);
+    } finally {
+      await secondPool.end();
+    }
+    expect((await members(org.orgId)).filter((m) => !m.removed)).toMatchObject([
+      { id: org.membershipId, role: 'owner' },
+      { display_name: 'Jo Joins', role: 'editor' },
+    ]);
   });
 });
 
@@ -1290,11 +1695,7 @@ async function administrator<R extends pg.QueryResultRow>(
   text: string,
   values: readonly unknown[] = [],
 ): Promise<R[]> {
-  const url = new URL(migratorUrl());
-  url.username = 'postgres';
-  url.password = encodeURIComponent(process.env['POSTGRES_SUPERUSER_PASSWORD'] ?? '');
-  const client = new pg.Client({ connectionString: url.toString() });
-  await client.connect();
+  const client = await superuser();
   try {
     return (await client.query<R>(text, [...values])).rows;
   } finally {
@@ -1325,6 +1726,34 @@ async function licences(orgId: OrgId): Promise<StoredLicence[]> {
   });
 }
 
+/** The contacts a licence is recorded with in these cases (licence e-mail design section 3.1). */
+const CONTACTS: ContactsGiven = { emails: ['licences@example.com'], confirmedWith: 'T-30' };
+
+interface StoredContact {
+  readonly email: string;
+  readonly confirmed_at: Date | null;
+  readonly confirm_links: number;
+  readonly confirm_token_hash: Buffer | null;
+}
+
+/** The organisation's licence contacts, read inside it as the migrator. */
+async function contacts(orgId: OrgId): Promise<StoredContact[]> {
+  return withOrg(pool, orgId, async (tx) => {
+    const { rows } = await tx.query<StoredContact>(
+      `SELECT email, confirmed_at, confirm_links, confirm_token_hash
+       FROM licence_contact WHERE org_id = app_org_id() ORDER BY email`,
+    );
+    return rows;
+  });
+}
+
+/** A licence contact recorded directly, as a fixture: the organisation then has one. */
+async function addContact(orgId: OrgId, email = 'licences@example.com'): Promise<void> {
+  await withOrg(pool, orgId, (tx) =>
+    tx.query('INSERT INTO licence_contact (org_id, email) VALUES (app_org_id(), $1)', [email]),
+  );
+}
+
 /** licence-grant's arguments for `org`, named `name`: a licence of 3 screens for a year from now. */
 function licenceArgs(
   org: TestOrg,
@@ -1340,6 +1769,7 @@ function licenceArgs(
     reason: 'contract',
     requestRef: 'REQ-L1',
     executedBy: STAFF,
+    contacts: null,
   };
 }
 
@@ -1373,6 +1803,7 @@ async function orgCreateCase(
         requestRef,
         executedBy: STAFF,
         licence,
+        contacts: licence === 'try-out' ? null : CONTACTS,
       }),
     // The organisation, and any licence of the run in any organisation.
     state: async () => [
@@ -1424,21 +1855,46 @@ const AUDIT_FAILURE_CASES: {
           until: sydneyDay(365),
           reason: 'pilot',
         },
-        ['membership.create', 'org.licence_grant'],
+        ['membership.create', 'org.licence_grant', 'org.licence_contact_set'],
       ),
   ],
+  // The licence and its contacts are one change: whichever row fails, neither is kept.
   'licence-grant': [
     async () => {
       const org = await createOrg('Provision audit failure, licence-grant');
       return {
-        writes: ['org.licence_grant'],
+        writes: ['org.licence_grant', 'org.licence_contact_set'],
         orgId: () => Promise.resolve(org.orgId),
         run: () =>
           PROVISION_COMMANDS['licence-grant'].run(pool, directory(), {
             ...licenceArgs(org, 'Provision audit failure, licence-grant'),
             requestRef: 'REQ-L14',
+            contacts: CONTACTS,
           }),
-        state: () => licences(org.orgId),
+        state: async () => [await licences(org.orgId), await contacts(org.orgId)],
+      };
+    },
+  ],
+  'licence-contact': [
+    async () => {
+      const name = 'Provision audit failure, licence-contact';
+      const org = await createOrg(name);
+      await addContact(org.orgId, 'stays@example.com');
+      await addContact(org.orgId, 'goes@example.com');
+      return {
+        writes: ['org.licence_contact_set'],
+        orgId: () => Promise.resolve(org.orgId),
+        run: () =>
+          PROVISION_COMMANDS['licence-contact'].run(pool, directory(), {
+            orgId: org.orgId,
+            orgName: name,
+            emails: ['stays@example.com', 'new@example.com'],
+            removedOnRequest: false,
+            requestRef: 'REQ-C14',
+            confirmedWith: 'T-14',
+            executedBy: STAFF,
+          }),
+        state: () => contacts(org.orgId),
       };
     },
   ],
@@ -1446,6 +1902,7 @@ const AUDIT_FAILURE_CASES: {
     async () => {
       const name = 'Provision audit failure, licence-end';
       const org = await createOrg(name);
+      await addContact(org.orgId);
       const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
       return {
         writes: ['org.licence_end'],
@@ -1553,7 +2010,7 @@ const AUDIT_FAILURE_CASES: {
         orgId: () => Promise.resolve(org.orgId),
         run: () =>
           PROVISION_COMMANDS['restore-owner'].run(pool, directory(), {
-            ...APPROVAL,
+            ...RESTORE,
             mode: 'promote',
             membershipId: admin.membershipId,
           }),
@@ -1577,10 +2034,10 @@ const AUDIT_FAILURE_CASES: {
         orgId: () => Promise.resolve(lost.orgId),
         run: () =>
           PROVISION_COMMANDS['restore-owner'].run(pool, directory({ quinn }), {
-            ...APPROVAL,
+            ...RESTORE,
             mode: 'successor',
             successor: { username: 'quinn', name: 'Quinn Example' },
-            replaces: lost.membershipId,
+            replaces: [lost.membershipId],
           }),
         state: async () => [
           await members(lost.orgId),
@@ -1747,6 +2204,17 @@ describe('provision-member, every command', () => {
   });
 });
 
+/** Runs one command line as the CLI does after parsing; returns the exit code and the output. */
+async function cli(argv: string[]): Promise<{ code: number; out: string[]; err: string[] }> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = reportEnd(await settle(runInvocation(pool, directory(), parseInvocation(argv))), {
+    log: (line) => out.push(line),
+    error: (line) => err.push(String(line)),
+  });
+  return { code, out, err };
+}
+
 // Staff-approved licences (docs/licence-phase-1-build-spec.md sections 3.5, 4 and 5; approvals 8
 // to 13 of section 10): org-create's first licence and the three licence commands.
 describe('provision-member licences', () => {
@@ -1758,17 +2226,6 @@ describe('provision-member licences', () => {
     );
     if (row === undefined) throw new Error('no count');
     return row;
-  }
-
-  /** Runs one command line as the CLI does after parsing; returns the exit code and the output. */
-  async function cli(argv: string[]): Promise<{ code: number; out: string[]; err: string[] }> {
-    const out: string[] = [];
-    const err: string[] = [];
-    const code = reportEnd(await settle(runInvocation(pool, directory(), parseInvocation(argv))), {
-      log: (line) => out.push(line),
-      error: (line) => err.push(String(line)),
-    });
-    return { code, out, err };
   }
 
   const grantLine = (org: TestOrg, name: string, extra: readonly string[] = []): string[] => [
@@ -1792,10 +2249,15 @@ describe('provision-member licences', () => {
     ...extra,
   ];
 
-  /** A try-out organisation: these cases count and judge the licences the commands write. */
+  /**
+   * A try-out organisation with one licence contact, so licence-grant takes it without --contact:
+   * these cases count and judge the licences the commands write.
+   */
   async function newOrg(label: string): Promise<{ org: TestOrg; name: string }> {
     const name = `${label} ${randomUUID().slice(0, 8)}`;
-    return { org: await createOrg(name, { tryOut: true }), name };
+    const org = await createOrg(name, { tryOut: true });
+    await addContact(org.orgId);
+    return { org, name };
   }
 
   it("counts these cases' days as calendar days across a change of Sydney's clocks", () => {
@@ -1817,6 +2279,7 @@ describe('provision-member licences', () => {
       requestRef: 'REQ-L20',
       executedBy: STAFF,
       licence: { plan: 'custom', screens: 40, from: null, until, reason: 'hardware_included' },
+      contacts: { emails: ['ops@example.com', 'billing@example.com'], confirmedWith: 'T-20' },
     });
     const [licence, ...more] = await licences(result.orgId);
     expect(more).toEqual([]);
@@ -1844,7 +2307,29 @@ describe('provision-member licences', () => {
       }),
     ]);
     expect(await audits(result.orgId, 'membership.create')).toHaveLength(1);
+    // Its licence contacts, unconfirmed and with no link, in the same change, with their row.
+    expect(await contacts(result.orgId)).toEqual([
+      {
+        email: 'billing@example.com',
+        confirmed_at: null,
+        confirm_links: 0,
+        confirm_token_hash: null,
+      },
+      { email: 'ops@example.com', confirmed_at: null, confirm_links: 0, confirm_token_hash: null },
+    ]);
+    expect(await audits(result.orgId, 'org.licence_contact_set')).toEqual([
+      systemRow('organization', result.orgId, {
+        before: 0,
+        after: 2,
+        requestRef: 'REQ-L20',
+        confirmedWith: 'T-20',
+        executedBy: STAFF,
+      }),
+    ]);
     expect(result.lines).toContain(`Licence ${result.licenceNumber ?? ''} written.`);
+    expect(result.lines).toContain(
+      'Licence contacts: 0 before, 2 now (0 kept as they were, 2 added unconfirmed, 0 removed).',
+    );
     expect(result.lines.some((line) => line.startsWith('State: active, limit 40 screens'))).toBe(
       true,
     );
@@ -1861,6 +2346,7 @@ describe('provision-member licences', () => {
           requestRef: 'REQ-L21',
           executedBy: STAFF,
           licence: { plan: 'essential', screens: 1, from: sydneyDay(-2), until, reason: 'demo' },
+          contacts: CONTACTS,
         }),
       ),
     ).toMatch(/before today in Sydney/);
@@ -1928,6 +2414,25 @@ describe('provision-member licences', () => {
     expect(same.code).toBe(0);
     expect(same.out[0]).toBe(
       `Licence ${written?.licence_number ?? ''} was already written for request reference Q-2027-001; nothing changed.`,
+    );
+    expect(same.out[1]).not.toMatch(/contacts/);
+    expect(await everywhere()).toEqual(before);
+
+    // With --contact, the repeat says the contacts were not changed, and changes none.
+    const withContact = await cli(
+      grantLine(org, name, ['--contact', 'other@example.com', '--confirmed-with', 'T-1']),
+    );
+    expect(withContact.code).toBe(0);
+    expect(withContact.out[1]).toBe(
+      'The licence contacts were not changed: use licence-contact to change them.',
+    );
+    expect(await everywhere()).toEqual(before);
+    // The list on file, in any order and case: true for a repeat too.
+    const onFile = await cli(
+      grantLine(org, name, ['--contact', 'LICENCES@example.com', '--confirmed-with', 'T-1']),
+    );
+    expect(onFile.out[1]).toBe(
+      'The licence contacts are already these 1; this run wrote nothing about them.',
     );
     expect(await everywhere()).toEqual(before);
 
@@ -2074,6 +2579,7 @@ describe('provision-member licences', () => {
       trial: 7,
       requestRef,
       executedBy: STAFF,
+      contacts: null,
     });
     // Two runs as two processes: each on its own provisioning connection (a pool holds one), and
     // each held at its insert until both are there. So both have looked inside the organisation
@@ -2237,7 +2743,7 @@ describe('provision-member licences', () => {
       () => null,
       (caught: unknown) => caught,
     );
-    expect(String(error)).toMatch(/no free licence number after 5 draws; nothing was written/);
+    expect(String(error)).toBe('Error: no free licence number after 5 draws');
     expect(tries).toBe(5);
     expect(await everywhere()).toEqual(before);
   });
@@ -2251,6 +2757,7 @@ describe('provision-member licences', () => {
     trial: 7,
     requestRef,
     executedBy: STAFF,
+    contacts: null,
   });
 
   it('[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing', async () => {
@@ -2320,6 +2827,7 @@ describe('provision-member licences', () => {
       requestRef: 'REQ-TC1',
       executedBy: STAFF,
       licence: { plan: 'essential', screens: 2, trial: 30 },
+      contacts: CONTACTS,
     });
     const [trial, ...more] = await licences(result.orgId);
     expect(more).toEqual([]);
@@ -2436,6 +2944,90 @@ describe('provision-member licences', () => {
     expect(early.lines.some((line) => line.startsWith('State: active, limit 4 screens'))).toBe(
       true,
     );
+  });
+
+  it('says when two or more licences count at once, and offers the end of a trial that runs into a licence, once', async () => {
+    const { org, name } = await newOrg('Overlap');
+    const trial = (await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TG1')))
+      .licenceNumber;
+    const grant = (from: number, until: number, screens: number, requestRef: string) =>
+      licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        screens,
+        from: sydneyDay(from),
+        until: sydneyDay(until),
+        requestRef,
+      });
+    const ending = (until: string) =>
+      `  licence-end --org ${org.orgId} --org-name '${name}' --licence ${trial} ${until} --request-ref <ref> --executed-by <staff>`;
+    const overlap = (from: number, until: number, limit: number, numbers: string) =>
+      `From ${sydneyDay(from)} to ${sydneyDay(until)} (Sydney) the limit is ${String(limit)} screens, because licences ${numbers} count.`;
+    const commands = (lines: readonly string[]) =>
+      lines.filter((line) => line.startsWith('  licence-end '));
+    const overlaps = (lines: readonly string[]) => lines.filter((line) => /^From /.test(line));
+    const list = async () => (await cli(['licence-list', '--org', org.orgId])).out;
+    expect(overlaps(await list())).toEqual([]);
+
+    // The trial's last day is day 7: a licence from day 5 to day 6 leaves day 7 to the trial.
+    const first = await grant(5, 6, 2, 'REQ-TG2');
+    const warning = `Ending the trial early leaves the organisation locked after the licence's last day, ${sydneyDay(6)} (Sydney): the trial would have run until ${sydneyDay(7)}.`;
+    expect(first.lines.slice(1, 4)).toEqual([
+      warning,
+      `The licence and trial ${trial} add up from ${sydneyDay(5)} until the licence's last day, ${sydneyDay(6)} (Sydney): this licence's 2 screens and the trial's 3. To end the trial the day before the licence starts, run this the way you ran this command:`,
+      ending(`--until ${sydneyDay(4)}`),
+    ]);
+    expect(commands(first.lines)).toHaveLength(1);
+    const pair = overlap(5, 6, 5, `${trial} and ${first.licenceNumber} both`);
+    expect(overlaps(first.lines)).toEqual([pair]);
+    const listed = await list();
+    expect(listed.slice(listed.indexOf(pair), -1)).toEqual([
+      pair,
+      warning,
+      'To end the trial the day before the licence starts, run this the way you ran this command:',
+      ending(`--until ${sydneyDay(4)}`),
+    ]);
+
+    // A second licence from day 6: three count on that day, and no day is left without one.
+    const second = await grant(6, 90, 1, 'REQ-TG3');
+    const three = `${trial}, ${first.licenceNumber} and ${second.licenceNumber} all`;
+    expect(overlaps(second.lines)).toEqual([
+      overlap(5, 5, 5, `${trial} and ${first.licenceNumber} both`),
+      overlap(6, 6, 6, three),
+      overlap(7, 7, 4, `${trial} and ${second.licenceNumber} both`),
+    ]);
+    expect(commands(second.lines)).toEqual([ending(`--until ${sydneyDay(5)}`)]);
+    expect((await list()).filter((line) => line.startsWith('Ending the trial early'))).toEqual([]);
+
+    // A void licence neither counts nor cuts a time in two; ending the trial ends the overlap.
+    const third = await grant(7, 60, 1, 'REQ-TG4');
+    const end = (licenceNumber: string, how: LicenceEndArgs['end'], requestRef: string) =>
+      licenceEnd(pool, directory(), {
+        orgId: org.orgId,
+        orgName: name,
+        licenceNumber,
+        end: how,
+        requestRef,
+        executedBy: STAFF,
+      });
+    await end(first.licenceNumber, { how: 'until', until: sydneyDay(5) }, 'REQ-TG5');
+    const voided = await end(third.licenceNumber, { how: 'void' }, 'REQ-TG6');
+    expect(overlaps(voided.lines)).toEqual([
+      overlap(5, 5, 5, `${trial} and ${first.licenceNumber} both`),
+      overlap(6, 7, 4, `${trial} and ${second.licenceNumber} both`),
+    ]);
+    expect(commands(voided.lines)).toEqual([ending(`--until ${sydneyDay(4)}`)]);
+    const ended = await end(trial, { how: 'until', until: sydneyDay(4) }, 'REQ-TG7');
+    expect(overlaps(ended.lines)).toEqual([]);
+    expect(commands(ended.lines)).toEqual([]);
+
+    // A licence from today beside the trial, which still counts until day 4: --now ends it.
+    const now = await grant(0, 90, 7, 'REQ-TG8');
+    expect(overlaps(now.lines)).toEqual([
+      overlap(0, 4, 10, `${now.licenceNumber} and ${trial} both`),
+      overlap(5, 5, 9, `${now.licenceNumber} and ${first.licenceNumber} both`),
+      overlap(6, 90, 8, `${now.licenceNumber} and ${second.licenceNumber} both`),
+    ]);
+    expect(commands(now.lines)).toEqual([ending('--now')]);
   });
 
   it('offers the end of the trial on the day before a licence that starts later, and licence-end leaves no time without one', async () => {
@@ -2850,6 +3442,7 @@ describe('provision-member licences', () => {
   it('warns when a coming end of a licence would park screens, one line for each drop, with its Sydney day, at any distance', async () => {
     const name = `Licence drop ${randomUUID().slice(0, 8)}`;
     const org = await createOrg(name, { licenceScreens: 3 });
+    await addContact(org.orgId);
     const [fixture] = await licences(org.orgId);
     const owner = await signIn(t, org);
     for (const label of ['Drop one', 'Drop two', 'Drop three']) {
@@ -2916,11 +3509,50 @@ describe('provision-member licences', () => {
     ]);
   });
 
+  it('warns of a smaller licence after days with none, also while the organisation is locked', async () => {
+    const name = `Licence gap ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 3 });
+    await addContact(org.orgId);
+    const [fixture] = await licences(org.orgId);
+    const owner = await signIn(t, org);
+    for (const label of ['Gap one', 'Gap two', 'Gap three']) {
+      await pairPlayer(t, owner, (await createDisplay(owner, org, label)).id);
+    }
+    const end = (how: Parameters<typeof licenceEnd>[2]['end'], requestRef: string) =>
+      licenceEnd(pool, directory(), {
+        orgId: org.orgId,
+        orgName: name,
+        licenceNumber: fixture?.licence_number ?? '',
+        end: how,
+        requestRef,
+        executedBy: STAFF,
+      });
+    const warnings = (lines: readonly string[]) =>
+      lines.filter((line) => line.startsWith('WARNING'));
+    const drop = `WARNING: from ${sydneyDay(20)} (Sydney) the limit will be 1 screen and 3 are connected: the 2 added last will be parked then, unless screens are disconnected or another licence is granted.`;
+    // The licence of 3 ends on day 10, and the next, of 1 screen, starts on day 20.
+    await end({ how: 'until', until: sydneyDay(10) }, 'REQ-G1');
+    const next = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      screens: 1,
+      from: sydneyDay(20),
+      requestRef: 'REQ-G2',
+    });
+    expect(warnings(next.lines)).toEqual([drop]);
+
+    const locked = await end({ how: 'now' }, 'REQ-G3');
+    expect(warnings(locked.lines)).toEqual([
+      'WARNING: 3 screens connected, more than the limit of 0.',
+      drop,
+    ]);
+  });
+
   it('warns when more screens are connected than the limit', async () => {
     // Its screens are paired under a two-screen licence, as pairing is a licensed write; then the
     // licence is ended and a smaller one granted, so more screens are connected than the limit.
     const name = `Licence over ${randomUUID().slice(0, 8)}`;
     const org = await createOrg(name, { licenceScreens: 2 });
+    await addContact(org.orgId);
     const [fixture] = await licences(org.orgId);
     const owner = await signIn(t, org);
     const first = await createDisplay(owner, org, 'Over limit one');
@@ -2964,5 +3596,437 @@ describe('provision-member licences', () => {
     const afterRevoke = await cli(['licence-list', '--org', org.orgId]);
     expect(afterRevoke.out.at(-1)).toBe('Screens connected: 1.');
     expect(afterRevoke.out.some((line) => line.startsWith('WARNING'))).toBe(false);
+  });
+});
+
+// Licence contacts (docs/licence-email-phase-design.md section 3.1; slice E3): licence-contact,
+// and --contact on the commands that write a licence, which never leave an organisation without
+// a contact.
+describe('provision-member licence contacts', () => {
+  /** How many rows the whole database holds of the three tables these commands may write. */
+  async function totals(): Promise<{ audit: number; licences: number; contacts: number }> {
+    const [row] = await administrator<{ audit: number; licences: number; contacts: number }>(
+      `SELECT (SELECT count(*)::int FROM public.audit_event) AS audit,
+              (SELECT count(*)::int FROM public.licence_grant) AS licences,
+              (SELECT count(*)::int FROM public.licence_contact) AS contacts`,
+    );
+    if (row === undefined) throw new Error('no count');
+    return row;
+  }
+
+  /** A try-out organisation with no licence contact. */
+  async function bareOrg(label: string): Promise<{ org: TestOrg; name: string }> {
+    const name = `${label} ${randomUUID().slice(0, 8)}`;
+    return { org: await createOrg(name, { tryOut: true }), name };
+  }
+
+  const setLine = (org: TestOrg, name: string, set: string, extra: readonly string[] = []) => [
+    'licence-contact',
+    '--org',
+    org.orgId,
+    '--org-name',
+    name,
+    '--set',
+    set,
+    '--request-ref',
+    'REQ-C1',
+    '--confirmed-with',
+    'T-31',
+    '--executed-by',
+    STAFF,
+    ...extra,
+  ];
+
+  /** The contacts' ids by address, to show that a row was kept, not written again. */
+  async function contactIds(orgId: OrgId): Promise<Record<string, string>> {
+    return withOrg(pool, orgId, async (tx) => {
+      const { rows } = await tx.query<{ id: string; email: string }>(
+        'SELECT id, email FROM licence_contact WHERE org_id = app_org_id()',
+      );
+      return Object.fromEntries(rows.map((row) => [row.email, row.id]));
+    });
+  }
+
+  /** Confirms a contact as the confirmation link will (slice E4): a link out, then opened. */
+  async function confirm(orgId: OrgId, email: string): Promise<void> {
+    await withOrg(pool, orgId, async (tx) => {
+      await tx.query(
+        `UPDATE licence_contact
+         SET confirm_token_hash = $2, confirm_expires_at = now() + interval '14 days', confirm_links = 1
+         WHERE org_id = app_org_id() AND email = $1`,
+        [email, randomBytes(32)],
+      );
+      await tx.query(
+        `UPDATE licence_contact
+         SET confirmed_at = now(), confirm_token_hash = NULL, confirm_expires_at = NULL
+         WHERE org_id = app_org_id() AND email = $1`,
+        [email],
+      );
+    });
+  }
+
+  it('replaces the list: an address that stays keeps its row and confirmation, a removed one is deleted, a new one starts unconfirmed; one audit row of counts, no address', async () => {
+    const { org, name } = await bareOrg('Contacts replaced');
+    await addContact(org.orgId, 'stays@example.com');
+    await addContact(org.orgId, 'goes@example.com');
+    await confirm(org.orgId, 'stays@example.com');
+    const [kept] = (await contacts(org.orgId)).filter((c) => c.email === 'stays@example.com');
+    const keptId = (await contactIds(org.orgId))['stays@example.com'];
+
+    const { code, out } = await cli(setLine(org, name, 'Stays@Example.com,new@example.com'));
+    expect(code).toBe(0);
+    expect(await contacts(org.orgId)).toEqual([
+      { email: 'new@example.com', confirmed_at: null, confirm_links: 0, confirm_token_hash: null },
+      kept,
+    ]);
+    expect(kept?.confirmed_at).not.toBeNull();
+    expect(kept?.confirm_links).toBe(1);
+    expect((await contactIds(org.orgId))['stays@example.com']).toBe(keptId);
+
+    const rows = (await audits(org.orgId, 'org.licence_contact_set')) as { detail: unknown }[];
+    expect(rows).toEqual([
+      systemRow('organization', org.orgId, {
+        before: 2,
+        after: 2,
+        requestRef: 'REQ-C1',
+        confirmedWith: 'T-31',
+        executedBy: STAFF,
+      }),
+    ]);
+    expect(LicenceContactSetAuditDetailSchema.safeParse(rows[0]?.detail).success).toBe(true);
+    // No address, in the row or on the terminal.
+    expect(JSON.stringify(rows)).not.toContain('@');
+    expect(out.join('\n')).not.toContain('@');
+    expect(out).toContain(
+      'Licence contacts: 2 before, 2 now (1 kept as they were, 1 added unconfirmed, 1 removed).',
+    );
+  });
+
+  it('a repeat of the same list, in any order and case, writes nothing and no audit row', async () => {
+    const { org, name } = await bareOrg('Contacts repeat');
+    expect((await cli(setLine(org, name, 'a@example.com,b@example.com'))).code).toBe(0);
+    const before = await totals();
+    const stored = await contacts(org.orgId);
+    const repeat = await cli(setLine(org, name, 'B@example.com,a@example.com'));
+    expect(repeat.code).toBe(0);
+    expect(repeat.out.at(-1)).toMatch(
+      /its licence contacts are already these 2; nothing changed\.$/,
+    );
+    expect(await totals()).toEqual(before);
+    expect(await contacts(org.orgId)).toEqual(stored);
+    expect(await audits(org.orgId, 'org.licence_contact_set')).toHaveLength(1);
+  });
+
+  it('takes up to five, refuses six or none, and none only with --removed-on-request, audited with after = 0', async () => {
+    const { org, name } = await bareOrg('Contacts bounds');
+    const five = ['a', 'b', 'c', 'd', 'e'].map((n) => `${n}@example.com`);
+    expect((await cli(setLine(org, name, five.join(',')))).code).toBe(0);
+    expect(await contacts(org.orgId)).toHaveLength(5);
+    const args = {
+      orgId: org.orgId,
+      orgName: name,
+      requestRef: 'REQ-C2',
+      confirmedWith: 'T-32',
+      executedBy: STAFF,
+    };
+    const before = await totals();
+    // Past the parser too: the command itself refuses a sixth and an empty list.
+    expect(
+      await refusal(() =>
+        licenceContact(pool, directory(), {
+          ...args,
+          emails: [...five, 'f@example.com'],
+          removedOnRequest: false,
+        }),
+      ),
+    ).toMatch(/at most 5 licence contacts/);
+    expect(
+      await refusal(() =>
+        licenceContact(pool, directory(), { ...args, emails: [], removedOnRequest: false }),
+      ),
+    ).toMatch(/--removed-on-request/);
+    expect(
+      await refusal(() =>
+        licenceContact(pool, directory(), {
+          ...args,
+          emails: ['a@example.com', 'a@example.com'],
+          removedOnRequest: false,
+        }),
+      ),
+    ).toMatch(/given twice/);
+    // The organisation named by a wrong name: refused as every licence command refuses it.
+    const wrong = await cli(setLine(org, `${name} Pty`, 'a@example.com'));
+    expect(wrong.code).toBe(1);
+    expect(wrong.err.join('\n')).toMatch(/the organisation id and name do not match/);
+    expect(await totals()).toEqual(before);
+
+    const removed = await cli(setLine(org, name, '', ['--removed-on-request']));
+    expect(removed.code).toBe(0);
+    expect(await contacts(org.orgId)).toEqual([]);
+    expect((await audits(org.orgId, 'org.licence_contact_set')).at(-1)).toEqual(
+      systemRow('organization', org.orgId, {
+        before: 5,
+        after: 0,
+        requestRef: 'REQ-C1',
+        confirmedWith: 'T-31',
+        executedBy: STAFF,
+      }),
+    );
+    expect(removed.out.at(-1)).toBe(
+      'The organisation has no licence contact now: it gets no new licence notices; a hold already announced still starts on its day; where the daily staff e-mail is switched on, it names this customer once a licence has started, until a contact is recorded.',
+    );
+    const again = await cli(setLine(org, name, '', ['--removed-on-request']));
+    expect(again.out.at(-1)).toMatch(/it already has no licence contact; nothing changed\.$/);
+    expect(await audits(org.orgId, 'org.licence_contact_set')).toHaveLength(2);
+  });
+
+  it('two licence-contact runs at once on one organisation: the second waits for the first, then replaces its list, never more than five', async () => {
+    const { org, name } = await bareOrg('Contacts race');
+    const run = (emails: readonly string[], requestRef: string) => ({
+      orgId: org.orgId,
+      orgName: name,
+      emails: [...emails],
+      removedOnRequest: false,
+      requestRef,
+      confirmedWith: 'T-33',
+      executedBy: STAFF,
+    });
+    // Three each: six together, one more than an organisation may have.
+    const first = ['a', 'b', 'c'].map((n) => `${n}@example.com`);
+    const second = ['d', 'e', 'f'].map((n) => `${n}@example.com`);
+    // Two runs as two processes, each on its own provisioning connection. The first is held at
+    // its insert, after it locked the organisation's row and deleted, until the second waits for
+    // that lock: without the lock the second would read no list, add its three, and both commit.
+    const secondPool = await connectMigrator(process.env['TEST_DATABASE_MIGRATOR_URL'] ?? '', {
+      applicationName: 'tinnox-provision',
+    });
+    let atInsert: () => void = () => undefined;
+    let goOn: () => void = () => undefined;
+    const reachedInsert = new Promise<void>((resolve) => {
+      atInsert = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    const held = intercepted(pool, async (text) => {
+      if (!text.includes('INSERT INTO licence_contact')) return;
+      atInsert();
+      await released;
+    });
+    let outcomes: PromiseSettledResult<Awaited<ReturnType<typeof licenceContact>>>[];
+    try {
+      // A run that ends before its insert opens the gate: the case then fails below, not hangs.
+      const one = licenceContact(held, directory(), run(first, 'REQ-R1')).finally(goOn);
+      await Promise.race([reachedInsert, one.catch(() => undefined)]);
+      let twoEnded = false;
+      const two = licenceContact(secondPool, directory(), run(second, 'REQ-R2')).finally(() => {
+        twoEnded = true;
+      });
+      try {
+        const deadline = Date.now() + 15_000;
+        for (;;) {
+          const ended = twoEnded;
+          const waiting = await administrator(
+            `SELECT 1 FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'
+                AND query LIKE 'SELECT id FROM organization WHERE id = app_org_id() FOR NO KEY UPDATE%'`,
+          );
+          if (waiting.length > 0) break;
+          if (ended) throw new Error('the second run ended without waiting for the first');
+          if (Date.now() > deadline) throw new Error('the second run did not wait within 15 s');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+      } finally {
+        goOn();
+      }
+      outcomes = await Promise.allSettled([one, two]);
+    } finally {
+      goOn();
+      await secondPool.end();
+    }
+    expect(outcomes.map((outcome) => outcome.status)).toEqual(['fulfilled', 'fulfilled']);
+
+    // The second read the first's commit: it removed those three and left its own.
+    expect((await contacts(org.orgId)).map((c) => c.email)).toEqual(second);
+    expect(await audits(org.orgId, 'org.licence_contact_set')).toEqual([
+      systemRow('organization', org.orgId, {
+        before: 0,
+        after: 3,
+        requestRef: 'REQ-R1',
+        confirmedWith: 'T-33',
+        executedBy: STAFF,
+      }),
+      systemRow('organization', org.orgId, {
+        before: 3,
+        after: 3,
+        requestRef: 'REQ-R2',
+        confirmedWith: 'T-33',
+        executedBy: STAFF,
+      }),
+    ]);
+  });
+
+  it('licence-grant refuses, writing nothing, an organisation with no contact unless --contact names one; with it, the licence and the list are one change', async () => {
+    const { org, name } = await bareOrg('Contacts grant');
+    const before = await totals();
+    expect(await refusal(() => licenceGrant(pool, directory(), licenceArgs(org, name)))).toMatch(
+      /^the organisation has no licence contact, and a licence is never recorded without one/,
+    );
+    expect(
+      await refusal(() =>
+        licenceGrant(pool, directory(), {
+          orgId: org.orgId,
+          orgName: name,
+          plan: 'essential',
+          screens: 2,
+          trial: 7,
+          requestRef: 'REQ-C3',
+          executedBy: STAFF,
+          contacts: null,
+        }),
+      ),
+    ).toMatch(/no licence contact/);
+    expect(await totals()).toEqual(before);
+
+    const granted = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      contacts: { emails: ['ops@example.com', 'billing@example.com'], confirmedWith: 'T-33' },
+    });
+    expect(granted.written).toBe(true);
+    expect(await totals()).toEqual({
+      audit: before.audit + 2,
+      licences: before.licences + 1,
+      contacts: before.contacts + 2,
+    });
+    expect(await audits(org.orgId, 'org.licence_contact_set')).toEqual([
+      systemRow('organization', org.orgId, {
+        before: 0,
+        after: 2,
+        requestRef: 'REQ-L1',
+        confirmedWith: 'T-33',
+        executedBy: STAFF,
+      }),
+    ]);
+    expect(granted.lines).toContain(
+      'Licence contacts: 0 before, 2 now (0 kept as they were, 2 added unconfirmed, 0 removed).',
+    );
+
+    // Now it has contacts: a licence without --contact keeps them, with its one audit row.
+    const stored = await contacts(org.orgId);
+    const next = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      requestRef: 'REQ-C4',
+    });
+    expect(next.written).toBe(true);
+    expect(await contacts(org.orgId)).toEqual(stored);
+    expect(await audits(org.orgId, 'org.licence_contact_set')).toHaveLength(1);
+    expect(await audits(org.orgId, 'org.licence_grant')).toHaveLength(2);
+
+    // With --contact the list is replaced whole, in the same change as the licence.
+    const renewed = {
+      emails: ['billing@example.com', 'renewals@example.com'],
+      confirmedWith: 'T-35',
+    };
+    const replaced = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      requestRef: 'REQ-C7',
+      contacts: renewed,
+    });
+    expect(replaced.lines).toContain(
+      'Licence contacts: 2 before, 2 now (1 kept as they were, 1 added unconfirmed, 1 removed).',
+    );
+    const now = await contacts(org.orgId);
+    expect(now.map((contact) => contact.email)).toEqual(renewed.emails);
+    expect((await audits(org.orgId, 'org.licence_contact_set')).at(-1)).toEqual(
+      systemRow('organization', org.orgId, {
+        before: 2,
+        after: 2,
+        requestRef: 'REQ-C7',
+        confirmedWith: 'T-35',
+        executedBy: STAFF,
+      }),
+    );
+    // The same list again: the licence is written, and no second row about the contacts.
+    const same = await licenceGrant(pool, directory(), {
+      ...licenceArgs(org, name),
+      requestRef: 'REQ-C8',
+      contacts: renewed,
+    });
+    expect(same.written).toBe(true);
+    expect(same.lines[1]).toBe(
+      'The licence contacts are already these 2; this run wrote nothing about them.',
+    );
+    expect(await contacts(org.orgId)).toEqual(now);
+    expect(await audits(org.orgId, 'org.licence_contact_set')).toHaveLength(2);
+    expect(await audits(org.orgId, 'org.licence_grant')).toHaveLength(4);
+  });
+
+  it('a failure in the contact part leaves no licence: licence-grant and org-create commit the licence and its contacts together or not at all', async () => {
+    const { org, name } = await bareOrg('Contacts fail grant');
+    const before = await totals();
+    // An address the parser would have lower-cased: licence_contact_email_shape (0035) refuses it.
+    const unlowered: ContactsGiven = { emails: ['Upper@example.com'], confirmedWith: 'T-34' };
+    await expect(
+      licenceGrant(pool, directory(), { ...licenceArgs(org, name), contacts: unlowered }),
+    ).rejects.toThrow(/licence_contact_email_shape/);
+    expect(await licences(org.orgId)).toEqual([]);
+    expect(await totals()).toEqual(before);
+
+    const orgName = `Contacts fail create ${randomUUID().slice(0, 8)}`;
+    await expect(
+      orgCreate(pool, directory({ uma: account('uma@example.com') }), {
+        orgName,
+        timezone: 'UTC',
+        siteName: 'Main site',
+        owners: [{ username: 'uma', name: 'Uma Example' }],
+        requestRef: 'REQ-C5',
+        executedBy: STAFF,
+        licence: { plan: 'essential', screens: 2, trial: 7 },
+        contacts: unlowered,
+      }),
+    ).rejects.toThrow(/licence_contact_email_shape/);
+    expect(await organisationsNamed(orgName)).toBe(0);
+    expect(await totals()).toEqual(before);
+  });
+
+  it('org-create refuses a licence or a trial with no contact before it reads the identity provider', async () => {
+    const orgName = `Contacts none ${randomUUID().slice(0, 8)}`;
+    const idp = directory({ vic: account('vic@example.com') });
+    const base = {
+      orgName,
+      timezone: 'UTC',
+      siteName: 'Main site',
+      owners: [{ username: 'vic', name: 'Vic Example' }],
+      requestRef: 'REQ-C6',
+      executedBy: STAFF,
+    };
+    const before = await totals();
+    expect(
+      await refusal(() =>
+        orgCreate(pool, idp, {
+          ...base,
+          licence: { plan: 'essential', screens: 2, trial: 7 },
+          contacts: null,
+        }),
+      ),
+    ).toMatch(/at least one licence contact/);
+    expect(
+      await refusal(() =>
+        orgCreate(pool, idp, {
+          ...base,
+          licence: {
+            plan: 'essential',
+            screens: 2,
+            from: null,
+            until: sydneyDay(90),
+            reason: 'pilot',
+          },
+          contacts: { emails: [], confirmedWith: 'T-35' },
+        }),
+      ),
+    ).toMatch(/at least one licence contact/);
+    expect(idp.reads).toBe(0);
+    expect(await organisationsNamed(orgName)).toBe(0);
+    expect(await totals()).toEqual(before);
   });
 });

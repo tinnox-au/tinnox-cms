@@ -15,7 +15,10 @@
 // reason and request reference), so a re-run answers "already written" and changes nothing; one
 // whose end was changed since with licence-end is left as it is. It is written after the
 // organisation's own transaction; if it fails, the organisation exists without a licence and the
-// next run completes it.
+// next run completes it. An organisation with no licence contact first gets the seed's (an address
+// under example.com, unconfirmed) through licence-contact's own code, so a database seeded before
+// contacts existed gets it too. An organisation that has contacts keeps them: a re-seed never
+// replaces an address a developer set by hand.
 //
 // How a person gets access: there is no self-registration and no automatic
 // provisioning at sign-in. A membership row links an identity-provider subject
@@ -33,7 +36,8 @@ import {
   type MigratorPool,
 } from '@tinnox/db/migrate';
 import { loadEnv, requireEnv } from './lib/env.ts';
-import { LicenceDiffersError, grantLicence } from './lib/provision.ts';
+import type { IdpDirectory } from './lib/idp.ts';
+import { LicenceDiffersError, grantLicence, licenceContact } from './lib/provision.ts';
 
 loadEnv();
 const useTest = process.argv.includes('--test');
@@ -60,6 +64,8 @@ interface SeedLicence {
   readonly reason: LicenceReason;
   readonly requestRef: string;
   readonly executedBy: string;
+  /** Its licence contact: a licence is never written without one (licence e-mail design 3.1). */
+  readonly contact: string;
 }
 
 interface SeedOrg {
@@ -108,6 +114,7 @@ export const SEED = {
       reason: 'demo',
       requestRef: 'seed-primary',
       executedBy: 'dev-seed',
+      contact: 'licence.contact@example.com',
     },
   },
   second: {
@@ -124,6 +131,7 @@ export const SEED = {
       reason: 'demo',
       requestRef: 'seed-second',
       executedBy: 'dev-seed',
+      contact: 'licence.contact.second@example.com',
     },
   },
 } as const satisfies Record<string, SeedOrg>;
@@ -164,13 +172,19 @@ async function seedMember(
   return `${member.role} membership created`;
 }
 
-async function seedOrganisation(pool: MigratorPool, org: SeedOrg): Promise<string> {
+interface SeededOrganisation {
+  readonly line: string;
+  /** Whether the organisation already has a licence contact; the seed then sets none. */
+  readonly hasContacts: boolean;
+}
+
+async function seedOrganisation(pool: MigratorPool, org: SeedOrg): Promise<SeededOrganisation> {
   const subjects = org.members.map((member) => requireEnv(member.subjectEnv));
   // Row-level security is forced even for the table owner, so the seed sets the
   // tenant context exactly like the application does: one transaction for the organisation.
   // It writes no audit row, as today (development_seed, kept as built at step 20): the data is
   // synthetic, and seedStatement() is the one statement changeOrgAsMigrator lets say so.
-  return changeOrgAsMigrator(pool, org.orgId, seedStatement(), async (tx) => {
+  return changeOrgAsMigrator<SeededOrganisation>(pool, org.orgId, seedStatement(), async (tx) => {
     await tx.query(
       'INSERT INTO organization (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING',
       [org.orgId, org.orgName],
@@ -183,8 +197,14 @@ async function seedOrganisation(pool: MigratorPool, org: SeedOrg): Promise<strin
     for (const [index, member] of org.members.entries()) {
       notes.push(await seedMember(tx, org.orgId, member, subjects[index] ?? ''));
     }
+    const contacts = await tx.query('SELECT 1 FROM licence_contact WHERE org_id = $1 LIMIT 1', [
+      org.orgId,
+    ]);
     return {
-      value: `${org.orgName}: site "${org.siteName}" (${org.timezone}); ${notes.join(', ')}`,
+      value: {
+        line: `${org.orgName}: site "${org.siteName}" (${org.timezone}); ${notes.join(', ')}`,
+        hasContacts: contacts.rows.length > 0,
+      },
       audit: unaudited('development_seed'),
     };
   });
@@ -211,6 +231,7 @@ async function seedLicence(pool: MigratorPool, org: SeedOrg): Promise<string> {
       reason: org.licence.reason,
       requestRef: org.licence.requestRef,
       executedBy: org.licence.executedBy,
+      contacts: null,
     });
     return lines.join('\n');
   } catch (error) {
@@ -219,8 +240,30 @@ async function seedLicence(pool: MigratorPool, org: SeedOrg): Promise<string> {
   }
 }
 
+/** licence-contact reads no identity provider; a call to this one is a bug. */
+const NO_IDP: IdpDirectory = {
+  findByUsername: () => Promise.reject(new Error('licence-contact reads no identity provider')),
+};
+
+/** The organisation's licence contact through licence-contact, run only when it has none. */
+async function seedContact(pool: MigratorPool, org: SeedOrg): Promise<string> {
+  const { lines } = await licenceContact(pool, NO_IDP, {
+    orgId: org.orgId,
+    orgName: org.orgName,
+    emails: [org.licence.contact],
+    removedOnRequest: false,
+    requestRef: org.licence.requestRef,
+    confirmedWith: org.licence.requestRef,
+    executedBy: org.licence.executedBy,
+  });
+  return lines.join('\n');
+}
+
 async function seedAll(pool: MigratorPool, org: SeedOrg): Promise<void> {
-  console.log(await seedOrganisation(pool, org));
+  const { line, hasContacts } = await seedOrganisation(pool, org);
+  console.log(line);
+  // The contact first: a licence is never recorded for an organisation without one.
+  if (!hasContacts) console.log(await seedContact(pool, org));
   console.log(await seedLicence(pool, org));
 }
 

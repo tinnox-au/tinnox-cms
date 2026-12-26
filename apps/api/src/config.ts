@@ -41,6 +41,7 @@ import { parseEnv } from 'node:util';
 import {
   assertWebAddressRules,
   isLoopbackAddress,
+  LICENCE_STAFF_EMAILS_MAX,
   LIMIT_ENV_VARS,
   limitsFromEnv,
   ROUTES,
@@ -249,6 +250,26 @@ const EnvSchema = z.object({
   PLAYER_UPDATE_ALERT_EMAILS: csv.pipe(
     z.array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses')).max(20),
   ),
+  /**
+   * TINNOX staff for every licence matter (docs/licence-email-phase-design.md section 4.3):
+   * e-mail addresses, comma separated. With none, the licence notice job may not send in
+   * production (licence-notices.ts): it only closes the notices of screens no longer parked, so
+   * no new notice goes out; a hold already announced still starts on its day.
+   */
+  LICENCE_STAFF_EMAILS: csv.pipe(
+    z
+      .array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses'))
+      .max(LICENCE_STAFF_EMAILS_MAX),
+  ),
+  /**
+   * The switch that turns every holding screen off (design section 6.9): "true" holds no screen
+   * and makes the notice job wait with `held` and `parked_held`. Read at start; "false" (default)
+   * leaves holds on. Any other value stops the API at start-up.
+   */
+  LICENCE_HOLDS_OFF: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 /** An environment as a process or a .env file gives it. */
@@ -384,6 +405,10 @@ export interface AppConfig {
   readonly limits: Limits;
   /** TINNOX staff for the player update alert; empty means no result is claimed or mailed, and each run logs an error while one waits. */
   readonly playerUpdateAlertEmails: readonly string[];
+  /** TINNOX staff for licence matters (the notice job's e-mails and each limited emergency message's); empty in production, the licence notice job closes parked notices and sends nothing. */
+  readonly licenceStaffEmails: readonly string[];
+  /** LICENCE_HOLDS_OFF (design section 6.9): no screen is held, and the licence notice job holds back `held` and `parked_held` e-mails. */
+  readonly licenceHoldsOff: boolean;
   /** Null when SMTP_HOST is unset: no e-mail, so no alerts. */
   readonly mail: {
     readonly host: string;
@@ -832,6 +857,8 @@ export function loadConfig(
     loginCookieName: secureCookies ? '__Host-tinnox_login' : 'tinnox_login',
     limits,
     playerUpdateAlertEmails: Object.freeze([...e.PLAYER_UPDATE_ALERT_EMAILS]),
+    licenceStaffEmails: Object.freeze([...e.LICENCE_STAFF_EMAILS]),
+    licenceHoldsOff: e.LICENCE_HOLDS_OFF,
     mail:
       e.SMTP_HOST === undefined || e.MAIL_FROM === undefined
         ? null

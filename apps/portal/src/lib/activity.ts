@@ -313,6 +313,30 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Changing a licence end',
     icon: 'security',
   },
+  // The e-mail phase: TINNOX staff record who receives the licence notices.
+  'org.licence_contact_set': {
+    done: 'Licence contacts changed by TINNOX',
+    attempt: 'Changing the licence contacts',
+    icon: 'security',
+  },
+  'org.licence_contact_confirm': {
+    done: 'Licence contact confirmed from its link',
+    attempt: 'Licence contact confirmation',
+    icon: 'security',
+  },
+  'org.licence_contact_confirm_issued': {
+    done: 'Licence contact confirmation link issued',
+    attempt: 'Issuing a licence contact confirmation link',
+    icon: 'security',
+  },
+  // The licence notice job's rows (Michael, 2026-12-21): the words follow detail.step below; this
+  // is the fallback. Never the days of the notice's kind: a caught-up notice's e-mail gives the
+  // real number, which can differ.
+  'org.licence_notice': {
+    done: 'Licence notice recorded',
+    attempt: 'Recording a licence notice',
+    icon: 'security',
+  },
   'security.csrf_rejected': {
     done: 'Security token check recorded',
     attempt: 'Request without a valid security token',
@@ -586,6 +610,34 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
         done = done.replace(' for screen', ' (no confirmed address received it) for screen');
       }
       break;
+    case 'org.licence_contact_set':
+      // The list emptied (removed on request): nobody gets the licence notices now.
+      if (detailValue(event, 'after') === 0) done = 'All licence contacts removed by TINNOX';
+      break;
+    case 'org.licence_notice': {
+      // Written before any e-mail goes out ('attempt'), when the mail provider took it ('sent'),
+      // and when a parked screen's notice closes ('closed').
+      const step = detailValue(event, 'step');
+      const recipients = detailValue(event, 'recipients');
+      // Staff's daily list record (2026-12-21, E5b point 8): true for every reason it is written,
+      // so it names no fault and no consequence, and it shows no number.
+      if (detailValue(event, 'kind') === 'unreachable') {
+        if (step === 'attempt') done = 'Licence notices to check: listed for TINNOX';
+        else if (step === 'sent') done = 'Licence notices to check: list sent to TINNOX';
+      } else if (step === 'attempt') done = 'Licence notice due: sending recorded';
+      else if (step === 'closed') done = 'Parked-screen notice closed: screen no longer parked';
+      else if (
+        step === 'sent' &&
+        typeof recipients === 'number' &&
+        Number.isInteger(recipients) &&
+        recipients >= 1
+      )
+        done = `Licence notice sent to ${String(recipients)} licence ${recipients === 1 ? 'contact' : 'contacts'}`;
+      // A parked screen's notice names its screen under the sentence, as "Screen: <name>"; never as
+      // the subject, which would add ": <name>" to a decided sentence.
+      related = displayOf(event);
+      break;
+    }
     case 'pairing.complete':
       subject = displayOf(event);
       break;
@@ -770,6 +822,8 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'org.feature_set':
     case 'org.licence_grant':
     case 'org.licence_end':
+    case 'org.licence_contact_confirm':
+    case 'org.licence_contact_confirm_issued':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':

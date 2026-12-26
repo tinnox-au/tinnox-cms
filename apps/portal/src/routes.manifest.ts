@@ -114,12 +114,13 @@ export const PAGE_ROUTES: readonly PageEntry[] = ROUTE_MANIFEST.filter(
 /**
  * Screens the portal shows outside the route table, so `PagePath` does not hold them: the
  * session gate's three (before the router exists), the router's error element, the page a
- * guard shows in place of one the role may not open, and the public alert confirmation page
- * (`App()` picks it by address, outside the session gate). Each is where it is rendered, for
- * the checks that cover these screens (adoption plan section 4.5, item 3): the scan table of
- * shellScreens.a11y.test.tsx is keyed by the component each names. The development-only
- * component gallery (`/styleguide`) is left out: production builds drop it. Each value is
- * `'<file>, <export>'`; the `satisfies` holds that shape, since the scan table reads the export.
+ * guard shows in place of one the role may not open, and the public alert and licence contact
+ * confirmation pages (`App()` picks each by address, outside the session gate). Each is where it
+ * is rendered, for the checks that cover these screens (adoption plan section 4.5, item 3): the
+ * scan table of shellScreens.a11y.test.tsx is keyed by the component each names. The
+ * development-only component gallery (`/styleguide`) is left out: production builds drop it. Each
+ * value is `'<file>, <export>'`; the `satisfies` holds that shape, since the scan table reads the
+ * export.
  */
 export const OUTSIDE_ROUTE_TABLE = {
   'sign-in': 'shell/Screens.tsx, SignInScreen',
@@ -128,6 +129,7 @@ export const OUTSIDE_ROUTE_TABLE = {
   'route-error': 'shell/Screens.tsx, RouteError',
   forbidden: 'shell/ForbiddenPage.tsx, ForbiddenPage',
   'alert-confirm': 'features/alerts/AlertConfirmPage.tsx, AlertConfirmPage',
+  'licence-confirm': 'features/licence/LicenceConfirmPage.tsx, LicenceConfirmPage',
 } as const satisfies Record<string, `${string}, ${string}`>;
 
 /** A screen of `OUTSIDE_ROUTE_TABLE`. */
