@@ -1056,3 +1056,6 @@ Linux player: update the operating system without a visit (two-copy image, `docs
 
 ### CMS-197
 from: CMS-185
+
+**Notes**
+- 26 Dec: PR 369 is open with all three fixes, waiting for CI and review. Not checked: a kiosk on a real device. Fable's review of PR 356 is still open and should read PR 369 as well.
