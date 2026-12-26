@@ -206,7 +206,8 @@ export function createLayoutFill() {
           },
     /**
      * The playlists `read`, and after them what `draft` (`withIds`) holds that `read` does not. The
-     * one being made is left out while the draft waits for it: it would be there twice.
+     * one being made is left out while the draft waits for it, unless a zone holds it: it would be
+     * there twice.
      */
     listed: (
       read: readonly PortalPlaylistSummary[],
@@ -220,7 +221,7 @@ export function createLayoutFill() {
       if (own.length === 0) return read;
       const waits = open !== null && own.some(({ id }) => unmade(id) !== null);
       const others = waits
-        ? read.filter((one) => one.id !== open?.id && one.name !== unfinished)
+        ? read.filter((one) => used.has(one.id) || (one.id !== open?.id && one.name !== unfinished))
         : read;
       return [...others, ...own];
     },

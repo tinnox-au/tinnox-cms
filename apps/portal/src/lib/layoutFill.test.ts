@@ -358,6 +358,11 @@ describe('createLayoutFill: making the playlists', () => {
     });
     await failed(fill.make(input(key), server.calls));
     expect(await ids()).toEqual([key]);
+    // A zone that holds the stored one needs it in the list, whatever another zone waits for.
+    const stored = server.stored[0]?.id ?? '';
+    const other = fill.add(chosen('B', FILM));
+    const both = fill.listed(await server.calls.list(), draftOf(other, stored));
+    expect(both.map(({ id }) => id)).toEqual([stored, other]);
     // Once no zone waits for it, it is a playlist like any other.
     expect(fill.listed(await server.calls.list(), draftOf(ID(1)))).toHaveLength(1);
   });
