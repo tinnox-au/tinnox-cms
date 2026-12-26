@@ -13,9 +13,10 @@ import {
 } from '../../lib/layouts.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
+import { duplicatedWords } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { Ellipsis, LayoutTemplate, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
+import { Copy, Ellipsis, LayoutTemplate, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -31,8 +32,15 @@ import {
   SearchField,
   Truncate,
   useToast,
+  WriteErrorNotice,
 } from '../../ui/index.ts';
-import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
+import {
+  EditMenuItem,
+  elementByTestId,
+  Guidance,
+  rowByTestId,
+  useDuplicate,
+} from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import './layouts.css';
@@ -42,7 +50,7 @@ const NO_LAYOUTS: readonly LayoutDto[] = [];
 
 /**
  * The layouts list (docs/portal-v2/stage-b.md, slice 4, section 7): search, sorting in the
- * browser, per layout Edit and Delete, and "Create layout", which asks for a name, a
+ * browser, per layout Edit, Duplicate and Delete, and "Create layout", which asks for a name, a
  * starting shape and a playlist for each zone, and opens the editor.
  */
 // shortcut: no grid, bulk selection or pagination; add when an organisation has over 100 layouts.
@@ -72,6 +80,14 @@ export function LayoutsPage() {
     setRefreshFrom(state);
     reload();
   };
+
+  const duplication = useDuplicate<LayoutDto>({
+    // The list may be older than the layout: the copy is of what is stored now.
+    read: (layout) => api.getLayout(layout.id),
+    copy: (layout) => api.duplicateLayout(layout),
+    editorOf: (id) => `/layouts/${id}`,
+    reread: reload,
+  });
 
   const now = new Date();
   // Columns of one priority leave together, and the kit has three steps for four columns, so
@@ -157,16 +173,29 @@ export function LayoutsPage() {
       )}
     >
       <EditMenuItem to={`/layouts/${layout.id}`} />
-      <MenuSeparator />
-      <MenuItem
-        icon={Trash}
-        tone="danger"
-        onSelect={() => {
-          setDeleteTarget(layout);
-        }}
-      >
-        Delete
-      </MenuItem>
+      {canCreate && (
+        <MenuItem
+          icon={Copy}
+          disabled={duplication.isDuplicating(layout)}
+          onSelect={() => {
+            duplication.duplicate(layout);
+          }}
+        >
+          Duplicate
+        </MenuItem>
+      )}
+      {canDelete && <MenuSeparator />}
+      {canDelete && (
+        <MenuItem
+          icon={Trash}
+          tone="danger"
+          onSelect={() => {
+            setDeleteTarget(layout);
+          }}
+        >
+          Delete
+        </MenuItem>
+      )}
     </Menu>
   );
 
@@ -272,6 +301,13 @@ export function LayoutsPage() {
           </div>
         </div>
 
+        {duplication.failed !== null && (
+          <WriteErrorNotice
+            failure={duplication.failed.failure}
+            {...duplicatedWords(duplication.failed.name)}
+            onDismiss={duplication.dismiss}
+          />
+        )}
         {ready && state.refreshError !== null && (
           <ErrorNotice
             error={state.refreshError}
@@ -302,8 +338,8 @@ export function LayoutsPage() {
             rowId={(layout) => layout.id}
             sort={sort}
             onSortChange={setSort}
-            // Edit alone is the name's link: no menu without Delete.
-            rowActions={canDelete ? rowMenu : undefined}
+            // Edit alone is the name's link: no menu without another action.
+            rowActions={canCreate || canDelete ? rowMenu : undefined}
             rowTestId={(layout) => `layouts-row-${layout.id}`}
             loading={loading || refreshing}
             empty={

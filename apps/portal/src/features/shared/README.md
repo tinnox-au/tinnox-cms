@@ -19,6 +19,7 @@ import {
   TagFilter,
   TagPicker,
   TagsDialog,
+  useDuplicate,
   useFolders,
   useNow,
   useTags,
@@ -615,6 +616,19 @@ function elementByTestId(testId: string): () => HTMLElement | null;
 ```
 
 For delete dialogs (media, playlists, tags, layouts, schedules, apps, folders, alert addresses, members, invites). The order is read when the dialog opens. When the control that opened it has gone, focus goes to the "Actions for …" button of the row after the deleted one, else the row before, else `primary()`; after a bulk delete to the first remaining row's actions button, else the select-all checkbox, else `primary()`. The choice of neighbour is `rowFocusCandidates` in `lib/rowFocus.ts` (unit-tested).
+
+## useDuplicate
+
+```tsx
+const duplication = useDuplicate<LayoutDto>({
+  read: (layout) => api.getLayout(layout.id), // only when the page itself puts the copy together
+  copy: (layout) => api.duplicateLayout(layout),
+  editorOf: (id) => `/layouts/${id}`,
+  reread: reload,
+});
+```
+
+"Duplicate" in the row menu of the playlists and the layouts list: one copy at a time of each item (`isDuplicating` disables its menu item), the toast with "Open copy", and `failed` for a `WriteErrorNotice` with `duplicatedWords(failed.name)`. A lost answer reads the list again, since there may be a copy; a `read` that fails is a refusal, since nothing was sent.
 
 ## InUseList
 

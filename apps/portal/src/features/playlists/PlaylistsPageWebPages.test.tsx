@@ -52,6 +52,24 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
+async function renderPage() {
+  return render(
+    <AuthenticatedProvider
+      session={sessionFor('editor', {
+        features: { webPages: false, wayfinding: false, directory: true },
+      })}
+    >
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <MemoryRouter initialEntries={['/playlists']}>
+            <PlaylistsPage />
+          </MemoryRouter>
+        </PushContext>
+      </ToastProvider>
+    </AuthenticatedProvider>,
+  );
+}
+
 afterEach(() => {
   vi.resetAllMocks();
 });
@@ -65,21 +83,7 @@ describe('PlaylistsPage: duplicating a playlist that holds a web page (CMS-18)',
     duplicatePlaylist.mockRejectedValue(
       new ApiRequestError({ status: 409, fromApi: true, code: 'conflict', message: sentence }),
     );
-    const screen = await render(
-      <AuthenticatedProvider
-        session={sessionFor('editor', {
-          features: { webPages: false, wayfinding: false, directory: true },
-        })}
-      >
-        <ToastProvider>
-          <PushContext value={PUSH}>
-            <MemoryRouter initialEntries={['/playlists']}>
-              <PlaylistsPage />
-            </MemoryRouter>
-          </PushContext>
-        </ToastProvider>
-      </AuthenticatedProvider>,
-    );
+    const screen = await renderPage();
     await screen.getByRole('button', { name: 'Actions for Foyer loop' }).click();
     await screen.getByRole('menuitem', { name: 'Duplicate' }).click();
     expect(duplicatePlaylist).toHaveBeenCalledWith(FOYER.id);
@@ -88,5 +92,32 @@ describe('PlaylistsPage: duplicating a playlist that holds a web page (CMS-18)',
     await expect.element(notice.getByText(sentence, { exact: false })).toBeVisible();
     // A refusal, not a lost answer: nothing says a copy may exist.
     expect(notice.getByText(/could not be confirmed/).query()).toBeNull();
+  });
+});
+
+describe('PlaylistsPage: duplicating a playlist', () => {
+  it('lists the copy and says what it is called', async () => {
+    const copy: PortalPlaylistSummary = { ...FOYER, id: ID(8), name: 'Copy of Foyer loop' };
+    listPlaylists.mockResolvedValue([FOYER]);
+    duplicatePlaylist.mockImplementation(() => {
+      listPlaylists.mockResolvedValue([FOYER, copy]);
+      return Promise.resolve({
+        id: copy.id,
+        name: copy.name,
+        description: null,
+        transition: 'cut',
+        shuffle: false,
+        items: [],
+        createdAt: T,
+        updatedAt: T,
+      });
+    });
+    const screen = await renderPage();
+    await screen.getByRole('button', { name: 'Actions for Foyer loop' }).click();
+    await screen.getByRole('menuitem', { name: 'Duplicate' }).click();
+    await expect.element(screen.getByText('Duplicated as “Copy of Foyer loop”')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Open copy' })).toBeVisible();
+    await expect.element(screen.getByTestId(`playlists-row-${copy.id}`)).toBeVisible();
+    expect(duplicatePlaylist).toHaveBeenCalledExactlyOnceWith(FOYER.id);
   });
 });

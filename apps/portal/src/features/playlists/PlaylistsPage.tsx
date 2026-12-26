@@ -1,6 +1,5 @@
 import type { MediaKind, PlaylistSummaryDto } from '@tinnox/contracts';
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
@@ -29,8 +28,7 @@ import {
   playlistSortFromValue,
   playlistSortValue,
 } from '../../lib/playlistsList.ts';
-import { duplicatedToast } from '../../lib/playlistsListActions.ts';
-import { writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { duplicatedWords } from '../../lib/writeFailure.ts';
 import type { RowDeleteMode } from '../../lib/rowFocus.ts';
 import { pruneSelection, selectedRows, setMany } from '../../lib/selection.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
@@ -54,11 +52,16 @@ import {
   Tile,
   TileGrid,
   TileSkeleton,
-  useToast,
   VisuallyHidden,
   type DataTableColumn,
 } from '../../ui/index.ts';
-import { elementByTestId, Guidance, PlaylistMosaic, rowByTestId } from '../shared/index.ts';
+import {
+  elementByTestId,
+  Guidance,
+  PlaylistMosaic,
+  rowByTestId,
+  useDuplicate,
+} from '../shared/index.ts';
 import { AssignToScreens } from './list/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './list/DeletePlaylistsDialog.tsx';
 import { NewPlaylistDialog } from './list/NewPlaylistDialog.tsx';
@@ -95,12 +98,6 @@ async function loadPlaylists(signal: AbortSignal): Promise<PlaylistsData> {
   }
 }
 
-interface ActionError {
-  /** The playlist the action was about. */
-  readonly name: string;
-  readonly failure: SaveFailure;
-}
-
 const NO_PLAYLISTS: readonly PlaylistSummaryDto[] = [];
 const NONE_SELECTED: ReadonlySet<string> = new Set();
 
@@ -110,8 +107,6 @@ const NONE_SELECTED: ReadonlySet<string> = new Set();
  * Delete for a selection; and "New playlist", which asks for a name and opens the editor.
  */
 export function PlaylistsPage() {
-  const toast = useToast();
-  const navigate = useNavigate();
   const canCreate = useCan('content.write');
   const canDelete = useCan('content.delete');
   const canAssign = useCan('screen.assign');
@@ -130,8 +125,6 @@ export function PlaylistsPage() {
   const [assignTarget, setAssignTarget] = useState<PlaylistSummaryDto | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<readonly PlaylistSummaryDto[] | null>(null);
   const [deleteMode, setDeleteMode] = useState<RowDeleteMode>('row');
-  const [duplicating, setDuplicating] = useState<ReadonlySet<string>>(NONE_SELECTED);
-  const [actionError, setActionError] = useState<ActionError | null>(null);
   // The state a refresh was asked from; a new state, good or bad, ends the refresh.
   const [refreshFrom, setRefreshFrom] = useState<LoadState<PlaylistsData> | null>(null);
 
@@ -172,41 +165,17 @@ export function PlaylistsPage() {
 
   const kindOf = useCallback((mediaId: string) => kindById?.get(mediaId), [kindById]);
 
-  const duplicate = (playlist: PlaylistSummaryDto) => {
-    if (duplicating.has(playlist.id)) return;
-    setDuplicating((current) => setMany(current, [playlist.id], true));
-    setActionError(null);
-    api
-      .duplicatePlaylist(playlist.id)
-      .then(
-        (copy) => {
-          reload();
-          toast.success(duplicatedToast(copy.name), {
-            action: {
-              label: 'Open copy',
-              onAction: () => {
-                void navigate(`/playlists/${copy.id}`);
-              },
-            },
-          });
-        },
-        (error: unknown) => {
-          const failure = writeFailureOf(error);
-          setActionError({ name: playlist.name, failure });
-          // A copy may have been made: the list shows it (SCR-11).
-          if (failure.kind === 'unconfirmed') reload();
-        },
-      )
-      .finally(() => {
-        setDuplicating((current) => setMany(current, [playlist.id], false));
-      });
-  };
+  const duplication = useDuplicate<PlaylistSummaryDto>({
+    copy: (playlist) => api.duplicatePlaylist(playlist.id),
+    editorOf: (id) => `/playlists/${id}`,
+    reread: reload,
+  });
 
   const rowMenu = (playlist: PlaylistSummaryDto) => (
     <PlaylistRowMenu
       playlist={playlist}
       onAssign={canAssign ? setAssignTarget : undefined}
-      onDuplicate={canCreate ? duplicate : undefined}
+      onDuplicate={canCreate ? duplication.duplicate : undefined}
       onDelete={
         canDelete
           ? (target) => {
@@ -215,7 +184,7 @@ export function PlaylistsPage() {
             }
           : undefined
       }
-      duplicating={duplicating.has(playlist.id)}
+      duplicating={duplication.isDuplicating(playlist)}
     />
   );
 
@@ -508,15 +477,11 @@ export function PlaylistsPage() {
           </div>
         </div>
 
-        {actionError !== null && (
+        {duplication.failed !== null && (
           <WriteErrorNotice
-            failure={actionError.failure}
-            refused={`“${actionError.name}” was not duplicated`}
-            unconfirmed={`Duplicating “${actionError.name}” could not be confirmed`}
-            reread="The list is read again: look for the copy there before you duplicate it again, or there will be two."
-            onDismiss={() => {
-              setActionError(null);
-            }}
+            failure={duplication.failed.failure}
+            {...duplicatedWords(duplication.failed.name)}
+            onDismiss={duplication.dismiss}
           />
         )}
         {ready && state.refreshError !== null && (
