@@ -1064,6 +1064,9 @@ Linux player: update the operating system without a visit (two-copy image, `docs
 - The migration for heartbeat version 3 is agreed in principle only.
 - CMS-164 changes the same recipe files: the layout piece starts from its result.
 
+**Notes**
+- 26 Dec: PR 361 is merged: the design (DEC-56) is on main, after reviews by Michael and by Opus 5.6 and 5.5. Nothing is built. Open for Michael, not accepted: RES-139 widened by I6 (before piece 2) and the dark picture (before piece 4).
+
 ### CMS-197
 from: CMS-185
 
