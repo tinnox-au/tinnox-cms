@@ -131,11 +131,29 @@ describe('upload validation by the isolated worker', () => {
     expect(Buffer.from(await poster.arrayBuffer()).equals(bytes)).toBe(true);
   });
 
+  it('accepts an H.264 MP4 whatever ordinary sound, subtitles and cover picture it carries', async () => {
+    // ffprobe gives up on a file when it may not open the decoder of any one track.
+    for (const file of ['h264-every-track.mp4', 'h264-old-sounds.mp4']) {
+      const verdict = await verdictFor(file);
+      expect(verdict, file).toMatchObject({ status: 'ready', kind: 'video', codec: 'h264' });
+    }
+  });
+
+  it('opens no video decoder but H.264: an HEVC track beside it is refused for its codec', async () => {
+    const verdict = await verdictFor('h264-then-hevc.mp4');
+    expect(verdict).toMatchObject({ status: 'failed', errorCode: 'unsupported_codec' });
+    const media = (await (await operator.fetch(`/api/media/${verdict.id}`)).json()) as {
+      errorDetail: string | null;
+    };
+    expect(media.errorDetail).toBe('codec hevc');
+  });
+
   it('rejects unsupported codecs and disguised or damaged files with a specific reason', async () => {
     const cases: [string, RegExp][] = [
-      ['hevc.mp4', /codec/],
-      ['vp9.mp4', /codec/],
-      ['h264-yuv444.mp4', /codec|pixel|format|profile/],
+      ['hevc.mp4', /^unsupported_codec$/],
+      ['vp9.mp4', /^unsupported_codec$/],
+      ['av1.mp4', /^unsupported_codec$/],
+      ['h264-yuv444.mp4', /^unsupported_pixel_format$/],
       ['jpeg-signature-then-garbage.jpg', /corrupt|decode|invalid|unreadable|inspection/],
       ['too-wide.png', /large|dimension|size|pixel/],
     ];

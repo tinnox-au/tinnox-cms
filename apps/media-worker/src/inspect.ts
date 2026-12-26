@@ -19,7 +19,7 @@ import { fileTypeFromFile } from 'file-type';
 import sharp from 'sharp';
 import { renderDocument, type DocumentInspection, type DocumentSink } from './document.ts';
 import { runTool } from './tool.ts';
-import { judgeProbe } from './video.ts';
+import { judgeProbe, judgeProbeFailure, PROBE_DECODERS, type VideoVerdict } from './video.ts';
 
 export type Limits = MediaJobSpec['limits'];
 
@@ -152,6 +152,13 @@ async function inspectVideo(path: string, limits: Limits): Promise<FileInspectio
       // Local files only: a crafted file must not make ffprobe open anything else.
       '-protocol_whitelist',
       'file',
+      // The MP4 reader only, named so that no other format is even tried on the content.
+      '-format_whitelist',
+      'mp4',
+      '-f',
+      'mp4',
+      '-codec_whitelist',
+      PROBE_DECODERS.join(','),
       '-print_format',
       'json',
       '-show_format',
@@ -163,14 +170,19 @@ async function inspectVideo(path: string, limits: Limits): Promise<FileInspectio
     ],
     FFPROBE_OUTPUT_CAP_BYTES,
   );
-  if (run.kind !== 'ok') return rejected('corrupt');
-  let json: unknown;
-  try {
-    json = JSON.parse(run.stdout.toString('utf8'));
-  } catch {
-    return rejected('corrupt');
+  if (run.kind === 'unusable') return rejected('corrupt');
+  let verdict: VideoVerdict;
+  if (run.kind === 'failed') {
+    verdict = judgeProbeFailure(run.stderr);
+  } else {
+    let json: unknown;
+    try {
+      json = JSON.parse(run.stdout.toString('utf8'));
+    } catch {
+      return rejected('corrupt');
+    }
+    verdict = judgeProbe(json, limits);
   }
-  const verdict = judgeProbe(json, limits);
   if (!verdict.ok) return rejected(verdict.code, verdict.detail);
   return {
     outcome: 'accepted',

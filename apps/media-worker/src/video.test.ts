@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeProbe, type VideoLimits } from './video.ts';
+import { judgeProbe, judgeProbeFailure, type VideoLimits } from './video.ts';
 
 const limits: VideoLimits = {
   maxVideoWidthPx: 3840,
@@ -34,6 +34,40 @@ function probe(
     format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', duration: '12.500000', ...format },
   };
 }
+
+describe('judgeProbeFailure', () => {
+  // As ffprobe 8.1.4 prints it with -v error for a stream whose decoder it may not open.
+  const refused = (decoder: string): string =>
+    `[${decoder} @ 0xffff8d2a4e10] Codec (${decoder}) not on whitelist 'h264,aac'\n`;
+
+  it.each([
+    ['hevc', 'codec hevc'],
+    ['vp9', 'codec vp9'],
+    // The decoder ffprobe picks for AV1 is a library with a name of its own.
+    ['libdav1d', 'codec av1'],
+  ])('[B8] calls a %s stream an unsupported codec, not a damaged file', (decoder, detail) => {
+    expect(judgeProbeFailure(refused(decoder))).toEqual({
+      ok: false,
+      code: 'unsupported_codec',
+      detail,
+    });
+  });
+
+  it('calls everything else ffprobe gives up on damaged', () => {
+    for (const stderr of ['', 'moov atom not found\nfile:/x: Invalid data found\n']) {
+      expect(judgeProbeFailure(stderr)).toEqual({ ok: false, code: 'corrupt', detail: null });
+    }
+  });
+
+  it('never echoes raw text of the file into the detail', () => {
+    const verdict = judgeProbeFailure(refused('<b>x</b>; rm -rf /'));
+    expect(verdict).toEqual({
+      ok: false,
+      code: 'unsupported_codec',
+      detail: 'codec ?b?x??b?? rm -rf ?',
+    });
+  });
+});
 
 describe('judgeProbe', () => {
   it('accepts H.264 4:2:0 in MP4 and reports size, duration and audio presence', () => {

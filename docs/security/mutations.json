@@ -4329,6 +4329,63 @@
       "digest": "8f7711ea1972387eed815b5335320b65a070b575541e09d2a638e8d638a6a13b"
     },
     {
+      "id": "refused-decoder-read-as-damage",
+      "change": "A file ffprobe gives up on because it may not open a track's decoder is called damaged, so a person with an HEVC or AV1 video is told the wrong thing",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/video.ts",
+          "find": "  if (decoder === undefined) return reject('corrupt');",
+          "replace": "  if (decoder !== '') return reject('corrupt');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/video.test.ts",
+          "title": "[B8] calls a %s stream an unsupported codec, not a damaged file"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "e6f156794eeab4e367906aa536482484e5458826d3d1ce06d29f12e2949cebaf"
+    },
+    {
+      "id": "ffprobe-opens-any-decoder",
+      "change": "ffprobe is not told which decoders it may open, so an upload reaches every video decoder ffmpeg has",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/inspect.ts",
+          "find": "      '-codec_whitelist',\n      PROBE_DECODERS.join(','),\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/inspect.test.ts",
+          "title": "[B8] may use the MP4 reader only, and no video decoder but H.264"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "2963091fdbc459fb6556dd67d2193e5d552b7e6faee5639849bc58d1a6227c91"
+    },
+    {
+      "id": "ffprobe-tries-any-format",
+      "change": "ffprobe is not told which reader to use, so an upload reaches every format reader ffmpeg has",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/inspect.ts",
+          "find": "      '-format_whitelist',\n      'mp4',\n      '-f',\n      'mp4',\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/inspect.test.ts",
+          "title": "[B8] may use the MP4 reader only, and no video decoder but H.264"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "867a2ea24fd37f1b557a29f93895859bd7c63ab74e2f382e443897d12520669d"
+    },
+    {
       "id": "web-frame-top-navigation-allowed",
       "change": "The frame of a web page is given allow-top-navigation, so the page may send the player's own page elsewhere",
       "edits": [
