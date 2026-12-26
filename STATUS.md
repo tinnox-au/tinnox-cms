@@ -958,3 +958,8 @@ from: CMS-114
 
 **Notes**
 - 26 Dec: The work is in pull request 356, open for review. It goes to In review once Michael agrees the card.
+
+### CMS-186
+
+**Notes**
+- 26 Dec: The work is in pull request 358, open for review. It goes to In review once Michael agrees the card. The play batch saves less, about a fifth.
