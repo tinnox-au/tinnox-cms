@@ -85,12 +85,12 @@ export const STARTING_SHAPES: readonly [StartingShape, ...StartingShape[]] = [
   {
     id: 'halves-across',
     name: 'Two halves side by side',
-    zones: [main(box(0, 0, HALF, ALL), 'left half'), other('right half', box(HALF, 0, ALL, ALL))],
+    zones: [main(box(0, 0, HALF, ALL), 'left'), other('right half', box(HALF, 0, ALL, ALL))],
   },
   {
     id: 'halves-down',
     name: 'Two halves, one above the other',
-    zones: [main(box(0, 0, ALL, HALF), 'top half'), other('bottom half', box(0, HALF, ALL, ALL))],
+    zones: [main(box(0, 0, ALL, HALF), 'top'), other('bottom half', box(0, HALF, ALL, ALL))],
   },
   {
     id: 'quarters',
@@ -107,7 +107,7 @@ export const STARTING_SHAPES: readonly [StartingShape, ...StartingShape[]] = [
     name: 'Three equal columns',
     suits: 'Best on landscape',
     zones: [
-      main(box(0, 0, THIRD, ALL), 'left column'),
+      main(box(0, 0, THIRD, ALL), 'left'),
       other('middle column', box(THIRD, 0, TWO_THIRDS, ALL)),
       other('right column', box(TWO_THIRDS, 0, ALL, ALL)),
     ],
@@ -117,7 +117,7 @@ export const STARTING_SHAPES: readonly [StartingShape, ...StartingShape[]] = [
     name: 'Three equal rows',
     suits: 'Best on portrait',
     zones: [
-      main(box(0, 0, ALL, THIRD), 'top row'),
+      main(box(0, 0, ALL, THIRD), 'top'),
       other('middle row', box(0, THIRD, ALL, TWO_THIRDS)),
       other('bottom row', box(0, TWO_THIRDS, ALL, ALL)),
     ],

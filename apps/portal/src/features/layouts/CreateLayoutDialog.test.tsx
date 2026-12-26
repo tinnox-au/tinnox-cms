@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { emulateForcedColors } from '../../a11y.test-support.ts';
 import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { STARTING_SHAPES } from '../../lib/startingShapes.ts';
@@ -198,6 +199,23 @@ describe('CreateLayoutDialog: the starting shape', () => {
     await expect.element(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
   });
 
+  it('shows which shape is chosen, and the drawings, in a contrast theme', async () => {
+    await emulateForcedColors('active');
+    try {
+      const screen = await openDialog();
+      const radio = screen.getByRole('radio', { name: BAND }).element();
+      const dot = radio.nextElementSibling;
+      const main = radio.closest('label')?.querySelector('rect');
+      if (dot === null || main === null || main === undefined) throw new Error('a row expected');
+      const { backgroundColor } = getComputedStyle(radio);
+      expect(getComputedStyle(dot).opacity).toBe('1');
+      expect(getComputedStyle(dot).backgroundColor).not.toBe(backgroundColor);
+      expect(getComputedStyle(main).fill).not.toBe(backgroundColor);
+    } finally {
+      await emulateForcedColors(null);
+    }
+  });
+
   it('shows every message on a 1366 × 768 window when nothing is filled in', async () => {
     await page.viewport(1366, 768);
     const screen = await openDialog();
@@ -209,7 +227,7 @@ describe('CreateLayoutDialog: the starting shape', () => {
     expect(last.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(footer.top);
   });
 
-  it.each([320, 390, 620, 800, 1100])(
+  it.each([320, 390, 440, 620, 700, 800, 880, 1100])(
     'keeps every control where it is at %i px whatever the shape, its words uncut',
     async (width) => {
       await page.viewport(width, 900);

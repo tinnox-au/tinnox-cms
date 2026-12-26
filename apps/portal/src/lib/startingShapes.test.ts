@@ -119,20 +119,16 @@ describe('the starting shapes', () => {
       band: ['Main zone playlist', 'Band playlist'],
       beside: ['Main zone playlist', 'Top right zone playlist', 'Bottom right zone playlist'],
       'side-bar': ['Main zone playlist', 'Side bar playlist'],
-      'halves-across': ['Main zone playlist (left half)', 'Right half playlist'],
-      'halves-down': ['Main zone playlist (top half)', 'Bottom half playlist'],
+      'halves-across': ['Main zone playlist (left)', 'Right half playlist'],
+      'halves-down': ['Main zone playlist (top)', 'Bottom half playlist'],
       quarters: [
         'Main zone playlist (top left)',
         'Top right zone playlist',
         'Bottom left zone playlist',
         'Bottom right zone playlist',
       ],
-      columns: [
-        'Main zone playlist (left column)',
-        'Middle column playlist',
-        'Right column playlist',
-      ],
-      rows: ['Main zone playlist (top row)', 'Middle row playlist', 'Bottom row playlist'],
+      columns: ['Main zone playlist (left)', 'Middle column playlist', 'Right column playlist'],
+      rows: ['Main zone playlist (top)', 'Middle row playlist', 'Bottom row playlist'],
     });
     const missing = STARTING_SHAPES.flatMap(({ zones }) => zones.map((zone) => zone.missing));
     expect(missing.slice(0, 5)).toEqual([

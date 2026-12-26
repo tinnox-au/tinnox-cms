@@ -103,10 +103,11 @@
   fill: currentColor;
 }
 
-/* The playlist fields share a line where there is room, so their messages fit a short window too. */
+/* The playlist fields share a line where there is room, so their messages fit a short window too.
+   Four fit in the dialog, and the longest label fits in one without a second line. */
 .tx-layout-create__zones {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   align-items: start;
   gap: var(--s-4);
 }
