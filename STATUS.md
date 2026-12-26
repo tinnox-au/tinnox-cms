@@ -1013,3 +1013,6 @@ from: CMS-37
 
 ### CMS-195
 from: CMS-37
+
+**Notes**
+- 26 Dec: 26 Dec: CMS-103 (parked 17 Dec) also names an organisation deletion tool. This card takes that part, because the plan needs it before the first external customer.
