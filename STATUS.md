@@ -1026,6 +1026,7 @@ from: CMS-37
 - 26 Dec: 26 Dec: also the owner's approval of release signing, with a rehearsal, before the repository goes private (GitHub's Team plan drops it; plan 8.2), and Melbourne switched on for the new account.
 - 26 Dec: 26 Dec reviews: before the repository goes private, the owner's approval of signing AND of the production deploy must hold without GitHub's reviewer; rehearse with another writer's run and re-run (plan 8.2).
 - 26 Dec: Also: a first step in the sign job and the production deploy that fails on a private repository; and GitHub Code Security (US$30 per active committer a month) or a replacement for the required job Semantic SAST.
+- 26 Dec: Michael 26 Dec, "Limit administrators": only people trusted to sign production releases are administrators of the existing account, where the signing key stays.
 
 ### CMS-192
 from: CMS-37
