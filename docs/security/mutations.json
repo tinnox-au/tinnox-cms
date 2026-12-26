@@ -2943,8 +2943,8 @@
           "title": "[S19] with type information"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "63758161e91d898378d72189ded0daf25dbf3f8405c2cfb624fa49d559e39b68"
+      "failedOn": "2026-12-26",
+      "digest": "0523bef8000756d72e12fc1b08ab254a8f8e808981f580aa699f9b3a6402b9a0"
     },
     {
       "id": "release-signature-always-verifies",
@@ -3885,8 +3885,8 @@
       "edits": [
         {
           "file": "apps/api/src/player-plays.ts",
-          "find": "  WHERE p.id = ANY($4::uuid[]) AND p.org_id = app_org_id() AND p.display_id = $1\n",
-          "replace": "  WHERE p.id = ANY($4::uuid[]) AND p.org_id = app_org_id() AND $1::uuid IS NOT NULL\n"
+          "find": "  WHERE p.display_id = $1\n",
+          "replace": "  WHERE $1::uuid IS NOT NULL\n"
         }
       ],
       "tests": [
@@ -3895,8 +3895,8 @@
           "title": "[B21] answers another organisation’s and another display’s publication exactly as one never issued"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "d05352ef90a017701b26f8c7d2ec58b1ed76fc2d17f7780bbb8bf3564c402388"
+      "failedOn": "2026-12-26",
+      "digest": "a77dbb3d20f34fd658d1717b4a0dbe15c2f553e92672671492537a7752999a78"
     },
     {
       "id": "play-batch-body-limit-off",

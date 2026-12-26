@@ -275,11 +275,19 @@ export const PLAY_BATCH_FACTS_SQL = `SELECT now() AS received_at,
  * column itself would decompress it again, up to 300 times for a batch of 100 records. The
  * common table expression is MATERIALIZED and its `|| '{}'` yields the manifest as a plain
  * value, which the reads below then index.
+ *
+ * The publications are found by id first and only then held to this display. `OFFSET 0` keeps the
+ * two apart: together they let the plan kept for every value (packages/db/src/prepared.ts) go by
+ * organisation and display, and read each publication the display ever had.
  */
 export const PLAY_ITEMS_SQL = `WITH m AS MATERIALIZED (
   SELECT p.id, p.manifest || '{}'::jsonb AS d
-  FROM publication p
-  WHERE p.id = ANY($4::uuid[]) AND p.org_id = app_org_id() AND p.display_id = $1
+  FROM unnest($4::uuid[]) AS named(id)
+  CROSS JOIN LATERAL (
+    SELECT id, display_id, manifest FROM publication
+    WHERE id = named.id AND org_id = app_org_id() OFFSET 0
+  ) p
+  WHERE p.display_id = $1
 )
 SELECT n.ord::int AS ord,
   m.d -> 'schemaVersion' AS schema_version,
@@ -433,7 +441,7 @@ export async function storePlayBatch(
     route: DeliveryRouteId | null;
     duplicate: boolean;
     stored_today: number;
-  }>(PLAY_BATCH_FACTS_SQL, [device.displayId, envelope.batchId]);
+  }>(PLAY_BATCH_FACTS_SQL, [device.displayId, envelope.batchId], { prepared: true });
   const batch = read.rows[0];
   if (batch === undefined) throw new Error('the play batch facts returned no row');
   // The credential's registration names this display, and a display row is never removed.
@@ -463,12 +471,16 @@ export async function storePlayBatch(
   const asked = [...pairs.entries()];
   const facts = new Map<string, PlayItemFacts | 'item_index' | 'manifest'>();
   if (asked.length > 0) {
-    const items = await tx.query<PlayItemRow>(PLAY_ITEMS_SQL, [
-      device.displayId,
-      asked.map(([, pair]) => pair.publicationId),
-      asked.map(([, pair]) => pair.itemIndex),
-      [...new Set(asked.map(([, pair]) => pair.publicationId.toLowerCase()))],
-    ]);
+    const items = await tx.query<PlayItemRow>(
+      PLAY_ITEMS_SQL,
+      [
+        device.displayId,
+        asked.map(([, pair]) => pair.publicationId),
+        asked.map(([, pair]) => pair.itemIndex),
+        [...new Set(asked.map(([, pair]) => pair.publicationId.toLowerCase()))],
+      ],
+      { prepared: true },
+    );
     for (const row of items.rows) {
       const pair = asked[row.ord - 1];
       if (pair !== undefined) facts.set(pair[0], playItemFacts(row, pair[1].itemIndex));
@@ -502,6 +514,7 @@ export async function storePlayBatch(
         device.displayId,
         store.map((k) => k.record),
       ),
+      { prepared: true },
     );
     overlapping = {
       inBatch: overlappingInBatch(store.map((k) => k.record)),
@@ -534,6 +547,7 @@ export async function storePlayBatch(
       store.map((k) => k.record.clock),
       playBatchSkewed(envelope.sentAt, receivedAtMs),
     ],
+    { prepared: true },
   );
   const result = written.rows[0];
   if (result === undefined) throw new Error('the play batch write returned no row');

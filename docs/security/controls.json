@@ -1478,7 +1478,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:619",
+      "source": "packages/db/src/sec.ts:622",
       "threats": [
         "T1"
       ],
@@ -1495,7 +1495,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/tx.ts:296",
+      "source": "packages/db/src/tx.ts:322",
       "controls": [
         "B4"
       ],
@@ -1894,7 +1894,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:731",
+      "source": "apps/api/src/routes/player.ts:735",
       "controls": [
         "B4",
         "B7"
