@@ -39,7 +39,6 @@ None.
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
-| CMS-95 | Linux device: browser (Chromium) updates without a visit; gates switching web pages on at sites nobody visits (DEC-49 E, RES-128), with the fix for RES-105 | proposed | - | 13 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
@@ -412,9 +411,6 @@ Released to test 13 Dec by the Deploy workflow on main (approved at Michael's re
 
 **Evidence**
 PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COMPLETE). Cognito kept all 171 settings and 3 images as sent; verify-identity.sh test passes; light and dark sign-in pages checked by eye and computed styles on 13 Dec
-
-### CMS-95
-from: CMS-18
 
 ### CMS-96
 
