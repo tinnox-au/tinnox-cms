@@ -175,8 +175,6 @@ None.
 | CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
 | CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
 | CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
-| CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
-| CMS-82 | 12 Dec | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | #168 |
 
 ## Parked
 
@@ -349,28 +347,6 @@ from: CMS-68
 **Notes**
 - 26 Dec: The workflow takes only the committed roots and the key set on the production file host, so the rehearsal signs a real production release, checked and not published. Host: player-releases.tinnox-one.com.au.
 - 26 Dec: Rehearsal run approved by Michael and signed through KMS; the device's own check accepts the release. Not published; sequence 1000000 is spent. The production file host serves key set 1. Left: the doc updates, not yet in a pull request.
-
-### CMS-82
-
-**Notes**
-- 11 Dec: 82-1 decided by Michael 11 Dec: 'Accept all' (flat signed imageFeatures list, /opt/tinnox/image-features with fetcher-1 inferred on older images, skip on unknown need, repairs never skipped, tools refuse unknown names); 'Order rule only'; 'Name it + same batch'. Reporting open.
-- 11 Dec: 82-1 reporting decided by Michael 11 Dec: 'Yes, staff e-mail': a skip gets a heartbeat version letter raised through the existing staff update alert (migration, audit detail, alerts.ts; Fable).
-- 11 Dec: PR 168 ready: skip, staff alert (0023), release tool, image recipe (not built). Two reviews, no Critical/High/Medium. Owed: Michael confirms RES-126 re-mail cost before first --image-feature release; image batch; bench 82-9 after 83-7.
-- 12 Dec: 12 Dec: PR 168 merged after Opus and Fable 5.2 reviews (three Lows fixed). Its residual is now RES-127 (PR 167 took RES-126). Left: image build, bench 82-9, Michael confirms RES-127's alert cost before any release uses --image-feature
-
-**Evidence**
-Merged 12 Dec (DEC-47, RES-127) after Opus and Fable 5.2 reviews; image build and bench run 82-9 not done yet
-
-### CMS-83
-
-**Notes**
-- 11 Dec: Michael 11 Dec, design 13.4, all as recommended: A cut_off+stopped; B 30 min; C once per release (deferrals exactly 1); D no uptime evidence; E accept repeat of a no-result request; F dark inconclusive keeps 20 h (CMS-81 to fix); G TEST_SCHEDULE unchanged
-- 11 Dec: Michael 11 Dec, review round: CRS-01a (a 3rd fast trial after a power cut that also corrupts selection.json) accepted as a new residual; RES-106 wider wording (attempt.json, deferral counts) accepted
-- 11 Dec: PR 167 ready: rule, design 13.4, tests (process cases fail on old code), docs, review round (Fable+Opus) fixed; new RES-126. Left: bench 83-7, first in queue B2
-- 12 Dec: 12 Dec: PR 167 merged after an Opus short review and a Fable 5.2 security review (one Low, fixed in the design doc). Not yet released or run on the bench Pi (83-7, first in the bench queue)
-
-**Evidence**
-Merged 12 Dec (PRs 167 and 170, DEC-48) after Opus and Fable 5.2 reviews; bench run 83-7 not done yet
 
 ### CMS-84
 
@@ -1072,6 +1048,7 @@ Merged on Michael's word after an independent review found no faults, with every
 
 **Notes**
 - 26 Dec: Version 8 base and the browser player's part built on claude/schedule-event-dates-e154d5 (local, no PR). For Michael, asked in that session: two migrations; what version 8 carries; a setting to hold it back in production; Linux screens learn it last. None of these is written yet.
+- 27 Dec: First of two pull requests open: the base of manifest version 8, https://github.com/tinnox-au/tinnox-cms/pull/374. CMS-200 waits for it on main. The dates themselves follow in a second one, built on it. Agreed: one switch, off in production; layouts in schedules wait for a later version.
 
 ### CMS-200
 
