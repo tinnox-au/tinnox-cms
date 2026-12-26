@@ -1050,6 +1050,7 @@ from: CMS-37
 
 **Notes**
 - 26 Dec: 26 Dec: CMS-103 (parked 17 Dec) also names an organisation deletion tool. This card takes that part, because the plan needs it before the first external customer.
+- 26 Dec: The database ties each audit row to the organisation's row, so both stay while audit rows must stay. The design says what stays and where the deletion's own audit row goes. Question 7 for the lawyer (plan 9.3).
 
 ### CMS-196
 
