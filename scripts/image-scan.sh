@@ -11,12 +11,14 @@
 #      poppler, and NVD's records of them name no version a scanner can compare, so no scanner that
 #      reads the image finds one. Debian's data names them, and POPPLER_FIXES says which release
 #      of poppler fixes each; a flaw Debian has a fix for that is not there fails too;
-#   3. itself: it must still find the flaws of two old versions of poppler. Data that no longer
-#      names them would pass anything.
+#   3. itself: it must still find the flaws of two old versions of poppler, and one of an old
+#      Alpine package, an old npm package and an old Node. Data that no longer names them would
+#      pass anything.
 # It prints, and does not fail on, what has no fix to take: the flaws of poppler that Debian has
 # not fixed (a later poppler may have: POPPLER_FIXES counts for these too), the high and critical
-# ones of the packages that Alpine or npm has not, and how many of ffmpeg's are fixed in a
-# later release only (Alpine 3.24 has no later one; its packages are left out of the list before).
+# ones of the packages that Alpine or npm has not.
+# It cannot judge ffmpeg, whose packages that last list leaves out: the data names only the 9.x
+# release with each fix, and ffmpeg puts most of them into 8.1.x too. Read ffmpeg's own Changelog.
 set -euo pipefail
 
 [ "$#" -eq 1 ] || {
@@ -75,9 +77,8 @@ poppler_flaws() {
 }
 
 poppler=$(version_of pdftoppm -v)
-ffmpeg=$(version_of ffprobe -version)
-[ -n "$poppler" ] && [ -n "$ffmpeg" ] || {
-  echo "image-scan: $IMAGE does not say which poppler and ffmpeg it has" >&2
+[ -n "$poppler" ] || {
+  echo "image-scan: $IMAGE does not say which poppler it has" >&2
   exit 1
 }
 grype db update
@@ -87,11 +88,22 @@ failed=0
 grype "$(debian poppler 25.12.0)" -o json |
   jq -r '[.matches[].vulnerability | [.id, .fix.state]] | unique[] | @tsv' >"$work/poppler.tsv"
 
-echo '== the check still finds the flaws of older poppler versions'
+echo '== the check still finds the flaws of old versions'
 for old in '25.12.0 CVE-2026-10118' '26.10.0 CVE-2026-107705'; do
   poppler_flaws "${old% *}" >"$work/old.txt"
   if grep -F "${old#* }:" "$work/old.txt"; then continue; fi
   echo "image-scan: it does not name ${old#* } in poppler ${old% *}, so it can judge no version" >&2
+  failed=1
+done
+
+for old in 'pkg:apk/alpine/zlib@1.3.2-r1?distro=alpine-3.24' 'pkg:npm/sharp@0.32.5' \
+  'cpe:2.3:a:nodejs:node.js:24.22.3:*:*:*:*:*:*:*'; do
+  if grype "$old" --only-fixed -o json |
+    jq -e 'any(.matches[]; .vulnerability.severity | IN("High", "Critical"))' >/dev/null; then
+    echo "$old: found"
+    continue
+  fi
+  echo "image-scan: it names no flaw of $old, so it cannot judge the image's packages" >&2
   failed=1
 done
 
@@ -108,10 +120,6 @@ grype docker-archive:/work/image.tar --only-notfixed -o json |
   jq -r '[.matches[] | select(.vulnerability.severity | IN("High", "Critical"))
     | select(.artifact.name | startswith("ffmpeg") | not)
     | "\(.artifact.name) \(.vulnerability.id)"] | unique[]'
-
-echo "== ffmpeg $ffmpeg: known flaws fixed in a later release only (not a failure)"
-grype "$(debian ffmpeg "7:$ffmpeg")" --only-fixed -o json |
-  jq '[.matches[].vulnerability.id] | unique | length'
 
 [ "$failed" -eq 0 ] || {
   echo 'image-scan: failed, see above' >&2
