@@ -288,7 +288,8 @@ describe('the widened checks after 0030, as the runtime role', () => {
 
   it('take a version 7 manifest and still refuse a version no migration allows', async () => {
     expect((await publish([wayfinding(VERSIONS.current.id)], [])).violation).toBeNull();
-    expect((await publish([clock], [], 8)).violation).toEqual(check('publication_manifest_shape'));
+    // 8 is a version since 0036, which this database is upgraded through.
+    expect((await publish([clock], [], 9)).violation).toEqual(check('publication_manifest_shape'));
     expect((await publish([clock], [], 0)).violation).toEqual(check('publication_manifest_shape'));
   });
 });
