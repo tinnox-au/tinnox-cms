@@ -77,6 +77,10 @@ const NOT_OPERATOR: Readonly<Record<string, { readonly class: RouteClass; readon
       class: 'public',
       is: "the confirmation link of an alert address, posted by the address's owner with the token from the e-mail (CMS-15)",
     },
+    [`POST ${ROUTES.licenceContactConfirm}`]: {
+      class: 'public',
+      is: "the confirmation link of a licence contact, posted by the address's owner with the token from the e-mail (licence e-mail design section 3.2)",
+    },
     [`POST ${ROUTES.playerPairing}`]: { class: 'pairing', is: 'a player asks for a pairing code' },
     [`GET ${ROUTES.playerPairingPollPattern}`]: {
       class: 'pairing',

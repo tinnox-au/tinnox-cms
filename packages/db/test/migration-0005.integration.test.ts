@@ -606,6 +606,9 @@ describe('forced row-level security after migration 0005', () => {
         // 0032, applied with the rest.
         'play_day',
         'play_quarter',
+        // 0035, applied with the rest.
+        'licence_contact',
+        'licence_notice',
         'session',
         'site',
         'tag',

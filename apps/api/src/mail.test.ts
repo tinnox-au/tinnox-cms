@@ -55,6 +55,7 @@ describe('[B17] createMailer', () => {
       to: 'ops@example.com',
       subject: 'S',
       text: 'T',
+      signal: expect.any(AbortSignal) as AbortSignal,
     });
   });
 });

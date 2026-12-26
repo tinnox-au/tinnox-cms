@@ -126,7 +126,8 @@ fi
 status=0
 (
   DATABASE_MIGRATOR_URL=$(aws ssm get-parameter --name "$PARAMETERS/migrator/DATABASE_MIGRATOR_URL" \
-    --with-decryption --query Parameter.Value --output text)
+    --with-decryption --query Parameter.Value --output text) ||
+    fail "could not read the migrator's connection string from Parameter Store: your sign-in may not have the right to read it, or bootstrap.sh has not run for this environment; the AWS error is above"
   eval "$(aws configure export-credentials --format env)"
   export DATABASE_MIGRATOR_URL PROVISION_IDP_ISSUER="$issuer"
   terminal=()

@@ -2,7 +2,8 @@ import type { WayfindingLinkDto } from '@tinnox/contracts';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
-import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { screensKeepNote } from '../../lib/wayfindingApps.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { ConfirmDialog, useToast, WriteErrorNotice, type ReturnFocus } from '../../ui/index.ts';
 import { useConfirmedAction } from './useConfirmedAction.ts';
 
@@ -28,6 +29,7 @@ export interface RevokeLinkDialogProps {
  * phone that has the map open keeps what it loaded until it is reloaded (plan 7.3, item 9).
  */
 export function RevokeLinkDialog({ link, onClose, onRevoked, returnFocus }: RevokeLinkDialogProps) {
+  const { held } = useSession().licence;
   const toast = useToast();
   const { shown, busy, failure, confirm } = useConfirmedAction(link, {
     run: (target) => api.revokeWayfindingLink(target.id),
@@ -65,8 +67,8 @@ export function RevokeLinkDialog({ link, onClose, onRevoked, returnFocus }: Revo
         link cannot be brought back. Make a new link to print a new code.
       </p>
       <p data-testid="wayfinding-revoke-screens">
-        {SCREENS_KEEP_NOTE} A screen that shows this link’s code keeps the dead code, and a push to
-        it is refused, until its Wayfinding app names another link or none.
+        {screensKeepNote(held)} A screen that shows this link’s code keeps the dead code, and a push
+        to it is refused, until its Wayfinding app names another link or none.
       </p>
       <WriteErrorNotice failure={failure} {...REVOKE_WORDS} repeatable onRetry={confirm} />
     </ConfirmDialog>

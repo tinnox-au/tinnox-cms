@@ -141,6 +141,7 @@ const statusView = (o: Record<string, unknown> = {}) => ({
   summary: 'unpaired',
   parked: false,
   parkedFrom: null,
+  holdFrom: null,
   playerSoftware: null,
   asOf: NOW,
   ...o,
@@ -866,6 +867,17 @@ describe('displays', () => {
     expect(list(withoutFrom)).toBe(false);
   });
 
+  it('says of each display whether it is held, and its hold day (e-mail phase, section 6.6)', () => {
+    const list = (view: Record<string, unknown>) =>
+      ok(DeliveryStatusListResponseSchema, { items: [view] });
+    expect(DELIVERY_SUMMARIES).toContain('held');
+    expect(list(statusView({ summary: 'held', holdFrom: NOW }))).toBe(true);
+    expect(list(statusView({ parked: true, holdFrom: NOW }))).toBe(true);
+    expect(list(statusView({ holdFrom: '1 August' }))).toBe(false);
+    const { holdFrom: _from, ...withoutFrom } = statusView();
+    expect(list(withoutFrom)).toBe(false);
+  });
+
   it('says which player reported, in a closed form and with nothing of the string it sent', () => {
     const view = (playerSoftware: unknown) =>
       ok(DeliveryStatusListResponseSchema, { items: [statusView({ playerSoftware })] });
@@ -1354,6 +1366,7 @@ describe('overview', () => {
       total: 4,
       paired: 3,
       bySummary: {
+        held: 0,
         unpaired: 1,
         nothing_published: 0,
         awaiting_player: 0,

@@ -25,6 +25,7 @@ import { registerDisplayRoutes } from './routes/displays.ts';
 import { registerEmergencyRoutes } from './routes/emergency.ts';
 import { registerFolderRoutes } from './routes/folders.ts';
 import { registerLayoutRoutes } from './routes/layouts.ts';
+import { registerLicenceContactConfirmRoute } from './routes/licence-contacts.ts';
 import { registerMapRoutes } from './routes/map.ts';
 import { registerMediaRoutes } from './routes/media.ts';
 import { registerMemberRoutes } from './routes/members.ts';
@@ -120,6 +121,7 @@ export async function buildApp(
   registerAuthRoutes(app, ctx);
   // Public: opened from an e-mail by someone with no session.
   registerAlertConfirmRoute(app, ctx);
+  registerLicenceContactConfirmRoute(app, ctx);
 
   // Operator API: every route below requires a session; state-changing ones also
   // require the portal Origin and the CSRF token (auth/session.ts). Then the session's role

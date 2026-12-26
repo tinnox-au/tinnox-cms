@@ -1,8 +1,9 @@
 import type { WayfindingAppDto, WayfindingLinkDto } from '@tinnox/contracts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
-import { SCREENS_KEEP_NOTE } from '../../lib/wayfindingApps.ts';
+import { screensKeepNote } from '../../lib/wayfindingApps.ts';
 import { publishEffects } from '../../lib/wayfindingHistory.ts';
+import { useSession } from '../../session/AuthenticatedSession.tsx';
 import { Banner } from '../../ui/index.ts';
 import type { CheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
@@ -29,6 +30,7 @@ export interface PublishEffectsProps {
  * the next push for such an app.
  */
 export function PublishEffects({ mapId, places, now, links, apps }: PublishEffectsProps) {
+  const { held } = useSession().licence;
   const effects = publishEffects({
     mapId,
     places,
@@ -101,7 +103,7 @@ export function PublishEffects({ mapId, places, now, links, apps }: PublishEffec
           {lost.length > PLACES_NAMED && <p>and {String(lost.length - PLACES_NAMED)} more</p>}
         </div>
       )}
-      <p>{SCREENS_KEEP_NOTE}</p>
+      <p>{screensKeepNote(held)}</p>
     </section>
   );
 }

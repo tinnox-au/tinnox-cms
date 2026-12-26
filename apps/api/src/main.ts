@@ -18,6 +18,7 @@ import { createIdentityProvider } from './auth/oidc.ts';
 import { ConfigError, loadConfig, runtimeEnv, type AppConfig } from './config.ts';
 import type { AppContext } from './context.ts';
 import { purgePlayRecords, purgePlayTotals, runHousekeeping } from './housekeeping.ts';
+import { licenceNoticesMayStart, licenceRunLog, runLicenceNotices } from './licence-notices.ts';
 import { createLogger } from './logger.ts';
 import { createMailer, type Mailer } from './mail.ts';
 import { MapOpenCounts, writeMapOpenCounts } from './map-counts.ts';
@@ -25,6 +26,8 @@ import { MediaPipeline } from './media/pipeline.ts';
 
 const HOUSEKEEPING_INTERVAL_MS = 60 * 60 * 1000;
 const ALERT_INTERVAL_MS = 60 * 1000;
+/** The licence notice job (design section 5.2): every 15 minutes. */
+const LICENCE_NOTICE_INTERVAL_MS = 15 * 60 * 1000;
 const MAP_COUNTS_INTERVAL_MS = 60 * 1000;
 
 async function main(): Promise<void> {
@@ -85,6 +88,7 @@ async function main(): Promise<void> {
     logger: logger.child({ module: 'media-pipeline' }),
     now,
   });
+  const mailer = createMailer(config.mail);
   const ctx: AppContext = {
     config,
     db,
@@ -92,7 +96,7 @@ async function main(): Promise<void> {
     delivery,
     idp: createIdentityProvider(config),
     media,
-    mail: createMailer(config.mail),
+    mail: mailer,
     mapOpens: new MapOpenCounts(),
     now,
   };
@@ -172,6 +176,52 @@ async function main(): Promise<void> {
     });
   };
 
+  // The licence notice job (licence-notices.ts): its own self-rescheduling loop, which runs
+  // without a mailer too, because it still closes the notices of screens no longer parked
+  // (design 4.3). Other instances and alerts-once skip on its own database lock.
+  let licenceTimer: NodeJS.Timeout | undefined;
+  let licenceRun: Promise<void> = Promise.resolve();
+  let emptyListLoggedOn = '';
+  const logLicenceRun = licenceRunLog(logger);
+  const licenceDeps = {
+    db,
+    clock: ctx.now,
+    mail: mailer,
+    verifyMail: async () => mailer?.verify(),
+    portalOrigin: config.portalOrigin,
+    staffEmails: config.licenceStaffEmails,
+    production: config.nodeEnv === 'production',
+    holdsOff: config.licenceHoldsOff,
+    logger,
+  };
+  const licenceLoop = (): void => {
+    const start = ctx.now();
+    // Not in production, where start-up logged an error: once a day, that no staff list is set.
+    const day = start.toISOString().slice(0, 10);
+    if (
+      licenceDeps.staffEmails.length === 0 &&
+      !licenceDeps.production &&
+      emptyListLoggedOn !== day
+    ) {
+      emptyListLoggedOn = day;
+      logger.warn(
+        'LICENCE_STAFF_EMAILS is empty: licence notices have no staff copies or list, and limited emergency messages are not e-mailed to staff',
+      );
+    }
+    licenceRun = runLicenceNotices({ ...licenceDeps, now: start, shouldStop: () => closing }).then(
+      (result) => logLicenceRun(start, result),
+      (error: unknown) => {
+        logger.error({ err: error }, 'licence notice job failed');
+        logLicenceRun(start, null);
+      },
+    );
+    void licenceRun.then(() => {
+      if (closing) return;
+      licenceTimer = setTimeout(licenceLoop, LICENCE_NOTICE_INTERVAL_MS);
+      licenceTimer.unref();
+    });
+  };
+
   // The count of map link opens (map-counts.ts): once a minute, what the public map route
   // counted in memory is added to each link's row of the day. A self-rescheduling loop, so runs
   // never overlap in this process; other instances add their own counts to the same rows.
@@ -204,14 +254,15 @@ async function main(): Promise<void> {
     logger.info({ signal }, 'shutting down');
     clearInterval(housekeepingTimer);
     clearTimeout(alertTimer);
+    clearTimeout(licenceTimer);
     clearTimeout(mapCountsTimer);
     // Do not wait for ever on open connections.
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
     try {
-      // The alert run stops claiming at its next organisation (shouldStop); the e-mails it has
-      // already claimed get the shutdown budget alongside closing the server.
-      await Promise.all([alertRun, mapCountsRun, app.close(), media.stop()]);
+      // The alert and licence runs stop claiming at their next organisation (shouldStop); the
+      // e-mails they have already claimed get the shutdown budget alongside closing the server.
+      await Promise.all([alertRun, licenceRun, mapCountsRun, app.close(), media.stop()]);
       // Once the listener is closed no open is being counted: write what the last minute
       // counted, so a restart loses none (map-counts.ts says what a crash loses).
       await writeMapCounts();
@@ -238,8 +289,16 @@ async function main(): Promise<void> {
   await app.listen({ host: config.host, port: config.port });
   void housekeeping();
   mapCountsLoop();
-  if (ctx.mail === null) logger.warn('SMTP_HOST is not set: e-mail alerts are off');
-  else alertLoop(ctx.mail);
+  if (ctx.mail === null) {
+    logger.warn('SMTP_HOST is not set: e-mail alerts and licence notices are off');
+  } else alertLoop(ctx.mail);
+  if (!licenceNoticesMayStart(licenceDeps)) {
+    logger.error(
+      'LICENCE_STAFF_EMAILS is empty in production: licence notices are not sent, parked notices only close, and limited emergency messages are not e-mailed to staff',
+    );
+  }
+  if (config.licenceHoldsOff) logger.warn('LICENCE_HOLDS_OFF is on: no screen is held');
+  licenceLoop();
   if (config.nodeEnv !== 'production') {
     logger.warn('development configuration: plain http on loopback, development identity realm');
   }

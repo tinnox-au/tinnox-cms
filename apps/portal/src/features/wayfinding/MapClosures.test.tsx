@@ -4,14 +4,19 @@
  * times in the site's zone, and "End now". The words and the times themselves are tested in
  * lib/wayfindingClosures.test.ts.
  */
-import type { Role, SiteDto, WayfindingMapDto } from '@tinnox/contracts';
+import type { LicenceSummary, Role, SiteDto, WayfindingMapDto } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from 'vitest-browser-react';
 import { userEvent, type Locator } from 'vitest/browser';
 import { ApiRequestError } from '../../api/client.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
-import { LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
+import {
+  HELD_LICENCE,
+  LOCKED_LICENCE,
+  sessionFor,
+  WARNED_LICENCE,
+} from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { MapClosures } from './MapClosures.tsx';
 import {
@@ -247,24 +252,57 @@ describe('the list', () => {
     expect(screen.getByText('What is closed could not be named').query()).toBeNull();
   });
 
+  const underLicence = (role: Role, licence: LicenceSummary) =>
+    render(
+      <AuthenticatedProvider
+        session={sessionFor(role, {
+          features: { webPages: false, wayfinding: true, directory: true },
+          licence,
+        })}
+      >
+        <ToastProvider>
+          <main>
+            <MapClosures map={MAP} sites={SITES} onReread={onReread} />
+          </main>
+        </ToastProvider>
+      </AuthenticatedProvider>,
+    );
+
+  // The sentence before is about phones, which go on opening the map during a hold.
+  const PHONES = 'learns of it when the map is opened again.';
+  const ON_HOLD =
+    'Your screens are on hold now. What follows is about what they show when the hold ends.';
+  const SCREENS = 'Screens and kiosks do not know about closures';
+
+  it('says that the screens are on hold directly before the sentence about screens, to every member', async () => {
+    for (const role of ['viewer', 'editor'] as const) {
+      const screen = await underLicence(role, HELD_LICENCE);
+      await expect
+        .element(screen.getByTestId('wayfinding-closures-note'))
+        .toMatchTextContent(`${PHONES} ${ON_HOLD} ${SCREENS}`);
+      await screen.unmount();
+    }
+    const editor = await underLicence('editor', HELD_LICENCE);
+    await fill(editor, 'connector:lift');
+    await submit(editor).click();
+    await expect
+      .element(editor.getByTestId('wayfinding-closure-effect'))
+      .toMatchTextContent(`${PHONES} ${ON_HOLD} ${SCREENS}`);
+  });
+
+  it('says nothing of a hold while the organisation is locked and not held yet', async () => {
+    for (const licence of [LOCKED_LICENCE, WARNED_LICENCE]) {
+      const screen = await underLicence('editor', licence);
+      await expect
+        .element(screen.getByTestId('wayfinding-closures-note'))
+        .toMatchTextContent(`${PHONES} ${SCREENS}`);
+      await screen.unmount();
+    }
+  });
+
   it('offers the closing while the organisation is read-only, and says so', async () => {
     // "After a licence lapses: staff can still close a path or lift."
-    const locked = (role: Role) =>
-      render(
-        <AuthenticatedProvider
-          session={sessionFor(role, {
-            features: { webPages: false, wayfinding: true, directory: true },
-            licence: LOCKED_LICENCE,
-          })}
-        >
-          <ToastProvider>
-            <main>
-              <MapClosures map={MAP} sites={SITES} onReread={onReread} />
-            </main>
-          </ToastProvider>
-        </AuthenticatedProvider>,
-      );
-    const editor = await locked('editor');
+    const editor = await underLicence('editor', LOCKED_LICENCE);
     await expect.element(editor.getByTestId('wayfinding-close-something')).toBeVisible();
     await expect
       .element(editor.getByTestId('wayfinding-closures-read-only'))
@@ -273,7 +311,7 @@ describe('the list', () => {
       .element(editor.getByTestId('wayfinding-no-closures'))
       .toMatchTextContent('close it here');
     await editor.unmount();
-    const viewer = await locked('viewer');
+    const viewer = await underLicence('viewer', LOCKED_LICENCE);
     await expect.element(viewer.getByTestId('wayfinding-no-closures')).toBeVisible();
     expect(viewer.getByTestId('wayfinding-close-something').query()).toBeNull();
     expect(viewer.getByTestId('wayfinding-closures-read-only').query()).toBeNull();

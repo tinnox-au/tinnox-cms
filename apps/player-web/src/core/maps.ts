@@ -38,7 +38,12 @@ export async function readStoredMap(
   // The read's own limit: a larger file under the hash is refused before it is read in.
   const limit = Math.min(file.bytes, WAYFINDING_V2_LIMITS.maxDocumentBytes);
   const bytes = await assets.getBytes(file.sha256, limit).catch((cause: unknown) => {
-    throw new PlayerFault('storage_error', 'the stored map has another size', { assetId, cause });
+    // A store that is away for a moment says nothing about the bytes: the caller must see that.
+    const storeAway = cause instanceof PlayerFault && cause.storeAway;
+    const message = storeAway
+      ? 'the store is away: the map was not read'
+      : 'the stored map has another size';
+    throw new PlayerFault('storage_error', message, { assetId, cause, storeAway });
   });
   if (bytes === null) {
     throw new PlayerFault('storage_error', 'the map is missing from the local cache', { assetId });

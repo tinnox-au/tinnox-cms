@@ -39,7 +39,7 @@ Styles are in `shared.css` in this folder (class prefix `tx-shared-`); every com
 - **Dialogs stay mounted.** Render a dialog always and toggle `open` (the kit's rule). Each opening starts fresh (`useOpening`). `items` are read when the dialog opens (`useAtOpening`).
 - The two saving dialogs call `useToast()`, so they need the `ToastProvider` of `AppShell` above them (every page has it).
 - Nothing here is a `<form>`, and Enter inside these parts never submits a form around them, so they are safe inside a page's own form.
-- Wording: an operator sees "screen", never "display"; a screen's status uses only In sync, Standing by, Updating, Not reporting, Error, Waiting for player, Nothing pushed, Not paired, with the time of the last report.
+- Wording: an operator sees "screen", never "display"; a screen's status uses only In sync, Standing by, Updating, Not reporting, Error, Waiting for player, Nothing pushed, Not paired, and Holding screen (the one status that says what TINNOX sends, not what the player reported), with the time of the last report.
 
 ---
 
@@ -537,6 +537,7 @@ A kit `StatusPill` with an icon, and the time of the last report under it (`belo
 | `updating`                    | Updating           | warn    |
 | `stale`                       | Not reporting      | warn    |
 | `error`                       | Error              | danger  |
+| `held`                        | Holding screen     | warn    |
 | `awaiting_player`             | Waiting for player | warn    |
 | `nothing_published`           | Nothing pushed     | neutral |
 | `unpaired`                    | Not paired         | neutral |

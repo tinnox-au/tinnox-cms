@@ -1029,6 +1029,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     summary: 'nothing_published',
     parked: false,
     parkedFrom: null,
+    holdFrom: null,
     playerSoftware: null,
     asOf: T,
     ...change,
@@ -1063,7 +1064,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect.element(pills.first()).toBeVisible();
     expect(pills.all().map((pill) => pill.element().textContent)).toEqual([
       'Parked from 3 Mar',
-      'ParkedKeeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.',
+      'ParkedIt shows a holding screen 30 days after we e-mail that it is parked. Nothing new can be pushed to it while more screens are connected than licensed.',
     ]);
     expect(pills.all().map((pill) => pill.element().getAttribute('data-parked'))).toEqual([
       'soon',
@@ -1076,12 +1077,12 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(owner.getByTestId('screens-over-limit'))
       .toHaveTextContent(
-        'Screens parked3 screens are connected and this organisation has 2 screen licences. The screen added last is parked: it keeps playing what it has, and nothing new can be pushed to it. No other screen can be paired. Disconnect screens that are no longer used to unpark the others. Or ask TINNOX for more licences.',
+        'Screens parked3 screens are connected and this organisation has 2 screen licences. The screen added last is parked: it keeps playing what it has, and nothing new can be pushed to it. It shows a holding screen 30 days after we e-mail that it is parked. No other screen can be paired. Disconnect screens that are no longer used to unpark the others. Or ask TINNOX for more licences.',
       );
     await expect
       .element(owner.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. It shows a holding screen 30 days after we e-mail that it is parked. Disconnect screens that are no longer used before then to keep the others live. Or ask TINNOX to keep more licences.',
       );
   });
 
@@ -1090,11 +1091,102 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(viewer.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked: Café from 3 March 2027. It will keep playing what it has, but nothing new can be pushed to it. It shows a holding screen 30 days after we e-mail that it is parked.',
       );
     expect(viewer.getByTestId('screens-parking-soon').element().textContent).not.toContain(
       'Disconnect',
     );
+  });
+
+  it('counts the parked screens that show the holding screen, and marks each held or soon held', async () => {
+    const H = '2028-07-31T14:00:00.000Z';
+    const AFTER = '2028-08-05T00:00:00.000Z';
+    mockedScreensData.mockReturnValue({
+      ...screensData([LOBBY, CAFE, FOYER]),
+      statuses: {
+        status: 'ready',
+        data: [
+          view(LOBBY.id, { summary: 'stale', stale: true, holdFrom: H, asOf: AFTER }),
+          view(CAFE.id, { parked: true, holdFrom: '2028-09-01T14:00:00.000Z', asOf: AFTER }),
+          view(FOYER.id, { parked: true, summary: 'held', holdFrom: H, asOf: AFTER }),
+        ],
+        refreshError: null,
+        fetchedAt: 0,
+      },
+    });
+    const screen = await renderList('viewer', LICENCE);
+    await expect
+      .element(screen.getByTestId('screens-over-limit'))
+      .toMatchTextContent(
+        /The screen added last is parked: nothing new can be pushed to it, and it shows a holding screen now\. No other screen can be paired\.$/,
+      );
+    const pills = screen.getByTestId('screens-licence-pills');
+    await expect.element(pills.first()).toBeVisible();
+    // In the list's order, by name: Café, Foyer, Lobby.
+    expect(pills.all().map((pill) => pill.element().textContent)).toEqual([
+      'ParkedIt shows a holding screen 30 days after we e-mail that it is parked. Nothing new can be pushed to it while more screens are connected than licensed.Holding screen from 2 Sept',
+      'ParkedNothing new can be pushed to it while more screens are connected than licensed.',
+      'HeldA player paired to this screen gets a holding screen instead of its content.',
+    ]);
+    expect(pills.all().map((pill) => pill.element().getAttribute('data-held'))).toEqual([
+      'soon',
+      'true',
+      'true',
+    ]);
+  });
+
+  it('says Held, then Parked, of a parked and held screen whose player does not report', async () => {
+    const H = '2028-07-31T19:00:00.000Z';
+    mockedScreensData.mockReturnValue({
+      ...screensData([FOYER]),
+      statuses: {
+        status: 'ready',
+        data: [
+          view(FOYER.id, {
+            parked: true,
+            summary: 'stale',
+            stale: true,
+            holdFrom: H,
+            asOf: '2028-08-05T00:00:00.000Z',
+          }),
+        ],
+        refreshError: null,
+        fetchedAt: 0,
+      },
+    });
+    const screen = await renderList('viewer', LICENCE);
+    const pills = screen.getByTestId('screens-licence-pills');
+    await expect.element(pills).toBeVisible();
+    expect(pills.element().textContent).toBe(
+      'HeldA player paired to this screen gets a holding screen instead of its content.ParkedNothing new can be pushed to it while more screens are connected than licensed.',
+    );
+  });
+
+  it('still says that screens are parked and will be when the list could not be loaded', async () => {
+    mockedScreensData.mockReturnValue({
+      ...screensData([]),
+      displays: { status: 'error', error: new Error('offline') },
+      statuses: {
+        status: 'ready',
+        data: [
+          view(FOYER.id, {
+            parked: true,
+            summary: 'held',
+            holdFrom: '2028-07-31T19:00:00.000Z',
+            asOf: '2028-08-05T00:00:00.000Z',
+          }),
+        ],
+        refreshError: null,
+        fetchedAt: 0,
+      },
+    });
+    const screen = await renderList('viewer', LICENCE);
+    await expect.element(screen.getByText('The screens could not be loaded')).toBeVisible();
+    // The statuses were read, so the notice knows that the parked screen is held.
+    await expect
+      .element(screen.getByTestId('screens-over-limit'))
+      .toMatchTextContent(/it shows a holding screen now/);
+    await expect.element(screen.getByTestId('screens-parking-soon')).toBeVisible();
   });
 
   it('gives the count without names when the statuses could not be loaded', async () => {
@@ -1106,7 +1198,11 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     await expect
       .element(viewer.getByTestId('screens-parking-soon'))
       .toHaveTextContent(
-        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked. It will keep playing what it has, but nothing new can be pushed to it.',
+        'Fewer screen licences soonFrom 3 March 2027 this organisation will have 1 screen licence, and 3 screens are connected. If nothing changes, one more screen will be parked. It will keep playing what it has, but nothing new can be pushed to it. It shows a holding screen 30 days after we e-mail that it is parked.',
       );
+    // And no count of held screens, which only the statuses give.
+    await expect
+      .element(viewer.getByTestId('screens-over-limit'))
+      .toMatchTextContent(/it is parked\. No other screen can be paired\.$/);
   });
 });

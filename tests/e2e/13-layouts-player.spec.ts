@@ -535,7 +535,7 @@ test("assigning the image's playlist instead gives version 1 and takes the band 
 
 test('four zones with gaps between them, one inset: each plays in its box and the gaps are black', async () => {
   // A free layout the contract allows and the band layouts never make: zones that touch neither
-  // each other nor the canvas edge. Gaps show black (docs/player-protocol-v1.md:313).
+  // each other nor the canvas edge. Gaps show black (docs/player-protocol-v1.md:322).
   const landscape: Shape = { canvas: LANDSCAPE, contentRect: null, rotation: 0 };
   await setShape(landscape);
   await operator.api.replaceLayout(layoutId, {

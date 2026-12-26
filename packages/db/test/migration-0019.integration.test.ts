@@ -144,7 +144,8 @@ describe('migration 0019 on a database that already holds organisations, members
     // (migration-0021.integration.test.ts holds those). 0027 gives it the columns that
     // sec.wayfinding_link_by_token_hash reads, on two more (migration-0027.integration.test.ts).
     // 0032 gives it what sec.play_totals_add and sec.play_total_purge write and remove, on two
-    // more (migration-0032.integration.test.ts).
+    // more (migration-0032.integration.test.ts). 0035 gives it four columns of licence_contact,
+    // which sec.licence_contact_by_token_hash reads (migration-0035.integration.test.ts).
     const grantedLater = [
       'play_batch: ',
       'play_record: ',
@@ -152,6 +153,7 @@ describe('migration 0019 on a database that already holds organisations, members
       'wayfinding_map: ',
       'play_day: ',
       'play_quarter: ',
+      'licence_contact: ',
     ];
     expect(
       (await definerPrivileges(clients().migrator)).filter(

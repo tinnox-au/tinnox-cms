@@ -252,6 +252,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.alertRecipients}`]: json(AlertRecipientDtoSchema),
   [`DELETE ${ROUTES.alertRecipientPattern}`]: noContent,
   [`POST ${ROUTES.alertRecipientConfirm}`]: noContent,
+  [`POST ${ROUTES.licenceContactConfirm}`]: noContent,
 
   [`GET ${ROUTES.emergencyMessages}`]: json(EmergencyListResponseSchema),
   [`POST ${ROUTES.emergencyMessages}`]: json(EmergencyDetailSchema),

@@ -7,6 +7,7 @@ services; nothing is mocked except where a file says so in its header.
 |---|---|---|
 | `integration/` | Integration and security-boundary tests (vitest). Real PostgreSQL as the runtime role, the real API on a real listener, the real media-worker container image. | `npm run test:integration` |
 | `e2e/` | Browser end-to-end tests (Playwright, Chromium). Real Keycloak sign-in with TOTP, real API process, production builds of the portal and the player in separate browser contexts. | `npm run test:e2e` |
+| `bench/` | ENT-01's story for a person at a real screen (`licence-hold.ts`): seven stops, each ended by pressing Enter. No workflow runs it. It uses the browser suite's ports and database, so never beside that suite. | `node --import tsx tests/bench/licence-hold.ts` |
 | `support/` | `dev-identity.ts` (generated development users, TOTP codes), `png.ts` (PNG writer and reader for synthetic images and pixel checks). | |
 
 Development users (`support/dev-identity.ts`, `DevUserName`): `operator` (Owner of "TINNOX Internal"; every spec defaults to it), `secondOrgOperator` (Owner of the second organisation), and since stage C `admin` (Keycloak username `org-admin`), `editor` and `viewer`, the Admin, Editor and Viewer of "TINNOX Internal". `npm run setup` adds missing users to an existing credentials file; the Keycloak container must then be recreated (setup prints the command) and the database re-seeded.
@@ -235,9 +236,19 @@ names the last day in Sydney while the Licence page lists each licence with its 
 `beforeAll` first disconnects the player `20-emergency-journey.spec.ts` leaves paired in the
 second organisation (that spec only closes its browser), so the counts start at 0;
 `21-playback-report-journey.spec.ts` also adds a screen there, with no player, which counts
-nothing. It runs last, and its `afterAll` grants the seed's licence again (100 screens until the
-seed's last day, under a request reference of the run) and deletes the screens it added, whatever
-failed.
+nothing. Its `afterAll` grants the seed's licence again (100 screens until the seed's last day,
+under a request reference of the run) and deletes the screens it added, whatever failed.
+
+The licence e-mail phase added `e2e/30-licence-hold.spec.ts`: ENT-01 of `docs/acceptance-tests.md` on
+the simulator, one test per step. The API runs with a simulated clock (`startApi({ offsetMs })` with
+the preload `e2e/support/simulated-clock.mjs`, which moves only an argument-less `new Date()`), so a
+yearly licence ends, the `ended` e-mail goes, 30 days pass, the holding screen comes at 05:00
+Sydney, which the player lives through, and a renewal brings the video back with no download. The player is watched
+on every frame it paints (`watchDrawn` in `e2e/support/player.ts`). The spec's header lists what is
+arranged as the migrator and what only the hardware half can show. It writes `licence-hold-*.png`
+and `licence-hold-times.json` (the seconds from the hold's start to the holding screen, and from the
+grant to the own content) to the evidence directory. It runs last, and its `afterAll` starts the API
+with the real clock again and puts the second organisation back.
 
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no

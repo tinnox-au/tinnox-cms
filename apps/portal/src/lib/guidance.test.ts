@@ -10,6 +10,7 @@ import {
   type GuidedByLicence,
 } from './guidance.ts';
 import { MEDIA_ERROR_GUIDANCE } from './mediaDetailFacts.ts';
+import { screensKeepNote } from './wayfindingApps.ts';
 
 /** Every entry the module exports, by the name it is exported under (a table of entries too). */
 function entries(): { readonly name: string; readonly guided: Guided | GuidedByLicence }[] {
@@ -99,6 +100,12 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
       guided,
     })),
     { name: 'mediaNameHint', guided: mediaNameHint('menu.png') },
+    // Beside the closures of a map, before and during a hold.
+    { name: 'closureScreensNote', guided: tables.closureScreensNote(false) },
+    { name: 'closureScreensNote, held', guided: tables.closureScreensNote(true) },
+    // Said to every role where a map's screens are spoken of (lib/wayfindingApps.ts).
+    { name: 'screensKeepNote', guided: { fact: screensKeepNote(false) } },
+    { name: 'screensKeepNote, held', guided: { fact: screensKeepNote(true) } },
     // The licence banner's words (shell/LicenceBanner.tsx reads `line` by content.write and
     // `ask` by member.manage; a Viewer gets the line alone), with and without a licence on file.
     ...(
@@ -110,6 +117,51 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
         ['locked, booked', tables.licenceBannerWords.locked('30 June 2028', '15 July 2028')],
         ['ending', tables.licenceBannerWords.ending('30 June 2028', null)],
         ['ending, booked', tables.licenceBannerWords.ending('30 June 2028', '15 July 2028')],
+        // The e-mail phase's rows (docs/licence-email-phase-design.md section 15; decision 22).
+        [
+          'warned',
+          tables.licenceBannerWords.warned(
+            false,
+            '30 June 2028',
+            '31 July 2028',
+            '1 August 2028',
+            null,
+          ),
+        ],
+        [
+          'warned, trial',
+          tables.licenceBannerWords.warned(
+            true,
+            '30 June 2028',
+            '31 July 2028',
+            '1 August 2028',
+            null,
+          ),
+        ],
+        [
+          'warned, booked',
+          tables.licenceBannerWords.warned(
+            false,
+            '30 June 2028',
+            '31 July 2028',
+            '1 August 2028',
+            '15 August 2028',
+          ),
+        ],
+        ['held', tables.licenceBannerWords.held(false, '30 June 2028', null)],
+        ['held, trial', tables.licenceBannerWords.held(true, '30 June 2028', null)],
+        ['held, booked', tables.licenceBannerWords.held(false, '30 June 2028', '15 August 2028')],
+        ['parked', tables.licenceBannerWords.parked('17', false, '37', '20 screen licences')],
+        ['parked, one', tables.licenceBannerWords.parked('1', true, '2', '1 screen licence')],
+        [
+          'coming',
+          tables.licenceBannerWords.coming(
+            '3 March 2027',
+            '20 screen licences',
+            '25',
+            'the 5 screens added last',
+          ),
+        ],
       ] as const
     ).flatMap(([name, words]) => [
       { name: `licenceBannerWords.${name}.line`, guided: words.line },
@@ -129,8 +181,10 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
             '1 screen licence',
             'The screen added last is parked',
             true,
+            '',
           ),
         ],
+        ['over, one held', tables.parkingWords.overOneHeld('2', '1 screen licence')],
         [
           'over',
           tables.parkingWords.over(
@@ -138,6 +192,7 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
             '20 screen licences',
             'The 17 screens added last are parked',
             false,
+            ' 2 of them show a holding screen.',
           ),
         ],
         [

@@ -192,7 +192,7 @@ async function expectDashboardMatchesOverview(): Promise<{ screens: number }> {
   const expected: Record<string, number> = {
     in_sync: (by['in_sync'] ?? 0) + (by['standing_by'] ?? 0),
     updating: (by['updating'] ?? 0) + (by['awaiting_player'] ?? 0) + (by['nothing_published'] ?? 0),
-    attention: (by['error'] ?? 0) + (by['stale'] ?? 0),
+    attention: (by['error'] ?? 0) + (by['stale'] ?? 0) + (by['held'] ?? 0),
     unpaired: by['unpaired'] ?? 0,
   };
   for (const [status, count] of Object.entries(expected)) {

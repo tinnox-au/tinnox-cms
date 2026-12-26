@@ -457,11 +457,11 @@
       "id": "SH-48",
       "path": "db/migrations/0014_display_alerts.sql",
       "hash": "f1811f6dcf92",
-      "what": "sec.display_alert_orgs returns every organisation on each run of the alert check.",
+      "what": "sec.display_alert_orgs returns every organisation on each run of the alert check and of the licence notice job.",
       "why": "It returns organisation ids only, and one query per run is cheap at today's size.",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
       "source": "docs/portal-v2/stage-c-alerts.md:142",
-      "removedBy": "List only organisations with paired screens, or page, when there are thousands."
+      "removedBy": "Page, when there are thousands. Listing only organisations with paired screens, as the comment in 0014 says, can no longer be taken as written: the licence notice job (docs/licence-email-phase-design.md section 5.3) also calls it, and an organisation with no paired screen can still be due a licence notice."
     },
     {
       "id": "SH-49",

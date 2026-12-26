@@ -760,6 +760,121 @@ describe('describeActivity', () => {
     expect(alert('display.offline_alert', null).text).not.toMatch(/sent/i);
   });
 
+  it('says when TINNOX removed every licence contact, so nobody gets the licence notices', () => {
+    const contacts = (before: number, after: number) =>
+      describeActivity(
+        event({
+          action: 'org.licence_contact_set',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: {
+            before,
+            after,
+            requestRef: 'REQ-1',
+            confirmedWith: 'T-1',
+            executedBy: 'staff.a',
+          },
+        }),
+      ).text;
+    expect(contacts(1, 2)).toBe('Licence contacts changed by TINNOX');
+    expect(contacts(2, 0)).toBe('All licence contacts removed by TINNOX');
+  });
+
+  it('words a licence notice by its step, and never by the days of its kind', () => {
+    const notice = (detail: Record<string, unknown>) =>
+      describeActivity(
+        event({
+          action: 'org.licence_notice',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: { kind: 'ending_7', about: '2026-12-28T00:00:00.000Z', attempt: 1, ...detail },
+        }),
+      ).text;
+    expect(notice({ step: 'attempt' })).toBe('Licence notice due: sending recorded');
+    expect(notice({ step: 'sent', recipients: 2 })).toBe(
+      'Licence notice sent to 2 licence contacts',
+    );
+    expect(notice({ step: 'sent', recipients: 1 })).toBe(
+      'Licence notice sent to 1 licence contact',
+    );
+    expect(notice({ kind: 'parked', displayId: ID(9), step: 'closed' })).toBe(
+      'Parked-screen notice closed: screen no longer parked',
+    );
+    expect(notice({ step: 'other' })).toBe('Licence notice recorded');
+    // A "sent" row always counts at least one contact; without one, the fallback.
+    expect(notice({ step: 'sent' })).toBe('Licence notice recorded');
+    expect(notice({ step: 'sent', recipients: 0 })).toBe('Licence notice recorded');
+    expect(notice({ step: 'attempt' })).not.toMatch(/\d+ days?/);
+  });
+
+  it("words staff's daily list record for TINNOX, with no number and no related screen", () => {
+    const listed = (detail: Record<string, unknown>) =>
+      describeActivity(
+        event({
+          action: 'org.licence_notice',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: { kind: 'unreachable', about: '2026-12-27T13:00:00.000Z', attempt: 1, ...detail },
+        }),
+      );
+    expect(listed({ step: 'attempt' }).text).toBe('Licence notices to check: listed for TINNOX');
+    expect(listed({ step: 'sent' }).text).toBe('Licence notices to check: list sent to TINNOX');
+    // A row written with the staff-address count still reads as the list, never as a notice
+    // sent to the organisation's contacts.
+    for (const recipients of [1, 2, 20]) {
+      const sent = listed({ step: 'sent', recipients }).text;
+      expect(sent).toBe('Licence notices to check: list sent to TINNOX');
+      expect(sent).not.toMatch(/Licence notice sent to \d+ licence contacts?/);
+      expect(sent).not.toMatch(/\d/);
+    }
+    expect(listed({ step: 'attempt' }).related).toBeNull();
+    expect(listed({ step: 'sent' }).related).toBeNull();
+    expect(listed({ step: 'other' }).text).toBe('Licence notice recorded');
+  });
+
+  it('names a parked screen as related at each step of its notice, and nothing for an organisation notice', () => {
+    const related = (detail: Record<string, unknown>) =>
+      describeActivity(
+        event({
+          action: 'org.licence_notice',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          detail: { about: '2026-12-28T00:00:00.000Z', attempt: 1, ...detail },
+        }),
+      );
+    for (const step of ['attempt', 'sent', 'closed']) {
+      const parked = related({ kind: 'parked', displayId: SCREEN, step, recipients: 1 });
+      expect(parked.related, step).toEqual({ kind: 'display', id: SCREEN });
+      expect(parked.subject, step).toBeNull();
+    }
+    expect(related({ kind: 'ended', step: 'attempt' }).related).toBeNull();
+  });
+
+  it('says a licence contact was confirmed from its link, and words a failed confirmation', () => {
+    const confirmed = (result: 'success' | 'failure') =>
+      describeActivity(
+        event({
+          action: 'org.licence_contact_confirm',
+          actorType: 'anonymous',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          result,
+          detail: { contactId: ID(8) },
+        }),
+      ).text;
+    expect(confirmed('success')).toBe('Licence contact confirmed from its link');
+    expect(confirmed('failure')).toBe('Licence contact confirmation failed');
+  });
+
   it('says which kind of tag was created or deleted', () => {
     const tag = { objectType: 'tag', objectId: TAG };
     expect(

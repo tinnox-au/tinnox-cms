@@ -65,8 +65,26 @@ export const PUSH_STATE_PRESENTATIONS: readonly PushStatePresentation[] =
  * needs no import of the licence module.
  */
 export const PARKED_LABEL = 'Parked';
-export const PARKED_TEXT =
-  'Keeps playing what it has. Nothing new can be pushed to it while more screens are connected than licensed.';
+
+/**
+ * When a parked screen shows the holding screen: the one banner table's sentence for its parked
+ * row (docs/licence-email-phase-design.md section 15), for one screen or for several. It replaces
+ * "keeps playing what it has", which stops being true once the holding screen starts (decision
+ * 22, point 1). The one-screen form is this build's, final with item 45 (decision 23).
+ */
+export function parkedHoldSentence(one: boolean): string {
+  return `${one ? 'It shows' : 'Each shows'} a holding screen 30 days after we e-mail that it is parked.`;
+}
+
+/** The hold sentence in place of "Keeps playing what it has." (decision 22, point 1). */
+export const PARKED_TEXT = `${parkedHoldSentence(true)} Nothing new can be pushed to it while more screens are connected than licensed.`;
+
+/**
+ * PARKED_TEXT once the screen shows the holding screen (decision 23, 5c): without the hold
+ * sentence, which after "Holding screen since ⟨date⟩." could read as 30 more days.
+ */
+export const PARKED_HELD_TEXT =
+  'Nothing new can be pushed to it while more screens are connected than licensed.';
 
 /**
  * A plan row the push plan blocks only because its screen is parked (`screen_parked` alone,

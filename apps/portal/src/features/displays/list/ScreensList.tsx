@@ -15,6 +15,7 @@ import {
 import { runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import { sendChanges } from '../../../lib/patchOf.ts';
 import { formatCount, pluralCount } from '../../../lib/dashboard.ts';
+import { heldParkedCount } from '../../../lib/licence.ts';
 import { applyListView, DEFAULT_PAGE_SIZE, type SortState } from '../../../lib/listView.ts';
 import {
   assignedDetail,
@@ -370,6 +371,13 @@ export function ScreensList() {
   const parkingSoon = useMemo(
     () => (statusesFailed ? null : parkingSoonOf(rows)),
     [statusesFailed, rows],
+  );
+
+  // How many parked screens show the holding screen now, for the parked notice; null until the
+  // statuses are known, so the notice gives no count rather than a wrong one (decision 22).
+  const heldParked = useMemo(
+    () => (statusList === null ? null : heldParkedCount(statusList)),
+    [statusList],
   );
 
   // A tag that was deleted somewhere else stops filtering.
@@ -736,11 +744,16 @@ export function ScreensList() {
   if (displays.status === 'error') {
     return (
       <Page title="Screens">
-        <ErrorNotice
-          error={displays.error}
-          title="The screens could not be loaded"
-          onRetry={reloadDisplays}
-        />
+        <div className="tx-stack">
+          {/* The licence banner leaves these to this page (LicenceBanner.tsx). */}
+          <OverScreenLimitNotice held={heldParked} />
+          <ParkingSoonNotice soon={null} />
+          <ErrorNotice
+            error={displays.error}
+            title="The screens could not be loaded"
+            onRetry={reloadDisplays}
+          />
+        </div>
       </Page>
     );
   }
@@ -846,7 +859,7 @@ export function ScreensList() {
       actions={canSendEmergency ? <SendEmergencyButton /> : undefined}
     >
       <div className="tx-stack tx-screens">
-        <OverScreenLimitNotice />
+        <OverScreenLimitNotice held={heldParked} />
         <ParkingSoonNotice soon={parkingSoon} />
         {displays.status === 'ready' && displays.refreshError !== null && (
           <ErrorNotice

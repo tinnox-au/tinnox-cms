@@ -1217,6 +1217,17 @@ describe('[B4] tenant tables', () => {
                  'CATALOGUE-1', 'catalogue.test')`,
         [org.orgId, licenceNumber()],
       );
+      // A licence contact and a licence notice (0035): the staff tool records the contact and the
+      // notice job writes the notice, so the migrator writes both inside the organisation.
+      await arrange.query('INSERT INTO licence_contact (org_id, email) VALUES ($1, $2)', [
+        org.orgId,
+        `licence-${org.orgId}@example.com`,
+      ]);
+      await arrange.query(
+        `INSERT INTO licence_notice (org_id, kind, about, first_attempt_at, last_attempt_at, attempts)
+         VALUES ($1, 'ending_60', now(), now(), now(), 1)`,
+        [org.orgId],
+      );
       // A wayfinding map with a published version, a link, a closure and a day of opens (0027).
       // No route writes them yet (steps 2.2 and 2.3) and tinnox_app may not write a closure at
       // all, so the migrator writes all five inside the organisation.

@@ -48,6 +48,7 @@ import {
 import {
   auditStandalone,
   changePreOrg,
+  classifyDbError,
   deviceByRegistrationId,
   lockScreenLicences,
   pairingComplete,
@@ -64,7 +65,9 @@ import {
   acknowledgedEmergencyId,
   claimedEmergencyId,
   heartbeatRejection,
+  isVersion8Uuid,
   reduceHeartbeat,
+  withoutHoldingIds,
 } from '@tinnox/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -84,6 +87,7 @@ import {
   type DeliveryRow,
 } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
+import { holdingIdOf, holdingManifestOf, readHeldDisplay } from '../holding.ts';
 import { publicDocumentsOf } from '../map-documents.ts';
 import { playerAssetType, serveObject } from '../media/serve.ts';
 import {
@@ -556,7 +560,17 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            WHERE dd.display_id = $1 AND dd.org_id = app_org_id()`,
           [device.displayId],
         );
-        return rows[0];
+        const stored = rows[0];
+        // A screen with nothing published is answered 204 even while its organisation is held, or
+        // it is parked past its hold day: it is never held (section 6.1) and keeps its own
+        // slate. A held screen with a publication is answered its holding manifest in its place
+        // (docs/licence-email-phase-design.md sections 6.1 and 6.4): its id is the ETag, so the
+        // checks below serve it as they serve a publication.
+        if (stored === undefined) return undefined;
+        const held = await readHeldDisplay(tx, device.displayId, ctx.now(), config.licenceHoldsOff);
+        if (held === null) return stored;
+        const manifest = holdingManifestOf(held);
+        return { id: manifest.publicationId, manifest };
       });
       void reply.header('cache-control', 'private, no-cache');
       if (row === undefined) {
@@ -852,9 +866,15 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           );
           for (const r of rows) known.add(r.id);
         }
+        // A version 8 id that is no publication of this screen is taken as a holding id, whether
+        // or not the screen is held now, and stored as none (docs/licence-email-phase-design.md
+        // section 6.5): a player still drawing an outdated holding screen reports it. It is
+        // judged by its form alone, so the answer is the same whoever's id it is. Any other
+        // unknown id is refused.
+        const holdingIds = new Set([...named].filter((id) => !known.has(id) && isVersion8Uuid(id)));
         const rejection = heartbeatRejection(report, {
           displayId: device.displayId,
-          isPublicationOfDisplay: (id) => known.has(id),
+          isPublicationOfDisplay: (id) => known.has(id) || holdingIds.has(id),
         });
         if (rejection !== null) {
           throw new HttpError(
@@ -877,6 +897,31 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         );
         const row = current.rows[0];
         if (row === undefined) throw new Error('delivery row is missing after upsert');
+
+        // While a screen with a publication is held, by the manifest route's rule and this
+        // report's clock, the id it should play is its holding id; the stored publication is
+        // untouched. A fault of the rule itself must not cost the screen its emergency message, so
+        // the report is then answered as if the screen were not held (section 6.5). An error of
+        // the server is thrown on: it has ended the transaction, as a lost connection does, which
+        // fails the report at its next statement.
+        let heldId: string | null = null;
+        if (row.desired_publication_id !== null) {
+          try {
+            const held = await readHeldDisplay(
+              tx,
+              device.displayId,
+              receivedAt,
+              config.licenceHoldsOff,
+            );
+            if (held !== null) heldId = holdingIdOf(held);
+          } catch (error) {
+            if (classifyDbError(error) !== null) throw error;
+            request.log.error(
+              { err: error, displayId: device.displayId },
+              'the hold of a screen could not be judged: its report goes on as not held',
+            );
+          }
+        }
 
         const reduced = reduceHeartbeat(reportedStateOf(row), {
           registrationId: device.registrationId,
@@ -933,7 +978,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         // then reads the revocation and writes nothing.
         let stored = false;
         if (reduced.accepted) {
-          const s = reduced.state;
+          // A holding id is the id of no publication: it is stored as none, with the item index.
+          const s = withoutHoldingIds(reduced.state, holdingIds);
           const written = await tx.query(
             `UPDATE display_delivery
              SET reporting_registration_id = $2, last_seq = $3, downloaded_publication_id = $4,
@@ -1003,7 +1049,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         const reply: HeartbeatResponse = {
           accepted: reduced.accepted,
           ignoredReason: reduced.ignoredReason,
-          desiredPublicationId: row.desired_publication_id,
+          desiredPublicationId: heldId ?? row.desired_publication_id,
           serverTime: receivedAt.toISOString(),
           nextHeartbeatInMs: limits.heartbeatIntervalSeconds * 1000,
         };

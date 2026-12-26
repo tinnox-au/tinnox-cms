@@ -405,6 +405,10 @@ release is needed so the API reads its new one.
 | `api/MAP_ORIGIN` | plain | the `MapOrigin` output: the public map page's origin, which the API compares with a map open's `Origin` and builds link addresses on |
 | `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
 | `api/PLAYER_UPDATE_ALERT_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses that get the Linux player update alert (`docs/linux-player-update-design.md`, section 14.4), comma separated with **no spaces** (the release refuses a space and fails). Without it the alert is still recorded and nobody is mailed; in production nothing is recorded until `REVIEWED_SMTP_HOSTS` lists a host (design 14.4) |
+| `api/SMTP_HOST`, `api/SMTP_PORT`, `api/SMTP_SECURE`, `api/SMTP_USER`, `api/MAIL_FROM` | plain | optional, not written by the script: the mail server and the sender's address. In production only a host in `REVIEWED_SMTP_HOSTS`; any other, a host without `api/MAIL_FROM`, or a user without a password stops the API at start. Follow the go-live order in section 8.5 of `docs/security/operations-and-release-checklist.md` |
+| `api/SMTP_PASSWORD` | secret | optional, not written by the script: together with `api/SMTP_USER`; a SecureString with the key `alias/tinnox-cms-test-secrets`, as the script's own secrets; only the characters the release can carry (letters, digits and `_ . : / @ ? & = % + , ~ -`) |
+| `api/LICENCE_STAFF_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses for every licence e-mail to staff (`docs/licence-email-phase-design.md`, section 4.3), comma separated with **no spaces**, at most 20 addresses; takes effect at the next release. Without it the licence notice job sends nothing and only closes parked notices, in every AWS environment, test included, and limited emergency messages are not e-mailed to staff |
+| `api/LICENCE_HOLDS_OFF` | plain | optional, not written by the script: `true` turns every holding screen off and holds back the `held` and `parked_held` e-mails (design section 6.9); `false`, the default, leaves holds on; the release refuses any other value before it stops the API. It takes a release, not a restart |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
 | `api/OIDC_POST_LOGOUT_REDIRECT_URI` | plain | `<PortalOrigin>/` |
 | `api/OIDC_MFA_AMR_VALUES` | plain | `mfa`, until a real token has been read (section 5) |
@@ -646,6 +650,12 @@ into `DATABASE_URL` and `DATABASE_MIGRATOR_URL` and deploy. RDS does not manage 
 restored instance's master password until it is told to (Modify, "Manage master
 credentials in AWS Secrets Manager"). Bringing the restored instance under the stack
 (CloudFormation's "Import resources into stack") is not written yet.
+
+In a drill, leave the running environment on its own database. If you start a second API
+on the restored database, give it its own media and jobs volumes and no `SMTP_HOST`:
+with a mail server it would send the alerts and licence notices of the copy to real
+customers, and with the shared jobs volume it would delete real uploads that are still
+waiting. No script does this yet.
 
 ### Deleting
 

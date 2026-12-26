@@ -153,6 +153,11 @@
       "file": "0034_wayfinding_closures.sql",
       "test": "packages/db/test/migration-0034.integration.test.ts",
       "reason": "It changes no existing row, column, constraint, index or function: it grants tinnox_app INSERT on eight columns of wayfinding_closure and UPDATE on the clearing pair. The test upgrades a database at 0033 seeded by every level (a closure in force and a cleared one among them), shows that the level refuses both writes, checks that no closure changed and that the grants are exactly those ten, and then judges as the runtime role what it can write and still cannot: a closure born cleared, any other column of one that exists, a cleared one again, another organisation's, and a deletion."
+    },
+    {
+      "file": "0035_licence_notices.sql",
+      "test": "packages/db/test/migration-0035.integration.test.ts",
+      "reason": "It changes no existing row, column, constraint or grant: it adds two empty tenant tables, licence_contact and licence_notice, with their constraints, a guard trigger on each, column-limited grants for tinnox_app and tinnox_definer, and one read-only function, sec.licence_contact_by_token_hash. The test upgrades a database at the level before it, seeded by every level, checks that no row of any table it held changed (schema_migrations aside, which gains 0035's row) and that the two tables are the only new ones, then judges the two guards, the keys and CHECKs, the grants and what the function answers for a live, unknown, expired and used link."
     }
   ]
 }

@@ -240,9 +240,15 @@ Any failure in steps 1 to 8 leaves `activeVersion` untouched, so the previous
 publication keeps playing. The failure is added to the error list with its code
 (`download_failed`, `size_mismatch`, `integrity_mismatch`, `quota_exceeded`,
 `storage_error`, `unsupported_media`, `decode_failed`, …). After `quota_exceeded` the
-staging record is dropped and what only it needed is removed, to give the space back;
+staging record is dropped and what only it needed is removed, to give the space back
+(during a hold the old files go instead, and what the update has stays for its next try);
 after other failures the staging record is kept as `failed`, so verified assets are
-reused by the next attempt.
+reused by the next attempt. During a hold a `storage_error` removes the old files too,
+unless the supervisor could not be reached or answered 503. A call that times out, or a
+supervisor that restarts between two parts of a download, does remove them; they are
+downloaded again if the old content returns first. Also during a hold, a file that was
+stored before the attempt and does not open or decode is removed, so the next attempt
+downloads it: once for each file until a publication becomes active or the page restarts.
 
 If the server answers 404 to the media URL request or to a media download, the player
 asks for the manifest straight away and, if a newer publication exists, moves to it
@@ -256,7 +262,9 @@ one whole item to another.
 **Garbage collection** deletes a cached asset only when it is referenced by neither the
 active version nor the staging version and is not on screen or being prepared. It runs
 after a successful activation and again when the renderer has switched versions. If the
-state cannot be read, nothing is deleted.
+state cannot be read, nothing is deleted. While a holding manifest is active ("Screen
+paused") nothing is deleted either, unless an update cannot be stored, so the screen's own
+content is back without a download (`docs/player-protocol-v1.md` section 5).
 
 ### Clock and time rules (manifest v2)
 

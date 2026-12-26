@@ -28,6 +28,7 @@ import {
 } from '@tinnox/db';
 import { offlineDue } from '@tinnox/domain';
 import { changeAsJob } from './jobs.ts';
+import { unlinked } from './licence-notice-texts.ts';
 import type { MailMessage, Mailer } from './mail.ts';
 import { isAlertCode, parseUpdateResult, type AlertCode } from './update-result.ts';
 
@@ -445,9 +446,9 @@ export function offlineEmail(
   minutes: number,
 ): Omit<MailMessage, 'to'> {
   return {
-    subject: `Screen not reporting: ${s.name}`,
+    subject: `Screen not reporting: ${unlinked(s.name)}`,
     text: [
-      `Screen: ${s.name}`,
+      `Screen: ${unlinked(s.name)}`,
       `Site: ${s.site_name}`,
       `Organisation: ${s.orgName}`,
       `Last report: ${siteTime(lastReportAt, s.timezone)}`,
@@ -464,9 +465,9 @@ export function offlineEmail(
 
 export function onlineEmail(s: ScreenFacts, reportedAt: Date): Omit<MailMessage, 'to'> {
   return {
-    subject: `Screen reporting again: ${s.name}`,
+    subject: `Screen reporting again: ${unlinked(s.name)}`,
     text: [
-      `Screen: ${s.name}`,
+      `Screen: ${unlinked(s.name)}`,
       `Site: ${s.site_name}`,
       `Reported again: ${siteTime(reportedAt, s.timezone)}`,
       '',
@@ -508,7 +509,7 @@ export function updateAlertEmail(
     // No customer text in the subject: the names are the organisation's, on labelled lines below.
     subject: `Player update did not take: display ${s.id}`,
     text: [
-      `Screen: ${s.name}`,
+      `Screen: ${unlinked(s.name)}`,
       `Site: ${s.site_name}`,
       `Organisation: ${s.orgName}`,
       `Running release: ${running}`,
