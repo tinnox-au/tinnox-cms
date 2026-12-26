@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 197
+next_id: 198
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -56,6 +56,7 @@ None.
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
+| CMS-197 | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | proposed | - | 26 Dec |
 
 ## To do
 
@@ -1052,3 +1053,6 @@ Linux player: update the operating system without a visit (two-copy image, `docs
 - 26 Dec: Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on switching web pages on at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105
 - 26 Dec: Review of PR 361 adds build work, 1 of 2: a rollback deadline apart from the judge; one choice of what goes next, a running release's image included; valid target and able to run asked apart; the launcher's protocol read from the image
 - 26 Dec: Review of PR 361 adds build work, 2 of 2: a naming release carries the key set version of its images; an inconclusive result that defers; a direct read back of the slot; bench tests B19 to B21
+
+### CMS-197
+from: CMS-185
