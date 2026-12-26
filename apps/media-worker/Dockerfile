@@ -41,6 +41,35 @@ RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r3' 'linux-headers=7.0.0-
 COPY apps/media-worker/confine/confine.c /src/confine.c
 RUN cc -O2 -static -Wall -Wextra -Werror -o /tinnox-confine /src/confine.c
 
+# poppler's pdfinfo and pdftoppm (CMS-17), built from the release its maintainer signed: Alpine
+# stays at 25.12.0, which lacks the fixes of CVE-2026-10118 and of the overflows found since
+# (CMS-189). The checksum was compared with the release's signature (key CA262C6C 83DE4D2F
+# B28A332A 3A6A4DB8 39EAA6D7) when it was written here. Only the two programs are built, with the
+# library inside each, and without what a page image never needs: no network, no signatures (NSS,
+# GPG), no TIFF, no Cairo, none of the other pdf* programs. Dependabot does not see this version.
+# To update it, change the version and the checksum, and re-run the document tests.
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS poppler
+ARG POPPLER_VERSION=26.12.0
+ARG POPPLER_SHA256=1c15f3b4ce790e30bc3c4d32d98efb068a4d48701820ea377d257ced083be024
+RUN apk add --no-cache 'g++=15.2.0-r5' 'musl-dev=1.2.6-r3' fortify-headers cmake samurai pkgconf \
+      boost-dev fontconfig-dev freetype-dev lcms2-dev libjpeg-turbo-dev libpng-dev openjpeg-dev \
+      openjpeg-tools zlib-dev
+ADD --checksum=sha256:${POPPLER_SHA256} \
+    https://poppler.freedesktop.org/poppler-${POPPLER_VERSION}.tar.xz /src/poppler.tar.xz
+# Hardened as Alpine's own package is: the compiler's defaults and these flags, checked copies
+# (fortify-headers, without which _FORTIFY_SOURCE does nothing on musl), and poppler's assertions,
+# which a Release build leaves out.
+RUN tar -xJf /src/poppler.tar.xz -C /src --strip-components=1 \
+ && cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr \
+      -DCMAKE_CXX_FLAGS='-fstack-clash-protection -D_GLIBCXX_ASSERTIONS=1' \
+      -DBUILD_SHARED_LIBS=OFF -DENABLE_UTILS=ON -DENABLE_BOOST=ON -DENABLE_LCMS=ON \
+      -DENABLE_LIBJPEG=ON -DENABLE_LIBOPENJPEG=ON -DENABLE_LIBCURL=OFF -DENABLE_NSS3=OFF \
+      -DENABLE_GPGME=OFF -DENABLE_LIBTIFF=OFF -DENABLE_BROTLI=OFF -DENABLE_HARFBUZZ=OFF \
+      -DENABLE_CPP=OFF -DENABLE_GLIB=OFF -DENABLE_QT5=OFF -DENABLE_QT6=OFF \
+      -DBUILD_MANUAL_TESTS=OFF \
+ && cmake --build /build --target pdfinfo pdftoppm \
+ && strip /build/utils/pdfinfo /build/utils/pdftoppm
+
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS runtime
 # ffprobe ships in Alpine's ffmpeg package. Pinned to the exact build: ffprobe parses
 # untrusted uploads, so a rebuild must not silently pick up another parser version.
@@ -48,7 +77,7 @@ FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81
 # once 8.1.4-r0 is replaced: update it deliberately (security fixes) and re-run the
 # worker integration tests.
 #
-# poppler (pdfinfo, pdftoppm) parses untrusted PDFs and is pinned the same way, with
+# poppler's programs come from the stage above; here are the libraries they load, and
 # poppler-data (the character maps of CJK PDFs). A PDF that does not embed a font is drawn
 # with a substitute from the two font packages: Liberation (Latin, Greek and Cyrillic, with the
 # metrics of Helvetica, Times and Courier) and WenQuanYi Zen Hei (Chinese, Japanese and Korean).
@@ -56,7 +85,8 @@ FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81
 # parsers can write nowhere. The font folders get a time in whole seconds first: an image layer
 # keeps no nanoseconds, and fontconfig discards a cache whose folder time differs by any.
 RUN apk add --no-cache 'ffmpeg=8.1.4-r0' \
-      'poppler-utils=25.12.0-r1' 'poppler=25.12.0-r1' 'poppler-data=0.4.12-r0' \
+      fontconfig freetype lcms2 libjpeg-turbo libpng libstdc++ openjpeg zlib \
+      'poppler-data=0.4.12-r0' \
       'font-liberation=2.1.5-r2' 'font-wqy-zenhei=0.9.46-r0' \
  && find /usr/share/fonts -type d -exec touch -d '2026-01-01 00:00:00' {} + \
  && fc-cache --system-only --force \
@@ -66,6 +96,7 @@ RUN apk add --no-cache 'ffmpeg=8.1.4-r0' \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=confine /tinnox-confine /usr/local/bin/tinnox-confine
+COPY --from=poppler /build/utils/pdfinfo /build/utils/pdftoppm /usr/bin/
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json ./
