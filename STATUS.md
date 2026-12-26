@@ -93,7 +93,6 @@ None.
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
 | CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
-| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | - | 26 Dec |
 
 ## In review
 
@@ -105,6 +104,7 @@ None.
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
+| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | #371 | 26 Dec |
 
 ## Done, last 14 days
 
