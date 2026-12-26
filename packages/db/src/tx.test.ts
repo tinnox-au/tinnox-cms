@@ -56,7 +56,8 @@ function fakePool(
     on: (_event: 'error', listener: (error: Error) => void) => listeners.add(listener),
     removeListener: (_event: 'error', listener: (error: Error) => void) =>
       listeners.delete(listener),
-    query: (text: string) => {
+    query: (sent: string | { readonly text: string }) => {
+      const text = typeof sent === 'string' ? sent : sent.text;
       statements.push(text);
       if (failing.includes(text)) {
         return Promise.reject(failure?.(text) ?? new Error(`${text} failed`));
@@ -132,6 +133,23 @@ describe('pooled connection after a transaction', () => {
     expect(released[0]?.message).toBe('Connection terminated unexpectedly');
     // The listener is gone again, so a pooled connection does not collect one per use.
     expect(listeners.size).toBe(0);
+  });
+
+  it('is destroyed when the server refuses a kept plan, also when the work caught the refusal', async () => {
+    const refusal = (routine: string) =>
+      Object.assign(new pg.DatabaseError('refused', 0, 'error'), { code: '0A000', routine });
+    const run = async (error: Error, work: (sent: Promise<unknown>) => Promise<unknown>) => {
+      const { pool, released } = fakePool(['SELECT 1'], () => error);
+      await withOrg(pool, ORG, (tx) => work(tx.query('SELECT 1', [], { prepared: true }))).catch(
+        () => undefined,
+      );
+      return released[0];
+    };
+    const stale = refusal('RevalidateCachedQuery');
+    expect((await run(stale, (sent) => sent))?.cause).toBe(stale);
+    expect((await run(stale, (sent) => sent.catch(() => null)))?.cause).toBe(stale);
+    // Any other unsupported feature says nothing about the plans the connection holds.
+    expect(await run(refusal('transformStmt'), (sent) => sent)).toBeUndefined();
   });
 
   it('rolls back when the commit fails, and is destroyed if that fails too', async () => {

@@ -19,6 +19,11 @@
 // file linted outside a TypeScript project) only the constants are recognised, and anything else
 // is reported.
 //
+// A statement sent with a third argument, `{ prepared: true }` (packages/db/src/prepared.ts), is
+// kept on every connection of the pool, so its text has to be the same each time: one literal, or
+// a template of module constants. A SqlFragment or a choice is refused there, since each variant
+// would be kept as well.
+//
 // `passThrough` names the local identifiers a file may hand to query() as the whole statement:
 // for the two places in packages/db that pass on text another file wrote (eslint.config.js gives
 // each its reason).
@@ -72,7 +77,7 @@ function isModuleConstant(variable: TSESLint.Scope.Variable): boolean {
   });
 }
 
-export default createRule<Options, 'interpolation' | 'statement'>({
+export default createRule<Options, 'interpolation' | 'statement' | 'prepared'>({
   name: 'sql-fragments',
   meta: {
     type: 'problem',
@@ -95,6 +100,8 @@ export default createRule<Options, 'interpolation' | 'statement'>({
         'SQL text may interpolate only an UPPER_CASE module constant or a SqlFragment, and `{{text}}` is neither. Pass a value as a parameter ($1, $2; see OrgTx in packages/db/src/tx.ts). For fixed text chosen at run time make a SqlFragment with sql`...`, sqlParameter(position) or joinSql(parts, separator) from @tinnox/db (packages/db/src/sql.ts).',
       statement:
         'The statement given to query() must be text from the source: a string literal, a template, an UPPER_CASE module constant or a SqlFragment, and `{{text}}` is none of these. Write the statement at the call and pass values as parameters ($1, $2; see OrgTx in packages/db/src/tx.ts); for fixed text chosen at run time make a SqlFragment with sql`...`, sqlParameter(position) or joinSql(parts, separator) from @tinnox/db (packages/db/src/sql.ts).',
+      prepared:
+        'A prepared statement is kept on every connection, so its text must be the same each time: a string literal, a template that interpolates only UPPER_CASE module constants, or such a constant, and `{{text}}` is none of these. Write the statement out at the call, or leave out { prepared: true } (packages/db/src/prepared.ts).',
     },
   },
   defaultOptions: [{}],
@@ -139,6 +146,15 @@ export default createRule<Options, 'interpolation' | 'statement'>({
       return isFixedText(node);
     }
 
+    /** True when `node` is one text, the same at every call: what a prepared statement needs. */
+    function isOneText(node: TSESTree.CallExpressionArgument): boolean {
+      if (node.type === AST_NODE_TYPES.Literal) return typeof node.value === 'string';
+      if (node.type === AST_NODE_TYPES.TemplateLiteral) {
+        return node.expressions.every((part) => isOneText(part));
+      }
+      return node.type === AST_NODE_TYPES.Identifier && isConstant(node);
+    }
+
     function text(node: TSESTree.Node): string {
       const source = context.sourceCode.getText(node).replace(/\s+/g, ' ');
       return source.length > 60 ? `${source.slice(0, 57)}...` : source;
@@ -161,6 +177,16 @@ export default createRule<Options, 'interpolation' | 'statement'>({
         if (!isQueryCall(node)) return;
         const statement = node.arguments[0];
         if (statement === undefined || statement.type === AST_NODE_TYPES.SpreadElement) return;
+        const passedThrough =
+          statement.type === AST_NODE_TYPES.Identifier && passThrough.has(statement.name);
+        if (node.arguments.length > 2 && !passedThrough && !isOneText(statement)) {
+          context.report({
+            node: statement,
+            messageId: 'prepared',
+            data: { text: text(statement) },
+          });
+          return;
+        }
         if (statement.type === AST_NODE_TYPES.TemplateLiteral) {
           checkTemplate(statement);
           return;
@@ -168,9 +194,7 @@ export default createRule<Options, 'interpolation' | 'statement'>({
         if (statement.type === AST_NODE_TYPES.Literal && typeof statement.value === 'string') {
           return;
         }
-        if (statement.type === AST_NODE_TYPES.Identifier && passThrough.has(statement.name)) {
-          return;
-        }
+        if (passedThrough) return;
         if (!isFixedStatement(statement)) {
           context.report({
             node: statement,

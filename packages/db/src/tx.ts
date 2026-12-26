@@ -3,6 +3,7 @@ import { poolOfDatabase, type Database } from './database.ts';
 import type { Pool, PoolClient, QueryResult, QueryResultRow } from './pool.ts';
 import { current, OPENERS, refuseNested, type Transaction } from './nesting.ts';
 import { keepStatements } from './pre-org.ts';
+import { asSent, isStalePlan, type QueryOptions } from './prepared.ts';
 import { rememberPool } from './tx-pool.ts';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -24,12 +25,14 @@ export type OrgId = string & { readonly [organisation]: true };
  * A handle that runs one statement at a time, each committing on its own: what `poolAsTx`
  * returns. A function that only reads before the organisation is known, or whose one statement
  * is complete by itself (the login state, the purges), takes this, and so also accepts an
- * `OrgTx`. Always pass values as parameters; never build SQL from input.
+ * `OrgTx`. Always pass values as parameters; never build SQL from input. `{ prepared: true }`
+ * keeps the plan of a fixed statement that runs often (./prepared.ts).
  */
 export interface Autocommit {
   query<R extends QueryResultRow = QueryResultRow>(
     text: string,
     values?: readonly unknown[],
+    options?: QueryOptions,
   ): Promise<QueryResult<R>>;
 }
 
@@ -85,12 +88,20 @@ export interface PreOrgTx {
  */
 export type Tx = OrgTx | PreOrgTx;
 
-/** The statements of one transaction: what a handle of run() sends, until the transaction ends. */
-function statementsOn(client: PoolClient, transaction: Transaction): Autocommit {
+/**
+ * The statements of one transaction: what a handle of run() sends, until the transaction ends.
+ * `onStalePlan` hears of a kept plan the server refuses, also when the callback catches the error.
+ */
+function statementsOn(
+  client: PoolClient,
+  transaction: Transaction,
+  onStalePlan: (error: Error) => void,
+): Autocommit {
   return {
     query: <R extends QueryResultRow = QueryResultRow>(
-      text: string,
+      statement: string,
       values?: readonly unknown[],
+      options?: QueryOptions,
     ) => {
       // U-2: the connection of an ended transaction is on its way back to the pool, or already
       // serves another request. A statement sent now would run with no transaction and no
@@ -102,7 +113,13 @@ function statementsOn(client: PoolClient, transaction: Transaction): Autocommit 
           ),
         );
       }
-      return client.query<R>(text, values === undefined ? undefined : [...values]);
+      const text = asSent(statement, options);
+      return client
+        .query<R>(text, values === undefined ? undefined : [...values])
+        .catch((error: unknown) => {
+          if (isStalePlan(error)) onStalePlan(new Error('a kept plan is stale', { cause: error }));
+          throw error;
+        });
     },
   };
 }
@@ -111,8 +128,11 @@ function statementsOn(client: PoolClient, transaction: Transaction): Autocommit 
 function orgHandle(statements: Autocommit, pool: Pool): OrgTx {
   const tx: OrgTx = {
     [inTransaction]: 'org',
-    query: <R extends QueryResultRow = QueryResultRow>(text: string, values?: readonly unknown[]) =>
-      statements.query<R>(text, values),
+    query: <R extends QueryResultRow = QueryResultRow>(
+      text: string,
+      values?: readonly unknown[],
+      options?: QueryOptions,
+    ) => statements.query<R>(text, values, options),
   };
   keepStatements(tx, statements);
   rememberPool(tx, pool);
@@ -127,8 +147,11 @@ function orgHandle(statements: Autocommit, pool: Pool): OrgTx {
 function readHandle(statements: Autocommit): OrgReadTx {
   return {
     [inTransaction]: 'read',
-    query: <R extends QueryResultRow = QueryResultRow>(text: string, values?: readonly unknown[]) =>
-      statements.query<R>(text, values),
+    query: <R extends QueryResultRow = QueryResultRow>(
+      text: string,
+      values?: readonly unknown[],
+      options?: QueryOptions,
+    ) => statements.query<R>(text, values, options),
   };
 }
 
@@ -162,7 +185,8 @@ async function run<T>(
   let broken: Error | undefined;
   // A connection that is lost while checked out emits 'error'; the pool listens only while a
   // connection is idle, and an 'error' nobody listens to would end the process. The queries
-  // of the transaction reject by themselves; the connection is destroyed on release.
+  // of the transaction reject by themselves; the connection is destroyed on release. So is one
+  // that holds a stale plan: it would refuse that statement for as long as it lived.
   const onLost = (error: Error): void => {
     broken = error;
   };
@@ -173,7 +197,7 @@ async function run<T>(
     await begin(client);
     let result: T;
     try {
-      const statements = statementsOn(client, transaction);
+      const statements = statementsOn(client, transaction, onLost);
       result = await current.run(transaction, () => fn(statements));
     } finally {
       // The handle closes before COMMIT or ROLLBACK is sent (U-2), and work the callback left
@@ -344,13 +368,16 @@ export interface StandaloneCaller {
 export function poolAsTx(db: Database, caller?: StandaloneCaller): Autocommit {
   return {
     query: async <R extends QueryResultRow = QueryResultRow>(
-      text: string,
+      statement: string,
       values?: readonly unknown[],
+      options?: QueryOptions,
     ) => {
       if (caller === undefined) refuseNested('poolAsTx(db).query');
       else refuseNested(caller.opener, caller.instead);
       // Read at the statement, as the pool itself was: a route takes this handle when it is
       // registered, before anything is sent.
+      // The pool destroys a connection whose statement failed, one with a stale plan included.
+      const text = asSent(statement, options);
       return poolOfDatabase(db).query<R>(text, values === undefined ? undefined : [...values]);
     },
   };

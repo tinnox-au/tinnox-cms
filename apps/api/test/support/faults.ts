@@ -230,6 +230,13 @@ interface Armed {
 const matches = (at: StatementMatcher, text: string): boolean =>
   typeof at === 'function' ? at(text) : at.test(text);
 
+/** The SQL of what query() was given: text, or { name, text } for a prepared statement. */
+const sqlTextOf = (sent: unknown): string | null => {
+  const text: unknown =
+    typeof sent === 'object' && sent !== null ? Reflect.get(sent, 'text') : sent;
+  return typeof text === 'string' ? text : null;
+};
+
 const bound = <T extends object>(target: T, key: string | symbol): unknown => {
   const value: unknown = Reflect.get(target, key);
   return typeof value === 'function'
@@ -408,7 +415,7 @@ export function faultHarness(): FaultHarness {
     pool: Pool,
     client: PoolClient,
     text: string,
-    values: unknown[] | undefined,
+    send: () => Promise<unknown>,
     inTransaction: boolean,
   ): Promise<unknown> => {
     const { fault } = entry;
@@ -441,7 +448,7 @@ export function faultHarness(): FaultHarness {
 
     if (fault.mode === 'backend-killed') {
       const killed = await kill(pool, client, pid);
-      const failure = await failureOf(client.query(text, values));
+      const failure = await failureOf(send());
       if (failure === null) {
         notDelivered('the statement was answered on a backend that was to be gone');
         return undefined;
@@ -473,7 +480,7 @@ export function faultHarness(): FaultHarness {
           : `PostgreSQL raised ${sqlstateOf(failure) ?? failure.message}, not ${expected}`,
       );
       if (failure !== null) throw failure;
-      return client.query(text, values);
+      return send();
     }
 
     if (fault.mode === 'lost-commit-answer') {
@@ -482,7 +489,7 @@ export function faultHarness(): FaultHarness {
 
     // A race really lost: the statement waits for the rival's transaction, which then commits.
     const expected = FAULT_SQLSTATE[fault.mode];
-    const own = client.query(text, values);
+    const own = send();
     const failure = failureOf(own);
     try {
       const waiting = await waitForLockWaiters(
@@ -529,7 +536,7 @@ export function faultHarness(): FaultHarness {
         if (error instanceof pg.DatabaseError) {
           raised.push({
             pid,
-            statement: typeof text === 'string' ? text : '',
+            statement: sqlTextOf(text) ?? '',
             sqlstate: sqlstateOf(error),
             constraint:
               typeof error.constraint === 'string' && error.constraint !== ''
@@ -540,9 +547,10 @@ export function faultHarness(): FaultHarness {
         throw error;
       }
     };
-    const judged = async (text: unknown, values?: unknown[]): Promise<unknown> => {
-      // Only statements sent as text are judged: packages/db sends nothing else.
-      if (typeof text !== 'string') return client.query(text as string, values);
+    const judged = async (sent: unknown, values?: unknown[]): Promise<unknown> => {
+      const send = (): Promise<unknown> => client.query(sent as string, values);
+      const text = sqlTextOf(sent);
+      if (text === null) return send();
 
       const hold = held;
       if (hold?.matches(text) === true) {
@@ -595,9 +603,9 @@ export function faultHarness(): FaultHarness {
       const entry = armed.find(
         (a) => a.fault.mode !== 'lost-commit-answer' && matches(a.fault.at, text),
       );
-      if (entry === undefined) return client.query(text, values);
+      if (entry === undefined) return send();
       take(entry);
-      return strike(entry, pool, client, text, values, inTransaction);
+      return strike(entry, pool, client, text, send, inTransaction);
     };
     return new Proxy(client, {
       get: (real, name) => (name === 'query' ? query : bound(real, name)),

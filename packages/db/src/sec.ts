@@ -199,6 +199,7 @@ export async function sessionByIdHash(
   }>(
     'SELECT membership_id, org_id, oidc_sub, role, org_name, csrf_token, created_at, expires_at FROM sec.session_by_id_hash($1, $2)',
     [idHash, idleTimeoutSeconds],
+    { prepared: true },
   );
   const r = only(rows);
   return r === null
@@ -585,7 +586,9 @@ export async function deviceByTokenHash(
     registration_id: string;
     org_id: string;
     display_id: string;
-  }>('SELECT registration_id, org_id, display_id FROM sec.device_by_token_hash($1)', [tokenHash]);
+  }>('SELECT registration_id, org_id, display_id FROM sec.device_by_token_hash($1)', [tokenHash], {
+    prepared: true,
+  });
   const r = only(rows);
   return r === null
     ? null
@@ -604,6 +607,7 @@ export async function deviceByRegistrationId(
   const { rows } = await statementsOf(db).query<{ org_id: string; display_id: string }>(
     'SELECT org_id, display_id FROM sec.device_by_registration_id($1)',
     [registrationId],
+    { prepared: true },
   );
   const r = only(rows);
   return r === null ? null : { orgId: mintOrgId(r.org_id), displayId: r.display_id };
