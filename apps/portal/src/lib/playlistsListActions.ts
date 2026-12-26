@@ -177,7 +177,7 @@ export function deletedToast(names: readonly string[]): string {
     : `${countOf(names.length, 'playlist')} deleted`;
 }
 
-/** The toast after a duplicate: the copy's name is the server's ("Copy of X"). */
+/** The toast after a duplicate of a playlist or a layout: the copy's name is the server's ("Copy of X"). */
 export function duplicatedToast(copyName: string): string {
   return `Duplicated as “${copyName}”`;
 }

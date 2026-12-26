@@ -648,8 +648,9 @@ Expected:
 - [ ] On the `Tiny strip` screen page, **Push state** reads **Blocked** with the same issue.
 - [ ] Remove the layout from `Tiny strip`: **Change → Remove content**, toast "Content removed". Push state: **Nothing assigned**.
 
-### T12.6 Delete guards with a layout
+### T12.6 Duplicate a layout, and delete guards with a layout
 
+- [ ] **Layouts**, row menu of `Lobby with ticker` → **Duplicate**: toast 'Duplicated as "Copy of Lobby with ticker"' with an **Open copy** action. The copy appears in the list with the same band and "Not assigned"; opened, it has the same zones, playlists and description. No screen has changes waiting because of it. Delete the copy from its row menu.
 - [ ] **Playlists**, row menu of `Ticker band` → Delete, confirm: refused with "Used by the layout Lobby with ticker." and a **Go to Layouts** button.
 - [ ] **Layouts**, row menu of `Lobby with ticker` → Delete, confirm: refused with "This layout is assigned to a screen" naming `Reception TV`.
 

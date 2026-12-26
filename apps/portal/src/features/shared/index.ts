@@ -31,6 +31,7 @@ export { TagChips, type TagChipsProps } from './TagChips.tsx';
 export { TagFilter, type TagFilterProps } from './TagFilter.tsx';
 export { TagPicker, type TagPickerProps } from './TagPicker.tsx';
 export { TagsDialog, type TagsDialogItem, type TagsDialogProps } from './TagsDialog.tsx';
+export { useDuplicate, type Duplication, type DuplicateOptions } from './useDuplicate.ts';
 export {
   useFolders,
   useNewFolder,
