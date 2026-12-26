@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 191
+next_id: 196
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -43,7 +43,6 @@ None.
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
-| CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 | CMS-163 | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | proposed | - | 24 Dec |
@@ -59,6 +58,8 @@ None.
 | CMS-186 | Player requests cost the database about half: PostgreSQL reuses the plans of the statements screens send all day; not yet measured on RDS | proposed | - | 26 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
 | CMS-190 | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | proposed | - | 26 Dec |
+| CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | proposed | - | 26 Dec |
+| CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | proposed | - | 26 Dec |
 
 ## To do
 
@@ -66,6 +67,10 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | Michael 9 Dec | - | 9 Dec |
+| CMS-191 | Production AWS account of its own: people's access, action record first, Melbourne allowed, deploy stack, and a deploy workflow for a second environment | Michael 26 Dec | - | 26 Dec |
+| CMS-192 | Our own encryption key for the production database and the server's data disk: a setting in database.yml and environment.yml, before either is created | Michael 26 Dec | - | 26 Dec |
+| CMS-107 | Open sign-up: production sign-in pool: e-mail sign-in name, authenticator app required, pages on auth.tinnox-one.com.au (with CMS-37) | Michael 26 Dec | - | 26 Dec |
+| CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 
 ## In progress
 
@@ -85,7 +90,6 @@ None.
 | CMS-117 | Wayfinding phase 3: maps on screens | Michael 21 Dec | #256 | 21 Dec |
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
-| CMS-162 | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | - | 26 Dec |
 
@@ -109,6 +113,7 @@ None.
 | CMS-183 | 26 Dec | Layout editor: playlist pictures inside the zones on the preview (narrows SH-36) | #354 |
 | CMS-176 | 26 Dec | Wayfinding: drag and drop a map file onto the import window, as Add media does | #353 |
 | CMS-174 | 26 Dec | Wayfinding on screens: refine the look after the bench test (label size and overflow, unused space, hidden signs, long directory) | #351 |
+| CMS-162 | 26 Dec | Licence quality swarm: Opus 5.6 reviews, fixes and simplifies every licence part, merged and unmerged | #355 |
 | CMS-178 | 25 Dec | Portal: a notice 10 minutes before the 8-hour session limit, so unsaved changes can be saved in time | #349 |
 | CMS-175 | 25 Dec | Portal: cancelling the file picker closes the window behind it (Import map file, Add media); it should stay open | #344 |
 | CMS-173 | 25 Dec | Layout editor: fix what the usability test found (failed save out of view, lost edits at session end, gaps, handles, warnings, preview in view) | #341 |
@@ -247,6 +252,7 @@ from: CMS-27
 - 25 Nov: Michael activated AWS advanced features (cannot be undone). TINNOX now administers the organisation and its policies. The region policy still allows Sydney only.
 - 25 Nov: stacks created in Sydney (server, RDS PostgreSQL 17, Cognito, image delivery); billing has started. First release to test succeeded; TINNOX Internal created; sign-in and sign-out work. CloudTrail and a US$250 budget warning set.
 - 26 Nov: the edge did not forward /player to the API, so a player got no pairing code. Fixed and released (pull request 53); each release now checks both API prefixes from outside. Next: pair the Pi.
+- 26 Dec: Michael, 26 Dec: eight launch choices answered (own AWS account and key for production, host names, sign-in address, retention): pull request 363, plan section 9. Fable check outstanding.
 
 ### CMS-38
 from: CMS-37
@@ -818,6 +824,9 @@ Merged with PR 321 after an independent review; CI green. A small follow-up is o
 ### CMS-162
 from: CMS-105
 
+**Evidence**
+Every main-line licence part was reviewed, fixed and simplified (331) and the licence e-mail part followed (355); copied players and Stripe get their own review when they are built
+
 ### CMS-163
 from: CMS-156
 
@@ -983,3 +992,21 @@ Merged to main with every check that ran passed: the editor's save flow, warning
 
 ### CMS-190
 from: CMS-185
+
+**Notes**
+- 26 Dec: PR 362 is open: the cases, plus two corrections to the route finder from the Opus review of PR 356 (a very long path on a small stack, and memory kept by the closure check). Fable 5.2 has not reviewed PR 356 yet: usage limit.
+
+### CMS-191
+from: CMS-37
+
+### CMS-192
+from: CMS-37
+
+### CMS-193
+from: CMS-37
+
+### CMS-194
+from: CMS-37
+
+### CMS-195
+from: CMS-37
