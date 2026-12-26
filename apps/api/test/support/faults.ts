@@ -231,7 +231,7 @@ const matches = (at: StatementMatcher, text: string): boolean =>
   typeof at === 'function' ? at(text) : at.test(text);
 
 /** The SQL of what query() was given: text, or { name, text } for a prepared statement. */
-const sqlTextOf = (sent: unknown): string | null => {
+export const sqlTextOf = (sent: unknown): string | null => {
   const text: unknown =
     typeof sent === 'object' && sent !== null ? Reflect.get(sent, 'text') : sent;
   return typeof text === 'string' ? text : null;
