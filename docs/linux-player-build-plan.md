@@ -174,9 +174,9 @@ At the end of this phase a flashed card boots to the player with no hand setup. 
 
 | Item | Why it waits | Source |
 |---|---|---|
-| Heartbeat version 3 (version 2 is emergency messages, DEC-40, `docs/portal-v2/stage-c-emergency.md` section 8): platform, version, temperature, throttling; a device route with its migration | Michael deferred the telemetry work on 1 December 2026; it changes the player contract and should still land before stage 1 | Gap 5 of `docs/yodeck-gap-analysis-2026-11-28.md`; DEC-36 |
+| Heartbeat version 3 (version 2 is emergency messages, DEC-40, `docs/portal-v2/stage-c-emergency.md` section 8): platform, version, temperature, throttling; a device route with its migration | Michael deferred the telemetry work on 1 December 2026; it changes the player contract and should still land before stage 1. **Brought forward by DEC-56** with the running image and the last image result: no unattended site starts without it. Temperature and throttling can follow | Gap 5 of `docs/yodeck-gap-analysis-2026-11-28.md`; DEC-36 |
 | Restart, reboot, screenshot and diagnostics on command | Needs a command channel | F5; CMS-38 |
-| Operating-system updates with two system partitions | Only worth it once devices are in the field; step 2 should not rule it out | F6 |
+| Operating-system updates with two system partitions | **No longer waits (DEC-56, 26 December 2026):** no unattended site is flashed before it has passed the bench. Design: `docs/linux-player-image-update-design.md` | F6 |
 | Video played from a file address instead of from memory, or mpv for video zones | Only if T1 fails or a customer needs 4K or HEVC on the CM5 | DEC-22; DEC-36 |
 | Encryption at rest, a limit on days offline, wiping a revoked device | A stolen offline device keeps its last content | CMS-42 |
 | The Android shell | No customer has asked | DEC-36 |
