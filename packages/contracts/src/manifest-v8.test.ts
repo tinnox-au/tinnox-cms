@@ -3,6 +3,7 @@
 // settings of today; versions 1 to 7 unchanged and closed to both.
 import { describe, expect, it } from 'vitest';
 import {
+  ABSOLUTE,
   eventCovers,
   ManifestAppItemSchema,
   ManifestItemV7Schema,
@@ -163,6 +164,11 @@ describe('manifest v8: version 7 with dates on the events', () => {
     expect(issuesOf(v8({ assets: [media(11), text] }))).toEqual(['schedule.playlists']);
     expect(issuesOf(v8({ schedule: { ...schedule(event()), extra: 1 } }))).toEqual(['schedule']);
     expect(refused({ extra: 1 })).toEqual(['schedule.events.0']);
+    const events = (count: number) => Array.from({ length: count }, () => event());
+    expect(issuesOf(v8({ schedule: schedule(...events(ABSOLUTE.maxScheduleEvents)) }))).toEqual([]);
+    for (const count of [0, ABSOLUTE.maxScheduleEvents + 1]) {
+      expect(issuesOf(v8({ schedule: schedule(...events(count)) }))).toEqual(['schedule.events']);
+    }
   });
 
   it('leaves versions 4, 6 and 7 closed to dates, null ones too', () => {
@@ -201,12 +207,10 @@ describe('manifest v8: version 7 with dates on the events', () => {
 
     const zoned = ManifestSchema.parse({ ...flat(), zones: ZONES });
     const views = manifestZones(zoned);
-    expect(views.map((view) => [view.schemaVersion, view.contentRect, view.assets.length])).toEqual(
-      [
-        [8, ZONES[0]?.rect, 2],
-        [8, ZONES[1]?.rect, 1],
-      ],
-    );
+    expect(views.map((view) => [view.schemaVersion, view.contentRect, view.assets])).toEqual([
+      [8, ZONES[0]?.rect, zoned.assets.slice(0, 2)],
+      [8, ZONES[1]?.rect, zoned.assets.slice(2)],
+    ]);
     for (const view of views) expect(ManifestSchema.safeParse(view).success).toBe(true);
   });
 

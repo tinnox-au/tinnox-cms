@@ -93,7 +93,7 @@ function startsOn(event: EventTimes, wall: WallClock, daysAgo: 0 | 1): boolean {
   if (event.days[(wall.day + 7 - daysAgo) % 7] !== true) return false;
   const { startDate = null, endDate = null } = event;
   // Days as UTC midnights: the day before is then calendar arithmetic, which no change of the
-  // clock moves. A date that does not parse (a device clock past the year 9999) is in no range.
+  // clock moves.
   const day = Date.parse(wall.stamp.slice(0, 10)) - daysAgo * 86_400_000;
   return (
     (startDate === null || Date.parse(startDate) <= day) &&

@@ -20,7 +20,7 @@ An event gets `startDate` and `endDate`, each a local day (`YYYY-MM-DD`) or null
 | No chosen weekday between the dates | The editor refuses it, because it is always a slip. The contract and the database accept it: such an event covers no minute and harms nothing |
 | Daylight saving | Only the local date is compared, and "the day before" is calendar arithmetic on that date, so a 23 or 25 hour day changes nothing. The known limits of the repeated and the skipped hour stay (SH-27): a one-day event wholly inside the skipped hour never plays in that zone |
 | A clock more than five minutes behind the publication, or an unknown zone | The default playlist plays, as for every event today |
-| Any other wrong clock | It is believed, as today (SH-28). New with dates: a Linux screen that restarts without a network starts at the last time it saw, so an event that is over can play again until the network is back |
+| Any other wrong clock | It is believed, as today (SH-28). New with dates: a Linux screen with no clock battery that restarts without a network starts at the last time it saw, so an event that is over can play again until the network is back |
 | Next year | The dates have a year and count once. There is no yearly repeat; to use an event again, change its dates |
 
 **The last run** of an event with a last day is the one that starts on the last chosen weekday on or before that day. The editor says it in words, and the "Ended" mark (section 7) begins when it is over.
@@ -52,7 +52,7 @@ Version 8 is complete when CMS-200's last part is merged. Until then it may only
 
 **Layouts in schedules are not in it.** On 21 December 2026 Michael gave dated events and layouts in schedules the same version, the one after 7. This splits them: layouts in schedules have no design yet, and waiting for one would hold up the dates. Nothing in version 8 is in their way. One later version, 9, can bring them together with a yearly repeat, if that is wanted; it needs two more Linux releases.
 
-**An older player** reports `manifest_unsupported_version` and keeps its last content, or its waiting slate when it has none, as with every new version. The screen's Overview tab already says that the player is too old and what to do.
+**An older player** reports `manifest_unsupported_version` and keeps its last content, or its waiting slate when it has none, as with every new version. The screen's Overview tab already says that the player is too old and what to do. If such a screen is held in the meantime (licences), its last content is the holding slate, and it stays there after the hold until it can read the publication or something it can read is pushed.
 
 **An ended event still travels.** The planner never looks at the clock; if it did, a screen would show "changes to push" by itself when a date passed. So until somebody removes an ended event and pushes, its files stay on the screen, they count towards the 200 items, and its playlist is still checked at every push: an empty one blocks the whole schedule. The same rule has a good side: the files of a coming event are on the screen before its first day.
 
@@ -68,7 +68,7 @@ Version 8 is complete when CMS-200's last part is merged. Until then it may only
 
 **The Linux player comes last**, in a small step of its own, when both parts (the dates and CMS-200's text settings) are on `main`. `docs/linux-player-update-design.md` 7.3 asks for two releases for a new stored format. A Linux release cut between the two parts would read one half of level 4, and the text settings would then need level 5 and one release more. With this order a Linux release can be cut from `main` at any time.
 
-**A browser screen has no such rule:** it stores what it parses. A page opened before CMS-200's last part is deployed refuses a new text setting as malformed, and keeps its content, until it is reloaded. That was accepted for `touch` in version 7. It can only happen on the test site: production is not live, and the setting of section 6 holds version 8 back there.
+**A browser screen has no such rule:** it stores what it parses. A page opened before CMS-200's last part is deployed refuses a new text setting as malformed, and keeps its content, until it is reloaded. The Overview tab then shows the error without the advice to reload, which it gives only for an unsupported version. So the checklist says it: after CMS-200's last part is deployed, reload every browser screen before anybody styles a text app. That was accepted for `touch` in version 7. It can only happen on the test site: production is not live, and the setting of section 6 holds version 8 back there.
 
 The two releases take the next free numbers. The branch for copied players (`docs/licence-copied-players-design.md`), not merged yet, already uses 0.13.0 and migration 0036, so the numbers here may move by one.
 
@@ -108,7 +108,7 @@ A NULL passes both, as meant: it is no limit. The second check judges each colum
 `MANIFEST_V8_ENABLED`, `true` or `false`, off by default, for everything that needs version 8: the dates and CMS-200's text settings. It works as `DIRECTORY_APPS_ENABLED` does, which Michael chose on 22 December 2026 for the same problem. It is a release switch, not a security control.
 
 - **Off:** the portal offers no new dates; an event that has dates still shows them and can lose them. A save that holds a date is refused when the stored schedule holds none, and so is a new schedule with a date; each date is named (`events.2.startDate`). A schedule that already holds dates is saved as before. The push plan and push refuse a schedule whose publication needs version 8 because of a date, with one reason for each such event, which names it (`schedule_dates_not_enabled`). A direct publish carries no schedule; CMS-200 adds its own refusal for a text app, there too.
-- **On:** on the test site from the second pull request on, for its browser screens. In production once every screen that is to show a dated schedule can: the page of a browser screen was reloaded after the release that completes version 8, and a Linux device runs the writing release. TINNOX turns it on for each environment, by the steps in the operations checklist, which also covers a device that is paired later. A screen that was missed keeps its old content and its Overview tab says so.
+- **On:** on the test site from the second pull request on, for its browser screens, which are reloaded once more after CMS-200's last part (section 4). In production once every screen that is to show a dated schedule can: the page of a browser screen was reloaded after the release that completes version 8, and a Linux device runs the writing release. TINNOX turns it on for each environment, by the steps in the operations checklist, which also covers a device that is paired later. A screen that was missed keeps its old content and its Overview tab says so.
 - **Off again:** screens keep what they show. A push to a schedule that has a date is refused, an urgent change too, until the event is removed. Taking only its dates away makes it play every week again, so the refusal says "Remove the event".
 - The portal learns of it from the session, as of the directory switch. The end-to-end and integration stacks have it on.
 - It goes away when every screen can show version 8.
@@ -150,4 +150,4 @@ Whether to do as sections 3 to 6 say:
 3. **One setting**, `MANIFEST_V8_ENABLED`, off in production at first, works as the directory switch does.
 4. **The Linux player learns version 8 last**, in a small third pull request after CMS-200 is finished. Browser screens read it from the first one, as the task says.
 
-Limits to know: the dates name the day an event starts; an ended event is still checked at every push until it is removed; and a Linux screen that restarts without a network can play an ended event again until it is online.
+Limits to know: the dates name the day an event starts; an ended event is still checked at every push until it is removed; and a Linux screen with no clock battery that restarts without a network can play an ended event again until it is online.

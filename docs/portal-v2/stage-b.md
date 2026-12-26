@@ -1121,7 +1121,7 @@ Facts that follow from the SQL:
   if (rule.end > rule.start) return rule.days[day] === true && rule.start <= time && time < rule.end;
   return (rule.days[day] === true && time >= rule.start) || (rule.days[(day + 6) % 7] === true && time < rule.end);
   ```
-  String compares, as working hours do; `'24:00'` is greater than every `time`.
+  String compares, as working hours do; `'24:00'` is greater than every `time`. Since CMS-199 it takes the event and the wall clock, and reads the first and the last day a version 8 event may have (`docs/portal-v2/schedule-event-dates.md` section 1).
 - `ScheduleEventInputSchema = z.object({ playlistId: PlaylistIdSchema, ...scheduleRuleShape }).strict().superRefine(checkScheduleRule)`.
 - `ScheduleInputSchema = z.object({ name: NameSchema, description: DescriptionInputSchema.optional(), defaultPlaylistId: PlaylistIdSchema, events: z.array(ScheduleEventInputSchema).max(ABSOLUTE.maxScheduleEvents) }).strict()`, `type ScheduleInput`. One schema for POST and PUT. On PUT an absent `description` is left as it is; null clears it (as the playlist PUT). Doc comment: **a refusal of this body names its fields with dots**, as `parseInput` (apps/api/src/errors.ts:46) joins zod paths: `name`, `description`, `defaultPlaylistId`, `events.3.playlistId`, `events.3.days`, `events.3.start`, `events.3.end` (the event index counts from 0). The API's own playlist check (section 5) and the portal's mapping (section 7) use the same strings. The bracket form (`events[n].playlist`) belongs to push issues only.
 - `ScheduleEventDtoSchema = z.object({ playlist: PlaylistRefSchema, ...scheduleRuleShape }).strict()`.

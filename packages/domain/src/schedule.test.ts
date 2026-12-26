@@ -365,11 +365,15 @@ describe('a draft whose schedule has dates', () => {
     }),
   );
   const identity = { publicationId: ID.pubA, createdAt: new Date('2026-12-26T00:00:00Z') };
-  const withDates = (startDate: string | null, endDate: string | null): PublicationDraft => {
+  const withDates = (
+    startDate: string | null,
+    endDate: string | null,
+    place = 0,
+  ): PublicationDraft => {
     if (planned.schedule === null) throw new Error('a schedule');
-    const [first, ...rest] = planned.schedule.events;
-    if (first === undefined) throw new Error('two events');
-    const events = [{ ...first, startDate, endDate }, ...rest];
+    const events = planned.schedule.events.map((event, n) =>
+      n === place ? { ...event, startDate, endDate } : event,
+    );
     return { ...planned, schedule: { ...planned.schedule, events } };
   };
 
@@ -382,6 +386,8 @@ describe('a draft whose schedule has dates', () => {
     expect(manifestVersionFor(withDates('2026-12-01', null))).toBe(8);
     expect(manifestVersionFor(withDates(null, '2026-12-24'))).toBe(8);
     expect(manifestVersionFor(withDates('2026-12-01', '2026-12-24'))).toBe(8);
+    // A new event goes to the bottom of the list, below the weekly ones.
+    expect(manifestVersionFor(withDates(null, '2026-12-24', 1))).toBe(8);
   });
 
   it('is written with both dates on every event, null for none', () => {

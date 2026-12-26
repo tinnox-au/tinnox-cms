@@ -140,6 +140,13 @@ describe('the app item of manifest versions 3 to 6', () => {
     expect(text?.shape.settings).not.toBe(TextSettingsSchema);
   });
 
+  it('refuses a text app that says nothing, which the snapshot below cannot show', () => {
+    const takes = (heading: string, body: string) =>
+      ManifestAppContentV3Schema.safeParse({ type: 'text', settings: { heading, body, ...STYLE } })
+        .success;
+    expect([takes('Menu', ''), takes('', 'Open'), takes('', '')]).toEqual([true, true, false]);
+  });
+
   it('has the settings those versions were released with', () => {
     // Five of the six settings schemas are shared with `AppContentSchema` (the text app's is a
     // frozen copy). A change here is a change to frozen versions: a released player refuses what
@@ -525,6 +532,8 @@ describe('the app item of manifest version 7', () => {
   it('is a frozen item too: the six types of versions 3 to 6, the very same, and a directory', () => {
     expect(ManifestItemV7Schema.options).toContain(ManifestAppItemV7Schema);
     expect(ManifestItemV7Schema.options).not.toContain(ManifestAppItemSchema);
+    expect(ManifestAppItemV7Schema.shape.content).toBe(ManifestAppContentV7Schema);
+    expect(ManifestAppItemV3Schema.shape.content).toBe(ManifestAppContentV3Schema);
     const arms = ManifestAppContentV7Schema.options;
     expect(arms.slice(0, 6)).toEqual(ManifestAppContentV3Schema.options);
     ManifestAppContentV3Schema.options.forEach((arm, n) => {

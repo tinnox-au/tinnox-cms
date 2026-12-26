@@ -322,7 +322,7 @@ describe('syncCycle', () => {
     expect(w.reported).toEqual([]);
   });
 
-  it('[B19.5] the device, whose supervisor stores no version 8 (stored-state level 3), refuses it as unsupported and keeps its content', async () => {
+  it('the device, whose supervisor stores no version 8 (stored-state level 3), refuses it as unsupported and keeps its content', async () => {
     const old = makeManifestV7([w.a.asset]);
     w.assets.seed(w.a);
     w.state.active = { manifest: old, activatedAt: '2026-11-14T02:00:00.000Z' };
