@@ -133,3 +133,15 @@ export function reduceRuns(current: RunState, event: RunEvent): RunState {
     copiesLastSeenAt,
   };
 }
+
+/**
+ * True when the report that turned `before` into `after` was a return. The start of the window
+ * tells one that began a new window at 1 while the old count was 1 too.
+ */
+export function countedReturn(before: RunState, after: RunState): boolean {
+  return (
+    after.runReturns > 0 &&
+    (after.runReturns !== before.runReturns ||
+      after.runReturnsSince?.getTime() !== before.runReturnsSince?.getTime())
+  );
+}

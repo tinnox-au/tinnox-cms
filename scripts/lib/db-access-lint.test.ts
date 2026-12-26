@@ -1387,7 +1387,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
   };
 
   // The list is per file, so the import rule lets a listed file import every one of them, the
-  // purges included. Asked for by Michael with the entry of the copy episodes job (2026-12-26).
+  // purges included. Accepted by Michael with the entry of the copy episodes job (2026-12-26).
   // An alias, a namespace, a re-export or an import() of them is refused by lint (CHK-6, CHK-8).
   it('a file of the list imports only the cross-organisation wrappers its reason names', async () => {
     const list = Object.entries(await exported('UNSCOPED_HELPER_FILES'));

@@ -23,6 +23,7 @@ import {
   createDisplay,
   createOrg,
   expectError,
+  faultHarness,
   pairPlayer,
   signIn,
   startTestApp,
@@ -40,6 +41,8 @@ const ROW_LOCK = /FROM display_delivery\s+WHERE display_id = \$1[^;]*FOR UPDATE/
 /** Either write of the heartbeat: the whole report, or the run of an ignored one. */
 const WRITE = /^UPDATE display_delivery\s+SET (reporting_registration_id|recent_runs)/;
 const COPIES_LINE = 'copies of one player are reporting in turn';
+/** One for each return, for the pilot. It must not hold the words staff search for each week. */
+const RETURN_LINE = 'a player start reported again after another start';
 
 interface Stored {
   readonly reporting_registration_id: string | null;
@@ -57,18 +60,23 @@ interface Stored {
 
 describe('copied players in the heartbeat (RES-137)', () => {
   const holds = statementHolds();
+  const faults = faultHarness();
   const logs = capturedLogs();
   let t: TestApp;
   let org: TestOrg;
   let operator: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp({}, 1000, { wrapPool: holds.wrapPool, logger: logs.logger });
+    t = await startTestApp({}, 1000, {
+      wrapPool: (pool) => faults.wrapPool(holds.wrapPool(pool)),
+      logger: logs.logger,
+    });
     org = await createOrg('Copied players');
     operator = await signIn(t, org);
   });
   afterEach(() => {
     holds.disarmAll();
+    faults.disarmAll();
   });
   afterAll(async () => {
     await t.close();
@@ -148,6 +156,18 @@ describe('copied players in the heartbeat (RES-137)', () => {
   }
   const episodeLines = (displayId: string) =>
     logs.lines.filter((l) => l['displayId'] === displayId && l.msg === COPIES_LINE);
+  /** The counts of the lines of returns, in order; each line names the screen, never a run. */
+  const returnsLogged = (s: { id: string; player: PairedPlayer }, o: TestOrg = org) =>
+    logs.lines
+      .filter((l) => l['displayId'] === s.id && l.msg === RETURN_LINE)
+      .map((l) => {
+        expect(l).toMatchObject({
+          level: 30,
+          orgId: o.orgId,
+          registrationId: s.player.registrationId,
+        });
+        return l['runReturns'];
+      });
   /** What the copy_episodes job does to an episode it has recorded. */
   const markRecorded = (displayId: string): Promise<void> =>
     asMigratorIn(org.orgId, (migrator) =>
@@ -169,6 +189,7 @@ describe('copied players in the heartbeat (RES-137)', () => {
     expect(before.copies_first_seen_at).toBeNull();
     expect(before.copies_last_seen_at).toBeNull();
     expect(episodeLines(s.id)).toEqual([]);
+    expect(returnsLogged(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
     await inTurn(s, [runs[1] ?? null], 1, 11);
     const opened = await stored(s.id);
@@ -191,9 +212,12 @@ describe('copied players in the heartbeat (RES-137)', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({
       level: 40,
+      orgId: org.orgId,
       registrationId: s.player.registrationId,
-      runReturns: 10,
     });
+    // The count is logged up to the threshold: past it there is nothing to learn from more lines.
+    expect(later.run_returns).toBe(14);
+    expect(returnsLogged(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     // No line of the log carries a run, and the heartbeat audits nothing (D3).
     for (const run of runs) expect(JSON.stringify(logs.lines)).not.toContain(run);
     expect((await auditEvents(operator)).filter((e) => e.action.includes('copies'))).toEqual([]);
@@ -223,12 +247,35 @@ describe('copied players in the heartbeat (RES-137)', () => {
       (row.copies_first_seen_at?.getTime() ?? 0) - 7_000,
     );
     expect(episodeLines(s.id)).toHaveLength(1);
+    // The returns of the ignored reports are logged with the others.
+    expect(returnsLogged(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('logs a return, and an episode, only once their report is stored', async () => {
+    const s = await screen('Not stored');
+    const runs = [randomUUID(), randomUUID()];
+    await inTurn(s, runs, 11);
+    // The tenth return: its transaction fails after the row was written.
+    const failed = faults.arm({ mode: 'backend-killed', at: /INSERT INTO heartbeat_log/ });
+    t.advanceClock(20_000);
+    const body = report(s.id, 12, runs[1] ?? null);
+    const refused = await heartbeat(s.player, body);
+    await expectError(refused, 'internal_error');
+    await failed.delivered;
+    expect((await stored(s.id)).run_returns).toBe(9);
+    expect(returnsLogged(s)).toHaveLength(9);
+    expect(episodeLines(s.id)).toEqual([]);
+    // Sent again, it is stored and said once.
+    await beat(s.player, body);
+    expect(returnsLogged(s)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(episodeLines(s.id)).toHaveLength(1);
   });
 
   it('opens none for a player that restarts, however often, and none for one run', async () => {
     const s = await screen('Restarts');
     await inTurn(s, [randomUUID()], 12);
     expect((await stored(s.id)).run_returns).toBe(0);
+    expect(returnsLogged(s)).toEqual([]);
     let seq = 12;
     for (let i = 0; i < 20; i += 1) seq = await inTurn(s, [randomUUID()], 1, seq);
     const row = await stored(s.id);

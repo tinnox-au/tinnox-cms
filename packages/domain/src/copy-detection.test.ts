@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_RUN_STATE, reduceRuns, runOf, type RunState } from './copy-detection.ts';
+import {
+  EMPTY_RUN_STATE,
+  countedReturn,
+  reduceRuns,
+  runOf,
+  type RunState,
+} from './copy-detection.ts';
 import { heartbeat } from './fixtures.test-support.ts';
 
 // The worked numbers of docs/licence-copied-players-design.md section 6.3.
@@ -355,6 +361,42 @@ describe('reduceRuns: windows and episodes', () => {
     reduceRuns(seen, { registrationId: REG, run: A, receivedAt: new Date(T0 + 3 * MINUTE) });
     reduceRuns(seen, { registrationId: OTHER_REG, run: B, receivedAt: new Date(T0 + 3 * MINUTE) });
     expect(seen).toEqual(copy);
+  });
+});
+
+describe('countedReturn', () => {
+  const step = (state: RunState, at: number, r: string, registrationId = REG) =>
+    reduceRuns(state, { registrationId, run: r, receivedAt: new Date(T0 + at) });
+
+  it('is true for each report that returns, and for no other', () => {
+    const first = step(EMPTY_RUN_STATE, 0, A);
+    const second = step(first, SECOND, B);
+    const back = step(second, 2 * SECOND, A);
+    const same = step(back, 3 * SECOND, A);
+    expect(countedReturn(EMPTY_RUN_STATE, first)).toBe(false);
+    expect(countedReturn(first, second)).toBe(false);
+    expect(countedReturn(second, back)).toBe(true);
+    expect(countedReturn(back, same)).toBe(false);
+  });
+
+  it('is true for a return that starts a new window, though the count is 1 as before', () => {
+    // One return at 2 s; two new runs; then one of those returns, more than 10 minutes after it.
+    const { state } = feed([
+      [0, A],
+      [SECOND, B],
+      [2 * SECOND, A],
+      [5 * MINUTE, run(3)],
+      [6 * MINUTE, run(4)],
+    ]);
+    const again = step(state, 10 * MINUTE + 3 * SECOND, run(3));
+    expect([state.runReturns, again.runReturns]).toEqual([1, 1]);
+    expect(countedReturn(state, again)).toBe(true);
+  });
+
+  it('is false for a new registration, whatever the old one had counted', () => {
+    const { state } = feed(twoCopies(15 * SECOND, 7.5 * SECOND, MINUTE));
+    expect(state.runReturns).toBeGreaterThan(0);
+    expect(countedReturn(state, step(state, 2 * MINUTE, A, OTHER_REG))).toBe(false);
   });
 });
 

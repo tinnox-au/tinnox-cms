@@ -1903,7 +1903,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:741",
+      "source": "apps/api/src/routes/player.ts:743",
       "controls": [
         "B4",
         "B7"
@@ -2924,7 +2924,7 @@
       "findings": [
         "RES-114"
       ],
-      "reason": "In production the display_alerts loop does not run until REVIEWED_SMTP_HOSTS lists a mail host (apps/api/src/main.ts starts the alert loop only with a mailer), so no update alert is claimed, audited or mailed there. Condition: no unattended site (one nobody visits) goes live before the alert runs in production (DEC-39 U10 already puts the pointer route before any unattended site); until then a pilot site's rollbacks are found by a daily read of heartbeat_log by the database administrator. The same review gates licence e-mail (shared decision 16, 2026-12-18): \"That one approval switches on production e-mail for notices, holds and copy alerts. Until then nothing is held in production\". Copy alerts are the staff e-mail of copied players: without a mail server none is sent, the episode is still recorded, and staff see it in licence-list and in the API log only (docs/licence-copied-players-design.md section 8, item 17).",
+      "reason": "In production the display_alerts loop does not run until REVIEWED_SMTP_HOSTS lists a mail host (apps/api/src/main.ts starts the alert loop only with a mailer), so no update alert is claimed, audited or mailed there. Condition: no unattended site (one nobody visits) goes live before the alert runs in production (DEC-39 U10 already puts the pointer route before any unattended site); until then a pilot site's rollbacks are found by a daily read of heartbeat_log by the database administrator. The same review gates licence e-mail (shared decision 16, 2026-12-18): \"That one approval switches on production e-mail for notices, holds and copy alerts. Until then nothing is held in production\". Copy alerts are the staff e-mail of copied players: without a mail server none is sent, the episode is still recorded, and staff see it in licence-list and in the API log only (docs/licence-copied-players-design.md section 8, items 9 and 17).",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which adds his words of 2026-12-18 on the same review); and Michael, 2026-12-18 chat, \"Approve all\" (shared decision 16, which names the copy alerts)",
       "acceptedOn": "2026-12-06",

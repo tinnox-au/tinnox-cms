@@ -26,6 +26,9 @@ import {
 
 const FIRST = new Date('2026-12-26T05:00:00.123Z');
 const LATER = new Date('2026-12-28T05:00:00.456Z');
+/** A shutdown before every staff address was mailed about these screens. */
+const UNMAILED =
+  'copy episodes job stopped: copied player e-mails about these screens were not all sent';
 
 describe('the copy_episodes job', () => {
   const faults = faultHarness();
@@ -341,7 +344,26 @@ describe('the copy_episodes job', () => {
     expect(run.about(id).mail).toEqual([]);
   });
 
-  it('stops mailing at a shutdown, and logs which screens nobody was mailed about', async () => {
+  it('stops between two e-mails of one organisation too, and names a screen not every address heard of', async () => {
+    await checkCopyEpisodes(t, { mail: null });
+    const ids = [await copied('Stopped midway'), await copied('Stopped midway too')];
+    const run = stage();
+    const result = await checkCopyEpisodes(t, {
+      ...run,
+      staffEmails: STAFF,
+      shouldStop: () => run.sent.length > 0,
+    });
+    expect(result).toMatchObject({ recorded: 2, failed: 0 });
+    // One e-mail went, to the first of the two addresses, so both screens are still named.
+    expect(run.sent).toHaveLength(1);
+    const errors = run.lines.filter((l) => l.level === 'error');
+    expect(errors.map((l) => l.message)).toEqual([UNMAILED]);
+    expect([...(errors[0]?.fields as { displayIds: string[] }).displayIds].sort()).toEqual(
+      [...ids].sort(),
+    );
+  });
+
+  it('stops mailing at a shutdown, and logs which screens were not mailed about', async () => {
     await checkCopyEpisodes(t, { mail: null });
     const other = await createOrg('Copy episodes, shutdown');
     const ids = [
@@ -352,7 +374,7 @@ describe('the copy_episodes job', () => {
     const result = await checkCopyEpisodes(t, {
       ...run,
       staffEmails: STAFF,
-      shouldStop: () => run.sent.length > 0,
+      shouldStop: () => run.sent.length >= STAFF.length,
     });
     expect(result).toMatchObject({ recorded: 2, failed: 0 });
     const mailed = ids.filter((id) => run.about(id).mail.length > 0);
@@ -361,8 +383,7 @@ describe('the copy_episodes job', () => {
       {
         level: 'error',
         fields: { displayIds: ids.filter((id) => !mailed.includes(id)) },
-        message:
-          'copy episodes job stopped: these copied players were recorded and nobody was e-mailed',
+        message: UNMAILED,
       },
     ]);
   });

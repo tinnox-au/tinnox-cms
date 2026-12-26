@@ -299,7 +299,8 @@ async function main(): Promise<void> {
     force.unref();
     try {
       // The alert, licence and copy episodes runs stop claiming at their next organisation (shouldStop); the
-      // e-mails they have already claimed get the shutdown budget alongside closing the server.
+      // e-mails they have already claimed get the shutdown budget alongside closing the server, but
+      // for copied players, whose job begins no further e-mail and logs what it left.
       await Promise.all([alertRun, licenceRun, copiesRun, mapCountsRun, app.close(), media.stop()]);
       // Once the listener is closed no open is being counted: write what the last minute
       // counted, so a restart loses none (map-counts.ts says what a crash loses).

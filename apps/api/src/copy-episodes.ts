@@ -42,7 +42,7 @@ export interface CopyEpisodesDeps {
     warn(obj: object, msg: string): void;
     error(obj: object, msg: string): void;
   };
-  /** Checked before each organisation, and before its e-mails: true stops the run there (shutdown). */
+  /** Checked before each organisation and before each e-mail: true stops the run there (shutdown). */
   readonly shouldStop?: () => boolean;
 }
 
@@ -99,18 +99,17 @@ export async function runCopyEpisodes(deps: CopyEpisodesDeps): Promise<CopyEpiso
       claimed.push({ orgId, episodes: ended.value });
     }
   });
-  for (const [i, { orgId, episodes }] of claimed.entries()) {
-    if (staff > 0 && deps.shouldStop?.() === true) {
-      const left = claimed.slice(i).flatMap((claim) => claim.episodes.map((e) => e.displayId));
-      if (left.length > 0) {
-        deps.logger.error(
-          { displayIds: left },
-          'copy episodes job stopped: these copied players were recorded and nobody was e-mailed',
-        );
-      }
-      break;
-    }
-    failed += await sendCopyEpisodeMail(deps, orgId, episodes);
+  const unmailed: string[] = [];
+  for (const { orgId, episodes } of claimed) {
+    const mailed = await sendCopyEpisodeMail(deps, orgId, episodes);
+    failed += mailed.refused;
+    unmailed.push(...mailed.unmailed);
+  }
+  if (unmailed.length > 0) {
+    deps.logger.error(
+      { displayIds: unmailed },
+      'copy episodes job stopped: copied player e-mails about these screens were not all sent',
+    );
   }
   if (recorded > 0 && deps.mail !== null && staff === 0) {
     deps.logger.error(
@@ -209,22 +208,31 @@ export function copyEpisodeEmail(orgId: string, episode: CopyEpisode): Omit<Mail
 /**
  * Mails each staff address about each episode, once its claim committed. One at a time and tried
  * once: a refusal is logged with ids and the error code only, never the address, a name or the
- * server's reply, and the rest are still tried. Never throws; answers how many were refused.
+ * server's reply, and the rest are still tried. At a shutdown no further e-mail is begun; one still
+ * being sent when the process ends (main.ts gives it 10 s) is lost, and this line with it, though
+ * the episode's own "were seen" line is already written. Never throws; answers how many were
+ * refused, and the screens that not every address was tried for.
  */
 export async function sendCopyEpisodeMail(
   deps: {
     readonly mail: Mailer | null;
     readonly staffEmails: readonly string[];
     readonly logger: { error(obj: object, msg: string): void };
+    readonly shouldStop?: () => boolean;
   },
   orgId: string,
   episodes: readonly CopyEpisode[],
-): Promise<number> {
-  if (deps.mail === null) return 0;
+): Promise<{ readonly refused: number; readonly unmailed: readonly string[] }> {
+  const unmailed: string[] = [];
   let refused = 0;
+  if (deps.mail === null) return { refused, unmailed };
   for (const episode of episodes) {
     const content = copyEpisodeEmail(orgId, episode);
     for (const to of deps.staffEmails) {
+      if (deps.shouldStop?.() === true) {
+        unmailed.push(episode.displayId);
+        break;
+      }
       try {
         await deps.mail.send({ to, ...content });
       } catch (error) {
@@ -236,5 +244,5 @@ export async function sendCopyEpisodeMail(
       }
     }
   }
-  return refused;
+  return { refused, unmailed };
 }

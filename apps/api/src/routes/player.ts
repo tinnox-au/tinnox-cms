@@ -67,6 +67,8 @@ import {
   heartbeatRejection,
   isVersion8Uuid,
   reduceHeartbeat,
+  RUN_RETURNS_THRESHOLD,
+  countedReturn,
   reduceRuns,
   runOf,
   withoutHoldingIds,
@@ -843,7 +845,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
       const receivedAt = ctx.now();
 
       // What this stores is telemetry (D3): the route's statement in OTHER_ROUTE_AUDIT says so.
-      return changeAsDevice(ctx, request, device, async (tx) => {
+      const { reply, returned, opened } = await changeAsDevice(ctx, request, device, async (tx) => {
         const displays = await tx.query<{ route: 'browser' }>(
           'SELECT route FROM display WHERE id = $1 AND org_id = app_org_id()',
           [device.displayId],
@@ -1067,21 +1069,6 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           );
           runStored = written.rowCount === 1;
         }
-        // Once an episode: the time it began is the one thing that is new. No run is logged.
-        if (
-          runStored &&
-          runs.copiesFirstSeenAt !== null &&
-          runs.copiesFirstSeenAt.getTime() !== row.copies_first_seen_at?.getTime()
-        ) {
-          request.log.warn(
-            {
-              displayId: device.displayId,
-              registrationId: device.registrationId,
-              runReturns: runs.runReturns,
-            },
-            'copies of one player are reporting in turn',
-          );
-        }
         // The first time a display names a message, the time is recorded and kept. Only with a
         // stored report: a stale or replayed one, and one whose registration ended, write nothing.
         if (stored && acknowledged !== null && acknowledged !== row.reported_emergency_id) {
@@ -1131,10 +1118,40 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         // The answer is in the version of the request: a version 1 player refuses a reply with a
         // field it does not know, so `emergency` is sent to a report of version 2 or later.
         return {
-          value: v2OrLater ? { ...reply, emergency } : reply,
+          value: {
+            reply: v2OrLater ? { ...reply, emergency } : reply,
+            // How near a screen comes to the threshold, for the pilot of copied players. Up to the
+            // threshold only: two copies would write a line for nearly every report after it.
+            returned:
+              runStored &&
+              countedReturn(runStateOf(row), runs) &&
+              runs.runReturns <= RUN_RETURNS_THRESHOLD
+                ? runs.runReturns
+                : null,
+            // Once an episode: the time it began is the one thing that is new.
+            opened:
+              runStored &&
+              runs.copiesFirstSeenAt !== null &&
+              runs.copiesFirstSeenAt.getTime() !== row.copies_first_seen_at?.getTime(),
+          },
           audit: unaudited('telemetry'),
         };
       });
+      // Only after the commit, so that no line speaks of a report that was not stored. Neither
+      // names a run.
+      const from = {
+        orgId: device.orgId,
+        displayId: device.displayId,
+        registrationId: device.registrationId,
+      };
+      if (returned !== null) {
+        request.log.info(
+          { ...from, runReturns: returned },
+          'a player start reported again after another start',
+        );
+      }
+      if (opened) request.log.warn(from, 'copies of one player are reporting in turn');
+      return reply;
     },
   );
 
