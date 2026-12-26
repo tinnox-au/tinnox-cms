@@ -954,3 +954,6 @@ Merged 26 Dec with CI green. Tried on a local stack with real pictures, Editor a
 
 ### CMS-185
 from: CMS-114
+
+**Notes**
+- 26 Dec: The work is in pull request 356, open for review. It goes to In review once Michael agrees the card.
