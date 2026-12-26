@@ -263,6 +263,21 @@ describe('reduceRuns: windows and episodes', () => {
     expect(state.runReturnsSince).toEqual(new Date(T0 + 627.5 * SECOND));
   });
 
+  it('restarts the count when the clock was set back past its window, not for reports a moment out of order', () => {
+    // Six returns, then the clock goes back two hours: without a restart the window would stay
+    // open until the clock caught up, and returns hours apart would add up to an episode.
+    const { state } = feed(twoCopies(15 * SECOND, 7.5 * SECOND, 52 * SECOND));
+    expect(state.runReturns).toBe(6);
+    const back = feed([[-2 * HOUR, state.recentRuns[1] ?? null]], state).state;
+    expect(back.runReturns).toBe(1);
+    expect(back.runReturnsSince).toEqual(new Date(T0 - 2 * HOUR));
+
+    const began = (state.runReturnsSince?.getTime() ?? 0) - T0;
+    const early = feed([[began - SECOND, state.recentRuns[1] ?? null]], state).state;
+    expect(early.runReturns).toBe(7);
+    expect(early.runReturnsSince).toEqual(state.runReturnsSince);
+  });
+
   it('keeps one episode while copies are seen within 24 hours, and starts another after', () => {
     const day1 = feed(twoCopies(15 * SECOND, 7.5 * SECOND, 2 * MINUTE)).state;
     const first = day1.copiesFirstSeenAt;

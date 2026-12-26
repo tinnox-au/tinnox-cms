@@ -19,6 +19,7 @@ import {
   type LicenceGrant,
   type NoticeRecord,
   type ReportedState,
+  type RunState,
 } from '@tinnox/domain';
 import { z } from 'zod';
 import type { AppContext } from './context.ts';
@@ -106,6 +107,45 @@ export function reportedStateOf(row: DeliveryRow | undefined): ReportedState {
 }
 
 export type { DeliveryRow };
+
+/** What the heartbeat reads and writes of a display's runs (0036), beside DELIVERY_COLUMNS. */
+export interface RunRow {
+  reporting_registration_id: string | null;
+  recent_runs: (string | null)[] | null;
+  recent_runs_at: Date[] | null;
+  run_returns: number;
+  run_returns_since: Date | null;
+  copies_first_seen_at: Date | null;
+  copies_last_seen_at: Date | null;
+}
+
+export const RUN_COLUMNS = `recent_runs, recent_runs_at, run_returns, run_returns_since,
+  copies_first_seen_at, copies_last_seen_at`;
+
+/** Maps a display_delivery row onto the domain's RunState (docs/licence-copied-players-design.md 6.3). */
+export function runStateOf(row: RunRow): RunState {
+  return {
+    registrationId: row.reporting_registration_id,
+    recentRuns: row.recent_runs ?? [],
+    recentRunsAt: row.recent_runs_at ?? [],
+    runReturns: row.run_returns,
+    runReturnsSince: row.run_returns_since,
+    copiesFirstSeenAt: row.copies_first_seen_at,
+    copiesLastSeenAt: row.copies_last_seen_at,
+  };
+}
+
+/** The values of RUN_COLUMNS, in their order. */
+export function runValues(runs: RunState): unknown[] {
+  return [
+    runs.recentRuns,
+    runs.recentRunsAt,
+    runs.runReturns,
+    runs.runReturnsSince,
+    runs.copiesFirstSeenAt,
+    runs.copiesLastSeenAt,
+  ];
+}
 
 type StatusRow = DeliveryRow & {
   display_id: string;

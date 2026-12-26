@@ -298,7 +298,7 @@ describe('browser route', () => {
     });
   });
 
-  it('keeps the version of a version 2 heartbeat, and reads every other body as version 1', () => {
+  it('keeps the version of a version 2 or 3 heartbeat, and reads every other body as version 1', () => {
     const v1 = {
       schemaVersion: 1,
       seq: 3,
@@ -321,6 +321,13 @@ describe('browser route', () => {
         evidence: 'player_software',
       });
     }
+    const run = '44444444-4444-4444-8444-0000000000a1';
+    const v3 = { ...v1, schemaVersion: 3, emergency: { id }, run };
+    expect(route.normalizeStatus(v3)).toEqual({
+      ok: true,
+      report: v3,
+      evidence: 'player_software',
+    });
     const message = (report: unknown): string => {
       const result = route.normalizeStatus(report);
       return result.ok ? 'accepted' : result.message;
@@ -338,13 +345,20 @@ describe('browser route', () => {
       /^emergency: /,
     );
     expect(message({ ...v1, schemaVersion: 2, emergency: null, extra: 1 })).not.toBe('accepted');
-    // Anything that does not say version 2 gets the version 1 answer, word for word: a version
+    // A version 3 body is held to the version 3 schema: version 2 and a run.
+    expect(message({ ...v3, run: undefined })).toMatch(/^run: /);
+    expect(message({ ...v3, run: null })).toMatch(/^run: /);
+    expect(message({ ...v3, run: 'x' })).toMatch(/^run: /);
+    expect(message({ ...v3, emergency: undefined })).toMatch(/^emergency: /);
+    expect(message({ ...v3, extra: 1 })).not.toBe('accepted');
+    expect(message({ ...v3, schemaVersion: 2 })).not.toBe('accepted');
+    // Anything that says neither version 2 nor 3 gets the version 1 answer, word for word: a version
     // 1 body with the new field, no version, an unknown version, a version as text, an
     // inherited version, and things that are not objects.
     const inherited: unknown = Object.create({ schemaVersion: 2 });
     for (const body of [
       { ...v1, emergency: null },
-      { ...v1, schemaVersion: 3, emergency: null },
+      { ...v3, schemaVersion: 4 },
       { ...v1, schemaVersion: '2', emergency: null },
       { ...v1, schemaVersion: [2], emergency: null },
       {},

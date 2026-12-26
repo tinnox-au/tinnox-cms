@@ -60,6 +60,7 @@ import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
 import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import { DIRECTORY } from './levels/seed-0031.ts';
 import { PLAYS } from './levels/seed-0032.ts';
+import { COPIES } from './levels/seed-0036.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -832,6 +833,29 @@ describe('what each migration did to the seeded rows', () => {
         opens,
       })),
     );
+  });
+
+  it('0036 gives no display from before it a run, and keeps the episode of copies seed-0036 planted', async () => {
+    const stored = await rows<Record<string, unknown> & { display_id: string }>(
+      `SELECT display_id, recent_runs, recent_runs_at, run_returns, run_returns_since,
+              copies_first_seen_at, copies_last_seen_at, copies_recorded_for, copies_alerted_for
+       FROM display_delivery ORDER BY display_id`,
+    );
+    const { display } = BEFORE_ALERTS_A;
+    const { runs, runsAt, returns, since, firstSeenAt, lastSeenAt } = COPIES;
+    for (const { display_id: id, ...row } of stored) {
+      expect(row, id).toEqual({
+        recent_runs: id === display ? runs : null,
+        recent_runs_at: id === display ? runsAt.map((at) => new Date(at)) : null,
+        run_returns: id === display ? returns : 0,
+        run_returns_since: id === display ? new Date(since) : null,
+        copies_first_seen_at: id === display ? new Date(firstSeenAt) : null,
+        copies_last_seen_at: id === display ? new Date(lastSeenAt) : null,
+        copies_recorded_for: id === display ? new Date(firstSeenAt) : null,
+        copies_alerted_for: null,
+      });
+    }
+    expect(stored.map((row) => row.display_id)).toContain(display);
   });
 
   it('0032 adds up the records from before it, and its trigger those seed-0032 planted after it', async () => {

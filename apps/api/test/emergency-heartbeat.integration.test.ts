@@ -604,7 +604,7 @@ describe('emergency messages in the heartbeat (CMS-14 step 4)', () => {
     expect(await acknowledged(org, id)).toEqual([]);
     await expectError(await heartbeat(player, showing(id, 3, message)), 'device_revoked');
 
-    // The same for a replayed report in the window, which runs no write that could notice.
+    // The same for a replayed report in the window, which stores no acknowledgement.
     const again = await screen('window, stale report');
     await beat(again.player, showing(again.id, 5, null));
     const heldStale = holds.hold((text) => HEARTBEAT_ROW_LOCK.test(text));

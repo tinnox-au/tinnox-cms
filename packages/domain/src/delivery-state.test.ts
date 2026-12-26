@@ -135,11 +135,20 @@ describe('the emergency message a report acknowledges (CMS-14)', () => {
     emergency,
   });
 
-  it('a version 1 report claims none; a version 2 report claims the one it names, in lower case', () => {
+  const v3 = (emergency: { id: string } | null): Heartbeat => ({
+    ...heartbeat(),
+    schemaVersion: 3,
+    emergency,
+    run: '44444444-4444-4444-8444-0000000000a1',
+  });
+
+  it('a version 1 report claims none; a later one claims the message it names, in lower case', () => {
     expect(claimedEmergencyId(heartbeat())).toBeNull();
     expect(claimedEmergencyId(v2(null))).toBeNull();
     expect(claimedEmergencyId(v2({ id }))).toBe(id);
     expect(claimedEmergencyId(v2({ id: id.toUpperCase() }))).toBe(id);
+    expect(claimedEmergencyId(v3(null))).toBeNull();
+    expect(claimedEmergencyId(v3({ id: id.toUpperCase() }))).toBe(id);
   });
 
   it('a claim counts only for a message that targets the display', () => {

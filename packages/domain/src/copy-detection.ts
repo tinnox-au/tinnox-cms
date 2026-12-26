@@ -89,7 +89,9 @@ export function reduceRuns(current: RunState, event: RunEvent): RunState {
   let runReturns = start.runReturns;
   let runReturnsSince = start.runReturnsSince;
   if (isReturn) {
-    if (runReturnsSince === null || now - runReturnsSince.getTime() > RUN_WINDOW_MS) {
+    // Either side of now: a clock set back would leave the window's start in the future, and the
+    // count would run on until the clock caught up with it.
+    if (runReturnsSince === null || Math.abs(now - runReturnsSince.getTime()) > RUN_WINDOW_MS) {
       runReturns = 1;
       runReturnsSince = event.receivedAt;
     } else {
