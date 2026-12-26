@@ -4,8 +4,8 @@
 # a flaw becomes known without a change here.
 #
 # The image is built for the scan, with Alpine's fixes of that day. A green run says that a new
-# build has no known high or critical flaw of a package that has a fix, and no known flaw of
-# poppler that a later release fixes. Its log lists those without one, but for ffmpeg's (the
+# build has no known high or critical flaw of a package that Alpine or npm lists a fix for, and no
+# known flaw of poppler that a later release fixes. Its log lists the others, but for ffmpeg's (the
 # script says why). It says nothing of the image a server runs, which keeps the packages of the
 # day it was released.
 #

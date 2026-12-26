@@ -160,6 +160,7 @@ describe('the release fails when the media worker would refuse every upload', ()
 
   it.each([
     ['the parsers cannot be confined', false, selfTest(false, false, ['Landlock says "no"'])],
+    ['they cannot and documents are on', true, selfTest(false, false)],
     ['a PDF cannot be rendered and documents are on', true, selfTest(true, false)],
     // The worker quotes what a program said; a quoted "confined":true is not the answer.
     [
@@ -173,8 +174,9 @@ describe('the release fails when the media worker would refuse every upload', ()
     expect(run.calls).toHaveLength(3);
     expect(run.said[0]).toBe(`log: the media worker's self-test: ${line}`);
     expect(run.said.at(-1)).toMatch(/^fail: the media worker's self-test did not pass in three/);
-    // Only a PDF failed: the switch gives images and videos back.
-    expect(run.said.some((l) => l.includes('MEDIA_DOCUMENTS_ENABLED to false'))).toBe(documents);
+    // When only a PDF failed, the switch gives images and videos back.
+    const onlyPdf = line === selfTest(true, false);
+    expect(run.said.some((l) => l.includes('MEDIA_DOCUMENTS_ENABLED to false'))).toBe(onlyPdf);
   });
 
   it('tries again, so that one time-out does not fail a release', () => {

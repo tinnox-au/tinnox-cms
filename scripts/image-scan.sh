@@ -5,7 +5,7 @@
 #   scripts/image-scan.sh <image>
 #
 # The scanner is grype. It fails on
-#   1. a high or critical flaw of the image's packages, Alpine's and npm's, that has a fix (the
+#   1. a high or critical flaw of the image's packages that Alpine or npm lists a fix for (the
 #      line `npm run audit` draws);
 #   2. any flaw of poppler that a release later than the image's fixes. Alpine lists no flaw of
 #      poppler, and NVD's records of them name no version a scanner can compare, so no scanner that
@@ -19,8 +19,8 @@
 # ones of the packages that Alpine or npm has not.
 # Of ffmpeg it knows only what Alpine lists as fixed in a later build of its package. That last
 # list leaves ffmpeg out, because what Alpine does not list cannot be judged from the data: it
-# names the 9.x release with each fix, and ffmpeg puts most of them into 8.1.x too. Read
-# ffmpeg's own Changelog.
+# names the 9.x release with a fix, or no fix at all, and ffmpeg puts most of its fixes into 8.1.x
+# too. Read ffmpeg's own Changelog.
 set -euo pipefail
 
 [ "$#" -eq 1 ] || {

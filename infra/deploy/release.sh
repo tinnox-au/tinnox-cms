@@ -286,7 +286,7 @@ check_media_worker() {
       log 'only PDF documents fail: to take images and videos, set MEDIA_DOCUMENTS_ENABLED to false and release again'
       ;;
   esac
-  fail "the media worker's self-test did not pass in three tries, so it probably refuses every upload. The rest of the release is live. See the line above, and the last worker_mode line of the worker's log"
+  fail "the media worker's self-test did not pass in three tries, so it probably refuses every upload. The rest of the release is live. See the lines above, and the last worker_mode line of the worker's log"
 }
 
 tidy() {
