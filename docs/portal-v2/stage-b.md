@@ -642,7 +642,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
   - `contrastWarning(text, bg): string | null`, using `parseColour` and `contrastRatio` from lib/contrast.ts, threshold 4.5;
   - `previewShapes(displays)`; since CMS-200 the editor of a Text app that is offered a look uses `textPreviewShapes(displays)`, which adds "Wide strip 1920 × 162" and "Tall strip 480 × 1080", as a layout's thin zones are, in which less text fits;
   - `TEXT_LOOK`, `textLookOf`, `withTextLook` and `sizeFitGuidance` (CMS-200): the options of a Text app's look, and its notice;
-  - `previewPixels(content, shape)` (CMS-200): a Text app with a size is laid out in the screen's own pixels and scaled to the frame, so that the notice is true of the screen: in a frame 24 px high, whole pixels alone made some texts wrap or shrink that a screen shows at the size chosen.
+  - `previewPixels(content, shape)` (CMS-200): in the app editor a Text app with a size is laid out in the screen's own pixels and scaled to the frame, so that the notice is true of the screen: in a frame 24 px high, whole pixels alone made some texts wrap or shrink that a screen shows at the size chosen.
 - **Apps list (`features/apps/AppsPage.tsx`, list pattern):**
   - `SearchField` "Search apps", a `Select` "Type" (All types and the six), the count "N apps", a refresh icon button, and the primary "Create app" at the right of the filter row;
   - table columns: type icon plus the name as a link, Type, "Used in" ("2 playlists" or "Not used"), Updated, and a row menu (Edit, Delete);
@@ -821,7 +821,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
 
 ### 13. Risks
 
-- Font metrics differ between the portal's browser and the screen's browser. The renderer uses only system fonts and fits to its box, so the preview is proportionally honest but not pixel-exact, also where a Text app with a size is laid out in the screen's own pixels (section 8).
+- Font metrics differ between the portal's browser and the screen's browser. The renderer uses only system fonts and fits to its box, so the preview is proportionally honest but not pixel-exact, also in the app editor, where a Text app with a size is laid out in the screen's own pixels (section 8).
 - WAAPI tickers on low-power players can drop frames. They are compositor-driven; measure on target hardware.
 - `uqr` is little maintained (0.1.3; first published 2023, no release between Aug 2023 and Apr 2026). It is small, dependency-free and pinned; check it in `npm audit`.
 - Players stay on 0.2.0 until reloaded by hand. Screens with apps keep their old content meanwhile, and the portal shows the reload hint.

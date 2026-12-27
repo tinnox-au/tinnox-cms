@@ -719,19 +719,23 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 
 ### 8.8 Next release — the look of a text app, which completes manifest version 8
 
-CMS-200. It needs the release of section 8.6 and may be the same one. No migration, and no stored row changes. With the switch off nobody sees a difference: every text app is drawn as before, and the editor offers nothing new.
+CMS-200. It needs the release of section 8.6 and may be the same one. No migration, and no stored row changes. With the switch off nobody sees a difference: every text app is drawn as before, and the editor offers nothing new for an app without a look.
 
 - **Reload every browser screen and every open portal tab once, after this release and before the switch goes on**, also when they were reloaded for section 8.6. A page from before this release refuses a text app with a look as malformed: a screen keeps its old content, and the portal cannot read that app, nor a push plan that names the new reason.
 - **Where the switch is already on** (the test site may have it on for the dates, section 8.7), this release offers the look at once. Reload every browser screen and every open portal tab straight after it, before anyone gives a text a size, weight or side.
-- **No older commit once a text app has a look.** No migration stops such a release, so check first. An API from before this one cannot read such an app: the whole Apps page of its organisation fails, not only that app, and so does every playlist that holds it, so it cannot be taken out there; a screen whose current publication holds one gets no manifest. Count them as the database's superuser:
+- **No older commit once a text app has a look.** No migration stops such a release, so check first. An API from before this one cannot read such an app: the whole Apps page of its organisation fails, not only that app, and so does every playlist that holds it, so it cannot be taken out there; a screen whose current publication holds one gets no manifest. Count both, the apps and the screens, as the database's superuser:
 
   ```sql
   BEGIN;
   SET LOCAL row_security = off;
-  SELECT count(*) FROM app
+  SELECT count(*) AS apps FROM app
    WHERE type = 'text' AND settings ?| ARRAY['textSize', 'textWeight', 'textAlign'];
+  SELECT count(*) AS screens FROM display_delivery d
+    JOIN publication p ON p.id = d.desired_publication_id AND p.org_id = d.org_id
+   WHERE p.manifest @? '$.assets[*].content ? (@.type == "text").settings
+     ? (exists(@.textSize) || exists(@.textWeight) || exists(@.textAlign))';
   ROLLBACK;
   ```
 
-  Release the older commit only at 0. Otherwise set those apps back to Auto, Bold and Centre first, and push every screen that shows one. The second line makes a role that cannot see every organisation stop with an error instead of answering 0. On RDS that is every role, so there go by the switch: while it was never on with this release, no app has a look.
+  Release the older commit only when both are 0. Otherwise set those apps back to Auto, Bold and Centre first, then push every screen that shows one: a screen keeps its last publication until then, also when its app was set back or deleted. The second line makes a role that cannot see every organisation stop with an error instead of answering 0. On RDS that is every role, so there go by the switch: while it was never on with this release, no app has a look.
 - **The switch.** In production it stays off until every line of section 7.5 is done.
