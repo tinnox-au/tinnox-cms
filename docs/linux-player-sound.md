@@ -12,7 +12,7 @@ Read at `origin/main` `56cd9a16`. Tested with the root file system of the field 
 | And AC-3, E-AC-3 and ALAC? | **No.** The picture plays to the end, silent, with no error |
 | Can the player's page play sound with no click? | **Yes**, with the policy `AutoplayAllowlist` for its address and without `--mute-audio`. Both are needed |
 | Is a web page in a frame then heard too? | **Yes**, although the player withholds `autoplay` from it by name |
-| Can it be kept silent? | **Yes**, in two ways (section 3) |
+| Can it be kept silent? | **Yes**, in three ways (section 3) |
 | Is ALSA alone enough for HDMI? | **Every part is in the image.** That HDMI plays is for the Pi to show |
 | Does Chromium find the right HDMI port? | **No.** It takes the first sound card. The image has to choose (section 4) |
 | Is PipeWire an alternative? | **Not without giving something up:** Debian ships it as services of the user's own service manager, and the image masks that for the kiosk user on purpose (`infra/player-image/README.md` 20.7) |
@@ -33,6 +33,7 @@ Limits: Chromium ran without its sandbox and with software drawing. Its source f
 | The same, player's video muted | Silent | **Heard** |
 | The same, `web_frame: n` | **Heard** | Blocked, silent |
 | Engagement score instead of the policy, no mute flag | **Heard** | Refused, silent, three runs |
+| One artificial click instead of the policy, no mute flag | Refused before the click, **heard** after it | Refused, silent, three runs |
 
 The four ways: a video with sound, Web Audio, a muted video unmuted later, and a frame inside the frame. Volume 100, 50 and 10 percent gave levels in the same proportion. Volume, mute and unmute acted within about 0.2 s without stopping the picture.
 
@@ -45,8 +46,11 @@ The policy lifts Chromium's rule for the **whole page**, frames included. No `al
 | **A. `web_frame: n` on the image with sound** (the switch exists) | Page blocked | Web pages in a layout, on a turned screen or in a content rectangle show their fallback image. Full-screen pages still work |
 | B. Accept it | Page heard | Threat row W8 gets worse; nobody can mute the page from the CMS |
 | C. No policy. `kiosk-browser` writes a high "media engagement" score for the player's address into the fresh profile | Page silent, player heard, also after three reloads | The score is Chromium's internal data. If an update ignores it, our videos go silent; the page does not become loud. One protection instead of two |
+| D. No policy. One artificial click on the player's page after each start of the browser, through the compositor's virtual pointer | Page silent, player heard, also after a reload | A new small program. It must click after every start (nightly, crash, watchdog), once the page has loaded; until then our videos are silent. It must miss the button "Reset this player" of a revoked player. It uses documented browser behaviour. One protection instead of two |
 
-**Recommended: A.** C only when a customer needs sound and such pages on one screen. Touch kiosk images have no web pages, so A costs them nothing.
+**Recommended: A.** C or D only when a customer needs sound and such pages on one screen; D is the sounder of the two, because it does not rest on internal data.
+
+With A, the player shows a web item's fallback image, or the next item if it has none. That is from the code and its tests (`apps/player-web/src/core/web.ts:55`); no image with `web_frame: n` was built for this. Touch kiosk images have no web pages, so A costs them nothing.
 
 The separate web window is not affected: its browser has its own `--mute-audio`, and its unit has no sound device (`PrivateDevices=yes`).
 
@@ -103,11 +107,11 @@ One new build switch, `tinnox.sound`, **off by default**. Ordinary images stay a
 
 The listening test is ready: about 15 minutes on a test image over SSH, changes only in memory, undone by a restart. Its script ran against the container; it has not run on a Pi. It moves into `infra/player-image` with the image change.
 
-It answers: sound on each HDMI port; volume and mute, live; 40 videos in a row, also under load; a cable pulled and put back; a screen without speakers; a framed page, silent in option C and heard in the control. For the web window it checks the mute flag and the missing sound device, and does not ask anyone to listen.
+It answers: sound on each HDMI port; volume and mute, live; 40 videos in a row, also under load; a cable pulled and put back; a screen without speakers; a framed page, silent in option C and heard in the control. Option D is an optional step. For the web window it checks the mute flag and the missing sound device, and does not ask anyone to listen.
 
 ## 9. Decisions for Michael
 
-1. **When may the listening test run on the bench Pi?** *Recommended: in one sitting with the CMS-164 bench run, after it.*
+1. **When may the listening test run on the bench Pi?** *Recommended: as soon as it suits; it does not have to wait for the CMS-164 bench run, which is days away. The Pi needs a test image on its card. The test does not use `alsa-utils`, which CMS-164 takes out.*
 2. **Is the first image with sound one without web pages in frames (option A), behind a switch that is off by default?** *Recommended: yes. Cost: one more kind of image to build and test.*
 3. **May the build checks change as in section 6?** The rule "the kiosk browser is always muted" becomes "muted, unless the image is built for sound and shows no framed pages". *Recommended: yes, after the listening test and after CMS-164 is merged.*
 4. **May a screen that is off or silent when the browser starts stay without sound until the nightly restart?** *Recommended: decide after the test. If a television in standby causes it, the browser should restart when a screen appears.*
