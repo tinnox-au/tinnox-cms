@@ -17,7 +17,12 @@
  * into one of our own words, the forecast's date and the time of the reading. No text of the
  * provider's is kept, so nothing it sends can reach a screen as words.
  */
-import type { WeatherCondition, WeatherPlace, WeatherReading } from '@tinnox/contracts';
+import {
+  WEATHER_PLACES,
+  type WeatherCondition,
+  type WeatherPlace,
+  type WeatherReading,
+} from '@tinnox/contracts';
 
 /** A constant of the code, never a setting: a request can go nowhere else (threat O7). */
 export const WEATHER_HOST = 'api.weatherapi.com';
@@ -80,6 +85,14 @@ export type AnswerResult =
 
 const DAY_MS = 24 * 3600 * 1000;
 
+/** The date in a place's own time zone, as YYYY-MM-DD. */
+const localDate = (ms: number, tz: string): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(new Date(ms));
+
+/** Squared distance in degrees: enough to say which listed place an answer is nearest to. */
+const apart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number =>
+  (a.lat - b.lat) ** 2 + (a.lon - b.lon) ** 2;
+
 const field = (value: unknown, name: string): unknown =>
   typeof value === 'object' && value !== null
     ? (value as Record<string, unknown>)[name]
@@ -95,7 +108,7 @@ function temperature(value: unknown): number | null {
 export function readWeatherAnswer(
   status: number,
   body: Buffer,
-  place: Pick<WeatherPlace, 'id' | 'lat' | 'lon'>,
+  place: Pick<WeatherPlace, 'id' | 'lat' | 'lon' | 'tz'>,
   fetchedAtMs: number,
 ): AnswerResult {
   if (status === 401 || status === 403) return { ok: false, code: 'provider_refused' };
@@ -111,11 +124,20 @@ export function readWeatherAnswer(
   }
 
   // The answer must be for the place that was asked: another town's numbers under this town's
-  // name would be worse than none.
+  // name would be worse than none. Its own coordinates must be within half a degree of the
+  // place, and nearer to it than to any other place of the list.
   const lat = field(field(answer, 'location'), 'lat');
   const lon = field(field(answer, 'location'), 'lon');
   if (typeof lat !== 'number' || typeof lon !== 'number') return wrong;
-  if (!(Math.abs(lat - place.lat) <= 1 && Math.abs(lon - place.lon) <= 1)) return wrong;
+  const there = { lat, lon };
+  if (!(Math.abs(lat - place.lat) <= 0.5 && Math.abs(lon - place.lon) <= 0.5)) return wrong;
+  if (
+    WEATHER_PLACES.some(
+      (other) => other.id !== place.id && apart(there, other) < apart(there, place),
+    )
+  ) {
+    return wrong;
+  }
 
   const current = field(answer, 'current');
   const tempC = temperature(field(current, 'temp_c'));
@@ -135,9 +157,12 @@ export function readWeatherAnswer(
   const date = field(today, 'date');
   const minC = temperature(field(field(today, 'day'), 'mintemp_c'));
   const maxC = temperature(field(field(today, 'day'), 'maxtemp_c'));
+  // "Today" at the place, or the day either side of it: the provider's day may turn a little
+  // before or after ours. Any other date, an impossible one included, is no forecast.
+  const days3 = [-DAY_MS, 0, DAY_MS].map((shift) => localDate(fetchedAtMs + shift, place.tz));
   const forecast =
     typeof date === 'string' &&
-    /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date) &&
+    days3.includes(date) &&
     minC !== null &&
     maxC !== null &&
     minC <= maxC;

@@ -51,6 +51,7 @@ function turnedClock(until: number): { clock: Clock; stop: AbortController } {
     stop,
     clock: {
       now: () => now,
+      elapsed: () => now - START,
       wait: (ms) => {
         now += ms;
         if (now >= until) stop.abort();
@@ -89,7 +90,7 @@ async function run(options: {
     },
   };
   const lines: string[] = [];
-  const real = createTransport({ fixture: config.fixture ?? undefined });
+  const real = createTransport(config.fixture === null ? {} : { fixture: config.fixture });
   await runFetcher({
     config,
     transport: options.wrap?.(real, clock.now) ?? real,
@@ -220,12 +221,13 @@ describe('the data fetcher', () => {
     expect(table().readings.length).toBeGreaterThan(0);
   });
 
-  it('says in the table that the self-test failed, with no reading', async () => {
+  it('asks for nothing while the provider cannot be reached', async () => {
     const { table, server: provider } = await run({
       minutes: 3,
       wrap: (real) => ({ ...real, handshake: () => Promise.resolve('not_reachable') }),
     });
-    expect(table()).toMatchObject({ selfTest: 'failed', readings: [] });
+    // The wall is not in question (fixture mode makes no such probe), so the table is in order.
+    expect(table()).toMatchObject({ selfTest: 'ok', readings: [] });
     expect(provider.requests).toHaveLength(0);
   });
 

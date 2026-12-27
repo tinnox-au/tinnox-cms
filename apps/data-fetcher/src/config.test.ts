@@ -12,6 +12,10 @@ const FIXTURE = 'weather.test,172.30.9.2,8443,/fixture/ca.pem';
 const noFile = (): string => {
   throw new Error('no file is read');
 };
+const loadOk = (env: Record<string, string | undefined>): boolean => {
+  readSettings(env, noFile);
+  return true;
+};
 const refusal = (env: Record<string, string | undefined>, read = noFile): string => {
   try {
     readSettings(env, read);
@@ -59,6 +63,45 @@ describe('the settings', () => {
         'host:port',
       );
     }
+  });
+});
+
+describe("Node's own settings", () => {
+  it('refuse to start with one that would weaken a connection, by name', () => {
+    for (const name of [
+      'NODE_TLS_REJECT_UNAUTHORIZED',
+      'NODE_EXTRA_CA_CERTS',
+      'NODE_USE_ENV_PROXY',
+      'NODE_USE_SYSTEM_CA',
+      'SSL_CERT_FILE',
+      'SSL_CERT_DIR',
+      'HTTPS_PROXY',
+      'https_proxy',
+      'HTTP_PROXY',
+      'ALL_PROXY',
+      'NO_PROXY',
+    ]) {
+      const message = refusal({ ...production, [name]: '0' });
+      expect(message, name).toContain(name);
+    }
+  });
+
+  it("take NODE_OPTIONS only as the image's own value", () => {
+    expect(loadOk({ ...production, NODE_OPTIONS: '--max-old-space-size=64' })).toBe(true);
+    for (const value of [
+      '--use-openssl-ca',
+      '--tls-min-v1.0 --max-old-space-size=64',
+      '-r /x.js',
+      '',
+    ]) {
+      expect(refusal({ ...production, NODE_OPTIONS: value }), value).toContain('NODE_OPTIONS');
+    }
+  });
+
+  it('leave the names the image itself sets alone', () => {
+    expect(
+      loadOk({ ...production, NODE_VERSION: '24.24.0', YARN_VERSION: '1.22.22', HOME: '/tmp' }),
+    ).toBe(true);
   });
 });
 

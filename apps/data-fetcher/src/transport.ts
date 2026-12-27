@@ -6,7 +6,7 @@
  *
  * What a caller must know:
  * - `get(host, path, maxBytes)` makes one HTTPS GET and gives back a status and a body, or one
- *   word from a closed list. It never throws, never follows a redirect, and never puts the host,
+ *   word from a closed list. It never rejects, never follows a redirect, and never puts the host,
  *   the path, an address or an error's own message into what it returns: a path may carry a key.
  * - `handshake(host)` proves the host can be reached and presents a certificate for its name,
  *   then hangs up. No request is sent.
@@ -26,8 +26,10 @@
  *    handed an address and a lookup function that only fails, so it cannot resolve anything
  *    itself: a DNS answer that changes after the check has nothing to change.
  * 5. Plain HTTP/1.1, TLS 1.2 or newer, Node's own certificate list, no proxy, one connection for
- *    one request. `Accept-Encoding: identity`, and a compressed answer is refused, so nothing is
- *    ever decompressed.
+ *    one request. The certificate check is switched on here by name, so no environment variable
+ *    can switch it off; config.ts refuses to start with the variables that would add a
+ *    certificate authority or a proxy. `Accept-Encoding: identity`, and a compressed answer is
+ *    refused, so nothing is ever decompressed.
  * 6. Time limits to resolve, to connect, to the headers and in all; the body is cut off at
  *    `maxBytes`, and a longer `Content-Length` is refused before any of it is read.
  *
@@ -35,8 +37,12 @@
  * together: one name ending in ".test" is answered without DNS, and EVERY connection goes to
  * one address that is not public, with the fixture's own certificate as the only one trusted.
  * A transport with a fixture can therefore not reach a real host at all.
+ *
+ * `dnsServers` is for the tests of the lookup: a resolver on loopback in place of the system's.
+ * No setting reaches it.
  */
 import { Resolver } from 'node:dns/promises';
+import type { ClientRequest } from 'node:http';
 import { request } from 'node:https';
 import { connect as tcpConnect, isIP, type LookupFunction } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
@@ -79,8 +85,13 @@ export interface Fixture {
   readonly reach: { readonly address: string; readonly port: number };
   /** The only certificate authority trusted (PEM). */
   readonly ca: string;
-  /** A resolver for every other name, for the tests of the lookup. */
+}
+
+export interface TransportOptions {
+  readonly fixture?: Fixture;
+  /** A resolver in place of the system's, for the tests of the lookup. */
   readonly dnsServers?: readonly string[];
+  readonly limits?: Partial<Limits>;
 }
 
 export interface Limits {
@@ -119,8 +130,9 @@ const noLookup: LookupFunction = (_hostname, _options, callback) => {
 
 /** What a failed connection attempt to a place that must not be reachable proves. */
 export function probeOutcomeOf(errorCode: string | undefined): ProbeOutcome {
-  // No answer at all, or no route: no packet of ours got an answer from the target. Everything
-  // else, a refusal first of all, is an answer.
+  // No answer at all, or no way there: the target itself answered nothing. ("No route" can be
+  // a router's word, never the target's.) Everything else, a refusal first of all, is the
+  // target's own answer and proves the packet arrived.
   return errorCode === 'ETIMEDOUT' || errorCode === 'EHOSTUNREACH' || errorCode === 'ENETUNREACH'
     ? 'silent'
     : 'answered';
@@ -131,13 +143,19 @@ const codeOf = (error: unknown): string | undefined =>
     ? error.code
     : undefined;
 
-type Located =
+export type Located =
   | { readonly ok: true; readonly address: string; readonly port: number }
   | { readonly ok: false; readonly code: TransportFailure };
 
-export function createTransport(
-  options: { readonly fixture?: Fixture; readonly limits?: Partial<Limits> } = {},
-): Transport {
+/**
+ * Rules 1 to 3 as a function of their own: from a name to the one address and port a connection
+ * may be opened to, or the reason there is none. `resolve4` also serves the probe, which
+ * resolves a name it must NOT be able to reach, without the public-address rule.
+ */
+export function createLocator(options: TransportOptions = {}): {
+  locate(host: string): Promise<Located>;
+  resolve4(host: string): Promise<readonly string[] | null>;
+} {
   const { fixture } = options;
   const limits: Limits = { ...LIMITS, ...options.limits };
   if (fixture !== undefined) {
@@ -159,7 +177,7 @@ export function createTransport(
   /** Rule 2: one question, absolute, IPv4 only, given up on after its time. */
   async function resolve4(host: string): Promise<readonly string[] | null> {
     const resolver = new Resolver({ timeout: limits.resolveMs, tries: 1 });
-    if (fixture?.dnsServers !== undefined) resolver.setServers([...fixture.dnsServers]);
+    if (options.dnsServers !== undefined) resolver.setServers([...options.dnsServers]);
     let timer: NodeJS.Timeout | undefined;
     try {
       return await Promise.race([
@@ -195,9 +213,24 @@ export function createTransport(
       : { ok: true, ...fixture.reach };
   }
 
+  return { locate, resolve4 };
+}
+
+export function createTransport(options: TransportOptions = {}): Transport {
+  const { fixture } = options;
+  const limits: Limits = { ...LIMITS, ...options.limits };
+  const { locate, resolve4 } = createLocator(options);
+  /** Never an option of the environment: the certificate is checked, against the name. */
+  const tls = {
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.2',
+    ...(fixture === undefined ? {} : { ca: fixture.ca }),
+  } as const;
+
   async function get(host: string, path: string, maxBytes: number): Promise<Fetched> {
     const target = await locate(host);
     if (!target.ok) return target;
+    const { address, port } = target;
     return new Promise<Fetched>((resolve) => {
       const timers: NodeJS.Timeout[] = [];
       let settled = false;
@@ -215,25 +248,31 @@ export function createTransport(
         return timer;
       };
 
-      const req = request({
-        host: target.address,
-        port: target.port,
-        servername: host,
-        lookup: noLookup,
-        method: 'GET',
-        path,
-        headers: {
-          Host: host,
-          Accept: 'application/json',
-          'Accept-Encoding': 'identity',
-          'User-Agent': 'weather-client',
-          Connection: 'close',
-        },
-        // One connection for one request: nothing is kept open, shared or reused.
-        agent: false,
-        minVersion: 'TLSv1.2',
-        ...(fixture === undefined ? {} : { ca: fixture.ca }),
-      });
+      // A path Node refuses (a space, a control character) throws here: it is no answer.
+      let req: ClientRequest;
+      try {
+        req = request({
+          host: address,
+          port,
+          servername: host,
+          lookup: noLookup,
+          method: 'GET',
+          path,
+          headers: {
+            Host: host,
+            Accept: 'application/json',
+            'Accept-Encoding': 'identity',
+            'User-Agent': 'weather-client',
+            Connection: 'close',
+          },
+          // One connection for one request: nothing is kept open, shared or reused.
+          agent: false,
+          ...tls,
+        });
+      } catch {
+        resolve({ ok: false, code: 'not_reachable' });
+        return;
+      }
       after(limits.totalMs);
       const connecting = after(limits.connectMs);
       const waiting = after(limits.headersMs);
@@ -280,8 +319,7 @@ export function createTransport(
         port: target.port,
         servername: host,
         lookup: noLookup,
-        minVersion: 'TLSv1.2',
-        ...(fixture === undefined ? {} : { ca: fixture.ca }),
+        ...tls,
       });
       const timer = setTimeout(() => finish('not_reachable'), limits.connectMs);
       const finish = (result: TransportFailure | null): void => {
@@ -289,7 +327,6 @@ export function createTransport(
         socket.destroy();
         resolve(result);
       };
-      // An unauthorised certificate is an error here: rejectUnauthorized is left at its default.
       socket.once('secureConnect', () => {
         // Hang up politely, so the far side sees a finished handshake and a clean close.
         clearTimeout(timer);
@@ -302,16 +339,20 @@ export function createTransport(
   }
 
   async function probe(target: ProbeTarget): Promise<ProbeOutcome> {
-    let address = target.host;
-    if (isIP(address) !== 4) {
-      const answers = isHostName(address) ? await resolve4(address) : null;
-      const [first] = answers ?? [];
-      if (first === undefined) return 'unresolved';
-      address = first;
-    }
+    if (isIP(target.host) === 4) return probeAddress(target.host, target.port);
+    const answers = isHostName(target.host) ? await resolve4(target.host) : null;
+    if (answers === null || answers.length === 0) return 'unresolved';
+    // Every address of the name: one that answers is an answer.
+    const outcomes = await Promise.all(
+      answers.map((address) => probeAddress(address, target.port)),
+    );
+    return outcomes.every((outcome) => outcome === 'silent') ? 'silent' : 'answered';
+  }
+
+  function probeAddress(address: string, port: number): Promise<ProbeOutcome> {
     return new Promise<ProbeOutcome>((resolve) => {
-      const socket = tcpConnect({ host: address, port: target.port, lookup: noLookup });
-      const timer = setTimeout(() => finish('silent'), limits.probeMs);
+      const socket = tcpConnect({ host: address, port, lookup: noLookup });
+      const timer = setTimeout(() => finish(probeOutcomeOf('ETIMEDOUT')), limits.probeMs);
       const finish = (outcome: ProbeOutcome): void => {
         clearTimeout(timer);
         socket.destroy();

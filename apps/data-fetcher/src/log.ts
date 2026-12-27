@@ -17,6 +17,8 @@ export type LogEvent =
   | 'self_test'
   | 'weather'
   | 'table_not_written'
+  /** The wall clock went back: the process ends, and starts again with nothing held. */
+  | 'clock_went_back'
   | 'stopped'
   | 'crashed';
 

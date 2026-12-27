@@ -22,6 +22,7 @@ const log = createLog((line) => process.stdout.write(line), Date.now);
 
 const clock: Clock = {
   now: Date.now,
+  elapsed: () => performance.now(),
   wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => undefined),
 };
 
@@ -48,11 +49,15 @@ async function main(): Promise<void> {
   const stopping = new AbortController();
   process.on('SIGTERM', () => stopping.abort());
   process.on('SIGINT', () => stopping.abort());
-  await runFetcher({ config, transport, log, clock, gateway, signal: stopping.signal });
+  const end = await runFetcher({ config, transport, log, clock, gateway, signal: stopping.signal });
+  if (end !== 'stopped') process.exit(1);
 }
 
-void main().catch(() => {
-  // No message: an error's own text may carry a host name.
+// No message, here or below: an error's own text may carry a host name or an address.
+const crashed = (): never => {
   log('crashed');
   process.exit(1);
-});
+};
+process.on('uncaughtException', crashed);
+process.on('unhandledRejection', crashed);
+void main().catch(crashed);

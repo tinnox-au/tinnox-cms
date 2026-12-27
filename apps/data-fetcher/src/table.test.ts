@@ -78,10 +78,22 @@ describe('the weather table file', () => {
     expect(onDisk().readings).toEqual([]);
   });
 
-  it('refuses to write a reading the contract refuses', async () => {
+  it('does not keep a reading the contract refuses, so one odd answer costs one place', async () => {
     const table = createTableFile(dir);
-    table.set({ ...reading('nsw-sydney', NOW), tempC: 99 });
-    await expect(table.write(NOW, 'ok')).rejects.toThrow();
-    expect(readdirSync(dir)).toEqual([]);
+    expect(table.set(reading('wa-perth', NOW - MINUTE))).toBe(true);
+    expect(table.set({ ...reading('nsw-sydney', NOW), tempC: 99 })).toBe(false);
+    expect(table.set({ ...reading('nsw-sydney', NOW), forecastDate: '2026-02-31' })).toBe(false);
+    await table.write(NOW, 'ok');
+    expect(onDisk().readings.map((r) => r.place)).toEqual(['wa-perth']);
+  });
+
+  it('forgets everything when told to, and drops a reading dated after now', async () => {
+    const table = createTableFile(dir);
+    table.set(reading('wa-perth', NOW + 3 * 60 * MINUTE)); // the clock was set back since
+    table.set(reading('nsw-sydney', NOW - MINUTE));
+    await table.write(NOW, 'ok');
+    expect(onDisk().readings.map((r) => r.place)).toEqual(['nsw-sydney']);
+    table.clear();
+    expect(table.size()).toBe(0);
   });
 });

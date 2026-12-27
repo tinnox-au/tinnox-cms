@@ -6,7 +6,7 @@
  *
  * Arithmetic only, so it needs no network module and the table test can walk every edge. The
  * same ranges are in the server's firewall (infra/deploy/data-fetcher/firewall.nft), which is the
- * rule a taken-over process cannot ignore; data-fetcher-firewall.test.ts holds the two lists equal.
+ * rule a taken-over process cannot ignore; deploy-files.test.ts holds the two lists equal.
  */
 export const NOT_PUBLIC: readonly (readonly [network: string, bits: number])[] = [
   ['0.0.0.0', 8],

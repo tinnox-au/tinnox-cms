@@ -85,9 +85,64 @@ describe('the answer', () => {
       providerAnswer({ observedAtMs: OBSERVED, maxC: 99 }),
       providerAnswer({ observedAtMs: OBSERVED, date: '2026-13-01' }),
       providerAnswer({ observedAtMs: OBSERVED, date: '<b>today</b>' }),
+      // Not today at the place, give or take a day; and a day that does not exist.
+      providerAnswer({ observedAtMs: OBSERVED, date: '2026-12-25' }),
+      providerAnswer({ observedAtMs: OBSERVED, date: '2026-12-29' }),
+      providerAnswer({ observedAtMs: OBSERVED, date: '2099-04-30' }),
+      providerAnswer({ observedAtMs: OBSERVED, date: '0000-01-01' }),
+      providerAnswer({ observedAtMs: OBSERVED, date: '2026-12-32' }),
     ]) {
       const result = read(value);
       expect(result.ok && result.reading).toMatchObject({ tempC: 23.4, ...none });
+    }
+  });
+
+  it('takes the forecast of the day before, of the day and of the day after at the place', () => {
+    // 03:20 UTC on the 27th is 14:20 on the 27th in Sydney.
+    for (const date of ['2026-12-26', '2026-12-27', '2026-12-28']) {
+      const result = read(providerAnswer({ observedAtMs: OBSERVED, date }));
+      expect(result.ok && result.reading.forecastDate, date).toBe(date);
+    }
+    // 14:30 UTC on the 27th is already the 28th in Sydney and still the 27th in Perth.
+    const late = Date.UTC(2026, 11, 27, 14, 30);
+    const answer = (lat: number, lon: number) =>
+      Buffer.from(
+        JSON.stringify(providerAnswer({ observedAtMs: late, lat, lon, date: '2026-12-29' })),
+      );
+    const perth = WEATHER_PLACES.find((place) => place.id === 'wa-perth') as WeatherPlace;
+    const inSydney = readWeatherAnswer(200, answer(sydney.lat, sydney.lon), sydney, late);
+    const inPerth = readWeatherAnswer(200, answer(perth.lat, perth.lon), perth, late);
+    expect(inSydney.ok && inSydney.reading.forecastDate).toBe('2026-12-29');
+    expect(inPerth.ok && inPerth.reading.forecastDate).toBeNull();
+  });
+
+  it('refuses an answer for a neighbouring place of the list, or for nowhere near', () => {
+    const wollongong = WEATHER_PLACES.find(
+      (place) => place.id === 'nsw-wollongong',
+    ) as WeatherPlace;
+    for (const [lat, lon] of [
+      [wollongong.lat, wollongong.lon],
+      [-34.2, 151.0], // between the two, nearer to Wollongong
+      [sydney.lat + 0.6, sydney.lon],
+      [sydney.lat, sydney.lon - 0.6],
+    ] as const) {
+      expect(read(providerAnswer({ observedAtMs: OBSERVED, lat, lon })), `${lat},${lon}`).toEqual({
+        ok: false,
+        code: 'provider_answer',
+      });
+    }
+    // A point of the provider's own a few kilometres from ours is still this place.
+    expect(read(providerAnswer({ observedAtMs: OBSERVED, lat: -33.92, lon: 151.19 })).ok).toBe(
+      true,
+    );
+  });
+
+  it('gives every place of the list a reading for an answer at its own coordinates', () => {
+    for (const place of WEATHER_PLACES) {
+      const body = Buffer.from(
+        JSON.stringify(providerAnswer({ observedAtMs: OBSERVED, lat: place.lat, lon: place.lon })),
+      );
+      expect(readWeatherAnswer(200, body, place, NOW).ok, place.id).toBe(true);
     }
   });
 

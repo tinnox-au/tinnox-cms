@@ -7,7 +7,8 @@
  * sees the old table or the new one, never half of either. Its mode is set by chmod, because the
  * reader is another user (the API's) and writeFile's mode is cut by the umask.
  *
- * A reading is dropped an hour after it was fetched: the provider's terms let current
+ * A reading the contract refuses is never kept, so one odd answer cannot stop the table for
+ * every place. A reading is dropped an hour after it was fetched: the provider's terms let current
  * conditions be kept no longer, here or anywhere after here (section 4.7).
  */
 import { chmod, rename, writeFile } from 'node:fs/promises';
@@ -16,6 +17,7 @@ import {
   WEATHER_CURRENT_MAX_AGE_MINUTES,
   WEATHER_TABLE_FILE,
   WEATHER_TABLE_MAX_BYTES,
+  WeatherReadingSchema,
   WeatherTableSchema,
   type WeatherReading,
   type WeatherTable,
@@ -26,10 +28,16 @@ const MAX_AGE_MS = WEATHER_CURRENT_MAX_AGE_MINUTES * 60 * 1000;
 const FILE_MODE = 0o644;
 
 export interface TableFile {
-  set(reading: WeatherReading): void;
+  /**
+   * Keeps a reading, if the contract accepts it. One that it refuses is not kept, and costs only
+   * its own place: a table that held it could never be written.
+   */
+  set(reading: WeatherReading): boolean;
+  /** Forgets every reading: the network box is not proved (fetcher.ts). */
+  clear(): void;
   /** How many readings are held. */
   size(): number;
-  /** Writes the table as it should be read now. With a failed self-test it carries no reading. */
+  /** Writes the table as it should be read now. */
   write(nowMs: number, selfTest: 'ok' | 'failed'): Promise<void>;
 }
 
@@ -39,14 +47,17 @@ export function createTableFile(dir: string): TableFile {
   const temp = join(dir, `.${WEATHER_TABLE_FILE}.new`);
   return {
     set(reading) {
-      readings.set(reading.place, reading);
+      const checked = WeatherReadingSchema.safeParse(reading);
+      if (checked.success) readings.set(checked.data.place, checked.data);
+      return checked.success;
     },
+    clear: () => readings.clear(),
     size: () => readings.size,
     async write(nowMs, selfTest) {
       for (const [place, reading] of readings) {
-        if (selfTest === 'failed' || nowMs - Date.parse(reading.fetchedAt) >= MAX_AGE_MS) {
-          readings.delete(place);
-        }
+        // Too old, or dated after now (the clock was set back): neither is a reading of now.
+        const age = nowMs - Date.parse(reading.fetchedAt);
+        if (selfTest === 'failed' || age >= MAX_AGE_MS || age < -60_000) readings.delete(place);
       }
       const table: WeatherTable = {
         v: 1,

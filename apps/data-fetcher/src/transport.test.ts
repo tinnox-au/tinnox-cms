@@ -12,7 +12,13 @@ import {
   type Dns,
   type Provider,
 } from './fixtures.test-support.ts';
-import { createTransport, isHostName, probeOutcomeOf, type Fixture } from './transport.ts';
+import {
+  createLocator,
+  createTransport,
+  isHostName,
+  probeOutcomeOf,
+  type Fixture,
+} from './transport.ts';
 
 const HOST = 'weather.test';
 const MAX = 64 * 1024;
@@ -107,9 +113,10 @@ describe('a request', () => {
   });
 
   it('refuses a body longer than the limit, by its declared length and while reading', async () => {
+    // The length is declared and no byte of the body follows: only the declared length can refuse.
     const declared = await provider((_req, res) => {
       res.writeHead(200, { 'Content-Length': String(MAX + 1) });
-      res.end(Buffer.alloc(MAX + 1));
+      res.flushHeaders();
     });
     const transport = (port: number) => createTransport({ fixture: fixture(port) });
     expect(await transport(declared.port).get(HOST, '/', MAX)).toEqual({
@@ -167,6 +174,15 @@ describe('a request', () => {
       ok: false,
       code: 'not_reachable',
     });
+  });
+
+  it('never rejects: a path Node refuses is one more failure word', async () => {
+    const server = await provider();
+    const transport = createTransport({ fixture: fixture(server.port) });
+    const refused = { ok: false, code: 'not_reachable' };
+    expect(await transport.get(HOST, '/a path with spaces', MAX)).toEqual(refused);
+    expect(await transport.get(HOST, '/line\nbreak', MAX)).toEqual(refused);
+    expect(server.requests).toHaveLength(0);
   });
 
   it('says nothing about where it went or what it sent when it fails', async () => {
@@ -237,7 +253,8 @@ describe('the name as text (rule 1)', () => {
     const server = await provider();
     const resolver = await dns(() => ['93.184.216.34']);
     const transport = createTransport({
-      fixture: fixture(server.port, { dnsServers: [resolver.server] }),
+      fixture: fixture(server.port),
+      dnsServers: [resolver.server],
     });
     for (const name of ['127.0.0.1', 'localhost', 'example.com:8443', '[::1]', 'Weather.test']) {
       expect(await transport.get(name, '/', MAX), name).toEqual({ ok: false, code: 'bad_host' });
@@ -254,7 +271,8 @@ describe('the lookup (rules 2 to 4)', () => {
     const server = await provider(undefined, named);
     const resolver = await dns(answer);
     const transport = createTransport({
-      fixture: fixture(server.port, { dnsServers: [resolver.server], ca: named.cert }),
+      fixture: fixture(server.port, { ca: named.cert }),
+      dnsServers: [resolver.server],
       limits,
     });
     return { server, resolver, result: await transport.get(NAME, '/', MAX) };
@@ -265,6 +283,21 @@ describe('the lookup (rules 2 to 4)', () => {
     expect(result).toMatchObject({ ok: true, status: 200 });
     expect(resolver.questions).toEqual([{ name: NAME, type: 1 }]);
     expect(server.requests[0]?.headers.host).toBe(NAME);
+  });
+
+  it('with no fixture, the place to connect to is the checked address itself, on port 443', async () => {
+    // Nothing is connected here: this is the production path up to the connection, which is
+    // then the same code the fixture tests drive (the address and port go to Node as they are).
+    const resolver = await dns((_question, index) =>
+      index === 0 ? ['93.184.216.34'] : ['10.0.0.5'],
+    );
+    const { locate } = createLocator({ dnsServers: [resolver.server] });
+    expect(await locate(NAME)).toEqual({ ok: true, address: '93.184.216.34', port: 443 });
+    expect(resolver.questions).toEqual([{ name: NAME, type: 1 }]);
+    // The next question gets the private answer, and nothing to connect to.
+    expect(await locate(NAME)).toEqual({ ok: false, code: 'not_public' });
+    expect(await locate('localhost')).toEqual({ ok: false, code: 'bad_host' });
+    expect(await locate('169.254.169.254')).toEqual({ ok: false, code: 'bad_host' });
   });
 
   it('connects to nothing when the name answers with an address that is not public', async () => {
@@ -331,11 +364,20 @@ describe('a probe', () => {
     }
   });
 
+  it('tries every address of a name: one that answers is an answer', async () => {
+    const server = await provider();
+    // Nothing listens on 127.0.0.2 at that port; the second address is the one that answers.
+    const resolver = await dns(() => ['127.0.0.2', '127.0.0.1']);
+    const transport = createTransport({ dnsServers: [resolver.server], limits: { probeMs: 500 } });
+    expect(await transport.probe({ host: 'database.example', port: server.port })).toBe('answered');
+  });
+
   it('proves nothing for a name that does not resolve', async () => {
     const resolver = await dns(() => 'none');
     const server = await provider();
     const transport = createTransport({
-      fixture: fixture(server.port, { dnsServers: [resolver.server] }),
+      fixture: fixture(server.port),
+      dnsServers: [resolver.server],
     });
     expect(await transport.probe({ host: 'database.example', port: 5432 })).toBe('unresolved');
     expect(await transport.probe({ host: 'not a name', port: 5432 })).toBe('unresolved');

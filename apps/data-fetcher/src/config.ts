@@ -25,6 +25,12 @@
  *
  * There is no other test-only setting, and none that only skips the self-test. An error names a
  * setting and never shows a value.
+ *
+ * Node reads settings of its own from the environment before this code runs. Those that would
+ * weaken a connection are refused by name, so a stray line in the settings file cannot switch
+ * off the certificate check, add a certificate authority, send requests through a proxy or load
+ * other code: NODE_TLS_REJECT_UNAUTHORIZED, NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, SSL_CERT_DIR,
+ * NODE_USE_ENV_PROXY and the *_PROXY variables. NODE_OPTIONS may only be the image's own value.
  */
 import type { Fixture, ProbeTarget } from './transport.ts';
 
@@ -36,6 +42,11 @@ export interface Config {
 }
 
 export class ConfigError extends Error {}
+
+/** The image's own NODE_OPTIONS (apps/data-fetcher/Dockerfile); the compose file fixes it too. */
+export const NODE_OPTIONS = '--max-old-space-size=64';
+const REFUSED_NAMES =
+  /^(NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|NODE_USE_ENV_PROXY|NODE_USE_SYSTEM_CA|SSL_CERT_FILE|SSL_CERT_DIR|(HTTPS?|ALL|NO)_PROXY)$/i;
 
 function targets(text: string): ProbeTarget[] {
   return text.split(',').map((entry) => {
@@ -59,6 +70,13 @@ export function readSettings(
   env: Readonly<Record<string, string | undefined>>,
   readTextFile: (path: string) => string,
 ): Config {
+  const refused = Object.keys(env).find((name) => REFUSED_NAMES.test(name));
+  if (refused !== undefined) {
+    throw new ConfigError(`${refused} is set: the data fetcher does not start with it`);
+  }
+  if (env['NODE_OPTIONS'] !== undefined && env['NODE_OPTIONS'] !== NODE_OPTIONS) {
+    throw new ConfigError("NODE_OPTIONS is not the image's own value");
+  }
   const key = env['WEATHER_API_KEY'] ?? '';
   if (!/^[A-Za-z0-9]{8,64}$/.test(key)) {
     throw new ConfigError('WEATHER_API_KEY is missing or is not a key of letters and digits');
