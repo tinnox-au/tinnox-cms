@@ -2,7 +2,7 @@
 
 Status: **PROPOSAL**, 27 December 2026. No image is changed and nothing here is decided. Section 9 has the decisions for Michael. The CMS and player side is `docs/sound-on-screens-design.md` (pull request 394).
 
-Read at `origin/main` `56cd9a16`. Tested with the root file system of the field image of commit `f6e2148fc863`: Chromium 156.0.8078.159, ALSA 1.2.14, kernel 6.18.65. **No Raspberry Pi was used**, so nothing here shows that anybody hears anything over HDMI.
+Read at `origin/main` `56cd9a16`. Tested with the root file system of the field image of commit `f6e2148fc863`: Chromium 156.0.8078.159, ALSA 1.2.14, kernel 6.18.65. That was in a container. Section 8 has the first measurements on the bench Pi, of 27 December. **Nobody has listened yet**, so nothing here shows that anybody hears anything over HDMI.
 
 ## 1. Short answers
 
@@ -13,7 +13,8 @@ Read at `origin/main` `56cd9a16`. Tested with the root file system of the field 
 | Can the player's page play sound with no click? | **Yes**, with the policy `AutoplayAllowlist` for its address and without `--mute-audio`. Both are needed |
 | Is a web page in a frame then heard too? | **Yes**, although the player withholds `autoplay` from it by name |
 | Can it be kept silent? | **Yes**, in three ways (section 3) |
-| Is ALSA alone enough for HDMI? | **Every part is in the image.** That HDMI plays is for the Pi to show |
+| Is ALSA alone enough for HDMI? | **Every part is in the image**, and on the bench Pi Chromium ran the HDMI sound card. That it is heard is still open |
+| Can stereo and 5.1 videos follow each other? | **Not as the player plays videos today:** one of them is silent, with no error. One shared output in the page avoids it (section 4) |
 | Does Chromium find the right HDMI port? | **No.** It takes the first sound card. The image has to choose (section 4) |
 | Is PipeWire an alternative? | **Not without giving something up:** Debian ships it as services of the user's own service manager, and the image masks that for the kiosk user on purpose (`infra/player-image/README.md` 20.7) |
 
@@ -21,7 +22,7 @@ Read at `origin/main` `56cd9a16`. Tested with the root file system of the field 
 
 The image's own root ran in a container with its own `kiosk-browser`, compositor, policy and supervisor, with no network and no sound device. ALSA's default output was a small plug-in that records every sample and keeps time as hardware does. Each source had its own tone (player 440 Hz, framed page 1000 to 4000 Hz), so the recording says **who** was heard. The recorder was first checked with the image's `aplay`. "Heard" below means the tone is in the recording. "Silent" means it is not, while a control run of the same page has it.
 
-Limits: Chromium ran without its sandbox and with software drawing. Its source for this version allows the audio process to read `/usr/share/alsa` and `/etc/asound.conf` and to open `/dev/snd`; that it does so on the device is unverified pending runtime.
+Limits: Chromium ran without its sandbox and with software drawing. Its source for this version allows the audio process to read `/usr/share/alsa` and `/etc/asound.conf` and to open `/dev/snd`; on the bench Pi it did (section 8).
 
 | Setup | Player's video with sound | Page in a frame |
 |---|---|---|
@@ -61,7 +62,8 @@ The separate web window is not affected: its browser has its own `--mute-audio`,
 - **The port:** the Pi 5 has one sound card per port, `vc4hdmi0` and `vc4hdmi1`. ALSA's default is the first. A screen on the other port would probably be silent.
 - **Proposed:** `kiosk-browser` reads which port has a screen (`/sys/class/drm/card*-HDMI-A-*/status`) and sets `ALSA_CARD` before it starts Chromium. The image's ALSA library takes a card's name from that variable.
 - **Not** Chromium's `--alsa-output-device`: with it, a video with 5.1 sound was silent. Without it, the same file was heard in stereo.
-- **Only one program** can use the HDMI output at a time in this setup.
+- **The HDMI output can be opened once at a time.** The container's recorder could be opened twice, so only the Pi showed this. Chromium opens one output for each form of sound and keeps it for 5 s after the last video. A 5.1 video within that time of a stereo one finds the output busy: `Device or resource busy` in the log, and the video "plays" silent. After a 5.1 video it is the stereo ones that stay silent, until there is a pause of more than 5 s or the next 5.1 video. Stereo files of 44.1 and 48 kHz do not disturb each other.
+- **Proposed for that, in the player:** all videos go through one Web Audio output (`AudioContext`). On the Pi six videos in a row, two of them 5.1, then ran without a gap and with no busy output. Tried with the test page only: not with the player, not with a broken output (section 5), and not with option D. The other way is to turn all sound into stereo when a file is uploaded; that changes the media worker and every stored file.
 
 ## 5. When the output is missing or breaks
 
@@ -105,13 +107,27 @@ One new build switch, `tinnox.sound`, **off by default**. Ordinary images stay a
 
 ## 8. What only a real Pi can show
 
-The listening test is ready: about 15 minutes on a test image over SSH, changes only in memory, undone by a restart. Its script ran against the container; it has not run on a Pi. It moves into `infra/player-image` with the image change.
+The listening test is ready: about 15 minutes on a test image over SSH, changes only in memory, undone by a restart. It moves into `infra/player-image` with the image change.
 
 It answers: sound on each HDMI port; volume and mute, live; 40 videos in a row, also under load; a cable pulled and put back; a screen without speakers; a framed page, silent in option C and heard in the control. Option D is an optional step. For the web window it checks the mute flag and the missing sound device, and does not ask anyone to listen.
 
+**Measured on the bench Pi on 27 December 2026**, without anybody listening. Test image of commit `d798e1191356`, Chromium 156.0.8078.149, kernel 6.18.65, one Dell AW2723DF on the second port, which says it accepts stereo sound. "The card ran" means that the kernel reported the HDMI sound card as running.
+
+| Step | Result |
+|---|---|
+| The kiosk user and the sound cards | May open both |
+| A video with sound, no click, policy set | Accepted; Chromium ran the second port's card, which `ALSA_CARD` chose |
+| 40 videos in a row, one minute of them under load | The picture never stood still. The card ran for all 30 stereo videos and for **none of the ten 5.1 videos** |
+| 5.1 first, then stereo | The card ran for the 5.1 video, not for the stereo ones after it (section 4) |
+| Framed page, option C | Refused |
+| Framed page, option D, after one click | Refused; our own video was refused before the click. That it is heard after the click was not measured here |
+| Framed page, control | Accepted, and the card kept running |
+
+**Still open:** whether the sound is heard and clean, volume and mute by ear, a pulled cable, the first port, and a screen that does not accept sound.
+
 ## 9. Decisions for Michael
 
-1. **When may the listening test run on the bench Pi?** *Recommended: as soon as it suits; it does not have to wait for the CMS-164 bench run, which is days away. The Pi needs a test image on its card. The test does not use `alsa-utils`, which CMS-164 takes out.*
+1. **May the player send all videos through one shared sound output?** *Recommended: yes. Without it, a playlist with one 5.1 video has silent videos and no error.*
 2. **Is the first image with sound one without web pages in frames (option A), behind a switch that is off by default?** *Recommended: yes. Cost: one more kind of image to build and test.*
 3. **May the build checks change as in section 6?** The rule "the kiosk browser is always muted" becomes "muted, unless the image is built for sound and shows no framed pages". *Recommended: yes, after the listening test and after CMS-164 is merged.*
 4. **May a screen that is off or silent when the browser starts stay without sound until the nightly restart?** *Recommended: decide after the test. If a television in standby causes it, the browser should restart when a screen appears.*
