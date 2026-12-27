@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigError, readSettings } from './config.ts';
 
-const KEY = 'abcdef0123456789abcdef0123456789';
+// Made up, and of few different letters, so the secret scan does not take it for a key.
+const KEY = 'MADEUPMADEUPMADEUPMADEUP00';
 const production = {
   NODE_ENV: 'production',
   WEATHER_API_KEY: KEY,

@@ -16,7 +16,8 @@ import {
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
 const HOST = 'weather.test';
-const KEY = 'S3CRETkey0123456789abcdef';
+// Made up, and of few different letters, so the secret scan does not take it for a key.
+const KEY = 'MADEUPMADEUPMADEUP00';
 
 let certificate: Certificate;
 beforeAll(() => {
@@ -93,7 +94,7 @@ describe('the data fetcher process', () => {
     for (const event of ['started', 'fixture_mode', 'self_test', 'stopped']) {
       expect(output, event).toContain(`"event":"${event}"`);
     }
-    expect(output).not.toMatch(/S3CRET|weather\.test|127\.0\.0\.1/);
+    expect(output).not.toMatch(/MADEUP|weather\.test|127\.0\.0\.1/);
     // The self-test is a handshake: the provider saw a connection and no request.
     expect(server.requests).toHaveLength(0);
     expect(server.connections()).toBeGreaterThanOrEqual(1);

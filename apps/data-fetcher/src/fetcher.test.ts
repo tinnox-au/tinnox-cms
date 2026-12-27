@@ -24,7 +24,8 @@ import { createTransport, type Transport } from './transport.ts';
 import { providerAnswer } from './weather-fixture.test-support.ts';
 
 const HOST = 'weather.test';
-const KEY = 'S3CRETkey0123456789abcdef';
+// Made up, and of few different letters, so the secret scan does not take it for a key.
+const KEY = 'MADEUPMADEUPMADEUP00';
 const START = Date.UTC(2026, 11, 27, 3, 0, 7);
 const MINUTE = 60 * 1000;
 
@@ -119,7 +120,7 @@ describe('the data fetcher', () => {
     expect(provider.requests.length).toBeGreaterThanOrEqual(60);
     for (const request of provider.requests) {
       expect(request.url).toMatch(
-        /^\/v1\/forecast\.json\?key=S3CRETkey0123456789abcdef&q=-\d+\.\d\d%2C\d+\.\d\d&days=1&aqi=no&alerts=no$/,
+        /^\/v1\/forecast\.json\?key=MADEUPMADEUPMADEUP00&q=-\d+\.\d\d%2C\d+\.\d\d&days=1&aqi=no&alerts=no$/,
       );
       expect(request.headers.host).toBe(HOST);
     }
@@ -169,7 +170,7 @@ describe('the data fetcher', () => {
     };
     const { lines, table } = await run({ minutes: 8, handler: hostile });
     const log = lines.join('');
-    expect(log).not.toMatch(/S3CRET|weather\.test|127\.0\.0\.1|forecast\.json|exceeded|html/);
+    expect(log).not.toMatch(/MADEUP|weather\.test|127\.0\.0\.1|forecast\.json|exceeded|html/);
     for (const code of [
       'provider_refused',
       'provider_error',
@@ -188,7 +189,7 @@ describe('the data fetcher', () => {
         line,
       ).toBe(true);
     }
-    expect(JSON.stringify(table())).not.toMatch(/S3CRET|html|exceeded/);
+    expect(JSON.stringify(table())).not.toMatch(/MADEUP|html|exceeded/);
   });
 
   it('fetches nothing while the self-test fails, hands out an empty table, and recovers', async () => {
