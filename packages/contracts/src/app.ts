@@ -14,7 +14,7 @@ import { WEB_APP_TYPE } from './web-page.ts';
 
 /**
  * Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0031).
- * A directory (CMS-142) rides in manifest version 7 only; versions 3 to 6 take the other six.
+ * A directory (CMS-142) rides in manifest versions from 7 on; versions 3 to 6 take the other six.
  */
 export const APP_TYPES = [
   'clock',
@@ -102,21 +102,6 @@ export const QrSettingsSchema = z
   .strict();
 export type QrSettings = z.infer<typeof QrSettingsSchema>;
 
-const textFields = {
-  heading: appTextSchema(APP_TEXT_LIMITS.heading, 'heading'),
-  body: appTextSchema(APP_TEXT_LIMITS.body, 'message', { multiLine: true }),
-  ...style,
-};
-const hasText = (s: { heading: string; body: string }): boolean =>
-  s.heading !== '' || s.body !== '';
-const NO_TEXT = { path: ['heading'], message: 'enter a heading or a message' };
-
-/**
- * A text app as manifest versions 3 to 7 carry it: every field but the choices below. Frozen with
- * those versions (manifest-frozen-apps.test.ts).
- */
-export const TextSettingsV3Schema = z.object(textFields).strict().refine(hasText, NO_TEXT);
-
 export const TEXT_SIZES = ['small', 'medium', 'large'] as const;
 /** How a text app's heading and message look together (CMS-200). */
 const textLook = {
@@ -136,9 +121,17 @@ const textLook = {
 export const TEXT_LOOK_KEYS = ['textSize', 'textWeight', 'textAlign'] as const;
 
 export const TextSettingsSchema = z
-  .object({ ...textFields, ...textLook })
+  .object({
+    heading: appTextSchema(APP_TEXT_LIMITS.heading, 'heading'),
+    body: appTextSchema(APP_TEXT_LIMITS.body, 'message', { multiLine: true }),
+    ...style,
+    ...textLook,
+  })
   .strict()
-  .refine(hasText, NO_TEXT);
+  .refine((s) => s.heading !== '' || s.body !== '', {
+    path: ['heading'],
+    message: 'enter a heading or a message',
+  });
 export type TextSettings = z.infer<typeof TextSettingsSchema>;
 
 /**

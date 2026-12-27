@@ -139,6 +139,8 @@ function fixedApiSettings(): Record<string, string> {
     WEB_PAGES_TEST_SUFFIX: WEB_FIXTURES_SUFFIX,
     // The Directory app (CMS-142): on for the whole run, as in the integration tests that create one.
     DIRECTORY_APPS_ENABLED: 'true',
+    // What only manifest version 8 carries (CMS-199): on for the whole run.
+    MANIFEST_V8_ENABLED: 'true',
     // Wayfinding maps (CMS-116): the origin a map link's address is built on (support/urls.ts).
     // The first organisation's switch is set by the staff tool in global set-up.
     MAP_ORIGIN: MAP_URL,
@@ -348,8 +350,9 @@ function requireWorkerDocumentsOn(): void {
         'again from it), or for this run only "MEDIA_DOCUMENTS_ENABLED=true npm run infra:up"',
     );
   }
-  // With documents on, a worker that cannot confine its parsers refuses every job: say so here,
-  // not through every upload of the run. The worker logs its self-test once, when it starts.
+  // A worker that cannot confine its parsers refuses every job: say so here,
+  // not through every upload of the run. The worker logs its self-test when it starts, and again
+  // when a later one, which only a refusing worker runs, comes out differently.
   const started = spawnSync('docker', ['logs', id], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -364,7 +367,7 @@ function requireWorkerDocumentsOn(): void {
   if (!last.includes('"event":"selftest_passed"')) {
     throw new Error(
       `the media worker's confinement self-test did not pass on this host, so it refuses every ` +
-        `job with documents on: ${last === '' ? 'no self-test in its log (an image from before CMS-17 step 2? "npm run infra:up" with MEDIA_DOCUMENTS_ENABLED=true in the root .env rebuilds it)' : last}`,
+        `job: ${last === '' ? 'no self-test in its log (an image from before CMS-17 step 2? "npm run infra:up" with MEDIA_DOCUMENTS_ENABLED=true in the root .env rebuilds it)' : last}`,
     );
   }
 }

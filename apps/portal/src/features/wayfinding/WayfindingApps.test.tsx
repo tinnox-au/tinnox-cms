@@ -142,7 +142,7 @@ function frame(
   return (
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: false, wayfinding: on, directory: true },
+        features: { webPages: false, wayfinding: on, directory: true, manifestV8: true },
         licence,
       })}
     >

@@ -1,7 +1,7 @@
 /**
  * Layouts in the portal (docs/portal-v2/stage-b.md, slice 4, section 7). Pure functions, no
- * DOM: the one preset (a main zone and a band along the bottom), the other shape a layout may start
- * with (two zones beside the main zone), the editor's draft (each zone's edges as typed) and its
+ * DOM: the one preset (a main zone and a band along the bottom; the shapes a layout may start with
+ * are in startingShapes.ts), the editor's draft (each zone's edges as typed) and its
  * zone actions (docs/portal-v2/layout-canvas-editor-plan.md), what
  * differs from the saved layout, the body of `POST /api/layouts` and `PUT /api/layouts/:id`,
  * the checks in plain words, where a refusal's details belong, the zone sizes on a screen shape,
@@ -63,22 +63,6 @@ export function bandZones(
   return [
     { playlistId: mainPlaylistId, x: 0, y: 0, width: LAYOUT_UNITS, height: LAYOUT_UNITS - band },
     { playlistId: bandPlaylistId, x: 0, y: LAYOUT_UNITS - band, width: LAYOUT_UNITS, height: band },
-  ];
-}
-
-/** The create dialog's other starting shape: a main zone 70 % wide and two zones stacked beside it. */
-export function besideZones(
-  mainPlaylistId: string,
-  topPlaylistId: string,
-  bottomPlaylistId: string,
-): LayoutZoneInput[] {
-  const x = 7000;
-  const half = LAYOUT_UNITS / 2;
-  const beside = { x, width: LAYOUT_UNITS - x, height: half };
-  return [
-    { playlistId: mainPlaylistId, x: 0, y: 0, width: x, height: LAYOUT_UNITS },
-    { playlistId: topPlaylistId, ...beside, y: 0 },
-    { playlistId: bottomPlaylistId, ...beside, y: half },
   ];
 }
 

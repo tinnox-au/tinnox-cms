@@ -1127,7 +1127,9 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       name: 'the layout editor',
       path: '/layouts/:id',
       at: `/layouts/${LAYOUT.id}`,
-      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      element: () => (
+        <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} onPlaylistsReread={hostReread} />
+      ),
       serve: (held) => {
         vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
         vi.mocked(api.listDisplays).mockResolvedValue([]);
@@ -1164,7 +1166,9 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       name: "the layout editor's zone edges",
       path: '/layouts/:id',
       at: `/layouts/${LAYOUT.id}`,
-      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      element: () => (
+        <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} onPlaylistsReread={hostReread} />
+      ),
       serve: (held) => {
         vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
         vi.mocked(api.listDisplays).mockResolvedValue([]);
@@ -1745,7 +1749,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       change: async (screen) => {
         await screen.getByTestId('layouts-create-name').fill('Foyer strip');
         await screen.getByTestId('layouts-create-main').selectOptions('Foyer loop');
-        await screen.getByTestId('layouts-create-band').selectOptions('Menu board');
+        await screen.getByTestId('layouts-create-second').selectOptions('Menu board');
       },
       changeAgain: (screen) => userEvent.type(screen.getByTestId('layouts-create-name'), ' 2'),
       read: (screen) => typedIn(screen.getByTestId('layouts-create-name')),
@@ -2674,7 +2678,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       element: () => (
         <AuthenticatedProvider
           session={sessionFor('owner', {
-            features: { webPages: false, wayfinding: true, directory: true },
+            features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
           })}
         >
           <WayfindingPlacesPage />

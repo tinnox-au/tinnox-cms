@@ -66,7 +66,7 @@ The one-time code changes every 30 seconds, and Keycloak accepts each code once.
 2. **Displays → New display.** Give it a name and a canvas (for example 1920 × 1080, or 1080 × 1920 for portrait). Optionally set a content rectangle and the default fit (contain or cover).
 3. Open http://localhost:5174 in another window. The player shows an 8-character pairing code for 10 minutes.
 4. In the portal, open the display, enter the code under **Player pairing** and choose **Pair player**. The player changes to "registered" within a few seconds.
-5. **Media**: upload a JPEG, a PNG and an H.264 MP4. Each goes through *processing* to *ready*, or to *failed* with a reason (an HEVC video, for example, is refused with an explanation). `npm run fixtures` writes small synthetic samples to `apps/api/test-fixtures/out/`.
+5. **Media**: upload a JPEG, a PNG and an H.264 MP4. Each goes through *processing* to *ready*, or to *failed* with a reason (an HEVC video, for example, is refused with an explanation). `npm run fixtures` writes small synthetic samples to `apps/api/test-fixtures/out/`. On a Mac with Docker Desktop every upload fails with "The server could not check this file when it was uploaded": the worker's sandbox cannot read a folder shared from the Mac, and it never inspects a file outside the sandbox (`docs/portal-v2/stage-c-documents.md` section 5.4).
 6. **Playlists → New playlist.** Add the files, reorder them, set image durations (videos use their own length; playback is muted), and **Save draft**.
 7. **Publish to display**. The player downloads every file, checks its size and SHA-256, and switches over at an item boundary.
 8. Back on the display page, the status panel shows the desired, downloaded and player-reported active publication, the current item, the last report time, and any delivery errors. A report older than the stale limit is marked stale.
@@ -129,7 +129,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 
 | Step | Read | Why | Time |
 |---|---|---|---|
-| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 54 numbered decisions (DEC-01 to DEC-54), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
+| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 56 numbered decisions (DEC-01 to DEC-56), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
 | 2 | [`docs/open-questions.md`](docs/open-questions.md), sections 2.1 and 6 | **What TINNOX still has to answer (Q13 to Q26), and what happens next.** Q13 (which vendor gave API access) and Q14 (which controller each product package uses) block the controller adapter work and the Huidu hardware order. Platform work can start without them. | 15 min |
 | 3 | [`docs/tinnox-mvp-spec.md`](docs/tinnox-mvp-spec.md), sections 1 to 4 | **What release 1 does and does not include**: purpose, the eight product principles, personas and scenarios, and the in-scope and out-of-scope tables. Sections 5 to 20 are detail you can skim. | 30 min |
 | 4 | [`docs/implementation-backlog.md`](docs/implementation-backlog.md), sections 0, 2 and 3 | **How it gets built, and in what order.** It covers the first milestone ("one display, one site, honest states"), a 5-phase plan of about 22 weeks for two to three engineers, and the main risks. Section 1 lists the epics (A to N) in detail. | 20 min |
@@ -144,7 +144,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 - **DECIDED versus PROPOSED.** Rows marked DECIDED came from TINNOX's answers to Q1 to Q12. Rows marked PROPOSED are recommendations. These are where your judgement matters most.
 - **Commercial assumptions:** pricing tiers (DEC-25), plan retention (DEC-19), and "a lapse locks publishing at once, and playback only after a warning" (DEC-26).
 - **Support access (DEC-17, "B+").** Should TINNOX staff see customer content only when the customer grants access?
-- **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne.
+- **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne. Sign-in traffic passes through AWS's worldwide network (DEC-55 D).
 - **Hardware (DEC-20, DEC-21)**: Raspberry Pi CM5 boxes for LED walls, RK3588 Android boxes for kiosks, and Huidu cards driven directly for simple signs.
 - Anything in the docs that contradicts what you know about TINNOX's products, customers or installed base.
 
@@ -165,7 +165,7 @@ flowchart LR
 
 | Document | What it is | Size |
 |---|---|---|
-| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-54), the page TINNOX approves | 111 lines |
+| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-56), the page TINNOX approves | 111 lines |
 | [`open-questions.md`](docs/open-questions.md) | Blockers, questions for TINNOX (Q1 to Q26 with answers so far), assumptions (A-numbers), things that need real hardware, and next actions | 142 lines |
 | [`gaps-and-first-steps.md`](docs/gaps-and-first-steps.md) | Review of 9 November 2026: first-two-weeks checklist, launch baseline for security and Australian compliance, what is deferred until a large buyer appears, hardware list, and inconsistencies in the pack | 184 lines |
 
@@ -240,7 +240,7 @@ The docs use a few conventions throughout. Once you know them, the documents rea
 
 | ID | Meaning | Defined in |
 |---|---|---|
-| DEC-01 to DEC-54 | Decisions | `decisions-2026-11.md` |
+| DEC-01 to DEC-56 | Decisions | `decisions-2026-11.md` |
 | Q1 to Q12 | Questions TINNOX has already answered | `open-questions.md` section 2 |
 | Q13 to Q26 | Open questions for TINNOX. **The same questions are also called Q-T1 to Q-T14** (Q-T1 = Q13, Q-T2 = Q14, and so on). | `open-questions.md` section 2.1 |
 | A1, A2, … | Assumptions | `open-questions.md` section 4 |

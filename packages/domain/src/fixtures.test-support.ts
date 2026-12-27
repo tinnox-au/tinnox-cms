@@ -168,6 +168,33 @@ export const tickerContent = {
   },
 } satisfies AppContent;
 
+/** A directory's content (CMS-142), which needs manifest version 7. */
+export const directoryContent: AppContent = {
+  type: 'directory',
+  settings: {
+    title: 'Level 1',
+    columns: [
+      { kind: 'text', header: 'LVL' },
+      { kind: 'text', header: 'Tenant' },
+    ],
+    rows: [
+      ['1', 'Acme Pty Ltd'],
+      ['2', 'Brightside Legal'],
+    ],
+    sort: 'manual',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+    titleBarColour: '#000000',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#222222',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#111111',
+    rowSlots: 'auto',
+    textSize: 'auto',
+    pageSeconds: 10,
+  },
+};
+
 /** The stored address of the fixture web pages: a secret link, which no issue may name. */
 export const WEB_URL = 'https://dashboard.example.com/board?share=plain-words-only';
 export const OTHER_WEB_URL = 'https://status.example.org/public/board';

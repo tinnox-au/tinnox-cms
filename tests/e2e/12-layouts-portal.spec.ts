@@ -509,6 +509,43 @@ test('a band is resized by dragging the edge it shares with the main zone, and t
   expect((await storedLayout(id)).zones).toMatchObject(presetZones(25));
 });
 
+test('a band is resized by the arrow keys alone, a pixel at a time, and a run of them is one Undo step', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout arrows ${runId}`,
+    zones: [
+      { playlistId: mainId, x: 0, y: 0, width: 10_000, height: 8_500 },
+      { playlistId: bandId, x: 0, y: 8_500, width: 10_000, height: 1_500 },
+    ],
+  });
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  // The slider comes right after the choice of the shape, by Tab.
+  await page.getByLabel('Preview on').focus();
+  await page.keyboard.press('Tab');
+  const edge = page.getByRole('slider', { name: 'Main zone, bottom edge' });
+  await expect(edge).toBeFocused();
+  await expect(edge).toHaveAttribute('aria-valuetext', '85 %');
+
+  const top = page.getByTestId('layout-zone-1-top');
+  const scrolled = await page.evaluate(() => window.scrollY);
+  for (let at = 0; at < 3; at += 1) await page.keyboard.press('ArrowUp');
+  await expect(edge).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  // Landscape is 1920 × 1080: from line 918 to line 915.
+  await expect(top).toHaveValue('84.72');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(top).toHaveValue('85');
+  await expect(edge).toBeFocused();
+
+  await page.keyboard.press('Shift+ArrowUp');
+  await expect(top).toHaveValue('84.07');
+  await saveLayout(page);
+  expect((await storedLayout(id)).zones).toMatchObject([
+    { y: 0, height: 8_407 },
+    { y: 8_407, height: 1_593 },
+  ]);
+});
+
 test('a zone is named and an edge set in the pixels of the shape shown, and both are stored', async () => {
   const page = operator.page;
   const { id } = await operator.api.createLayout({
@@ -539,6 +576,54 @@ test('a zone is named and an edge set in the pixels of the shape shown, and both
   await page.reload();
   await expect(page.getByTestId('layout-zone-1-name')).toHaveValue('Ticker');
   await expect(page.getByTestId('layout-zone-1-top')).toHaveValue('75');
+});
+
+test('apps chosen for a zone become a playlist with Save, and the playlist it had is unchanged', async () => {
+  const page = operator.page;
+  const { id } = await operator.api.createLayout({
+    name: `ZZ layout fill ${runId}`,
+    zones: presetZones(15).map(({ playlist, ...box }) => ({ ...box, playlistId: playlist.id })),
+  });
+  const read = async (path: string) => {
+    const response = await operator.api.get(path);
+    expect(response.status(), await response.text()).toBe(200);
+    return (await response.json()) as unknown;
+  };
+  const { updatedAt } = (await read(`/api/playlists/${mainId}`)) as { updatedAt: string };
+  await page.goto(`${PORTAL_URL}/layouts/${id}`);
+  await page.getByTestId('layout-zone-0-fill').click();
+  const dialog = page.getByTestId('layout-fill-dialog');
+  // The search first: a library with many files shows its apps only after them.
+  const search = dialog.getByRole('searchbox', { name: 'Search media and apps' });
+  for (const app of [`ZZ layout ticker ${runId}`, `ZZ layout clock ${runId}`]) {
+    await search.fill(app);
+    await dialog.getByRole('button', { name: `Add ${app}` }).click();
+  }
+  await page.getByTestId('layout-fill-use').click();
+  await expect(dialog).toBeHidden();
+  // Nothing is stored before Save, so an Undo or a page left makes no playlist.
+  const name = `ZZ layout ticker ${runId} and 1 more · ZZ layout fill ${runId}`;
+  const named = async () =>
+    ((await read('/api/playlists')) as { items: { name: string }[] }).items.filter(
+      (playlist) => playlist.name === name,
+    );
+  await expect(page.getByTestId('layout-zone-0-playlist').locator('option:checked')).toHaveText(
+    name,
+  );
+  expect(await named()).toEqual([]);
+
+  await saveLayout(page);
+  expect(await named()).toHaveLength(1);
+  const [main, band] = (await storedLayout(id)).zones;
+  expect(await read(`/api/playlists/${main?.playlist.id ?? ''}`)).toMatchObject({
+    name,
+    items: [
+      { app: { name: `ZZ layout ticker ${runId}` } },
+      { app: { name: `ZZ layout clock ${runId}` } },
+    ],
+  });
+  expect(band?.playlist.id).toBe(bandId);
+  expect(await read(`/api/playlists/${mainId}`)).toMatchObject({ name: mainName, updatedAt });
 });
 
 test('no CSP violation and no web storage on the layouts pages', async () => {

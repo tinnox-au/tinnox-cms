@@ -405,6 +405,27 @@ describe('apps', () => {
   });
 });
 
+describe('the version 8 switch (MANIFEST_V8_ENABLED, CMS-199)', () => {
+  it('is manifestV8 in the session, and neither it nor the directory switch turns the other on', async () => {
+    const org = await createOrg('Version 8 switch');
+    for (const [setting, expected] of [
+      ['MANIFEST_V8_ENABLED', { directory: false, manifestV8: true }],
+      ['DIRECTORY_APPS_ENABLED', { directory: true, manifestV8: false }],
+    ] as const) {
+      const api = await startTestApp({ [setting]: 'true' });
+      try {
+        const operator = await signIn(api, org);
+        const session = SessionResponseSchema.parse(
+          await (await operator.fetch('/api/session')).json(),
+        );
+        expect(session.authenticated && session.features, setting).toMatchObject(expected);
+      } finally {
+        await api.close();
+      }
+    }
+  });
+});
+
 describe('the directory switch (DIRECTORY_APPS_ENABLED, CMS-142)', () => {
   // One database, two APIs: the environment's switch on, and off (its default).
   let on: TestApp;

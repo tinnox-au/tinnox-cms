@@ -485,7 +485,7 @@ export const PAGE_SCANS = {
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    features: { webPages: true, wayfinding: false, directory: true },
+    features: { webPages: true, wayfinding: false, directory: true, manifestV8: true },
     ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
@@ -510,7 +510,7 @@ export const PAGE_SCANS = {
   '/apps': {
     at: '/apps',
     name: 'apps',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     ready: (screen) => [screen.getByText('Clock 1'), screen.getByTestId('apps-wayfinding')],
   },
   // Scanned with the switch on; the page with it off is scanned in
@@ -518,13 +518,13 @@ export const PAGE_SCANS = {
   '/apps/wayfinding': {
     at: '/apps/wayfinding',
     name: 'wayfinding maps',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     ready: (screen) => [screen.getByText('Map 2'), screen.getByText('Foyer map')],
   },
   '/apps/wayfinding/:id': {
     at: `/apps/wayfinding/${WID(101)}`,
     name: 'wayfinding map',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     // The versions and the links answer with the map: wait for one row of each.
     ready: (screen) => [
       heading('Map 1')(screen),
@@ -536,7 +536,7 @@ export const PAGE_SCANS = {
   '/apps/wayfinding/:id/places': {
     at: `/apps/wayfinding/${WID(101)}/places`,
     name: 'wayfinding places',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     ready: (screen) => [
       heading('Edit places of Map 1')(screen),
       screen.getByRole('button', { name: /Visitor kiosk/ }),
@@ -1001,6 +1001,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ...['playlists', 'screens', 'media library'].flatMap((name) =>
     SCHEMES.map((scheme) => `page ${name}, rows selected (${scheme})`),
   ),
+  // The layout canvas while a slider of it has the focus (pages.a11y.test.tsx).
+  ...SCHEMES.map((scheme) => `page layout editor, edge in use (${scheme})`),
   ...MID_WIDTH_PAGES.flatMap((path) =>
     SCHEMES.map((scheme) => pageScanName(scanOf(path), scheme, { width: MID_WIDTH })),
   ),

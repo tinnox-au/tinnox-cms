@@ -47,8 +47,9 @@ export type RegistrationRecord = z.infer<typeof RegistrationRecordSchema>;
  * here, so that a rollback never finds a record it cannot read. Version 7 (maps and directories,
  * CMS-117 and CMS-142) is level 3, which the supervisor writes from release 0.11.0; release
  * 0.10.0 read it and still wrote level 2, with 6 here
- * (apps/player-supervisor/src/update/state-level.ts). The browser player has no such rule and
- * stores what it parses.
+ * (apps/player-supervisor/src/update/state-level.ts). Version 8 (dates on events, CMS-199) will
+ * be level 4; until its two releases a device refuses it. The browser player has no such rule and
+ * stores what it parses (apps/player-web/src/platform/idb-store.ts).
  */
 export const DEVICE_STORED_MANIFEST_VERSION = 7;
 

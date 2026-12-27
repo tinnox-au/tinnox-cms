@@ -73,7 +73,9 @@ async function renderEditor(on: boolean, role: Role = 'editor') {
   );
   return render(
     <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: on, wayfinding: false, directory: true } })}
+      session={sessionFor(role, {
+        features: { webPages: on, wayfinding: false, directory: true, manifestV8: true },
+      })}
     >
       <ToastProvider>
         <PushContext value={PUSH}>

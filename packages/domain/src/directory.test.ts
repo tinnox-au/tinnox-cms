@@ -2,11 +2,12 @@
 // decision Q7 a): an app item whose content is a directory rides in manifest version 7, which
 // released players do not read; versions 3 to 6 keep the six app types they were released with.
 import { describe, expect, it } from 'vitest';
-import { ManifestV7Schema, type AppContent } from '@tinnox/contracts';
+import { ManifestV7Schema } from '@tinnox/contracts';
 import {
   ID,
   appsWithWeb,
   bandZones,
+  directoryContent,
   display,
   library,
   limits,
@@ -27,31 +28,6 @@ import { firstDraftManifestDifference } from './push.ts';
 import type { AppRecord, DraftItem, PublicationDraft, ResolvedWayfindingItem } from './types.ts';
 
 const DIRECTORY_ID = '55555555-5555-4555-8555-000000000040';
-const directoryContent: AppContent = {
-  type: 'directory',
-  settings: {
-    title: 'Level 1',
-    columns: [
-      { kind: 'text', header: 'LVL' },
-      { kind: 'text', header: 'Tenant' },
-    ],
-    rows: [
-      ['1', 'Acme Pty Ltd'],
-      ['2', 'Brightside Legal'],
-    ],
-    sort: 'manual',
-    textColour: '#ffffff',
-    backgroundColour: '#000000',
-    titleBarColour: '#000000',
-    titleTextColour: '#ffffff',
-    headerRowColour: '#222222',
-    headerTextColour: '#ffffff',
-    rowStripeColour: '#111111',
-    rowSlots: 'auto',
-    textSize: 'auto',
-    pageSeconds: 10,
-  },
-};
 const appsById = new Map<string, AppRecord>([
   ...appsWithWeb(),
   [DIRECTORY_ID, { id: DIRECTORY_ID, content: directoryContent }],

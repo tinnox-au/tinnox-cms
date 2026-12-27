@@ -1,7 +1,8 @@
-// Manifest versions 3 to 6 are frozen (docs/player-protocol-v1.md, "Version rule"): a released
-// player parses them with its own copy of the six app types and refuses any other as
-// `malformed`. So the app item of those versions, and of a player's stored record, takes those
-// six types and no type `AppContentSchema` gains later (CMS-142, the Directory app).
+// Manifest versions 3 to 7 are frozen (docs/player-protocol-v1.md, "Version rule"): a released
+// player parses them with its own copy of the app types and refuses any other as `malformed`. So
+// the app item of versions 3 to 6, and of a player's stored record, takes the six types they were
+// released with, version 7's takes those six and `directory`, and none takes a type or a setting
+// `AppContentSchema` gains later (CMS-142, the Directory app; CMS-200, the text app's styles).
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import {
@@ -19,6 +20,7 @@ import {
   ManifestSchema,
   parseManifest,
   StoredManifestSchema,
+  TextSettingsSchema,
 } from './index.ts';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -131,9 +133,23 @@ describe('the app item of manifest versions 3 to 6', () => {
     }
   });
 
+  it('has text settings of its own, so a setting the text app gains does not reach it', () => {
+    const text = ManifestAppContentV3Schema.options.find((arm) => arm.shape.type.value === 'text');
+    expect(text).toBeDefined();
+    expect(text?.shape.settings).not.toBe(TextSettingsSchema);
+  });
+
+  it('refuses a text app that says nothing, which the snapshot below cannot show', () => {
+    const takes = (heading: string, body: string) =>
+      ManifestAppContentV3Schema.safeParse({ type: 'text', settings: { heading, body, ...STYLE } })
+        .success;
+    expect([takes('Menu', ''), takes('', 'Open'), takes('', '')]).toEqual([true, true, false]);
+  });
+
   it('has the settings those versions were released with', () => {
-    // The six settings schemas are shared with `AppContentSchema`. A change here is a change to
-    // frozen versions: a released player refuses what it does not know.
+    // Five of the six settings schemas are shared with `AppContentSchema` (the text app's is a
+    // frozen copy). A change here is a change to frozen versions: a released player refuses what
+    // it does not know, so give the type a frozen copy too.
     expect(z.toJSONSchema(ManifestAppContentV3Schema)).toMatchInlineSnapshot(`
       {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -539,26 +555,20 @@ describe('a text app with a size, weight or side (CMS-200)', () => {
 });
 
 describe('the app item of manifest version 7', () => {
-  it('takes the seven types it was released with, by the frozen item (decision Q7 a)', () => {
-    // Written out, as for versions 3 to 6: an eighth type is a new manifest version.
-    expect(ManifestAppContentV7Schema.options.map((arm) => arm.shape.type.value)).toEqual([
-      'clock',
-      'date',
-      'countdown',
-      'ticker',
-      'qr',
-      'text',
-      'directory',
-    ]);
-    // Six arms are the very schemas of versions 3 to 6, whose settings the snapshot above holds.
-    ManifestAppContentV3Schema.options.forEach((arm, at) => {
-      expect(ManifestAppContentV7Schema.options[at]).toBe(arm);
-    });
+  it('is a frozen item too: the six types of versions 3 to 6, the very same, and a directory', () => {
     expect(ManifestItemV7Schema.options).toContain(ManifestAppItemV7Schema);
     expect(ManifestItemV7Schema.options).not.toContain(ManifestAppItemSchema);
+    expect(ManifestAppItemV7Schema.shape.content).toBe(ManifestAppContentV7Schema);
+    expect(ManifestAppItemV3Schema.shape.content).toBe(ManifestAppContentV3Schema);
+    const arms = ManifestAppContentV7Schema.options;
+    expect(arms.slice(0, 6)).toEqual(ManifestAppContentV3Schema.options);
+    ManifestAppContentV3Schema.options.forEach((arm, n) => {
+      expect(arms[n]).toBe(arm);
+    });
+    expect(arms.slice(6).map((arm) => arm.shape.type.value)).toEqual(['directory']);
   });
 
-  it('has the directory settings that version was released with', () => {
+  it('has the directory settings it was released with', () => {
     // Shared with `AppContentSchema`: a change here is a change to version 7.
     expect(z.toJSONSchema(ManifestAppContentV7Schema.options[6])).toMatchInlineSnapshot(`
       {

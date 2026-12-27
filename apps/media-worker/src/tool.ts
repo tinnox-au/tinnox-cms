@@ -43,7 +43,8 @@ export function runTool(
       else out.push(chunk);
     });
     tool.stderr.on('data', (chunk: Buffer) => {
-      // Kept only to tell an encrypted PDF from a broken one; the rest is dropped.
+      // Kept only to tell an encrypted PDF from a broken one, and a video codec ffprobe may not
+      // open from a damaged file; the rest is dropped.
       if (err.length < STDERR_CAP_BYTES) err += chunk.toString('latin1');
     });
     tool.on('close', (code) => {

@@ -6,6 +6,7 @@ import {
   MANIFEST_SCHEMA_VERSION_V5,
   MANIFEST_SCHEMA_VERSION_V6,
   MANIFEST_SCHEMA_VERSION_V7,
+  MANIFEST_SCHEMA_VERSION_V8,
   manifestItemDownloads,
   ManifestSchema,
   type Limits,
@@ -48,15 +49,26 @@ export function needsV2(draft: PublicationDraft): boolean {
   );
 }
 
+/** True when the draft uses something only manifest version 8 carries: a date on an event. */
+function needsV8(draft: PublicationDraft): boolean {
+  return (
+    draft.schedule !== null &&
+    draft.schedule.events.some((event) => event.startDate !== null || event.endDate !== null)
+  );
+}
+
 /**
- * The oldest manifest version that carries the draft: 7 with a map (wayfinding step 3.1) or a
- * directory app (CMS-142; with a layout, a schedule or neither, and with web items or none),
- * else 6 with a web item (CMS-18), else 5 with a layout, 4 with a schedule, 3 with an app, 2
- * with a v2 option, else 1. So version 7 is written exactly when an item is a map or a
- * directory, which versions 3 to 6 refuse, and version 6 exactly when one is a web item and
- * neither, and every other screen keeps getting the version it got before.
+ * The oldest manifest version that carries the draft: 8 with a first or a last day on an event
+ * of its schedule (CMS-199), else 7 with a map (wayfinding step 3.1) or a directory app
+ * (CMS-142; with a layout, a schedule or neither, and with web items or none), else 6 with a
+ * web item (CMS-18), else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2
+ * option, else 1. So version 8 is written exactly when something in the draft needs it
+ * (`needsV8`), version 7 exactly when an item is a map or a directory, which versions 3 to 6
+ * refuse, and version 6 exactly when one is a web item and neither, and every other screen
+ * keeps getting the version it got before.
  */
-export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 {
+  if (needsV8(draft)) return MANIFEST_SCHEMA_VERSION_V8;
   if (
     draft.items.some(
       (item) =>
@@ -109,8 +121,8 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   // shortcut: no per-player version negotiation; a v1 player keeps old content when v2 is needed. Add a schemaVersion signal on GET /player/manifest when a non-browser route ships.
   let candidate: unknown;
   if (version === MANIFEST_SCHEMA_VERSION) {
-    // Version 1 has no app, web or map items: manifestVersionFor gives 3, 6 or 7 whenever there
-    // is one.
+    // Version 1 has no app, web or map items: manifestVersionFor gives 3 or a later version
+    // whenever there is one.
     candidate = {
       ...header,
       schemaVersion: MANIFEST_SCHEMA_VERSION,
@@ -140,7 +152,7 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
             content: item.content,
           };
         }
-        // Only version 6 has web items: manifestVersionFor gives 6 whenever there is one.
+        // manifestVersionFor gives 6 or a later version whenever there is a web item.
         if (item.kind === 'web') {
           return {
             kind: 'web',
@@ -153,7 +165,7 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
             availableUntil: item.availableUntil,
           };
         }
-        // Only version 7 has maps: manifestVersionFor gives 7 whenever there is one.
+        // manifestVersionFor gives 7 or a later version whenever there is a map.
         if (item.kind === 'wayfinding') {
           return {
             kind: 'wayfinding',
@@ -173,7 +185,8 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
           availableUntil: item.availableUntil,
         };
       }),
-      // Version 4 (and 6 with a schedule) is version 3 plus the schedule, copied field by field.
+      // Version 4 (and 6 to 8 with a schedule) is version 3 plus the schedule, copied field by
+      // field; the dates of its events exist from version 8, which says both on every event.
       ...(draft.schedule === null
         ? {}
         : {
@@ -188,10 +201,13 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
                 days: [...event.days],
                 start: event.start,
                 end: event.end,
+                ...(version === MANIFEST_SCHEMA_VERSION_V8
+                  ? { startDate: event.startDate, endDate: event.endDate }
+                  : {}),
               })),
             },
           }),
-      // Version 5 (and 6 with a layout) is version 3 plus the zones, copied field by field.
+      // Version 5 (and 6 to 8 with a layout) is version 3 plus the zones, copied field by field.
       ...(draft.zones === null
         ? {}
         : {
