@@ -269,13 +269,13 @@ Even with the stored flag and the covering index, the largest request takes more
 - The two-connection bound covers the report's own statements, not the short session and permission lookups that run before a slot is taken.
 - A site zone given as an abbreviation (`AEST`) or in POSIX form (`UTC+10`) is not a zone name PostgreSQL lists, so that screen's days are counted in UTC and the report says so.
 - The summary file reads its screens one after another, so it is not one point in time: a record stored while it streams may count for a screen read later. Record ids are given at insert, not at commit, so no bound by id would make it one. The detail file keeps the highest id of its bounded count, which only this organisation's rows decide, as a bound for its pages.
-- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise. Settled by CMS-78: totals in quarter hours of UTC, and the promise stands (section 5.7).
+- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise. Settled by CMS-78: totals in quarter hours of UTC, and the promise stands (section 5.7); for days older than 93 days DEC-55 G narrows it (7.5).
 
 ### 5.5 Retention (decision C)
 
 Two sources disagree. Y4 records what Yodeck does: "data kept for up to 3 months". The spec's plan table says 31 days, 13 months and 25 months by plan (`docs/tinnox-mvp-spec.md:442`), and G6 says "retention per plan (N3)". Plans and entitlements are not built (N3).
 
-Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first (built since: 5.7). Changed on 2026-12-26 (DEC-55 G): play totals are to be kept 25 months for every organisation; the records stay at 93 days (CMS-194, not built).
+Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first (built since: 5.7). Changed on 2026-12-26 (DEC-55 G): play totals are to be kept 25 months for every organisation, one per screen, item and day on the screen's own clock; the records and the totals of 5.7 stay at 93 days (CMS-194, not built).
 
 Batch rows are purged with their records. A replay of a batch older than that is refused by the 8-day rule of 3.2, so the unique key does not need to outlive the rows.
 
@@ -426,7 +426,7 @@ One difference from Y4 to note: Yodeck's "Media Duration" is the media's length.
 - **A date range means days on each screen's own clock.** "1 to 30 November" for a screen in Perth and one in Sydney covers each sign's own November. The summary's days are local days too.
 - The CSV carries both the UTC and the local time, and the zone's name, so nothing depends on the reader's spreadsheet.
 - A day with a daylight-saving change is 23 or 25 hours long; totals for that day are what they are.
-- If a site's zone is changed, past records are shown in the new zone (the totals are kept in UTC, 5.7). The UTC columns do not move.
+- If a site's zone is changed, past records are shown in the new zone (the totals are kept in UTC, 5.7). The UTC columns do not move. Once CMS-194 is built, a day older than 93 days keeps the zone it was counted in (DEC-55 G, 2026-12-27).
 
 ## 8. The portal
 
