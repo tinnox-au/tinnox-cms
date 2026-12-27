@@ -7782,8 +7782,8 @@
           "title": "[B29.5] is null for %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "4f2a9b08b92a64a998440e5e386252ae845c9a96164eb567668ade1f1b0b0243"
+      "failedOn": "2026-12-27",
+      "digest": "b10f7f7ce32779888f936ae61ccebaafa6e2be21c9d95394fca68f1fe8dda631"
     },
     {
       "id": "kiosk-code-link-unjudged",
