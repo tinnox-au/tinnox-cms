@@ -1,6 +1,5 @@
 import {
   localWallClock,
-  manifestPlaylists,
   manifestV2Facts,
   type PairingPollResponse,
   type PlayerError,
@@ -38,7 +37,7 @@ import { PlaybackSession } from './core/session.ts';
 import { ScreenSound } from './core/sound.ts';
 import { WebGate, WebWindowTurns } from './core/web.ts';
 import { SyncLoop } from './core/sync.ts';
-import { coveringSlices, scheduleOf } from './core/time-rules.ts';
+import { schedulePick } from './core/time-rules.ts';
 import { monotonicClock, sleep, systemClock } from './core/timing.ts';
 import type {
   AssetUrl,
@@ -1181,16 +1180,8 @@ export class PlayerApp {
       const correctedNow = this.#clock.now();
       const clock = this.#clock.status;
       const there = timeZone === null ? null : localWallClock(correctedNow, timeZone);
-      // What the events ask for at the corrected clock, so "wrong content at 9" can be told
-      // apart from a wrong clock or zone on the device; "On screen" says what is really showing.
-      // shortcut: the row names the first covering event's playlist, not the one on air after a fallback; derive it from the item on screen if support needs it.
-      const picked = manifest === null ? undefined : coveringSlices(manifest, correctedNow)[0];
       const schedulePicks =
-        manifest === null || scheduleOf(manifest) === null
-          ? '— (no schedule)'
-          : picked === undefined || picked === 0
-            ? 'default playlist'
-            : `playlist ${picked + 1} of ${manifestPlaylists(manifest).length}`;
+        manifest === null ? '— (no schedule)' : schedulePick(manifest, correctedNow);
       sections.push({
         title: 'Content',
         rows: [

@@ -8,7 +8,11 @@ import {
   PlayerClock,
 } from './clock.ts';
 import { EVERY_DAY, makeAppItem, makeManifestV4 } from './fakes.test-support.ts';
-import { coveringSlices } from './time-rules.ts';
+import { coveringScenes } from './time-rules.ts';
+
+/** The covering scenes by id: for a schedule without layouts, its playlists' numbers. */
+const coveringSlices = (...args: Parameters<typeof coveringScenes>): number[] =>
+  coveringScenes(...args).map((scene) => scene.id);
 import { CLOCK_MAX_MS, CLOCK_MIN_MS, type ClockRecord } from './types.ts';
 
 const MINUTE = 60_000;

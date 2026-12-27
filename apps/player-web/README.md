@@ -429,9 +429,10 @@ counter and nothing else.
   `playback_error`.
 - Sound (CMS-242): `core/sound.ts` can give a video its sound once it is on screen, and never
   before. The setting is a constant, muted, so no video is heard yet. One zone would be: the
-  main one, or the first with a video when the main one has none. None is under an emergency
-  message. `src/sound.process.test.ts` tries it in Chromium, where sound is refused and where it
-  is allowed.
+  main one, or the first with a video when the main one has none; in a layout that a schedule
+  names, only the main one so far. None is under an emergency message.
+  `src/sound.process.test.ts` tries it in Chromium, where sound is refused and where it is
+  allowed.
 - A one-item playlist repeats.
 - Shuffle (v2): each round plays every item once in a new Fisher-Yates order; a new round
   never starts with the item that just ended when another item can play.
@@ -757,7 +758,7 @@ sections 6.5 and 14.22), and a Directory app is a built-in app that no version b
 (CMS-142).
 
 **Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
-(`PLAYER_MANIFEST_VERSION`, now 8), the device player since 0.11.0, whose supervisor writes stored-state
+(`PLAYER_MANIFEST_VERSION`, now 9), the device player since 0.11.0, whose supervisor writes stored-state
 level 3 (`DEVICE_STORED_MANIFEST_VERSION` is 7). The device player of 0.10.0 took version 6: its
 supervisor read level 3 and still wrote level 2, so version 7 was reported as
 `manifest_unsupported_version`. A device takes 0.11.0 only after it has run 0.10.0.
@@ -868,7 +869,7 @@ fakes for the state store, the asset store, the API and the presenter, plus
   two zones; the device of the first level 3 release refusing version 7. `makeMap`,
   `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
   (`core/maps.test-support.ts`);
-- manifest v2 to v8 accepted in sync, version 9 refused, version 8 refused by the device
+- manifest v2 to v9 accepted in sync, version 10 refused, version 8 refused by the device
   (its platform takes version 7 from 0.11.0, `platform/local-transport.test.ts`), and version 6
   refused by a player whose platform stores versions 1 to 5 (the device in 0.8.0); a refused
   manifest's publication is remembered, so a heartbeat hint for it does not wake the loop; a

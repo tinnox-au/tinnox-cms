@@ -1,4 +1,8 @@
-import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
+import {
+  wayfindingRefKey,
+  type WayfindingConnectorKind,
+  type WayfindingCoordinate,
+} from '@tinnox/contracts';
 import type { WayfindingRouteV2, WayfindingStepV2 } from '@tinnox/domain';
 
 // The route as the page shows it, as text and as lines on one level: the steps (from
@@ -27,15 +31,20 @@ export function partsText(parts: readonly TextPart[]): string {
 }
 
 /** The picture beside a step: which way it goes, a change of level, or the arrival. */
-export type StepIcon = 'straight' | 'left' | 'right' | 'around' | 'level' | 'arrive';
+export type StepIcon =
+  'straight' | 'left' | 'right' | 'around' | 'lift' | 'stairs' | 'slope' | 'arrive';
 
 /**
- * The step's picture, from its kind and its turn: a change of level for a lift, stairs and the
- * like; the arrival; otherwise the way the step turns (a start says which way to turn on reaching
- * the path), straight on when it turns neither way. A door is gone through straight on.
+ * The step's picture, from its kind and its turn: for a change of level, the lift, the stairs or
+ * the slope (an escalator, a ramp) it is `by`; the arrival; otherwise the way the step turns (a
+ * start says which way to turn on reaching the path), straight on when it turns neither way. A
+ * door is gone through straight on.
  */
-export function stepIcon(step: Pick<WayfindingStepV2, 'kind' | 'turn'>): StepIcon {
-  if (step.kind === 'change_level') return 'level';
+export function stepIcon(
+  step: Pick<WayfindingStepV2, 'kind' | 'turn'>,
+  by?: WayfindingConnectorKind,
+): StepIcon {
+  if (step.kind === 'change_level') return by === 'lift' || by === 'stairs' ? by : 'slope';
   if (step.kind === 'arrive') return 'arrive';
   switch (step.turn) {
     case 'slight_left':
@@ -75,16 +84,18 @@ export interface StepView {
 /**
  * The step list of a route: each step from its parts, with its level. `labelOf` gives a level's
  * label from its reference (the page's level picker uses the same one), or null when unknown.
+ * `changes` are the route's, which a change of level names by its index.
  */
 export function stepViews(
   steps: readonly WayfindingStepV2[],
   selected: number | null,
   labelOf: (levelRef: string) => string | null,
+  changes: WayfindingRouteV2['changes'],
 ): readonly StepView[] {
   return steps.map((step, index) => {
     const parts = stepParts(step);
     return {
-      icon: stepIcon(step),
+      icon: stepIcon(step, step.change === null ? undefined : changes[step.change]?.kind),
       parts,
       text: partsText(parts),
       levelRef: step.level.ref,

@@ -25,7 +25,8 @@ type Video = Pick<HTMLVideoElement, 'muted' | 'volume' | 'paused' | 'play'>;
 
 /**
  * The zone whose videos are heard: the first with a video, so the main zone (0) when it has one.
- * Null when none has.
+ * Null when none has. It does not yet look into a layout that a schedule names (CMS-203): there
+ * only the main zone is heard, and a zone beside it never.
  */
 export function heardZone(manifest: Manifest): number | null {
   const zone = manifestZones(manifest).findIndex(({ assets }) =>

@@ -398,11 +398,11 @@ describe('the device platform', () => {
     expect(platform.manifestVersion).toBe(7);
   });
 
-  it('a Chrome tab has no such rule: it takes the newest version its code reads, version 8', async () => {
+  it('a Chrome tab has no such rule: it takes the newest version its code reads, version 9', async () => {
     // config.ts reads the API origin Vite defines at build time.
     Object.assign(globalThis, { __API_ORIGIN__: 'http://127.0.0.1:9' });
     const { browserPlatform } = await import('./browser-platform.ts');
-    expect(browserPlatform.manifestVersion).toBe(8);
+    expect(browserPlatform.manifestVersion).toBe(9);
   });
 
   it('fails its first read when the supervisor is not running, and says to try again', async () => {

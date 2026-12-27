@@ -148,9 +148,10 @@ describe('migration 0036 on a database that already holds publications', () => {
   it('adds version 8 to the one check, and changes no other constraint, policy, trigger or grant', () => {
     const old = before.constraints.get(SHAPE) as { definition: string };
     expect(old.definition).toContain("'7'::text]");
+    // 9 is 0038's, which this database is upgraded through.
     expect(after.constraints).toEqual(
       new Map(before.constraints).set(SHAPE, {
-        definition: old.definition.replace("'7'::text]", "'7'::text, '8'::text]"),
+        definition: old.definition.replace("'7'::text]", "'7'::text, '8'::text, '9'::text]"),
         validated: true,
       }),
     );
@@ -168,7 +169,8 @@ describe('manifest versions after 0036, as the runtime role', () => {
 
   it('are no other value, and version 8 is held to the rest of the check', async () => {
     for (const changes of [
-      { schemaVersion: 9 },
+      // 9 is a version since 0038.
+      { schemaVersion: 10 },
       { schemaVersion: 0 },
       { schemaVersion: 80 },
       { schemaVersion: null },
