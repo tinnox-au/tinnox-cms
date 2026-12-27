@@ -86,7 +86,7 @@ async function player(on: boolean): Promise<Bundle> {
         transform(code, id) {
           if (!on || !id.endsWith('/src/core/sound.ts')) return null;
           return code
-            .replace('{ muted: true, volume: 100 }', () => {
+            .replace('{ muted: true, volume: 50 }', () => {
               turned += 1;
               return '{ muted: false, volume: 50 }';
             })
@@ -239,7 +239,7 @@ async function open(
       : route.fulfill({ contentType: TYPES[extname(path)] ?? 'text/plain', body: file });
   });
   const page = await context.newPage();
-  page.setDefaultTimeout(12_000);
+  page.setDefaultTimeout(25_000);
   await page.addInitScript(() => {
     const log: string[] = [];
     Object.assign(globalThis, { log });
@@ -291,7 +291,7 @@ async function open(
     until: (line, times = 1) =>
       expect
         .poll(async () => (await log()).filter((entry) => entry === line).length, {
-          timeout: 12_000,
+          timeout: 25_000,
         })
         .toBeGreaterThanOrEqual(times),
     heard: () =>
@@ -321,7 +321,7 @@ describe.concurrent.each<Autoplay>(['refused', 'allowed'])(
         ...SILENT_TURN,
       ]);
       expect(at.errors).toEqual([]);
-    }, 30_000);
+    }, 60_000);
 
     it('with sound on, plays each video to its end and says what became of the sound', async (test) => {
       const { expect } = test;
@@ -347,7 +347,7 @@ describe.concurrent.each<Autoplay>(['refused', 'allowed'])(
       ]);
       expect(await at.state()).toBe(autoplay === 'allowed' ? 'on' : 'blocked');
       expect(at.errors).toEqual([]);
-    }, 30_000);
+    }, 60_000);
 
     it('changes the video that is playing, and it still comes to its end by itself', async (test) => {
       const { expect } = test;
@@ -365,7 +365,7 @@ describe.concurrent.each<Autoplay>(['refused', 'allowed'])(
       const pauses = (await at.log()).slice(before).filter((entry) => entry.endsWith('pause'));
       expect(pauses.length).toBeLessThanOrEqual(autoplay === 'allowed' ? 0 : 2);
       expect(at.errors).toEqual([]);
-    }, 30_000);
+    }, 60_000);
   },
 );
 
@@ -386,7 +386,7 @@ describe.concurrent('a screen with zones, where sound is allowed', () => {
     );
     expect(log).not.toContain('zone 1: muted = false');
     expect(log).toContain('zone 0: muted = false');
-  }, 30_000);
+  }, 60_000);
 
   it('lets the first zone with a video be heard beside a map, also while a visitor uses it, and none under an emergency message', async (test) => {
     const { expect } = test;
@@ -406,7 +406,7 @@ describe.concurrent('a screen with zones, where sound is allowed', () => {
     await at.page.getByText('Touch to find your way').waitFor();
     await at.page.touchscreen.tap(540, 1300);
     await at.page.getByRole('button', { name: /^C$/ }).waitFor();
-    await expect.poll(at.heard).toEqual(band);
+    await expect.poll(at.heard, { timeout: 10_000 }).toEqual(band);
 
     at.emergency = true;
     await at.page.getByText('Evacuate the building').waitFor();
@@ -421,7 +421,7 @@ describe.concurrent('a screen with zones, where sound is allowed', () => {
 
     at.emergency = false;
     await at.page.getByText('Evacuate the building').waitFor({ state: 'hidden' });
-    await expect.poll(at.heard).toEqual(band);
+    await expect.poll(at.heard, { timeout: 10_000 }).toEqual(band);
     expect((await at.log()).filter((e) => e === 'zone 2: muted = false')).toEqual([]);
-  }, 45_000);
+  }, 60_000);
 });

@@ -696,7 +696,6 @@ export class PlayerApp {
         else kiosks.release();
         // Videos play on under a message, without their sound (CMS-242).
         if (shown !== null) sound.hold();
-        else sound.release();
         // A message stops every web item first (CMS-18, section 3.3): the device's web window
         // is told to hide, then every frame leaves the page, and none is prepared or shown
         // until the message is gone. Whether the message can be drawn changes nothing of that.
@@ -708,6 +707,8 @@ export class PlayerApp {
         this.#updateObscured();
         // Report what is drawn now, after the minimum gap (section 6).
         this.#session?.heartbeat.notifyChange();
+        // A session that has ended keeps its silence: a video may play on behind the next screen.
+        if (shown === null && this.#session?.emergency === emergency) sound.release();
       },
     });
     /** The message covers the active manifest's content rectangle (section 1.2). */

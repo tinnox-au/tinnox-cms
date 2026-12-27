@@ -32,6 +32,7 @@ import {
   type TestAsset,
 } from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
+import { ScreenSound } from './core/sound.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
 import type { PlatformWeb } from './core/web.ts';
 import type {
@@ -794,9 +795,12 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     const { app, shown, overlay } = await playing();
     s.message = MESSAGE;
     await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+    const heardAgain = vi.spyOn(ScreenSound.prototype, 'release');
     s.revoked = true;
     await vi.waitFor(() => expect(app.phase).toBe('revoked'), { timeout: 8_000 });
     expect(overlay().hidden).toBe(true);
+    // The message's end is not the end of its silence: no video is heard behind the revoked screen.
+    expect(heardAgain).not.toHaveBeenCalled();
   }, 30_000);
 
   it('a content rectangle larger than the window is fitted and says so in the errors list (CMS-87)', async () => {

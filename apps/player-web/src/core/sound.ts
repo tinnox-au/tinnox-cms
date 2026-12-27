@@ -1,6 +1,6 @@
 // The sound of a screen's videos (CMS-242): the setting, the one zone that is heard, and what the
 // browser allows. Every video starts muted (ui/presenter.ts), as browsers let any video start,
-// and is given its sound here once it is on screen; so nothing is heard of the next video while
+// and is given its sound here once it is revealed; so nothing is heard of the next video while
 // it is prepared unseen, and a browser that refuses sound never costs a video its turn.
 import { manifestZones, type Manifest } from '@tinnox/contracts';
 
@@ -11,13 +11,14 @@ export interface SoundSetting {
 }
 
 /**
- * What became of the setting: `blocked` when the browser refused the last video its sound. It
- * cannot say that anyone hears it: a page is not told of `--mute-audio` or of a silent panel.
+ * What became of the setting: `blocked` when the browser refused the last video its sound, `on`
+ * also before any video has asked. It cannot say that anyone hears it: a page is not told of
+ * `--mute-audio` or of a silent panel.
  */
 export type SoundState = 'on' | 'muted' | 'blocked';
 
 /** The only setting there is until the server sends one: no video is heard. */
-export const SOUND_SETTING: SoundSetting = { muted: true, volume: 100 };
+export const SOUND_SETTING: SoundSetting = { muted: true, volume: 50 };
 
 /** The part of a video element this uses. */
 type Video = Pick<HTMLVideoElement, 'muted' | 'volume' | 'paused' | 'play'>;
@@ -44,7 +45,7 @@ export function volumeOf(volume: number): number {
 /** One for the session, shared by every zone's presenter. */
 export class ScreenSound {
   #setting: SoundSetting;
-  /** The videos on screen, each with its zone. */
+  /** The videos that were revealed and are not yet gone, each with its zone. */
   readonly #videos = new Map<Video, number>();
   #heard: number | null = null;
   /** An emergency message is active. */
@@ -82,19 +83,17 @@ export class ScreenSound {
 
   /** An emergency message is active from now: no video is heard under it. */
   hold(): void {
-    if (this.#held) return;
     this.#held = true;
     this.#applyAll();
   }
 
   /** No message is active any more. */
   release(): void {
-    if (!this.#held) return;
     this.#held = false;
     this.#applyAll();
   }
 
-  /** `video` is on screen in `zone` from now, until the returned call. */
+  /** `video` was revealed in `zone`; it is given its sound until the returned call. */
   add(zone: number, video: Video): () => void {
     this.#videos.set(video, zone);
     this.#apply(video, zone);
