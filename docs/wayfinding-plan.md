@@ -2449,3 +2449,19 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut or d
 **Not verified:** a real iPhone, iPad or Android phone; GPS; a published link.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
+
+### 14.61 "Share this route" on the phone page (CMS-207, 27 December 2026)
+
+**Asked for.** Michael, 27 December: close the gap to Mappedin, "start with easy ones and non security critical ones" (CMS-206). This is the first of three steps on the phone page. Built by Opus 5.6, the tests first.
+
+- **What it does.** A walking or step-free route on a page opened through a link has a button "Share this route" beside its length and time. A tap gives the phone's own share sheet the link's address with `from`, `to` and `step-free`. Where the browser has no share sheet, or it does not open, the page copies the address and says so; where neither works, it says that. Closing the share sheet says nothing.
+- **What was already there.** `wayfindingRouteAddress` (`packages/domain`) makes the address, as for a kiosk's code; it now takes a start of null and leaves it out. The page that opens the address needed no change. `routeToShare` (`src/core/deep-link.ts`) says when there is something to share, and `src/platform/share.ts` passes it on.
+- **No position in an address.** A route that starts at the phone's position is shared with its destination alone; the page that opens it starts at the link's own place, or asks.
+- **Not offered** for a vehicle, as an address has no key for it or for its height; nor in the files mode, which has no link.
+- **The texts.** "About this map" and its twin in `docs/wayfinding-privacy-draft.md` say what a shared address holds, and that the rest stays on the phone unless a route is shared. The rule in `docs/wayfinding-deep-links.md` that an address carries nothing about a visitor now says: nothing but the route they chose to pass on, and never a position.
+
+**Still owed: a lawyer's read** of those sentences, with the rest of that draft, before the first external customer (section 4 of the draft).
+
+**Not verified:** a real phone's share sheet, in Safari or Chrome. The tests stand in for it; the copy was looked at in Chromium.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency or change of the content policy.

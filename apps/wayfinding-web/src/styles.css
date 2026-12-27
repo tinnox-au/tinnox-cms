@@ -536,7 +536,8 @@ button:disabled {
   color: var(--muted);
 }
 
-.position-alert {
+.position-alert,
+.share-note {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
   border-radius: 0.5rem;
@@ -552,6 +553,15 @@ button:disabled {
 /* The route: how far and how long, then the steps. */
 .steps-panel {
   margin-top: 0.75rem;
+}
+
+/* The summary and "Share this route" in a row; the button under it where the two do not fit. */
+.summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
 }
 
 .route-summary {
@@ -671,7 +681,8 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 
-.picker-close {
+.picker-close,
+.share {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;

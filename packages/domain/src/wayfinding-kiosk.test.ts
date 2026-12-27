@@ -738,6 +738,11 @@ describe('the code’s address', () => {
     );
   });
 
+  it('has no start where there is none to name: a phone that starts at its own position', () => {
+    expect(wayfindingRouteAddress(LINK, null, 'shoes', false)).toBe(`${LINK}&to=shoes`);
+    expect(wayfindingRouteAddress(LINK, null, 'shoes', true)).toBe(`${LINK}&to=shoes&step-free=1`);
+  });
+
   it.each([
     ['no link', null, 'info', 'shoes'],
     ['a link of another form', `${LINK}&x=1`, 'info', 'shoes'],

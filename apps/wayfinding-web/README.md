@@ -300,7 +300,8 @@ src/core        Decisions, no DOM and no map library (unit-tested in Node)
   geometry.ts     bounds, what Recentre fits, the accuracy circle
   findings.ts     the checker's findings as plain text
   fragment.ts     the address fragment: the token and the deep-link values, or nothing
-  deep-link.ts    what a link asks for once the map is known (start, destination, mode, level)
+  deep-link.ts    what a link asks for once the map is known (start, destination, mode, level), and
+                  the address of the route on the page, for "Share this route"
   closures.ts     the closures in force at a moment, and the note about them
   page-messages.ts the sentences a visitor gets when there is no map to show
 src/platform    Browser APIs behind small interfaces
@@ -309,6 +310,7 @@ src/platform    Browser APIs behind small interfaces
                   checks the map
   page-source.ts  loadPage: which of the two, and the map checked, before anything is drawn
   geolocation.ts  watchPosition
+  share.ts        an address to the phone's share sheet, else to the clipboard
   wake-lock.ts    Screen Wake Lock
 src/ui          DOM helpers, the place picker and the MapLibre layer (map-view.ts)
 src/app.ts      Wiring: events in, view out
@@ -386,6 +388,9 @@ Caddy profile, Remove Profile. On the Mac, deleting
   *server's* clock (the answer's `Date` header sets the difference from the phone's), so a phone
   with the wrong time does not open a closed path early. A link's page also holds "About this
   map" (`index.html`; the draft text is `docs/wayfinding-privacy-draft.md`).
+- **"Share this route"** (CMS-207), beside the summary of a walking or step-free route: the link's
+  address with `from`, `to` and `step-free`, to the phone's share sheet, else copied. A start at
+  the phone's position is left out. None for a vehicle, and none in the files mode.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
   build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
   and the other headers on every answer of the page and its files, the worker's file and a 404

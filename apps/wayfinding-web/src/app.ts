@@ -1,6 +1,7 @@
+import { wayfindingLinkAddress } from '@tinnox/contracts';
 import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { closureNote } from './core/closures.ts';
-import { deepLinkEvents } from './core/deep-link.ts';
+import { deepLinkEvents, routeToShare } from './core/deep-link.ts';
 import { loadProblemText, type LoadProblem } from './core/findings.ts';
 import type { DeepLink } from './core/fragment.ts';
 import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
@@ -22,6 +23,7 @@ import { DEVELOPER_TEXT } from './developer-text.ts';
 import { stepsSignature } from './core/steps.ts';
 import type { PositionWatch } from './platform/geolocation.ts';
 import type { LinkLoad, PageLoad } from './platform/page-source.ts';
+import type { ShareResult } from './platform/share.ts';
 import type { ScreenWakeLock } from './platform/wake-lock.ts';
 import { el, partNodes, requireElement, setLine, setParts } from './ui/dom.ts';
 import { icon } from './ui/icons.ts';
@@ -38,6 +40,8 @@ export interface AppDependencies {
   readonly link: DeepLink;
   /** The page's own host, shown under the title: it is where the visitor can see they are. */
   readonly host: string;
+  /** The page's own origin, which the address of a shared route begins with. */
+  readonly origin: string;
   /**
    * True in `vite dev` and the files build only (src/developer-text.ts): then, and only then, the
    * page shows what the checker and the open said. A visitor's page shows a fixed sentence.
@@ -59,9 +63,19 @@ export interface AppDependencies {
   readonly clock: () => number;
   /** Loads the page again from its address, as it is now. */
   readonly restart: () => void;
+  /** Passes an address on; called straight from the tap (platform/share.ts). */
+  readonly share: (address: string) => Promise<ShareResult>;
 }
 
 const TICK_MS = 1000;
+
+/** What the page says after "Share this route"; nothing where the phone's share sheet opened. */
+const SHARE_NOTES: Readonly<Record<ShareResult, string | null>> = {
+  offered: null,
+  copied: 'The address of this route is copied. Paste it into a message to share the route.',
+  failed:
+    'This browser could not share or copy the route. Open the map in your phone’s main browser and try again.',
+};
 
 function findingList(lines: readonly string[]): HTMLOListElement {
   return el(
@@ -111,6 +125,8 @@ export function startApp(deps: AppDependencies): void {
   const routeSummary = requireElement('route-summary', HTMLParagraphElement);
   const summaryDistance = requireElement('summary-distance', HTMLSpanElement);
   const summaryDetail = requireElement('summary-detail', HTMLSpanElement);
+  const share = requireElement('share', HTMLButtonElement);
+  const shareNote = requireElement('share-note', HTMLParagraphElement);
   const summaryWithSteps = requireElement('summary-with-steps', HTMLParagraphElement);
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
@@ -154,10 +170,15 @@ export function startApp(deps: AppDependencies): void {
   let stepSignature: string | null = null;
   let stepButtons: HTMLButtonElement[] = [];
   let noteSignature = '';
+  /** What came of sharing, and the address it was of: another route takes the sentence away. */
+  let shared: { readonly address: string; readonly result: ShareResult } | null = null;
   let levelSignature = '';
   /** The server's clock less the phone's, once a link is open: closures end at the server's time. */
   let clockOffsetMs = 0;
   const closureNow = () => deps.clock() + clockOffsetMs;
+
+  const linkAddress =
+    deps.link.token === null ? null : wayfindingLinkAddress(deps.origin, deps.link.token);
 
   const dispatch = (event: SessionEvent) => {
     state = reduceSession(state, event);
@@ -215,6 +236,12 @@ export function startApp(deps: AppDependencies): void {
     routeSummary.hidden = summary === null;
     summaryPace.hidden = summary === null;
     setLine(summaryWithSteps, view.withSteps);
+    const address = routeToShare(linkAddress, state);
+    share.hidden = address === null;
+    setLine(
+      shareNote,
+      shared !== null && shared.address === address ? SHARE_NOTES[shared.result] : null,
+    );
     if (summary !== null) {
       if (summaryDistance.textContent !== summary.distance) {
         summaryDistance.textContent = summary.distance;
@@ -367,6 +394,18 @@ export function startApp(deps: AppDependencies): void {
   // Called straight from the tap: Safari asks for location permission only in a user gesture.
   locate.addEventListener('click', watchPosition);
   recentre.addEventListener('click', () => mapView?.recentre(viewSession(state, deps.clock())));
+
+  share.addEventListener('click', () => {
+    const address = routeToShare(linkAddress, state);
+    if (address === null) return;
+    // The sentence goes first, so that the same one is announced again.
+    shared = null;
+    render();
+    void deps.share(address).then((result) => {
+      shared = { address, result };
+      render();
+    });
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || state.tracking !== 'on') return;

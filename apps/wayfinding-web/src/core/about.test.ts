@@ -73,8 +73,18 @@ describe('the About panel', () => {
     expect(text).toMatch(/on your phone/);
   });
 
+  it('says what a shared route holds, and that nothing else of the trip leaves the phone', () => {
+    const text = PARAGRAPHS.join(' ');
+    expect(text).toMatch(/where you are going stay on your phone, unless you share a route\./);
+    expect(text).toMatch(
+      /If you tap "Share this route", the address you share holds your starting place, your destination and whether you asked to avoid steps/,
+    );
+    expect(text).toMatch(/it never holds your phone's position/);
+  });
+
   it('names the buttons the page has', () => {
     expect(INDEX).toContain('>Show my position<');
+    expect(INDEX).toContain('>Share this route<');
     expect(APP).toContain("label: 'Use my position (GPS)'");
   });
 
@@ -123,5 +133,7 @@ describe('the draft text beside it', () => {
     expect(paragraph).toMatch(/at most two for one address in ten minutes/);
     expect(paragraph).toMatch(/scrambled \(keyed\) form of the address/);
     expect(paragraph).toMatch(/history may keep the address/);
+    expect(paragraph).toMatch(/unless you share a route/);
+    expect(paragraph).toMatch(/never holds your phone's position/);
   });
 });

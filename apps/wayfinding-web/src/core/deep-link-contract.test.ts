@@ -141,6 +141,12 @@ describe('docs/wayfinding-deep-links.md and the parser', () => {
     expect(DOC).toMatch(/posts the token alone/);
   });
 
+  it('says what an address may hold of a visitor: the route they share, and never a position', () => {
+    const making = section('Making an address');
+    expect(making).toMatch(/the visitor pressed "Share this route"/);
+    expect(making).toMatch(/never a position or any coordinate/);
+  });
+
   it('reads the address the operator side makes: a link address has the token in its fragment', () => {
     const address = wayfindingLinkAddress('https://map.example.test', TOKEN);
     const url = new URL(address);

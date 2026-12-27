@@ -171,10 +171,14 @@
         <section id="steps-panel" class="steps-panel" aria-labelledby="steps-heading" hidden>
           <h2 id="steps-heading" class="visually-hidden">Directions</h2>
           <!-- Not live: the length changes with almost every fix. -->
-          <p id="route-summary" class="route-summary" hidden>
-            <span id="summary-distance" class="summary-distance"></span>
-            <span id="summary-detail" class="summary-detail"></span>
-          </p>
+          <div class="summary-row">
+            <p id="route-summary" class="route-summary" hidden>
+              <span id="summary-distance" class="summary-distance"></span>
+              <span id="summary-detail" class="summary-detail"></span>
+            </p>
+            <button id="share" class="share" type="button" hidden>Share this route</button>
+          </div>
+          <p id="share-note" class="share-note" aria-live="polite" hidden></p>
           <p id="summary-with-steps" class="summary-with-steps" hidden></p>
           <p id="summary-pace" class="summary-pace" hidden></p>
           <div id="level-notes" class="level-notes"></div>
@@ -204,7 +208,10 @@
               This page keeps nothing on your phone. It sets no cookie, uses no storage and has no
               analytics. Your browser’s history may keep the address you opened, as it does for any
               page; delete that entry if other people use your phone. What you search for, where you
-              start and where you are going stay on your phone.
+              start and where you are going stay on your phone, unless you share a route. If you tap
+              “Share this route”, the address you share holds your starting place, your destination
+              and whether you asked to avoid steps, so anyone who gets it can see them; it never
+              holds your phone’s position.
             </p>
             <p>
               Your location is used only after you tap “Show my position” or “Use my position

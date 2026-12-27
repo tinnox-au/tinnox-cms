@@ -87,12 +87,14 @@ function startWith(
     loadPage: () => Promise.resolve(load),
     link: parseFragment('#t=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_'),
     host: 'map.example.test',
+    origin: 'https://map.example.test',
     development,
     positionWatch: { start: () => () => undefined },
     wakeLock: { request: () => undefined },
     createMapView: () => null,
     clock: Date.now,
     restart: () => undefined,
+    share: () => Promise.resolve('offered'),
     ...overrides,
   };
   startApp(deps);

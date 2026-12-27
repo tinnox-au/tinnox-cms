@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { deepLinkEvents } from './deep-link.ts';
+import { deepLinkEvents, routeToShare } from './deep-link.ts';
 import { parseFragment, type DeepLink } from './fragment.ts';
 import { INITIAL_SESSION, reduceSession, viewSession, type SessionState } from './session.ts';
-import { refOf, shoppingCentre } from './site.test-support.ts';
+import { devChecked, refOf, shoppingCentre } from './site.test-support.ts';
 
 const CENTRE = shoppingCentre();
 const loaded = reduceSession(INITIAL_SESSION, { type: 'map_loaded', checked: CENTRE });
@@ -83,5 +83,65 @@ describe('what a link asks for, once the map is known', () => {
     expect(state.destinationRef).toBe(SHOP);
     expect(state.mode).toBe('step_free');
     expect(state.shownLevel).toBe('b1');
+  });
+});
+
+describe('the address of the route on the page, for sharing', () => {
+  const LINK = `https://map.example.test/#t=${'A'.repeat(43)}`;
+  /** What the page that opens a shared address shows. */
+  const reopened = (address: string | null): SessionState =>
+    deepLinkEvents(site, parseFragment(new URL(address ?? '').hash), null).reduce(
+      reduceSession,
+      loaded,
+    );
+
+  it('is the link with the start and the destination, and opens the same route', () => {
+    const state = apply({ from: DESK, to: SHOP });
+    const address = routeToShare(LINK, state);
+    expect(address).toBe(`${LINK}&from=${DESK}&to=${SHOP}`);
+    expect(reopened(address).plan).toEqual(state.plan);
+  });
+
+  it('asks for the route that avoids steps when that is the one on the page', () => {
+    const state = apply({ from: DESK, to: SHOP, stepFree: true });
+    const address = routeToShare(LINK, state);
+    expect(address).toBe(`${LINK}&from=${DESK}&to=${SHOP}&step-free=1`);
+    expect(reopened(address).mode).toBe('step_free');
+  });
+
+  it('names no start, and no coordinate, when the start is the phone’s position', () => {
+    // A good fix beside a path outdoors: the route starts at it.
+    const path = site.checked.map.paths.features.find(
+      ({ properties, geometry }) =>
+        site.levelByKey.get(properties.level)?.outdoor === true && geometry.coordinates.length > 1,
+    );
+    const [lon, lat] = path?.geometry.coordinates[0] ?? [0, 0];
+    const fix = { lon, lat, accuracyM: 5, at: 1_000, headingDeg: null };
+    const state = [
+      { type: 'start_chosen' as const, start: { kind: 'gps' as const }, at: 0 },
+      { type: 'tracking_requested' as const },
+      { type: 'fix_received' as const, fix },
+      { type: 'destination_chosen' as const, ref: SHOP },
+    ].reduce(reduceSession, loaded);
+    expect(state.plan).toMatchObject({ kind: 'route', from: 'position' });
+    expect(routeToShare(LINK, state)).toBe(`${LINK}&to=${SHOP}`);
+  });
+
+  it('is none with no route to share, and none on a page with no link', () => {
+    expect(routeToShare(LINK, loaded)).toBeNull();
+    expect(routeToShare(LINK, apply({ to: SHOP }))).toBeNull();
+    expect(routeToShare(null, apply({ from: DESK, to: SHOP }))).toBeNull();
+  });
+
+  it('is none for a vehicle: an address cannot say that, nor the vehicle’s height', () => {
+    const yard = reduceSession(INITIAL_SESSION, { type: 'map_loaded', checked: devChecked() });
+    const [from, to] = yard.site?.destinations ?? [];
+    const state = [
+      { type: 'height_set' as const, heightM: 3, at: 0 },
+      { type: 'start_chosen' as const, start: { kind: 'place' as const, ref: from?.ref ?? '' } },
+      { type: 'destination_chosen' as const, ref: to?.ref ?? '' },
+    ].reduce(reduceSession, yard);
+    expect(state).toMatchObject({ mode: 'vehicle', plan: { kind: 'route' } });
+    expect(routeToShare(LINK, state)).toBeNull();
   });
 });
