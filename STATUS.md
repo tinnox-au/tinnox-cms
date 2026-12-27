@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 242
+next_id: 243
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -94,7 +94,6 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
-| CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | - | 27 Dec |
 
 ## In progress
 
@@ -120,8 +119,7 @@ None.
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
-| CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | - | 27 Dec |
-| CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | - | 27 Dec |
+| CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -139,6 +137,9 @@ None.
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | #385 | 27 Dec |
 | CMS-210 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | Michael 27 Dec | #386 | 27 Dec |
 | CMS-240 | Player: a push no longer cuts the first picture of its own playlist short | Michael 27 Dec | #387 | 27 Dec |
+| CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | #389 | 27 Dec |
+| CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | #388 | 27 Dec |
+| CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | #390 | 27 Dec |
 
 ## Done, last 14 days
 
@@ -244,6 +245,7 @@ None.
 - 27 Dec: Michael's answers: a separate data fetcher may fetch, on the test server only until its firewall is proven there. WeatherAPI.com's free plan now, the paid plan after the first confirmed customer.
 - 27 Dec: RSS starts with sites TINNOX staff approved. One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
 - 27 Dec: 27 Dec: pull request 379 is open for review, nothing merged or deployed: the data fetcher's box for weather (built against stand-ins, no request to the provider) and the design corrected to Michael's answers. The manifest part, migration, API, player and portal wait for the version 9 base.
+- 27 Dec: 27 Dec: pull request 379 (the data fetcher's box) was merged. Pull request 392 is open with the fixes from its independent review: only a unit of the server starts the data fetcher, after its proof. Nothing switched on or deployed.
 
 ### CMS-6
 from: CMS-1
@@ -1124,6 +1126,7 @@ Merged on Michael's word, both parts (374 the base, 375 the dates), CI green, re
 - 27 Dec: Phase 1 done: the design is committed on branch claude/schedule-layouts-e89dff (docs/portal-v2/schedule-layouts.md), not pushed. It waits for Michael's answers to its decisions; nothing is built.
 - 27 Dec: Michael said yes to the design and to building it: three small migrations with one new column permission, and the fallback may be a layout too.
 - 27 Dec: The server counts a schedule's items before loading them. Leftover risks come to Michael one by one with their test result.
+- 27 Dec: Second pull request open for review: an event can show a layout (steps 6 to 10), on top of the base. Nothing merged; the switch is off.
 
 ### CMS-204
 from: CMS-112
@@ -1133,6 +1136,7 @@ from: CMS-189
 
 **Notes**
 - 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
+- 27 Dec: 27 Dec: Michael, on damaged videos with Dolby sound (AC-3, E-AC-3) that pass today but freeze in Chrome: "refuse them". Work goes on without the AC-3 parser. Still for Michael: the two costs in the note, and the merge.
 
 ### CMS-206
 from: CMS-112
@@ -1248,3 +1252,6 @@ from: CMS-206
 
 ### CMS-241
 from: CMS-199
+
+### CMS-242
+from: CMS-17
