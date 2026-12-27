@@ -7,6 +7,7 @@ import {
   type Presenter,
 } from './playback.ts';
 import type { ZonePlayEvent } from './play-recorder.ts';
+import type { ScreenSound } from './sound.ts';
 import type { Clock, Sleep } from './types.ts';
 import { viewOffset, ZoneSet, type ZonePresenter } from './zones.ts';
 
@@ -27,6 +28,8 @@ export interface PlaybackSessionDeps {
   /** What zone `zone` (1 or more) plays. */
   onZoneEvent(zone: number, event: PlaybackEvent): void;
   readonly timings?: PlaybackTimings;
+  /** Told the publication the main zone reads, which says whose videos are heard (CMS-242). */
+  readonly sound?: Pick<ScreenSound, 'adopt'>;
   /**
    * Play records (CMS-16): what every zone reveals, ends and clears, with the item's index in the
    * publication, and the stop of each zone's loop. A reveal is told after `onEvent` and
@@ -163,6 +166,7 @@ export class PlaybackSession {
             if (due) this.#zonesDue = true;
             throw err;
           }
+          deps.sound?.adopt(manifest);
           // Before adopt, which runs before any woken zone reads: so a zone reads the views of
           // the version just read, and a zone that adopt creates is not woken before its first item.
           if (due) zones.wake();

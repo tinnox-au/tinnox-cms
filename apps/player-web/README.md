@@ -426,6 +426,11 @@ counter and nothing else.
 - Videos are `muted` and `playsInline`, play once, and advance on `ended`. A watchdog of
   `durationMs × 1.25 + 5 s` skips a video that has not ended by then and reports
   `playback_error`.
+- Sound (CMS-242): `core/sound.ts` can give a video its sound once it is on screen, and never
+  before. The setting is a constant, muted, so no video is heard yet. One zone would be: the
+  main one, or the first with a video when the main one has none. None is under an emergency
+  message. `src/sound.process.test.ts` tries it in Chromium, where sound is refused and where it
+  is allowed.
 - A one-item playlist repeats.
 - Shuffle (v2): each round plays every item once in a new Fisher-Yates order; a new round
   never starts with the item that just ended when another item can play.
@@ -984,7 +989,8 @@ These are properties of running in a browser. None of them is solved here.
   screen saver; configure the operating system for that.
 - **Autoplay policy.** Videos are muted and inline, which browsers normally allow to
   start without a user gesture. If a browser blocks it anyway, the item is skipped and
-  reported as `playback_error`. Audio is out of scope.
+  reported as `playback_error`. A video whose sound the browser refuses plays on without it
+  (`core/sound.ts`).
 - **Full screen.** The page fills the window. Entering browser full-screen or kiosk mode
   is done by whoever sets up the machine (for example `F11`, or starting the browser
   with its kiosk option); the page cannot do it without a user gesture.

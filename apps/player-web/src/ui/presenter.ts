@@ -29,6 +29,7 @@ import { AbortedError, PlayerFault, throwIfAborted } from '../core/errors.ts';
 import { KioskDriver, type KioskClock, type KioskSessions } from '../core/kiosk.ts';
 import type { MapScreens } from '../core/maps.ts';
 import type { Presenter, ShownItem } from '../core/playback.ts';
+import type { ScreenSound } from '../core/sound.ts';
 import type { AssetUrl } from '../core/types.ts';
 import {
   awaitWindowReady,
@@ -256,6 +257,8 @@ export class DomPresenter implements Presenter {
   readonly #maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null;
   /** Null in a test that takes no touch: every map is then the resting view. */
   readonly #kiosk: PresenterKiosk | null;
+  /** Null in a test that plays no sound: every video is then muted. */
+  readonly #sound: Pick<ScreenSound, 'add'> | null;
   /** The device's last answer about touch; false before the first. */
   #takesTouch = false;
 
@@ -267,6 +270,7 @@ export class DomPresenter implements Presenter {
     web: PresenterWeb | null = null,
     maps: Pick<MapScreens, 'screenFor' | 'kioskFor'> | null = null,
     kiosk: PresenterKiosk | null = null,
+    sound: Pick<ScreenSound, 'add'> | null = null,
   ) {
     this.#stage = stage;
     this.#zone = zone;
@@ -275,6 +279,7 @@ export class DomPresenter implements Presenter {
     this.#web = web;
     this.#maps = maps;
     this.#kiosk = kiosk;
+    this.#sound = sound;
     this.#contentEl = stage.box(zone);
   }
 
@@ -800,6 +805,7 @@ export class DomPresenter implements Presenter {
   } {
     const video = document.createElement('video');
     // Muted, inline, no controls: the conditions under which browsers allow unattended autoplay.
+    // Its sound, if it has any, comes when it is revealed (core/sound.ts).
     video.muted = true;
     video.defaultMuted = true;
     video.playsInline = true;
@@ -808,11 +814,20 @@ export class DomPresenter implements Presenter {
     video.preload = 'auto';
     video.disablePictureInPicture = true;
     let disposed = false;
-    const layer = this.#mountMedia(video, asset, 'video', () => {
+    let leaveSound: (() => void) | undefined;
+    const mounted = this.#mountMedia(video, asset, 'video', () => {
       disposed = true;
+      leaveSound?.();
       releaseVideo(video);
       source.release();
     });
+    const layer: NewLayer = {
+      ...mounted,
+      reveal: (fade) => {
+        mounted.reveal(fade);
+        leaveSound = this.#sound?.add(this.#zone, video);
+      },
+    };
 
     const finished = new Promise<void>((resolve, reject) => {
       video.addEventListener(
