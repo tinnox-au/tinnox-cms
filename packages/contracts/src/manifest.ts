@@ -611,11 +611,10 @@ export type ManifestItemV8 = z.infer<typeof ManifestItemV8Schema>;
 
 /**
  * Manifest version 8 (CMS-199, docs/portal-v2/schedule-event-dates.md section 3): version 7 with
- * a first and a last day on every event of `schedule`, and with the app settings of today, the
- * place for what the text app gains (CMS-200). The browser player reads it; no Linux release does
- * yet, and none may before CMS-200's part is in. Until then it may still gain a field, optional
- * and absent when not used; after that an addition is version 9. A player that does not read it
- * reports `manifest_unsupported_version` and keeps its last content.
+ * a first and a last day on every event of `schedule`, and with the size, weight and side a text
+ * app may have (`TEXT_LOOK_KEYS`, CMS-200), each absent when not chosen. With both it is complete:
+ * an addition is version 9. The browser player reads it; no Linux release does yet. A player that
+ * does not read it reports `manifest_unsupported_version` and keeps its last content.
  */
 export const ManifestV8Schema = manifestV2Object
   .extend({

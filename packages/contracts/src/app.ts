@@ -149,6 +149,13 @@ export const AppContentSchema = z.discriminatedUnion('type', [
 ]);
 export type AppContent = z.infer<typeof AppContentSchema>;
 
+/** True for a text app with a size, weight or side of its own, which needs manifest version 8. */
+export function hasTextLook(content: AppContent): boolean {
+  return (
+    content.type === 'text' && TEXT_LOOK_KEYS.some((key) => content.settings[key] !== undefined)
+  );
+}
+
 export const AppDtoSchema = z
   .object({
     id: AppIdSchema,

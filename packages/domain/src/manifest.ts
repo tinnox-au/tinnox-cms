@@ -1,4 +1,5 @@
 import {
+  hasTextLook,
   MANIFEST_SCHEMA_VERSION,
   MANIFEST_SCHEMA_VERSION_V2,
   MANIFEST_SCHEMA_VERSION_V3,
@@ -49,23 +50,28 @@ export function needsV2(draft: PublicationDraft): boolean {
   );
 }
 
-/** True when the draft uses something only manifest version 8 carries: a date on an event. */
+/**
+ * True when the draft uses something only manifest version 8 carries: a date on an event, or a
+ * text app with a size, weight or side of its own. The compiler reminds nobody of the second:
+ * such settings are assignable to the older versions' types, and refused by their schemas.
+ */
 function needsV8(draft: PublicationDraft): boolean {
   return (
-    draft.schedule !== null &&
-    draft.schedule.events.some((event) => event.startDate !== null || event.endDate !== null)
+    draft.items.some((item) => item.kind === 'app' && hasTextLook(item.content)) ||
+    (draft.schedule !== null &&
+      draft.schedule.events.some((event) => event.startDate !== null || event.endDate !== null))
   );
 }
 
 /**
  * The oldest manifest version that carries the draft: 8 with a first or a last day on an event
- * of its schedule (CMS-199), else 7 with a map (wayfinding step 3.1) or a directory app
- * (CMS-142; with a layout, a schedule or neither, and with web items or none), else 6 with a
- * web item (CMS-18), else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2
- * option, else 1. So version 8 is written exactly when something in the draft needs it
- * (`needsV8`), version 7 exactly when an item is a map or a directory, which versions 3 to 6
- * refuse, and version 6 exactly when one is a web item and neither, and every other screen
- * keeps getting the version it got before.
+ * of its schedule (CMS-199) or a text app with a look of its own (CMS-200), else 7 with a map
+ * (wayfinding step 3.1) or a directory app (CMS-142; with a layout, a schedule or neither, and
+ * with web items or none), else 6 with a web item (CMS-18), else 5 with a layout, 4 with a
+ * schedule, 3 with an app, 2 with a v2 option, else 1. So version 8 is written exactly when
+ * something in the draft needs it (`needsV8`), version 7 exactly when an item is a map or a
+ * directory, which versions 3 to 6 refuse, and version 6 exactly when one is a web item and
+ * neither, and every other screen keeps getting the version it got before.
  */
 export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 {
   if (needsV8(draft)) return MANIFEST_SCHEMA_VERSION_V8;
@@ -322,6 +328,11 @@ export interface PlanPublicationInput {
    * directory item is refused.
    */
   readonly directoryEnabled?: boolean;
+  /**
+   * Whether what needs manifest version 8 is switched on (MANIFEST_V8_ENABLED, CMS-200). Absent
+   * or false: a text app with a size, weight or side of its own is refused.
+   */
+  readonly textLookEnabled?: boolean;
 }
 
 // The type only: markPlanned stays off the package's entry (planned.ts, DEC-23).
@@ -348,6 +359,7 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
     input.playback,
     { enabled: input.webPagesEnabled === true },
     input.directoryEnabled === true,
+    input.textLookEnabled === true,
   );
   if (!built.ok) return built;
   const issues = [...touchWithWebIssues(built.draft.items), ...input.route.validate(built.draft)];

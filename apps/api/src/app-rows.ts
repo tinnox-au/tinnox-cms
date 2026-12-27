@@ -2,7 +2,7 @@
  * The app row as the app and playlist routes read it, and its DTO. Outside routes/ because
  * both route files share it (decision D6).
  */
-import { AppContentSchema, type AppDto } from '@tinnox/contracts';
+import { AppContentSchema, TEXT_LOOK_KEYS, type AppContent, type AppDto } from '@tinnox/contracts';
 import { bigintToNumber, iso } from './db-helpers.ts';
 import { HttpError } from './errors.ts';
 
@@ -15,6 +15,23 @@ import { HttpError } from './errors.ts';
 export const directoriesOff = (
   message = 'Directories are not switched on yet: screens cannot show one until their player is updated.',
 ): HttpError => new HttpError('conflict', message);
+
+/**
+ * The refusal of a size, weight or side given to a text app that has none while
+ * MANIFEST_V8_ENABLED is off (CMS-200; docs/portal-v2/schedule-event-dates.md section 6): 400, by
+ * setting, as the dates of a schedule event are refused.
+ */
+export const textLookOff = ({ settings }: AppContent): HttpError =>
+  new HttpError(
+    'validation_failed',
+    'A text app cannot have a size, weight or alignment of its own yet: they will be switched on once the players are updated.',
+    {
+      details: TEXT_LOOK_KEYS.filter((key) => key in settings).map((key) => ({
+        path: `content.settings.${key}`,
+        message: 'This cannot be chosen yet: it is not switched on.',
+      })),
+    },
+  );
 
 export interface AppRow {
   id: string;

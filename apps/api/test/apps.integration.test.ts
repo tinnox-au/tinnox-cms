@@ -88,7 +88,7 @@ describe('apps', () => {
   let alice: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true' });
+    t = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true', MANIFEST_V8_ENABLED: 'true' });
     org = await createOrg('Apps A');
     alice = await signIn(t, org);
   });

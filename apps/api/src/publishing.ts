@@ -829,6 +829,7 @@ export function planDraft(
     route: ctx.delivery.get(display.route),
     webPagesEnabled,
     directoryEnabled: ctx.config.directoryAppsEnabled,
+    textLookEnabled: ctx.config.manifestV8Enabled,
   });
 }
 

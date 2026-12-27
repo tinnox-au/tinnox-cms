@@ -3,6 +3,7 @@ import {
   ABSOLUTE,
   APP_TEXT_LIMITS,
   AppContentSchema,
+  hasTextLook,
   AppCreateSchema,
   AppPatchSchema,
   ClockSettingsSchema,
@@ -456,6 +457,17 @@ describe('built-in apps', () => {
     }
     // The other types take none of them.
     expect(ok(ClockSettingsSchema, { ...SETTINGS.clock, textAlign: 'left' })).toBe(false);
+  });
+
+  it('tells a Text app with a look of its own from every other app (hasTextLook)', () => {
+    const text = SETTINGS.text;
+    const has = (type: string, settings: unknown) =>
+      hasTextLook(AppContentSchema.parse({ type, settings }));
+    expect(has('text', text)).toBe(false);
+    expect(has('text', { ...text, textSize: 'small' })).toBe(true);
+    expect(has('text', { ...text, textWeight: 'normal' })).toBe(true);
+    expect(has('text', { ...text, textAlign: 'left' })).toBe(true);
+    expect(has('clock', SETTINGS.clock)).toBe(false);
   });
 
   it('refuses a type with the settings of another', () => {
