@@ -432,7 +432,7 @@ button:disabled {
 }
 
 .map-message {
-  margin: 0;
+  margin: 0.5rem 0 0;
   padding: 0.75rem 1rem;
   background: var(--panel);
 }
@@ -509,6 +509,11 @@ button:disabled {
   border-radius: 1.125rem 1.125rem 0 0;
   background: var(--bg);
   box-shadow: 0 -4px 14px var(--shadow);
+}
+
+/* No map to lie over. */
+.map-panel[hidden] + .sheet {
+  margin-top: 0;
 }
 
 /* The sheet lies over the map's lowest 1.125rem: the zoom buttons stand clear of it. */
@@ -1001,11 +1006,6 @@ button:disabled {
 
 .offline-tag span {
   display: block;
-}
-
-/* No map to lie over. */
-.map-head:has(~ .map[hidden]) .offline-tag {
-  display: none;
 }
 
 /* "About this map": a quiet panel at the foot of the sheet. */

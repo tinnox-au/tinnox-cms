@@ -120,7 +120,6 @@
         </div>
         <p id="level-shown" class="visually-hidden" aria-live="polite" hidden></p>
         <div id="map" class="map"></div>
-        <p id="map-message" class="map-message" hidden></p>
       </section>
 
       <section id="sheet" class="sheet" aria-labelledby="sheet-heading">
@@ -151,7 +150,11 @@
           <p id="position-detail" class="position-detail" hidden></p>
           <!-- Where the dot on the map is, in words. Not announced: it changes with every step. -->
           <p id="position-near" class="position-detail" hidden></p>
-          <p id="wake-note" class="wake-note" hidden></p>
+          <!-- Here from the start, and empty: a screen reader reads what comes into it, each alone. -->
+          <div role="status" aria-atomic="false">
+            <p id="map-message" class="map-message" hidden></p>
+            <p id="wake-note" class="wake-note" hidden></p>
+          </div>
           <p id="closure-note" class="closure-note" hidden></p>
         </div>
 

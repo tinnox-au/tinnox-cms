@@ -673,7 +673,8 @@ export function startApp(deps: AppDependencies): void {
     // it fails, and where the map's own file does not arrive after the page's (a poor signal).
     const withoutMap = () => {
       mapView = null;
-      mapContainer.hidden = true;
+      // With the levels, which have nothing to show.
+      mapPanel.hidden = true;
       setLine(
         mapMessage,
         'The map cannot be drawn. Choosing places, the steps and your position still work.',
