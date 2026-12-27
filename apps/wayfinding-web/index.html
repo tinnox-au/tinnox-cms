@@ -102,23 +102,25 @@
 
       <section id="map-panel" class="map-panel" aria-labelledby="map-heading">
         <h2 id="map-heading" class="visually-hidden">Map</h2>
-        <div
-          id="level-picker"
-          class="level-picker"
-          role="group"
-          aria-labelledby="level-heading"
-          hidden
-        >
-          <h3 id="level-heading" class="visually-hidden">Level</h3>
-          <div id="level-buttons" class="level-buttons"></div>
+        <div class="map-head">
+          <div
+            id="level-picker"
+            class="level-picker"
+            role="group"
+            aria-labelledby="level-heading"
+            hidden
+          >
+            <h3 id="level-heading" class="visually-hidden">Level</h3>
+            <div id="level-buttons" class="level-buttons"></div>
+          </div>
+          <!-- Over the top of a phone's map; the whole sentence is #offline-note, at the page's end. -->
+          <p id="offline-tag" class="offline-tag" hidden>
+            <span>No internet.</span> <span>Do not reload.</span>
+          </p>
         </div>
         <p id="level-shown" class="visually-hidden" aria-live="polite" hidden></p>
         <div id="map" class="map"></div>
         <p id="map-message" class="map-message" hidden></p>
-        <!-- Over the top of a phone's map; the whole sentence is #offline-note, at the page's end. -->
-        <p id="offline-tag" class="offline-tag" hidden>
-          <span>No internet.</span> <span>Do not reload.</span>
-        </p>
       </section>
 
       <section id="sheet" class="sheet" aria-labelledby="sheet-heading">

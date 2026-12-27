@@ -1,6 +1,7 @@
 // The accessibility scan (axe) of the phone page's main states (CMS-209), as the page is laid out,
-// with its map: light and dark, at a phone's width, with text as it is and twice as large.
+// with its map, where it has one: light and dark, at a phone's width, with text as it is and twice as large.
 // In a file of its own, as ios.browser.test.ts says of layout tests.
+import { Map as MapLibreMap } from 'maplibre-gl';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commands, page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
@@ -43,14 +44,20 @@ const byId = (id: string): HTMLElement => {
 };
 const status = () => byId('status').textContent;
 
-/** The page opened through a link with these values, once its map is drawn. */
+/** The page opened through a link with these values, once its map is drawn, its canvas as well. */
 async function open(
   values: string,
   load: LinkLoad = LINK,
   overrides: Partial<AppDependencies> = {},
 ): Promise<void> {
   const link = parseFragment(`#t=${'A'.repeat(43)}${values}`);
+  const made = vi.spyOn(MapLibreMap.prototype, 'addControl');
   startWhole(load, { link, createMapView, ...overrides });
+  // The names and symbols come before the canvas is drawn, and stand still meanwhile.
+  await vi.waitFor(() => {
+    expect((made.mock.contexts[0] as MapLibreMap | undefined)?.loaded()).toBe(true);
+  }, 15_000);
+  made.mockRestore();
   await vi.waitFor(() => {
     expect(document.querySelector('.map-shop:not([hidden])')).not.toBeNull();
   }, 15_000);

@@ -52,8 +52,10 @@ function choose(which: 'start' | 'destination', words: string): void {
   result.click();
 }
 
-const load = (): PageLoad => {
-  const checked = checkSite({ kind: 'v2', document: JSON.parse(demoText) as unknown });
+/** The demo centre, its car park's level button with these words on it. */
+const load = (shortName = 'B1'): PageLoad => {
+  const text = demoText.replace(/("short_name":\s*)"B1"/, `$1"${shortName}"`);
+  const checked = checkSite({ kind: 'v2', document: JSON.parse(text) as unknown });
   if (!checked.ok) throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
   return {
     kind: 'link',
@@ -67,8 +69,8 @@ const load = (): PageLoad => {
 };
 
 /** The demo centre as a link opens it, once its map is drawn. */
-async function open(): Promise<void> {
-  startWhole(load(), { createMapView });
+async function open(shortName?: string): Promise<void> {
+  startWhole(load(shortName), { createMapView });
   // On the smallest phones the map has room for no shop's badge, only for the emergency symbols.
   const drawn = '.map-shop:not([hidden]), .map-amenity:not([hidden])';
   await vi.waitFor(() => expect(document.querySelector(drawn)).not.toBeNull(), 15_000);
@@ -222,6 +224,30 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     },
   );
 
+  // A level's short name has up to 8 characters.
+  it.each(
+    ['Basement', 'WWWWWWWW'].flatMap((name) =>
+      [
+        [320, 568, 100],
+        [390, 844, 125],
+      ].map(([w = 0, h = 0, text = 0]) => [name, w, h, text] as const),
+    ),
+  )(
+    'says it beside a level button that reads %s, at %i by %i with text at %i per cent',
+    async (name, w, h, text) => {
+      await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
+      await open(name);
+      const levels = [...document.querySelectorAll<HTMLElement>('.level')];
+      expect(levels.map((level) => level.textContent).join()).toContain(name);
+      const line = await said();
+      const box = line.getBoundingClientRect();
+      expect(line.id).toBe('offline-tag');
+      for (const level of levels) expect(meet(box, level.getBoundingClientRect())).toBe(false);
+      expect(box.right).toBeLessThanOrEqual(byId('map').getBoundingClientRect().right);
+    },
+  );
+
   /** A press, a move of so many pixels to the right, and the end of it, where the page takes it. */
   const drag = (x: number, y: number, by: number) => {
     const on = document.elementFromPoint(x, y);
@@ -312,15 +338,20 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     expect(document.elementFromPoint(signX, signY)?.closest('.map-amenity')).toBe(sign);
   });
 
+  // The starts that were under it, at one size or another, before the fit kept clear of it.
+  const WIDE = ['Bright Pharmacy', 'Information Desk', 'Bean Theory', 'Wren'];
+  const PHONE = ['Volt', 'Orbit', 'Harlow', 'Ironwood', 'Tidal'];
   it.each([
-    [1180, 820],
-    [1024, 768],
-  ])('hides no start of a route fitted after it came, at %i by %i', async (w, h) => {
+    [1180, 820, WIDE],
+    [1024, 768, WIDE],
+    [390, 844, PHONE],
+    [320, 568, PHONE],
+  ])('hides no start of a route fitted after it came, at %i by %i', async (w, h, starts) => {
     await page.viewport(w, h);
     await open();
     const line = await said();
     choose('destination', 'Tansy');
-    for (const start of ['Bright Pharmacy', 'Information Desk', 'Bean Theory', 'Wren']) {
+    for (const start of starts) {
       if (byId('start-picker').hidden) byId('start-field').click();
       choose('start', start);
       const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');

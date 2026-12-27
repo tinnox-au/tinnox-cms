@@ -124,12 +124,17 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** Whether a press is on the line for no internet, which lies over the map and lets it through. */
+/** Where a line for no internet is: the few words on a phone, the sentence on any screen. */
+function offlineLines(): readonly DOMRect[] {
+  return ['offline-tag', 'offline-note'].flatMap((id) => [
+    ...(document.getElementById(id)?.getClientRects() ?? []),
+  ]);
+}
+
+/** Whether a press is on a line for no internet, which lies over the map and lets it through. */
 function onOfflineLine({ clientX: x, clientY: y }: MouseEvent): boolean {
-  return ['offline-tag', 'offline-note'].some((id) =>
-    [...(document.getElementById(id)?.getClientRects() ?? [])].some(
-      (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-    ),
+  return offlineLines().some(
+    (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
   );
 }
 
@@ -316,6 +321,7 @@ export function createMapView(
       document.getElementById('sheet'),
       document.getElementById('trip'),
       document.querySelector('.actions'),
+      document.getElementById('offline-tag'),
       document.getElementById('offline-note'),
     ].flatMap((node) =>
       node instanceof HTMLElement && !node.hidden && node.getClientRects().length > 0
@@ -364,13 +370,12 @@ export function createMapView(
       target.marker === null ? null : [target.marker.lon, target.marker.lat];
     // The route with its destination's shop, so the shop is in view whole, not cut at its door.
     const shop = destinationArea(map, target);
-    // The start's too while the sentence for no internet lies over the map: the start's name stands
-    // in the middle of its shop, and would be under the sentence with the route itself clear of it.
-    const line = document.getElementById('offline-note')?.getBoundingClientRect();
-    const startShop =
-      line !== undefined && boxesMeet(line, container.getBoundingClientRect())
-        ? destinationArea(map, { ...target, destinationRef: target.startRef })
-        : null;
+    // The start's too while a line for no internet lies over the map: the start's name stands in
+    // the middle of its shop, and would be under the line with the route itself clear of it.
+    const mapBox = container.getBoundingClientRect();
+    const startShop = offlineLines().some((line) => boxesMeet(line, mapBox))
+      ? destinationArea(map, { ...target, destinationRef: target.startRef })
+      : null;
     const route =
       target.drawing.routeLines.length === 0
         ? []
