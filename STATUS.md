@@ -1255,3 +1255,6 @@ from: CMS-199
 
 ### CMS-242
 from: CMS-17
+
+**Notes**
+- 27 Dec: Design note open as a proposal, pull request 394: seven questions for Michael in section 12. Nothing is built; the server and portal part waits for the answers.
