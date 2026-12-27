@@ -1067,3 +1067,4 @@ Merged on Michael's word after an independent review found no faults, with every
 
 **Notes**
 - 27 Dec: Phase 1 done: the design is committed on branch claude/schedule-layouts-e89dff (docs/portal-v2/schedule-layouts.md), not pushed. It waits for Michael's answers to its decisions; nothing is built.
+- 27 Dec: Michael said yes to the design and to building it: three small migrations with one new column permission, and the fallback may be a layout too.
