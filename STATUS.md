@@ -846,9 +846,8 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 24 Dec: Michael, 24 Dec: release file becomes .img.xz; bootloader tools (rpi-eeprom, raspi-utils, raspi-config, sudo) leave the field build and stay on the test build, rewording the 2 Dec 'the packages stay'; no compressed root in this batch.
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
 - 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
-- 27 Dec: on the branch, local only. Kiosk lane done and checked whole (F22-F29). The week's Fable allowance ran out on 25 Dec mid-step in five lanes; all five restarted today, hard steps on Fable, the rest on Opus.
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
-- 28 Dec: 28 Dec: first pull request open (PR 404): main line S01-S19, kiosk lane, tools lane, one commit on main. Checked whole on the build Mac; first run on GitHub's runner pending. Part 2 (removals S20-S34, web, setup, contents lanes, documents) continues on local branches.
+- 28 Dec: PR 404 open, part 1 (main line S01-S19, kiosk and tools lanes); all checks passed on GitHub. Contents lane done. Main line (removals), web and setup lanes still run locally; part 2 follows.
 
 ### CMS-165
 from: CMS-161
