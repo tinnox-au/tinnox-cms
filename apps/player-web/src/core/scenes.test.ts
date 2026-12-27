@@ -283,6 +283,6 @@ describe('what the diagnostics say the schedule picks', () => {
 
   it('says so when there is no schedule', async () => {
     const { schedule: _none, ...flat } = await day();
-    expect(schedulePick(flat as ManifestV9, MON_1000)).toBe('— (no schedule)');
+    expect(schedulePick(flat, MON_1000)).toBe('— (no schedule)');
   });
 });

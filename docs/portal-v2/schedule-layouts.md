@@ -635,12 +635,20 @@ It also named seven planted faults that no test caught and four stated behaviour
 | R9 | The retry half of the test did not show that the zone was held again, and the real presenter's `dropAhead` had no test | Both tested; a `dropAhead` that does nothing is caught |
 | R10 | The scan's list of spellings it cannot see left four out | Listed in the scan's header and below |
 
+**The merge with pull request 387** (CMS-240: a push no longer cuts the first item of its own playlist; `wake` now takes the id of the publication just activated, and the session no longer wakes the zones for one). The two changes met in `playback.ts`, `session.ts` and `app.ts` without a conflict in the text. One fresh Opus 5.6 agent read the merged code for a sequence in which the two together go wrong, and found none: a scene's zones never depended on that wake. The scene tests now pass the id as the player does, one keeps the wake without an id, and one more covers 387's case with a scene on the stage (a wake that ignores the id is caught). It found two Low behaviours of this change alone, both from a wake without an id (a repair, or the end of an emergency message) at a change-over:
+
+| # | What happens | What changed |
+|---|---|---|
+| R11 | The wake comes while the main zone prepares the first item of a new scene: the new scene's other zones are woken at the next read, and each cuts its first item right after showing it. A zone started again by `release` is cut the same way | Not changed: open below |
+| R12 | The wake comes after a new publication is adopted and before its first item is shown: the old scene's zones are woken and each cuts its item for another old one. The reveal corrects it | Not changed: open below |
+
 **Open, to be settled before `MANIFEST_V9_ENABLED` goes on anywhere.** None of these is accepted; each is with Michael.
 
 - The main zone's box takes its new shape while a web page, an app or a map of the next scene loads (section 1).
 - The spellings the scan for a second writer of `publication` cannot see: a table name built at run time, a comment between the words, `COPY`, a view or a renamed table, another file type, quotes escaped with a backslash inside a string, a quoted name with no space before it, a database name before the schema, and `U&"..."`.
 - Several videos at once on a Pi are not measured, nor is its memory at a change-over (3.4, section 14).
 - What a hold costs the held zone (R8): it starts its playlist again, and a video in it can stand still for up to fifteen seconds a page.
+- A repair or the end of an emergency message at a change-over can cut a zone's item short (R11, R12). No test shows either yet.
 - Version 8's digest is recorded by CMS-200's own pull request, after this one is merged: both switches are off, no Linux release reads version 8 or 9, and version 9 takes its items from version 8's schema as it then is.
 
 ## 13. What the build of the events pull request found

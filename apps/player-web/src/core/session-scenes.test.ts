@@ -379,12 +379,31 @@ describe('the change of scene (CMS-203)', () => {
     const second = make();
     w.slow.set(0, 200);
     w.activate(second);
-    w.session.wake();
+    w.session.wake(second.publicationId);
     await vi.advanceTimersByTimeAsync(100);
     expect(w.removed()).toEqual([]);
     await vi.advanceTimersByTimeAsync(400);
     expect(w.of(0)).toEqual([id(first, 1), id(second, 1)]);
     expect(w.removed()).toEqual(['remove 1']);
+    expect(w.of(1).at(-1)).toBe(id(second, 2));
+  });
+
+  it('does not cut an item of a new publication that the main zone read before the wake for it came', async () => {
+    const make = (main: TestRun) =>
+      makeManifestV9([one(), main, one()], [band(1, 2)], [onLayout(0, '08:00', '10:00')]);
+    const first = make({ items: [makeAppItem(5_000)] });
+    await start(first);
+    const second = make(one());
+    w.activate(second);
+    // The main zone's short item ends, and it reads the new publication by itself.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(w.of(0)).toEqual([id(first, 1), id(second, 1)]);
+    expect(w.removed()).toEqual(['remove 1']);
+    const shown = w.log.length;
+    w.session.wake(second.publicationId);
+    await vi.advanceTimersByTimeAsync(2_000);
+    // Nothing is shown again: neither the main zone's item nor the new scene's band.
+    expect(w.log.length).toBe(shown);
     expect(w.of(1).at(-1)).toBe(id(second, 2));
   });
 
@@ -399,6 +418,8 @@ describe('the change of scene (CMS-203)', () => {
     await start(first);
     w.slow.set(0, 200);
     w.activate(make());
+    // A wake for every item (a repair's, or the end of an emergency message) that is still
+    // pending when the main zone reads the new publication: a push's own wake names it.
     w.session.wake();
     await vi.advanceTimersByTimeAsync(100);
     // The main zone is preparing; the band still shows the item it showed.
@@ -417,7 +438,7 @@ describe('the change of scene (CMS-203)', () => {
       { rect: RIGHT, items: [still()] },
     ]);
     w.activate(assigned);
-    w.session.wake();
+    w.session.wake(assigned.publicationId);
     await vi.advanceTimersByTimeAsync(1_000);
     // The scene's zone went before the publication's own zone 1 was made.
     expect(w.removed()).toEqual(['remove 1']);
@@ -427,7 +448,7 @@ describe('the change of scene (CMS-203)', () => {
 
     // And back to the schedule: the publication's zone goes, the scene's starts at the reveal.
     w.activate(scheduled);
-    w.session.wake();
+    w.session.wake(scheduled.publicationId);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(w.removed()).toEqual(['remove 1', 'remove 1']);
     expect(w.of(1).at(-1)).toBe(id(scheduled, 2));
@@ -534,10 +555,13 @@ describe('the change of scene (CMS-203)', () => {
     );
     await start(first);
     w.slow.set(0, 200);
-    w.activate(
-      makeManifestV9([one(), one(), one()], [band(1, 2)], [onLayout(0, '08:00', '10:00')]),
+    const second = makeManifestV9(
+      [one(), one(), one()],
+      [band(1, 2)],
+      [onLayout(0, '08:00', '10:00')],
     );
-    w.session.wake();
+    w.activate(second);
+    w.session.wake(second.publicationId);
     await vi.advanceTimersByTimeAsync(100);
     expect(w.session.inUse().has(picture.sha256)).toBe(true);
     await vi.advanceTimersByTimeAsync(400);
