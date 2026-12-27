@@ -1126,6 +1126,7 @@ Merged on Michael's word, both parts (374 the base, 375 the dates), CI green, re
 - 27 Dec: Phase 1 done: the design is committed on branch claude/schedule-layouts-e89dff (docs/portal-v2/schedule-layouts.md), not pushed. It waits for Michael's answers to its decisions; nothing is built.
 - 27 Dec: Michael said yes to the design and to building it: three small migrations with one new column permission, and the fallback may be a layout too.
 - 27 Dec: The server counts a schedule's items before loading them. Leftover risks come to Michael one by one with their test result.
+- 27 Dec: Second pull request open for review: an event can show a layout (steps 6 to 10), on top of the base. Nothing merged; the switch is off.
 
 ### CMS-204
 from: CMS-112
