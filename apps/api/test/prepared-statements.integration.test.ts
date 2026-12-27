@@ -266,13 +266,13 @@ describe('the statements of a player', () => {
         );
         return rows[0];
       });
-    // What pairing in parallel opened is closed, so that every request below shares one connection.
-    const clients = await Promise.all(
+    // Every connection so far is closed: pairing in parallel opened more, and the test above left
+    // plans on one. Every request below then shares one new connection, whose plans start at none.
+    const used = await Promise.all(
       Array.from({ length: t.pool.totalCount }, () => t.pool.connect()),
     );
-    const [client, ...others] = clients;
-    if (client === undefined) throw new Error('the pool holds no connection');
-    for (const other of others) other.release(true);
+    for (const old of used) old.release(true);
+    const client = await t.pool.connect();
     await client.query("SET plan_cache_mode = 'force_generic_plan'");
     client.release();
 
