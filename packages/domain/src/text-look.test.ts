@@ -1,7 +1,7 @@
 // A text app with a size, weight or side of its own (CMS-200): it rides in manifest version 8,
 // which carries those settings, and only it does; and MANIFEST_V8_ENABLED holds it back.
 import { describe, expect, it } from 'vitest';
-import { ManifestV8Schema, type TextSettings } from '@tinnox/contracts';
+import { ABSOLUTE, ManifestV8Schema, ManifestV9Schema, type TextSettings } from '@tinnox/contracts';
 import {
   ID,
   appsWithWeb,
@@ -86,6 +86,25 @@ const scheduled = (look: Look) =>
 const zoned = (look: Look) =>
   draftOf(planLayout(lists, bandZones(20, ID.listDefault, ID.listBand), on(look)));
 
+const LAYOUT_ID = '77777777-7777-4777-8777-000000000001';
+/** The default playlist, and an event that shows a layout with the text app in its band. */
+const layoutScheduled = (look: Look, textLookEnabled = true) =>
+  planSchedule(
+    lists,
+    {
+      defaultPlaylistId: ID.listDefault,
+      events: [
+        { playlistId: null, layoutId: LAYOUT_ID, days: WEEKDAYS, start: '09:00', end: '17:00' },
+      ],
+    },
+    {
+      appsById: appsWith(look),
+      textLookEnabled,
+      route: route(200, ABSOLUTE.maxLayoutZones),
+      layouts: { [LAYOUT_ID]: bandZones(20, ID.listDefault, ID.listBand) },
+    },
+  );
+
 const LARGE: Look = { textSize: 'large' };
 
 describe('a draft with a text app of a chosen look', () => {
@@ -105,6 +124,21 @@ describe('a draft with a text app of a chosen look', () => {
       manifest.assets.find((item) => item.kind === 'app' && item.appId === TEXT_ID),
     ).toMatchObject({ content: { type: 'text', settings: look } });
     expect(firstDraftManifestDifference(draft, manifest)).toBeNull();
+  });
+
+  it('is written as manifest version 9 in a layout of a schedule, and says it', () => {
+    const look: Look = { textSize: 'small', textWeight: 'normal', textAlign: 'right' };
+    const draft = draftOf(layoutScheduled(look));
+    expect(manifestVersionFor(draft)).toBe(9);
+    const manifest = buildManifest(draft, identity);
+    expect(ManifestV9Schema.parse(manifest)).toEqual(manifest);
+    expect(
+      manifest.assets.find((item) => item.kind === 'app' && item.appId === TEXT_ID),
+    ).toMatchObject({ content: { type: 'text', settings: look } });
+    expect(firstDraftManifestDifference(draft, manifest)).toBeNull();
+    // A look changed since then is something to push.
+    const large = draftOf(layoutScheduled(LARGE));
+    expect(firstDraftManifestDifference(large, manifest)).toMatchObject({ field: 'content' });
   });
 
   it('leaves a text app without one at the version it had', () => {
@@ -139,6 +173,15 @@ describe('the environment switch (MANIFEST_V8_ENABLED)', () => {
     // It says what to do about it, in the words of the editor.
     expect(result.issues[0]?.message).toContain('Item 2');
     expect(result.issues[0]?.message).toContain('Auto, Bold and Centre');
+  });
+
+  it('refuses it in a layout of a schedule too, where the schedule uses it', () => {
+    const result = layoutScheduled({ textAlign: 'left' }, false);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.issues.map((issue) => [issue.path, issue.index, issue.code])).toEqual([
+      ['events[0].zones[1].items[1]', 1, 'text_look_not_enabled'],
+    ]);
   });
 
   it('names the dates of a schedule first, and the text app once they are gone', () => {
