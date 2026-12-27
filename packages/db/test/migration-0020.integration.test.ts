@@ -193,7 +193,8 @@ describe('migration 0020 on a database that already holds displays and their rep
         expect([reported_emergency_id, reported_schema_version]).toEqual([null, null]);
         return { row: rest };
       }),
-    ).toEqual(deliveryBefore);
+      // Every column of 0019, to the value: the upgrade also applies later files, which add their own.
+    ).toMatchObject(deliveryBefore);
   });
 
   it('starts with no message, target or acknowledgement', async () => {

@@ -270,7 +270,7 @@ export const licenceLimitReached = (inUse: number, limit: number, trial: boolean
  * claim has committed: a screen with a player when the claim decides still has it when
  * sec.pairing_claim replaces that player.
  * The count is of registrations, not devices: a copy of a paired player shows content on a
- * second screen and uses no second licence, and nothing detects it (RES-137).
+ * second screen and uses no second licence (RES-137; copy-episodes.ts records those that are seen).
  * `whenFull` gets the screens in use, for the refusal, which the claim returns with its audit
  * row.
  */

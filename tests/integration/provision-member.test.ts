@@ -25,6 +25,7 @@ import {
   type MigratorPool,
 } from '@tinnox/db/migrate';
 import {
+  auditScoped,
   backendPid,
   removeAuditFault,
   testOrgId,
@@ -79,6 +80,7 @@ import {
   repoRoot,
   signIn,
   startTestApp,
+  type Operator,
   type TestApp,
   type TestOrg,
 } from './support.ts';
@@ -122,6 +124,10 @@ function directory(accounts: Readonly<Record<string, IdpAccount>> = {}): IdpDire
 function account(email: string | null, subject = `provision-test-${randomUUID()}`): IdpAccount {
   return { subject, email, enabled: true };
 }
+
+/** How `licence-list` ends when it has no copied players to show. */
+const NO_COPIED_PLAYERS =
+  'Episodes of copied players recorded or still seen in the last 30 days: none.';
 
 /** Runs a command that must refuse; returns the message. */
 async function refusal(work: () => Promise<unknown>): Promise<string> {
@@ -2980,7 +2986,7 @@ describe('provision-member licences', () => {
     const pair = overlap(5, 6, 5, `${trial} and ${first.licenceNumber} both`);
     expect(overlaps(first.lines)).toEqual([pair]);
     const listed = await list();
-    expect(listed.slice(listed.indexOf(pair), -1)).toEqual([
+    expect(listed.slice(listed.indexOf(pair), -2)).toEqual([
       pair,
       warning,
       'To end the trial the day before the licence starts, run this the way you ran this command:',
@@ -3432,11 +3438,126 @@ describe('provision-member licences', () => {
       `  ${licenceNumber}  professional  3 screens  current  first day ${sydneyDateOf(licence?.starts_at.getTime() ?? 0)}, last day ${until} (Sydney)  ${licence?.starts_at.toISOString() ?? ''} to ${new Date(endOfSydneyDay(until)).toISOString()} (UTC)`,
       `State: active, limit 3 screens, active until ${new Date(endOfSydneyDay(until)).toISOString()} (last day ${until}, Sydney).`,
       'Screens connected: 0.',
+      NO_COPIED_PLAYERS,
     ]);
     // An unknown organisation is refused, and nothing is written either.
     const unknown = await cli(['licence-list', '--org', randomUUID()]);
     expect(unknown).toMatchObject({ code: 1, err: ['refused: no organisation has this id'] });
     expect(await everywhere()).toEqual(before);
+  });
+
+  it('[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record', async () => {
+    const name = `Runs in turn ${randomUUID().slice(0, 8)}`;
+    const org = await createOrg(name, { licenceScreens: 3 });
+    const owner = await signIn(t, org);
+    const copied = async (o: TestOrg, by: Operator, label: string, seen: string | null) => {
+      const display = await createDisplay(by, o, label);
+      await withOrg(pool, o.orgId, async (tx) => {
+        // What the heartbeats and the copy_episodes job leave; null: paired again since.
+        await tx.query(
+          `INSERT INTO display_delivery (display_id, org_id, copies_first_seen_at,
+                                         copies_last_seen_at, copies_recorded_for)
+           VALUES ($1, app_org_id(), $2, $3, $2)
+           ON CONFLICT (display_id) DO UPDATE SET copies_first_seen_at = $2,
+             copies_last_seen_at = $3, copies_recorded_for = $2`,
+          [display.id, seen === null ? null : '2026-12-01T00:00:00Z', seen],
+        );
+      });
+      return display.id;
+    };
+    const record = (o: TestOrg, displayId: string) =>
+      withOrg(pool, o.orgId, async (tx) => {
+        await auditScoped(tx, {
+          actorType: 'system',
+          actorId: null,
+          action: 'org.licence_copies_seen',
+          objectType: 'display',
+          objectId: displayId,
+          result: 'success',
+          detail: { staff: 0 },
+        });
+        const { rows } = await tx.query<{ id: string; at: Date }>(
+          `SELECT id, occurred_at AS at FROM audit_event
+           WHERE object_id = $1 AND action = 'org.licence_copies_seen' ORDER BY id DESC LIMIT 1`,
+          [displayId],
+        );
+        return { id: rows[0]?.id ?? '', at: rows[0]?.at.toISOString() ?? '' };
+      });
+    /** Moves a row's time back, which no role may: past the trigger, as the administrator. */
+    const age = async (id: string, days: number) => {
+      const admin = await superuser();
+      try {
+        await admin.query("SET session_replication_role = 'replica'");
+        const { rows } = await admin.query<{ at: Date }>(
+          `UPDATE audit_event SET occurred_at = now() - make_interval(days => $2) WHERE id = $1
+           RETURNING date_trunc('milliseconds', occurred_at) AS at`,
+          [id, days],
+        );
+        return rows[0]?.at.toISOString() ?? '';
+      } finally {
+        await admin.end();
+      }
+    };
+    const newEpisode = (displayId: string) =>
+      withOrg(pool, org.orgId, (tx) =>
+        tx.query(
+          "UPDATE display_delivery SET copies_first_seen_at = '2026-12-09T00:00:00Z' WHERE display_id = $1",
+          [displayId],
+        ),
+      );
+    const list = async () => (await cli(['licence-list', '--org', org.orgId])).out;
+    // A line of its own for none, so that staff can tell it from an older version of the command.
+    expect((await list()).filter((line) => /copied/i.test(line))).toEqual([NO_COPIED_PLAYERS]);
+
+    // Recorded more than 30 days ago. Only an episode that is on the screen's record and was seen
+    // since stays: not one that is over, one whose screen was paired again, or one that a later
+    // episode, not recorded yet, has replaced.
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const seenAt = daysAgo(29);
+    const running = await copied(org, owner, 'Still seen', seenAt);
+    await age((await record(org, running)).id, 60);
+    const long = await record(org, running);
+    const recordedAt = await age(long.id, 31);
+    for (const [label, seen] of [
+      ['Over', daysAgo(30.1)],
+      ['Paired again, long ago', null],
+      ['Replaced', seenAt],
+    ] as const) {
+      const id = await copied(org, owner, label, seen);
+      await age((await record(org, id)).id, 31);
+      if (label === 'Replaced') await newEpisode(id);
+    }
+    const lobby = await copied(org, owner, 'Lobby "A"', '2026-12-02T03:04:05.678Z');
+    const old = await record(org, lobby);
+    await age(old.id, 31);
+    const earlier = { at: await age((await record(org, lobby)).id, 29) };
+    const latest = await record(org, lobby);
+    const again = await copied(org, owner, 'Paired again', null);
+    const gone = await record(org, again);
+    // A new episode the job has not recorded yet: the last recorded one is over.
+    const next = await copied(org, owner, 'Not recorded yet', '2026-12-02T03:04:05.678Z');
+    const before = await record(org, next);
+    await newEpisode(next);
+    const other = await createOrg('Copied players, other');
+    await record(other, await copied(other, await signIn(t, other), 'Theirs', null));
+
+    const lines = await list();
+    const from = lines.findIndex((line) => line.startsWith('Episodes of copied players'));
+    const siteName = await withOrg(pool, org.orgId, async (tx) => {
+      const { rows } = await tx.query<{ name: string }>('SELECT name FROM site WHERE id = $1', [
+        org.siteId,
+      ]);
+      return rows[0]?.name ?? '';
+    });
+    const site = (label: string) => `${JSON.stringify(label)} at ${JSON.stringify(siteName)}`;
+    expect(lines.slice(from)).toEqual([
+      'Episodes of copied players recorded or still seen in the last 30 days: 5.',
+      `  display ${running}  ${site('Still seen')}  recorded ${recordedAt} (UTC)  last seen ${seenAt} (UTC)`,
+      `  display ${lobby}  ${site('Lobby "A"')}  recorded ${earlier.at} (UTC)`,
+      `  display ${lobby}  ${site('Lobby "A"')}  recorded ${latest.at} (UTC)  last seen 2026-12-02T03:04:05.678Z (UTC)`,
+      `  display ${again}  ${site('Paired again')}  recorded ${gone.at} (UTC)`,
+      `  display ${next}  ${site('Not recorded yet')}  recorded ${before.at} (UTC)`,
+    ]);
   });
 
   it('warns when a coming end of a licence would park screens, one line for each drop, with its Sydney day, at any distance', async () => {
@@ -3479,9 +3600,10 @@ describe('provision-member licences', () => {
     });
     expect(warnings(topUp.lines)).toEqual([drop(201, 1, 'the 2 added last')]);
     const listed = await cli(['licence-list', '--org', org.orgId]);
-    expect(listed.out.slice(-2)).toEqual([
+    expect(listed.out.slice(-3)).toEqual([
       'Screens connected: 3.',
       drop(201, 1, 'the 2 added last'),
+      NO_COPIED_PLAYERS,
     ]);
 
     // Staff end the top-up earlier, on day 100: its end prints the new day.
@@ -3560,7 +3682,7 @@ describe('provision-member licences', () => {
     const second = await createDisplay(owner, org, 'Over limit two');
     await pairPlayer(t, owner, second.id);
     const within = await cli(['licence-list', '--org', org.orgId]);
-    expect(within.out.at(-1)).toBe('Screens connected: 2.');
+    expect(within.out.slice(-2)).toEqual(['Screens connected: 2.', NO_COPIED_PLAYERS]);
     // The licence has started, so it cannot be voided back into a try-out (shared decision 2,
     // docs/licence-trials-design.md section 3.5): it is ended now. Locked, the limit is 0, and no
     // screen is called parked.
@@ -3575,18 +3697,20 @@ describe('provision-member licences', () => {
     const [ended] = await licences(org.orgId);
     const endedAt = ended?.ends_at ?? new Date(0);
     const locked = await cli(['licence-list', '--org', org.orgId]);
-    expect(locked.out.slice(-3)).toEqual([
+    expect(locked.out.slice(-4)).toEqual([
       `State: locked since ${endedAt.toISOString()} (last day ${sydneyDateOf(endedAt.getTime() - 1)}, Sydney), limit 0 screens.`,
       'Screens connected: 2.',
       'WARNING: 2 screens connected, more than the limit of 0.',
+      NO_COPIED_PLAYERS,
     ]);
     await licenceGrant(pool, directory(), { ...licenceArgs(org, name), screens: 1 });
     const over = await cli(['licence-list', '--org', org.orgId]);
     // Active and over: the screen added last is parked (docs/licence-parked-screens-design.md
     // section 3.10). Its licence then simply ends, which is the lock: no drop line.
-    expect(over.out.slice(-2)).toEqual([
+    expect(over.out.slice(-3)).toEqual([
       'Screens connected: 2.',
       'WARNING: 2 screens connected, more than the limit of 1: the one added last is parked.',
+      NO_COPIED_PLAYERS,
     ]);
     // A revoked player is no longer connected: it leaves the count, and the warning goes.
     const revoked = await owner.fetch(`/api/displays/${second.id}/revoke-player`, {
@@ -3594,7 +3718,7 @@ describe('provision-member licences', () => {
     });
     expect(revoked.status).toBe(200);
     const afterRevoke = await cli(['licence-list', '--org', org.orgId]);
-    expect(afterRevoke.out.at(-1)).toBe('Screens connected: 1.');
+    expect(afterRevoke.out.slice(-2)).toEqual(['Screens connected: 1.', NO_COPIED_PLAYERS]);
     expect(afterRevoke.out.some((line) => line.startsWith('WARNING'))).toBe(false);
   });
 });

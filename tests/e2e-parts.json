@@ -15,6 +15,7 @@
       "21-playback-report-journey.spec.ts",
       "27-wayfinding-journey.spec.ts",
       "28-wayfinding-screen.spec.ts",
+      "31-copied-player.spec.ts",
       "31-schedule-layouts-player.spec.ts"
     ],
     [

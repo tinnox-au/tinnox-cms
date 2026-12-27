@@ -178,6 +178,13 @@ export class PlayerApp {
   #persisted: boolean | null = null;
   #leadership: LeadershipMode | 'waiting' = 'waiting';
   /**
+   * This page's run, drawn once leadership is won and sent in every heartbeat of version 3: two
+   * pages that send one credential in turn show as runs that return (copied players,
+   * docs/licence-copied-players-design.md section 6.2). Memory only: never stored, logged, shown
+   * or sent on another route, so a reload draws a new one.
+   */
+  #run: string | null = null;
+  /**
    * What schedules, working hours and the presenter read: the device clock corrected by the
    * heartbeat's server time, never behind the last known good time (core/clock.ts, OFF-06).
    * Replaced at boot by one that starts from the stored clock record.
@@ -255,6 +262,7 @@ export class PlayerApp {
       this.#machine.dispatch({ type: 'LEADERSHIP_WAITING' });
       this.#screens.standby();
     });
+    this.#run = crypto.randomUUID();
     this.#platform.start({
       phase: () => (this.#stuck ? null : this.#machine.phase),
       nothingDue: () => this.#session?.nothingDue ?? false,
@@ -605,7 +613,8 @@ export class PlayerApp {
   #startSession(registration: RegistrationRecord, deviceToken: string): void {
     const store = this.#store;
     const storage = this.#storage;
-    if (store === null || storage === null) return;
+    const run = this.#run;
+    if (store === null || storage === null || run === null) return;
     const abort = new AbortController();
     const { signal } = abort;
     const assets = storage.assetsFor(registration);
@@ -837,6 +846,7 @@ export class PlayerApp {
       send: (body, signal) => deviceApi.heartbeat(body, signal),
       clock: systemClock,
       monotonic: this.#environment.monotonicClock,
+      run,
       sleep,
       random: Math.random,
       signal,
@@ -852,9 +862,9 @@ export class PlayerApp {
         console.warn(`player: ${error.message}`);
       },
       onResponse: (response, sent) => {
-        // Only a version 2 reply speaks of messages. A version 1 reply (after a server refused
-        // version 2) names none and clears none: the message is left to its countdown.
-        if (sent.version === 2 && 'emergency' in response) {
+        // Only a reply to version 2 or later speaks of messages. A version 1 reply (after a server
+        // refused version 2) names none and clears none: the message is left to its countdown.
+        if (sent.version >= 2 && 'emergency' in response) {
           // The overlay never costs the reply its server time or publication hint.
           try {
             emergency.applyReply(response.emergency, sent.atMs);
@@ -1255,9 +1265,11 @@ export class PlayerApp {
           ['Last heartbeat accepted', hb.lastAcceptedAt ?? 'not yet'],
           [
             'Heartbeat version',
-            session.heartbeat.version === 2
-              ? '2'
-              : '1 (the server refused version 2; emergency messages are off; version 2 is tried again every hour)',
+            session.heartbeat.version === 3
+              ? '3'
+              : session.heartbeat.version === 2
+                ? '2 (the server refused version 3; version 3 is tried again every hour)'
+                : '1 (the server refused version 2; emergency messages are off; version 3 is tried again every hour)',
           ],
           ['Heartbeat sequence', hb.lastSeq === null ? '—' : String(hb.lastSeq)],
           ['Heartbeat problem', hb.lastFailure ?? 'none'],

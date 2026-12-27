@@ -67,6 +67,10 @@ import {
   heartbeatRejection,
   isVersion8Uuid,
   reduceHeartbeat,
+  RUN_RETURNS_THRESHOLD,
+  countedReturn,
+  reduceRuns,
+  runOf,
   withoutHoldingIds,
 } from '@tinnox/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -84,7 +88,11 @@ import {
   contentRectOf,
   DELIVERY_COLUMNS,
   reportedStateOf,
+  RUN_COLUMNS,
+  runStateOf,
+  runValues,
   type DeliveryRow,
+  type RunRow,
 } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { holdingIdOf, holdingManifestOf, readHeldDisplay } from '../holding.ts';
@@ -837,7 +845,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
       const receivedAt = ctx.now();
 
       // What this stores is telemetry (D3): the route's statement in OTHER_ROUTE_AUDIT says so.
-      return changeAsDevice(ctx, request, device, async (tx) => {
+      const { reply, returned, opened } = await changeAsDevice(ctx, request, device, async (tx) => {
         const displays = await tx.query<{ route: 'browser' }>(
           'SELECT route FROM display WHERE id = $1 AND org_id = app_org_id()',
           [device.displayId],
@@ -902,8 +910,10 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           [device.displayId],
           { prepared: true },
         );
-        const current = await tx.query<DeliveryRow & { reported_emergency_id: string | null }>(
-          `SELECT ${DELIVERY_COLUMNS}, reported_emergency_id FROM display_delivery
+        const current = await tx.query<
+          DeliveryRow & RunRow & { reported_emergency_id: string | null }
+        >(
+          `SELECT ${DELIVERY_COLUMNS}, ${RUN_COLUMNS}, reported_emergency_id FROM display_delivery
            WHERE display_id = $1 AND org_id = app_org_id() FOR UPDATE`,
           [device.displayId],
           { prepared: true },
@@ -941,15 +951,24 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           report,
           receivedAt,
         });
+        // Copied players (docs/licence-copied-players-design.md section 6.3): the report's run
+        // counts once nothing above has refused the report, also when it is ignored for a stale
+        // seq, as every report of one of two copies can be.
+        const runs = reduceRuns(runStateOf(row), {
+          registrationId: device.registrationId,
+          run: runOf(report),
+          receivedAt,
+        });
 
         // Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md sections 5 and 6), for a
-        // version 2 report only: a version 1 report runs none of this and is answered as before.
+        // report of version 2 or later: a version 1 report runs none of this and is answered as
+        // before.
         // Read after the row lock, so the database's clock is past any wait for it. A report
         // ignored for a stale seq is told the current message all the same, so the player never
-        // takes one down by mistake; it stores nothing, so its claim is not looked at.
-        const v2 = report.schemaVersion === 2;
+        // takes one down by mistake; it stores nothing but its run, so its claim is not looked at.
+        const v2OrLater = report.schemaVersion >= 2;
         let emergency: EmergencyHeartbeatMessage | null = null;
-        if (v2) {
+        if (v2OrLater) {
           const read = await activeEmergencyForDisplay(tx, device);
           emergency = read.message;
           // Once per message and process: every screen it targets would say so every 15 s.
@@ -998,7 +1017,14 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
              SET reporting_registration_id = $2, last_seq = $3, downloaded_publication_id = $4,
                  active_publication_id = $5, active_item_index = $6, player_state = $7,
                  staging = $8::jsonb, last_errors = $9::jsonb, last_heartbeat_at = $10,
-                 reported_emergency_id = $11, reported_schema_version = $12
+                 reported_emergency_id = $11, reported_schema_version = $12,
+                 recent_runs = $13::uuid[], recent_runs_at = $14::timestamptz[],
+                 run_returns = $15, run_returns_since = $16,
+                 copies_first_seen_at = $17, copies_last_seen_at = $18,
+                 copies_recorded_for = CASE WHEN reporting_registration_id = $2
+                                            THEN copies_recorded_for END,
+                 copies_alerted_for = CASE WHEN reporting_registration_id = $2
+                                           THEN copies_alerted_for END
              WHERE display_id = $1 AND org_id = app_org_id()
                AND EXISTS (
                  SELECT 1 FROM player_registration pr
@@ -1017,21 +1043,42 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
               receivedAt,
               acknowledged,
               report.schemaVersion,
+              ...runValues(runs),
             ],
             { prepared: true },
           );
           stored = written.rowCount === 1;
+        }
+        // An ignored report stores its run and nothing else, under the same condition. It is of
+        // the registration the row is for: a report is stale only against its own seq. Prepared, as
+        // every report of one of two copies can be ignored, all day.
+        let runStored = stored;
+        if (!reduced.accepted) {
+          const written = await tx.query(
+            `UPDATE display_delivery
+             SET recent_runs = $3::uuid[], recent_runs_at = $4::timestamptz[],
+                 run_returns = $5, run_returns_since = $6,
+                 copies_first_seen_at = $7, copies_last_seen_at = $8
+             WHERE display_id = $1 AND org_id = app_org_id() AND reporting_registration_id = $2
+               AND EXISTS (
+                 SELECT 1 FROM player_registration pr
+                 WHERE pr.id = $2 AND pr.org_id = app_org_id() AND pr.display_id = $1
+                   AND pr.revoked_at IS NULL)`,
+            [device.displayId, device.registrationId, ...runValues(runs)],
+            { prepared: true },
+          );
+          runStored = written.rowCount === 1;
         }
         // The first time a display names a message, the time is recorded and kept. Only with a
         // stored report: a stale or replayed one, and one whose registration ended, write nothing.
         if (stored && acknowledged !== null && acknowledged !== row.reported_emergency_id) {
           await recordEmergencyFirstReport(tx, device.displayId, acknowledged);
         }
-        // A report that was accepted and not stored lost its registration between the credential
-        // lookup and the write. The message was read just before that; it is not handed to a
-        // credential now known to be revoked. The player's next request answers 401, which
+        // A report that stored nothing, not even its run, lost its registration between the
+        // credential lookup and the write. The message was read just before that; it is not handed
+        // to a credential now known to be revoked. The player's next request answers 401, which
         // clears everything it shows.
-        if (reduced.accepted && !stored) emergency = null;
+        if (!runStored) emergency = null;
         // History is diagnostic only. Ignored reports (stale or replayed seq, or one whose
         // registration is no longer active) are not kept, and stored ones are sampled to at most
         // one row per display per interval, so a player cannot grow the table faster than that.
@@ -1069,12 +1116,42 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           nextHeartbeatInMs: limits.heartbeatIntervalSeconds * 1000,
         };
         // The answer is in the version of the request: a version 1 player refuses a reply with a
-        // field it does not know, so `emergency` is sent to a version 2 report only.
+        // field it does not know, so `emergency` is sent to a report of version 2 or later.
         return {
-          value: v2 ? { ...reply, emergency } : reply,
+          value: {
+            reply: v2OrLater ? { ...reply, emergency } : reply,
+            // How near a screen comes to the threshold, for the pilot of copied players. Up to the
+            // threshold only: two copies would write a line for nearly every report after it.
+            returned:
+              runStored &&
+              countedReturn(runStateOf(row), runs) &&
+              runs.runReturns <= RUN_RETURNS_THRESHOLD
+                ? runs.runReturns
+                : null,
+            // Once an episode: the time it began is the one thing that is new.
+            opened:
+              runStored &&
+              runs.copiesFirstSeenAt !== null &&
+              runs.copiesFirstSeenAt.getTime() !== row.copies_first_seen_at?.getTime(),
+          },
           audit: unaudited('telemetry'),
         };
       });
+      // Only after the commit, so that no line speaks of a report that was not stored. Neither
+      // names a run.
+      const from = {
+        orgId: device.orgId,
+        displayId: device.displayId,
+        registrationId: device.registrationId,
+      };
+      if (returned !== null) {
+        request.log.info(
+          { ...from, runReturns: returned },
+          'a player start reported again after another start',
+        );
+      }
+      if (opened) request.log.warn(from, 'copies of one player are reporting in turn');
+      return reply;
     },
   );
 

@@ -260,6 +260,7 @@ describe('the statements of the changes with no operator behind them (D3)', () =
     expect(jobGrants).toEqual([
       ['display_alerts', ['alert_closed_silently']],
       ['licence_notices', undefined],
+      ['copy_episodes', undefined],
       ['media_pipeline', undefined],
       ['wayfinding_counts', undefined],
     ]);

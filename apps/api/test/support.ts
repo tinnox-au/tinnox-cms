@@ -69,6 +69,11 @@ import sharp from 'sharp';
 import { expect } from 'vitest';
 import { runDisplayAlerts, type DisplayAlertDeps, type DisplayAlertResult } from '../src/alerts.ts';
 import {
+  runCopyEpisodes,
+  type CopyEpisodesDeps,
+  type CopyEpisodesResult,
+} from '../src/copy-episodes.ts';
+import {
   runLicenceNotices,
   type LicenceNoticeDeps,
   type LicenceNoticeResult,
@@ -1643,6 +1648,46 @@ export function checkLicenceNotices(
     holdsOff: false,
     logger: { error: () => undefined },
     ...overrides,
+  });
+}
+
+/**
+ * Runs the copy episodes job once (src/copy-episodes.ts), sending through `ctx.mail` unless given
+ * another, and logging nowhere unless given a logger.
+ */
+export function checkCopyEpisodes(
+  t: TestApp,
+  overrides: Partial<CopyEpisodesDeps> = {},
+): Promise<CopyEpisodesResult> {
+  return runCopyEpisodes({
+    db: t.ctx.db,
+    mail: t.ctx.mail,
+    staffEmails: t.config.licenceStaffEmails,
+    logger: { warn: () => undefined, error: () => undefined },
+    ...overrides,
+  });
+}
+
+/** Leaves an episode of copies on a paired screen's row, as its player's heartbeats do. */
+export async function openCopyEpisode(
+  t: TestApp,
+  org: Pick<TestOrg, 'orgId'>,
+  displayId: string,
+  registrationId: string,
+  firstSeenAt: Date,
+): Promise<void> {
+  await withOrg(t.testSql('leaves an episode of copies on a screen'), org.orgId, async (tx) => {
+    await tx.query(
+      `INSERT INTO display_delivery (display_id, org_id) VALUES ($1, app_org_id())
+         ON CONFLICT (display_id) DO NOTHING`,
+      [displayId],
+    );
+    await tx.query(
+      `UPDATE display_delivery SET reporting_registration_id = $2, run_returns = 10,
+                copies_first_seen_at = $3, copies_last_seen_at = $3
+         WHERE display_id = $1 AND org_id = app_org_id()`,
+      [displayId, registrationId, firstSeenAt],
+    );
   });
 }
 

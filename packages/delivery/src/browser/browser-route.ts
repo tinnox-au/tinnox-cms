@@ -3,8 +3,10 @@ import {
   CapabilityProfileSchema,
   DEFAULT_LIMITS,
   HEARTBEAT_SCHEMA_VERSION_V2,
+  HEARTBEAT_SCHEMA_VERSION_V3,
   HeartbeatV1Schema,
   HeartbeatV2Schema,
+  HeartbeatV3Schema,
   manifestEtag,
   type CapabilityProfile,
   type Manifest,
@@ -27,14 +29,26 @@ export interface BrowserRouteOptions {
   readonly maxVideoHeightPx?: number;
 }
 
-function saysVersion2(report: unknown): boolean {
-  return (
-    typeof report === 'object' &&
+/** The schema version a body says it is, or undefined for a body that says none itself. */
+function saidVersion(report: unknown): unknown {
+  return typeof report === 'object' &&
     report !== null &&
     Object.hasOwn(report, 'schemaVersion') &&
-    'schemaVersion' in report &&
-    report.schemaVersion === HEARTBEAT_SCHEMA_VERSION_V2
-  );
+    'schemaVersion' in report
+    ? report.schemaVersion
+    : undefined;
+}
+
+/** The report by the schema of the version it says it is (normalizeStatus). */
+function parseHeartbeat(report: unknown) {
+  switch (saidVersion(report)) {
+    case HEARTBEAT_SCHEMA_VERSION_V3:
+      return HeartbeatV3Schema.safeParse(report);
+    case HEARTBEAT_SCHEMA_VERSION_V2:
+      return HeartbeatV2Schema.safeParse(report);
+    default:
+      return HeartbeatV1Schema.safeParse(report);
+  }
 }
 
 /**
@@ -85,12 +99,10 @@ export function createBrowserRoute(
       return { kind: 'pull', etag: manifestEtag(manifest.publicationId), manifest };
     },
     normalizeStatus(report: unknown): NormalizeStatusResult {
-      // Version 2 is read only from a body that says it is version 2. Everything else, a body
-      // with no version or an unknown one included, is read as version 1 and gets the answer it
-      // always got: an old player sees no change, not even in the text of a refusal.
-      const parsed = saysVersion2(report)
-        ? HeartbeatV2Schema.safeParse(report)
-        : HeartbeatV1Schema.safeParse(report);
+      // Version 2 or 3 is read only from a body that says it is that version. Everything else, a
+      // body with no version or an unknown one included, is read as version 1 and gets the
+      // answer it always got: an old player sees no change, not even in the text of a refusal.
+      const parsed = parseHeartbeat(report);
       if (!parsed.success) {
         const first = parsed.error.issues[0];
         return {
