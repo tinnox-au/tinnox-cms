@@ -2624,6 +2624,17 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
     if (west === undefined) throw new Error('the path west');
     map.paths.features.push(way([0, 0], [-12, 0]), way([-12, 0], [-40, 0], [-40, -30]));
     expect(setOff(map, 'east')).toEqual([TO_EAST, true]);
+    // So does the name of a shop, on a lift that is not beside it.
+    const cups = structuredClone(map);
+    cups.places.features = cups.places.features.filter(
+      ({ properties }) => properties.ref !== 'stairs-a',
+    );
+    cups.places.features.push(shopAt('cups', 'Corner Cups', [1, -1.5]));
+    expect(setOff(cups, 'east')).toEqual([RIGHT_OF('Corner Cups'), false]);
+    for (const { properties } of cups.connectors.features) {
+      if (properties.ref === 'other') properties.name = 'Corner Cups Lift';
+    }
+    expect(setOff(cups, 'east')).toEqual([TO_EAST, true]);
   });
 
   it('says nothing by a thing too near to have a side, too far, or of a kind not worth naming', () => {
@@ -2777,7 +2788,7 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       if (properties.level === 'out') properties.audience = 'hidden';
     }
     expect(start(yard, 'shop')).toEqual([PLAIN, true]);
-    expect(start(yard, 'shop', { audience: 'all' })[1]).toBe(false);
+    expect(start(yard, 'shop', { audience: 'all' })[1]).toBe(true);
     // A door into the next building is no way outside.
     const next = hall();
     next.buildings.features.push(buildingV2('n', box(-40, -40, 60, 60), 'Next'));
@@ -2825,7 +2836,7 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
 
   it('counts the ways out of a crossing the start all but stands on, though the route goes over it', () => {
     // Half a metre on, a way goes south: the kiosk is on the right there too.
-    const kiosk = placeV2('info', 'b', 'information', 'Info', [5.5, -1.2]);
+    const kiosk = placeV2('info', 'b', 'information', 'Info', [6.6, -1.2]);
     const crossed = (x: number) => {
       const other = hall({ places: [kiosk], start: [7, 0.4], door: { audience: 'hidden' } });
       other.paths.features.splice(
@@ -2856,5 +2867,231 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       'You are on Level 0 of Main. Walk about 25 metres to a left turn.',
       true,
     ]);
+  });
+
+  it('says a side only where the thing is on it by 15 degrees or more', () => {
+    /** The stall 3 m from where the person stands, this far round to the right of the way east. */
+    const round = (degrees: number) => {
+      const angle = (-degrees * Math.PI) / 180;
+      const where: Metres = [3 * Math.cos(angle), 3 * Math.sin(angle)];
+      return setOff(
+        upstairs({ places: [shopAt('stall', 'Juice Stall', where)], stairs: null }),
+        'east',
+      );
+    };
+    // Ahead is within 30 degrees of straight on, behind within 30 of straight back.
+    for (const degrees of [47, 90, 133]) {
+      expect(round(degrees)).toEqual([RIGHT_OF('Juice Stall'), false]);
+    }
+    for (const degrees of [17, 28, 32, 43, 137, 148, 152, 163]) {
+      expect(round(degrees)).toEqual([TO_EAST, true]);
+    }
+    expect(round(13)[0]).toMatch(/^Set off with Juice Stall ahead of you and /);
+    expect(round(167)[0]).toMatch(/^Set off with Juice Stall behind you and /);
+  });
+
+  it('follows the bends of the first metres, and says nothing by a thing that changes side in them', () => {
+    // On the left as the person sets off. Past the bend, 4 m on, it is behind them on the right.
+    const bent = (bend: Metres[]) => {
+      const map = upstairs({ places: [shopAt('stall', 'Juice Stall', [-0.6, 1.1])], stairs: null });
+      map.paths.features.splice(1, 1, way([0, 0], ...bend, [40, -30]));
+      return setOff(map, 'east');
+    };
+    expect(bent([[40, 0]])[0]).toMatch(/^Set off with Juice Stall on your left and /);
+    expect(bent([[4, 0]])[1]).toBe(true);
+  });
+
+  it('reads a way at its corners, not only every half metre', () => {
+    // The stall is 46.5 degrees round. Between the readings at 1 m and 1.5 m the way swings 3
+    // degrees towards it, and back.
+    const angle = (46.5 * Math.PI) / 180;
+    const stall = shopAt('stall', 'Juice Stall', [3 * Math.cos(angle), 3 * Math.sin(angle)]);
+    const cornered = (north: number) => {
+      const map = upstairs({ places: [stall], stairs: null });
+      map.paths.features.splice(
+        1,
+        1,
+        way([0, 0], [0.7, -0.06], [1.25, north], [40, -6], [40, -30]),
+      );
+      return setOff(map, 'east')[1];
+    };
+    expect(cornered(-0.06)).toBe(false);
+    expect(cornered(0.06)).toBe(true);
+  });
+
+  it('says nothing by a lift drawn where the person stands, and goes on to the next thing', () => {
+    // On an imported map the place and the connector are often one point.
+    for (const where of [
+      [0, 0],
+      [0.3, -0.8],
+    ] satisfies Metres[]) {
+      expect(setOff(upstairs({ places: [stairsPlace(where)] }), 'east')).toEqual([TO_EAST, true]);
+      const cups = shopAt('cups', 'Corner Cups', [0.5, -2]);
+      expect(setOff(upstairs({ places: [stairsPlace(where), cups] }), 'east')).toEqual([
+        RIGHT_OF('Corner Cups'),
+        false,
+      ]);
+    }
+  });
+
+  it('says nothing by lifts side by side that one name, or none, could mean', () => {
+    /** A second lift 1 m west of where the person comes out of the first. */
+    const pair = (name: string | null, places: WayfindingPlaceV2[]) => {
+      const map = upstairs({
+        places,
+        stairs: name,
+        connectors: [
+          connectorV2(
+            'second',
+            'lift',
+            [
+              ['a', [-1, 0]],
+              ['b', [-1, 0]],
+            ],
+            { name },
+          ),
+        ],
+      });
+      for (const { properties } of map.connectors.features) {
+        Object.assign(properties, { kind: 'lift', step_free: true });
+      }
+      for (const [level, ends] of [
+        ['a', [[-20, 0]]],
+        [
+          'b',
+          [
+            [-40, 0],
+            [-40, -30],
+          ],
+        ],
+      ] satisfies [string, Metres[]][]) {
+        const west = map.paths.features.findIndex(
+          ({ properties, geometry }) =>
+            properties.level === level && geometry.coordinates.some(([lon]) => lon < at(-10, 0)[0]),
+        );
+        map.paths.features.splice(
+          west,
+          1,
+          pathV2(level, [
+            [0, 0],
+            [-1, 0],
+          ]),
+          pathV2(level, [[-1, 0], ...ends]),
+        );
+      }
+      return setOff(map, 'east');
+    };
+    const lift = (ref: string, name: string, where: Metres) =>
+      placeV2(ref, 'b', 'lift', name, where);
+    for (const name of ['Lifts', null]) {
+      expect(pair(name, [lift('one', 'Lifts', [0.2, -1.5])])).toEqual([TO_EAST, true]);
+      const both = [lift('one', 'Lifts', [0.2, -1.5]), lift('two', 'Lifts', [-1, -1.5])];
+      expect(pair(name, both)).toEqual([TO_EAST, true]);
+    }
+    // Another thing near by still tells the way.
+    expect(
+      pair('Lifts', [lift('one', 'Lifts', [0.2, -1.5]), shopAt('cups', 'Cups', [0, -2])]),
+    ).toEqual([RIGHT_OF('Cups'), false]);
+  });
+
+  it('reads as well with a plural name', () => {
+    const toilets = placeV2('wc', 'b', 'toilet', 'Toilets', [1, -1.5]);
+    expect(setOff(upstairs({ places: [toilets] }), 'east')).toEqual([RIGHT_OF('Toilets'), false]);
+  });
+
+  it('sets staff off by stairs whose place the public may not see, and says nothing to the public', () => {
+    const place = stairsPlace();
+    place.properties.audience = 'hidden';
+    const map = upstairs({ places: [place] });
+    expect(setOff(map, 'east')).toEqual([TO_EAST, true]);
+    expect(setOff(map, 'east', { audience: 'all' })).toEqual([RIGHT_OF('Stairs A'), false]);
+  });
+
+  it('counts a way that may only be come in by, or only driven, or is closed: a person can see it', () => {
+    const north = (more: Partial<WayfindingPathV2['properties']>) => {
+      const path = pathV2(
+        'b',
+        [
+          [0, 40],
+          [0, 0],
+        ],
+        { ref: 'north', ...more },
+      );
+      // In the corner, on the right going east and going north.
+      return upstairs({ places: [stairsPlace([1.5, -1.5])], paths: [path] });
+    };
+    for (const more of [{}, { oneway: 'all' }, { modes: 'vehicle' }] as const) {
+      expect(setOff(north(more), 'east')).toEqual([TO_EAST, true]);
+    }
+    const map = north({});
+    const closed = { paths: ['north'] };
+    map.places.features.push(placeV2('up', 'b', 'room', 'Up There', [1, 40]));
+    const up = { from: place('from'), to: place('up'), profile: WALK };
+    expect(findWayfindingRouteV2(graphOf(map), up).kind).toBe('route');
+    expect(findWayfindingRouteV2(graphOf(map), { ...up, closed }).kind).not.toBe('route');
+    expect(setOff(map, 'east', { closed })).toEqual([TO_EAST, true]);
+  });
+
+  it('sets off from a kiosk by what is near it, never by the kiosk itself', () => {
+    const kiosk = (where: Metres, places: WayfindingPlaceV2[] = []) =>
+      start(
+        hall({
+          door: { audience: 'hidden' },
+          places: [placeV2('kiosk', 'b', 'kiosk', 'Directory', where), ...places],
+        }),
+        'shop',
+        { from: place('kiosk') },
+      );
+    const info = placeV2('info', 'b', 'information', 'Info', [10, -2]);
+    expect(kiosk([10, 0.6])).toEqual([
+      'From Directory on Level 0 of Main, walk about 20 metres to a left turn.',
+      true,
+    ]);
+    expect(kiosk([10, 0.6], [info])).toEqual([
+      'From Directory on Level 0 of Main, set off with Info on your right and walk about 20 metres to a left turn.',
+      false,
+    ]);
+  });
+
+  it('calls only a door everyone may leave by the exit, whoever asks', () => {
+    const asked = (map: WayfindingMapV2, more: Partial<WayfindingRouteRequestV2> = {}) =>
+      start(map, 'shop', { audience: 'all', ...more })[1];
+    expect(asked(hall())).toBe(false);
+    // A staff door, though staff ask.
+    expect(asked(hall({ door: { audience: 'hidden' } }))).toBe(true);
+    // A door with a step, to a person who cannot take one.
+    expect(asked(hall({ door: { step_free: false } }))).toBe(false);
+    expect(asked(hall({ door: { step_free: false } }), { profile: STEP_FREE })).toBe(true);
+    // A door whose name, or whose place's name, says that it is not for everyone.
+    for (const name of [
+      'Emergency exit',
+      'FIRE EXIT',
+      'Staff entrance',
+      'Entry only',
+      'Authorised persons',
+    ]) {
+      expect(asked(hall({ door: { name } }))).toBe(true);
+      const sign = placeV2('sign', 'b', 'entrance', name, [0.5, 1]);
+      expect(asked(hall({ places: [sign] }))).toBe(true);
+    }
+  });
+
+  it('calls a roller door the exit only to a vehicle that fits under it', () => {
+    const map = hall({ door: { modes: 'both', max_height_m: 2.5 } });
+    for (const { properties } of map.paths.features) properties.modes = 'both';
+    const drive = (heightM: number) =>
+      start(map, 'shop', { profile: { kind: 'vehicle', heightM } });
+    expect(drive(2)[0]).toMatch(/set off with the exit behind you and drive /);
+    expect(drive(3)[1]).toBe(true);
+  });
+
+  it('still sets off by a door that is closed for a time: it stands there', () => {
+    const map = hall();
+    const closed = { connectors: ['door'] };
+    const out = { from: place('front'), to: place('gate'), profile: WALK };
+    expect(findWayfindingRouteV2(graphOf(map), out).kind).toBe('route');
+    expect(findWayfindingRouteV2(graphOf(map), { ...out, closed }).kind).not.toBe('route');
+    expect(start(map, 'shop', { closed })).toEqual(start(map, 'shop'));
+    expect(start(map, 'shop', { closed })[0]).toMatch(/set off with the exit behind you/);
   });
 });

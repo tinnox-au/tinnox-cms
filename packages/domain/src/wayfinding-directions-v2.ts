@@ -126,7 +126,10 @@ export const WAYFINDING_V2_DIRECTIONS = Object.freeze({
   minStretchM: 1,
   /** A person sets off by a thing no nearer than this (and within `landmarkM`): nearer, it has no side. */
   setOffFromM: 1,
-  /** What is said of the way to set off is false of every other way out by at least this. */
+  /**
+   * What is said of the way to set off is true of the route's way by at least this, and false of
+   * every other way out by at least this.
+   */
   setOffClearDeg: 15,
   /** A thing whose name another thing within this could be meant by is not one to set off by. */
   setOffAloneM: 25,
@@ -1343,18 +1346,32 @@ interface Cue {
   readonly side: WayfindingSideV2;
 }
 
-/** The points of a way are read this far apart. */
+/** A way is read this far from its start on, this far apart, and at every bend between. */
 const STRIDE_M = 0.5;
 /** More ways out than this within `lookM`, and the way to set off is not said. */
 const MAX_WAYS_OUT = 64;
 /** Float noise never moves an angle across a threshold (45 degrees is a common one). */
 const SAME_ANGLE_DEG = 1e-6;
 
-/** The points of a line, `STRIDE_M` apart, from its start to no further than `to` metres. */
+/**
+ * Where to read a way after `from` metres and up to `to`: every `STRIDE_M`, and at each of its
+ * `bends`. Seen from the start, a way leaves one side for the other no further than at a bend.
+ */
+function readAt(bends: readonly number[], from: number, to: number): number[] {
+  const marks = bends.filter((m) => m >= STRIDE_M);
+  for (let m = STRIDE_M; m <= to; m += STRIDE_M) marks.push(m);
+  marks.sort((a, b) => a - b);
+  let last = from;
+  return marks.filter((m) => {
+    if (m <= last + CLOSE_M || m > to) return false;
+    last = m;
+    return true;
+  });
+}
+
+/** The points of a line, as `readAt`, from its start to no further than `to` metres. */
 function strides(line: Line, to: number): Xy[] {
-  const points: Xy[] = [];
-  for (let m = STRIDE_M; m <= to; m += STRIDE_M) points.push(pointAt(line, m));
-  return points;
+  return readAt(line.along, 0, to).map((m) => pointAt(line, m));
 }
 
 /** The ways out of a node along the paths the audience can see. */
@@ -1369,8 +1386,8 @@ function pathsFrom(
 
 /**
  * Adds to `found` every way a person can go from `start` metres along an edge, over the first
- * `lookM` and through any junction in them: each as the points it passes, `STRIDE_M` apart. `gone`
- * is how far they have come, and `points` what they passed, before this edge.
+ * `lookM` and through any junction in them: each as the points it passes, as `readAt`. `gone` is
+ * how far they have come, and `points` what they passed, before this edge.
  */
 function waysOut(
   ctx: Context,
@@ -1384,19 +1401,19 @@ function waysOut(
   const { lookM } = WAYFINDING_V2_DIRECTIONS;
   const edge = item(ctx.graph.edges, way.edge);
   const end = gone + edge.lengthM - start;
-  const passed = [...points];
-  for (let m = (passed.length + 1) * STRIDE_M; m <= Math.min(lookM, end); m += STRIDE_M) {
-    passed.push(pointAlongEdge(edge, way.forward, start + m - gone));
-  }
+  const bends = edge.alongM.map((m) => gone - start + (way.forward ? m : edge.lengthM - m));
+  const passed = [
+    ...points,
+    ...readAt(bends, gone, Math.min(lookM, end)).map((m) =>
+      pointAlongEdge(edge, way.forward, start + m - gone),
+    ),
+  ];
   if (end < lookM) {
     const next = pathsFrom(ctx, way.forward ? edge.to : edge.from).filter(
       (link) => !(link.edge === way.edge && link.forward !== way.forward),
     );
     for (const link of next) waysOut(ctx, link, 0, end, passed, found);
     if (next.length > 0) return;
-    // A dead end: its last point, when that is past the last one read.
-    if (end - passed.length * STRIDE_M > CLOSE_M)
-      passed.push(pointAlongEdge(edge, way.forward, edge.lengthM));
   }
   found.push(passed);
 }
@@ -1447,6 +1464,16 @@ function otherWaysOut(
   return found.length > MAX_WAYS_OUT ? null : found;
 }
 
+/** Whether something at this angle is on `side` beyond doubt: `sideAt`, and `setOffClearDeg` less. */
+function isClearly(side: WayfindingSideV2, angle: number): boolean {
+  const { aheadDeg, setOffClearDeg } = WAYFINDING_V2_DIRECTIONS;
+  const size = Math.abs(angle);
+  if (side === 'ahead') return size <= aheadDeg - setOffClearDeg - SAME_ANGLE_DEG;
+  if (side === 'behind') return size >= 180 - aheadDeg + setOffClearDeg + SAME_ANGLE_DEG;
+  const edge = aheadDeg + setOffClearDeg + SAME_ANGLE_DEG;
+  return angle > 0 === (side === 'left') && size >= edge && size <= 180 - edge;
+}
+
 /** Whether a person could say that something at this angle is on `side`: `sideAt`, and `setOffClearDeg` more. */
 function couldBe(side: WayfindingSideV2, angle: number): boolean {
   const { aheadDeg, setOffClearDeg } = WAYFINDING_V2_DIRECTIONS;
@@ -1484,6 +1511,20 @@ function couldSay(
   });
 }
 
+const OPPOSITE: Readonly<Record<WayfindingSideV2, WayfindingSideV2>> = {
+  left: 'right',
+  right: 'left',
+  ahead: 'behind',
+  behind: 'ahead',
+};
+
+/**
+ * The words for a door, or for a place at it, that is not for everyone to leave by. The format
+ * does not say it in any other way than hiding the door, so a public one says it by its name.
+ */
+const NOT_FOR_ALL =
+  /\b(emergency|fire|evacuation|staff|employees?|personnel|authori[sz]ed|private|no exit|entry only|entrance only|service|deliver(y|ies)|loading)\b/;
+
 /** Whether a person told `name` could take `other` for it: the same words, or among others. */
 function couldMean(name: string, other: string): boolean {
   return ` ${normaliseWayfindingSearch(other)} `.includes(` ${normaliseWayfindingSearch(name)} `);
@@ -1503,8 +1544,8 @@ interface CueThing {
  * The things a person who stands at `from` could set off by, the best first: the place that bears
  * the name of the lift or stairs they just took, then the nearest other place worth naming, then
  * the exit. Only what the audience may see, and nothing whose name another thing near by could be
- * meant by. Never the route's start or destination, but for what the person just came by: they
- * are at it, so its name cannot send them elsewhere.
+ * meant by: a lift with no name could be any lift's. Never the route's start or destination, but
+ * for what the person just came by: they are at it, so its name cannot send them elsewhere.
  */
 function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): CueThing[] {
   const d = WAYFINDING_V2_DIRECTIONS;
@@ -1529,14 +1570,15 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
     const { ref, name, xy } = place;
     if (!LANDMARK_KINDS.has(place.kind) || !near(xy, d.landmarkM)) continue;
     const came = cameBy !== null && heard(cameBy) === heard(name);
+    const meant = connectors.filter(({ connector }) =>
+      connector.name === null ? connector.kind === place.kind : couldMean(name, connector.name),
+    );
     if (
       (!came && ends.some((end) => end !== null && couldMean(end.name, name))) ||
       normaliseWayfindingSearch(name) === '' ||
       places.some((other) => other !== place && couldMean(name, other.name)) ||
-      connectors.some(
-        (other) =>
-          couldMean(name, other.connector.name ?? '') && distanceM(other.xy, xy) > d.landmarkAtM,
-      )
+      meant.length > 1 ||
+      meant.some((other) => distanceM(other.xy, xy) > d.landmarkAtM)
     ) {
       continue;
     }
@@ -1550,16 +1592,29 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
   }
   const [door, ...otherDoors] = connectors.filter(({ connector }) => connector.kind === 'entrance');
   if (door !== undefined && otherDoors.length === 0 && near(door.xy, d.landmarkM)) {
-    const { points, direction, modes } = door.connector;
+    const { points, direction, modes, stepFree, maxHeightM, audience, name } = door.connector;
     const here = points.findIndex((point) => point.level === level);
     const leads = points.some((p) => p.level !== level && item(graph.levels, p.level).outdoor);
     const leaves = direction === 'both' || (direction === 'forward') === (here === 0);
+    // It is for everyone: whoever asks, a door only staff may use is not "the exit".
+    const forAll =
+      [audience, ...points.map((p) => item(graph.levels, p.level).audience)].every(
+        (who) => who === 'public',
+      ) &&
+      [
+        name ?? '',
+        ...places.filter((p) => distanceM(p.xy, door.xy) <= d.landmarkAtM).map((p) => p.name),
+      ].every((said) => !NOT_FOR_ALL.test(normaliseWayfindingSearch(said)));
+    const fits =
+      modesAdmit(ctx, modes) &&
+      (route.profile !== 'step_free' || stepFree) &&
+      (route.vehicleHeightM === null || maxHeightM === null || maxHeightM > route.vehicleHeightM);
     const anotherDoor = places.some(
       (place) =>
         (place.kind === 'entrance' || couldMean('exit', place.name)) &&
         distanceM(place.xy, door.xy) > d.landmarkAtM,
     );
-    if (leads && leaves && modesAdmit(ctx, modes) && !anotherDoor) {
+    if (leads && leaves && forAll && fits && !anotherDoor) {
       things.push({
         place: null,
         xy: door.xy,
@@ -1579,10 +1634,11 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
 
 /**
  * What to set off by at the start of a leg whose first stretch is `stretchM` long, or null when
- * nothing near tells the route's way from every other. The side must be the same from the path
- * and from where the start stands, whichever of the first metres the person looks along; and no
- * other way out may make it true (`couldSay`), so a person who took one can tell. Never for a
- * start that is a position: that may be further off than the thing is.
+ * nothing near tells the route's way from every other. The side must be clear (`isClearly`) from
+ * the path and from where the start stands, whichever of the first metres the person looks along,
+ * and must not become the opposite one as they walk them, bends and all; and no other way out may
+ * make it true (`couldSay`), so a person who took one can tell. Never for a start that is a
+ * position: that may be further off than the thing is.
  */
 function setOffCue(
   ctx: Context,
@@ -1602,11 +1658,12 @@ function setOffCue(
   const own = strides(read.line, Math.min(d.lookM, stretchM));
   for (const { place, xy } of cueThings(ctx, legIndex, leg.level.index, from)) {
     if (origins.some((origin) => distanceM(origin, xy) < d.setOffFromM)) continue;
-    const sides = own.flatMap((point) =>
-      origins.map((origin) => sideAt(turnBetween(bearing(from, point), bearing(origin, xy)))),
+    const angles = own.flatMap((point) =>
+      origins.map((origin) => turnBetween(bearing(from, point), bearing(origin, xy))),
     );
-    const side = item(sides, 0);
-    if (sides.some((other) => other !== side)) continue;
+    const side = sideAt(item(angles, 0));
+    if (!angles.every((angle) => isClearly(side, angle))) continue;
+    if (couldSay(OPPOSITE[side], xy, from, origins, own)) continue;
     if (others.some((way) => couldSay(side, xy, from, origins, way))) continue;
     return { place, side };
   }

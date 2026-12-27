@@ -1060,19 +1060,31 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
   const ON_LINE = 0.02;
 
   type Said = 'on your left' | 'on your right' | 'ahead of you' | 'behind you';
-  /** Whether `thing` is where the sentence says, for a person at `at` who faces along `facing`. */
-  function isSo(said: Said, at: Metres, facing: Metres, thing: Metres): boolean {
+  /**
+   * Whether `thing` is where the sentence says, for a person at `at` who faces along `facing`: by
+   * `clear` degrees or more, or, below 0, all but so by that much.
+   */
+  function isSo(said: Said, at: Metres, facing: Metres, thing: Metres, clear = 0): boolean {
     const to = minus(thing, at);
     const reach = size(facing) * size(to);
     if (reach === 0) return false;
     const ahead = (facing[0] * to[0] + facing[1] * to[1]) / reach;
     const left = (facing[0] * to[1] - facing[1] * to[0]) / reach;
     // Within 30 degrees of straight on is ahead, of straight back behind.
-    const THIRTY = Math.cos(Math.PI / 6);
-    if (said === 'ahead of you') return ahead >= THIRTY;
-    if (said === 'behind you') return ahead <= -THIRTY;
-    return Math.abs(ahead) < THIRTY && (said === 'on your left' ? left > 0 : left < 0);
+    const cos = (degrees: number) => Math.cos((degrees * Math.PI) / 180);
+    if (said === 'ahead of you') return ahead >= cos(30 - clear);
+    if (said === 'behind you') return ahead <= -cos(30 - clear);
+    return Math.abs(ahead) < cos(30 + clear) && (said === 'on your left' ? left > 0 : left < 0);
   }
+
+  /** The 15 degrees the module keeps, less what it may miss between the points it reads. */
+  const CLEAR = 14;
+  const AGAINST: Readonly<Record<Said, Said>> = {
+    'on your left': 'on your right',
+    'on your right': 'on your left',
+    'ahead of you': 'behind you',
+    'behind you': 'ahead of you',
+  };
 
   const STEP = 0.1;
   const FAR = 5;
@@ -1329,6 +1341,8 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
             .map((place) => toDrawing(place.geometry.coordinates)),
         ];
 
+        // Which way a person sets off is read from here on: nearer, a bend is still underfoot.
+        const aHalfMetreOff = (p: Metres) => size(minus(p, from)) >= 0.5;
         const own = step.line.map(toDrawing);
         const onRoute = (p: Metres) =>
           own.some((b, n) => {
@@ -1342,16 +1356,27 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         const isRoute = (walk: Metres[]) => walk.slice(3, 11).every(onRoute);
         const right = walks.filter(isRoute);
         expect(right.length).toBeGreaterThan(0);
-        // Setting off the right way, the sentence is so, from the path and from the start's own point.
-        for (const stand of stands) {
-          expect(isSo(said, stand, minus(right[0]?.[10] ?? from, from), thing)).toBe(true);
+        // Going the right way, up to the turn the sentence ends at, it is so by the margin, from the
+        // path and from the start's own point, however far ahead the person looks...
+        const along = (walksOut([own], from)[0] ?? []).slice(0, FAR / STEP + 1);
+        expect(along.length).toBeGreaterThan(5);
+        for (const p of along.filter(aHalfMetreOff)) {
+          for (const stand of stands)
+            expect(isSo(said, stand, minus(p, from), thing, CLEAR)).toBe(true);
+        }
+        // ...and the thing never comes to be on the other hand as they walk, bends and all.
+        if (said === 'on your left' || said === 'on your right') {
+          for (let n = 0; n + 5 < along.length; n += 1) {
+            const at = along[n] ?? from;
+            expect(isSo(AGAINST[said], at, minus(along[n + 5] ?? at, at), thing)).toBe(false);
+          }
         }
         for (const walk of walks.filter((w) => !isRoute(w))) {
           ways += 1;
-          // Setting off any other way it is not, however far ahead the person looks...
-          for (const p of walk.slice(5)) {
+          // Setting off any other way it is not, by the margin, however far ahead they look...
+          for (const p of walk.filter(aHalfMetreOff)) {
             for (const stand of stands)
-              expect(isSo(said, stand, minus(p, from), thing)).toBe(false);
+              expect(isSo(said, stand, minus(p, from), thing, -CLEAR)).toBe(false);
           }
           // ...nor does it come to be as they walk on, facing half a metre ahead.
           if (said === 'on your left' || said === 'on your right') {

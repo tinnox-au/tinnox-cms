@@ -2573,13 +2573,15 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 
 1. The place that bears the name of the lift or stairs the person just took.
 2. The nearest other place of the kinds directions already name as landmarks.
-3. "The exit": a door that leads outside and may be left by, when it is the only door within 25 m.
+3. "The exit": a door on this level that leads outside, when it is the only door within 25 m and everyone may leave by it. A door that is hidden or leads to a hidden level is a staff door, and is not the exit for staff either. Nor is one that may only be come in by, one with a step for a route that avoids steps, one too low for the vehicle, or one whose name, or the name of a place at it, says it is not for everyone ("Emergency exit", "Staff entrance"). The format has no field for that last case, so a list of words decides it.
 
-**When it is said.** Only where it is true of the route's way and false, by 15 degrees or more, of every other way out this audience can see. Each other way is followed for its first 5 m and through any junction in them, so a thing a person would pass on that side counts against it. A junction less than a metre on is part of where the person stands. The step keeps `needsMap`, its old sentence and the page's warning when:
+"The exit" names a thing to set off by; it never sends anyone to it. A door that is **closed for a time** is still named: it still stands there. A closed path still counts as a way out, and so does a one-way path the person may not take, because they can see it.
+
+**When it is said.** Only where it is true of the route's way by 15 degrees or more, and false by 15 degrees or more of every other way out this audience can see. "Left" is so 45 to 135 degrees round, "ahead" within 15 of straight on, "behind" within 15 of straight back. The route's way is followed for its first 5 m, or to the turn the sentence ends at, bends and all, and the thing may not come to be on the other hand in them. Each other way is followed for its first 5 m and through any junction in them, so a thing a person would pass on that side counts against it. A junction less than a metre on is part of where the person stands. The step keeps `needsMap`, its old sentence and the page's warning when:
 
 - nothing qualifies, or the words would fit another way too;
-- the name, or a longer name that holds it, stands twice within 25 m;
-- the thing is less than 1 m away;
+- the name, or a longer name that holds it, stands twice within 25 m, or two lifts there could be meant by it (two with that name, or with none);
+- the thing is less than 1 m away. An imported map often draws a lift's place on the lift's own point: that lift is passed over, and the next thing is tried;
 - the start is a position, not a place: GPS may be off by more than the thing's distance.
 
 The route's start is never used, nor its destination, but for one case: the destination is the lift or stairs the person just came out of ("Set off with Lift A on your left and walk about 1 metre").
@@ -2592,24 +2594,25 @@ The route's start is never used, nor its destination, but for one case: the dest
 |---|---|---|---|---|---|---|
 | Demo centre (`dev-map-v2`) | Walking | 14,280 | 2,587 | 76 | 2,665 | 76 |
 | Demo centre | Avoid steps | 14,280 | 2,550 | 0 | 2,602 | 0 |
-| Older centre (`test-site`) | Walking | 21,462 | 10,020 | 161 | 10,183 | 161 |
+| Older centre (`test-site`) | Walking | 21,462 | 10,020 | 164 | 10,183 | 164 |
 | Older centre | Avoid steps | 21,462 | 7,781 | 0 | 7,921 | 0 |
 | Building fixture | Walking | 30 | 3 | 3 | 3 | 3 |
 | Two-level test map | Walking | 30 | 4 | 4 | 4 | 4 |
 
 The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift, 76 after an escalator and 286 at a start on the path; its 2,602 with "Avoid steps" were 2,366 after a lift and 236 at a start. The yard, and vehicles on every map, had none and have none.
 
-**What still needs the map.** Every step left in the two centres is one after an escalator with no place near it. A map maker can settle those today by adding a place for the escalator beside the path. **Open, for Michael:** a facing direction on a connector's points would settle them in every map. It is a new field of the format, so it is not built.
+**What still needs the map.** Every step left in the two centres is one after an escalator with no place near it. A map maker can settle those today by adding a place for the escalator beside the path. A facing direction on a connector's points would settle them in every map. It is a new field of the format, so it is not built; whether to add it is for Michael.
 
 **Every other step reads as before.** The module before and after was run on every route of the five maps, for the public and the organisation, on foot, step-free and by car: 158,512 routes, 1,129,606 steps. Only steps that had `needsMap` changed, and in those only the words above were added.
 
-**Speed.** Looked for only on a step that would need the map. On a level of 15,000 places the directions of a route of 1,500 paths took a median of 2.5 to 2.7 ms, against 1.6 to 2.5 ms before.
+**Speed.** Looked for only on a step that would need the map. On a level of 15,000 places the directions of a route of 1,500 paths took a median of 3.9 to 5.5 ms, against 1.7 to 3.7 ms before, on a computer busy with other work.
 
-**Tests.** Examples for each rule, and a property test with a judge of its own: it reads the drawing, walks every other way out ten centimetres at a time, and holds that the sentence is true of the right way and of no other. It ran on 240,000 drawings beyond the ones each run draws. The same drawings turned, mirrored, and without what is hidden give the same steps, with left and right swapped when mirrored. Each rule was taken out in turn and a test failed.
+**Tests.** Examples for each rule, and a property test with a judge of its own: it reads the drawing, walks every other way out ten centimetres at a time, and holds that the sentence is true of the right way and of no other. It holds the 15 degrees both ways. It ran on 240,000 drawings beyond the ones each run draws, and found that a corner between two readings half a metre apart could be missed by a degree or two; corners are read now. The same drawings turned, mirrored, and without what is hidden give the same steps, with left and right swapped when mirrored. Each rule was taken out in turn and a test failed.
 
 **Known limits.**
 
-- A place is a point here, as it is for landmarks at turns. A shop that stands on both sides of a path is judged by its point.
+- A place is a point here, as it is for landmarks at turns. A shop that stands on both sides of a path is judged by its point. The graph the directions read holds no outlines. A trial outside the repository found the room of each place in the two centres: of 23,131 public sentences, 21,793 name a place with one, and each of those rooms lies wholly on the side that is said.
+- A door that is not for everyone is known by hiding it, or by English words in its name. One called only "Door 7" is taken for an exit.
 - It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
 - What the public may not see is not weighed. A staff corridor that a visitor can see with their eyes is a way out the directions do not know of.
 
