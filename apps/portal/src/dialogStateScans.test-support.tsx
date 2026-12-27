@@ -225,7 +225,7 @@ const WRITES: readonly Write[] = [
       fill(NAME, 'Menu and ticker'),
       async (screen) => {
         await screen.getByTestId('layouts-create-main').selectOptions(ID(8));
-        await screen.getByTestId('layouts-create-band').selectOptions(ID(9));
+        await screen.getByTestId('layouts-create-second').selectOptions(ID(9));
       },
       click('Create layout'),
     ),

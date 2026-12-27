@@ -610,6 +610,13 @@
   opacity: 1;
 }
 
+/* A contrast theme would paint the dot in the ring's own background. */
+@media (forced-colors: active) {
+  .tx-shared-radio__dot {
+    background: CanvasText;
+  }
+}
+
 .tx-shared-pickrow--skeleton,
 .tx-shared-pickrow--skeleton:hover {
   background: transparent;
