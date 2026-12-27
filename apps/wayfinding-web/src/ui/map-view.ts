@@ -87,13 +87,15 @@ type PaintPropertyValue = Parameters<MapLibreMap['setPaintProperty']>[2];
 
 setWorkerUrl(workerUrl);
 
-function addStylesheet(): void {
-  if (document.querySelector('link[data-map-stylesheet]') !== null) return;
+function addStylesheet(): HTMLLinkElement {
+  const there = document.querySelector<HTMLLinkElement>('link[data-map-stylesheet]');
+  if (there !== null) return there;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = mapStylesheet;
   link.dataset.mapStylesheet = '';
   document.head.append(link);
+  return link;
 }
 
 export interface MapView {
@@ -155,7 +157,7 @@ export function createMapView(
   },
 ): MapView | null {
   const map = checked.map;
-  addStylesheet();
+  const stylesheet = addStylesheet();
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
   const palette = (): Palette => (darkQuery.matches ? 'dark' : 'light');
   const whole = mapBounds(map);
@@ -666,6 +668,12 @@ export function createMapView(
 
   // And once the map has come to rest, for the emergency symbols that something then covers.
   view.on('moveend', () => {
+    if (latest !== null) setLabels(latest);
+  });
+
+  // A name is measured to be fitted in its shop, so what was measured before the stylesheet came
+  // is measured again: else names lie on one another until the visitor zooms.
+  stylesheet.addEventListener('load', () => {
     if (latest !== null) setLabels(latest);
   });
 
