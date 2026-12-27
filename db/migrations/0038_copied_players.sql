@@ -1,4 +1,4 @@
--- 0036: what the server remembers about the runs of a display's player, so that a copied player is
+-- 0038: what the server remembers about the runs of a display's player, so that a copied player is
 -- noticed (docs/licence-copied-players-design.md section 6.3 and item 3 of section 8, which Michael
 -- approved on 18 December 2026: "Approve all"). Every earlier file is unchanged.
 --
@@ -27,7 +27,7 @@
 -- Grants: none new. tinnox_app holds SELECT, INSERT and UPDATE on the whole table (0001), and the
 -- policy of 0001 is per row, so both cover the columns.
 --
--- Migrate first, then start the API that names the columns. An API from before 0036 keeps working: it
+-- Migrate first, then start the API that names the columns. An API from before 0038 keeps working: it
 -- names its columns, so it leaves these alone. It must not run again once the new API has written:
 -- when a screen is paired again it would store the new registration and keep the old one's runs.
 --

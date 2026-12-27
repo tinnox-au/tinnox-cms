@@ -1,13 +1,13 @@
 /**
- * Migration 0036: what the server remembers about the runs of a display's player
+ * Migration 0038: what the server remembers about the runs of a display's player
  * (docs/licence-copied-players-design.md section 6.3). It adds eight columns to display_delivery,
  * two CHECKs and one partial index, and changes nothing else.
  *
- * Builds a database at the level before 0036 with the seeders of the migrate-forward chain
- * (levels.ts, atLevel), whose levels leave delivery rows of several displays. It applies 0036 with
+ * Builds a database at the level before 0038 with the seeders of the migrate-forward chain
+ * (levels.ts, atLevel), whose levels leave delivery rows of several displays. It applies 0038 with
  * the real runner and checks that every row is as it was, with the defaults; that the grants, the
  * policies, the triggers and every other constraint and index of the table did not change; that
- * the statements of an API from before 0036 still work; and, as the runtime role, which lists of
+ * the statements of an API from before 0038 still work; and, as the runtime role, which lists of
  * runs are taken and which are refused, and that no other organisation reads them.
  *
  * The database is atLevel's own, dropped in `afterAll`; the shared integration-test database is
@@ -24,7 +24,7 @@ import { B as B4 } from './levels/seed-0004.ts';
 import { BEFORE_ALERTS_A } from './levels/seed-0013.ts';
 import { PG, appPool, pgViolation, testOrgId } from './support.ts';
 
-const TARGET = '0036_copied_players.sql';
+const TARGET = '0038_copied_players.sql';
 const DISPLAY = BEFORE_ALERTS_A.display;
 const orgA = testOrgId(BEFORE_ALERTS_A.org);
 
@@ -100,7 +100,7 @@ beforeAll(async () => {
   previous = prior.file;
   level = await atLevel(prior.level, { seed: true });
   admin = await level.administrator();
-  pool = appPool('stores runs as the runtime role after 0036', 2, level.appUrl);
+  pool = appPool('stores runs as the runtime role after 0038', 2, level.appUrl);
   before = await facts(admin);
   upgrade = await level.upgrade();
   after = await facts(admin);
@@ -112,7 +112,7 @@ afterAll(async () => {
   await level?.drop();
 });
 
-describe('migration 0036 on a database that already holds delivery rows', () => {
+describe('migration 0038 on a database that already holds delivery rows', () => {
   it('is applied on top of the level before it, once', async () => {
     const later = (await readdir(MIGRATIONS)).filter((n) => n.endsWith('.sql') && n > TARGET);
     expect(upgrade.alreadyApplied.at(-1)).toBe(previous);
@@ -159,8 +159,8 @@ const write = (sql: string, values: unknown[] = []) =>
   );
 const refused = (constraint: string) => ({ code: PG.check, constraint });
 
-describe('the run columns after 0036, as the runtime role', () => {
-  it('lets an API from before 0036 write a report as it did', async () => {
+describe('the run columns after 0038, as the runtime role', () => {
+  it('lets an API from before 0038 write a report as it did', async () => {
     expect(await write("last_seq = 7, player_state = 'idle', last_heartbeat_at = now()")).toBe(
       null,
     );

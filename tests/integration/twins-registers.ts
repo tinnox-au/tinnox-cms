@@ -162,7 +162,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.display_delivery.display_delivery_last_seq_check': { reason: SERVER_VALUE },
   // heartbeat body playerState (PlayerStateSchema)
   'public.display_delivery.display_delivery_player_state_check': { reason: CLOSED_LIST },
-  // the runs and their count, as reduceRuns (packages/domain) works them out (0036)
+  // the runs and their count, as reduceRuns (packages/domain) works them out (0038)
   'public.display_delivery.display_delivery_recent_runs_shape': { reason: SERVER_VALUE },
   'public.display_delivery.display_delivery_reported_emergency_needs_v2': { reason: ROW_STATE },
   'public.display_delivery.display_delivery_reported_schema_version_range': { reason: BOUND },
