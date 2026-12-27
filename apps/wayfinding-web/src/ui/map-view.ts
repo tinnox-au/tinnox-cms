@@ -122,6 +122,15 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Whether a press is on the line for no internet, which lies over the map and lets it through. */
+function onOfflineLine({ clientX: x, clientY: y }: MouseEvent): boolean {
+  return ['offline-tag', 'offline-note'].some((id) =>
+    [...(document.getElementById(id)?.getClientRects() ?? [])].some(
+      (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+    ),
+  );
+}
+
 function asLngLatBounds(bounds: Bounds): [[number, number], [number, number]] {
   return [
     [bounds[0][0], bounds[0][1]],
@@ -290,7 +299,8 @@ export function createMapView(
   let drawnLevel: string | null = null;
 
   // What covers the map: the level pills, the sheet pulled up over its lower edge, the trip card
-  // and the bar of buttons when the page is scrolled under them, and whatever part of the map is
+  // and the bar of buttons when the page is scrolled under them, the sentence for no internet on a
+  // wide screen, and whatever part of the map is
   // off the screen. A fit lands in the rest (src/core/map-fit.ts). The zoom buttons are small and
   // sit in a corner, as in the mockup: keeping a whole edge clear for them would shrink every
   // level.
@@ -304,6 +314,7 @@ export function createMapView(
       document.getElementById('sheet'),
       document.getElementById('trip'),
       document.querySelector('.actions'),
+      document.getElementById('offline-note'),
     ].flatMap((node) =>
       node instanceof HTMLElement && !node.hidden && node.getClientRects().length > 0
         ? [box(node)]
@@ -351,10 +362,21 @@ export function createMapView(
       target.marker === null ? null : [target.marker.lon, target.marker.lat];
     // The route with its destination's shop, so the shop is in view whole, not cut at its door.
     const shop = destinationArea(map, target);
+    // The start's too while the sentence for no internet lies over the map: the start's name stands
+    // in the middle of its shop, and would be under the sentence with the route itself clear of it.
+    const line = document.getElementById('offline-note')?.getBoundingClientRect();
+    const startShop =
+      line !== undefined && boxesMeet(line, container.getBoundingClientRect())
+        ? destinationArea(map, { ...target, destinationRef: target.startRef })
+        : null;
     const route =
       target.drawing.routeLines.length === 0
         ? []
-        : [...target.drawing.routeLines.flat(), ...(shop?.geometry.coordinates[0] ?? [])];
+        : [
+            ...target.drawing.routeLines.flat(),
+            ...(shop?.geometry.coordinates[0] ?? []),
+            ...(startShop?.geometry.coordinates[0] ?? []),
+          ];
     // A level is fitted by its outline (the building's floor), so it fills the map.
     const level =
       target.shownLevelRef === null
@@ -558,6 +580,8 @@ export function createMapView(
   // may start on one), so the tap comes from the map, and never at the end of a drag.
   view.on('click', (event) => {
     if (latest === null || latest.shownLevelRef === null) return;
+    // People tap a message to put it away: that chooses nothing of what the message hides.
+    if (onOfflineLine(event.originalEvent)) return;
     const spots: Spot[] = [];
     for (const [id, label] of labels) {
       if (label.shown === null || label.shown === 'none') continue;

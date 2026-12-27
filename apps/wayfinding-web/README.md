@@ -394,7 +394,8 @@ Caddy profile, Remove Profile. On the Mac, deleting
   defibrillator or first aid, or in the files mode.
 - **With no internet** (CMS-208) an open page goes on: it asks for nothing after its map is drawn
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded, where that
-  moves nothing that can be pressed: after everything on the page, and over the foot of the map.
+  moves nothing that can be pressed: after everything on the page, and over the map, where a tap on it
+  chooses nothing.
 - **Accessibility** (CMS-209): `a11y.browser.test.ts` scans the page's main states with axe. The
   rules and what each scan covers are in `tests/README.md`.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public

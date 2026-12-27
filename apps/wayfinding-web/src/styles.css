@@ -375,7 +375,6 @@ button:disabled {
 /* The map, with the level pills over it. */
 .map-panel {
   position: relative;
-  container-type: inline-size;
 }
 
 /*
@@ -957,14 +956,17 @@ button:disabled {
 }
 
 /*
- * A few words of it over the foot of a phone's map, beside the level pills and above the sheet's
- * edge. The emergency symbols are drawn over it, and a finger on it reaches the map under it.
+ * A few words of it over a phone's map, at the top beside the level pills: the buttons held at the
+ * screen's foot can cover the map's lower part. The emergency symbols are drawn over it, and a
+ * finger on it drags the map under it. With text so large that the map has no room for it, it is
+ * moved off the screen's side, by the same measure as the bar (.actions).
  */
 .offline-tag {
   position: absolute;
   z-index: 1;
-  bottom: 1.5rem;
+  top: 0.75rem;
   left: 4.75rem;
+  left: calc(4.75rem - clamp(0px, (19rem - 100vw) * 9999, 200vw));
   padding: 0.25rem 0.625rem;
   border-radius: 0.75rem;
   font-size: 0.875rem;
@@ -975,15 +977,9 @@ button:disabled {
   display: block;
 }
 
-/* No map to lie over, or text so large that the map has no room for it (as for the bar below). */
+/* No map to lie over. */
 .map[hidden] ~ .offline-tag {
   display: none;
-}
-
-@container (max-width: 19rem) {
-  .offline-tag {
-    display: none;
-  }
 }
 
 /* "About this map": a quiet panel at the foot of the sheet. */
