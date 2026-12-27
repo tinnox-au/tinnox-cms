@@ -6810,7 +6810,9 @@
           "file": "packages/domain/src/copy-detection.test.ts",
           "title": "[B26.9] starts an episode when the clock was set back by more than 24 hours, and not by exactly 24"
         }
-      ]
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "6caadbfdaafbaefc6e1e8000c98d23fc55a064fef4ccdce27b6cb1f9adc42001"
     },
     {
       "id": "licence-list-drops-copies-still-seen",
@@ -6827,7 +6829,9 @@
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record"
         }
-      ]
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "79eecf697e0d5acb2faa87c0eb0727eaf0558084a503364abdfdb369e45db8a6"
     },
     {
       "id": "licence-list-without-copied-players",
@@ -6845,8 +6849,8 @@
           "title": "[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "918b65ef8699737f6c73394fa825eb8a78ef797fdedffa5637af5730d9b8a16a"
+      "failedOn": "2026-12-27",
+      "digest": "13c41e8fde2d15d4895f1e837cce71cc4a0b86f8313c96d6173ec9d2a568a4f9"
     },
     {
       "id": "map-row-guard-off",
