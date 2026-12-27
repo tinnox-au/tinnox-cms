@@ -411,6 +411,27 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     },
   );
 
+  // The line stands a rem off the map's foot, which is as far as a cover may be at 100 per cent: it
+  // is one only by the size of the text.
+  it.each(LETTERS)(
+    'hides no destination of a route fitted with text at 150 per cent, in %s letters',
+    async (_name, font) => {
+      await page.viewport(1366, 768);
+      document.documentElement.style.setProperty('font-size', '150%');
+      lettersOf(font);
+      await open();
+      const line = await said();
+      choose('destination', 'Main Gate');
+      choose('start', 'Loading Dock');
+      await startAtRest('Loading Dock');
+      for (const end of ['.is-destination:not([hidden])', '.map-pin']) {
+        const box = document.querySelector(end)?.getBoundingClientRect();
+        expect(box?.height, end).toBeGreaterThan(0);
+        expect(meet(box as DOMRect, line.getBoundingClientRect()), end).toBe(false);
+      }
+    },
+  );
+
   it.each(
     (
       [
