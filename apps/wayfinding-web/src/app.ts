@@ -199,6 +199,7 @@ export function startApp(deps: AppDependencies): void {
     host.addEventListener('focusin', () => document.body.classList.add('is-in-picker'));
   }
 
+  let pickerBefore: Picking | null = null;
   /** The sheet: a picker, or the route's summary and steps. */
   const renderSheet = (view: SessionView) => {
     const shown = state.site === null ? null : pickerShown(opened, state);
@@ -209,7 +210,9 @@ export function startApp(deps: AppDependencies): void {
     startPicker?.setClosable(true);
     destinationPicker?.setClosable(destinationAsked(state));
     document.body.classList.toggle('is-choosing', shown !== null);
-    if (shown === null) document.body.classList.remove('is-in-picker');
+    // Another picker, or none: nobody has been in it yet.
+    if (shown !== pickerBefore) document.body.classList.remove('is-in-picker');
+    pickerBefore = shown;
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
     const summary = view.summary;
     routeSummary.hidden = summary === null;

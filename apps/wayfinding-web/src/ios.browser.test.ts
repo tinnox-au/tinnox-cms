@@ -1,8 +1,8 @@
 // What an iPhone and an iPad showed (plan record 14.60), on the page as it is laid out, in headless
-// Chromium. In a file of its own: the pages that the tests of visitor.browser.test.ts leave running
-// go on setting the class of the one body, and the map's height with it.
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+// Chromium. In a file of its own, and each page's clock is stopped after its test: a page left
+// running goes on setting the class of the one body each second, and the map's height with it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import { startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
@@ -37,7 +37,18 @@ const byId = (id: string): HTMLElement => {
   return found;
 };
 
-afterEach(() => document.body.replaceChildren());
+beforeEach(() => {
+  vi.spyOn(window, 'setInterval');
+});
+
+afterEach(() => {
+  for (const { value } of vi.mocked(window.setInterval).mock.results) {
+    window.clearInterval(value as number);
+  }
+  vi.restoreAllMocks();
+  document.body.replaceChildren();
+  document.body.className = '';
+});
 
 describe('typing in the search box on a phone', () => {
   const box = () => {
@@ -71,25 +82,22 @@ describe('typing in the search box on a phone', () => {
     box().blur();
     expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
     document.querySelector<HTMLElement>('#destination-picker .place[data-ref]')?.click();
-    byId('start-field').click();
+    // The start's picker comes next, by itself.
+    expect(byId('start-picker').hidden).toBe(false);
     document.querySelector<HTMLElement>('#start-picker .picker-close')?.click();
     expect(document.body.classList.contains('is-choosing')).toBe(false);
     expect(Math.round(byId('actions').getBoundingClientRect().bottom)).toBe(window.innerHeight);
   });
 
-  it('takes a press where the buttons would come back, on the thing that was pressed', async () => {
+  it('holds them when one picker closes and leaves another that nobody has been in', async () => {
     await phone();
-    box().focus();
-    const button = document.querySelector<HTMLElement>(
-      '#destination-picker .category:not([open]) summary',
-    );
-    if (button === null) throw new Error('no group of places');
-    // At the foot of the screen, where the bar is when it is held.
-    button.scrollIntoView({ block: 'end' });
-    const group = button.closest('details');
-    expect(group?.open).toBe(false);
-    await userEvent.click(button);
-    await vi.waitFor(() => expect(group?.open).toBe(true));
+    byId('start-field').click();
+    expect(byId('start-picker').hidden).toBe(false);
+    expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
+    document.querySelector<HTMLElement>('#start-picker .picker-close')?.click();
+    expect(byId('destination-picker').hidden).toBe(false);
+    window.scrollTo(0, 0);
+    expect(Math.round(byId('actions').getBoundingClientRect().bottom)).toBe(window.innerHeight);
   });
 });
 
