@@ -271,6 +271,18 @@ export const SCHEDULE_DEFAULT_HINT: Guided = {
     'Keep at least one item in it that has no availability window, so the screen is never empty.',
 };
 
+/** Under a schedule event whose last run is over; whose clock says so is part of the fact. */
+export const SCHEDULE_EVENT_ENDED: Guided = {
+  fact: "Over by this computer's clock. Its files still go to the screens, and a push still checks its playlist.",
+  action: 'Remove the event if it is not needed again.',
+};
+
+/** Under a schedule event that has dates and is not the first in the list. */
+export const SCHEDULE_EVENT_BELOW: Guided = {
+  fact: 'Events above this one still win at the same times.',
+  action: 'Move it up if it should replace them on these days.',
+};
+
 /** The notice under an app's preview when the text had to shrink to fit the screen shape. */
 export const APP_OVERFLOW: Guided = {
   fact: 'The text does not fit this screen shape at a readable size, so it is shown smaller.',
@@ -308,14 +320,14 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
 export const LAYOUT_CANVAS_HINT: Guided = {
   fact: '',
   action:
-    'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card.',
+    'Drag an edge, or click or Tab to it and use the arrow keys. Drag a zone with no room to move onto another to swap them. Or use the Zones card.',
 };
 
 /** In place of `LAYOUT_CANVAS_HINT` while a zone has no box to drag. */
 export const LAYOUT_CANVAS_PAUSED: Guided = {
   fact: '',
   action:
-    'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
+    'Dragging and the arrow keys on the preview are paused until every edge has a number, with Right after Left and Bottom after Top.',
 };
 
 /** The first words of a layout's Zones card. */

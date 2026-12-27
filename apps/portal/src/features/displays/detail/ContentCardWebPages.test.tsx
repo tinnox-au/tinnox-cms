@@ -160,6 +160,8 @@ const SCHEDULE: ScheduleDto = {
       days: [true, true, true, true, true, true, true],
       start: '17:00',
       end: '21:00',
+      startDate: null,
+      endDate: null,
     },
   ],
   createdAt: T,

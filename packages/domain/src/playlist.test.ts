@@ -744,7 +744,16 @@ describe('checkCapabilities', () => {
           { count: 1, transition: 'cut' as const, shuffle: false },
           { count: 2, transition: 'cut' as const, shuffle: false },
         ],
-        events: [{ playlist: 1, days: EVERY_DAY, start: '09:00', end: '17:00' }],
+        events: [
+          {
+            playlist: 1,
+            days: EVERY_DAY,
+            start: '09:00',
+            end: '17:00',
+            startDate: null,
+            endDate: null,
+          },
+        ],
       },
     };
     expect(checkCapabilities(scheduled, tight).map((i) => i.message)).toEqual([

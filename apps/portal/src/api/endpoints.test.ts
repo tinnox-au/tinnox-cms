@@ -182,6 +182,8 @@ const schedule: ScheduleDto = {
       days: WEEKDAYS,
       start: '09:00',
       end: '24:00',
+      startDate: '2026-12-01',
+      endDate: null,
     },
   ],
   assignedDisplayCount: 1,
@@ -196,7 +198,16 @@ const scheduleInput: ScheduleInput = {
   name: 'Opening hours',
   description: null,
   defaultPlaylistId: PLAYLIST,
-  events: [{ playlistId: PLAYLIST, days: WEEKDAYS, start: '09:00', end: '24:00' }],
+  events: [
+    {
+      playlistId: PLAYLIST,
+      days: WEEKDAYS,
+      start: '09:00',
+      end: '24:00',
+      startDate: '2026-12-01',
+      endDate: null,
+    },
+  ],
 };
 
 const layoutInput: LayoutInput = {
@@ -354,7 +365,7 @@ async function harness(
             csrfToken: CSRF,
             expiresAt: AT,
             limits: DEFAULT_LIMITS,
-            features: { webPages: false, wayfinding: false, directory: true },
+            features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
             licence: {
               state: 'active',
               screens: { limit: 10, inUse: 0, drop: null },

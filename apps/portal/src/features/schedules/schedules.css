@@ -169,6 +169,11 @@
   letter-spacing: -0.01em;
 }
 
+.tx-schedule-event__ended {
+  margin-inline-start: var(--s-2);
+  vertical-align: middle;
+}
+
 /*
  * The days are one row of seven where it fits, each day as wide as its box and name, 12 px
  * apart (the event is a size container for the narrower layouts below). Flow-wrapped, the week

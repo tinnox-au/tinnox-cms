@@ -3,6 +3,7 @@
  * route groups (operations, operator portal API, player protocol, public map API).
  */
 import { randomUUID } from 'node:crypto';
+import type { Socket } from 'node:net';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import multipart from '@fastify/multipart';
@@ -65,6 +66,21 @@ export async function buildApp(
     // before any hook runs; frameworkErrors answers it with the normal envelope and headers.
     routerOptions: { maxParamLength: 100 },
     frameworkErrors: sendFrameworkError,
+  });
+
+  // close() ends only the connections node:http calls idle at that moment. It would wait for one
+  // that never sent a request until the other end drops it, and for one whose answer was still
+  // under way until its keep-alive runs out, longer than the shutdown in main.ts allows.
+  const unused = new Set<Socket>();
+  app.server.on('connection', (socket: Socket) => {
+    unused.add(socket);
+    socket.once('close', () => unused.delete(socket));
+  });
+  app.server.on('request', ({ socket }) => unused.delete(socket));
+  app.addHook('preClose', (done) => {
+    app.server.keepAliveTimeout = 1; // 0 would mean no limit
+    for (const socket of unused) socket.destroy();
+    done();
   });
 
   registerErrorHandling(app);

@@ -217,7 +217,9 @@ const SOURCES = import.meta.glob<string>('./features/**/*.tsx', {
 beforeEach(() => {
   serveOrganisation();
   vi.mocked(apiClient.loadSession).mockResolvedValue(
-    sessionFor('owner', { features: { webPages: true, wayfinding: true, directory: true } }),
+    sessionFor('owner', {
+      features: { webPages: true, wayfinding: true, directory: true, manifestV8: true },
+    }),
   );
 });
 

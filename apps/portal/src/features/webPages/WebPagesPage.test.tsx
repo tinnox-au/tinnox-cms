@@ -48,7 +48,9 @@ async function renderPage(role: Role, on: boolean, items: WebPageDto[] = [BOARD,
   listMedia.mockResolvedValue({ items: [IMAGE], storage: { usedBytes: 0, limitBytes: 1000 } });
   return render(
     <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: on, wayfinding: false, directory: true } })}
+      session={sessionFor(role, {
+        features: { webPages: on, wayfinding: false, directory: true, manifestV8: true },
+      })}
     >
       <ToastProvider>
         <MemoryRouter initialEntries={['/media/web-pages']}>
@@ -63,7 +65,9 @@ async function renderPage(role: Role, on: boolean, items: WebPageDto[] = [BOARD,
 function renderBare(on: boolean, role: Role = 'owner') {
   return render(
     <AuthenticatedProvider
-      session={sessionFor(role, { features: { webPages: on, wayfinding: false, directory: true } })}
+      session={sessionFor(role, {
+        features: { webPages: on, wayfinding: false, directory: true, manifestV8: true },
+      })}
     >
       <ToastProvider>
         <MemoryRouter>
@@ -289,7 +293,7 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
   const switchedOff = (
     <AuthenticatedProvider
       session={sessionFor('editor', {
-        features: { webPages: false, wayfinding: false, directory: true },
+        features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
       })}
     >
       <ToastProvider>

@@ -1,0 +1,69 @@
+# The data fetcher's box (CMS-3; docs/portal-v2/stage-c-outside-data-apps.md sections 5.4 and
+# 5.8): the image as a server runs it against a stand-in provider, the server's firewall rules
+# in a sandbox of network namespaces, and known flaws in the image's packages. On a change to the
+# data fetcher, on main, and every week: a flaw becomes known without a change here.
+#
+# The unit and process tests of apps/data-fetcher run in ci.yml with everybody else's. Nothing
+# here reaches the weather provider: the image check runs on a Docker network with no way out,
+# and the firewall check in a container with no network at all.
+#
+# Neither job is required for a merge or by Deploy's guard. Making one required is Michael's
+# decision; a required check must run on every pull request, so its `paths` would go.
+name: Data fetcher checks
+
+on:
+  pull_request:
+    paths:
+      - 'apps/data-fetcher/**'
+      - 'packages/contracts/**'
+      - 'package-lock.json'
+      - 'infra/deploy/build-image.sh'
+      - 'infra/deploy/compose.data-fetcher.yml'
+      - 'infra/deploy/data-fetcher/**'
+      - 'scripts/data-fetcher-image-check.sh'
+      - 'scripts/data-fetcher-image-scan.sh'
+      - 'scripts/image-scan.sh'
+      - '.github/workflows/data-fetcher.yml'
+  push:
+    branches: [main]
+    # The same list: scripts/lib/workflow-yaml.ts reads no anchors.
+    paths:
+      - 'apps/data-fetcher/**'
+      - 'packages/contracts/**'
+      - 'package-lock.json'
+      - 'infra/deploy/build-image.sh'
+      - 'infra/deploy/compose.data-fetcher.yml'
+      - 'infra/deploy/data-fetcher/**'
+      - 'scripts/data-fetcher-image-check.sh'
+      - 'scripts/data-fetcher-image-scan.sh'
+      - 'scripts/image-scan.sh'
+      - '.github/workflows/data-fetcher.yml'
+  # Mondays at 06:52 in Sydney during daylight saving, after the media worker's scans.
+  schedule:
+    - cron: '52 19 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data-fetcher-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  box:
+    name: Data fetcher image, firewall sandbox and image scan
+    # arm64 and built with Deploy's own command, as in the shipped-image job of ci.yml.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: infra/deploy/build-image.sh data-fetcher tinnox-cms-data-fetcher:check
+      - name: The image, run as a server runs it, against a stand-in provider
+        run: scripts/data-fetcher-image-check.sh tinnox-cms-data-fetcher:check
+      - name: The server's firewall rules, in a sandbox of network namespaces
+        run: infra/deploy/data-fetcher/firewall-check.sh tinnox-cms-data-fetcher:check
+      - name: Known flaws in the image's packages (grype)
+        run: scripts/data-fetcher-image-scan.sh tinnox-cms-data-fetcher:check

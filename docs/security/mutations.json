@@ -4218,8 +4218,8 @@
           "title": "[B8] what a hostile child sends is a violation, and nothing of it is a verdict"
         }
       ],
-      "failedOn": "2026-12-10",
-      "digest": "68148c925d9d2c7f18fbf6ce6afdcdf264450804a83a301c56f0c2aec397da11"
+      "failedOn": "2026-12-26",
+      "digest": "d237670177543923a01593c839a9b391a61362ca2f896df34d758dccda452ead"
     },
     {
       "id": "child-page-not-a-jpeg",
@@ -4237,8 +4237,8 @@
           "title": "[B8] what a hostile child sends is a violation, and nothing of it is a verdict"
         }
       ],
-      "failedOn": "2026-12-10",
-      "digest": "1c7381fb73ce4e7cb494ac719b2fd9ed7f8bddc727cf7a9db4a755464fee0e10"
+      "failedOn": "2026-12-26",
+      "digest": "89ed68db78bede094e29bae095a7f19d7106b5fb6e84c31b7b85dcb7d1d803de"
     },
     {
       "id": "child-frame-over-its-cap",
@@ -4288,7 +4288,7 @@
         }
       ],
       "failedOn": "2026-12-26",
-      "digest": "04f7e2db8483e98728ebc0db7bc4c2057fcd464c371a571c3e372f2569b95a32"
+      "digest": "3cd9b76a8f97d0b90f995567fbcae00a55fc7d36b04eb2ce99279a7968089063"
     },
     {
       "id": "selftest-input-outside-the-job-folder",
@@ -4329,6 +4329,44 @@
       "digest": "8f7711ea1972387eed815b5335320b65a070b575541e09d2a638e8d638a6a13b"
     },
     {
+      "id": "one-failed-selftest-refuses-the-queue",
+      "change": "The worker does not test itself again at once, so one time-out at start-up refuses every upload that waits",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/worker.ts",
+          "find": "    if (mode === 'refusing' && !signal.aborted) mode = await decide();\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] tests itself a second time before it refuses the uploads that wait"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "c4b788433eb1b04e978516b2a98168b3734d99fc9c9b8cfd86a352c142aa33ae"
+    },
+    {
+      "id": "image-canary-not-judged",
+      "change": "The self-test passes when no image can be read under confinement, so every image is then called damaged",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/selftest.ts",
+          "find": "      if (image !== 'image') failures.push(`the image canary: ${image}`);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] refuses every job when its image library does not work confined, documents off too"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "8965a4d4f3fe682492efb75ee6ff291c77e45927363502e4be8748e26d0004bf"
+    },
+    {
       "id": "refused-decoder-read-as-damage",
       "change": "A file ffprobe gives up on because it may not open a track's decoder is called damaged, so a person with an HEVC or AV1 video is told the wrong thing",
       "edits": [
@@ -4345,7 +4383,7 @@
         }
       ],
       "failedOn": "2026-12-26",
-      "digest": "e6f156794eeab4e367906aa536482484e5458826d3d1ce06d29f12e2949cebaf"
+      "digest": "f752bc495163af271e97c523ce32da00fddae8d38638aab82537a5abe035fe37"
     },
     {
       "id": "ffprobe-opens-any-decoder",
@@ -4973,8 +5011,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "cb5f98058c31d3696fc634712cd8ab69752b0f97635f4ddc01c8224d1092c3f6"
+      "failedOn": "2026-12-27",
+      "digest": "906a2914b1be7112f6baa723751276faa110b433a61dcf6ecae73b7ea88937e5"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4996,8 +5034,8 @@
           "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "0defaa4733bf7681cc94cc66b02fc6a0eff21a9e3d81cd42cb007633726586f8"
+      "failedOn": "2026-12-27",
+      "digest": "deb30afa064f3c729e0aeea2a486a9371d3e80ff09384e0d59aea814af44f6dd"
     },
     {
       "id": "web-item-added-while-switched-off",
@@ -7675,6 +7713,30 @@
       ],
       "failedOn": "2026-12-23",
       "digest": "1938aad20a189dbd0097e7cf0be18c27c303f0f483a626938c1844e213a8a776"
+    },
+    {
+      "id": "kiosk-keeps-chosen-places",
+      "change": "The route finder keeps each place it was asked about, to be quicker the next time, so what a visitor chose outlives the visit",
+      "edits": [
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.ts",
+          "find": "/** An end of the request as an anchor, or why it has none. */",
+          "replace": "const asked = new Map<number, Anchor | null>();\n\n/** An end of the request as an anchor, or why it has none. */"
+        },
+        {
+          "file": "packages/domain/src/wayfinding-route-v2.ts",
+          "find": "    const anchor = placeAnchor(rules, index);\n",
+          "replace": "    const anchor = placeAnchor(rules, index);\n    asked.set(index, anchor);\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/wayfinding-kiosk.test.ts",
+          "title": "[B29.2] what a map keeps from one visit to the next"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "7544c86f7bb09f8c84bc873c98e76d81be8d3bbe7cff5dbe9c0be097de0a0823"
     },
     {
       "id": "kiosk-idle-never-ends",

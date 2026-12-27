@@ -455,6 +455,9 @@ export function createWorker(config: WorkerConfig): Worker {
       }
       testedAt = Date.now();
       const decided = modeFor(documentsEnabled, test);
+      // Every time, unlike the lines below: the alarm counts these, and clears when they stop
+      // (WorkerRefusingAlarm in infra/aws/environment.yml).
+      if (decided === 'refusing') log('worker_refusing');
       const news = JSON.stringify([decided, test]);
       if (news !== logged) {
         logged = news;

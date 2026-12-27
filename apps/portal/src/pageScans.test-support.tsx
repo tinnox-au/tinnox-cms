@@ -186,6 +186,25 @@ const SCHEDULE: ScheduleDto = {
       days: [true, true, true, true, true, false, false],
       start: '07:00',
       end: '11:00',
+      startDate: null,
+      endDate: null,
+    },
+    // Over, whenever the scans run; the one after it can still play.
+    {
+      playlist: { id: ID(9), name: 'Ticker' },
+      days: [true, true, true, true, true, true, true],
+      start: '22:00',
+      end: '02:00',
+      startDate: '2026-01-01',
+      endDate: '2026-01-31',
+    },
+    {
+      playlist: { id: ID(9), name: 'Ticker' },
+      days: [true, true, true, true, true, true, true],
+      start: '18:00',
+      end: '00:30',
+      startDate: null,
+      endDate: '2099-12-31',
     },
   ],
 };
@@ -485,7 +504,7 @@ export const PAGE_SCANS = {
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    features: { webPages: true, wayfinding: false, directory: true },
+    features: { webPages: true, wayfinding: false, directory: true, manifestV8: true },
     ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
@@ -510,7 +529,7 @@ export const PAGE_SCANS = {
   '/apps': {
     at: '/apps',
     name: 'apps',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     ready: (screen) => [screen.getByText('Clock 1'), screen.getByTestId('apps-wayfinding')],
   },
   // Scanned with the switch on; the page with it off is scanned in
@@ -518,13 +537,13 @@ export const PAGE_SCANS = {
   '/apps/wayfinding': {
     at: '/apps/wayfinding',
     name: 'wayfinding maps',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     ready: (screen) => [screen.getByText('Map 2'), screen.getByText('Foyer map')],
   },
   '/apps/wayfinding/:id': {
     at: `/apps/wayfinding/${WID(101)}`,
     name: 'wayfinding map',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     // The versions and the links answer with the map: wait for one row of each.
     ready: (screen) => [
       heading('Map 1')(screen),
@@ -536,7 +555,7 @@ export const PAGE_SCANS = {
   '/apps/wayfinding/:id/places': {
     at: `/apps/wayfinding/${WID(101)}/places`,
     name: 'wayfinding places',
-    features: { webPages: false, wayfinding: true, directory: true },
+    features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
     ready: (screen) => [
       heading('Edit places of Map 1')(screen),
       screen.getByRole('button', { name: /Visitor kiosk/ }),
@@ -1001,6 +1020,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ...['playlists', 'screens', 'media library'].flatMap((name) =>
     SCHEMES.map((scheme) => `page ${name}, rows selected (${scheme})`),
   ),
+  // The layout canvas while a slider of it has the focus (pages.a11y.test.tsx).
+  ...SCHEMES.map((scheme) => `page layout editor, edge in use (${scheme})`),
   ...MID_WIDTH_PAGES.flatMap((path) =>
     SCHEMES.map((scheme) => pageScanName(scanOf(path), scheme, { width: MID_WIDTH })),
   ),

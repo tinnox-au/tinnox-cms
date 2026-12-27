@@ -168,6 +168,33 @@ export const tickerContent = {
   },
 } satisfies AppContent;
 
+/** A directory's content (CMS-142), which needs manifest version 7. */
+export const directoryContent: AppContent = {
+  type: 'directory',
+  settings: {
+    title: 'Level 1',
+    columns: [
+      { kind: 'text', header: 'LVL' },
+      { kind: 'text', header: 'Tenant' },
+    ],
+    rows: [
+      ['1', 'Acme Pty Ltd'],
+      ['2', 'Brightside Legal'],
+    ],
+    sort: 'manual',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+    titleBarColour: '#000000',
+    titleTextColour: '#ffffff',
+    headerRowColour: '#222222',
+    headerTextColour: '#ffffff',
+    rowStripeColour: '#111111',
+    rowSlots: 'auto',
+    textSize: 'auto',
+    pageSeconds: 10,
+  },
+};
+
 /** The stored address of the fixture web pages: a secret link, which no issue may name. */
 export const WEB_URL = 'https://dashboard.example.com/board?share=plain-words-only';
 export const OTHER_WEB_URL = 'https://status.example.org/public/board';
@@ -280,7 +307,13 @@ export interface PlanScheduleOptions {
   readonly webPagesEnabled?: boolean;
   /** Directories switched on (DIRECTORY_APPS_ENABLED, CMS-142); off by default, as publishing. */
   readonly directoryEnabled?: boolean;
+  /** Dates on events switched on (MANIFEST_V8_ENABLED, CMS-199); on by default. */
+  readonly datesEnabled?: boolean;
 }
+
+/** An event of a schedule to plan; one that names no dates is a weekly one. */
+export type FixtureEvent = Omit<SchedulePlanInput['events'][number], 'startDate' | 'endDate'> &
+  Partial<Pick<SchedulePlanInput['events'][number], 'startDate' | 'endDate'>>;
 
 /**
  * Plans each of the given playlists (keyed by id) as the API does: through `planPublication`
@@ -316,12 +349,14 @@ function planPlaylistOf(
 /** Plans a schedule over the given playlists (keyed by id) as the API does. */
 export function planSchedule(
   playlists: Readonly<Record<string, FixturePlaylist>>,
-  schedule: Pick<SchedulePlanInput, 'defaultPlaylistId' | 'events'>,
+  schedule: { readonly defaultPlaylistId: string; readonly events: readonly FixtureEvent[] },
   options: PlanScheduleOptions = {},
 ): PlanPublicationResult {
   const target = options.route ?? route();
   return planSchedulePublication({
-    ...schedule,
+    defaultPlaylistId: schedule.defaultPlaylistId,
+    events: schedule.events.map((event) => ({ startDate: null, endDate: null, ...event })),
+    datesEnabled: options.datesEnabled ?? true,
     planPlaylist: planPlaylistOf(playlists, options, target),
     route: target,
   });

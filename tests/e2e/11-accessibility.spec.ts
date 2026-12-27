@@ -94,6 +94,8 @@ test.beforeAll(async ({ browser }) => {
           days: [true, true, true, true, true, false, false],
           start: '22:00',
           end: '02:00',
+          startDate: null,
+          endDate: null,
         },
       ],
     })

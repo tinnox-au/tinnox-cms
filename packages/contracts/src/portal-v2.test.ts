@@ -1116,6 +1116,8 @@ describe('schedules', () => {
     days: [true, true, true, true, true, false, false],
     start: '11:30',
     end: '14:00',
+    startDate: null,
+    endDate: null,
     ...o,
   });
   const input = (o: Record<string, unknown> = {}) => ({
@@ -1184,10 +1186,43 @@ describe('schedules', () => {
       'events.0.playlistId',
     ]);
     expect(paths(input({ description: 'a\tb' }))).toEqual(['description']);
+    expect(paths(input({ events: [event({ startDate: '2026-02-30' })] }))).toEqual([
+      'events.0.startDate',
+    ]);
+    expect(
+      paths(input({ events: [event({ startDate: '2026-12-02', endDate: '2026-12-01' })] })),
+    ).toEqual(['events.0.endDate']);
+  });
+
+  it('takes a first and a last day on an event, both named, either of them null (CMS-199)', () => {
+    const dates = (startDate: unknown, endDate: unknown) =>
+      input({ events: [event({ startDate, endDate })] });
+    for (const good of [
+      dates('2026-12-01', '2027-01-31'),
+      dates('2026-12-25', '2026-12-25'),
+      dates('2026-12-01', null),
+      dates(null, '2026-12-31'),
+    ])
+      expect(ok(ScheduleInputSchema, good), JSON.stringify(good.events)).toBe(true);
+    // A client that does not know the dates must not clear them by leaving them out.
+    for (const field of ['startDate', 'endDate']) {
+      expect(ok(ScheduleInputSchema, input({ events: [without(event(), field)] })), field).toBe(
+        false,
+      );
+    }
+    for (const bad of ['', '2026-12-1', '0026-12-31', '2026-12-31T00:00', 20261231]) {
+      expect(ok(ScheduleInputSchema, dates(null, bad)), String(bad)).toBe(false);
+      expect(ok(ScheduleInputSchema, dates(bad, null)), String(bad)).toBe(false);
+    }
   });
 
   it('describes a schedule and its list row strictly', () => {
     expect(ok(ScheduleDtoSchema, dto())).toBe(true);
+    const stored = { playlist: { id: U(41), name: 'Lunch' }, ...without(event(), 'playlistId') };
+    expect(ok(ScheduleDtoSchema, dto({ events: [{ ...stored, endDate: '2026-12-31' }] }))).toBe(
+      true,
+    );
+    expect(ok(ScheduleDtoSchema, dto({ events: [without(stored, 'endDate')] }))).toBe(false);
     expect(ok(ScheduleDtoSchema, dto({ events: [], description: 'Lunch from 11:30.' }))).toBe(true);
     expect(ok(ScheduleSummaryDtoSchema, summary())).toBe(true);
     expect(ok(ScheduleListResponseSchema, { items: [summary(), summary({ id: U(71) })] })).toBe(

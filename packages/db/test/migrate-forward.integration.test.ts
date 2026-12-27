@@ -60,6 +60,7 @@ import { CREATED_BY as TRIAL_CREATED_BY, TRIAL } from './levels/seed-0029.ts';
 import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import { DIRECTORY } from './levels/seed-0031.ts';
 import { PLAYS } from './levels/seed-0032.ts';
+import { DATED_PUBLICATION, datedManifest } from './levels/seed-0036.ts';
 import { COPIES } from './levels/seed-0038.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
@@ -228,11 +229,11 @@ describe('the chain from 0004 to the newest migration', () => {
       player_release: 2,
       playlist: 5,
       playlist_item: 5,
-      publication: 4,
-      publication_asset: 3,
+      publication: 5,
+      publication_asset: 5,
       publication_map_asset: 1,
       schedule: 1,
-      schedule_event: 1,
+      schedule_event: 2,
       session: 3,
       site: 7,
       tag: 2,
@@ -269,11 +270,14 @@ describe('the chain from 0004 to the newest migration', () => {
       A4.publication2,
       A4.publication3,
       WAYFINDING_SCREEN.publication,
+      DATED_PUBLICATION,
     ]);
     for (const { id, display_id: displayId, manifest } of stored) {
       // seed-0030's is held by the next test, with its map row.
       if (id === WAYFINDING_SCREEN.publication) continue;
-      expect(manifest, `publication ${id}`).toEqual(JSON.parse(manifestOf(id, displayId)));
+      const written: unknown =
+        id === DATED_PUBLICATION ? datedManifest() : JSON.parse(manifestOf(id, displayId));
+      expect(manifest, `publication ${id}`).toEqual(written);
     }
   });
 
@@ -453,7 +457,10 @@ describe('what each migration did to the seeded rows', () => {
       { id: A9.schedule, default_playlist_id: A4.playlist1 },
     ]);
     expect(
-      await rows('SELECT schedule_id, playlist_id, days, start_time, end_time FROM schedule_event'),
+      await rows(
+        `SELECT schedule_id, playlist_id, days, start_time, end_time, start_date::text, end_date::text
+         FROM schedule_event ORDER BY position`,
+      ),
     ).toEqual([
       {
         schedule_id: A9.schedule,
@@ -461,6 +468,18 @@ describe('what each migration did to the seeded rows', () => {
         days: WEEKDAYS,
         start_time: '09:00',
         end_time: '17:00',
+        start_date: null,
+        end_date: null,
+      },
+      // 0037's own, below it.
+      {
+        schedule_id: A9.schedule,
+        playlist_id: A4.playlist2,
+        days: WEEKDAYS,
+        start_time: '18:00',
+        end_time: '21:00',
+        start_date: '2026-12-01',
+        end_date: '2026-12-24',
       },
     ]);
     expect(

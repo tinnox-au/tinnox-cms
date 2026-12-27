@@ -160,9 +160,19 @@
       "reason": "It changes no existing row, column, constraint or grant: it adds two empty tenant tables, licence_contact and licence_notice, with their constraints, a guard trigger on each, column-limited grants for tinnox_app and tinnox_definer, and one read-only function, sec.licence_contact_by_token_hash. The test upgrades a database at the level before it, seeded by every level, checks that no row of any table it held changed (schema_migrations aside, which gains 0035's row) and that the two tables are the only new ones, then judges the two guards, the keys and CHECKs, the grants and what the function answers for a live, unknown, expired and used link."
     },
     {
+      "file": "0036_manifest_version_8.sql",
+      "test": "packages/db/test/migration-0036.integration.test.ts",
+      "reason": "It changes no existing row, column or grant: it replaces publication_manifest_shape with the same check that also takes manifest version 8. The test upgrades a database at 0035 seeded by every level (publications of versions 1 and 7 with their asset and map rows), shows that the level refuses version 8, checks that no publication, asset or map row changed, that the table was not rewritten and that the check differs by the version alone, with every other constraint, policy, trigger and grant as it was, then judges as the runtime role that versions 1 to 8 are stored and that every other value, and a version 8 that fails another part of the check, is refused."
+    },
+    {
+      "file": "0037_schedule_event_dates.sql",
+      "test": "packages/db/test/migration-0037.integration.test.ts",
+      "reason": "It changes no existing value, column, constraint or grant: it adds two nullable columns without a default, schedule_event.start_date and end_date, and two checks on them. The test upgrades a database at 0036 seeded by every level (0009 leaves a schedule with a weekly event), checks that every event is as it was with no dates, that the table was not rewritten and that nothing else of it changed, then judges as the runtime role which dates are stored and which are refused, that an event still cannot be updated, and that another organisation sees none."
+    },
+    {
       "file": "0038_copied_players.sql",
       "test": "packages/db/test/migration-0038.integration.test.ts",
-      "reason": "It changes no existing row, grant, policy or trigger: it adds eight columns to display_delivery, seven nullable and run_returns with the constant default 0, two checks and one partial index. The test upgrades a database at 0035 seeded by every level, with delivery rows of several displays, one with a stored version 2 report, checks that each row is as it was with the defaults and that no other constraint, index, trigger, policy or grant changed, and that an update that names none of the new columns, as an API from before 0038 sends, still works, then judges as the runtime role the lists of runs taken and refused (none, empty, a report without a run, 16 and 17, lists of unequal length, one list without the other), the count of returns, and that another organisation reads and writes none."
+      "reason": "It changes no existing row, grant, policy or trigger: it adds eight columns to display_delivery, seven nullable and run_returns with the constant default 0, two checks and one partial index. The test upgrades a database at the level before it seeded by every level, with delivery rows of several displays, one with a stored version 2 report, checks that each row is as it was with the defaults and that no other constraint, index, trigger, policy or grant changed, and that an update that names none of the new columns, as an API from before 0038 sends, still works, then judges as the runtime role the lists of runs taken and refused (none, empty, a report without a run, 16 and 17, lists of unequal length, one list without the other), the count of returns, and that another organisation reads and writes none."
     }
   ]
 }

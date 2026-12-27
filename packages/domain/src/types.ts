@@ -246,7 +246,7 @@ export interface PlaybackOptions {
 /**
  * The schedule of a publication: `playlists` are consecutive runs of the draft's `items`
  * (`[0]` is the default playlist) and `events` are the weekly rules in priority order, each
- * naming its playlist by index.
+ * naming its playlist by index, with its first and its last day (CMS-199), null for no limit.
  */
 export interface DraftSchedule {
   readonly playlists: readonly {
@@ -259,6 +259,8 @@ export interface DraftSchedule {
     readonly days: readonly boolean[];
     readonly start: string;
     readonly end: string;
+    readonly startDate: string | null;
+    readonly endDate: string | null;
   }[];
 }
 

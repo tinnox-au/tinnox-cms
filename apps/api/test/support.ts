@@ -1404,14 +1404,18 @@ export async function assignPlaylist(
     throw new Error(`assignment failed: ${response.status} ${await response.text()}`);
 }
 
-/** One weekly event for the playlist: every day unless `days` (Monday first) says otherwise. */
+/**
+ * One event for the playlist: every day unless `days` (Monday first) says otherwise, and without
+ * end unless `dates` names a first or a last day (which needs MANIFEST_V8_ENABLED).
+ */
 export function scheduleEvent(
   playlistId: string,
   start = '09:00',
   end = '17:00',
   days: readonly boolean[] = [true, true, true, true, true, true, true],
+  dates: Partial<Pick<ScheduleEventInput, 'startDate' | 'endDate'>> = {},
 ): ScheduleEventInput {
-  return { playlistId, days: [...days], start, end };
+  return { playlistId, days: [...days], start, end, startDate: null, endDate: null, ...dates };
 }
 
 /** Creates a schedule through the API and returns it. `events` are in priority order. */
