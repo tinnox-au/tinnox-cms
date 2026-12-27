@@ -3,7 +3,7 @@
  * 5 and 7): saved and read back, what keeps its layout from being deleted, pushed as manifest
  * version 9, and what MANIFEST_V9_ENABLED holds back while it is off. One database, two APIs: the
  * switch on, and off. The tenant rule (another organisation's layout id) is in
- * tests/integration/cross-org.test.ts and packages/db/test/migration-0040.integration.test.ts;
+ * tests/integration/cross-org.test.ts and packages/db/test/migration-0041.integration.test.ts;
  * how a player shows a scene is in apps/player-web.
  */
 import { randomUUID } from 'node:crypto';

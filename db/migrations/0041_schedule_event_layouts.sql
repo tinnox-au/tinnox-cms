@@ -1,4 +1,4 @@
--- 0040: an event of a schedule shows a playlist or a layout (CMS-203; section 4.2 of
+-- 0041: an event of a schedule shows a playlist or a layout (CMS-203; section 4.2 of
 -- docs/portal-v2/schedule-layouts.md, "migration B"). Michael approved this file's outline on
 -- 27 December 2026 ("Yes, go ahead"); its number is assigned at merge. Every earlier file is
 -- unchanged.
@@ -23,7 +23,7 @@
 -- nothing. Neither changes.
 --
 -- The way back is a new commit, never an older one (the runner has no down step, and it refuses
--- a bundle that lacks this file): an API from before 0040 reads an event without a playlist as
+-- a bundle that lacks this file): an API from before 0041 reads an event without a playlist as
 -- "no event", so a push would send the schedule without it, and a save would delete it.
 --
 -- Grants: none new. tinnox_app has SELECT, INSERT and DELETE on the whole table and no UPDATE

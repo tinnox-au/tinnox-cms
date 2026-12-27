@@ -106,7 +106,7 @@ beforeAll(async () => {
   admin = await level.administrator();
   pool = appPool('writes events as the runtime role after 0037', 2, level.appUrl);
   before = await facts(admin);
-  // 0037 alone: 0040 changes the same table.
+  // 0037 alone: 0041 changes the same table.
   upgrade = await level.applyThrough(target);
   after = await facts(admin);
   await level.upgrade();

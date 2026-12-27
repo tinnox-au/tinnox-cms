@@ -1,10 +1,10 @@
 /**
- * Migration 0040: an event of a schedule shows a playlist or a layout (CMS-203;
+ * Migration 0041: an event of a schedule shows a playlist or a layout (CMS-203;
  * docs/portal-v2/schedule-layouts.md sections 4.2 and 4.4). It lets schedule_event.playlist_id be
  * NULL and adds layout_id with a check, a foreign key and an index.
  *
- * Builds a database at the level before 0040 with the seeders of the migrate-forward chain
- * (levels.ts, atLevel), whose levels 0009 and 0037 leave a schedule with two events, applies 0040
+ * Builds a database at the level before 0041 with the seeders of the migrate-forward chain
+ * (levels.ts, atLevel), whose levels 0009 and 0037 leave a schedule with two events, applies 0041
  * with the real runner, and checks that each event keeps its playlist and that nothing else of the
  * table changed. Then, as the runtime role in two organisations: that an event has exactly one of
  * the two, that another organisation's layout is refused as one that never existed (row S1 of the
@@ -23,7 +23,7 @@ import { atLevel, currentLevels, type LevelDatabase } from './levels.ts';
 import { WEEKDAYS } from './levels/seed-0009.ts';
 import { PG, appPool, createOrg, pgViolation, type TestOrg } from './support.ts';
 
-const TARGET = '0040_schedule_event_layouts.sql';
+const TARGET = '0041_schedule_event_layouts.sql';
 const ONE_CONTENT = 'schedule_event_one_content';
 const LAYOUT_FK = 'schedule_event_layout_fk';
 const LAYOUT_INDEX = 'schedule_event_layout_idx';
@@ -115,7 +115,7 @@ const add = (org: TestOrg, content: Content) =>
 
 async function insertId(org: TestOrg, sql: string): Promise<string> {
   const { rows } = await withOrg(clients().pool, org.orgId, (tx) =>
-    tx.query<{ id: string }>(`${sql} RETURNING id`, [`0040 ${randomUUID()}`]),
+    tx.query<{ id: string }>(`${sql} RETURNING id`, [`0041 ${randomUUID()}`]),
   );
   const id = rows[0]?.id;
   if (id === undefined) throw new Error('insert returned no row');
@@ -138,7 +138,7 @@ beforeAll(async () => {
   upgrade = await level.applyThrough(target);
   after = await facts(admin);
   await level.upgrade();
-  pool = appPool('writes events with layouts as the runtime role after 0040', 2, level.appUrl);
+  pool = appPool('writes events with layouts as the runtime role after 0041', 2, level.appUrl);
   const migrator = await level.migrator();
   try {
     a = await createOrg(migrator, 'Event layouts one');
@@ -154,7 +154,7 @@ afterAll(async () => {
   await level?.drop();
 });
 
-describe('migration 0040 on a database that already holds schedules', () => {
+describe('migration 0041 on a database that already holds schedules', () => {
   it('is applied on top of the level before it, once', async () => {
     expect(upgrade.alreadyApplied.at(-1)).toBe(previous);
     expect(upgrade.applied).toEqual([TARGET]);
@@ -205,7 +205,7 @@ describe('migration 0040 on a database that already holds schedules', () => {
   });
 });
 
-describe('what an event shows after 0040, as the runtime role', () => {
+describe('what an event shows after 0041, as the runtime role', () => {
   it('is a playlist or a layout, never both and never neither', async () => {
     expect(await add(a, { playlistId: a.playlistId })).toBeNull();
     // It also passes schedule_event_playlist_guard, which finds no playlist to judge.
