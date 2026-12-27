@@ -127,6 +127,15 @@ describe('the address of the route on the page, for sharing', () => {
     expect(routeToShare(LINK, state)).toBe(`${LINK}&to=${SHOP}`);
   });
 
+  it('is none for the nearest of a kind: an address names one place, not the nearest to its reader', () => {
+    const state = reduceSession(apply({ from: DESK }), { type: 'nearest_chosen', kind: 'aed' });
+    expect(state).toMatchObject({ nearest: { kind: 'aed' }, plan: { kind: 'route' } });
+    expect(routeToShare(LINK, state)).toBeNull();
+    // The same place, chosen by its name.
+    const chosen = reduceSession(state, { type: 'destination_chosen', ref: state.destinationRef });
+    expect(routeToShare(LINK, chosen)).toBe(`${LINK}&from=${DESK}&to=${state.destinationRef}`);
+  });
+
   it('is none with no route to share, and none on a page with no link', () => {
     expect(routeToShare(LINK, loaded)).toBeNull();
     expect(routeToShare(LINK, apply({ to: SHOP }))).toBeNull();

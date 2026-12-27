@@ -390,7 +390,8 @@ Caddy profile, Remove Profile. On the Mac, deleting
   map" (`index.html`; the draft text is `docs/wayfinding-privacy-draft.md`).
 - **"Share this route"** (CMS-207), beside the summary of a walking or step-free route: the link's
   address with `from`, `to` and `step-free`, to the phone's share sheet, else copied. A start at
-  the phone's position is left out. None for a vehicle, and none in the files mode.
+  the phone's position is left out, and the page says so. None for a vehicle, for the nearest
+  defibrillator or first aid, or in the files mode.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
   build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
   and the other headers on every answer of the page and its files, the worker's file and a 404

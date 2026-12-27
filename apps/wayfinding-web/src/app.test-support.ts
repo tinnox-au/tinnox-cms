@@ -1,5 +1,6 @@
 // Starts the page against the elements of its own index.html, with a stand-in for each
 // dependency, for the tests that run in the component project (*.browser.test.ts).
+import { afterEach, beforeEach, vi } from 'vitest';
 import indexHtml from '../index.html?raw';
 import { startApp, type AppDependencies } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
@@ -19,6 +20,24 @@ window.addEventListener(
   },
   { capture: true },
 );
+
+/**
+ * For a file of layout tests: each page is taken away and its clock stopped after its test. A page
+ * left running goes on setting the class of the one body each second, and the map's height with it.
+ */
+export function stopPagesAfterEach(): void {
+  beforeEach(() => {
+    vi.spyOn(window, 'setInterval');
+  });
+  afterEach(() => {
+    for (const { value } of vi.mocked(window.setInterval).mock.results) {
+      window.clearInterval(value as number);
+    }
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+    document.body.className = '';
+  });
+}
 
 export function start(
   load: PageLoad,
@@ -94,7 +113,7 @@ function startWith(
     createMapView: () => null,
     clock: Date.now,
     restart: () => undefined,
-    share: () => Promise.resolve('offered'),
+    share: () => Promise.resolve('shared'),
     ...overrides,
   };
   startApp(deps);

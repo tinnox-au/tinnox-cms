@@ -77,7 +77,7 @@ describe('the About panel', () => {
     const text = PARAGRAPHS.join(' ');
     expect(text).toMatch(/where you are going stay on your phone, unless you share a route\./);
     expect(text).toMatch(
-      /If you tap "Share this route", the address you share holds your starting place, your destination and whether you asked to avoid steps/,
+      /If you tap "Share this route", the address you share holds your destination, whether you asked to avoid steps and your starting place, if you chose one from the list, so/,
     );
     expect(text).toMatch(/it never holds your phone's position/);
   });
