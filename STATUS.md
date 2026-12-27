@@ -1129,6 +1129,16 @@ from: CMS-189
 ### CMS-206
 from: CMS-112
 
+**Goal.** Close the gaps with Mappedin found on 27 December, easy and not security critical first.
+**Order.** Stage 1 easy: 1a to 1e. Stage 2 larger, not critical: 2a to 2g.
+Stage 3 safety and a report: CMS-168 (closures on kiosks), 3a, 3b.
+Stage 4 more about each place: 4a, 4b, 4c. Stage 5 customers draw maps: 5a, 5b, CMS-180 (IMDF import).
+Stage 6 one player release: hours and logos on screens. Stage 7 languages: 7a, 7b.
+Stage 8 needs Michael's decision first, each loosens a rule kept on purpose: 8a to 8f.
+Stage 9 only when a customer asks or pays: 9a to 9e.
+**Rule.** Phone page work goes one piece at a time (same files), map editor work too; the two can run side by side.
+**Every piece.** Tests first, an independent review, CI green, then merge.
+
 ### CMS-207
 from: CMS-206
 
