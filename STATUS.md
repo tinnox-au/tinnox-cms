@@ -1126,6 +1126,9 @@ from: CMS-112
 ### CMS-205
 from: CMS-189
 
+**Notes**
+- 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
+
 ### CMS-206
 from: CMS-112
 
