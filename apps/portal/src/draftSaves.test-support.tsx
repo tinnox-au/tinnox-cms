@@ -395,6 +395,8 @@ const SCHEDULE: ScheduleDto = {
       days: [true, true, true, true, true, false, false],
       start: '09:00',
       end: '17:00',
+      startDate: null,
+      endDate: null,
     },
   ],
   assignedDisplayCount: 0,

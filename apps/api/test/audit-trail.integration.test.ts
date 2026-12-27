@@ -405,6 +405,8 @@ describe('the audit trail of the stage A routes', () => {
       days: [true, true, true, true, true, false, false],
       start: '09:00',
       end: '17:00',
+      startDate: null,
+      endDate: null,
     };
     const scheduleCreate = await eventsOf(
       () =>
