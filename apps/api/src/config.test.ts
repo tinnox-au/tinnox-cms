@@ -531,6 +531,37 @@ describe('MANIFEST_V8_ENABLED (CMS-199)', () => {
   });
 });
 
+describe('MANIFEST_V9_ENABLED (CMS-203)', () => {
+  const version8 = { ...development, MANIFEST_V8_ENABLED: 'true' };
+
+  it('is off unless set to exactly "true", and read by the API', () => {
+    expect(loadConfig(version8).manifestV9Enabled).toBe(false);
+    for (const [value, on] of [
+      ['false', false],
+      ['true', true],
+    ] as const) {
+      expect(loadConfig({ ...version8, MANIFEST_V9_ENABLED: value }).manifestV9Enabled).toBe(on);
+    }
+    expect(RUNTIME_ENV_NAMES).toContain('MANIFEST_V9_ENABLED');
+  });
+
+  it('stops the API on any other value rather than guessing', () => {
+    for (const value of ['TRUE', 'yes', '1', 'on', 'enabled']) {
+      expect(problems({ ...version8, MANIFEST_V9_ENABLED: value }).join(' ')).toContain(
+        'MANIFEST_V9_ENABLED',
+      );
+    }
+  });
+
+  it('stops the API when it is on and version 8 is off, and names both settings', () => {
+    for (const off of [{}, { MANIFEST_V8_ENABLED: 'false' }]) {
+      expect(problems({ ...development, ...off, MANIFEST_V9_ENABLED: 'true' })).toEqual([
+        'MANIFEST_V9_ENABLED needs MANIFEST_V8_ENABLED to be true as well: version 9 carries what version 8 does',
+      ]);
+    }
+  });
+});
+
 describe('WEB_PAGES_ENABLED and the address rules (CMS-18)', () => {
   it('is off unless set to exactly "true", and read by the API', () => {
     expect(loadConfig(development).webPages.enabled).toBe(false);

@@ -311,7 +311,8 @@ export type WebPagePatch = z.infer<ReturnType<typeof webPagePatchSchema>>;
  * environment switch), and decides whether the portal shows Apps › Wayfinding. `directory` is
  * the environment's DIRECTORY_APPS_ENABLED alone (CMS-142): whether the portal offers the type.
  * `manifestV8` is its MANIFEST_V8_ENABLED alone (CMS-199): whether the portal offers what only
- * manifest version 8 carries.
+ * manifest version 8 carries. `manifestV9` is its MANIFEST_V9_ENABLED alone (CMS-203), the same
+ * for manifest version 9; it is never true without `manifestV8`.
  */
 export const SessionFeaturesSchema = z
   .object({
@@ -319,6 +320,7 @@ export const SessionFeaturesSchema = z
     wayfinding: z.boolean(),
     directory: z.boolean(),
     manifestV8: z.boolean(),
+    manifestV9: z.boolean(),
   })
   .strict();
 export type SessionFeatures = z.infer<typeof SessionFeaturesSchema>;

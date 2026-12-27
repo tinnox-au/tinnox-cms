@@ -210,6 +210,7 @@ describe('nextStep with a schedule (v4)', () => {
       switched: true,
       restarted: true,
       slice: 1,
+      scene: { id: 1, layout: null, run: 1 },
       transition: 'fade',
       playable: 2,
     });
@@ -295,18 +296,18 @@ describe('nextStep with a schedule (v4)', () => {
     expect(walk(asEvent, 30, seeded(11))).toEqual(expected.map((index) => index + 2));
   });
 
-  it('passes over a playlist in skipSlices', async () => {
+  it('passes over a playlist in skipScenes', async () => {
     const m = await scheduledOf(
       [[second], [second], [second]],
       [event(1, '12:00', '14:00'), event(2, '12:00', '14:00')],
     );
     const options = { now: monday('13:00:00'), random: Math.random };
     expect(nextStep(null, m, options)).toMatchObject({ index: 1, slice: 1 });
-    expect(nextStep(null, m, { ...options, skipSlices: new Set([1]) })).toMatchObject({
+    expect(nextStep(null, m, { ...options, skipScenes: new Set([1]) })).toMatchObject({
       index: 2,
       slice: 2,
     });
-    expect(nextStep(null, m, { ...options, skipSlices: new Set([1, 2]) })).toMatchObject({
+    expect(nextStep(null, m, { ...options, skipScenes: new Set([1, 2]) })).toMatchObject({
       index: 0,
       slice: 0,
     });

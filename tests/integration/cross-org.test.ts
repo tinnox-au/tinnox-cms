@@ -299,6 +299,7 @@ describe('organisation isolation through the API', () => {
       WEB_PAGES_ENABLED: 'true',
       DIRECTORY_APPS_ENABLED: 'true',
       MANIFEST_V8_ENABLED: 'true',
+      MANIFEST_V9_ENABLED: 'true',
       // The map host, which the push of an app with a link writes into the screen's code.
       MAP_ORIGIN: 'https://map.tinnox.example',
     });

@@ -4,7 +4,12 @@ import type { PlanPublicationResult } from './manifest.ts';
 import { markPlanned } from './planned.ts';
 import { touchWithWebIssues } from './playlist.ts';
 import { planSources, type PlanPlaylist } from './sources.ts';
-import type { PublicationDraft, PublicationValidator, PublishIssue } from './types.ts';
+import type {
+  PublicationDraft,
+  PublicationValidator,
+  PublishIssue,
+  ResolvedItem,
+} from './types.ts';
 
 export interface LayoutPlanInput {
   readonly canvas: Canvas;
@@ -54,23 +59,21 @@ function zoneSetIssues(zones: readonly LayoutBox[]): PublishIssue[] {
 }
 
 /**
- * The publishing rule for a display that has a layout assigned. A zone set the API's schema would
- * refuse is refused first, on every screen (`zoneSetIssues`), and nothing is planned. The zones
- * are then resolved to whole pixels of this display's content area; a zone under 16 px either way
- * blocks the display (`zone_too_small` at `zones[n]`) and nothing is planned. Then every zone's
- * playlist is planned on its own (`planSources`, issues at `zones[n].playlist` or
- * `zones[n].items[k]`, the total at `layout`). At most one zone may hold web pages, and at most
- * one may hold maps (issues at `zones[n].playlist` of every later one). The draft holds every
- * zone's items in one list, main zone first, with one `zones` entry per zone. It is judged last
- * (`layout`): touch beside a web page, then the route.
+ * A layout's zones in whole pixels of one screen's content area, or why the layout cannot be
+ * shown there: a zone set the API's schema would refuse (`zoneSetIssues`), else a zone under 16 px
+ * either way (`zone_too_small` at `zones[n]`). For a layout assigned to a screen and for one a
+ * schedule names (CMS-203) alike. Without these checks `buildManifest`'s self-check would throw
+ * on the zones (LYX-03) or on a zone's rectangle.
  */
-export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationResult {
-  const shape = zoneSetIssues(input.zones);
-  // Without this check buildManifest's self-check would throw on the zones (LYX-03).
+export function layoutZoneRects(
+  zones: readonly LayoutBox[],
+  area: Rect,
+):
+  | { readonly ok: true; readonly rects: readonly Rect[] }
+  | { readonly ok: false; readonly issues: readonly PublishIssue[] } {
+  const shape = zoneSetIssues(zones);
   if (shape.length > 0) return { ok: false, issues: shape };
-
-  const area = effectiveContentRect(input.canvas, input.contentRect);
-  const rects = input.zones.map((zone) => zoneRect(area, zone));
+  const rects = zones.map((zone) => zoneRect(area, zone));
   const min = ABSOLUTE.minCanvasSidePx;
   const tooSmall: PublishIssue[] = [];
   rects.forEach((rect, n) => {
@@ -83,8 +86,64 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
       });
     }
   });
-  // Without this check buildManifest's self-check would throw on the zone's rectangle.
   if (tooSmall.length > 0) return { ok: false, issues: tooSmall };
+  return { ok: true, rects };
+}
+
+/**
+ * What only one zone of a layout may hold, given each zone's planned items in zone order. At most
+ * one zone may hold web items (CMS-18 section 4.3), so that one web page is visible at a time
+ * until bench memory figures say more is safe. At most one may hold maps too (CMS-117; Michael,
+ * 22 December 2026): each is a full drawing with its own directory, heavy on a small device, and
+ * one is what a visitor reads. Every zone after the first that holds one is named, at
+ * `zones[n].playlist`; the web pages are judged first and alone.
+ */
+export function oneZoneIssues(zoneItems: readonly (readonly ResolvedItem[])[]): PublishIssue[] {
+  const webZones = zoneItems.flatMap((items, n) =>
+    items.some((item) => item.kind === 'web') ? [n] : [],
+  );
+  if (webZones.length > 1) {
+    const [first, ...rest] = webZones;
+    return rest.map((n) => ({
+      index: null,
+      code: 'web_in_more_than_one_zone',
+      path: `zones[${n}].playlist`,
+      message: `Zone ${n + 1} of the layout plays a web page, and so does zone ${(first ?? 0) + 1}. Web pages can play in one zone of a layout only: remove them from the other zones' playlists, or assign other content.`,
+    }));
+  }
+  const mapZones = zoneItems.flatMap((items, n) =>
+    items.some((item) => item.kind === 'wayfinding') ? [n] : [],
+  );
+  if (mapZones.length > 1) {
+    const [first, ...rest] = mapZones;
+    return rest.map((n) => ({
+      index: null,
+      code: 'wayfinding_in_two_zones',
+      path: `zones[${n}].playlist`,
+      message: `Zone ${n + 1} of the layout shows a Wayfinding app, and so does zone ${(first ?? 0) + 1}. Wayfinding apps can play in one zone of a layout only: choose a playlist without Wayfinding apps for every other zone, or assign other content.`,
+    }));
+  }
+  return [];
+}
+
+/**
+ * The publishing rule for a display that has a layout assigned. A zone set the API's schema would
+ * refuse is refused first, on every screen (`zoneSetIssues`), and nothing is planned. The zones
+ * are then resolved to whole pixels of this display's content area; a zone under 16 px either way
+ * blocks the display (`zone_too_small` at `zones[n]`) and nothing is planned. Then every zone's
+ * playlist is planned on its own (`planSources`, issues at `zones[n].playlist` or
+ * `zones[n].items[k]`, the total at `layout`). At most one zone may hold web pages, and at most
+ * one may hold maps (issues at `zones[n].playlist` of every later one). The draft holds every
+ * zone's items in one list, main zone first, with one `zones` entry per zone. It is judged last
+ * (`layout`): touch beside a web page, then the route.
+ */
+export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationResult {
+  const resolved = layoutZoneRects(
+    input.zones,
+    effectiveContentRect(input.canvas, input.contentRect),
+  );
+  if (!resolved.ok) return resolved;
+  const { rects } = resolved;
 
   // shortcut: a playlist in two zones is sent twice; share a run by index if the item total bites.
   const planned = planSources(
@@ -99,42 +158,8 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
   if (!planned.ok) return planned;
   const { drafts } = planned;
 
-  // At most one zone may hold web items (CMS-18 section 4.3), so that one web page is visible at
-  // a time until bench memory figures say more is safe. Every zone after the first that holds
-  // one is named.
-  const webZones = drafts.flatMap((d, n) =>
-    d.items.some((item) => item.kind === 'web') ? [n] : [],
-  );
-  if (webZones.length > 1) {
-    const [first, ...rest] = webZones;
-    return {
-      ok: false,
-      issues: rest.map((n) => ({
-        index: null,
-        code: 'web_in_more_than_one_zone',
-        path: `zones[${n}].playlist`,
-        message: `Zone ${n + 1} of the layout plays a web page, and so does zone ${(first ?? 0) + 1}. Web pages can play in one zone of a layout only: remove them from the other zones' playlists, or assign other content.`,
-      })),
-    };
-  }
-
-  // At most one zone may hold maps too (CMS-117; Michael, 22 December 2026): each is a full
-  // drawing with its own directory, heavy on a small device, and one is what a visitor reads.
-  const mapZones = drafts.flatMap((d, n) =>
-    d.items.some((item) => item.kind === 'wayfinding') ? [n] : [],
-  );
-  if (mapZones.length > 1) {
-    const [first, ...rest] = mapZones;
-    return {
-      ok: false,
-      issues: rest.map((n) => ({
-        index: null,
-        code: 'wayfinding_in_two_zones',
-        path: `zones[${n}].playlist`,
-        message: `Zone ${n + 1} of the layout shows a Wayfinding app, and so does zone ${(first ?? 0) + 1}. Wayfinding apps can play in one zone of a layout only: choose a playlist without Wayfinding apps for every other zone, or assign other content.`,
-      })),
-    };
-  }
+  const single = oneZoneIssues(drafts.map((d) => d.items));
+  if (single.length > 0) return { ok: false, issues: single };
 
   const [main] = drafts;
   // Unreachable: with no issue there is one draft per zone.

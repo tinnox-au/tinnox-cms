@@ -97,7 +97,13 @@ async function open(
   const screen = await render(
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: false, wayfinding: false, directory: true, manifestV8: datesOn },
+        features: {
+          webPages: false,
+          wayfinding: false,
+          directory: true,
+          manifestV8: datesOn,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>

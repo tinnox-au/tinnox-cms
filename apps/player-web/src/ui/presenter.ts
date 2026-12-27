@@ -460,6 +460,11 @@ export class DomPresenter implements Presenter {
       .catch(() => undefined);
   }
 
+  /** Drops the web page loaded ahead, if any (`ZoneSet.holdWeb`). What is on screen stays. */
+  dropAhead(): void {
+    this.#dropPrepared();
+  }
+
   clear(): void {
     this.#dropPrepared();
     this.#dropLeaving();

@@ -514,6 +514,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         wayfinding,
         directory: ctx.config.directoryAppsEnabled,
         manifestV8: ctx.config.manifestV8Enabled,
+        manifestV9: ctx.config.manifestV9Enabled,
       },
       licence,
     };
