@@ -48,7 +48,7 @@ async function open(settings: TextSettings, role: Role = 'editor', manifestV8 = 
   listDisplays.mockResolvedValue([]);
   getApp.mockResolvedValue(initial);
   patchApp.mockImplementation((_from, patch) => Promise.resolve({ ...initial, ...patch }));
-  const features = { webPages: false, wayfinding: false, directory: false, manifestV8 };
+  const features = { ...sessionFor(role).features, manifestV8 };
   return render(
     <AuthenticatedProvider session={sessionFor(role, { features })}>
       <ToastProvider>
