@@ -616,7 +616,7 @@ If Michael agrees to give a new 30 days, grant a short licence for the parked sc
 
 ### 7.5 Manifest version 8: switching an environment on or off
 
-CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **What it gates so far:** the dates. While it is off, the portal offers no dates on a schedule that has none, the API refuses to save a schedule's first date, and a push of a schedule whose dates need version 8 is refused and names each event that has one. CMS-200 adds here what it gates of the text app.
+CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **What it gates of the dates:** while it is off, the portal offers no dates on a schedule that has none, the API refuses to save a schedule's first date, and a push of a schedule whose dates need version 8 is refused and names each event that has one. **What it gates of the text app:** the size, weight and side of a text. While it is off, the app editor shows no such choices on a text app that has none, the API refuses to save the first one, and a push or publish of content that holds a text app with one is refused and names each.
 
 **Before a switch-on**, every line, in this order:
 
@@ -630,7 +630,7 @@ A device paired later must run a player that reads version 8 before a dated sche
 
 **Switch-off:**
 
-1. Know what stops: from then on every push to a screen whose schedule has an event with a date is refused, an urgent change too, until that event is removed (unless the schedule only ever plays its default playlist). Taking away only its dates makes it play every week again. So have those events removed first, or tell the customers.
+1. Know what stops: from then on every push to a screen whose schedule has an event with a date is refused, an urgent change too, until that event is removed (unless the schedule only ever plays its default playlist). Taking away only its dates makes it play every week again. The same for a screen whose content holds a text app with a size, weight or side of its own, until that app is set back to Auto, Bold and Centre (its editor still shows the choices). So have those events removed and those apps set back first, or tell the customers.
 2. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment".
 3. Screens keep what they show. The API must still read version 8 while any screen holds a publication of it, so never release an older commit that does not.
 
@@ -716,3 +716,26 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **Reload open portal tabs once.** The answers about schedules have two new fields, which the portal reads strictly, and the API refuses a schedule with events saved by a tab from before the release.
 - **No older commit after it.** The migration runner refuses a release without file 0037. Do not go around it: an API that does not know the dates pushes a dated event as one that plays every week, and saving its schedule deletes the dates.
 - **The switch.** In production it stays off until version 8 is complete and every line of section 7.5 is done. On the test site it may go on with this release, once the browser screens were reloaded.
+
+### 8.8 Next release — the look of a text app, which completes manifest version 8
+
+CMS-200. It needs the release of section 8.6 and may be the same one. No migration, and no stored row changes. With the switch off nobody sees a difference: every text app is drawn as before, and the editor offers nothing new for an app without a look.
+
+- **Reload every browser screen and every open portal tab once, after this release and before the switch goes on**, also when they were reloaded for section 8.6. A page from before this release refuses a text app with a look as malformed: a screen keeps its old content, and the portal cannot read that app, nor a push plan that names the new reason.
+- **Where the switch is already on** (the test site may have it on for the dates, section 8.7), this release offers the look at once. Reload every browser screen and every open portal tab straight after it, before anyone gives a text a size, weight or side.
+- **No older commit once a text app has a look.** No migration stops such a release, so check first. An API from before this one cannot read such an app: the whole Apps page of its organisation fails, not only that app, and so does every playlist that holds it, so it cannot be taken out there; a screen whose current publication holds one gets no manifest. Count both, the apps and the screens, as the database's superuser:
+
+  ```sql
+  BEGIN;
+  SET LOCAL row_security = off;
+  SELECT count(*) AS apps FROM app
+   WHERE type = 'text' AND settings ?| ARRAY['textSize', 'textWeight', 'textAlign'];
+  SELECT count(*) AS screens FROM display_delivery d
+    JOIN publication p ON p.id = d.desired_publication_id AND p.org_id = d.org_id
+   WHERE p.manifest @? '$.assets[*].content ? (@.type == "text").settings
+     ? (exists(@.textSize) || exists(@.textWeight) || exists(@.textAlign))';
+  ROLLBACK;
+  ```
+
+  Release the older commit only when both are 0. Otherwise set those apps back to Auto, Bold and Centre first, then push every screen that shows one: a screen keeps its last publication until then, also when its app was set back or deleted. The second line makes a role that cannot see every organisation stop with an error instead of answering 0. On RDS that is every role, so there go by the switch: while it was never on with this release, no app has a look.
+- **The switch.** In production it stays off until every line of section 7.5 is done.

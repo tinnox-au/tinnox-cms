@@ -14,6 +14,7 @@ import {
   ABSOLUTE,
   AppCreateSchema,
   AppPatchSchema,
+  hasTextLook,
   IdParamSchema,
   ROUTES,
   type AppDto,
@@ -21,7 +22,7 @@ import {
 } from '@tinnox/contracts';
 import { readOrg, type OrgReadTx } from '@tinnox/db';
 import type { FastifyInstance } from 'fastify';
-import { APP_COLUMNS, directoriesOff, toAppDto, type AppRow } from '../app-rows.ts';
+import { APP_COLUMNS, directoriesOff, textLookOff, toAppDto, type AppRow } from '../app-rows.ts';
 import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { operatorOf } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
@@ -71,6 +72,9 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
       // Decided after the role is checked again, before the insert (CMS-142).
       if (input.content.type === 'directory' && !ctx.config.directoryAppsEnabled) {
         throw directoriesOff();
+      }
+      if (hasTextLook(input.content) && !ctx.config.manifestV8Enabled) {
+        throw textLookOff(input.content);
       }
       const inserted = await tx.query<{ id: string }>(
         `INSERT INTO app (org_id, type, name, description, settings)
@@ -131,6 +135,15 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
       // Sent with content, which replaces every row of a directory (D24): 409 stale unless the
       // row, held by the lock above, still has the version the edit started from.
       if (expectedUpdatedAt !== undefined) await lockAtVersion(tx, 'app', id, expectedUpdatedAt);
+      // An app that has a look keeps, changes or loses it with the switch off; none gains one.
+      if (
+        patch.content !== undefined &&
+        hasTextLook(patch.content) &&
+        !ctx.config.manifestV8Enabled
+      ) {
+        const stored = await loadApp(tx, id);
+        if (stored === null || !hasTextLook(stored.content)) throw textLookOff(patch.content);
+      }
       await tx.query(
         `UPDATE app
          SET name = COALESCE($2, name),

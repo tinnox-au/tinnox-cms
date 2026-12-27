@@ -126,6 +126,14 @@
   inset: 0;
 }
 
+/* Laid out in its screen's own pixels, and scaled to the frame (`pixels` of AppPreview). */
+.tx-app-preview--pixels {
+  inline-size: var(--tx-app-width);
+  block-size: var(--tx-app-height);
+  scale: var(--tx-app-scale, 1);
+  transform-origin: 0 0;
+}
+
 .tx-app-editor-facts.tx-facts {
   grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
   gap: 0;

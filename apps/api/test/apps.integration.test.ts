@@ -14,6 +14,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CLOCK,
+  addMember,
   appItem,
   assignPlaylist,
   auditEvents,
@@ -41,6 +42,16 @@ const TICKER: AppContent = {
     text: 'Secret sale text',
     speed: 'fast',
     textColour: '#ffff00',
+    backgroundColour: '#000000',
+  },
+};
+
+const TEXT: Extract<AppContent, { type: 'text' }> = {
+  type: 'text',
+  settings: {
+    heading: 'Lift closed',
+    body: 'Use lift 3',
+    textColour: '#ffffff',
     backgroundColour: '#000000',
   },
 };
@@ -77,7 +88,7 @@ describe('apps', () => {
   let alice: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true' });
+    t = await startTestApp({ DIRECTORY_APPS_ENABLED: 'true', MANIFEST_V8_ENABLED: 'true' });
     org = await createOrg('Apps A');
     alice = await signIn(t, org);
   });
@@ -225,6 +236,93 @@ describe('apps', () => {
       json: {},
     });
     expect(empty.status).toBe(400);
+  });
+
+  it('keeps the size, weight and side chosen for a text app, and adds none to one that has none (CMS-200)', async () => {
+    const plain = await createApp(alice, TEXT, 'Lift notice');
+    // As text, so that a key added with no value or a default would show.
+    expect(JSON.stringify(plain.content)).toBe(JSON.stringify(TEXT));
+
+    const settings = { ...TEXT.settings, textSize: 'large', textWeight: 'normal' };
+    const save = (json: object, expectedUpdatedAt: string) =>
+      alice.fetch(`/api/apps/${plain.id}`, {
+        method: 'PATCH',
+        json: { ...json, expectedUpdatedAt },
+      });
+    const chosen = await save({ content: { type: 'text', settings } }, plain.updatedAt);
+    expect(chosen.status).toBe(200);
+    const after = AppDtoSchema.parse(await chosen.json());
+    expect(after.content).toEqual({ type: 'text', settings });
+    const read = AppDtoSchema.parse(await (await alice.fetch(`/api/apps/${plain.id}`)).json());
+    expect(read.content).toEqual({ type: 'text', settings });
+
+    // A save made on the copy before the choice is refused, so it never puts the old look back.
+    const stale = await save({ content: TEXT }, plain.updatedAt);
+    expect(stale.status).toBe(409);
+    expect(((await stale.json()) as ErrorBody).error.code).toBe('stale');
+
+    const back = await save({ content: TEXT }, after.updatedAt);
+    expect(JSON.stringify(AppDtoSchema.parse(await back.json()).content)).toBe(
+      JSON.stringify(TEXT),
+    );
+
+    const events = (await auditEvents(alice, '&category=app')).filter(
+      (e) => e.objectId === plain.id,
+    );
+    expect(events.map((e) => [e.action, e.detail])).toEqual([
+      ['app.update', { fields: ['content'] }],
+      ['app.update', { fields: ['content'] }],
+      ['app.create', { type: 'text' }],
+    ]);
+  });
+
+  it('refuses a look a text app does not have, the names of the defaults included, and any look on another app (CMS-200)', async () => {
+    const app = await createApp(alice, TEXT, 'Refused looks');
+    for (const [key, value] of [
+      ['textSize', 'auto'],
+      ['textSize', '72px'],
+      ['textSize', null],
+      ['textWeight', 'bold'],
+      ['textWeight', 700],
+      ['textAlign', 'centre'],
+      ['textAlign', 'center'],
+      ['textAlign', 'left; color: red'],
+    ] as const) {
+      const content = { type: 'text', settings: { ...TEXT.settings, [key]: value } };
+      const response = await alice.fetch(`/api/apps/${app.id}`, {
+        method: 'PATCH',
+        json: { content, expectedUpdatedAt: app.updatedAt },
+      });
+      expect(response.status, `${key} ${String(value)}`).toBe(400);
+      const { error } = (await response.json()) as ErrorBody;
+      expect(error.details?.map((detail) => detail.path)).toEqual([`content.settings.${key}`]);
+    }
+    const ticker = { ...TICKER, settings: { ...TICKER.settings, textAlign: 'left' } };
+    const other = await alice.fetch('/api/apps', {
+      method: 'POST',
+      json: { name: 'x', content: ticker },
+    });
+    expect(other.status).toBe(400);
+    const read = AppDtoSchema.parse(await (await alice.fetch(`/api/apps/${app.id}`)).json());
+    expect(read).toEqual(app);
+  });
+
+  it('lets an editor choose the look of a text app, and a viewer only read it (CMS-200)', async () => {
+    const [editor, viewer] = [
+      await signIn(t, await addMember(org, 'editor')),
+      await signIn(t, await addMember(org, 'viewer')),
+    ];
+    const app = await createApp(editor, TEXT, 'Editor notice');
+    const content: AppContent = { type: 'text', settings: { ...TEXT.settings, textAlign: 'left' } };
+    const save = (operator: Operator) =>
+      operator.fetch(`/api/apps/${app.id}`, {
+        method: 'PATCH',
+        json: { content, expectedUpdatedAt: app.updatedAt },
+      });
+    expect((await save(viewer)).status).toBe(403);
+    expect((await save(editor)).status).toBe(200);
+    const read = AppDtoSchema.parse(await (await viewer.fetch(`/api/apps/${app.id}`)).json());
+    expect(read.content).toEqual(content);
   });
 
   it("refuses to change an app's type", async () => {
