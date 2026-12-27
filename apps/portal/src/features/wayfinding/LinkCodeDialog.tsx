@@ -1,12 +1,16 @@
-import type { WayfindingLinkDto } from '@tinnox/contracts';
+import { wayfindingRefKey, type WayfindingLinkDto } from '@tinnox/contracts';
+import { wayfindingRouteAddress } from '@tinnox/domain';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useOpening } from '../../hooks/useOpening.ts';
 import { guidanceText, LINK_ADDRESS_KEY } from '../../lib/guidance.ts';
-import { shortHost } from '../../lib/wayfinding.ts';
+import { placeLabel, shortHost } from '../../lib/wayfinding.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Copy, Printer } from '../../ui/icons.ts';
-import { Banner, Button, Dialog, useToast } from '../../ui/index.ts';
+import { Banner, Button, Dialog, ErrorNotice, useToast } from '../../ui/index.ts';
+import { LinkPlaceField } from './LinkPlaceField.tsx';
 import { LinkQrCode } from './LinkQrCode.tsx';
+import type { CheckedVersion } from './useCheckedVersion.ts';
 import './wayfinding.css';
 
 export interface LinkCodeDialogProps {
@@ -14,6 +18,12 @@ export interface LinkCodeDialogProps {
   readonly link: WayfindingLinkDto | null;
   /** The title visitors see, printed above the code. */
   readonly publicTitle: string;
+  /**
+   * The published version as the page read it: its places are what the address may lead to. With
+   * none published, and for a reader who is not given the places, it is ready with null, and
+   * no place is offered.
+   */
+  readonly published: CheckedVersion;
   readonly onClose: () => void;
 }
 
@@ -23,17 +33,39 @@ export interface LinkCodeDialogProps {
  * shows labels only. The code is drawn in the browser and the sheet printed from it, so neither
  * the address nor the token goes to any other server.
  *
+ * The address may lead to one place, and say where the visitor starts (CMS-210): the two are added
+ * to its fragment by reference (docs/wayfinding-deep-links.md) and kept nowhere, so one link
+ * serves every room.
+ *
  * The sheet writes the map host under the code, in large type (threat T27): a visitor can check
  * where a code leads before trusting what it opens, and a sticker pasted over it shows another
  * host. It is printed from a copy kept out of view on screen (wayfinding.css hides the rest of
  * the page in print), so the print is the sheet alone, whatever the page around it.
  */
-export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogProps) {
+export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCodeDialogProps) {
   const toast = useToast();
   const mayRevoke = useCan('map.link', 'remove');
   const [shown, setShown] = useState(link);
   if (link !== null && link !== shown) setShown(link);
-  const address = shown?.address ?? null;
+  // Each opening starts with no place chosen.
+  const opening = useOpening(link !== null);
+  const [choice, setChoice] = useState({ opening, from: '', to: '' });
+  const { from, to } = choice.opening === opening ? choice : { from: '', to: '' };
+  // Only a place on offer counts, so that the address is always the one the pickers show.
+  const places = published.status === 'ready' ? (published.data?.preview.places ?? []) : [];
+  const destinations = places.filter((place) => place.kind !== 'kiosk');
+  const start = places.find((place) => place.ref === from) ?? null;
+  const destination = destinations.find((place) => place.ref === to) ?? null;
+  const startRef = shown?.startRef ?? null;
+  const ownStart =
+    startRef === null
+      ? undefined
+      : places.find((place) => wayfindingRefKey(place.ref) === wayfindingRefKey(startRef));
+  const own = shown?.address ?? null;
+  const address =
+    start === null && destination === null
+      ? own
+      : wayfindingRouteAddress(own, start?.ref ?? null, destination?.ref ?? null, false);
   const host = address === null ? null : shortHost(address);
   // The sheet is in the document only while the dialog is open, so nothing else ever prints it.
   const [printing, setPrinting] = useState(false);
@@ -92,6 +124,55 @@ export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogPro
         </Banner>
       ) : (
         <div className="tx-wf-code">
+          {published.status === 'loading' && (
+            <p className="tx-small tx-muted" role="status">
+              Reading the map’s places…
+            </p>
+          )}
+          {published.status === 'error' && (
+            <ErrorNotice
+              error={published.error}
+              title="The map’s places could not be read"
+              onRetry={published.retry}
+            />
+          )}
+          {places.length > 0 && (
+            <div className="tx-wf-code__places">
+              <p className="tx-small tx-muted">
+                To lead visitors to one place, choose it here. The address, the code and the sheet
+                change with it, ready for a calendar invitation, a booking or an e-mail. Nothing is
+                saved: this one link serves every place.
+              </p>
+              <LinkPlaceField
+                label="Goes to"
+                hint="The map opens with the way to this place. If a later version hides or removes it, the address opens the map with no destination and does not say so."
+                none="None: visitors choose"
+                searchLabel="Search places to go to"
+                places={destinations}
+                value={destination?.ref ?? ''}
+                onChange={(ref) => {
+                  setChoice({ opening, from, to: ref });
+                }}
+                testId="wayfinding-code-to"
+              />
+              <LinkPlaceField
+                label="Starts at"
+                hint="The way starts here. If a later version hides or removes it, the map opens as if none were chosen and does not say so."
+                none={
+                  ownStart === undefined
+                    ? 'None: visitors choose where they are'
+                    : `The link’s own: ${placeLabel(ownStart)}`
+                }
+                searchLabel="Search places to start at"
+                places={places}
+                value={start?.ref ?? ''}
+                onChange={(ref) => {
+                  setChoice({ opening, from: ref, to });
+                }}
+                testId="wayfinding-code-from"
+              />
+            </div>
+          )}
           <LinkQrCode address={address} size={224} testId="wayfinding-code-qr" />
           <p className="tx-wf-code__host" data-testid="wayfinding-code-host">
             {host}
@@ -124,7 +205,11 @@ export function LinkCodeDialog({ link, publicTitle, onClose }: LinkCodeDialogPro
         createPortal(
           <div className="tx-wf-sheet" aria-hidden="true" data-testid="wayfinding-print-sheet">
             <p className="tx-wf-sheet__title">{publicTitle}</p>
-            <p className="tx-wf-sheet__lead">Scan for the map and directions</p>
+            <p className="tx-wf-sheet__lead">
+              {destination === null
+                ? 'Scan for the map and directions'
+                : `Scan for the way to ${placeLabel(destination)}`}
+            </p>
             <LinkQrCode address={address} className="tx-wf-sheet__qr" />
             <p className="tx-wf-sheet__host">{host}</p>
             <p className="tx-wf-sheet__note">

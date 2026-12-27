@@ -174,7 +174,7 @@ export function findingsFromApi(details: readonly ApiErrorDetail[]): MapFinding[
 
 // ------------------------------------------------------------------------------ the preview
 
-/** A place visitors can see: what a link may start at. */
+/** A place visitors can see: what a link may start at, or lead to. */
 export interface PublicPlace {
   readonly ref: string;
   readonly name: string;
@@ -183,6 +183,8 @@ export interface PublicPlace {
   /** The level's reference: two buildings may each have a "Ground". */
   readonly levelRef: string;
   readonly code: string | null;
+  /** A `kiosk` is a start only: the phone page takes none as a destination. */
+  readonly kind: WayfindingPlaceKindV2;
 }
 
 /** A level of the public part with the places visitors see on it. */
@@ -575,6 +577,7 @@ export function publicPreview(
       level: levelName.get(place.properties.level) ?? place.properties.level,
       levelRef: place.properties.level,
       code: place.properties.code ?? null,
+      kind: place.properties.kind,
     }))
     .sort(
       (a, b) => a.level.localeCompare(b.level, 'en-AU') || a.name.localeCompare(b.name, 'en-AU'),

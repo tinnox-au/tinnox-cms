@@ -19,6 +19,7 @@ const place = (ref: string, name: string): PublicPlace => ({
   level: 'Ground',
   levelRef: 'ground',
   code: null,
+  kind: 'information',
 });
 const GATE = place('front-gate', 'Front gate');
 const KIOSK = place('kiosk', 'Visitor kiosk');

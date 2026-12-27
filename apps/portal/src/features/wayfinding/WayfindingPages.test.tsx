@@ -353,6 +353,31 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     await shows(screen.getByTestId('wayfinding-code-dialog'), sentence);
   });
 
+  it('offers an Editor the published places in a link’s window, and a Viewer none (CMS-210)', async () => {
+    serve();
+    const open = async (role: Role) => {
+      const screen = await openMap(role);
+      await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+      await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+      return screen.getByTestId('wayfinding-code-dialog');
+    };
+    const editors = await open('editor');
+    await editors.getByTestId('wayfinding-code-to').selectOptions('Front gate (Ground)');
+    await expect
+      .element(editors.getByTestId('wayfinding-code-address'))
+      .toHaveTextContent(`${SIGN.address ?? ''}&to=front-gate`);
+    // The hidden plant room is offered to nobody.
+    expect(editors.getByTestId('wayfinding-code-to').element().textContent).not.toContain('Plant');
+    await cleanup();
+    api.getWayfindingVersionDocument.mockClear();
+
+    const viewers = await open('viewer');
+    await expect.element(viewers.getByTestId('wayfinding-code-address')).toBeVisible();
+    await expect.element(viewers.getByTestId('wayfinding-code-to')).not.toBeInTheDocument();
+    await expect.element(viewers.getByTestId('wayfinding-code-from')).not.toBeInTheDocument();
+    expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
+  });
+
   it('never shows a link’s token outside its code dialog', async () => {
     serve();
     const screen = await openMap('owner');

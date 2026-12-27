@@ -168,19 +168,23 @@ export type WayfindingKioskResult =
   | { readonly ok: false; readonly reason: WayfindingScreenFailure };
 
 /**
- * The address a route's code says (section 8.6): the link's own address, the start, the
- * destination and at most the step-free choice. Null when any part is not of its form, so an
- * address can never name another host or carry another key.
+ * The address a route's code says (section 8.6), and the one the phone page shares and the portal
+ * makes for a room: the link's own address, the start, the destination and at most the step-free
+ * choice. A start or a destination that is null has no key. Null when any part is not of its
+ * form, so an address can never name another host or carry another key.
  */
 export function wayfindingRouteAddress(
   link: string | null,
-  from: string,
-  to: string,
+  from: string | null,
+  to: string | null,
   stepFree: boolean,
 ): string | null {
   if (!WayfindingCodeAddressSchema.safeParse(link).success) return null;
-  if (![from, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;
-  const address = `${String(link)}&from=${from}&to=${to}${stepFree ? '&step-free=1' : ''}`;
+  const fits = (ref: string | null) => ref === null || WayfindingRefSchema.safeParse(ref).success;
+  if (!fits(from) || !fits(to)) return null;
+  const start = from === null ? '' : `&from=${from}`;
+  const destination = to === null ? '' : `&to=${to}`;
+  const address = `${String(link)}${start}${destination}${stepFree ? '&step-free=1' : ''}`;
   return address.length <= MAX_ADDRESS_LENGTH ? address : null;
 }
 

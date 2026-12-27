@@ -7772,7 +7772,7 @@
       "edits": [
         {
           "file": "packages/domain/src/wayfinding-kiosk.ts",
-          "find": "  if (![from, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;\n",
+          "find": "  if (!fits(from) || !fits(to)) return null;\n",
           "replace": ""
         }
       ],

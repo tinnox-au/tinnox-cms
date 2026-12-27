@@ -168,7 +168,8 @@ export function WayfindingMapPage() {
   const [changed, setChanged] = useState<string | null>(null);
 
   const view = state.status === 'ready' ? state.data : null;
-  // The published version's places, for a new link's starting place: only a reader who may make
+  // The published version's places, for a new link's starting place and for the place a link's
+  // address leads to: only a reader who may make
   // links reads the document (it holds hidden features: map.write, which every map.link role has).
   const publishedId = view?.map.publishedVersionId ?? null;
   const publishedCheck = useCheckedVersion(
@@ -753,6 +754,7 @@ export function WayfindingMapPage() {
       <LinkCodeDialog
         link={showingCode}
         publicTitle={map.publicTitle}
+        published={publishedCheck}
         onClose={() => {
           setShowingCode(null);
         }}

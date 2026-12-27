@@ -2434,3 +2434,23 @@ No change to a route, and no migration, grant, route of the API, residual, allow
 **Speed.** Processor time for the 120 routes of a screen, before 356, on main and now: one level of 19,404 paths 1,437, 293 and 341 ms; the same with every door on a path with steps 923, 382 and 164 ms; four levels 619, 206 and 215 ms. Eight reaches of a closure on the first map: 262, 205 and 240 ms. The time on a Pi 5 is still to be measured.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
+
+### 14.62 A link and a code that lead to one room (CMS-210, 27 December 2026)
+
+**Asked for.** Michael, 27 December 2026: "can we close the gap between TINNOX and Mappedin?", with the easy items that are not critical to security first. This is one of them: an address of one room, for a calendar invitation, a booking system or an e-mail. Built by Opus 5.6.
+
+**Built.** The window of a link's code in the portal has two optional pickers over the published places, "Goes to" and "Starts at". The address, the code, "Copy address" and the printed sheet follow them; with a destination the sheet says "Scan for the way to Library (Level 1)". Nothing is saved: one link serves every room.
+
+- The address is made by `wayfindingRouteAddress`, the builder of the kiosk's code, which now takes no start or no destination. A place is added by its reference, never by its name.
+- A kiosk is not offered under "Goes to": the phone page takes none as a destination. The page held the kind already, in the public part it derives, so the API is as it was.
+- A place is named with its level, and with its reference too where another place on that level has its name. From 12 places on, a search narrows each list.
+- A link with its own starting place says so ("The link's own: ..."); a place chosen under "Starts at" goes before it.
+- A role that is not given the places (a Viewer) sees no picker, and neither does anyone while no version is published. A failed read of the places says so, with "Try again".
+
+**Known, and said beside the pickers.** When a later version hides or removes a chosen place, the address opens the map without it and does not say so. The publish does not warn of it: no address is kept, so nothing knows which places were given out.
+
+**For other systems.** `docs/wayfinding-deep-links.md`, "An address for each room": the pattern a booking system's template can fill in.
+
+**Tests.** The drawn code is read back in the component tests by a small decoder written from the QR standard (`qrDecode.test-support.ts`); in the preview macOS's own reader gave the same address. Looked at in Chromium at 1280 and 375 px on an invented map of 121 places. **Not verified:** a printed sheet, a scan by a phone, a screen reader.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.

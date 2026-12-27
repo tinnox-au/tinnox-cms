@@ -44,3 +44,18 @@ The order the page applies the values in is: the start (`from`, else the link's 
 - The route and the position are worked out on the phone, so an address needs nothing about the visitor, and must carry none.
 - Keep the address under 1024 characters. A QR code of an address of about 150 characters is small; keep it that way.
 - A closure is not in the address: the page gets the closures in force from the open answer and opens them again at their end time (plan 6.3).
+
+## An address for each room
+
+One link serves every room of a map: only the reference in `to` changes. The portal makes such an address in the window of a link's code (Apps, Wayfinding, the map's page, the link's "Show code and address"), where a member chooses the place by name. A system that knows its rooms can fill in the same pattern itself, for example a booking system with a template for the text of a confirmation:
+
+```
+https://<map host>/#t=<token>&to=<room reference>
+```
+
+- `https://<map host>/#t=<token>` is the link's address as the portal shows it, the same for every room. Make a link of its own for each system: revoking it then stops that system's addresses and no others.
+- `<room reference>` is the reference of the place in the published map (the "Reference" column of the list that "Download places as CSV" gives on the map's page). It is not the room's name or its door number, unless the map was drawn that way. Keep it in the booking system beside each room.
+- Add `&from=<reference>` only where every visitor starts at one place, such as the reception. Without it the page starts at the link's own starting place, or asks.
+- The token opens the map to whoever has the address: put it only where the people who may see the map read it. Everything after the `#` must stay there. An address with `?to=` in place of `#…&to=` sends the room to the server and does not open the map.
+- A place that a later version hides or removes is ignored, as above: the address still opens the map, with no destination, and says nothing of it. A version that renames a place and keeps its reference changes nothing here. Check the rooms' addresses after a publish that takes places away.
+- Some e-mail and calendar programs replace an address by one of their own that forwards to it. Try one address from a real invitation on a phone before all rooms get one.
