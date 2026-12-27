@@ -14,8 +14,8 @@ Development users (`support/dev-identity.ts`, `DevUserName`): `operator` (Owner 
 
 Stage B slice 2 (built-in apps) added `e2e/07-apps-player.spec.ts` (apps drawn by a
 paired player: the site's time zone, item order and index, a finished countdown, a QR
-code, a ticker on a strip canvas and on a screen rotated 90°, reduced motion, text fit,
-no CSP violation) and `e2e/08-apps-portal.spec.ts` (creating and editing an app through
+code, a ticker on a strip canvas and on a screen rotated 90°, reduced motion, text fit, a Text
+app in the size, weight and side chosen for it (version 8, CMS-200), no CSP violation) and `e2e/08-apps-portal.spec.ts` (creating and editing an app through
 the portal by keyboard, the contrast warning, adding an app to a playlist and pushing,
 deleting an app in use, the still ticker preview, no CSP violation and no web storage).
 
