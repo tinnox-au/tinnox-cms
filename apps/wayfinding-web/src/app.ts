@@ -145,6 +145,7 @@ export function startApp(deps: AppDependencies): void {
   const summaryPace = requireElement('summary-pace', HTMLParagraphElement);
   const positionAlert = requireElement('position-alert', HTMLParagraphElement);
   const positionDetail = requireElement('position-detail', HTMLParagraphElement);
+  const positionNear = requireElement('position-near', HTMLParagraphElement);
   const wakeNote = requireElement('wake-note', HTMLParagraphElement);
   const locate = requireElement('locate', HTMLButtonElement);
   const recentre = requireElement('recentre', HTMLButtonElement);
@@ -380,6 +381,7 @@ export function startApp(deps: AppDependencies): void {
     slowNote.hidden = state.site !== null || state.mapFailed;
     setLine(positionAlert, view.positionAlert);
     setLine(positionDetail, view.positionDetail);
+    setParts(positionNear, view.positionNear);
     setLine(wakeNote, view.wakeLockNote);
     setLine(
       closureNoteLine,

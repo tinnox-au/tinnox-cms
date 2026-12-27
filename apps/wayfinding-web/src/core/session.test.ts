@@ -272,6 +272,57 @@ describe('following the position', () => {
     expect(state.plan).toMatchObject({ kind: 'route', from: 'position' });
   });
 
+  it('says in words where the dot is, by the nearest place, and how exact that is', () => {
+    const map = world(KIOSK_LINE());
+    const near = (...fixes: SessionEvent[]) =>
+      viewSession(run([map.load, HEIGHT, track, ...fixes]), 0).positionNear;
+    expect(near(fix(88, 5))).toEqual([
+      { kind: 'text', text: 'Your position is about 12 m from ' },
+      { kind: 'name', text: 'Kiosk' },
+      { kind: 'text', text: ', give or take 5 m.' },
+    ]);
+    // Within the accuracy a distance would say more than is known.
+    expect(near(fix(96, 5))?.[0]).toEqual({ kind: 'text', text: 'Your position is at or near ' });
+    expect(near(fix(88, 5, 0, 12))?.[0]?.text).toBe('Your position is at or near ');
+    // The nearest of two, and it follows the dot.
+    expect(near(fix(88, 5), fix(10, 0))?.[1]?.text).not.toBe('Kiosk');
+  });
+
+  it('says nothing of where the dot is when it is not known well, or by nothing near', () => {
+    const map = world(KIOSK_LINE());
+    const state = run([map.load, HEIGHT, track, fix(88, 5)]);
+    const near = (event: SessionEvent) => viewSession(reduceSession(state, event), 0).positionNear;
+    expect(near(fix(88, 5, 0, 30))).not.toBeNull();
+    expect(near(fix(88, 5, 0, 31))).toBeNull();
+    expect(near(fix(60, 0))).toBeNull();
+    expect(near({ type: 'position_failed', reason: 'denied' })).toBeNull();
+    expect(viewSession(state, SESSION_LIMITS.staleAfterMs + 1).positionNear).toBeNull();
+    expect(viewSession(run([map.load, HEIGHT]), 0).positionNear).toBeNull();
+  });
+
+  it('never says that the position is on a level: GPS does not know it', () => {
+    const { places } = shoppingCentre().map;
+    const gate = places.features.find(({ properties }) => properties.name === 'Main Gate');
+    const [lon = 0, lat = 0] = gate?.geometry.coordinates ?? [];
+    const state = run([
+      { type: 'map_loaded', checked: shoppingCentre() },
+      { type: 'level_shown', ref: 'outside' },
+      track,
+      { type: 'fix_received', fix: { lon, lat, accuracyM: 5, at: 0 } },
+    ]);
+    expect(
+      viewSession(state, 0)
+        .positionNear?.map(({ text }) => text)
+        .join(''),
+    ).toBe(
+      'Your position is at or near Main Gate, give or take 5 m. GPS does not show which level you are on.',
+    );
+    // On another level the dot is not drawn, and nothing is said of it.
+    const inside = reduceSession(state, { type: 'level_shown', ref: 'g' });
+    expect(viewSession(inside, 0).marker).toBeNull();
+    expect(viewSession(inside, 0).positionNear).toBeNull();
+  });
+
   it('says "No route to <place>" and never guesses one', () => {
     // On the one-way road, past West Dock: the only way there is against the arrows.
     const map = world(lineSite({ oneway: true, places: [place('Kiosk', 'kiosk', at(10, 5))] }));

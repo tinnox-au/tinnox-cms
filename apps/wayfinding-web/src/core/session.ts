@@ -69,6 +69,8 @@ export const SESSION_LIMITS = Object.freeze({
   staleAfterMs: 10_000,
   /** A fix whose accuracy radius is larger than this is "GPS is weak", and never "arrived". */
   weakAccuracyM: 30,
+  /** The furthest place the position is described by. */
+  nearPlaceM: 30,
   /**
    * A fix whose accuracy radius is larger than this is too rough to use: no route starts from it
    * and it never says "arrived". With Precise Location off, iOS gives a deliberately blurred
@@ -1185,6 +1187,11 @@ export interface SessionView {
   readonly positionAlert: string | null;
   /** Accuracy and age of the last fix. Not announced: it changes every second. */
   readonly positionDetail: string | null;
+  /**
+   * Where the dot is, by the nearest place of the level on screen, as parts; null with no dot, a
+   * poor position or no place near. Not announced: it changes as the visitor walks.
+   */
+  readonly positionNear: readonly TextPart[] | null;
   /** What the wake lock means for the screen, once the position is asked for. */
   readonly wakeLockNote: string | null;
   readonly startRef: string | null;
@@ -1648,6 +1655,29 @@ function planParts(state: SessionState, now: number): { status: Parts; detail: P
   }
 }
 
+/** The dot in words, for who does not see it. Only a distance: a way there is the route's to say. */
+function nearWords(site: Site, marker: MarkerView, level: LevelEntry): Parts | null {
+  if (marker.stale || marker.indoors || marker.accuracyM > SESSION_LIMITS.weakAccuracyM)
+    return null;
+  const key = wayfindingRefKey(level.ref);
+  const [nearest] = site.places
+    .filter((place) => wayfindingRefKey(place.levelRef) === key)
+    .map(({ name, lon, lat }) => ({
+      name,
+      awayM: distanceBetweenM([lon, lat], [marker.lon, marker.lat]),
+    }))
+    .sort((a, b) => a.awayM - b.awayM);
+  if (nearest === undefined || nearest.awayM > SESSION_LIMITS.nearPlaceM) return null;
+  return P(
+    nearest.awayM <= marker.accuracyM
+      ? 'Your position is at or near '
+      : `Your position is about ${formatMetres(nearest.awayM)} from `,
+    N(nearest.name),
+    `, give or take ${formatMetres(marker.accuracyM)}.`,
+    ...(site.levels.length > 1 ? [' GPS does not show which level you are on.'] : []),
+  );
+}
+
 const NO_DRAWING: LevelDrawing = Object.freeze({ routeLines: [], changePoints: [], step: null });
 
 export function viewSession(state: SessionState, now: number): SessionView {
@@ -1671,6 +1701,16 @@ export function viewSession(state: SessionState, now: number): SessionView {
       : null;
   const indoors =
     site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
+  const marker: MarkerView | null =
+    fix === null
+      ? null
+      : {
+          lon: fix.lon,
+          lat: fix.lat,
+          accuracyM: fix.accuracyM,
+          stale: isStale(fix, now),
+          indoors: site !== null && isIndoors(site, fix, positionLevel ?? null),
+        };
   const route = plan.kind === 'route' ? plan : null;
   const longer = withStepsM(plan);
   return {
@@ -1691,6 +1731,8 @@ export function viewSession(state: SessionState, now: number): SessionView {
         ? 'You are indoors. GPS is not reliable inside a building.'
         : null),
     positionDetail: position.detail,
+    positionNear:
+      site === null || shown === null || marker === null ? null : nearWords(site, marker, shown),
     wakeLockNote: wakeLockNote(state),
     startRef: startPlace?.ref ?? null,
     startName: start?.kind === 'gps' ? 'Your position' : (startPlace?.name ?? null),
@@ -1721,16 +1763,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
                 ? null
                 : stepOnLevel(route.steps[state.selectedStep], shown.ref),
           },
-    marker:
-      fix === null
-        ? null
-        : {
-            lon: fix.lon,
-            lat: fix.lat,
-            accuracyM: fix.accuracyM,
-            stale: isStale(fix, now),
-            indoors: site !== null && isIndoors(site, fix, positionLevel ?? null),
-          },
+    marker,
     trail:
       fix === null || state.trail.length < 2
         ? []
