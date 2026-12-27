@@ -8,6 +8,7 @@ import { PAGE_MESSAGES, type PageMessageKey } from './core/page-messages.ts';
 import {
   destinationAsked,
   INITIAL_SESSION,
+  heightFault,
   parseHeightText,
   placeOf,
   reduceSession,
@@ -155,6 +156,7 @@ export function startApp(deps: AppDependencies): void {
   const mode = requireElement('mode', HTMLFieldSetElement);
   const heightField = requireElement('height-field', HTMLDivElement);
   const height = requireElement('height', HTMLInputElement);
+  const heightError = requireElement('height-error', HTMLParagraphElement);
   const mapPanel = requireElement('map-panel', HTMLElement);
   const levelPicker = requireElement('level-picker', HTMLDivElement);
   const levelButtons = requireElement('level-buttons', HTMLDivElement);
@@ -398,6 +400,9 @@ export function startApp(deps: AppDependencies): void {
       if (radio.checked !== wanted) radio.checked = wanted;
     }
     heightField.hidden = state.mode !== 'vehicle';
+    setLine(heightError, view.heightError);
+    if (view.heightError === null) height.removeAttribute('aria-invalid');
+    else height.setAttribute('aria-invalid', 'true');
     // The driving notice is for a driver: shown while the vehicle is the way of travelling, on a
     // map that has roads, and not to a shopper on foot (plan 14.8, decision 7).
     safety.hidden = state.site?.drivable !== true || state.mode !== 'vehicle';
@@ -464,6 +469,31 @@ export function startApp(deps: AppDependencies): void {
   height.addEventListener('input', () => {
     dispatch({ type: 'height_set', heightM: parseHeightText(height.value), at: deps.clock() });
   });
+  // What is wrong with it is said once the field is left, and once no finger or mouse is down: the
+  // words move what is under them, which would lose the press that left the field.
+  let [heightLeft, pressed] = [false, false];
+  const sayHeight = () =>
+    setTimeout(() => {
+      if (!heightLeft || pressed) return;
+      heightLeft = false;
+      // Another tab or app takes the focus for a while, and gives it back.
+      if (document.activeElement === height || state.mode !== 'vehicle') return;
+      dispatch({ type: 'height_left', fault: heightFault(height.value) });
+    });
+  height.addEventListener('blur', () => {
+    heightLeft = true;
+    sayHeight();
+  });
+  for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+    document.addEventListener(
+      type,
+      () => {
+        pressed = type === 'pointerdown';
+        if (!pressed) sayHeight();
+      },
+      true,
+    );
+  }
 
   /**
    * Each second: a closure whose end has come is opened again here, on the phone, without

@@ -91,7 +91,14 @@
           </div>
           <div id="height-field" class="height-field" hidden>
             <label for="height">Vehicle height in metres</label>
-            <input id="height" type="text" inputmode="decimal" autocomplete="off" />
+            <input
+              id="height"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              aria-describedby="height-error"
+            />
+            <p id="height-error" class="height-error" hidden></p>
             <p class="picker-note">
               For example 4.2. The route keeps clear of anything lower. Set your destination before
               you drive.

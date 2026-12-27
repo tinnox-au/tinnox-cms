@@ -1,6 +1,6 @@
 // What the page says in words, beside what it draws (CMS-243).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { startWhole, stopPagesAfterEach } from './app.test-support.ts';
 import { byId, LINK, openCentre, placeCalled } from './centre.test-support.ts';
 import type { Fix } from './core/session.ts';
@@ -104,5 +104,61 @@ describe('a notice of what does not work', () => {
         other.bottom <= box.top;
       expect(apart, id).toBe(true);
     }
+  });
+});
+
+describe('the height of a vehicle', () => {
+  const field = () => byId('height') as HTMLInputElement;
+  const error = () => byId('height-error');
+  const drive = async () => {
+    startWhole(LINK, { createMapView: () => null });
+    await vi.waitFor(() => expect(byId('trip').hidden).toBe(false));
+    document.querySelector<HTMLInputElement>('input[value="vehicle"]')?.click();
+    await userEvent.click(field());
+  };
+
+  it('is said to be wrong at the field once it is left, not while it is typed', async () => {
+    await drive();
+    for (const [text, words] of [
+      ['11', 'from 1.5 to 10 m high'],
+      ['tall', 'not a height'],
+      ['', 'Enter the height'],
+    ] as const) {
+      field().focus();
+      await userEvent.clear(field());
+      if (text !== '') await userEvent.type(field(), text);
+      expect(error().checkVisibility()).toBe(false);
+      expect(field().getAttribute('aria-invalid')).toBeNull();
+      await userEvent.keyboard('{Tab}');
+      await vi.waitFor(() => expect(error().checkVisibility()).toBe(true));
+      expect(error().textContent).toContain(words);
+      expect(field().getAttribute('aria-invalid')).toBe('true');
+      expect(field().getAttribute('aria-describedby')).toBe('height-error');
+    }
+    await userEvent.type(field(), '4.2');
+    expect(error().checkVisibility()).toBe(false);
+    expect(field().getAttribute('aria-invalid')).toBeNull();
+    await userEvent.keyboard('{Tab}');
+    await new Promise((done) => setTimeout(done, 50));
+    expect(error().checkVisibility()).toBe(false);
+  });
+
+  it('is said after a press that leaves the field, so that nothing moves under it', async () => {
+    await drive();
+    await userEvent.type(field(), '11');
+    const button = document.querySelector<HTMLElement>('#destination-picker .category-button');
+    if (button === null) throw new Error('no button');
+    button.scrollIntoView({ block: 'center' });
+    const top = () => button.getBoundingClientRect().top;
+    const before = top();
+    const during: number[] = [];
+    let pressed = 0;
+    button.addEventListener('click', () => (pressed += 1));
+    button.addEventListener('mousedown', () => requestAnimationFrame(() => during.push(top())));
+    await userEvent.click(button, { delay: 200 });
+    expect(during).toEqual([before]);
+    // The press was the button's.
+    expect(pressed).toBe(1);
+    await vi.waitFor(() => expect(error().checkVisibility()).toBe(true));
   });
 });

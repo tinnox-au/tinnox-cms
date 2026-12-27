@@ -162,7 +162,7 @@ keyboard, or a screen reader.
 - **Choose your route**: "Where are you?" (search by name or code, browse by type, and "Use my
   position (GPS)" when a level is outdoors) and "Where are you going?" (the same, without the
   kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
-  asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone opens on Vehicle. The page
+  asks for the height once, in metres (one that is no number, or not from 1.5 to 10 m, is said at the field once it is left). A map of roads alone opens on Vehicle. The page
   never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
   is chosen. The driving safety notice is at the top of the page while Vehicle is the way of
   travelling, and hidden from someone on foot.
