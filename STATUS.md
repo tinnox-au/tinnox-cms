@@ -1300,3 +1300,6 @@ from: CMS-218
 
 ### CMS-244
 from: CMS-243
+
+**Notes**
+- 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.
