@@ -49,7 +49,8 @@ const event = (
   start = '11:30',
   end = '14:00',
   days: readonly boolean[] = WEEKDAYS,
-) => ({ playlistId, days, start, end });
+  dates: { startDate?: string; endDate?: string } = {},
+) => ({ playlistId, days, start, end, startDate: null, endDate: null, ...dates });
 
 function draftOf(plan: PlanPublicationResult): PlannedPublication {
   if (!plan.ok) throw new Error(`expected a draft, got ${plan.issues[0]?.code}`);
@@ -115,6 +116,7 @@ describe('planSchedulePublication', () => {
         event(ID.listDefault),
         event(ID.listEvening),
       ],
+      datesEnabled: true,
       planPlaylist: (id) => {
         asked.push(id);
         const playlist = PLAYLISTS[id as keyof typeof PLAYLISTS];
@@ -260,6 +262,7 @@ describe('planSchedulePublication', () => {
     const plan = planSchedulePublication({
       defaultPlaylistId: ID.listDefault,
       events: [event(ID.listDefault)],
+      datesEnabled: true,
       planPlaylist: (id) => ({
         name: 'Reception loop',
         itemCount: 2,
@@ -309,6 +312,7 @@ describe('planSchedulePublication', () => {
     const plan = planSchedulePublication({
       defaultPlaylistId: ID.listDefault,
       events: [event(ID.listLunch), event(ID.listEvening)],
+      datesEnabled: true,
       planPlaylist: (id) => ({
         name: id,
         itemCount: 120,
@@ -356,7 +360,7 @@ describe('planSchedulePublication', () => {
 });
 
 // Dates on events (CMS-199): what a dated event does to the version and the document of a
-// publication. The planner gives every event none yet; the API's dates come with the columns.
+// publication, and what the planner does with one while MANIFEST_V8_ENABLED is off.
 describe('a draft whose schedule has dates', () => {
   const planned = draftOf(
     planSchedule(PLAYLISTS, {
@@ -438,5 +442,71 @@ describe('a draft whose schedule has dates', () => {
     expect(
       firstDraftManifestDifference(withDates('2026-12-01', null), buildManifest(planned, identity)),
     ).toEqual({ kind: 'playback', field: 'schemaVersion' });
+  });
+
+  it('keeps the dates of each event of the schedule', () => {
+    const draft = draftOf(
+      planSchedule(PLAYLISTS, {
+        defaultPlaylistId: ID.listDefault,
+        events: [
+          event(ID.listLunch, '11:30', '14:00', WEEKDAYS, { startDate: '2026-12-01' }),
+          event(ID.listDefault, '08:00', '09:00', WEEKDAYS, {
+            startDate: '2026-12-24',
+            endDate: '2026-12-24',
+          }),
+          event(ID.listEvening, '22:00', '02:00', EVERY_DAY),
+        ],
+      }),
+    );
+    expect(draft.schedule?.events.map((e) => [e.playlist, e.startDate, e.endDate])).toEqual([
+      [1, '2026-12-01', null],
+      [0, '2026-12-24', '2026-12-24'],
+      [2, null, null],
+    ]);
+    expect(manifestVersionFor(draft)).toBe(8);
+  });
+
+  it('is refused while dates are switched off, with one reason for each event that has one', () => {
+    const events = [
+      event(ID.listLunch),
+      event(ID.listLunch, '11:30', '14:00', WEEKDAYS, { startDate: '2026-12-01' }),
+      event(ID.listDefault, '08:00', '09:00', WEEKDAYS, { endDate: '2026-12-24' }),
+    ];
+    const plan = planSchedule(
+      PLAYLISTS,
+      { defaultPlaylistId: ID.listDefault, events },
+      { datesEnabled: false },
+    );
+    expect(issuesOf(plan)).toEqual(
+      [1, 2].map((n) => ({
+        index: null,
+        code: 'schedule_dates_not_enabled',
+        path: `events[${n}]`,
+        message: `Event ${n + 1} of this schedule has dates, and dates are not switched on yet: screens cannot follow them until their player is updated. Remove the event.`,
+      })),
+    );
+    // Judged first: a playlist that cannot be sent is not named beside the dates.
+    const empty = { ...PLAYLISTS, [ID.listLunch]: { name: 'Lunch', items: [] } };
+    const both = planSchedule(
+      empty,
+      { defaultPlaylistId: ID.listDefault, events },
+      { datesEnabled: false },
+    );
+    expect(issuesOf(both)).toEqual(issuesOf(plan));
+    // Weekly events alone are planned as before.
+    const weekly = { defaultPlaylistId: ID.listDefault, events: events.slice(0, 1) };
+    const drafts = [false, true].map((datesEnabled) =>
+      draftOf(planSchedule(PLAYLISTS, weekly, { datesEnabled })),
+    );
+    expect(drafts[0]).toEqual(drafts[1]);
+  });
+
+  it('is not refused when the schedule can only ever play its default playlist: no date is sent', () => {
+    const schedule = {
+      defaultPlaylistId: ID.listDefault,
+      events: [event(ID.listDefault, '11:30', '14:00', WEEKDAYS, { endDate: '2026-12-24' })],
+    };
+    const draft = draftOf(planSchedule(PLAYLISTS, schedule, { datesEnabled: false }));
+    expect(draft).toEqual(alone(ID.listDefault));
   });
 });

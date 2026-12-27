@@ -594,6 +594,20 @@ Expected:
 
 Leave the schedule assigned for now; section 12 replaces it.
 
+### T11.6 An event with a first and a last day
+
+Needs `MANIFEST_V8_ENABLED=true` for the API, and the player page reloaded since then. In the schedule of T11.3, set Event 1 back to every day, Start `00:00`, End `00:00`.
+
+- [ ] Under the times are **First day** and **Last day**, both marked optional. Set both to tomorrow: under them, "Last plays" with tomorrow's date and "the whole day." **Save** and push: the player goes on with `Main loop`.
+- [ ] Set both to today. **Save** and push: within a minute the player shows `Lunch specials`. Leave it until after midnight at the site, with the player's network cable out: it goes back to `Main loop` by itself.
+- [ ] Set Start `22:00`, End `02:00`: "Last plays", today's date, "22:00, until" and the next weekday "02:00." The last day names the day the event starts.
+- [ ] Empty **First day**, type only the number of a day in it and press **Save**: "Finish the first day, or clear it." Set the last day before the first: "The last day is before the first day." Neither is saved.
+- [ ] Tick only a weekday that is not between the two dates and **Save**: "None of the chosen days is between these dates, so the event would never play."
+- [ ] Tick every day again and set both dates to last week: the event is marked **Ended** and says why to remove it. It is still there after **Save** and a reload of the page.
+- [ ] Add a second event with a date: "Events above this one still win at the same times. Move it up if it should replace them on these days." The words go away when it is moved to the top.
+- [ ] As a Viewer: the dates and "Ended" show, no field can be changed, and no text says to move or remove anything.
+- [ ] Set `MANIFEST_V8_ENABLED=false` and restart the API. The saved dates still show; a schedule without dates offers none; a push of the dated schedule is refused, and the reason names the event and says to remove it.
+
 ---
 
 ## 12. Layouts

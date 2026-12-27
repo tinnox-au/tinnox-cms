@@ -27,10 +27,12 @@ import {
   moveEvent,
   newEventDraft,
   NO_SCHEDULE_ERRORS,
+  offersEventDates,
   playlistsByName,
   scheduleDraftFromDto,
   scheduleErrorEntries,
   scheduleErrorsFromApi,
+  scheduleHelp,
   scheduleIsDirty,
   validateScheduleDraft,
   withoutEventError,
@@ -40,7 +42,7 @@ import {
   type ScheduleEventDraft,
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
-import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven, useSession } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Plus, Trash } from '../../ui/icons.ts';
 import {
@@ -109,6 +111,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const baseId = useId();
   const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
+  const datesOn = useSession().features.manifestV8;
 
   const [saved, setSaved] = useState(initial);
   const reread = useReread(
@@ -118,6 +121,8 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     }, []),
   );
   const [errors, setErrors] = useState<ScheduleErrors>(NO_SCHEDULE_ERRORS);
+  /** Counts the versions loaded after a 409 `stale`: a half-typed date goes with the draft. */
+  const [loads, setLoads] = useState(0);
   const [deleting, setDeleting] = useState<ScheduleDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -174,6 +179,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
 
   const entries = scheduleErrorEntries(errors, draft);
   const full = draft.events.length >= MAX_SCHEDULE_EVENTS;
+  const withDates = offersEventDates(datesOn, saved, draft);
   const limitHintId = `${baseId}-limit`;
 
   const focusControl = (testId: string) => {
@@ -332,7 +338,11 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         <WriteErrorNotice
           failure={form.failure}
           {...documentWords('The changes were not saved', 'schedule')}
-          onReload={form.reloadCurrent}
+          onReload={() => {
+            form.reloadCurrent(() => {
+              setLoads((count) => count + 1);
+            });
+          }}
           onDismiss={form.dismissFailure}
         />
         {entries.length > 0 && (
@@ -455,28 +465,20 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
           <Card as="section" aria-labelledby={`${baseId}-events`}>
             <CardHeader id={`${baseId}-events`} title="Events" size="title" />
             <div className="tx-schedule-editor__help">
-              <p>
-                Events are checked from the top. When two events overlap, the higher one plays. If
-                its playlist has nothing to show at that moment, the next event that applies plays.
-                When no event applies, the default playlist plays.
-              </p>
-              <p>
-                Times follow each screen&rsquo;s site time zone. Images and apps change on the
-                minute; a video finishes first. Nothing plays outside a screen&rsquo;s working
-                hours.
-              </p>
-              <p>
-                Screens need player 0.4.0 or later to play events. Reload the player page on each
-                screen after this update; until then an older player keeps its last content and the
-                screen&rsquo;s page says so.
-              </p>
+              {scheduleHelp(withDates).map((text, index) => (
+                <p key={index}>{text}</p>
+              ))}
             </div>
             {draft.events.length === 0 ? (
               <p className="tx-schedule-editor__none" data-testid="schedule-no-events">
                 No events yet. The default playlist plays all the time.
               </p>
             ) : (
-              <ol className="tx-schedule-events" aria-label="Events, highest priority first">
+              <ol
+                key={loads}
+                className="tx-schedule-events"
+                aria-label="Events, highest priority first"
+              >
                 {draft.events.map((event, index) => (
                   <ScheduleEventRow
                     key={event.key}
@@ -486,6 +488,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
                     errors={errors.events.get(event.key)}
                     playlists={options}
                     knownNames={knownNames}
+                    withDates={withDates}
                     disabled={locked}
                     readOnly={readOnly}
                     onChange={(change, slot) => {

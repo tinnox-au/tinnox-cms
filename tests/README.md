@@ -50,9 +50,11 @@ violation and no web storage) and `e2e/10-schedules-player.spec.ts` (a paired pl
 Australia/Melbourne: an event that covers every moment plays its playlist from a
 version 4 manifest; an event on another weekday leaves the default playlist on screen; a
 schedule without events is pushed below version 4; the "Schedule picks" and "Build" rows
-of the diagnostics panel; no CSP violation). The crossing of an event edge is unit-tested
-only (`apps/player-web/src/core/playback.test.ts`): the player corrects its clock from
-the server, so a faked browser clock would not move it. Both files pass in the full suite.
+of the diagnostics panel; no CSP violation; an event with a first and a last day, on a
+screen that is offline and whose page clock is moved over both days). Other event edges are
+unit-tested only (`apps/player-web/src/core/playback.test.ts`): online, the player corrects
+its clock from the server, so a faked browser clock would not move it. Both files pass in the
+full suite.
 
 `e2e/11-accessibility.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.2 A and AA, plus
 the best-practice rules `region`, `landmark-one-main` and `aria-dialog-name`, enabled by id)

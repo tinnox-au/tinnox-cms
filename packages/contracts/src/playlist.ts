@@ -412,6 +412,9 @@ export const PUBLISH_REJECTION_CODES = [
   // A text app with a size, weight or side of its own (CMS-200) while MANIFEST_V8_ENABLED is off:
   // the screens' players do not read manifest version 8 yet.
   'text_look_not_enabled',
+  // An event of a schedule has a date (CMS-199) while MANIFEST_V8_ENABLED is off: the screens'
+  // players do not read manifest version 8 yet.
+  'schedule_dates_not_enabled',
   // The organisation is in try-out or its licences have ended (docs/licence-phase-1-build-spec.md
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.

@@ -149,6 +149,8 @@ export interface ScheduleDraft {
     readonly days: boolean[];
     readonly start: string;
     readonly end: string;
+    readonly startDate: string | null;
+    readonly endDate: string | null;
   }[];
 }
 
@@ -216,8 +218,8 @@ export const MANIFEST_BATCH_SIZE = 100;
 /**
  * Publish issues in the shape of `error.details` of a `publication_rejected`
  * answer and of `PushIssue`: `path` is `playlist` or `items[n]`, or the path a
- * schedule's issue carries (`default.items[n]`, `events[n].playlist`, `schedule`), or a
- * layout's (`zones[n]`, `zones[n].playlist`, `zones[n].items[k]`, `layout`).
+ * schedule's issue carries (`default.items[n]`, `events[n].playlist`, `events[n]`, `schedule`),
+ * or a layout's (`zones[n]`, `zones[n].playlist`, `zones[n].items[k]`, `layout`).
  */
 export function issueDetails(issues: readonly PublishIssue[]): PushIssue[] {
   return issues.slice(0, MAX_ISSUE_DETAILS).map((issue) => ({
@@ -491,8 +493,12 @@ export async function loadScheduleDrafts<T extends OrgReadTx>(
     days: boolean[] | null;
     start_time: string | null;
     end_time: string | null;
+    start_date: string | null;
+    end_date: string | null;
   }>(
-    `SELECT s.id, s.name, s.default_playlist_id, e.playlist_id, e.days, e.start_time, e.end_time
+    `SELECT s.id, s.name, s.default_playlist_id, e.playlist_id, e.days, e.start_time, e.end_time,
+            to_char(e.start_date, 'YYYY-MM-DD') AS start_date,
+            to_char(e.end_date, 'YYYY-MM-DD') AS end_date
      FROM schedule s
      LEFT JOIN schedule_event e ON e.schedule_id = s.id AND e.org_id = s.org_id
      WHERE s.org_id = app_org_id() AND s.id = ANY($1::uuid[])
@@ -512,7 +518,8 @@ export async function loadScheduleDrafts<T extends OrgReadTx>(
         events,
       });
     }
-    // A schedule without events is one row whose event columns are all null.
+    // A schedule without events is one row whose event columns are all null. An event's dates
+    // may be null, so they do not tell the two apart.
     if (
       row.playlist_id !== null &&
       row.days !== null &&
@@ -524,6 +531,8 @@ export async function loadScheduleDrafts<T extends OrgReadTx>(
         days: row.days,
         start: row.start_time,
         end: row.end_time,
+        startDate: row.start_date,
+        endDate: row.end_date,
       });
     }
   }
@@ -1072,6 +1081,7 @@ export async function assessDisplays<T extends OrgReadTx>(
           ? planSchedulePublication({
               defaultPlaylistId: schedule.defaultPlaylistId,
               events: schedule.events,
+              datesEnabled: ctx.config.manifestV8Enabled,
               planPlaylist,
               route,
             })
