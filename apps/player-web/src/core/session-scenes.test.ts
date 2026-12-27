@@ -628,15 +628,20 @@ describe('web pages at a change of scene (section 3.4)', () => {
     // The band was never taken off: it was held for each page and played on after each failure.
     expect(w.removed()).toEqual([]);
     expect(w.log.filter((line) => line === 'drop ahead 1')).toHaveLength(3);
-    expect(w.of(1).filter((shown) => shown === id(m, 2)).length).toBeGreaterThanOrEqual(4);
+    const bandShows = () => w.of(1).filter((shown) => shown === id(m, 2)).length;
+    expect(bandShows()).toBeGreaterThanOrEqual(4);
     expect(w.mostPages()).toBe(2);
+    const before = bandShows();
 
-    // Five minutes later the event is tried again; the band is held again, never removed.
+    // Five minutes later the event is tried again; the band is held again for each page, never
+    // removed, and plays on after each failure.
     await vi.advanceTimersByTimeAsync(400_000);
     expect(
       w.events.filter(({ zone, event }) => zone === 0 && event.type === 'item_failed'),
     ).toHaveLength(6);
     expect(w.removed()).toEqual([]);
+    expect(w.log.filter((line) => line === 'drop ahead 1')).toHaveLength(6);
+    expect(bandShows()).toBeGreaterThanOrEqual(before + 3);
     expect(w.mostPages()).toBe(2);
   });
 

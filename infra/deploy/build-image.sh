@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds one of the four images of a deployed environment, from the repository root.
-#   infra/deploy/build-image.sh <api|release|media-worker|web> <tag>
+# Builds one of the five images of a deployed environment, from the repository root.
+#   infra/deploy/build-image.sh <api|release|media-worker|data-fetcher|web> <tag>
 #
 # The one place that says how each image is built. Deploy (.github/workflows/deploy.yml)
 # builds what it pushes with it, and CI's shipped-image job (.github/workflows/ci.yml,
@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 [ "$#" -eq 2 ] || {
-  echo 'usage: infra/deploy/build-image.sh <api|release|media-worker|web> <tag>' >&2
+  echo 'usage: infra/deploy/build-image.sh <api|release|media-worker|data-fetcher|web> <tag>' >&2
   exit 2
 }
 image=$1
@@ -27,6 +27,7 @@ case "$image" in
   api) args=(--file apps/api/Dockerfile --target runtime) ;;
   release) args=(--file apps/api/Dockerfile --target release) ;;
   media-worker) args=(--file apps/media-worker/Dockerfile) ;;
+  data-fetcher) args=(--file apps/data-fetcher/Dockerfile) ;;
   web)
     : "${API_PUBLIC_ORIGIN:?API_PUBLIC_ORIGIN is required for the web image}"
     args=(--file infra/deploy/Dockerfile.web --build-arg "API_PUBLIC_ORIGIN=$API_PUBLIC_ORIGIN")

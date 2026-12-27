@@ -42,3 +42,4 @@ export * from './wayfinding-screen.ts';
 export * from './wayfinding-screen-view.ts';
 export * from './wayfinding-emergency.ts';
 export * from './wayfinding-kiosk-view.ts';
+export * from './weather.ts';

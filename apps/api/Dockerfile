@@ -95,7 +95,10 @@ FROM base AS release
 COPY db/migrations ./db/migrations
 COPY scripts/migrate.ts ./scripts/migrate.ts
 COPY scripts/lib/env.ts ./scripts/lib/env.ts
-COPY infra/deploy/compose.yml infra/deploy/release.sh ./infra/deploy/
+COPY infra/deploy/compose.yml infra/deploy/compose.data-fetcher.yml infra/deploy/release.sh ./infra/deploy/
+# The firewall around the data fetcher, for the person who installs it on a server and for
+# release.sh, which compares the server's rules with these (CMS-3).
+COPY infra/deploy/data-fetcher ./infra/deploy/data-fetcher
 ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "scripts/migrate.ts"]
 
 # The provisioning image: the same code with TINNOX's membership provisioning tool
