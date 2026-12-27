@@ -1,4 +1,5 @@
 import {
+  eventCovers,
   ScheduleInputSchema,
   type PlaylistSummaryDto,
   type ScheduleDto,
@@ -6,21 +7,27 @@ import {
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { sortRows } from './listView.ts';
+import { INCOMPLETE_DATE_TIME } from './mediaDetailDraft.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 import {
   DEFAULT_SCHEDULE_SORT,
   endsNextDay,
   eventCountLabel,
+  eventDateNotes,
+  eventHasEnded,
   filterScheduleList,
+  lastRunText,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
   newEventDraft,
   NO_SCHEDULE_ERRORS,
+  offersEventDates,
   playlistsByName,
   SCHEDULE_SORT_ACCESSORS,
   scheduleDraftFromDto,
   scheduleErrorEntries,
   scheduleErrorsFromApi,
+  scheduleHelp,
   scheduleIsDirty,
   scheduleSummaryLabel,
   validateScheduleDraft,
@@ -28,6 +35,7 @@ import {
   withoutScheduleError,
   type ScheduleDraft,
   type ScheduleEventDraft,
+  type ScheduleEventErrors,
 } from './schedules.ts';
 
 const T = '2026-11-14T03:00:00.000Z';
@@ -36,6 +44,7 @@ const LUNCH = ID(2);
 const NIGHT = ID(3);
 const WEEKDAYS = [true, true, true, true, true, false, false];
 const EVERY_DAY = [true, true, true, true, true, true, true];
+const NO_DATES = { startDate: null, endDate: null };
 
 function schedule(change: Partial<ScheduleDto> = {}): ScheduleDto {
   return {
@@ -44,8 +53,21 @@ function schedule(change: Partial<ScheduleDto> = {}): ScheduleDto {
     description: null,
     defaultPlaylist: { id: DEFAULT, name: 'Lobby loop' },
     events: [
-      { playlist: { id: LUNCH, name: 'Lunch' }, days: WEEKDAYS, start: '11:30', end: '14:00' },
-      { playlist: { id: NIGHT, name: 'Night' }, days: EVERY_DAY, start: '22:00', end: '24:00' },
+      {
+        playlist: { id: LUNCH, name: 'Lunch' },
+        days: WEEKDAYS,
+        start: '11:30',
+        end: '14:00',
+        ...NO_DATES,
+      },
+      {
+        playlist: { id: NIGHT, name: 'Night' },
+        days: EVERY_DAY,
+        start: '22:00',
+        end: '24:00',
+        startDate: '2026-12-01',
+        endDate: '2026-12-31',
+      },
     ],
     assignedDisplayCount: 0,
     createdAt: T,
@@ -69,7 +91,16 @@ function summary(n: number, change: Partial<ScheduleSummaryDto> = {}): ScheduleS
 }
 
 function eventDraft(key: string, change: Partial<ScheduleEventDraft> = {}): ScheduleEventDraft {
-  return { key, playlistId: LUNCH, days: WEEKDAYS, start: '09:00', end: '17:00', ...change };
+  return {
+    key,
+    playlistId: LUNCH,
+    days: WEEKDAYS,
+    start: '09:00',
+    end: '17:00',
+    startDate: '',
+    endDate: '',
+    ...change,
+  };
 }
 
 function draftOf(change: Partial<ScheduleDraft> = {}): ScheduleDraft {
@@ -77,14 +108,30 @@ function draftOf(change: Partial<ScheduleDraft> = {}): ScheduleDraft {
 }
 
 describe('the draft of a schedule', () => {
-  it('holds the stored schedule, with midnight at the end shown as 00:00', () => {
+  it('holds the stored schedule, with midnight at the end shown as 00:00 and no date as empty', () => {
     expect(scheduleDraftFromDto(schedule({ description: 'Front of house' }))).toEqual({
       name: 'Opening hours',
       description: 'Front of house',
       defaultPlaylistId: DEFAULT,
       events: [
-        { key: 'saved-0', playlistId: LUNCH, days: WEEKDAYS, start: '11:30', end: '14:00' },
-        { key: 'saved-1', playlistId: NIGHT, days: EVERY_DAY, start: '22:00', end: '00:00' },
+        {
+          key: 'saved-0',
+          playlistId: LUNCH,
+          days: WEEKDAYS,
+          start: '11:30',
+          end: '14:00',
+          startDate: '',
+          endDate: '',
+        },
+        {
+          key: 'saved-1',
+          playlistId: NIGHT,
+          days: EVERY_DAY,
+          start: '22:00',
+          end: '00:00',
+          startDate: '2026-12-01',
+          endDate: '2026-12-31',
+        },
       ],
     });
     expect(scheduleDraftFromDto(schedule()).description).toBe('');
@@ -95,13 +142,15 @@ describe('the draft of a schedule', () => {
     expect(keys).toEqual(['a', 'saved-1']);
   });
 
-  it('starts a new event with no playlist, every day and no times', () => {
+  it('starts a new event with no playlist, every day, no times and no dates', () => {
     expect(newEventDraft('k')).toEqual({
       key: 'k',
       playlistId: '',
       days: EVERY_DAY,
       start: '',
       end: '',
+      startDate: '',
+      endDate: '',
     });
     expect(MAX_SCHEDULE_EVENTS).toBe(50);
   });
@@ -130,6 +179,9 @@ describe('the draft of a schedule', () => {
       { start: '11:00' },
       { end: '14:30' },
       { days: EVERY_DAY },
+      { startDate: '2026-12-01' },
+      { endDate: '2026-12-31' },
+      { endDate: INCOMPLETE_DATE_TIME },
     ];
     for (const change of edits) {
       expect(scheduleIsDirty(saved, { ...draft, events: [{ ...first, ...change }, second] })).toBe(
@@ -170,6 +222,164 @@ describe('an event that runs past midnight', () => {
   });
 });
 
+describe('the last run of an event with a last day', () => {
+  const FRI_SAT = [false, false, false, false, true, true, false];
+
+  it('is said in words, with its end, so the question past midnight does not come up', () => {
+    // 31 December 2026 is a Thursday.
+    const until = (start: string, end: string, change: Partial<ScheduleEventDraft> = {}) =>
+      lastRunText(
+        eventDraft('a', { days: EVERY_DAY, start, end, endDate: '2026-12-31', ...change }),
+      );
+    expect(until('09:00', '17:00')).toBe('Last plays Thu 31 Dec 2026, 09:00 to 17:00.');
+    expect(until('22:00', '02:00')).toBe('Last plays Thu 31 Dec 2026, 22:00, until Fri 02:00.');
+    expect(until('18:00', '00:00')).toBe('Last plays Thu 31 Dec 2026, 18:00 to midnight.');
+    expect(until('00:00', '00:00')).toBe('Last plays Thu 31 Dec 2026, the whole day.');
+    // The last chosen weekday on or before the last day: Saturday 26 December.
+    expect(until('22:00', '02:00', { days: FRI_SAT })).toBe(
+      'Last plays Sat 26 Dec 2026, 22:00, until Sun 02:00.',
+    );
+    // As far back as it can be: six days.
+    const fridays = EVERY_DAY.map((_, day) => day === 4);
+    expect(until('09:00', '17:00', { days: fridays, startDate: '2026-12-25' })).toBe(
+      'Last plays Fri 25 Dec 2026, 09:00 to 17:00.',
+    );
+  });
+
+  it('is not said while something it needs is missing or wrong', () => {
+    const text = (change: Partial<ScheduleEventDraft>) =>
+      lastRunText(eventDraft('a', { endDate: '2026-12-31', ...change }));
+    expect(text({ endDate: '' })).toBeNull();
+    expect(text({ startDate: '2026-12-01', endDate: '' })).toBeNull();
+    expect(text({ endDate: INCOMPLETE_DATE_TIME })).toBeNull();
+    expect(text({ endDate: '0026-12-31' })).toBeNull();
+    expect(text({ start: '' })).toBeNull();
+    expect(text({ end: '' })).toBeNull();
+    expect(text({ start: '09:00', end: '09:00' })).toBeNull();
+    expect(text({ startDate: '2027-01-01' })).toBeNull();
+    expect(text({ days: EVERY_DAY.map(() => false) })).toBeNull();
+    // It never plays.
+    expect(text({ days: FRI_SAT, startDate: '2026-12-27' })).toBeNull();
+  });
+});
+
+describe('an event that is over', () => {
+  const at = (stamp: string) => ({
+    stamp,
+    day: (new Date(`${stamp}:00Z`).getUTCDay() + 6) % 7,
+    time: stamp.slice(11),
+  });
+
+  it('is one whose last run has ended', () => {
+    const night = eventDraft('a', {
+      days: EVERY_DAY,
+      start: '22:00',
+      end: '02:00',
+      endDate: '2026-12-31',
+    });
+    expect(eventHasEnded(night, at('2026-12-31T23:59'))).toBe(false);
+    expect(eventHasEnded(night, at('2027-01-01T01:59'))).toBe(false);
+    expect(eventHasEnded(night, at('2027-01-01T02:00'))).toBe(true);
+    const evening = { ...night, end: '00:00' };
+    expect(eventHasEnded(evening, at('2026-12-31T23:59'))).toBe(false);
+    expect(eventHasEnded(evening, at('2027-01-01T00:00'))).toBe(true);
+  });
+
+  it('is never one with no last day, or one that cannot be read', () => {
+    const now = at('2030-01-01T00:00');
+    expect(eventHasEnded(eventDraft('a'), now)).toBe(false);
+    expect(eventHasEnded(eventDraft('a', { startDate: '2026-12-01' }), now)).toBe(false);
+    expect(eventHasEnded(eventDraft('a', { endDate: INCOMPLETE_DATE_TIME }), now)).toBe(false);
+    expect(eventHasEnded(eventDraft('a', { endDate: '2026-12-31', end: '' }), now)).toBe(false);
+    // As far as a date goes: the day after it has no four digit year.
+    const last = eventDraft('a', { start: '22:00', end: '02:00', endDate: '9999-12-31' });
+    expect(eventHasEnded(last, now)).toBe(false);
+  });
+
+  it('agrees with the rule the screens use', () => {
+    const DAY = 86_400_000;
+    const last = Date.UTC(2026, 11, 31);
+    const wallOf = (ms: number) => at(new Date(ms).toISOString().slice(0, 16));
+    for (const [start, end] of [
+      ['09:00', '17:00'],
+      ['22:00', '02:00'],
+      ['00:00', '24:00'],
+      ['23:59', '00:01'],
+    ] as const) {
+      for (let week = 1; week < 128; week += 9) {
+        const days = EVERY_DAY.map((_, day) => (week & (1 << day)) !== 0);
+        const stored = { days, start, end, startDate: '2026-12-28', endDate: '2026-12-31' };
+        const draft = eventDraft('a', { ...stored, end: end === '24:00' ? '00:00' : end });
+        // Nothing plays from the moment the mark appears, and up to it something still does.
+        let covered = false;
+        for (let at = last + 2 * DAY; at >= last - 4 * DAY; at -= 60_000) {
+          const wall = wallOf(at);
+          if (eventCovers(stored, wall)) covered = true;
+          const playable = lastRunText(draft) !== null;
+          if (playable && eventHasEnded(draft, wall) === covered) {
+            throw new Error(`${JSON.stringify(stored)} at ${wall.stamp}`);
+          }
+          if (covered) break;
+        }
+        expect(covered, JSON.stringify(stored)).toBe(lastRunText(draft) !== null);
+      }
+    }
+  });
+});
+
+describe('what the editor shows of an event’s dates', () => {
+  const now = { stamp: '2026-12-27T12:00', day: 6, time: '12:00' };
+  const ended = eventDraft('a', { endDate: '2026-12-24' });
+  const coming = eventDraft('a', { startDate: '2026-12-28', endDate: '2027-01-03' });
+
+  it('offers them while they are switched on, and in a schedule that already has some', () => {
+    const weekly = schedule({ events: [] });
+    const dated = schedule({
+      events: schedule().events.map((event) => ({ ...event, startDate: null })),
+    });
+    const plain = draftOf({ events: [eventDraft('a')] });
+    expect(offersEventDates(true, weekly, plain)).toBe(true);
+    expect(offersEventDates(false, weekly, plain)).toBe(false);
+    // One last day in the saved schedule is enough, also once the form has cleared it.
+    expect(offersEventDates(false, dated, plain)).toBe(true);
+    // Someone else saved it without dates: the ones still typed here stay in sight.
+    expect(offersEventDates(false, weekly, draftOf({ events: [ended] }))).toBe(true);
+  });
+
+  it('marks an event that is over, and says when its last run is', () => {
+    expect(eventDateNotes(ended, 0, now)).toEqual({
+      ended: true,
+      lastRun: lastRunText(ended),
+      belowOthers: false,
+    });
+    expect(eventDateNotes(coming, 0, now)).toEqual({
+      ended: false,
+      lastRun: lastRunText(coming),
+      belowOthers: false,
+    });
+    // A browser that cannot tell its own time marks nothing.
+    expect(eventDateNotes(ended, 0, null).ended).toBe(false);
+  });
+
+  it('says that the events above still win, only for one with dates that can still play', () => {
+    expect(eventDateNotes(coming, 1, now).belowOthers).toBe(true);
+    expect(eventDateNotes(eventDraft('a', { startDate: '2026-12-01' }), 1, now)).toEqual({
+      ended: false,
+      lastRun: null,
+      belowOthers: true,
+    });
+    expect(eventDateNotes(eventDraft('a'), 1, now).belowOthers).toBe(false);
+    expect(eventDateNotes(ended, 1, now).belowOthers).toBe(false);
+  });
+
+  it('speaks of dates in the help only where they are offered', () => {
+    expect(scheduleHelp(false).join(' ')).not.toMatch(/dates/i);
+    expect(scheduleHelp(true)).toHaveLength(scheduleHelp(false).length);
+    expect(scheduleHelp(true)[1]).toMatch(/^Dates and times follow each screen’s site time zone\./);
+    expect(scheduleHelp(true)[2]).toContain('newest player to follow dates');
+  });
+});
+
 describe('validateScheduleDraft', () => {
   it('builds the whole schedule, with the description always sent', () => {
     const result = validateScheduleDraft(
@@ -182,8 +392,15 @@ describe('validateScheduleDraft', () => {
         description: 'Front of house\nand bar',
         defaultPlaylistId: DEFAULT,
         events: [
-          { playlistId: LUNCH, days: WEEKDAYS, start: '11:30', end: '14:00' },
-          { playlistId: NIGHT, days: EVERY_DAY, start: '22:00', end: '24:00' },
+          { playlistId: LUNCH, days: WEEKDAYS, start: '11:30', end: '14:00', ...NO_DATES },
+          {
+            playlistId: NIGHT,
+            days: EVERY_DAY,
+            start: '22:00',
+            end: '24:00',
+            startDate: '2026-12-01',
+            endDate: '2026-12-31',
+          },
         ],
       },
     });
@@ -241,6 +458,47 @@ describe('validateScheduleDraft', () => {
     expect(result.errors.events.get('half')).toEqual({ time: 'Enter a start and an end time.' });
   });
 
+  it('says what is wrong with the dates of an event', () => {
+    const errorsOf = (change: Partial<ScheduleEventDraft>): ScheduleEventErrors | undefined => {
+      const result = validateScheduleDraft(draftOf({ events: [eventDraft('a', change)] }));
+      return result.ok ? undefined : result.errors.events.get('a');
+    };
+    const FRIDAY = [false, false, false, false, true, false, false];
+    expect(errorsOf({ startDate: '2026-12-01', endDate: '2026-12-31' })).toBeUndefined();
+    expect(errorsOf({ startDate: '2026-12-25', endDate: '2026-12-25' })).toBeUndefined();
+    // Half typed is never taken for "no limit", and each date has its own message.
+    const startDate = 'Finish the first day, or clear it.';
+    const endDate = 'Finish the last day, or clear it.';
+    expect(errorsOf({ startDate: INCOMPLETE_DATE_TIME })).toEqual({ startDate });
+    expect(errorsOf({ endDate: INCOMPLETE_DATE_TIME })).toEqual({ endDate });
+    expect(errorsOf({ startDate: INCOMPLETE_DATE_TIME, endDate: INCOMPLETE_DATE_TIME })).toEqual({
+      startDate,
+      endDate,
+    });
+    // What a date field gives while only two digits of the year are typed.
+    expect(errorsOf({ startDate: '0026-12-01', endDate: '2026-12-31' })).toEqual({
+      startDate: 'Check the year of the first day: “0026” is typed here.',
+    });
+    expect(errorsOf({ endDate: '20261-12-01' })).toEqual({
+      endDate: 'Check the year of the last day: “20261” is typed here.',
+    });
+    expect(errorsOf({ startDate: '2026-12-31', endDate: '2026-12-30' })).toEqual({
+      dates: 'The last day is before the first day.',
+    });
+    // 26 December 2026 is a Saturday, and the next Friday is 1 January.
+    expect(errorsOf({ days: FRIDAY, startDate: '2026-12-26', endDate: '2026-12-31' })).toEqual({
+      dates: 'None of the chosen days is between these dates, so the event would never play.',
+    });
+    expect(
+      errorsOf({ days: FRIDAY, startDate: '2026-12-26', endDate: '2027-01-01' }),
+    ).toBeUndefined();
+    // With no day chosen there is one message, at the days.
+    const none = EVERY_DAY.map(() => false);
+    expect(errorsOf({ days: none, startDate: '2026-12-26', endDate: '2026-12-31' })).toEqual({
+      days: 'Choose at least one day.',
+    });
+  });
+
   it('refuses a description that is too long', () => {
     const result = validateScheduleDraft(draftOf({ description: 'x'.repeat(501) }));
     expect(!result.ok && result.errors.description).toBe('Use at most 500 characters (now 501).');
@@ -259,6 +517,8 @@ describe('scheduleErrorsFromApi', () => {
         { path: 'events.0.days', message: 'choose at least one day' },
         { path: 'events.1.start', message: 'start must be before 24:00' },
         { path: 'events.1.end', message: 'end must differ from start' },
+        { path: 'events.1.endDate', message: 'the last day must not be before the first day' },
+        { path: 'events.1.startDate', message: 'not a real date' },
         { path: 'name', message: '' },
       ],
       draft,
@@ -277,9 +537,11 @@ describe('scheduleErrorsFromApi', () => {
     expect(errors.events.get('a')).toEqual({
       days: 'The server refused this value: choose at least one day',
     });
-    // Start and end share one slot; the first message wins.
+    // Start and end share one slot, where the first message wins; each date has its own.
     expect(errors.events.get('b')).toEqual({
       time: 'The server refused this value: start must be before 24:00',
+      startDate: 'The server refused this value: not a real date',
+      endDate: 'The server refused this value: the last day must not be before the first day',
     });
   });
 
@@ -325,7 +587,14 @@ describe('the error summary', () => {
         form: 'Something else.',
         events: new Map([
           ['c', { playlistId: 'Choose a playlist.', days: 'Choose at least one day.' }],
-          ['b', { time: 'Enter a start and an end time.' }],
+          [
+            'b',
+            {
+              dates: 'The last day is before the first day.',
+              startDate: 'Something about the first day.',
+              time: 'Enter a start and an end time.',
+            },
+          ],
           // An event that has since been removed is not listed.
           ['gone', { playlistId: 'Choose a playlist.' }],
         ]),
@@ -337,6 +606,8 @@ describe('the error summary', () => {
       ['Description: Too long.', 'schedule-description'],
       ['Default playlist: Choose a default playlist.', 'schedule-default-playlist'],
       ['Event 2: Enter a start and an end time.', 'schedule-event-1-start'],
+      ['Event 2: Something about the first day.', 'schedule-event-1-start-date'],
+      ['Event 2: The last day is before the first day.', 'schedule-event-1-end-date'],
       ['Event 3: Choose a playlist.', 'schedule-event-2-playlist'],
       ['Event 3: Choose at least one day.', 'schedule-event-2-day-0'],
       ['Schedule: Something else.', null],
@@ -363,6 +634,31 @@ describe('the error summary', () => {
     expect(withoutEventError(errors, 'b', 'time')).toBe(errors);
     // The original is never changed.
     expect(errors.events.get('a')).toHaveProperty('playlistId');
+  });
+});
+
+describe('a message about the dates', () => {
+  const left = (change: Partial<ScheduleEventDraft>, slot: keyof ScheduleEventErrors) => {
+    const result = validateScheduleDraft(draftOf({ events: [eventDraft('a', change)] }));
+    if (result.ok) throw new Error('nothing is wrong');
+    return withoutEventError(result.errors, 'a', slot).events.get('a');
+  };
+
+  it('about the two together goes with a change of either, or of the days', () => {
+    const swapped = { startDate: '2026-12-31', endDate: '2026-12-30' };
+    expect(left(swapped, 'startDate')).toBeUndefined();
+    expect(left(swapped, 'endDate')).toBeUndefined();
+    expect(left(swapped, 'days')).toBeUndefined();
+    expect(left(swapped, 'time')).toEqual({ dates: 'The last day is before the first day.' });
+  });
+
+  it('about one of them stays until that one changes', () => {
+    const halves = { startDate: INCOMPLETE_DATE_TIME, endDate: INCOMPLETE_DATE_TIME };
+    const startDate = 'Finish the first day, or clear it.';
+    const endDate = 'Finish the last day, or clear it.';
+    expect(left(halves, 'days')).toEqual({ startDate, endDate });
+    expect(left(halves, 'startDate')).toEqual({ endDate });
+    expect(left(halves, 'endDate')).toEqual({ startDate });
   });
 });
 
