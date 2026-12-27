@@ -47,7 +47,7 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
   'sec.display_alert_orgs()': {
     returns: 'TABLE(org_id uuid)',
     crossOrg: true,
-    why: "The alert check, the licence notice job (0035; docs/licence-email-phase-design.md section 5.2) and the copy episodes job (0038; docs/licence-copied-players-design.md section 6.4) run with no session and visit every organisation; organization is under the tenant policy. Returns ids only; every read and write of tenant data then runs inside that organisation's own transaction.",
+    why: "The alert check, the licence notice job (0035; docs/licence-email-phase-design.md section 5.2) and the copy episodes job (0039; docs/licence-copied-players-design.md section 6.4) run with no session and visit every organisation; organization is under the tenant policy. Returns ids only; every read and write of tenant data then runs inside that organisation's own transaction.",
   },
   'sec.displays_in_use()': {
     returns: 'SETOF uuid',

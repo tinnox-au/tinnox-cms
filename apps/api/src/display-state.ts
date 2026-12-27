@@ -108,7 +108,7 @@ export function reportedStateOf(row: DeliveryRow | undefined): ReportedState {
 
 export type { DeliveryRow };
 
-/** What the heartbeat reads and writes of a display's runs (0038), beside DELIVERY_COLUMNS. */
+/** What the heartbeat reads and writes of a display's runs (0039), beside DELIVERY_COLUMNS. */
 export interface RunRow {
   reporting_registration_id: string | null;
   recent_runs: (string | null)[] | null;

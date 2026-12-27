@@ -1,10 +1,10 @@
-// Level 0038, copied players: the display of 0013's first organisation, whose last report seed-0020
+// Level 0039, copied players: the display of 0013's first organisation, whose last report seed-0020
 // planted, has an episode of copies: two runs in turn and a report without a run between them, and
 // the episode recorded.
 import { id, inOrg, type Seeder, type SqlClient } from './sql.ts';
 import { BEFORE_ALERTS_A } from './seed-0013.ts';
 
-const L = '0038';
+const L = '0039';
 
 export const COPIES = {
   runs: [id(L, 1), null, id(L, 2)],

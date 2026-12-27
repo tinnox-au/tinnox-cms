@@ -539,7 +539,7 @@ Rules:
 
 ### Heartbeat version 3 (copied players)
 
-Body `HeartbeatV3Schema` (`packages/contracts/src/player.ts`): version 2 with `"schemaVersion": 3` and one more field, `run`, a UUID. The API accepts it from the release with migration 0038, and `player-web/0.13.0` and `player-device/0.13.0`, whose page is the same code, send it. Design: `docs/licence-copied-players-design.md` section 6.
+Body `HeartbeatV3Schema` (`packages/contracts/src/player.ts`): version 2 with `"schemaVersion": 3` and one more field, `run`, a UUID. The API accepts it from the release with migration 0039, and `player-web/0.13.0` and `player-device/0.13.0`, whose page is the same code, send it. Design: `docs/licence-copied-players-design.md` section 6.
 
 ```json
 { "schemaVersion": 3, "...": "every field of version 2, with its rules", "run": "uuid" }
