@@ -1,10 +1,17 @@
-import { wayfindingRefKey, type WayfindingVersionDto } from '@tinnox/contracts';
+import {
+  wayfindingRefKey,
+  type WayfindingCoordinate,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
 import type { Ref } from 'react';
 import {
   PLACE_KIND_LABELS,
+  placeTitle,
   versionLabel,
   type changeLines,
   type DraftCheck,
+  type Effect,
+  type newPlaceStart,
   type PlaceRow,
 } from '../../lib/wayfindingPlaces.ts';
 import { Undo2 } from '../../ui/icons.ts';
@@ -112,14 +119,18 @@ export function PlacesCard({
                     onSelect(row.ref);
                   }}
                 >
-                  <span>{row.name.trim() === '' ? 'No name' : row.name}</span>
+                  <span>{placeTitle(row.name)}</span>
                   <span className="tx-places-list__meta">
                     {[
                       row.code,
                       PLACE_KIND_LABELS[row.kind],
                       row.level,
                       row.audience === 'hidden' ? 'Hidden' : null,
-                      changed.has(wayfindingRefKey(row.ref)) ? 'Changed' : null,
+                      row.added === true
+                        ? 'New'
+                        : changed.has(wayfindingRefKey(row.ref))
+                          ? 'Changed'
+                          : null,
                     ]
                       .filter(Boolean)
                       .join(', ')}
@@ -131,6 +142,59 @@ export function PlacesCard({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * What "Add a place" asks: where it stands. By a click on the picture under it, or by its button,
+ * which is the keyboard's way: the place is put down there and moved in metres in its fields.
+ */
+export function AddPlacePanel({
+  panelRef,
+  start,
+  onPut,
+  onCancel,
+}: {
+  /** Takes the focus when the panel opens. */
+  readonly panelRef: Ref<HTMLDivElement>;
+  /** Where the button puts it, by `newPlaceStart`. */
+  readonly start: ReturnType<typeof newPlaceStart>;
+  readonly onPut: (to: WayfindingCoordinate) => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <div
+      ref={panelRef}
+      className="tx-places-adding"
+      role="group"
+      aria-label="Where the new place stands"
+      tabIndex={-1}
+      data-testid="places-adding"
+    >
+      <p>
+        {start === null
+          ? 'This level has no path, so no route could reach a place on it. Choose another level.'
+          : `Click on the picture where the new place stands. Without a mouse: ${start === 'picture' ? 'choose a place of this level in the list first, and a button here puts the new one where that one stands.' : 'put it down with the button, then move it by metres under “Position”.'}`}
+      </p>
+      <div className="tx-places-adding__actions">
+        {start !== null && start !== 'picture' && (
+          <Button
+            size="sm"
+            onClick={() => {
+              onPut(start.position);
+            }}
+            data-testid="places-put"
+          >
+            {start.at === 'path'
+              ? 'Put it on a path of this level'
+              : `Put it at “${placeTitle(start.at.name)}”`}
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -210,7 +274,11 @@ export function ChangesCard({
                 <Button
                   size="sm"
                   icon={Undo2}
-                  aria-label={`Undo ${line.what.toLowerCase()} of ${line.place}`}
+                  aria-label={
+                    line.edit.edit === 'add'
+                      ? `Undo adding ${line.place}`
+                      : `Undo ${line.what.toLowerCase()} of ${line.place}`
+                  }
                   aria-disabled={locked || undefined}
                   onClick={() => {
                     onUndo(new Set([line.key]));
@@ -226,6 +294,12 @@ export function ChangesCard({
     </Card>
   );
 }
+
+const EFFECT_TITLES: { readonly [T in Effect['tone']]: string } = {
+  public: 'Visitors will see more than before',
+  emergency: 'Check these emergency places',
+  warning: 'This changes something else',
+};
 
 /** "Before you save": what the checker says of the draft, and what the draft does to others. */
 export function ChecksCard({
@@ -249,19 +323,11 @@ export function ChecksCard({
           </Banner>
         )}
         {check.ok &&
-          (['public', 'warning'] as const).map((tone) => {
+          (['public', 'emergency', 'warning'] as const).map((tone) => {
             const effects = check.effects.filter((effect) => effect.tone === tone);
             return (
               effects.length > 0 && (
-                <Banner
-                  key={tone}
-                  tone="warn"
-                  title={
-                    tone === 'public'
-                      ? 'Visitors will see more than before'
-                      : 'This changes something else'
-                  }
-                >
+                <Banner key={tone} tone="warn" title={EFFECT_TITLES[tone]}>
                   <ul className="tx-places-notes" data-testid={`places-${tone}`}>
                     {effects.map((effect) => (
                       <li key={effect.key}>{effect.message}</li>

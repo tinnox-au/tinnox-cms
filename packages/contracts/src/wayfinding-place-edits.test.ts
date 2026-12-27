@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WayfindingPlaceEditSchema } from './wayfinding-place-edits.ts';
+import { WAYFINDING_NEW_PLACE_KINDS, WayfindingPlaceEditSchema } from './wayfinding-place-edits.ts';
 
 const read = (value: unknown) => WayfindingPlaceEditSchema.safeParse(value);
 
@@ -25,6 +25,43 @@ describe('an edit to a place', () => {
     expect(read({ edit: 'name', ref: 'a', to: '  Koto  ' }).data?.to).toBe('Koto');
     expect(read({ edit: 'code', ref: 'a', to: '  ' }).data?.to).toBeNull();
     expect(read({ edit: 'hours', ref: 'a', to: '' }).data?.to).toBeNull();
+  });
+
+  const add = {
+    edit: 'add',
+    ref: 'place-1',
+    to: {
+      level: 'g',
+      position: [135.0001, -30.0001],
+      kind: 'shop',
+      name: 'Koto Sushi',
+      code: 'G.12',
+      hours: null,
+      audience: 'hidden',
+      category: 'food',
+    },
+  };
+
+  it('adds one place whole, with none said for what it has not', () => {
+    expect(read(add).data).toEqual(add);
+    const bare = { ...add, to: { ...add.to, name: ' Koto ', code: ' ', category: null } };
+    expect(read(bare).data?.to).toEqual({ ...add.to, name: 'Koto', code: null, category: null });
+  });
+
+  it('adds no place of an emergency kind, and none with a member left out or too many', () => {
+    for (const kind of ['aed', 'first_aid', 'assembly_point']) {
+      expect(read({ ...add, to: { ...add.to, kind } }).success, kind).toBe(false);
+      expect(WAYFINDING_NEW_PLACE_KINDS, kind).not.toContain(kind);
+      // A place that is there may still have the kind.
+      expect(read({ edit: 'kind', ref: 'a', to: kind }).success, kind).toBe(true);
+    }
+    for (const kind of WAYFINDING_NEW_PLACE_KINDS) {
+      expect(read({ ...add, to: { ...add.to, kind } }).success, kind).toBe(true);
+    }
+    const { audience: _audience, ...unsaid } = add.to;
+    expect(read({ ...add, to: unsaid }).success).toBe(false);
+    expect(read({ ...add, to: { ...add.to, logo: 'koto' } }).success).toBe(false);
+    expect(read({ ...add, to: { ...add.to, name: '' } }).success).toBe(false);
   });
 
   it('is a closed list: no other edit, no other member, no value the format refuses', () => {

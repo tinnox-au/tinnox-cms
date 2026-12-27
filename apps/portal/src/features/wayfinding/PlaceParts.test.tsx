@@ -39,6 +39,7 @@ describe('the position fields', () => {
         row={row}
         locked={false}
         errors={new Map()}
+        add={null}
         onEdit={onEdit}
       />,
     );
@@ -71,6 +72,8 @@ describe('the picture', () => {
         selectedRef={null}
         changed={new Set()}
         locked={false}
+        placing={false}
+        onPlace={noop}
         onSelect={noop}
         onMove={noop}
       />
