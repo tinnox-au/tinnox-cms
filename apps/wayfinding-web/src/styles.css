@@ -353,7 +353,8 @@ button:disabled {
   margin-top: 0.5rem;
 }
 
-.height-field label {
+.height-field label,
+.search-label {
   display: block;
   margin: 0.25rem 0;
   font-size: 0.9375rem;
@@ -735,9 +736,13 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Clear of the ring round the box. */
+.search-label {
+  margin: 0.625rem 0 0.5rem;
+}
+
 .search-field {
   position: relative;
-  margin-top: 0.625rem;
 }
 
 .search-icon {
@@ -759,11 +764,6 @@ button:disabled {
   background: var(--panel);
   color: var(--fg);
   font: inherit;
-}
-
-.picker-search::placeholder {
-  color: var(--muted);
-  opacity: 1;
 }
 
 /* Two columns while each is 8.5rem or more, never three; one where they would be narrower. */
