@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 233
+next_id: 234
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -73,6 +73,7 @@ None.
 | CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | proposed | - | 27 Dec |
 | CMS-231 | Wayfinding gap 8c: keep the map on the phone for a second visit with no internet (changes 'the page keeps nothing') | proposed | - | 27 Dec |
 | CMS-232 | Wayfinding gap 8d: staff-only maps behind sign-in | proposed | - | 27 Dec |
+| CMS-233 | Wayfinding gap 8e: a public read-only API for a customer's developers (needs service tokens) | proposed | - | 27 Dec |
 
 ## To do
 
@@ -1198,4 +1199,7 @@ from: CMS-206
 from: CMS-206
 
 ### CMS-232
+from: CMS-206
+
+### CMS-233
 from: CMS-206
