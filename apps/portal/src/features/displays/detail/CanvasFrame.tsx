@@ -19,6 +19,11 @@ export interface CanvasFrameProps {
   readonly size?: 'sm' | 'md' | 'lg' | 'xl';
   /** Drawn inside the content area. Left out, the frame shows proportions only. */
   readonly children?: ReactNode;
+  /**
+   * Laid over the content area but outside the picture, whose parts assistive technology does not
+   * see: what can take focus. A press goes through it.
+   */
+  readonly overlay?: ReactNode;
   readonly testId?: string;
 }
 
@@ -34,6 +39,7 @@ export function CanvasFrame({
   emptyText = 'Enter a valid width and height to see the canvas shape.',
   size = 'md',
   children,
+  overlay,
   testId,
 }: CanvasFrameProps) {
   const stage = cx(
@@ -53,6 +59,13 @@ export function CanvasFrame({
   const label = [canvasShapeDescription(shape), description]
     .filter((part) => part !== undefined)
     .join(' ');
+  const frameStyle = cssVars({ '--tx-frame-ratio': geometry.ratio });
+  const contentStyle = cssVars({
+    '--tx-content-left': `${geometry.content.left}%`,
+    '--tx-content-top': `${geometry.content.top}%`,
+    '--tx-content-width': `${geometry.content.width}%`,
+    '--tx-content-height': `${geometry.content.height}%`,
+  });
   return (
     <div className={stage}>
       <div
@@ -61,7 +74,7 @@ export function CanvasFrame({
         aria-label={label}
         data-testid={testId}
         data-canvas={`${shape.canvas.width}x${shape.canvas.height}`}
-        style={cssVars({ '--tx-frame-ratio': geometry.ratio })}
+        style={frameStyle}
       >
         <div
           className={cx(
@@ -70,16 +83,18 @@ export function CanvasFrame({
             children === undefined && 'tx-screen-detail-frame__content--bare',
           )}
           data-testid={testId === undefined ? undefined : `${testId}-content`}
-          style={cssVars({
-            '--tx-content-left': `${geometry.content.left}%`,
-            '--tx-content-top': `${geometry.content.top}%`,
-            '--tx-content-width': `${geometry.content.width}%`,
-            '--tx-content-height': `${geometry.content.height}%`,
-          })}
+          style={contentStyle}
         >
           {children}
         </div>
       </div>
+      {overlay !== undefined && (
+        <div className="tx-screen-detail-frame tx-screen-detail-frame--overlay" style={frameStyle}>
+          <div className="tx-screen-detail-frame__content" style={contentStyle}>
+            {overlay}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
