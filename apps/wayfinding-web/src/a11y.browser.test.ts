@@ -11,6 +11,7 @@ import type { AppDependencies } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
 import type { LinkLoad } from './platform/page-source.ts';
+import { drive, inSight, nameOf, ringOf, stops } from './focus.test-support.ts';
 import './styles.css';
 import { createMapView } from './ui/map-view.ts';
 
@@ -59,7 +60,7 @@ async function open(
   }, 15_000);
   made.mockRestore();
   await vi.waitFor(() => {
-    expect(document.querySelector('.map-shop:not([hidden])')).not.toBeNull();
+    expect(document.querySelector('.maplibregl-marker:not([hidden])')).not.toBeNull();
   }, 15_000);
 }
 
@@ -144,6 +145,23 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
     },
   ],
   [
+    'a map that cannot be drawn',
+    async () => {
+      startWhole(LINK, { createMapView: () => null });
+      await vi.waitFor(() => expect(byId('map-message').checkVisibility()).toBe(true));
+    },
+  ],
+  [
+    'a vehicle whose height is wrong',
+    async () => {
+      await open(`&from=${refOf('Main Gate')}&to=${refOf('Loading Dock')}`);
+      drive('11');
+      byId('height').focus();
+      byId('locate').focus();
+      await vi.waitFor(() => expect(byId('height-error').checkVisibility()).toBe(true));
+    },
+  ],
+  [
     'a link that does not open',
     async () => {
       startWhole({ kind: 'message', message: 'not_answering', detail: [] });
@@ -175,16 +193,19 @@ afterEach(() => {
 afterAll(() => commands.emulateColorScheme(null));
 
 describe.each([
-  ['light', 100],
-  ['dark', 100],
-  ['light', 200],
-  ['dark', 200],
+  ['light', 100, 390, 844],
+  ['dark', 100, 390, 844],
+  ['light', 200, 390, 844],
+  ['dark', 200, 390, 844],
+  // Beside the map, where larger text once left the directions no room.
+  ['light', 200, 1280, 800],
 ] as const)(
-  'the phone page in %s, with text at %i per cent',
+  'the phone page in %s, with text at %i per cent, at %i by %i',
   { timeout: 60_000 },
-  (scheme, text) => {
+  (scheme, text, w, h) => {
     it.each(STATES)('has no accessibility fault that axe finds: %s', async (name, show) => {
       await commands.emulateColorScheme(scheme);
+      await page.viewport(w, h);
       document.documentElement.style.setProperty('font-size', `${text}%`);
       expect(matchMedia(`(prefers-color-scheme: ${scheme})`).matches).toBe(true);
       await show();
@@ -192,7 +213,7 @@ describe.each([
       // over the page, and axe takes what is under them, which scrolls clear, for a target too small.
       window.scrollTo(0, document.documentElement.scrollHeight);
       await atRest();
-      await expectAccessible(`wayfinding ${name} (${scheme}, ${text} %)`);
+      await expectAccessible(`wayfinding ${name} (${scheme}, ${text} %, ${w} px)`);
     });
   },
 );
@@ -223,6 +244,41 @@ describe('going through a route with a keyboard, which axe does not try', () => 
         );
       });
       expect(under.map((stop) => stop.textContent)).toEqual([]);
+    },
+  );
+});
+
+describe('going through the whole page with a keyboard', { timeout: 120_000 }, () => {
+  const walk = ['choosing a place', 'a vehicle whose height is wrong'];
+  it.each(
+    (
+      [
+        ['light', 100, 390, 844],
+        ['dark', 200, 390, 844],
+        ['light', 200, 1280, 800],
+      ] as const
+    ).flatMap((how) =>
+      STATES.filter(([name]) => walk.includes(name)).map((one) => [...how, ...one] as const),
+    ),
+  )(
+    'shows each stop, clear of what lies over it, with a ring that is drawn: %s, %i per cent, %i by %i, %s',
+    async (scheme, text, w, h, _name, show) => {
+      await commands.emulateColorScheme(scheme);
+      await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
+      await show();
+      await atRest();
+      const faults: string[] = [];
+      let count = 0;
+      await stops(async (stop) => {
+        count += 1;
+        if (!inSight(stop)) faults.push(`${nameOf(stop)} is not in sight`);
+        // A line of a pixel all the way round, at the least.
+        const ring = await ringOf(stop);
+        if (ring < 1) faults.push(`${nameOf(stop)} has ${ring.toFixed(2)} of a ring`);
+      });
+      expect(faults).toEqual([]);
+      expect(count).toBeGreaterThan(14);
     },
   );
 });

@@ -6,6 +6,7 @@ import { commands, page, userEvent } from 'vitest/browser';
 import './a11y.test-support.ts';
 import { stopPagesAfterEach } from './app.test-support.ts';
 import { byId, drawn, mapAtRest, openCentre, refOf } from './centre.test-support.ts';
+import { drive, inSight, nameOf, stops } from './focus.test-support.ts';
 import './styles.css';
 
 stopPagesAfterEach();
@@ -16,57 +17,6 @@ afterEach(() => {
 });
 
 afterAll(() => commands.emulateColorScheme(null));
-
-const nameOf = (stop: Element): string =>
-  stop.getAttribute('aria-label') ?? (stop.id || (stop.textContent ?? '').trim().slice(0, 40));
-
-/** Goes through the whole page with the Tab key, and gives each stop once it has the focus. */
-async function stops(at: (stop: HTMLElement) => void | Promise<void>): Promise<void> {
-  byId('start-field').focus({ preventScroll: true });
-  window.scrollTo(0, 0);
-  const seen = new Set<Element>();
-  for (;;) {
-    const stop = document.activeElement;
-    if (!(stop instanceof HTMLElement) || stop === document.body || seen.has(stop)) return;
-    seen.add(stop);
-    await at(stop);
-    await userEvent.keyboard('{Tab}');
-  }
-}
-
-/** The part of what has the focus that is on the screen, after everything that cuts it. */
-function shownPart(stop: HTMLElement): DOMRect {
-  let { left, right, top, bottom } = stop.getBoundingClientRect();
-  const cut = (box: { left: number; right: number; top: number; bottom: number }) => {
-    [left, top] = [Math.max(left, box.left), Math.max(top, box.top)];
-    [right, bottom] = [Math.min(right, box.right), Math.min(bottom, box.bottom)];
-  };
-  cut({ left: 0, top: 0, right: innerWidth, bottom: innerHeight });
-  for (let node = stop.parentElement; node !== null; node = node.parentElement) {
-    if (node !== document.body && getComputedStyle(node).overflowY !== 'visible')
-      cut(node.getBoundingClientRect());
-  }
-  return new DOMRect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
-}
-
-/** Whether 44 px of its height, or the whole of it, can be seen, with nothing of the page over it. */
-function inSight(stop: HTMLElement): boolean {
-  const { left, top, width, height } = shownPart(stop);
-  if (width === 0 || height < Math.min(44, stop.getBoundingClientRect().height - 1)) return false;
-  // A place on the map lets a finger through to the map: here it is asked what is drawn on top.
-  stop.style.setProperty('pointer-events', 'auto');
-  const over = document.elementFromPoint(left + width / 2, top + height / 2);
-  stop.style.removeProperty('pointer-events');
-  return over !== null && (stop.contains(over) || over.contains(stop));
-}
-
-/** Chooses the vehicle, and types its height. */
-function drive(height: string): void {
-  document.querySelector<HTMLInputElement>('input[value="vehicle"]')?.click();
-  const field = byId('height') as HTMLInputElement;
-  field.value = height;
-  field.dispatchEvent(new Event('input'));
-}
 
 const WIDE_SPACING = { 'line-height': '1.5', 'letter-spacing': '0.12em', 'word-spacing': '0.16em' };
 

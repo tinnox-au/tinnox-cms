@@ -83,7 +83,7 @@ export async function mapAtRest(map: MapLibreMap): Promise<void> {
     .finally(() => cancelAnimationFrame(frame));
 }
 
-/** What is drawn in the frame as it is now, or in a part of it, as pixels. */
+/** What is drawn in the frame as it is now, or in a part of the window, as pixels. */
 export async function drawn(part?: DOMRect): Promise<ImageData> {
   const base64 = await page.screenshot({ element: document.documentElement, save: false });
   const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
@@ -92,6 +92,7 @@ export async function drawn(part?: DOMRect): Promise<ImageData> {
   const canvas = new OffscreenCanvas(box.width, box.height);
   const context = canvas.getContext('2d', { willReadFrequently: true });
   if (context === null) throw new Error('no 2D context');
-  context.drawImage(image, -box.left, -box.top);
+  // The picture is of the whole page, however far it is scrolled.
+  context.drawImage(image, -box.left - scrollX, -box.top - scrollY);
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
