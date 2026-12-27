@@ -396,6 +396,18 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
       .toHaveTextContent(`${SIGN.address ?? ''}&to=plant`);
   });
 
+  it('names the one kiosk a link with no starting place starts at, in the list of links (CMS-210)', async () => {
+    serve();
+    api.getWayfindingVersionDocument.mockResolvedValue(
+      JSON.parse(JSON.stringify(inventedMap()).replace('"kind":"information"', '"kind":"kiosk"')),
+    );
+    const screen = await openMap('editor');
+    await shows(
+      screen.getByTestId(`wayfinding-link-${SIGN.id}`),
+      'None: visitors start at the kiosk, Visitor kiosk (Ground)',
+    );
+  });
+
   it('offers an Editor the places with the switch off too: they are only read (CMS-210)', async () => {
     serve();
     const screen = await openMap('editor', false);

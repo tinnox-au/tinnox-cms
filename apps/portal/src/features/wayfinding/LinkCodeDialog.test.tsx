@@ -183,6 +183,11 @@ describe('a place chosen for a link', () => {
     await expect
       .poll(() => note.query()?.textContent)
       .toContain('This one means Toilets (Ground), wc-1');
+    // The same place at both ends is named once.
+    await to.selectOptions('Toilets (Ground), wc-1');
+    await expect
+      .poll(() => note.query()?.textContent)
+      .toContain('This one means Toilets (Ground), wc-1: note it');
   });
 
   it('is found among hundreds by a part of its name, whatever is in it', async () => {
@@ -228,6 +233,55 @@ describe('a place chosen for a link', () => {
     await screen.rerender(windowOf(published([DESK, LIBRARY])));
     await expect.element(to).toHaveValue('');
     expect(says()).toEqual(both(ADDRESS));
+  });
+});
+
+describe('another version found while the window is open', () => {
+  it('leaves the pickers, the focus and the choice where they are while it is read', async () => {
+    const { screen, dialog, to, says } = await opened([DESK, LIBRARY]);
+    await to.selectOptions('Library (Level 1)');
+    (to.element() as HTMLSelectElement).focus();
+    const chosen = both(`${ADDRESS}&to=Lib-1.02_b`);
+
+    await screen.rerender(windowOf({ status: 'loading' }));
+    await expect.element(to).toHaveFocus();
+    expect(says()).toEqual(chosen);
+
+    // The place is there still, under another name: the choice stays.
+    await screen.rerender(windowOf(published([DESK, { ...LIBRARY, name: 'New library' }])));
+    await expect.element(to).toHaveFocus();
+    expect(optionsOf(to)).toContain('New library (Level 1)');
+    expect(says()).toEqual(chosen);
+
+    // It could not be read: the places read before stay, and that is said.
+    const failed = { status: 'error', error: new Error('offline'), retry: vi.fn() } as const;
+    await screen.rerender(windowOf(failed));
+    await expect
+      .element(
+        dialog.getByText('The places could not be read again, so these are the ones read before'),
+      )
+      .toBeVisible();
+    expect(says()).toEqual(chosen);
+  });
+
+  it('says that the chosen place is gone, and leads there no more', async () => {
+    const { screen, to, from, says } = await opened([DESK, LIBRARY]);
+    await to.selectOptions('Library (Level 1)');
+    await from.selectOptions('Front desk (Ground)');
+    await screen.rerender(windowOf(published([STAND, place('hall', 'Hall')])));
+    for (const picker of [to, from]) {
+      await expect.element(picker).toHaveValue('');
+      await expect
+        .element(picker)
+        .toHaveAccessibleDescription(
+          'The place you chose is not on the version published now. Choose again, or leave it with none.',
+        );
+    }
+    expect(says()).toEqual(both(ADDRESS));
+    await to.selectOptions('Hall (Ground)');
+    await expect
+      .element(to)
+      .toHaveAccessibleDescription(/^The map opens with the way to this place/);
   });
 });
 

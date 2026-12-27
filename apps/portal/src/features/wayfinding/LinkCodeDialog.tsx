@@ -4,7 +4,13 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { guidanceText, LINK_ADDRESS_KEY } from '../../lib/guidance.ts';
-import { noStartLabel, placeLabel, placeLabeller, shortHost } from '../../lib/wayfinding.ts';
+import {
+  noStartLabel,
+  placeLabel,
+  placeLabeller,
+  shortHost,
+  type PublicPlace,
+} from '../../lib/wayfinding.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Copy, Printer } from '../../ui/icons.ts';
 import { Banner, Button, Dialog, ErrorNotice, useToast } from '../../ui/index.ts';
@@ -26,6 +32,10 @@ export interface LinkCodeDialogProps {
   readonly published: CheckedVersion;
   readonly onClose: () => void;
 }
+
+const NO_PLACES: readonly PublicPlace[] = [];
+const PLACE_GONE =
+  'The place you chose is not on the version published now. Choose again, or leave it with none.';
 
 /**
  * A link's address and its QR code, and the printable sheet (plan 6.2). The address holds the
@@ -52,13 +62,18 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
   const [choice, setChoice] = useState({ opening, from: '', to: '' });
   const { from, to } = choice.opening === opening ? choice : { from: '', to: '' };
   // Only a place on offer counts, so that the address is always the one the pickers show.
-  const places = published.status === 'ready' ? (published.data?.preview.places ?? []) : [];
+  // While another version is read, and when it could not be, the places read before stay on offer:
+  // the pickers never leave under the member's hand, and the address keeps what was chosen.
+  const read = published.status === 'ready' ? (published.data?.preview.places ?? NO_PLACES) : null;
+  const [held, setHeld] = useState(read ?? NO_PLACES);
+  if (read !== null && read !== held) setHeld(read);
+  const places = read ?? held;
   const destinations = places.filter((place) => place.kind !== 'kiosk');
   const start = places.find((place) => place.ref === from) ?? null;
   const destination = destinations.find((place) => place.ref === to) ?? null;
   const nameOf = placeLabeller(places);
   // The sheet names a place as visitors know it; where that fits two, the member is told which.
-  const sameName = [destination, start].flatMap((place) =>
+  const sameName = [...new Set([destination, start])].flatMap((place) =>
     place !== null && nameOf(place) !== placeLabel(place) ? [nameOf(place)] : [],
   );
   const startRef = shown?.startRef ?? null;
@@ -129,7 +144,7 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
         </Banner>
       ) : (
         <div className="tx-wf-code">
-          {published.status === 'loading' && (
+          {published.status === 'loading' && places.length === 0 && (
             <p className="tx-small tx-muted" role="status">
               Reading the map’s places…
             </p>
@@ -137,7 +152,11 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
           {published.status === 'error' && (
             <ErrorNotice
               error={published.error}
-              title="The map’s places could not be read"
+              title={
+                places.length === 0
+                  ? 'The map’s places could not be read'
+                  : 'The places could not be read again, so these are the ones read before'
+              }
               onRetry={published.retry}
             />
           )}
@@ -150,7 +169,11 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
               </p>
               <LinkPlaceField
                 label="Goes to"
-                hint="The map opens with the way to this place. If a later version hides or removes it, the address opens the map with no destination and does not say so."
+                hint={
+                  to !== '' && destination === null
+                    ? PLACE_GONE
+                    : 'The map opens with the way to this place. If a later version hides or removes it, the address opens the map with no destination and does not say so.'
+                }
                 none="None: visitors choose"
                 searchLabel="Search places to go to"
                 places={destinations}
@@ -163,7 +186,11 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
               />
               <LinkPlaceField
                 label="Starts at"
-                hint="The way starts here. If a later version hides or removes it, the map opens as if none were chosen and does not say so."
+                hint={
+                  from !== '' && start === null
+                    ? PLACE_GONE
+                    : 'The way starts here. If a later version hides or removes it, the map opens as if none were chosen and does not say so.'
+                }
                 none={
                   ownStart === undefined
                     ? noStartLabel(places)

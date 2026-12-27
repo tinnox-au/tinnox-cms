@@ -115,6 +115,18 @@ describe('a starting place chosen before the map was withdrawn under the dialog'
     });
   });
 
+  it('is no kiosk that a link without a place would start at, when it is one', async () => {
+    const stand = { ...place('stand', 'Lobby map stand'), kind: 'kiosk' as const };
+    const screen = await render(dialogWith([GATE, stand]));
+    const start = screen.getByTestId('wayfinding-link-start');
+    await start.selectOptions('stand');
+    await screen.rerender(dialogWith(null));
+    await expect.element(start).toHaveValue('stand');
+    expect((start.element() as HTMLSelectElement).options[0]?.text).toBe(
+      'None: visitors choose where they are',
+    );
+  });
+
   it('can still be taken off: the picker stays usable, and keeps focus when “None” is chosen', async () => {
     const { dialog, start } = await chosenThenWithdrawn();
     await expect.element(start).not.toBeDisabled();

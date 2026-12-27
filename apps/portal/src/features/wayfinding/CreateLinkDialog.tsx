@@ -193,7 +193,7 @@ export function CreateLinkDialog({
                 });
               }}
             >
-              <option value="">{noStartLabel(offered)}</option>
+              <option value="">{noStartLabel(places ?? [])}</option>
               {offered.map((place) => (
                 <option key={place.ref} value={place.ref}>
                   {placeLabel(place)}
