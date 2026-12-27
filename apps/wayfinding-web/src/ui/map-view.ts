@@ -50,8 +50,10 @@ import {
   LEVEL_MAX_ZOOM,
   ROUTE_MAX_ZOOM,
   ROUTE_SIDE_ROOM,
+  roomBeside,
   shiftClear,
   type Box,
+  type Insets,
 } from '../core/map-fit.ts';
 import {
   amenityDetail,
@@ -331,29 +333,29 @@ export function createMapView(
     );
     const mapBox = box(container);
     const screen = document.documentElement;
-    return fitInsets(mapBox, covers, { width: screen.clientWidth, height: screen.clientHeight });
+    const rem = parseFloat(getComputedStyle(screen).fontSize);
+    return fitInsets(
+      mapBox,
+      covers,
+      { width: screen.clientWidth, height: screen.clientHeight },
+      rem,
+    );
   };
-  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0, down = 0) => {
-    const inset = padding();
+  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0, inset = padding()) => {
     view.fitBounds(asLngLatBounds(bounds), {
-      padding: {
-        top: inset.top + down,
-        right: inset.right + sideRoom,
-        bottom: inset.bottom - down,
-        left: inset.left + sideRoom,
-      },
+      padding: { ...inset, left: inset.left + sideRoom, right: inset.right + sideRoom },
       bearing: 0,
       maxZoom,
       animate: !prefersReducedMotion(),
     });
   };
   /**
-   * How far down a route's fit is to be shifted so that its start's name is not under a line for no
-   * internet. The name is taken as it will be drawn: as large as the phone's letters make it at the
-   * zoom of the fit. Not the destination's: on the smallest phones that would push the start's
-   * under the buttons at the foot.
+   * The padding for a route, with room for its start's name beside a line for no internet, as far
+   * as the map has it. The name is taken as it will be drawn: as large as the phone's letters make
+   * it at the zoom of the fit. The destination comes first: the trip's card names the start.
    */
-  const downFromLine = (target: SessionView, bounds: Bounds): number => {
+  const routePadding = (target: SessionView, bounds: Bounds): Insets => {
+    const inset = padding();
     const from = container.getBoundingClientRect();
     const lines = offlineLines()
       .filter((line) => boxesMeet(line, from))
@@ -365,16 +367,15 @@ export function createMapView(
       }));
     const start =
       target.startRef === null ? undefined : labels.get(wayfindingRefKey(target.startRef));
-    if (lines.length === 0 || start === undefined || target.shownLevelRef === null) return 0;
-    if (start.levelKey !== wayfindingRefKey(target.shownLevelRef)) return 0;
-    const inset = padding();
+    if (lines.length === 0 || start === undefined || target.shownLevelRef === null) return inset;
+    if (start.levelKey !== wayfindingRefKey(target.shownLevelRef)) return inset;
     const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
     const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
       padding: { ...inset, left, right },
       bearing: 0,
       maxZoom: ROUTE_MAX_ZOOM,
     })?.zoom;
-    if (zoom === undefined) return 0;
+    if (zoom === undefined) return inset;
     const [[west, south], [east, north]] = bounds;
     const perDegree = (512 * 2 ** zoom) / 360;
     setLabels(target, zoom);
@@ -388,7 +389,7 @@ export function createMapView(
       ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
     const up = start.widthM === null ? y : y - high / 2;
     const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
-    return shiftClear(name, lines, from.height);
+    return roomBeside(inset, shiftClear(name, lines, from.height), from.height);
   };
   // True while the view is the page's own fit, not one the visitor panned or zoomed: then a
   // change of the map's size fits again.
@@ -441,7 +442,7 @@ export function createMapView(
     const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole, whole);
     if (bounds === null) return;
     if (route.length === 0) fitTo(bounds, LEVEL_MAX_ZOOM);
-    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM, downFromLine(target, bounds));
+    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM, routePadding(target, bounds));
     autoFitted = true;
   };
   /**

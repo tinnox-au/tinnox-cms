@@ -24,8 +24,8 @@ export const FIT_MARGIN = 24;
 /** More room at each side of a fitted route: half the width of the name under its start or end. */
 export const ROUTE_SIDE_ROOM = 28;
 
-/** How near an edge a cover must reach to count as lying along it. */
-const EDGE = 24;
+/** How near an edge a cover must reach to count as lying along it, in rem: covers stand a rem off. */
+const EDGE_REM = 1.5;
 
 /** What is fitted keeps at least this share of the map's width and height. */
 const MIN_SHARE = 0.4;
@@ -36,13 +36,15 @@ const MIN_SHARE = 0.4;
  * Then FIT_MARGIN on every side, plus, for each cover that overlaps what shows, the cheaper of the
  * edges it lies along (a column of pills at the left costs its width, a row of them at the top its
  * height; the sheet or a bar of buttons at the bottom its overlap). Each axis keeps MIN_SHARE of
- * the map: covers that would take more are scaled down.
+ * the map: covers that would take more are scaled down. `rem` is the root's text size.
  */
 export function fitInsets(
   map: Box,
   covers: readonly Box[],
   screen?: { readonly width: number; readonly height: number },
+  rem = 16,
 ): Insets {
+  const edge = EDGE_REM * rem;
   const shows: Box =
     screen === undefined
       ? map
@@ -61,10 +63,10 @@ export function fitInsets(
     const overlapsY = Math.min(cover.bottom, shows.bottom) - Math.max(cover.top, shows.top);
     if (overlapsX <= 0 || overlapsY <= 0) continue;
     const options: [side: 'top' | 'right' | 'bottom' | 'left', cost: number][] = [];
-    if (cover.top - shows.top < EDGE) options.push(['top', cover.bottom - map.top]);
-    if (shows.bottom - cover.bottom < EDGE) options.push(['bottom', map.bottom - cover.top]);
-    if (cover.left - shows.left < EDGE) options.push(['left', cover.right - map.left]);
-    if (shows.right - cover.right < EDGE) options.push(['right', map.right - cover.left]);
+    if (cover.top - shows.top < edge) options.push(['top', cover.bottom - map.top]);
+    if (shows.bottom - cover.bottom < edge) options.push(['bottom', map.bottom - cover.top]);
+    if (cover.left - shows.left < edge) options.push(['left', cover.right - map.left]);
+    if (shows.right - cover.right < edge) options.push(['right', map.right - cover.left]);
     const best = options.sort((a, b) => a[1] - b[1])[0];
     if (best === undefined) continue;
     const cost = Math.max(0, best[1]);
@@ -91,7 +93,7 @@ export function fitInsets(
 export const LINE_ROOM = 8;
 
 /**
- * How far down (up, when less than 0) a fit is shifted, in pixels, so that `name` is not under one
+ * How far down (up, when less than 0) a fitted map would have to go, in pixels, so that `name` is not under one
  * of `lines`, a line of words over the map's top or its foot. The boxes are from the map's top
  * left. fitInsets alone cannot promise it: it scales what it keeps clear when the map is small, and
  * a name can be taller than the shop it stands in.
@@ -108,6 +110,20 @@ export function shiftClear(name: Box, lines: readonly Box[], height: number): nu
   return line.top + line.bottom < height
     ? line.bottom + LINE_ROOM - name.top
     : line.top - LINE_ROOM - name.bottom;
+}
+
+/**
+ * The padding with room made for a name that `shift` (shiftClear) would put clear of a line. It is
+ * added on the line's own side, twice the shift, since what is fitted stays in the middle of its
+ * room; nothing is taken from the other side, where the destination may be. So the map zooms out
+ * rather than push the destination away, and no further than to MIN_SHARE of its height.
+ */
+export function roomBeside(insets: Insets, shift: number, height: number): Insets {
+  const left = Math.max(0, height * (1 - MIN_SHARE) - insets.top - insets.bottom);
+  const more = Math.min(2 * Math.abs(shift), left);
+  return shift > 0
+    ? { ...insets, top: insets.top + more }
+    : { ...insets, bottom: insets.bottom + more };
 }
 
 /** The most a route is zoomed in to: a short route still shows the shops around it. */

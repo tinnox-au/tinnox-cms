@@ -358,21 +358,43 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     ['its own', ''],
     ['wide', "Verdana, 'DejaVu Sans', sans-serif"],
   ] as const;
+  /** The start's label, once it has not moved for half a second in which the page was drawn. */
+  const startAtRest = async (start: string): Promise<HTMLElement> => {
+    const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
+    let [last, since, frames] = ['', performance.now(), 0];
+    let frame = requestAnimationFrame(function drawn() {
+      frames += 1;
+      frame = requestAnimationFrame(drawn);
+    });
+    await vi
+      .waitFor(() => {
+        const now = label()?.style.transform ?? '';
+        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
+        expect(label()?.textContent).toContain(start);
+        expect(performance.now() - since).toBeGreaterThan(500);
+        expect(frames).toBeGreaterThan(5);
+      }, 10_000)
+      .finally(() => cancelAnimationFrame(frame));
+    return label() as HTMLElement;
+  };
+
+  // Where the map has the room for it. On smaller phones the destination comes first (below).
   it.each(
     (
       [
-        [1180, 820, WIDE],
-        [1024, 768, WIDE],
-        [390, 844, PHONE],
-        [320, 568, PHONE],
+        [1180, 820, 100, WIDE],
+        [1024, 768, 100, WIDE],
+        [1366, 768, 150, WIDE],
+        [390, 844, 100, PHONE],
       ] as const
-    ).flatMap(([w, h, starts]) =>
-      LETTERS.map(([name, font]) => [w, h, name, font, starts] as const),
+    ).flatMap(([w, h, text, starts]) =>
+      LETTERS.map(([name, font]) => [w, h, text, name, font, starts] as const),
     ),
   )(
-    'hides no start of a route fitted after it came, at %i by %i in %s letters',
-    async (w, h, _name, font, starts) => {
+    'hides no start of a route fitted after it came, at %i by %i with text at %i per cent in %s letters',
+    async (w, h, text, _name, font, starts) => {
       await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
       lettersOf(font);
       await open();
       const line = await said();
@@ -380,27 +402,56 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
       for (const start of starts) {
         if (byId('start-picker').hidden) byId('start-field').click();
         choose('start', start);
-        const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
-        // At rest: not moved for half a second in which the page was drawn.
-        let [last, since, frames] = ['', performance.now(), 0];
-        let frame = requestAnimationFrame(function drawn() {
-          frames += 1;
-          frame = requestAnimationFrame(drawn);
-        });
-        await vi
-          .waitFor(() => {
-            const now = label()?.style.transform ?? '';
-            if (now !== last) [last, since, frames] = [now, performance.now(), 0];
-            expect(label()?.textContent).toContain(start);
-            expect(performance.now() - since).toBeGreaterThan(500);
-            expect(frames).toBeGreaterThan(5);
-          }, 10_000)
-          .finally(() => cancelAnimationFrame(frame));
-        expect(
-          meet((label() as HTMLElement).getBoundingClientRect(), line.getBoundingClientRect()),
-          start,
-        ).toBe(false);
+        const label = await startAtRest(start);
+        expect(meet(label.getBoundingClientRect(), line.getBoundingClientRect()), start).toBe(
+          false,
+        );
       }
+    },
+  );
+
+  it.each(
+    (
+      [
+        [1366, 768, 150, 'Main Entrance', 'Harlow'],
+        [390, 664, 125, 'Ironwood', 'Teal'],
+        [320, 568, 100, 'Ironwood', 'Teal'],
+      ] as const
+    ).flatMap((route) => LETTERS.map(([name, font]) => [...route, name, font] as const)),
+  )(
+    'pushes no destination away for the start’s name, at %i by %i with text at %i per cent, from %s to %s in %s letters',
+    async (w, h, text, start, destination, _name, font) => {
+      await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
+      lettersOf(font);
+      await open();
+      await said();
+      choose('destination', destination);
+      choose('start', start);
+      /** How much of it is in the map and not under the page's foot, in pixels of its height. */
+      const inSight = (selector: string): number => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        if (box === undefined) throw new Error(`no ${selector}`);
+        const map = byId('map').getBoundingClientRect();
+        const foot = ['sheet', 'actions']
+          .map((id) => byId(id).getBoundingClientRect())
+          .filter((part) => part.left < map.right && map.left < part.right)
+          .map((part) => part.top);
+        return Math.max(0, Math.min(box.bottom, map.bottom, ...foot) - Math.max(box.top, map.top));
+      };
+      const shown = () => ['.is-destination:not([hidden])', '.map-pin'].map(inSight);
+      const label = await startAtRest(start);
+      const withName = shown();
+      // The same fit with no name to make room for: the start's label is taken as empty.
+      for (const size of ['offsetWidth', 'offsetHeight'])
+        Object.defineProperty(label, size, { configurable: true, value: 0 });
+      byId('recentre').click();
+      await startAtRest(start);
+      const without = shown();
+      withName.forEach((seenOfIt, n) => {
+        expect(seenOfIt).toBeGreaterThanOrEqual((without[n] ?? 0) - 1);
+      });
+      expect(withName[1]).toBeGreaterThan(0);
     },
   );
 
