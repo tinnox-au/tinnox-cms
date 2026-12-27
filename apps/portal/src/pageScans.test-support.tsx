@@ -186,6 +186,25 @@ const SCHEDULE: ScheduleDto = {
       days: [true, true, true, true, true, false, false],
       start: '07:00',
       end: '11:00',
+      startDate: null,
+      endDate: null,
+    },
+    // Over, whenever the scans run; the one after it can still play.
+    {
+      playlist: { id: ID(9), name: 'Ticker' },
+      days: [true, true, true, true, true, true, true],
+      start: '22:00',
+      end: '02:00',
+      startDate: '2026-01-01',
+      endDate: '2026-01-31',
+    },
+    {
+      playlist: { id: ID(9), name: 'Ticker' },
+      days: [true, true, true, true, true, true, true],
+      start: '18:00',
+      end: '00:30',
+      startDate: null,
+      endDate: '2099-12-31',
     },
   ],
 };

@@ -46,7 +46,16 @@ const DOCUMENTS: readonly [
     {
       name: 'Hours',
       defaultPlaylistId: U(1),
-      events: [{ playlistId: U(2), days: EVERY_DAY, start: '09:00', end: '17:00' }],
+      events: [
+        {
+          playlistId: U(2),
+          days: EVERY_DAY,
+          start: '09:00',
+          end: '17:00',
+          startDate: null,
+          endDate: null,
+        },
+      ],
     },
     ScheduleInputSchema,
     { name: 'Hours', defaultPlaylistId: U(1), events: [] },

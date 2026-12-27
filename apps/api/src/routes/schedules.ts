@@ -79,8 +79,12 @@ async function loadScheduleDto(tx: OrgReadTx, id: string): Promise<ScheduleDto |
     days: boolean[];
     start_time: string;
     end_time: string;
+    start_date: string | null;
+    end_date: string | null;
   }>(
-    `SELECT e.playlist_id, p.name AS playlist_name, e.days, e.start_time, e.end_time
+    `SELECT e.playlist_id, p.name AS playlist_name, e.days, e.start_time, e.end_time,
+            to_char(e.start_date, 'YYYY-MM-DD') AS start_date,
+            to_char(e.end_date, 'YYYY-MM-DD') AS end_date
      FROM schedule_event e
      JOIN playlist p ON p.id = e.playlist_id AND p.org_id = e.org_id
      WHERE e.schedule_id = $1 AND e.org_id = app_org_id()
@@ -94,8 +98,45 @@ async function loadScheduleDto(tx: OrgReadTx, id: string): Promise<ScheduleDto |
       days: event.days,
       start: event.start_time,
       end: event.end_time,
+      startDate: event.start_date,
+      endDate: event.end_date,
     })),
   };
+}
+
+/**
+ * Refuses dates on events while MANIFEST_V8_ENABLED is off (CMS-199), unless the schedule to
+ * replace already holds some: then the save may keep, move or remove them. Read under the lock the
+ * replacement holds.
+ */
+async function assertDatesAllowed(
+  tx: OrgTx,
+  replacingId: string | null,
+  events: ScheduleInput['events'],
+): Promise<void> {
+  const details = events.flatMap((event, n) =>
+    (['startDate', 'endDate'] as const)
+      .filter((field) => event[field] !== null)
+      .map((field) => ({
+        path: `events.${n}.${field}`,
+        message: `An event cannot have a ${field === 'startDate' ? 'first' : 'last'} day yet: dates are not switched on.`,
+      })),
+  );
+  if (details.length === 0) return;
+  if (replacingId !== null) {
+    const { rows } = await tx.query<{ dated: boolean }>(
+      `SELECT EXISTS (SELECT FROM schedule_event
+                      WHERE schedule_id = $1 AND org_id = app_org_id()
+                        AND num_nonnulls(start_date, end_date) > 0) AS dated`,
+      [replacingId],
+    );
+    if (rows[0]?.dated === true) return;
+  }
+  throw new HttpError(
+    'validation_failed',
+    'Events cannot have dates yet: they will be switched on once the players are updated.',
+    { details },
+  );
 }
 
 /** The schedule a PUT replaces, and the version its edit started from (D24). */
@@ -106,7 +147,8 @@ interface Replacing {
 
 /**
  * Writes the whole schedule: a new one (`replacing` null) or a replacement of `replacing.id`,
- * refused with 409 stale when the stored version is not the one it names.
+ * refused with 409 stale when the stored version is not the one it names. `datesEnabled` is
+ * MANIFEST_V8_ENABLED.
  * Returns null when the schedule to replace does not exist. The audit event travels with the
  * DTO, so the caller returns it as the change.
  */
@@ -115,6 +157,7 @@ async function saveSchedule(
   session: OperatorSession,
   replacing: Replacing | null,
   input: ScheduleInput,
+  datesEnabled: boolean,
 ): Promise<Change<ScheduleDto> | null> {
   const id = replacing?.id ?? null;
   if (replacing !== null) {
@@ -124,6 +167,7 @@ async function saveSchedule(
     const live = await lockAtVersion(tx, 'schedule', replacing.id, replacing.expectedUpdatedAt);
     if (!live) return null;
   }
+  if (!datesEnabled) await assertDatesAllowed(tx, id, input.events);
 
   // Identifiers compare without regard to letter case and the database answers in
   // lower case. Lowered once here; only these values are used from here on.
@@ -190,17 +234,21 @@ async function saveSchedule(
     // A two-dimensional array cannot go through unnest, so the days travel as text literals.
     await tx.query(
       `INSERT INTO schedule_event
-         (schedule_id, position, org_id, playlist_id, days, start_time, end_time)
+         (schedule_id, position, org_id, playlist_id, days, start_time, end_time,
+          start_date, end_date)
        SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.days::boolean[],
-              t.start_time, t.end_time
-       FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[])
-            WITH ORDINALITY AS t(playlist_id, days, start_time, end_time, ordinal)`,
+              t.start_time, t.end_time, t.start_date, t.end_date
+       FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::date[], $7::date[])
+            WITH ORDINALITY AS t(playlist_id, days, start_time, end_time, start_date, end_date,
+                                 ordinal)`,
       [
         scheduleId,
         events.map((event) => event.playlistId),
         events.map((event) => `{${event.days.map((d) => (d ? 't' : 'f')).join(',')}}`),
         events.map((event) => event.start),
         events.map((event) => event.end),
+        events.map((event) => event.startDate),
+        events.map((event) => event.endDate),
       ],
     );
   }
@@ -276,7 +324,7 @@ export function registerScheduleRoutes(app: FastifyInstance, ctx: AppContext): v
       ctx,
       request,
       async (tx) => {
-        const saved = await saveSchedule(tx, session, null, input);
+        const saved = await saveSchedule(tx, session, null, input, ctx.config.manifestV8Enabled);
         if (saved === null) throw new Error('created schedule is not visible');
         return saved;
       },
@@ -308,7 +356,10 @@ export function registerScheduleRoutes(app: FastifyInstance, ctx: AppContext): v
       ctx,
       request,
       async (tx) => {
-        const saved = found(await saveSchedule(tx, session, replacing, input), 'The schedule');
+        const saved = found(
+          await saveSchedule(tx, session, replacing, input, ctx.config.manifestV8Enabled),
+          'The schedule',
+        );
         return saved;
       },
       { constraints: PLAYLIST_GONE },

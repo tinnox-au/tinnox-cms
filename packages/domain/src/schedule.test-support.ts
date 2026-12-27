@@ -168,6 +168,19 @@ export const playlistArb = (ready: boolean): fc.Arbitrary<FixturePlaylist> =>
     playback: playbackArb,
   });
 
+/** A first and a last day in order, either or both missing: the years LocalDateSchema takes. */
+export const eventDatesArb: fc.Arbitrary<{ startDate: string | null; endDate: string | null }> = fc
+  .tuple(
+    fc.option(fc.integer({ min: FIRST_MINUTE, max: LAST_MINUTE })),
+    fc.option(fc.integer({ min: FIRST_MINUTE, max: LAST_MINUTE })),
+  )
+  .map(([a, b]) => {
+    const [from, to] = a !== null && b !== null && b < a ? [b, a] : [a, b];
+    const day = (minute: number | null) =>
+      minute === null ? null : localDateTime(minute).slice(0, 10);
+    return { startDate: day(from), endDate: day(to) };
+  });
+
 /** One event: a playlist of the schedule in either letter case, or (`ready` false) a deleted one. */
 const eventArb = (playlists: number, ready: boolean) =>
   fc.record({
@@ -183,6 +196,7 @@ const eventArb = (playlists: number, ready: boolean) =>
       )
       .map(([id, shout]) => (shout ? id.toUpperCase() : id)),
     rule: scheduleRuleArb,
+    dates: eventDatesArb,
   });
 
 export interface ScheduleCase {
@@ -194,6 +208,8 @@ export interface ScheduleCase {
       readonly days: readonly boolean[];
       readonly start: string;
       readonly end: string;
+      readonly startDate: string | null;
+      readonly endDate: string | null;
     }[];
   };
   readonly display: DisplayTarget;
@@ -204,7 +220,7 @@ export interface ScheduleCase {
 /**
  * One to eight playlists and zero to fifty events, on a display with drawn working hours,
  * rotation and zone. `ready` true draws only what plans (the drafts of property 8); false also
- * draws refusals (property 3). `zone` chooses the zones drawn.
+ * draws refusals (property 3). `zone` chooses the zones drawn. Half the schedules have no dates.
  */
 export const scheduleCaseArb = (
   ready: boolean,
@@ -215,6 +231,7 @@ export const scheduleCaseArb = (
       .record({
         playlists: fc.array(playlistArb(ready), { minLength: count, maxLength: count }),
         events: fc.array(eventArb(count, ready), { maxLength: 50 }),
+        dated: fc.boolean(),
         workingHours: fc.oneof(fc.constant(null), workingHoursArb),
         rotation: fc.oneof(fc.constant(0 as const), fc.constantFrom(...ROTATIONS)),
         timeZone: zone,
@@ -223,11 +240,15 @@ export const scheduleCaseArb = (
           ? fc.constant(200)
           : fc.oneof({ weight: 4, arbitrary: fc.constant(200) }, fc.constantFrom(5, 20)),
       })
-      .map(({ playlists, events, workingHours, rotation, timeZone, window, maxItems }) => ({
+      .map(({ playlists, events, dated, workingHours, rotation, timeZone, window, maxItems }) => ({
         playlists: Object.fromEntries(playlists.map((p, n) => [PLAYLIST_IDS[n] ?? '', p])),
         schedule: {
           defaultPlaylistId: ID.listDefault,
-          events: events.map(({ playlistId, rule }) => ({ playlistId, ...rule })),
+          events: events.map(({ playlistId, rule, dates }) => ({
+            playlistId,
+            ...rule,
+            ...(dated ? dates : { startDate: null, endDate: null }),
+          })),
         },
         display: display({ workingHours, rotation, timeZone }),
         mediaById: libraryWith(window),
