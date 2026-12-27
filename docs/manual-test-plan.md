@@ -611,7 +611,7 @@ Needs `MANIFEST_V8_ENABLED=true` for the API, and the player page reloaded since
 
 ## 12. Layouts
 
-A layout splits a screen into a **main zone** and a **band** along the bottom, each with its own playlist. Screens need player 0.5.0 (the player you are running).
+A layout splits a screen into two to four zones, each with its own playlist. A new one starts as a **main zone** and a **band** along the bottom unless another starting shape is chosen. Screens need player 0.5.0 (the player you are running).
 
 ### T12.1 Create a layout
 
@@ -619,7 +619,7 @@ Open **Layouts**.
 
 - [ ] "No layouts yet" with the explanation and **Create layout**.
 - [ ] Press **Create layout**. Submit with nothing chosen: "Enter a name.", "Choose a playlist for the main zone.", "Choose a playlist for the band."
-- [ ] Name `Lobby with ticker`, **Main zone playlist** `Main loop`, **Band playlist** `Ticker band` (the hint recommends a Ticker or Text app for the band). Create: toast "Layout created"; the editor opens.
+- [ ] Name `Lobby with ticker`, **Main zone playlist** `Main loop`, **Band playlist** `Ticker band` (the hint under the starting shapes recommends a Ticker or Text app for the band). Create: toast "Layout created"; the editor opens.
 
 ### T12.2 The editor and preview
 

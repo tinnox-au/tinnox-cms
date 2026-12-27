@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { closed, EMPTY_HISTORY, recorded, redone, undone, type History } from './layoutHistory.ts';
+import {
+  closed,
+  EMPTY_HISTORY,
+  recorded,
+  redone,
+  undone,
+  withoutLast,
+  type History,
+} from './layoutHistory.ts';
 
 const EMPTY: History<string> = EMPTY_HISTORY;
 
@@ -11,6 +19,16 @@ describe('layout history', () => {
 
     history = recorded(closed(history), '123', 'Left edge changed', 'zone-0-left');
     expect(history.past.map((step) => step.before)).toEqual(['1', '123']);
+  });
+
+  it('drops a step whose changes came back to where they began', () => {
+    let history = recorded(EMPTY, '1', 'Zone split', null);
+    history = recorded(history, '2', 'Zone 2 resized', 'run');
+    expect(withoutLast(history)).toEqual({
+      past: [{ before: '1', label: 'Zone split' }],
+      future: [],
+      open: null,
+    });
   });
 
   it('another group, or an action without one, starts a new step without closing', () => {
