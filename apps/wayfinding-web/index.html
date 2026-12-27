@@ -115,6 +115,10 @@
         <p id="level-shown" class="visually-hidden" aria-live="polite" hidden></p>
         <div id="map" class="map"></div>
         <p id="map-message" class="map-message" hidden></p>
+        <!-- Over the foot of a phone's map; the whole sentence is #offline-note, at the page's end. -->
+        <p id="offline-tag" class="offline-tag" hidden>
+          <span>No internet.</span> <span>Do not reload.</span>
+        </p>
       </section>
 
       <section id="sheet" class="sheet" aria-labelledby="sheet-heading">
@@ -145,7 +149,6 @@
           <p id="position-detail" class="position-detail" hidden></p>
           <p id="wake-note" class="wake-note" hidden></p>
           <p id="closure-note" class="closure-note" hidden></p>
-          <p id="offline-note" class="closure-note" aria-live="polite" hidden></p>
         </div>
 
         <section id="problems" class="problems" aria-labelledby="problems-heading" hidden>
@@ -234,6 +237,12 @@
         <button id="locate" type="button" class="action action--primary">Show my position</button>
         <button id="recentre" type="button" class="action">Recentre</button>
       </nav>
+
+      <!--
+        After everything that can be pressed: it comes and goes by itself, and must move nothing
+        under a finger. On a wide screen it lies over the foot of the map.
+      -->
+      <p id="offline-note" class="offline-note" aria-live="polite" hidden></p>
     </main>
     <noscript>Wayfinding needs JavaScript.</noscript>
     <script type="module" src="/src/index.ts"></script>

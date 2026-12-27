@@ -371,6 +371,7 @@ button:disabled {
 /* The map, with the level pills over it. */
 .map-panel {
   position: relative;
+  container-type: inline-size;
 }
 
 /*
@@ -937,6 +938,50 @@ button:disabled {
   font-weight: 600;
 }
 
+/* No internet. The whole sentence, after everything on the page, so that it moves nothing. */
+.offline-note,
+.offline-tag {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-weight: 600;
+}
+
+.offline-note {
+  padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
+}
+
+/*
+ * A few words of it over the foot of a phone's map, beside the level pills and above the sheet's
+ * edge. The emergency symbols are drawn over it, and a finger on it reaches the map under it.
+ */
+.offline-tag {
+  position: absolute;
+  z-index: 1;
+  bottom: 1.5rem;
+  left: 4.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+.offline-tag span {
+  display: block;
+}
+
+/* No map to lie over, or text so large that the map has no room for it (as for the bar below). */
+.map[hidden] ~ .offline-tag {
+  display: none;
+}
+
+@container (max-width: 19rem) {
+  .offline-tag {
+    display: none;
+  }
+}
+
 /* "About this map": a quiet panel at the foot of the sheet. */
 .about {
   margin-top: 0.75rem;
@@ -1161,6 +1206,22 @@ button:disabled {
 
   .level-hint {
     display: none;
+  }
+
+  /* Room for the whole sentence over the map: the few words are not needed. */
+  .offline-tag {
+    display: none;
+  }
+
+  .offline-note {
+    z-index: 1;
+    grid-area: map;
+    place-self: end start;
+    max-width: 32rem;
+    margin: 1rem 5rem 1rem 1rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    pointer-events: none;
   }
 }
 

@@ -120,6 +120,7 @@ export function startApp(deps: AppDependencies): void {
   const about = requireElement('about', HTMLDetailsElement);
   const closureNoteLine = requireElement('closure-note', HTMLParagraphElement);
   const offlineNote = requireElement('offline-note', HTMLParagraphElement);
+  const offlineTag = requireElement('offline-tag', HTMLParagraphElement);
   const safety = requireElement('safety', HTMLParagraphElement);
   const trip = requireElement('trip', HTMLElement);
   const startField = requireElement('start-field', HTMLButtonElement);
@@ -373,7 +374,9 @@ export function startApp(deps: AppDependencies): void {
       state.site === null ? null : closureNote(state.closures, closureNow(), state.site.graph),
     );
     // Read with every drawing, so at each tick: it needs no listener of its own.
-    setLine(offlineNote, state.site === null || navigator.onLine ? null : OFFLINE);
+    const offline = state.site !== null && !navigator.onLine;
+    setLine(offlineNote, offline ? OFFLINE : null);
+    offlineTag.hidden = !offline;
     positionAlert.classList.toggle('is-warning', view.positionAlert !== null);
     // The way of travelling follows the state: a map of roads alone opens on the vehicle.
     for (const radio of mode.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {
