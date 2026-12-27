@@ -408,8 +408,9 @@ Deleting an app that a playlist uses fails on `playlist_item_app_fk` (23503). Pu
 - `TextSettingsSchema = { heading: appTextSchema(60,'heading'), body: appTextSchema(280,'message',{multiLine:true}), ...style }`:
   - refined: heading or body is non-empty;
   - issue path `['heading']`, message `'enter a heading or a message'`.
+  - since CMS-200 also three optional keys, one set for the heading and the message: `textSize` (`small`, `medium`, `large`), `textWeight` (`normal`) and `textAlign` (`left`, `right`). A key left out is the look every text app had before them: a size fitted to the text, bold, centred. The names of those three are refused (`auto`, `bold`, `centre`), so each look is stored in one way and an app saved before CMS-200 reads back as it was written, with no migration. A text app that has one of them (`hasTextLook`) needs manifest version 8, so `MANIFEST_V8_ENABLED` gates them (`docs/player-protocol-v1.md` section 9).
 - Invariant (doc comment): **settings objects are flat (string and boolean values only).** The push comparison relies on it.
-- `AppContentSchema = z.discriminatedUnion('type', [ {type: z.literal('clock'), settings: ClockSettingsSchema}, … ])`: six strict members. `type AppContent`. Every field is required; there are no defaults.
+- `AppContentSchema = z.discriminatedUnion('type', [ {type: z.literal('clock'), settings: ClockSettingsSchema}, … ])`: six strict members. `type AppContent`. Every field is required but the three of a Text app's look (CMS-200); there are no defaults.
 - `AppDtoSchema = { id: AppIdSchema, name: z.string(), description: DescriptionSchema.nullable(), content: AppContentSchema, usageCount: int nonneg (live playlists containing it), createdAt, updatedAt }`.
 - `AppListResponseSchema = { items: z.array(AppDtoSchema).max(ABSOLUTE.maxListItems) }`.
 - `AppCreateSchema = { name: NameSchema, description: DescriptionInputSchema.optional(), content: AppContentSchema }`.
@@ -539,6 +540,9 @@ Per type:
   - layout: box aspect ≥ 1.6 puts the code on the left (square side = 0.9 × height) and the caption on the right; otherwise the code is on top (at most 80% of height when there is a caption) and the caption below; with no caption the code is centred;
   - `// shortcut: no warning when a module is under 2 canvas pixels; add one if codes fail to scan.`
 - **Text:** heading line (nowrap, larger) over the body (wraps, `white-space: pre-line`), both fitted, with the heading max at 1.6 × body size. Empty parts are left out.
+  - With a `textSize` (CMS-200) the message is drawn at the square root of the box's area (inside its padding) divided by 18, 12.5 or 9 (small, medium, large), and the heading at 1.6 times that, with or without a message. By area, so that a size holds about as much text in a landscape zone as in a portrait one: small nearly the longest text the app takes, medium a heading and about 100 characters, large a short sentence. A band holds less: in one more than about eight times as wide as high, a heading and a message do not fit at Large however short they are. A long heading wraps at the size chosen.
+  - Text that does not fit at its size shrinks as any text does: whole words down to the readability floor (1/12 of the short side, or the size chosen if that is smaller; it is held by the message, or by the heading when there is no message), then over-long words are split at the largest size that takes them, then it shrinks to at most 1/24 of the short side, and what still does not fit is cut. The preview is told when text is smaller than the size chosen or a word is split (`onSizeFit`); under the floor it gives the overflow warning instead.
+  - Weight and side are the root's `font-weight` and `text-align`. There is no `start` or `end` and no `dir`: a line that is too long for a right-to-left box runs out on the left, where the fit does not measure it.
 
 Build check `src/build-checks.test.ts` reads every `src/*.ts` and fails on `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `setAttribute('style'`, `cssText`, `fetch(`, `XMLHttpRequest`, `import(`.
 
@@ -636,7 +640,9 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
     - text heading "Welcome", body "".
   - `AppDraft`, `appDraftFromDto`, `appIsDirty`, `validateAppDraft(draft): {ok, value: AppPatch} | {ok:false, errors}`;
   - `contrastWarning(text, bg): string | null`, using `parseColour` and `contrastRatio` from lib/contrast.ts, threshold 4.5;
-  - `previewShapes(displays)`.
+  - `previewShapes(displays)`; since CMS-200 the editor of a Text app that is offered a look uses `textPreviewShapes(displays)`, which adds "Wide strip 1920 × 162" and "Tall strip 480 × 1080", as a layout's thin zones are, in which less text fits;
+  - `TEXT_LOOK`, `textLookOf`, `withTextLook` and `sizeFitGuidance` (CMS-200): the options of a Text app's look, and its notice;
+  - `previewPixels(content, shape)` (CMS-200): in the app editor a Text app with a size is laid out in the screen's own pixels and scaled to the frame, so that the notice is true of the screen: in a frame 24 px high, whole pixels alone made some texts wrap or shrink that a screen shows at the size chosen.
 - **Apps list (`features/apps/AppsPage.tsx`, list pattern):**
   - `SearchField` "Search apps", a `Select` "Type" (All types and the six), the count "N apps", a refresh icon button, and the primary "Create app" at the right of the filter row;
   - table columns: type icon plus the name as a link, Type, "Used in" ("2 playlists" or "Not used"), Updated, and a row menu (Edit, Delete);
@@ -655,6 +661,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
     - `Select` "Preview on": "Landscape 1920 × 1080" (default), "Portrait 1080 × 1920", then each screen "{name} · W × H" with its content rectangle.
     - For time-based types: "Times in this preview use this computer's time zone ({zone}). Each screen uses its site's time zone."
     - On overflow: `Banner` warn "The text does not fit this screen shape at a readable size, so it is shown smaller. Shorten the text or preview another shape."
+    - A Text app with a size of its own that does not fit (CMS-200), when the warning above does not apply: `Banner` info "The text does not fit at Large on this screen shape, so it is shown smaller." or "A word does not fit on one line at Large on this screen shape, so it is split." (ending "so it is split and the text is shown smaller." when both are so), then "Choose a smaller size, shorten the text or preview another shape." (without "Choose a smaller size" for Small).
     - Facts: Type, Used in, Created, Updated.
   - **Settings card:**
     - section "Details": Name, Description;
@@ -665,7 +672,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
       - Ticker: "Text" (hint "Scrolls from right to left. Give the playlist item a duration long enough for the text to pass once."), `Segmented` "Speed" (Slow | Medium | Fast);
       - QR code: "Content" (hint "A web address or any short text. Short content makes a code that is easier to scan from a distance."), "Caption (optional)";
       - Text: "Heading", "Message" (Textarea);
-    - section "Style": `TextInput type="color"` "Text colour" and "Background colour", with the contrast warning Banner (warning only): "The text and background colours are hard to tell apart ({r}:1). Choose colours with more contrast; 4.5:1 or more reads well from a distance."
+    - section "Style", for a Text app first (CMS-200): `Segmented` "Text size" (Auto | Small | Medium | Large; hint "Auto picks the size from the text. A size you choose stays the same, and shrinks only when the text does not fit."), "Weight" (Bold | Normal) and "Alignment" (Left | Centre | Right), all three only while manifest version 8 is switched on or the app has a choice already (`offersTextLook`); then for every type `TextInput type="color"` "Text colour" and "Background colour", with the contrast warning Banner (warning only): "The text and background colours are hard to tell apart ({r}:1). Choose colours with more contrast; 4.5:1 or more reads well from a distance."
   - **Messages:**
     - "Enter a name."
     - "Enter the text to scroll."
@@ -814,7 +821,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
 
 ### 13. Risks
 
-- Font metrics differ between the portal's browser and the screen's browser. The renderer uses only system fonts and fits to its box, so the preview is proportionally honest but not pixel-exact.
+- Font metrics differ between the portal's browser and the screen's browser. The renderer uses only system fonts and fits to its box, so the preview is proportionally honest but not pixel-exact, also in the app editor, where a Text app with a size is laid out in the screen's own pixels (section 8).
 - WAAPI tickers on low-power players can drop frames. They are compositor-driven; measure on target hardware.
 - `uqr` is little maintained (0.1.3; first published 2023, no release between Aug 2023 and Apr 2026). It is small, dependency-free and pinned; check it in `npm audit`.
 - Players stay on 0.2.0 until reloaded by hand. Screens with apps keep their old content meanwhile, and the portal shows the reload hint.
@@ -2808,7 +2815,7 @@ Nobody runs the e2e suite, starts or stops the dev stack, commits, pushes or swi
 |---|---|---|
 | README row B (docs/portal-v2/README.md:26) | "multi-zone layouts with a canvas editor" | One preset: a main zone and a bottom band, 5 to 50 %. The data, the API, v5 and the player take two to four free rectangles, so a free editor is portal-only work (client question 1). |
 | mvp-spec:60, :88 | "Full-canvas single region" template | Assign a playlist instead (client question 11). |
-| mvp-spec:127 | Text band "with font size and colour"; a playlist or media per region | The band is a playlist; a Ticker or Text app gives the text and its colours, and its size follows the band (client question 3). |
+| mvp-spec:127 | Text band "with font size and colour"; a playlist or media per region | The band is a playlist; a Ticker or Text app gives the text and its colours, and its size follows the band (client question 3); a Text app may be small, medium or large in it (CMS-200). |
 | mvp-spec:127 | Preview "at the exact canvas pixel dimensions … with a 1:1 zoom option" | Zone outlines with one playlist thumbnail each and pixel sizes in the accessible description; no live content, no 1:1 zoom. |
 | mvp-spec:151 | Canvas change needs confirmation because layouts depend on it | Not needed: zones are relative to each screen's content area. A screen whose zone would be under 16 px is blocked with `zone_too_small`. |
 | PL-04 (docs/acceptance-tests.md:77) | "ticker text wraps correctly on portrait and custom canvases" | The moving ticker stays on one line by design (render.ts:234) and wraps only with reduced motion (render.ts:220); 13-layouts-player checks the band box, the font size and the reduced-motion wrap. |
@@ -2841,7 +2848,7 @@ Also: the replaced `playlist_delete_guard` is shared with stage A and slice 3 be
 |---|---|---|
 | 1 | A canvas editor or templates? README row B says "canvas editor". | One preset, a main zone and a band at the bottom, 5 to 50 %. The data allows free zones, so an editor is portal-only work. **Answered 2026-12-21 by Michael: a canvas editor (the drag editor, docs/portal-v2/layout-canvas-editor-plan.md question 1 (a)); the edge fields came first, in its slice 1.** |
 | 2 | Band at the top or the side? | Bottom only. |
-| 3 | Font size of the text band | Auto-fit to the band; colours come from the Ticker or Text app. |
+| 3 | Font size of the text band | Auto-fit to the band; colours come from the Ticker or Text app. Since CMS-200 a Text app may have a size, a weight and a side of its own. |
 | 4 | A layout as a schedule event, or a schedule in a zone? **Decide before 0.5.0 ships.** | Neither. A yes after 0.5.0 is a v6. |
 | 5 | Dated events in this v5? **Decide before 0.5.0 ships.** | No. If yes, they go into the same v5 now, so one version is cut. |
 | 6 | Maximum zones; video in more than one zone | 4 on the wire, 2 from the editor; video is allowed in every zone (untested on hardware). **Answered 2026-12-21 by Michael: 2 to 4 from the editor, with a note when two or more zones play video (layout canvas editor plan question 4 (b)); video in several zones stays untested on hardware until DEC-22 test T1.** |

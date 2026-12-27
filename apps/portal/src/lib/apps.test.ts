@@ -2,8 +2,10 @@ import {
   APP_TYPES,
   AppContentSchema,
   DirectorySettingsSchema,
+  TEXT_LOOK_KEYS,
   type AppContent,
   type AppDto,
+  type TextSettings,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
@@ -14,6 +16,7 @@ import {
   appErrorsFromApi,
   appFieldLabel,
   appIsDirty,
+  textPreviewShapes,
   contrastGuidance,
   contrastWarning,
   countdownPassed,
@@ -22,13 +25,20 @@ import {
   filterAppList,
   inUsePlaylistNames,
   isTimeBased,
+  offersTextLook,
+  previewPixels,
   previewShapes,
   previewZoneNote,
   sameOnceTidied,
+  sizeFitGuidance,
+  TEXT_LOOK,
+  textLookOf,
   usedInLabel,
   validateAppDraft,
+  withTextLook,
   type AppDraft,
 } from './apps.ts';
+import { guidanceText } from './guidance.ts';
 import { INCOMPLETE_DATE_TIME } from './mediaDetailDraft.ts';
 import { app, ID } from './mediaLibrary.test-support.ts';
 
@@ -131,7 +141,7 @@ describe('the app draft', () => {
     const blank = edit(text, {
       content: {
         type: 'text',
-        settings: { ...defaultContent('text', NOW).settings, heading: '', body: '' },
+        settings: { heading: '', body: '', textColour: '#ffffff', backgroundColour: '#000000' },
       },
     });
     expect(validateAppDraft(blank, text)).toMatchObject({
@@ -316,6 +326,79 @@ describe('the app draft', () => {
   });
 });
 
+describe("a text app's size, weight and alignment (CMS-200)", () => {
+  const settings = {
+    heading: 'Welcome',
+    body: 'Please sign in',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+  };
+  const saved = withContent({ type: 'text', settings });
+  const look = (s: TextSettings) => TEXT_LOOK.map((choice) => textLookOf(s, choice));
+
+  it('reads an app saved before the choices as automatic, bold and centred', () => {
+    expect(look(settings)).toEqual(['auto', 'bold', 'centre']);
+    expect(
+      look({ ...settings, textSize: 'large', textWeight: 'normal', textAlign: 'left' }),
+    ).toEqual(['large', 'normal', 'left']);
+  });
+
+  it('is offered while it is switched on, else while the saved app or the form has one', () => {
+    const plain = { type: 'text', settings } as const;
+    const large = { type: 'text', settings: { ...settings, textSize: 'large' } } as const;
+    expect(offersTextLook(true, plain, plain)).toBe(true);
+    expect(offersTextLook(false, plain, plain)).toBe(false);
+    expect(offersTextLook(false, large, plain)).toBe(true);
+    expect(offersTextLook(false, plain, large)).toBe(true);
+    const clock = app(1).content;
+    expect(clock.type).not.toBe('text');
+    expect(offersTextLook(true, clock, clock)).toBe(false);
+  });
+
+  it('sends a choice, and nothing once the choice is put back', () => {
+    for (const choice of TEXT_LOOK) {
+      for (const { value } of choice.options) {
+        const chosen = withTextLook(settings, choice, value);
+        const draft = edit(saved, { content: { type: 'text', settings: chosen } });
+        expect(textLookOf(chosen, choice)).toBe(value);
+        if (value === choice.unset) {
+          expect(chosen).toEqual(settings);
+          expect(Object.keys(chosen)).toEqual(Object.keys(settings));
+          expect(appIsDirty(draft, saved)).toBe(false);
+        } else {
+          expect(validateAppDraft(draft, saved)).toEqual({
+            ok: true,
+            value: { content: { type: 'text', settings: { ...settings, [choice.key]: value } } },
+          });
+        }
+        // From any other choice, the one before it leaves nothing behind.
+        const back = withTextLook(chosen, choice, choice.unset);
+        expect(appIsDirty(edit(saved, { content: { type: 'text', settings: back } }), saved)).toBe(
+          false,
+        );
+      }
+    }
+  });
+
+  it('offers exactly what the contract takes', () => {
+    expect(TEXT_LOOK.map((choice) => choice.key)).toEqual([...TEXT_LOOK_KEYS]);
+    for (const choice of TEXT_LOOK) {
+      expect(choice.options.filter(({ value }) => value === choice.unset)).toHaveLength(1);
+      for (const { value } of choice.options) {
+        const content = { type: 'text', settings: { ...settings, [choice.key]: value } };
+        expect(AppContentSchema.safeParse(content).success, value).toBe(value !== choice.unset);
+      }
+    }
+  });
+
+  it('names each choice in the error summary', () => {
+    const errors = appErrorsFromApi(
+      TEXT_LOOK_KEYS.map((key) => ({ path: `content.settings.${key}`, message: 'not known' })),
+    );
+    expect(appErrorFields(errors).map(appFieldLabel)).toEqual(['Text size', 'Weight', 'Alignment']);
+  });
+});
+
 describe('style and preview', () => {
   it('warns below 4.5:1 and never rounds up to the threshold', () => {
     expect(contrastWarning('#ffffff', '#000000')).toBeNull();
@@ -364,6 +447,79 @@ describe('style and preview', () => {
       'Foyer · 3840 × 480',
     ]);
     expect(shapes[3]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
+  });
+
+  it('offers a text app two strips as well, before the screens (CMS-200)', () => {
+    const shapes = textPreviewShapes([
+      { id: ID(3), name: 'Foyer', canvas: { width: 3840, height: 480 }, contentRect: null },
+    ]);
+    expect(shapes.map((shape) => shape.label)).toEqual([
+      'Landscape 1920 × 1080',
+      'Portrait 1080 × 1920',
+      'Square 1080 × 1080',
+      'Wide strip 1920 × 162',
+      'Tall strip 480 × 1080',
+      'Foyer · 3840 × 480',
+    ]);
+    expect(shapes[3]?.shape.canvas).toEqual({ width: 1920, height: 162 });
+  });
+
+  it('lays a text app with a size out in the pixels of its content area (CMS-200)', () => {
+    const settings = {
+      heading: 'Hi',
+      body: '',
+      textColour: '#ffffff',
+      backgroundColour: '#000000',
+    };
+    const plain = { type: 'text', settings } as const;
+    const sized = { type: 'text', settings: { ...settings, textSize: 'large' } } as const;
+    const canvas = { width: 3840, height: 480 };
+    const contentRect = { x: 0, y: 0, width: 1920, height: 480 };
+    const shape = { canvas, contentRect: null, contentRectOutOfBounds: false };
+    expect(previewPixels(sized, shape)).toEqual(canvas);
+    expect(previewPixels(sized, { ...shape, contentRect })).toEqual(contentRect);
+    // Every other app is laid out in the frame itself, as before.
+    expect(previewPixels(plain, shape)).toBeUndefined();
+    expect(previewPixels(app(1).content, shape)).toBeUndefined();
+  });
+
+  it('names the size that does not fit, and a smaller one only where there is one (CMS-200)', () => {
+    const sized = (textSize?: 'small' | 'medium' | 'large'): AppContent => ({
+      type: 'text',
+      settings: {
+        heading: 'Hi',
+        body: '',
+        textColour: '#ffffff',
+        backgroundColour: '#000000',
+        ...(textSize === undefined ? {} : { textSize }),
+      },
+    });
+    const said = (
+      content: AppContent,
+      fit: Parameters<typeof sizeFitGuidance>[1],
+      canEdit = true,
+    ) => {
+      const guided = sizeFitGuidance(content, fit);
+      return guided === null ? null : guidanceText(guided, canEdit);
+    };
+    expect(said(sized('large'), 'smaller')).toBe(
+      'The text does not fit at Large on this screen shape, so it is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
+    );
+    expect(said(sized('medium'), 'split')).toBe(
+      'A word does not fit on one line at Medium on this screen shape, so it is split. Choose a smaller size, shorten the text or preview another shape.',
+    );
+    expect(said(sized('large'), 'split-smaller')).toBe(
+      'A word does not fit on one line at Large on this screen shape, so it is split and the text is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
+    );
+    expect(said(sized('small'), 'smaller')).toBe(
+      'The text does not fit at Small on this screen shape, so it is shown smaller. Shorten the text or preview another shape.',
+    );
+    expect(said(sized('small'), 'split', false)).toBe(
+      'A word does not fit on one line at Small on this screen shape, so it is split. Preview another shape to compare.',
+    );
+    expect(said(sized('large'), 'fits')).toBeNull();
+    expect(said(sized(), 'smaller')).toBeNull();
+    expect(said(defaultContent('clock', NOW), 'smaller')).toBeNull();
   });
 });
 

@@ -281,7 +281,7 @@ describe('dockerfileUser and undeclaredWorkerDefinitions', () => {
     ]);
   });
 
-  it('leaves a run that takes its options from workerRunArgs or scripts/worker-run-args.ts, and a run of the image ffmpeg', () => {
+  it('leaves a run that takes its options from workerRunArgs or scripts/worker-run-args.ts', () => {
     expect(
       undeclaredWorkerDefinitions([
         {
@@ -291,10 +291,6 @@ describe('dockerfileUser and undeclaredWorkerDefinitions', () => {
         {
           path: 'scripts/worker-check.ts',
           text: "spawnSync('docker', ['run', ...workerRunArgs(service, jobs), WORKER_IMAGE]);",
-        },
-        {
-          path: 'apps/api/test-fixtures/generate.mjs',
-          text: "const image = process.env.TINNOX_WORKER_IMAGE;\nexecFileSync('docker', [\n  'run',\n  '--rm',\n  '--entrypoint',\n  'ffmpeg',\n  image,\n]);",
         },
         {
           path: 'scripts/scan-secrets.mjs',
@@ -326,8 +322,8 @@ describe('dockerfileUser and undeclaredWorkerDefinitions', () => {
         `${image}${isolation}spawn('docker', ['run', ...isolation, image]);\nspawn('docker', ['run', '--rm', image]);`,
       ],
       [
-        'ffmpeg in a comment only',
-        `${image}spawn('docker', [\n  'run',\n  // not '--entrypoint', 'ffmpeg'\n  image,\n]);`,
+        "another of the image's programs",
+        `${image}execFileSync('docker', ['run', '--rm', '--entrypoint', 'ffprobe', image]);`,
       ],
       [
         'a spread of something else',

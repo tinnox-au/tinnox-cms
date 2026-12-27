@@ -863,7 +863,8 @@ fakes for the state store, the asset store, the API and the presenter, plus
   two zones; the device of the first level 3 release refusing version 7. `makeMap`,
   `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
   (`core/maps.test-support.ts`);
-- manifest v2 to v9 accepted in sync, version 10 refused, version 8 refused by the device
+- manifest v2 to v9 accepted in sync, version 8 with the dates of an event and with the look of a
+  text app (CMS-200), version 10 refused, version 8 refused by the device
   (its platform takes version 7 from 0.11.0, `platform/local-transport.test.ts`), and version 6
   refused by a player whose platform stores versions 1 to 5 (the device in 0.8.0); a refused
   manifest's publication is remembered, so a heartbeat hint for it does not wake the loop; a

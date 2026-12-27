@@ -307,6 +307,8 @@ export interface PlanScheduleOptions {
   readonly webPagesEnabled?: boolean;
   /** Directories switched on (DIRECTORY_APPS_ENABLED, CMS-142); off by default, as publishing. */
   readonly directoryEnabled?: boolean;
+  /** A text app's look switched on (MANIFEST_V8_ENABLED, CMS-200); off by default, as publishing. */
+  readonly textLookEnabled?: boolean;
   /** Dates on events switched on (MANIFEST_V8_ENABLED, CMS-199); on by default. */
   readonly datesEnabled?: boolean;
   /** Layouts in schedules switched on (MANIFEST_V9_ENABLED, CMS-203); on by default. */
@@ -345,6 +347,7 @@ function planPlaylistOf(
           route: target,
           webPagesEnabled: options.webPagesEnabled === true,
           directoryEnabled: options.directoryEnabled === true,
+          textLookEnabled: options.textLookEnabled === true,
         }),
     };
   };

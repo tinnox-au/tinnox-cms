@@ -52,6 +52,7 @@ updates:
   - package-ecosystem: docker
     directories:
       - /apps/api
+      - /apps/api/test-fixtures
       - /apps/data-fetcher
       - /apps/media-worker
       - /infra/deploy

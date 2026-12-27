@@ -39,12 +39,17 @@ export function DeleteWebPageDialog({
   const returnFocus = useRowFocusReturn(page !== null, page === null ? [] : [page.id], rowFocus);
   // The web page as it was when the dialog opened; it also stays while the dialog fades out.
   const [shown, setShown] = useState<WebPageDto | null>(page);
+  // The prop as last seen, null included, so reopening for the same web page starts afresh.
+  const [previous, setPrevious] = useState<WebPageDto | null>(page);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  if (page !== null && page !== shown) {
-    setShown(page);
-    setFailure(null);
-    setBusy(false);
+  if (page !== previous) {
+    setPrevious(page);
+    if (page !== null) {
+      setShown(page);
+      setFailure(null);
+      setBusy(false);
+    }
   }
 
   const confirm = () => {

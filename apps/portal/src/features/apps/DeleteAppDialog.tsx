@@ -45,12 +45,17 @@ export function DeleteAppDialog({
   const returnFocus = useRowFocusReturn(app !== null, app === null ? [] : [app.id], rowFocus);
   // The app as it was when the dialog opened; it also stays while the dialog fades out.
   const [shown, setShown] = useState<AppDto | null>(app);
+  // The prop as last seen, null included, so reopening for the same app starts afresh.
+  const [previous, setPrevious] = useState<AppDto | null>(app);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  if (app !== null && app !== shown) {
-    setShown(app);
-    setFailure(null);
-    setBusy(false);
+  if (app !== previous) {
+    setPrevious(app);
+    if (app !== null) {
+      setShown(app);
+      setFailure(null);
+      setBusy(false);
+    }
   }
 
   const confirm = () => {

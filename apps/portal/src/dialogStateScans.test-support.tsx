@@ -581,6 +581,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'wayfinding download dialog, IMDF with its fields refused':
     'Makes a file in the browser from a version it reads; no write.',
   'wayfinding link code dialog': 'Shows a link’s address and code, and prints; no write.',
+  'wayfinding link code dialog, a search over many places':
+    'Chooses the place the address leads to, which is kept nowhere; no write.',
   'wayfinding link code dialog, no map host': 'Says there is no map host here; no write.',
   'form dialog':
     'The kit sample: it sends nothing; the dialogs built on it are scanned in their states.',

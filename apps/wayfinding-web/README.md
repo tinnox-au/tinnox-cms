@@ -191,7 +191,11 @@ keyboard, or a screen reader.
   or better within 20 m of the place or its door, on its level, and within 20 m by the route. It
   holds until a fix is more than 40 m away, and is never shown on a fix older than 10 s.
 - **Recentre** fits the map to the route on the level shown, or to the level, and the dot with
-  either. There is no compass, no rotation, no tilt.
+  either. North stays up.
+- **CMS-214 trial only.** Run `npm run dev:shopping-centre -w @tinnox/wayfinding-web` and
+  choose **3D** at the top right of the map to tilt it 45° and raise shops and rooms by a
+  nominal 4 m. **2D** restores the flat view. Both keep the same centre and zoom. Reloading
+  starts in 2D. See the [paired phone screenshots](trial-3d/).
 - When the page becomes visible again it asks for the wake lock again and restarts the watch.
 - Without WebGL, when making the map fails, or when MapLibre's worker (a file of its own) does
   not arrive, the page says the map cannot be drawn; the lists, the steps and the status work.
