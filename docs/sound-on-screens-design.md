@@ -1,6 +1,6 @@
 # Sound on screens (CMS-242)
 
-Status: **PROPOSAL**, 27 December 2026. Nothing here is decided or built. Section 12 has the questions for Michael. If he agrees, a new decision replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
+Status: **PROPOSAL**, 27 December 2026. Nothing here is decided or built. Section 12 has the questions for Michael. If Michael agrees, a new decision replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
 
 Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected.
 
@@ -144,7 +144,7 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 6. **No network: may a screen that restarts stay silent until it reaches the server, and may an offline screen keep playing sound although somebody muted it in the CMS?** *Recommended: yes to both, the second as a recorded residual.*
 7. **Does an emergency message silence the video?** *Recommended: yes.*
 
-**A yes also approves**, because the project's rules ask for it by name: two migrations with three new columns; the `UPDATE` grant of section 1; the audit action `display.sound`; the residuals of questions 4 and 6, with Michael as owner; the image feature name `sound-1`; new wording for W8; the decision that replaces part A of DEC-43. The image's changed build checks come back to him with the result from the Pi.
+**A yes also approves**, because the project's rules ask for it by name: two migrations with three new columns; the `UPDATE` grant of section 1; the audit action `display.sound`; the residuals of questions 4 and 6, with Michael as owner; the image feature name `sound-1`; new wording for W8; the decision that replaces part A of DEC-43. The image's changed build checks come back to Michael with the result from the Pi.
 
 ## 13. Build plan
 
