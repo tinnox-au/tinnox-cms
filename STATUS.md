@@ -199,6 +199,11 @@ None.
 
 ## Cards
 
+### CMS-3
+
+**Notes**
+- 27 Dec: Phase 1 written on branch claude/outside-data-apps-f284b6, not pushed: design and P2-06 review in docs/portal-v2/stage-c-outside-data-apps.md, checked by a separate Opus pass. Nothing decided or built; ten decisions wait for Michael (its section 10).
+
 ### CMS-6
 from: CMS-1
 
