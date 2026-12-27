@@ -2,7 +2,7 @@
 
 Status: **PROPOSAL**, 27 December 2026. Nothing here is decided or built. Section 12 has the questions for Michael. If Michael agrees, a new decision replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
 
-Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected.
+Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
 **The proposal.** Each screen gets one mute state and one volume. Every screen is silent until somebody turns its sound on. The setting travels in the heartbeat reply, as emergency messages do, so a mute works within about 17 seconds on a screen that is reporting, also in the middle of a video, with no push. One zone of a layout is heard. An emergency message silences the video. The portal shows what the player reports, never that anybody hears it.
 
@@ -99,15 +99,15 @@ The Linux kiosk restarts its browser every night at 03:30 (`infra/player-image/R
 
 A full-screen web page on the Linux player has a browser of its own, which stays muted. A web page in a layout, on a turned screen, or on a screen with a content rectangle runs in a frame inside the player's own browser. Two things keep it silent today: the browser's `--mute-audio` flag, and Chromium's rule against sound without a click. Our videos need the flag gone and the rule lifted for the player. Chromium then lifts it for the frames too, although we refuse them that permission by name.
 
-**The CMS mute would not help.** It mutes our videos, not a web page in a frame. Such a page could be heard on every screen with the new image, also on one whose sound is off.
+**Tested on 27 December by the Raspberry Pi session**, with the image's own Chromium 156 in a container that records the sound, not on a device. With the flag gone and the rule lifted for the player's address, our video was heard without a click. So was the page in the frame, in all four ways tried. **The CMS mute did not help:** the page was heard while our own video was muted. With the flag gone and nothing else changed, neither was heard.
 
-| Option | Cost |
-|---|---|
-| A. An image that can play sound shows no web pages in frames (the build switch `web_frame: n` exists) | Those pages show their fallback image, on every screen with that image, silent ones too. Touch kiosk images lose nothing: they have no web pages today |
-| B. Accept that such a page may be heard | Threat row W8 (`docs/portal-v2/stage-c-web-pages.md`) gets worse, with a new residual beside RES-129. Nobody can mute the page from the CMS |
-| C. Do not lift the rule. The image makes one artificial click on the player page after each start of the browser | Our videos then play with sound, and frames stay refused. One protection instead of two. It must be a click: the image shuts off every device with keys, on purpose |
+| Option | Result of the test | Cost |
+|---|---|---|
+| A. The image with sound shows no web pages in frames (the build switch `web_frame: n` exists) | Videos heard, the page's address blocked | On that image those pages show their fallback image. Touch kiosk images lose nothing: they have no web pages today. It is a second kind of ordinary image; how image updates keep the two apart is not worked out |
+| B. Accept that such a page may be heard | The page was heard | Threat row W8 (`docs/portal-v2/stage-c-web-pages.md`) gets worse, with a new residual beside RES-129. Nobody can mute the page from the CMS |
+| C. Do not lift the rule. The image writes a high "media engagement" score for the player's address into the fresh browser profile | Videos heard, the page refused in all four ways, in three runs | The score is Chromium's internal data, not a documented setting. If an update of Chromium ignores it, our videos go silent; the page does not become loud. One protection instead of two |
 
-**Recommended: not B. Try C on the bench Pi; if it does not hold, A.** The effects described for lifting the rule and for a click were measured in Chrome on a Mac, not on the image. The Raspberry Pi session has been asked for that evidence; it is not in yet. In every option the image's build checks that require `--mute-audio` change, which needs Michael's word.
+**Recommended: A for the first image with sound**, used on screens that show no web pages in a layout. Every other screen keeps today's silent image, and the portal says so (section 9). C only when a customer needs sound and such pages on one screen. Not B. One artificial click after each start would be another way to do C; it was measured on a Mac only. In every option the image's build checks that require `--mute-audio` change, which needs Michael's word.
 
 ## 9. A customer's own Chrome
 
@@ -128,8 +128,8 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 
 ## 11. What nobody has tested
 
-- Any sound from the Linux image: AAC, which HDMI port plays, a cable pulled during a video, a screen without speakers.
-- Options A and C on the image, and `AutoplayAllowlist` anywhere.
+- Any sound from a real Raspberry Pi: AAC, which HDMI port plays, a cable pulled during a video, a screen without speakers. The test of section 8 ran in a container with a virtual sound device; its record is not published yet.
+- `AutoplayAllowlist` in a customer's own Chrome.
 - Browser behaviour outside one Mac with Chrome 159 without a window. Nobody walked through the menu steps of section 9.
 - The delay on a real screen and network, and how even the volume steps sound.
 - What accessibility rules and music licences ask of a sign with sound. The research found sources; nobody checked them a second time.
@@ -137,8 +137,8 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 ## 12. Questions for Michael
 
 1. **Is this the right first round:** on or off, volume and mute per screen, every screen silent until somebody turns sound on, one zone heard? *Recommended: yes.*
-2. **Which screens need sound first:** touch kiosks, other Linux screens, or customers' own Chrome? Do they have speakers? *Recommended: Linux kiosks without web pages in a layout, touch kiosks included, because question 3 does not hold them up. The wayfinding kiosk design assumes a silent device and would change. For a public kiosk, accessibility rules may ask for a way to stop the sound at the kiosk itself (not checked).*
-3. **Web pages in a layout on a Linux screen: may they be heard?** *Recommended: no. Try the click on the bench Pi (C); if it fails, show the fallback image (A).*
+2. **Which screens need sound first:** touch kiosks, other Linux screens, or customers' own Chrome? Do they have speakers? *Recommended: Linux kiosks without web pages in a layout, touch kiosks included: the first image with sound suits them. The wayfinding kiosk design assumes a silent device and would change. For a public kiosk, accessibility rules may ask for a way to stop the sound at the kiosk itself (not checked).*
+3. **Web pages in a layout on a Linux screen: may they be heard?** *Recommended: no. The first image with sound shows the fallback image in their place (A), and is used only on screens without such pages. A way to have both passed a first test (C); build it when a customer needs it.*
 4. **In a customer's own Chrome, do you accept that such a page can be heard once the customer allows sound?** *Recommended: yes, with the warning in the steps, as a recorded residual.*
 5. **May Editors change sound, and may staff still mute, but nothing more, after a licence has lapsed?** *Recommended: yes to both.*
 6. **No network: may a screen that restarts stay silent until it reaches the server, and may an offline screen keep playing sound although somebody muted it in the CMS?** *Recommended: yes to both, the second as a recorded residual.*
@@ -155,8 +155,8 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 | 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
 | 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Can be written now. To merge: pull requests 378 and 387 and copied players change the same files, so one at a time |
 | 5 | Player: sends version 4, follows the reply, reports its state; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
-| 6a | Linux image without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; Michael's word on the checks |
-| 6b | The ordinary Linux image; W8 | `infra/player-image`, `docs` | 6a, question 3, and the evidence from the Pi |
+| 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |
+| 6b | Only when a customer needs it: sound together with web pages in frames (option C); W8 | `infra/player-image`, `docs` | 6a and a yes from Michael |
 | 7 | Proof: an end-to-end test of a mute in the middle of a video | `tests/e2e` | 3 and 5 |
 
 - **Release order:** the API with the portal, then the player, then the image on the bench Pi, where a person listens. No release switch is needed: the portal says when a player cannot take the setting yet.
