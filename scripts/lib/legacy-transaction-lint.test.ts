@@ -318,10 +318,11 @@ describe('the entry of the jobs (SCR-34)', { timeout: 30_000 }, () => {
     "import * as jobs from '../jobs.mjs';",
   ];
   const REFUSED =
-    /^'(\.\.?\/)+(src\/)?jobs\.m?[jt]s' import is restricted from being used by a pattern\. apps\/api\/src\/jobs\.ts is the entry of the jobs that run with no request \(SCR-34\): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the licence notice job, the media pipeline and the count of map link opens may import it \(JOB_CHANGE_FILES in eslint\.config\.js\)\. An operator route calls changeAsOperator\(ctx, request, fn\) from apps\/api\/src\/auth\/permissions\.ts, which checks the role again first; a player route calls changeAsDevice\(ctx, request, device, fn\) from apps\/api\/src\/auth\/device\.ts; a read calls readOrg\(ctx\.db, orgId, fn\) from @tinnox\/db\. A new job gets its row in JOB_AUDIT \(apps\/api\/src\/route-audit\.ts\) and its file in JOB_CHANGE_FILES with its reason, in its pull request\.$/;
+    /^'(\.\.?\/)+(src\/)?jobs\.m?[jt]s' import is restricted from being used by a pattern\. apps\/api\/src\/jobs\.ts is the entry of the jobs that run with no request \(SCR-34\): changeAsJob changes an organisation with no role check and no credential, so only the alert check, the licence notice job, the copy episodes job, the media pipeline and the count of map link opens may import it \(JOB_CHANGE_FILES in eslint\.config\.js\)\. An operator route calls changeAsOperator\(ctx, request, fn\) from apps\/api\/src\/auth\/permissions\.ts, which checks the role again first; a player route calls changeAsDevice\(ctx, request, device, fn\) from apps\/api\/src\/auth\/device\.ts; a read calls readOrg\(ctx\.db, orgId, fn\) from @tinnox\/db\. A new job gets its row in JOB_AUDIT \(apps\/api\/src\/route-audit\.ts\) and its file in JOB_CHANGE_FILES with its reason, in its pull request\.$/;
   const JOB_FILES = [
     'apps/api/src/alerts.ts',
     'apps/api/src/licence-notices.ts',
+    'apps/api/src/copy-episodes.ts',
     'apps/api/src/media/pipeline.ts',
     'apps/api/src/map-counts.ts',
   ];
@@ -364,7 +365,7 @@ describe('the entry of the jobs (SCR-34)', { timeout: 30_000 }, () => {
     }
   });
 
-  it('lists the four job files, each with its reason and a row of JOB_AUDIT, and no file that left', async () => {
+  it('lists the five job files, each with its reason and a row of JOB_AUDIT, and no file that left', async () => {
     const list = await exported('JOB_CHANGE_FILES');
     expect(
       Object.keys(list as object),

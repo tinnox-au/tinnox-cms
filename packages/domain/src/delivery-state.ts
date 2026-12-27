@@ -155,13 +155,13 @@ export function heartbeatRejection(report: Heartbeat, context: HeartbeatContext)
 }
 
 /**
- * The emergency message a report says the player is drawing (heartbeat version 2), or null: a
- * version 1 report cannot name one. It is the player's claim. The caller stores it only after
+ * The emergency message a report says the player is drawing (heartbeat version 2 or later), or
+ * null: a version 1 report cannot name one. It is the player's claim. The caller stores it only after
  * checking that the message targets the reporting display (`acknowledgedEmergencyId`).
  */
 export function claimedEmergencyId(report: Heartbeat): string | null {
   // Lower case, as PostgreSQL writes a uuid: the claim is compared with ids read from it.
-  return report.schemaVersion === 2 ? (report.emergency?.id.toLowerCase() ?? null) : null;
+  return report.schemaVersion === 1 ? null : (report.emergency?.id.toLowerCase() ?? null);
 }
 
 /**

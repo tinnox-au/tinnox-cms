@@ -1,6 +1,7 @@
 import {
   HeartbeatV1Schema,
   HeartbeatV2Schema,
+  HeartbeatV3Schema,
   type Heartbeat,
   type HeartbeatResponse,
 } from '@tinnox/contracts';
@@ -11,6 +12,8 @@ import { buildHeartbeat, HeartbeatLoop, type HeartbeatSnapshot } from './heartbe
 import { sleep } from './timing.ts';
 
 const PUB = '3b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a6b';
+/** The page's run (docs/licence-copied-players-design.md section 6.2). */
+const RUN = '6c0e7d4b-1a2f-4c3d-8e9f-0a1b2c3d4e5f';
 
 function snapshot(overrides: Partial<HeartbeatSnapshot> = {}): HeartbeatSnapshot {
   return {
@@ -30,7 +33,7 @@ function snapshot(overrides: Partial<HeartbeatSnapshot> = {}): HeartbeatSnapshot
 
 describe('buildHeartbeat', () => {
   it('produces a report the shared schema accepts', () => {
-    const hb = buildHeartbeat(snapshot(), 42, '2026-11-14T03:00:00.000Z', 1);
+    const hb = buildHeartbeat(snapshot(), 42, '2026-11-14T03:00:00.000Z', 1, RUN);
     expect(HeartbeatV1Schema.safeParse(hb).success).toBe(true);
     expect(hb).toMatchObject({
       seq: 42,
@@ -43,7 +46,7 @@ describe('buildHeartbeat', () => {
   });
 
   it('never claims to be playing with nothing on screen', () => {
-    const hb = buildHeartbeat(snapshot({ rendering: null }), 1, '2026-11-14T03:00:00.000Z', 1);
+    const hb = buildHeartbeat(snapshot({ rendering: null }), 1, '2026-11-14T03:00:00.000Z', 1, RUN);
     expect(hb.playerState).toBe('idle');
     expect(hb.activePublicationId).toBeNull();
     expect(hb.activeItemIndex).toBeNull();
@@ -62,6 +65,7 @@ describe('buildHeartbeat', () => {
       1,
       '2026-11-14T03:00:00.000Z',
       1,
+      RUN,
     );
     expect(hb.playerState).toBe('error');
     expect(hb.staging).toEqual({
@@ -89,7 +93,7 @@ describe('error list', () => {
     expect(log.list()).toHaveLength(10);
     expect(log.list()[0]?.message).toBe('n39');
     expect(
-      HeartbeatV1Schema.safeParse(buildHeartbeat(snapshot({ errors: log.list() }), 1, at, 1))
+      HeartbeatV1Schema.safeParse(buildHeartbeat(snapshot({ errors: log.list() }), 1, at, 1, RUN))
         .success,
     ).toBe(true);
   });
@@ -173,6 +177,7 @@ describe('HeartbeatLoop', () => {
         return response();
       },
       clock: { now: () => Date.now() },
+      run: RUN,
       sleep,
       random: () => 0.5,
       signal: abort.signal,
@@ -263,6 +268,7 @@ describe('HeartbeatLoop', () => {
         throw new PlayerFault('network_error', 'down');
       },
       clock: { now: () => Date.now() },
+      run: RUN,
       sleep,
       random: () => 1,
       signal: abort.signal,
@@ -296,7 +302,7 @@ describe('HeartbeatLoop', () => {
   });
 });
 
-describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
+describe('heartbeat versions 3 and 2 and the fall-back to 2 then 1', () => {
   const MESSAGE_ID = '0b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a61';
   let abort: AbortController;
   let state: MemoryStateStore;
@@ -312,7 +318,11 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
   /** A loop whose server answers each report with `answer`. */
   function loopWith(
     answer: (hb: Heartbeat) => HeartbeatResponse,
-    extra: { current?: () => HeartbeatSnapshot; monotonic?: () => number } = {},
+    extra: {
+      current?: () => HeartbeatSnapshot;
+      monotonic?: () => number;
+      startVersion?: 1 | 2 | 3;
+    } = {},
   ) {
     const sent: Heartbeat[] = [];
     const refused: string[] = [];
@@ -327,6 +337,8 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
       },
       clock: { now: () => Date.now() },
       ...(extra.monotonic === undefined ? {} : { monotonic: { now: extra.monotonic } }),
+      ...(extra.startVersion === undefined ? {} : { startVersion: extra.startVersion }),
+      run: RUN,
       sleep,
       random: () => 0.5,
       signal: abort.signal,
@@ -354,20 +366,144 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
 
   it('builds version 2 with the message on screen, and version 1 without the field', () => {
     const at = '2026-11-14T03:00:00.000Z';
-    const v2 = buildHeartbeat(snapshot({ emergencyId: MESSAGE_ID }), 1, at, 2);
+    const v2 = buildHeartbeat(snapshot({ emergencyId: MESSAGE_ID }), 1, at, 2, RUN);
     expect(HeartbeatV2Schema.parse(v2)).toMatchObject({
       schemaVersion: 2,
       emergency: { id: MESSAGE_ID },
     });
-    expect(buildHeartbeat(snapshot(), 1, at, 2)).toMatchObject({ emergency: null });
-    const v1 = buildHeartbeat(snapshot({ emergencyId: MESSAGE_ID }), 1, at, 1);
+    expect(buildHeartbeat(snapshot(), 1, at, 2, RUN)).toMatchObject({ emergency: null });
+    const v1 = buildHeartbeat(snapshot({ emergencyId: MESSAGE_ID }), 1, at, 1, RUN);
     expect(HeartbeatV1Schema.parse(v1)).not.toHaveProperty('emergency');
   });
 
-  it('sends version 2 from the start and passes on the version and the monotonic time of sending', async () => {
+  it('builds version 3 with the run, and versions 2 and 1 without it', () => {
+    const at = '2026-11-14T03:00:00.000Z';
+    const v3 = buildHeartbeat(snapshot({ emergencyId: MESSAGE_ID }), 1, at, 3, RUN);
+    expect(HeartbeatV3Schema.parse(v3)).toMatchObject({
+      schemaVersion: 3,
+      emergency: { id: MESSAGE_ID },
+      run: RUN,
+    });
+    expect(buildHeartbeat(snapshot(), 1, at, 2, RUN)).not.toHaveProperty('run');
+    expect(buildHeartbeat(snapshot(), 1, at, 1, RUN)).not.toHaveProperty('run');
+  });
+
+  it('sends version 3 from the start, with the same run in every report', async () => {
+    const { loop, sent, responses } = loopWith(() => reply());
+    loop.start();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent.length).toBeGreaterThan(3);
+    expect(sent.every((h) => h.schemaVersion === 3 && h.run === RUN)).toBe(true);
+    expect(responses.every((r) => r.version === 3)).toBe(true);
+    expect(loop.version).toBe(3);
+  });
+
+  it('API with version 2 only: a 400 to version 3 is said once, version 2 at once, and version 3 once an hour', async () => {
+    let speaksV3 = false;
+    const { loop, sent, refused, failures } = loopWith((hb) => {
+      if (hb.schemaVersion === 3 && !speaksV3) throw status(400);
+      return reply();
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.map((h) => h.schemaVersion)).toEqual([3, 2]);
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toContain('version 3');
+    expect(failures).toEqual([]);
+    expect(loop.version).toBe(2);
+    await vi.advanceTimersByTimeAsync(59 * 60_000);
+    expect(sent.filter((h) => h.schemaVersion === 3)).toHaveLength(1);
+    expect(sent.filter((h) => h.schemaVersion === 1)).toHaveLength(0);
+    // After the hour, one more report in version 3: refused again, said no more, still version 2.
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(sent.filter((h) => h.schemaVersion === 3)).toHaveLength(2);
+    expect(refused).toHaveLength(1);
+    expect(loop.version).toBe(2);
+    // The API is updated: at the next hourly try the player is back on version 3 for good.
+    speaksV3 = true;
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(loop.version).toBe(3);
+    const v3 = sent.filter((h) => h.schemaVersion === 3).length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent.filter((h) => h.schemaVersion === 3).length).toBeGreaterThan(v3 + 2);
+  });
+
+  it('API with version 1 only: 3, then 2, then 1 at once, each refusal said once, both asked again once an hour', async () => {
+    const { loop, sent, refused } = loopWith((hb) => {
+      if (hb.schemaVersion !== 1) throw status(400);
+      return reply();
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.map((h) => h.schemaVersion)).toEqual([3, 2, 1]);
+    expect(refused).toHaveLength(2);
+    expect(refused[0]).toContain('version 3');
+    expect(refused[1]).toContain('version 2');
+    expect(refused.join(' ')).not.toContain(RUN);
+    expect(loop.version).toBe(1);
+    await vi.advanceTimersByTimeAsync(61 * 60_000);
+    expect(sent.filter((h) => h.schemaVersion === 3)).toHaveLength(2);
+    expect(sent.filter((h) => h.schemaVersion === 2)).toHaveLength(2);
+    expect(refused).toHaveLength(2);
+    expect(loop.version).toBe(1);
+    expect(sent.filter((h) => h.schemaVersion === 1).every((h) => !('run' in h))).toBe(true);
+  });
+
+  it('from version 1, an API that gains version 2 is used, and version 3 is still asked for every hour', async () => {
+    let newest = 1;
+    const { loop, sent } = loopWith((hb) => {
+      if (hb.schemaVersion > newest) throw status(400);
+      return reply();
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(loop.version).toBe(1);
+    newest = 2;
+    await vi.advanceTimersByTimeAsync(61 * 60_000);
+    expect(loop.version).toBe(2);
+    const v3 = sent.filter((h) => h.schemaVersion === 3).length;
+    newest = 3;
+    await vi.advanceTimersByTimeAsync(61 * 60_000);
+    expect(sent.filter((h) => h.schemaVersion === 3).length).toBeGreaterThan(v3);
+    expect(loop.version).toBe(3);
+  });
+
+  it('does not storm an API that refuses every version: one fall-back, then the ordinary backoff', async () => {
+    const { loop, sent } = loopWith(() => {
+      throw status(400);
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(sent.filter((h) => h.schemaVersion === 3)).toHaveLength(1);
+    expect(sent.filter((h) => h.schemaVersion === 2)).toHaveLength(1);
+    expect(sent.length).toBeLessThanOrEqual(30);
+    expect(loop.status.consecutiveFailures).toBeGreaterThan(3);
+  });
+
+  it.each([
+    ['a 500', status(500)],
+    ['a 429', status(429)],
+    ['no answer', new PlayerFault('network_error', 'heartbeat: server unreachable')],
+  ])('keeps version 3 after %s: only a 400 means the API does not speak it', async (_n, error) => {
+    let fail = true;
+    const { loop, sent, refused } = loopWith(() => {
+      if (fail) throw error;
+      return reply();
+    });
+    loop.start();
+    await vi.advanceTimersByTimeAsync(0);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(refused).toEqual([]);
+    expect(sent.every((h) => h.schemaVersion === 3)).toBe(true);
+    expect(loop.version).toBe(3);
+  });
+
+  it('started in version 2, sends it and passes on the version and the monotonic time of sending', async () => {
     let mono = 50_000;
     const { loop, sent, responses } = loopWith(() => reply(), {
       monotonic: () => (mono += 7),
+      startVersion: 2,
     });
     loop.start();
     await vi.advanceTimersByTimeAsync(0);
@@ -378,10 +514,13 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
 
   it('new player, old server: a 400 to version 2 is said once, asked again at once in version 1, and version 2 only once an hour', async () => {
     let speaksV2 = false;
-    const { loop, sent, refused, responses, failures } = loopWith((hb) => {
-      if (hb.schemaVersion === 2 && !speaksV2) throw status(400);
-      return reply();
-    });
+    const { loop, sent, refused, responses, failures } = loopWith(
+      (hb) => {
+        if (hb.schemaVersion === 2 && !speaksV2) throw status(400);
+        return reply();
+      },
+      { startVersion: 2 },
+    );
     loop.start();
     await vi.advanceTimersByTimeAsync(0);
     expect(sent.map((h) => h.schemaVersion)).toEqual([2, 1]);
@@ -413,9 +552,12 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
   });
 
   it('does not storm a server that refuses both versions: one fall-back, then the ordinary backoff', async () => {
-    const { loop, sent, refused } = loopWith(() => {
-      throw status(400);
-    });
+    const { loop, sent, refused } = loopWith(
+      () => {
+        throw status(400);
+      },
+      { startVersion: 2 },
+    );
     loop.start();
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(sent.filter((h) => h.schemaVersion === 2)).toHaveLength(1);
@@ -439,10 +581,13 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
     'keeps version 2 after %s: only a 400 means the server does not speak it',
     async (_name, error) => {
       let fail = true;
-      const { loop, sent, refused } = loopWith(() => {
-        if (fail) throw error;
-        return reply();
-      });
+      const { loop, sent, refused } = loopWith(
+        () => {
+          if (fail) throw error;
+          return reply();
+        },
+        { startVersion: 2 },
+      );
       loop.start();
       await vi.advanceTimersByTimeAsync(0);
       fail = false;
@@ -457,6 +602,7 @@ describe('heartbeat version 2 (CMS-14) and the fall-back to version 1', () => {
     let on: string | null = null;
     const { loop, sent } = loopWith(() => reply(), {
       current: () => snapshot({ emergencyId: on }),
+      startVersion: 2,
     });
     loop.start();
     await vi.advanceTimersByTimeAsync(0);

@@ -208,6 +208,8 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
     'provision-member licence-contact, and org-create and licence-grant with --contact (scripts/lib/provision.ts), in the transaction that writes the list, with the licence when there is one',
   'org.licence_notice':
     'the licence notice job, with each claim, close and "sent" of a notice (apps/api/src/licence-notices.ts)',
+  'org.licence_copies_seen':
+    'the copy episodes job, once for each episode of copies of one player it records (apps/api/src/copy-episodes.ts)',
   'org.licence_contact_confirm_issued':
     "the licence notice job, when it stores the hash of a contact's confirmation link (apps/api/src/licence-notices.ts)",
   'media.validate':
@@ -233,7 +235,7 @@ interface JobAudit {
 
 /**
  * What each job that runs with no request audits: the alert check, the licence notice job, the
- * media pipeline and the count of map link opens. Its
+ * copy episodes job, the media pipeline and the count of map link opens. Its
  * actions are the ones OFF_ROUTE_AUDIT gives to the job's file (route-audit.test.ts), and the
  * permit of the job's changes carries the row (jobs.ts), so a job is held to it at run time as
  * a route is to its own.
@@ -255,6 +257,13 @@ export const JOB_AUDIT = Object.freeze({
   licence_notices: Object.freeze({
     file: 'apps/api/src/licence-notices.ts',
     audit: audits('org.licence_notice', 'org.licence_contact_confirm_issued'),
+  }),
+  // Copied players (docs/licence-copied-players-design.md section 6.4): the heartbeat opens an
+  // episode of copies as telemetry, and this job records each once. Every change it makes has its
+  // row, so it has no grants.
+  copy_episodes: Object.freeze({
+    file: 'apps/api/src/copy-episodes.ts',
+    audit: audits('org.licence_copies_seen'),
   }),
   media_pipeline: Object.freeze({
     file: 'apps/api/src/media/pipeline.ts',

@@ -6735,6 +6735,246 @@
       "digest": "95c22dbc2a5eeccb21164a446e58b3f1776d9376af9f685b9794ac09f4c39ed9"
     },
     {
+      "id": "copies-returns-not-counted",
+      "change": "The rule sees no return, so runs that take turns never open an episode",
+      "edits": [
+        {
+          "file": "packages/domain/src/copy-detection.ts",
+          "find": "const isReturn = runs[0] !== x && runs.includes(x);",
+          "replace": "const isReturn = false;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copied-players.integration.test.ts",
+          "title": "[B26.9] opens an episode at the tenth return of two runs in turn, not one before, and says so once"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "92aecac354ec35e5627a84f85b89be44aa95ab7db88945faf578d56ccddc3a7e"
+    },
+    {
+      "id": "copies-ignored-reports-not-counted",
+      "change": "A report ignored for a stale seq stores no run, so two Linux copies restarted together stay unseen while one of them is behind",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "        if (!reduced.accepted) {\n          const written = await tx.query(",
+          "replace": "        if (false as boolean) {\n          const written = await tx.query("
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copied-players.integration.test.ts",
+          "title": "[B26.9] counts the reports it ignores as stale, as one of two Linux copies sends them after a restart"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "fe9c069a41d7e391784244d830393c7fa792d2a7c6eb18d554946b2c7565996c"
+    },
+    {
+      "id": "copies-return-logged-unstored",
+      "change": "A return is logged although its registration was revoked meanwhile and nothing was stored",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "runStored &&\n              countedReturn(runStateOf(row), runs) &&",
+          "replace": "countedReturn(runStateOf(row), runs) &&"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copied-players.integration.test.ts",
+          "title": "[B26.9] writes no run for a registration revoked meanwhile, whether the report is accepted or ignored"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "e2eaca8f21e4bbf9d6b8879aab7b4896f33350da6197fd6f05d646f6c7240304"
+    },
+    {
+      "id": "copies-kept-across-a-pairing",
+      "change": "A new registration goes on with the runs and the episode of the player it replaced",
+      "edits": [
+        {
+          "file": "packages/domain/src/copy-detection.ts",
+          "find": "const start = current.registrationId === event.registrationId ? current : EMPTY_RUN_STATE;",
+          "replace": "const start = current;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copied-players.integration.test.ts",
+          "title": "[B26.9] starts afresh when the screen is paired again: runs, returns and all four times of copies"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "ce043212138dc1c928fb50578eb1052dd4723cedd40488b85cd819b92a625ebb"
+    },
+    {
+      "id": "copy-episode-claimed-twice",
+      "change": "The job's claim no longer asks whether the episode is recorded, so every run records and mails it again",
+      "edits": [
+        {
+          "file": "apps/api/src/copy-episodes.ts",
+          "find": "       AND dd.copies_recorded_for IS DISTINCT FROM dd.copies_first_seen_at\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copy-episodes.integration.test.ts",
+          "title": "[B26.9] takes an episode once, with the screen, the site and the organisation, and one audit row"
+        },
+        {
+          "file": "apps/api/test/copy-episodes.integration.test.ts",
+          "title": "[B26.9] marks an episode and writes its audit row together, without a mail server too, once"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "95e8e3208b7bebc06d65f1f2e20e759ee1b3436a68f5689a383ef04fff954840"
+    },
+    {
+      "id": "copy-episodes-job-needs-a-mailer",
+      "change": "The job does nothing without a mail server, as in production until the mail provider review",
+      "edits": [
+        {
+          "file": "apps/api/src/copy-episodes.ts",
+          "find": "  const staff = deps.mail === null ? 0 : deps.staffEmails.length;\n",
+          "replace": "  if (deps.mail === null) return { skipped: false, recorded: 0, failed: 0 };\n  const staff = deps.staffEmails.length;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copy-episodes.integration.test.ts",
+          "title": "[B26.9] marks an episode and writes its audit row together, without a mail server too, once"
+        },
+        {
+          "file": "tests/integration/copy-episodes-loop.test.ts",
+          "title": "[B26.9] records an episode in an API process that has no mail server"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "5c49b32e1bdafc0c0cd5c3cd81830d6afaa8a67da4354e290e203290acf60b10"
+    },
+    {
+      "id": "copy-episodes-loop-needs-a-mailer",
+      "change": "The API starts the job's loop only with a mail server, as it does the display alerts'",
+      "edits": [
+        {
+          "file": "apps/api/src/main.ts",
+          "find": "  licenceLoop();\n  copiesLoop();\n",
+          "replace": "  licenceLoop();\n  if (ctx.mail !== null) copiesLoop();\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/copy-episodes-loop.test.ts",
+          "title": "[B26.9] records an episode in an API process that has no mail server"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "e3cd0b190e43bd0cf98e24c5d5386800765355b4944dbb846309025bdee23717"
+    },
+    {
+      "id": "copy-episode-marked-without-its-row",
+      "change": "The job marks an episode recorded and says that nothing changed, so no audit row is written. The audit-debt guard does not judge display_delivery and stays silent",
+      "edits": [
+        {
+          "file": "apps/api/src/copy-episodes.ts",
+          "find": "    audit: events.length > 0 ? events : unaudited('nothing_changed'),",
+          "replace": "    audit: unaudited('nothing_changed'),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copy-episodes.integration.test.ts",
+          "title": "[B26.9] marks an episode and writes its audit row together, without a mail server too, once"
+        },
+        {
+          "file": "apps/api/test/copy-episodes.integration.test.ts",
+          "title": "[B26.9] keeps neither the mark nor the row when the row cannot be written, and tries again"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "a02912cdd78da2d8e0fdf1a156fb4d3cbf13824ed199f40610cf753c7494f9cc"
+    },
+    {
+      "id": "activity-log-shows-copied-players",
+      "change": "The activity log no longer leaves out the row of a copied player, so the customer reads it before step 2",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/audit.ts",
+          "find": "      sql`action <> 'org.licence_copies_seen'`,\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/copy-episodes.integration.test.ts",
+          "title": "[B26.9] leaves the row out of the customer's activity log, for an Owner and under every filter"
+        }
+      ],
+      "failedOn": "2026-12-26",
+      "digest": "60283f2b25814dd19a20580dbdc6fceb15f7834bd788c88f84cae04ff2dab5f8"
+    },
+    {
+      "id": "copies-episode-gap-one-way",
+      "change": "A new episode starts only when copies were last seen more than a day ago, so with the server's clock set back copies that start join an episode that is over and are not recorded",
+      "edits": [
+        {
+          "file": "packages/domain/src/copy-detection.ts",
+          "find": "Math.abs(now - copiesLastSeenAt.getTime()) > COPIES_EPISODE_GAP_MS",
+          "replace": "now - copiesLastSeenAt.getTime() > COPIES_EPISODE_GAP_MS"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/copy-detection.test.ts",
+          "title": "[B26.9] starts an episode when the clock was set back by more than 24 hours, and not by exactly 24"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "6caadbfdaafbaefc6e1e8000c98d23fc55a064fef4ccdce27b6cb1f9adc42001"
+    },
+    {
+      "id": "licence-list-drops-copies-still-seen",
+      "change": "licence-list drops an episode 30 days after it was recorded although its copies are still seen",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-records.ts",
+          "find": " OR last_seen_at > now() - interval '30 days'",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "228f142f4781cc477635022ddcd7b48818a3c56bc78fd27cf54e85b264cce6c1"
+    },
+    {
+      "id": "licence-list-without-copied-players",
+      "change": "licence-list prints no copied players, the one place staff see an organisation's while production sends no mail",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "          ...(await copiedPlayerLines(tx)),\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "25f213132d4dded0dea25311de8737a552acfe574110e19328217aa5d0aa750c"
+    },
+    {
       "id": "map-row-guard-off",
       "change": "The insert guard of publication_map_asset (0030) is gone, so a publication's row may name a map version its manifest does not, or one whose size or hash the manifest gives wrongly",
       "migration": "DROP TRIGGER publication_map_asset_insert_guard ON public.publication_map_asset;",

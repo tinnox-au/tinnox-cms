@@ -4,8 +4,8 @@
  * the API process with its default heartbeat interval (15 s; the e2e API sets no
  * LIMIT_HEARTBEAT_INTERVAL_SECONDS), the production player build in its own browser context per
  * screen, and the production portal. No operator or player route is answered by this file, with
- * one named exception: the old-player test refuses the player's version 2 heartbeats at the
- * network edge, as an API without version 2 does, so that the player (0.6.0 and later) falls
+ * one named exception: the old-player test refuses the player's heartbeats of version 2 and later
+ * at the network edge, as an API without them does, so that the player (0.6.0 and later) falls
  * back to the version 1 reports a 0.5.0 player sends; its version 1 reports reach the real API.
  *
  * The overlay is read from the player's own `#emergency` layer by a MutationObserver installed
@@ -105,7 +105,7 @@ let otherOrg: OperatorSession;
 let orgId = '';
 let image: MediaItem;
 let playlistId = '';
-/** P1 to P3: heartbeat version 2 players with content. P4: falls back to version 1. */
+/** P1 to P3: heartbeat version 3 players with content. P4: falls back to version 1. */
 const screens = {} as Record<'p1' | 'p2' | 'p3' | 'p4' | 'other', Screen>;
 /** Every message this file sent in organisation A, to clear what is still up at the end. */
 const sentIds: string[] = [];
@@ -249,12 +249,12 @@ test.beforeAll(async ({ browser }) => {
   for (const label of ['p1', 'p2', 'p3'] as const) {
     screens[label] = await newScreen(browser, label, admin.api);
   }
-  // Refuses version 2 as an API without it does (400), before the player's first report; the
+  // Refuses versions 3 and 2 as an API without them does (400), from the player's first report; the
   // player then reports in version 1, which reaches the real API unchanged.
   screens.p4 = await newScreen(browser, 'p4', admin.api, async (context) => {
     await context.route(`${API_URL}/player/heartbeat`, async (route) => {
       const body = route.request().postDataJSON() as { schemaVersion?: number } | null;
-      if (body?.schemaVersion === 2) {
+      if ((body?.schemaVersion ?? 0) >= 2) {
         await route.fulfill({
           status: 400,
           json: { error: { code: 'validation_failed', message: 'Invalid request.' } },
@@ -317,16 +317,16 @@ test('E2E-01: an Admin sends from the portal to chosen screens, they cover their
     note('journey show (portal)', shownAt - answeredAt);
     await expectCoveringContent(screen, heading);
   }
-  // Two version 2 answers after the trigger: the first may have been read before it committed.
-  const answeredV2 = (beat: Beat) =>
+  // Two such answers after the trigger: the first may have been read before it committed.
+  const answeredWithField = (beat: Beat) =>
     beat.at >= answeredAt && beat.status === 200 && beat.hasEmergencyKey;
   await waitForBeat(
     p3.beats,
-    'two version 2 answers to the screen not chosen',
+    'two answers with the emergency field to the screen not chosen',
     answeredAt,
-    () => p3.beats.filter(answeredV2).length >= 2,
+    () => p3.beats.filter(answeredWithField).length >= 2,
   );
-  for (const beat of p3.beats.filter(answeredV2)) expect(beat.emergencyId).toBeNull();
+  for (const beat of p3.beats.filter(answeredWithField)) expect(beat.emergencyId).toBeNull();
   expect(await everShownSince(p3.page, answeredAt - 1_000)).toBe(false);
 
   // The status page: "reported showing" from the players' own reports (it refreshes itself).
@@ -630,7 +630,7 @@ test('a heartbeat version 1 player keeps playing, never shows the message, and t
     target: { scope: 'screens', displayIds: [p1.displayId, p4.displayId] },
   });
   sentIds.push(sent.id);
-  // The same message reaches the version 2 player: the positive control.
+  // The same message reaches the version 3 player: the positive control.
   await waitForShown(p1.page, heading, sent.answeredAt - 1_000);
   // Two version 1 reports answered after the trigger, neither naming a message.
   await waitForBeat(
@@ -764,14 +764,14 @@ test('another organisation’s screen answers 404 as an unknown one does, and it
   }
   await waitForBeat(
     other.beats,
-    'two version 2 answers to the other organisation’s player after the trigger',
+    'two version 3 answers to the other organisation’s player after the trigger',
     sent.answeredAt,
     () =>
       other.beats.filter((b) => b.at >= sent.answeredAt && b.status === 200 && b.hasEmergencyKey)
         .length >= 2,
   );
   for (const beat of other.beats.filter((b) => b.at >= sent.answeredAt && b.status === 200)) {
-    expect(beat.version).toBe(2);
+    expect(beat.version).toBe(3);
     expect(beat.hasEmergencyKey).toBe(true);
     expect(beat.emergencyId).toBeNull();
   }
