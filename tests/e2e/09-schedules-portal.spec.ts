@@ -215,7 +215,7 @@ test('events are filled in, reordered and removed, with focus kept in the list',
 
   // Added again and saved.
   await page.keyboard.press('Enter');
-  await expect(eventControl(0, 'playlist')).toBeFocused();
+  await expect(eventControl(0, 'shows-playlist')).toBeFocused();
   await fillOvernightEvent(0);
   await saveSchedule(page);
   await expect(notifications(page).getByText('Schedule saved')).toBeVisible();
