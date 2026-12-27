@@ -187,26 +187,6 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** CMS-214 trial. A fresh map always starts in 2D. */
-export function viewControl(setRaised: (raised: boolean) => void): IControl {
-  const group = el('div', { className: 'maplibregl-ctrl map-view-switch' });
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', 'Map view');
-  const flat = el('button', { text: '2D' });
-  const raised = el('button', { text: '3D' });
-  for (const button of [flat, raised]) {
-    button.type = 'button';
-    button.setAttribute('aria-pressed', String(button === flat));
-    button.addEventListener('click', () => {
-      flat.setAttribute('aria-pressed', String(button === flat));
-      raised.setAttribute('aria-pressed', String(button === raised));
-      setRaised(button === raised);
-    });
-    group.append(button);
-  }
-  return { onAdd: () => group, onRemove: () => group.remove() };
-}
-
 /** Zoom in and zoom out buttons, 44 pixels square, for those who cannot pinch. */
 export function zoomControl(): IControl {
   let container: HTMLElement | null = null;

@@ -38,9 +38,6 @@ import {
   levelFeatures,
   liveFeatures,
   NOT_A_SHOP,
-  RAISED_KINDS,
-  RAISED_ROOMS,
-  ROOM_HEIGHT_M,
   ROUTE_ARROW_IMAGE,
   routeColours,
   SHOP_DOOR_M,
@@ -76,7 +73,6 @@ import {
   drawRouteArrow,
   placeMarker,
   pinMarker,
-  viewControl,
   zoomControl,
   type PlaceMarker,
 } from './map-markers.ts';
@@ -118,8 +114,6 @@ export interface MapView {
 
 /** Room kept between a shop's label and its walls, in pixels. */
 const LABEL_INSET_PX = 8;
-
-const TRIAL_PITCH = 45;
 
 /** From a marker's place, its upper edge, down to the middle of an emergency symbol. */
 const SIGN_MIDDLE_PX = 16;
@@ -174,7 +168,7 @@ export function createMapView(
       // North up: no rotation or tilt by any gesture or key.
       bearing: 0,
       pitch: 0,
-      maxPitch: TRIAL_PITCH,
+      maxPitch: 0,
       dragRotate: false,
       pitchWithRotate: false,
       touchPitch: false,
@@ -228,8 +222,7 @@ export function createMapView(
     readonly anchor: [number, number];
     readonly widthM: number | null;
     readonly heightM: number | null;
-    readonly raisedBounds: Bounds | null;
-    /** Pixel offset to separate emergency symbols or lift a label towards its shop's roof. */
+    /** How far an emergency symbol is moved off its place, in pixels, to part it from another. */
     moved: readonly [number, number];
     shown: LabelDetail | null;
   }
@@ -265,10 +258,6 @@ export function createMapView(
       at: [lon, lat],
       widthM: area === null ? null : widthEastWestM(area.geometry.coordinates),
       heightM: area === null ? null : heightNorthSouthM(area.geometry.coordinates),
-      raisedBounds:
-        area !== null && RAISED_KINDS.includes(area.properties.kind)
-          ? boundsOf(area.geometry.coordinates[0] ?? [])
-          : null,
       moved: [0, 0],
       shown: null,
     });
@@ -440,7 +429,6 @@ export function createMapView(
     const from = container.getBoundingClientRect();
     return [
       container.querySelector('.map-zoom'),
-      container.querySelector('.map-view-switch'),
       document.getElementById('level-picker'),
       document.getElementById('sheet'),
     ].flatMap((node) => {
@@ -457,8 +445,6 @@ export function createMapView(
 
   const setLabels = (target: SessionView) => {
     const zoom = view.getZoom();
-    // Approximate the roof offset at the map centre. Markers stay upright and tappable.
-    const liftM = ROOM_HEIGHT_M * Math.sin((view.getPitch() * Math.PI) / 180);
     const shown = target.shownLevelRef === null ? null : wayfindingRefKey(target.shownLevelRef);
     const destination =
       target.destinationRef === null ? null : wayfindingRefKey(target.destinationRef);
@@ -491,27 +477,11 @@ export function createMapView(
         const rank = amenityRank(label.kind, marked);
         (isSign(label) ? signs : spots).push({ id: ref, x: point.x, y: point.y, rank });
       }
-      if (detail !== 'none' && label.raisedBounds !== null) {
-        const y = -Math.round(liftM / metresPerPixel(zoom, label.at[1]));
-        if (label.moved[1] !== y) {
-          label.moved = [0, y];
-          label.onMap.setOffset([0, y]);
-        }
-      }
       if (detail === 'full' && label.widthM !== null && label.heightM !== null) {
         const perPixel = metresPerPixel(zoom, label.at[1]);
-        let widthPx = label.widthM / perPixel;
-        let heightPx = label.heightM / perPixel;
-        if (liftM > 0 && label.raisedBounds !== null) {
-          // North stays up, so fit to the narrower far edge of the tilted shop.
-          const [sw, ne] = label.raisedBounds;
-          const nw = view.project([sw[0], ne[1]]);
-          widthPx = view.project(ne).x - nw.x;
-          heightPx = view.project(sw).y - nw.y;
-        }
-        label.marker.setRoom(Math.max(0, widthPx - LABEL_INSET_PX));
+        label.marker.setRoom(Math.max(0, label.widthM / perPixel - LABEL_INSET_PX));
         label.marker.setSmall(false);
-        fitting.push({ label, heightPx: heightPx - LABEL_INSET_PX, marked });
+        fitting.push({ label, heightPx: label.heightM / perPixel - LABEL_INSET_PX, marked });
         label.shown = detail;
         label.marker.show(detail);
       } else if (detail !== label.shown) {
@@ -602,19 +572,6 @@ export function createMapView(
       onPlaceTapped(marker.ref);
       return;
     }
-    // A roof can extend beyond its footprint. Use the visible room before the floor.
-    if (view.getPitch() > 0) {
-      const [roof] = view.queryRenderedFeatures(event.point, { layers: [RAISED_ROOMS] });
-      const room = typeof roof?.id === 'number' ? map.areas.features[roof.id] : undefined;
-      if (
-        room !== undefined &&
-        wayfindingRefKey(room.properties.level) === wayfindingRefKey(latest.shownLevelRef)
-      ) {
-        const shop = placeOfArea.get(room);
-        if (shop !== undefined) onPlaceTapped(shop);
-        return;
-      }
-    }
     const area = smallestAreaAt(
       map,
       latest.shownLevelRef,
@@ -639,14 +596,6 @@ export function createMapView(
 
   view.once('load', () => {
     styleReady = true;
-    view.addControl(
-      viewControl((raised) => {
-        view.setLayoutProperty(RAISED_ROOMS, 'visibility', raised ? 'visible' : 'none');
-        // Keep the centre and zoom for a direct comparison, including after a pan.
-        view.setPitch(raised ? TRIAL_PITCH : 0);
-      }),
-      'top-right',
-    );
     addArrow();
     if (latest !== null) {
       draw(latest);
