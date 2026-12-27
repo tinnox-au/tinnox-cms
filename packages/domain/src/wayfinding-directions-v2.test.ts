@@ -346,7 +346,7 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
 
   it('on foot from the main entrance to a shop on Level 2', () => {
     expect(trip('entrance-main', 'shop-l2-s01', WALK)).toEqual([
-      'From Main Entrance on Ground of Demo Shopping Centre, walk about 50 metres to a left turn.',
+      'From Main Entrance on Ground of Demo Shopping Centre, set off with the exit behind you and walk about 50 metres to a left turn.',
       'Turn left and walk about 3 metres to Escalator B up.',
       'Take Escalator B up to Level 1.',
       'Walk about 3 metres to a left turn.',
@@ -359,6 +359,15 @@ describe('describeWayfindingRouteV2 on the demo shopping centre', () => {
       'Turn left and walk about 8 metres to Delphine Dresses.',
       'Your destination, Delphine Dresses, is ahead.',
     ]);
+  });
+
+  it('says which way to set off in the two examples of the accessibility audit (CMS-244)', () => {
+    expect(trip('entrance-east', 'shop-g-s02', WALK)[0]).toBe(
+      'From East Entrance on Ground of Demo Shopping Centre, set off with the exit behind you and walk about 90 metres to a left turn.',
+    );
+    expect(trip('shop-g-s02', 'bay-b1-330a', WALK)[4]).toBe(
+      'Set off with Stairs A on your right and walk about 15 metres to a right turn.',
+    );
   });
 
   it('step-free for the same trip', () => {
@@ -2412,4 +2421,435 @@ describe('describeWayfindingRouteV2: cost (M4)', () => {
     expect(took).toBeLessThan(1000);
     // The budget above is of work done; the test's own limit is the clock's, so it is wide.
   }, 30_000);
+});
+
+// The way to set off (CMS-244, docs/wayfinding-plan.md 14.67): on a step that cannot say it from
+// the route alone, one thing within a few metres and the side it is on once the person walks the
+// right way. Said only where it is false of every other way out; that rule is judged on drawn
+// maps in wayfinding-directions-v2.property.test.ts.
+describe('describeWayfindingRouteV2: the way to set off', () => {
+  /**
+   * Up "Stairs A" to (0, 0) of Level 1, where a corridor goes 40 m east, to a right turn to
+   * "East Room", and 40 m west, to "West Room" round a corner; and what `more` adds up there.
+   */
+  function upstairs(
+    more: {
+      places?: WayfindingPlaceV2[];
+      paths?: WayfindingPathV2[];
+      connectors?: WayfindingConnectorV2[];
+      stairs?: string | null;
+    } = {},
+  ): WayfindingMapV2 {
+    const corners = box(-60, -60, 60, 60);
+    return mapV2({
+      levels: [
+        levelV2('a', 0, corners, { building: 'm' }),
+        levelV2('b', 1, corners, { building: 'm' }),
+        levelV2('out', 0, corners, { outdoor: true, name: 'Outside' }),
+      ],
+      buildings: [buildingV2('m', corners, 'Main')],
+      places: [
+        placeV2('from', 'a', 'room', 'From', [-20.5, 0]),
+        placeV2('east', 'b', 'room', 'East Room', [41, -20]),
+        placeV2('west', 'b', 'room', 'West Room', [-41, -20]),
+        ...(more.places ?? []),
+      ],
+      paths: [
+        pathV2('a', [
+          [-20, 0],
+          [0, 0],
+        ]),
+        pathV2('b', [
+          [0, 0],
+          [40, 0],
+          [40, -30],
+        ]),
+        pathV2('b', [
+          [0, 0],
+          [-40, 0],
+          [-40, -30],
+        ]),
+        pathV2('out', [
+          [-50, 50],
+          [50, 50],
+        ]),
+        ...(more.paths ?? []),
+      ],
+      connectors: [
+        connectorV2(
+          'stairs',
+          'stairs',
+          [
+            ['a', [0, 0]],
+            ['b', [0, 0]],
+          ],
+          { name: more.stairs === undefined ? 'Stairs A' : more.stairs, step_free: false },
+        ),
+        ...(more.connectors ?? []),
+      ],
+    });
+  }
+  /** The step that sets off on Level 1: its sentence and whether it needs the map. */
+  const setOff = (
+    map: WayfindingMapV2,
+    to: string,
+    more: Partial<WayfindingRouteRequestV2> = {},
+  ) => {
+    const step = stepsOn(graphOf(map), {
+      from: place('from'),
+      to: place(to),
+      profile: WALK,
+      ...more,
+    }).find(({ kind }) => kind === 'continue');
+    return [step?.text, step?.needsMap];
+  };
+  const TO_EAST = 'Walk about 40 metres to a right turn.';
+  const TO_WEST = 'Walk about 40 metres to a left turn.';
+  const stairsPlace = (where: Metres = [1, -1.5]) =>
+    placeV2('stairs-a', 'b', 'stairs', 'Stairs A', where);
+
+  it('says which side the stairs just taken are on, either way along the corridor', () => {
+    const map = upstairs({ places: [stairsPlace()] });
+    expect(setOff(map, 'east')).toEqual([
+      'Set off with Stairs A on your right and walk about 40 metres to a right turn.',
+      false,
+    ]);
+    expect(setOff(map, 'west')).toEqual([
+      'Set off with Stairs A on your left and walk about 40 metres to a left turn.',
+      false,
+    ]);
+    // With nothing near, nothing is said, and the step needs the map as before.
+    expect(setOff(upstairs(), 'east')).toEqual([TO_EAST, true]);
+    expect(setOff(upstairs(), 'west')).toEqual([TO_WEST, true]);
+  });
+
+  const shopAt = (ref: string, name: string, where: Metres, more = {}) =>
+    placeV2(ref, 'b', 'shop', name, where, more);
+  const way = (...points: Metres[]) => pathV2('b', points);
+  const RIGHT_OF = (name: string) =>
+    `Set off with ${name} on your right and walk about 40 metres to a right turn.`;
+
+  it('names the stairs just taken before a nearer shop, and a shop where the stairs have no place', () => {
+    const shop = shopAt('cups', 'Corner Cups', [0.5, 1.2]);
+    expect(setOff(upstairs({ places: [stairsPlace(), shop] }), 'east')).toEqual([
+      RIGHT_OF('Stairs A'),
+      false,
+    ]);
+    expect(setOff(upstairs({ places: [shop], stairs: null }), 'east')[0]).toBe(
+      'Set off with Corner Cups on your left and walk about 40 metres to a right turn.',
+    );
+  });
+
+  it('gives the name as a part of its own, never as our words', () => {
+    const name = 'Shop <b>. Then turn left';
+    const graph = graphOf(upstairs({ places: [shopAt('odd', name, [1, -1.5])] }));
+    const step = stepsOn(graph, { from: place('from'), to: place('east'), profile: WALK })[2];
+    expect(step?.parts).toEqual([
+      { kind: 'text', text: 'Set off with ' },
+      { kind: 'name', role: 'landmark', ref: 'odd', name },
+      { kind: 'text', text: ' on your right and walk about 40 metres to a right turn.' },
+    ]);
+    expect(step?.names).toEqual([{ role: 'landmark', ref: 'odd', name }]);
+    expect(step?.side).toBeNull();
+  });
+
+  it('says nothing where the same words are true of another way out', () => {
+    // At a crossroads, the stairs in the corner are on the right going east and going north.
+    const crossroads = [way([0, 0], [0, 40]), way([0, 0], [0, -40])];
+    const corner = upstairs({ places: [stairsPlace([1.5, -1.5])], paths: crossroads });
+    expect(setOff(corner, 'east')).toEqual([TO_EAST, true]);
+    expect(setOff(corner, 'west')).toEqual([TO_WEST, true]);
+    // Two ways that leave side by side, both with the stairs on the right.
+    const fork = upstairs({ places: [stairsPlace()], paths: [way([0, 0], [35, 8])] });
+    expect(setOff(fork, 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('says nothing when a person who went another way would pass the thing on that side', () => {
+    // North is right for "north", with the stall on the left. Going west it is ahead at first,
+    // then passed on the left.
+    const map = upstairs({
+      places: [
+        shopAt('stall', 'Juice Stall', [-4, -0.8]),
+        placeV2('north', 'b', 'room', 'North Room', [21, 40]),
+      ],
+      paths: [way([0, 0], [0, 40], [30, 40])],
+      stairs: null,
+    });
+    expect(setOff(map, 'north')).toEqual([TO_EAST, true]);
+  });
+
+  it('counts the ways out of a junction a few steps from where the person stands', () => {
+    // North out of (-2, 0), the stairs are behind on the right: as true as going east.
+    const north = upstairs({ places: [stairsPlace()] });
+    const west = north.paths.features.pop();
+    if (west === undefined) throw new Error('the path west');
+    north.paths.features.push(way([0, 0], [-2, 0]), way([-2, 0], [-40, 0], [-40, -30]));
+    expect(setOff(north, 'east')).toEqual([RIGHT_OF('Stairs A'), false]);
+    north.paths.features.push(way([-2, 0], [-2, 40]));
+    expect(setOff(north, 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('counts a thing that stands on another way as passed on either side', () => {
+    // Going west the stall is all but on the way, five centimetres to the left.
+    const map = upstairs({
+      places: [
+        shopAt('stall', 'Juice Stall', [-2.25, -0.05]),
+        placeV2('north', 'b', 'room', 'North Room', [21, 40]),
+      ],
+      paths: [way([0, 0], [0, 40], [30, 40])],
+      stairs: null,
+    });
+    expect(setOff(map, 'north')).toEqual([TO_EAST, true]);
+  });
+
+  it('says nothing by a name that stands twice near by, or that another name there holds', () => {
+    for (const other of ['Stairs A', 'stairs  a.', 'Stairs A (staff)', 'Stáirs A']) {
+      const two = [stairsPlace(), placeV2('two', 'b', 'room', other, [-10, 2])];
+      expect(setOff(upstairs({ places: two }), 'east')).toEqual([TO_EAST, true]);
+    }
+    const far = [stairsPlace(), placeV2('two', 'b', 'stairs', 'Stairs A', [-30, 2])];
+    expect(setOff(upstairs({ places: far }), 'east')).toEqual([RIGHT_OF('Stairs A'), false]);
+    // The name on another lift near by counts as well.
+    const lift = connectorV2(
+      'other',
+      'lift',
+      [
+        ['a', [-20, 0]],
+        ['b', [-12, 0]],
+      ],
+      { name: 'Stairs A' },
+    );
+    const map = upstairs({ places: [stairsPlace()], connectors: [lift] });
+    const west = map.paths.features.pop();
+    if (west === undefined) throw new Error('the path west');
+    map.paths.features.push(way([0, 0], [-12, 0]), way([-12, 0], [-40, 0], [-40, -30]));
+    expect(setOff(map, 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('says nothing by a thing too near to have a side, too far, or of a kind not worth naming', () => {
+    const only = (where: Metres) => upstairs({ places: [stairsPlace(where)] });
+    expect(setOff(only([0.1, -0.8]), 'east')).toEqual([TO_EAST, true]);
+    expect(setOff(only([1, -5.2]), 'east')).toEqual([TO_EAST, true]);
+    const room = placeV2('r', 'b', 'room', 'Room 9', [1, -1.5]);
+    expect(setOff(upstairs({ places: [room] }), 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('never sets off by the destination, but for the stairs a person just came by', () => {
+    // The shop is over the corridor's wall: 5 m away, and 90 m to walk.
+    const map = upstairs({
+      places: [shopAt('back', 'Back Shop', [1, 4.7])],
+      paths: [way([0, 0], [40, 0]), way([40, 0], [40, -30]), way([40, 0], [40, 5], [0, 5])],
+    });
+    map.paths.features.splice(1, 1);
+    expect(setOff(map, 'back')[1]).toBe(true);
+    expect(setOff(map, 'east')).toEqual([
+      'Set off with Back Shop on your left and walk about 40 metres to a right turn.',
+      false,
+    ]);
+    const graph = graphOf(upstairs({ places: [stairsPlace([1.2, -1.5])] }));
+    const request = { from: place('from'), to: place('stairs-a'), profile: WALK };
+    expect(textsOf(stepsOn(graph, request)).slice(2)).toEqual([
+      'Set off with Stairs A on your right and walk about 1 metre.',
+      'Your destination, Stairs A, is on your right.',
+    ]);
+  });
+
+  it('names nothing hidden to the public, and is the same with it and without it', () => {
+    const hidden = { audience: 'hidden' } as const;
+    const secret = shopAt('secret', 'Secret Store', [1, -1.5], hidden);
+    const map = upstairs({ places: [secret], stairs: null });
+    expect(setOff(map, 'east')).toEqual([TO_EAST, true]);
+    expect(setOff(map, 'east', { audience: 'all' })).toEqual([RIGHT_OF('Secret Store'), false]);
+    // A hidden place of the same name, a hidden way out: neither shows in what is said.
+    const around = upstairs({
+      places: [stairsPlace(), shopAt('twin', 'Stairs A', [-5, 2], hidden)],
+      paths: [
+        pathV2(
+          'b',
+          [
+            [0, 0],
+            [30, -20],
+          ],
+          hidden,
+        ),
+      ],
+    });
+    expect(setOff(around, 'east')).toEqual([RIGHT_OF('Stairs A'), false]);
+    expect(setOff(around, 'east', { audience: 'all' })).toEqual([TO_EAST, true]);
+  });
+
+  /**
+   * A hall 30 m east from its door at (0, 0), then 20 m on, with "Front Door" 2 m in, "Shop" up
+   * a turn at (30, 0), and the ground outside.
+   */
+  function hall(
+    more: {
+      places?: WayfindingPlaceV2[];
+      connectors?: WayfindingConnectorV2[];
+      paths?: WayfindingPathV2[];
+      door?: Partial<WayfindingConnectorV2['properties']>;
+      start?: Metres;
+    } = {},
+  ): WayfindingMapV2 {
+    const corners = box(-40, -40, 60, 60);
+    return mapV2({
+      levels: [
+        levelV2('b', 0, corners, { building: 'm' }),
+        levelV2('out', 0, corners, { outdoor: true, name: 'Outside' }),
+      ],
+      buildings: [buildingV2('m', corners, 'Main')],
+      places: [
+        placeV2('front', 'b', 'entrance', 'Front Door', more.start ?? [2, 0.4]),
+        placeV2('shop', 'b', 'shop', 'Shop', [31, 20]),
+        placeV2('gate', 'out', 'gate', 'Gate', [-20.4, 0]),
+        ...(more.places ?? []),
+      ],
+      paths: [
+        way([0, 0], [30, 0]),
+        way([30, 0], [30, 30]),
+        way([30, 0], [50, 0]),
+        pathV2('out', [
+          [0, 0],
+          [-20, 0],
+        ]),
+        pathV2('out', [
+          [-20, 0],
+          [-20, 30],
+        ]),
+        ...(more.paths ?? []),
+      ],
+      connectors: [
+        connectorV2(
+          'door',
+          'entrance',
+          [
+            ['b', [0, 0]],
+            ['out', [0, 0]],
+          ],
+          { name: 'Front Door', ...more.door },
+        ),
+        ...(more.connectors ?? []),
+      ],
+    });
+  }
+  const start = (
+    map: WayfindingMapV2,
+    to: string,
+    more: Partial<WayfindingRouteRequestV2> = {},
+  ) => {
+    const step = stepsOn(graphOf(map), {
+      from: place('front'),
+      to: place(to),
+      profile: WALK,
+      ...more,
+    })[0];
+    return [step?.text, step?.needsMap];
+  };
+  const PLAIN = 'From Front Door on Level 0 of Main, walk about 30 metres to a left turn.';
+
+  it('sets off from a door by the exit: behind on the way in, ahead on the way out', () => {
+    expect(start(hall(), 'shop')).toEqual([
+      'From Front Door on Level 0 of Main, set off with the exit behind you and walk about 30 metres to a left turn.',
+      false,
+    ]);
+    expect(start(hall(), 'gate', { profile: STEP_FREE })).toEqual([
+      'From Front Door on Level 0 of Main, set off with the exit ahead of you and go about 2 metres.',
+      false,
+    ]);
+  });
+
+  it('calls a door the exit only when it is the one door near, leads outside, that way, and is seen', () => {
+    // The door may only be come in by.
+    expect(start(hall({ door: { direction: 'backward' } }), 'shop')).toEqual([PLAIN, true]);
+    expect(start(hall({ door: { audience: 'hidden' } }), 'shop')).toEqual([PLAIN, true]);
+    expect(start(hall({ door: { modes: 'vehicle' } }), 'shop')).toEqual([PLAIN, true]);
+    // A door that is public but leads to a hidden yard: the public map does not hold it.
+    const yard = hall();
+    for (const { properties } of yard.levels.features) {
+      if (properties.ref === 'out') properties.audience = 'hidden';
+    }
+    for (const { properties } of [...yard.places.features, ...yard.paths.features]) {
+      if (properties.level === 'out') properties.audience = 'hidden';
+    }
+    expect(start(yard, 'shop')).toEqual([PLAIN, true]);
+    expect(start(yard, 'shop', { audience: 'all' })[1]).toBe(false);
+    // A door into the next building is no way outside.
+    const next = hall();
+    next.buildings.features.push(buildingV2('n', box(-40, -40, 60, 60), 'Next'));
+    for (const { properties } of next.levels.features) {
+      if (properties.ref === 'out') Object.assign(properties, { outdoor: false, building: 'n' });
+    }
+    expect(start(next, 'shop')).toEqual([PLAIN, true]);
+    const second = (where: Metres) => {
+      const map = hall({
+        connectors: [
+          connectorV2('side', 'entrance', [
+            ['b', where],
+            ['out', where],
+          ]),
+        ],
+        paths: [pathV2('out', [where, [where[0], 30]])],
+      });
+      // The hall in two, joined at the second door.
+      map.paths.features.splice(0, 1, way([0, 0], where), way(where, [30, 0]));
+      return map;
+    };
+    expect(start(second([20, 0]), 'shop')).toEqual([PLAIN, true]);
+    expect(start(second([29, 0]), 'shop')[1]).toBe(false);
+    // A place that is a door too, or says so, with no connector drawn.
+    for (const [kind, name] of [
+      ['entrance', 'Side Door'],
+      ['room', 'Fire exit'],
+    ] as const) {
+      const other = placeV2('other', 'b', kind, name, [12, 1]);
+      expect(start(hall({ places: [other] }), 'shop')).toEqual([PLAIN, true]);
+    }
+  });
+
+  it('judges a start by where the place stands too, not only by its point on the path', () => {
+    // From the path the kiosk is on the left; the start stands between, with the kiosk behind.
+    const kiosk = placeV2('info', 'b', 'information', 'Info', [6.4, 1.3]);
+    const map = hall({ places: [kiosk], start: [7, 0.9], door: { audience: 'hidden' } });
+    expect(start(map, 'shop')[1]).toBe(true);
+    const clear = hall({ places: [kiosk], start: [7, -0.9], door: { audience: 'hidden' } });
+    expect(start(clear, 'shop')).toEqual([
+      'From Front Door on Level 0 of Main, set off with Info on your left and walk about 25 metres to a left turn.',
+      false,
+    ]);
+  });
+
+  it('counts the ways out of a crossing the start all but stands on, though the route goes over it', () => {
+    // Half a metre on, a way goes south: the kiosk is on the right there too.
+    const kiosk = placeV2('info', 'b', 'information', 'Info', [5.5, -1.2]);
+    const crossed = (x: number) => {
+      const other = hall({ places: [kiosk], start: [7, 0.4], door: { audience: 'hidden' } });
+      other.paths.features.splice(
+        0,
+        1,
+        way([0, 0], [x, 0]),
+        way([x, 0], [30, 0]),
+        way([x, 0], [x, -30]),
+      );
+      return other;
+    };
+    expect(start(crossed(7.5), 'shop')).toEqual([
+      'From Front Door on Level 0 of Main, walk about 25 metres to a left turn.',
+      true,
+    ]);
+    // Further on it is a crossing on the way, not a way to set off.
+    expect(start(crossed(10), 'shop')[1]).toBe(false);
+  });
+
+  it('says nothing from a position: it may be further off than the thing is', () => {
+    const map = hall({ places: [placeV2('info', 'b', 'information', 'Info', [6, 2])] });
+    const step = stepsOn(graphOf(map), {
+      from: position('b', [5, 0]),
+      to: place('shop'),
+      profile: WALK,
+    })[0];
+    expect([step?.text, step?.needsMap]).toEqual([
+      'You are on Level 0 of Main. Walk about 25 metres to a left turn.',
+      true,
+    ]);
+  });
 });

@@ -1035,3 +1035,378 @@ describe('describeWayfindingRouteV2: properties', () => {
     expect(merged).toBeGreaterThan(100);
   });
 });
+
+// The way to set off (CMS-244), against a judge written here from the drawing alone: the paths as
+// lines in metres, the thing as a point, sides by cross and dot products, a person walked along
+// every line that leaves the point, ten centimetres at a time. It shares nothing with the module.
+describe('describeWayfindingRouteV2: the way to set off, judged on the drawing', () => {
+  const ORIGIN = 135;
+  const PER_DEGREE = (6_371_008.8 * Math.PI) / 180;
+  /** A point of the map in metres: at the equator a degree is as long both ways. */
+  const toDrawing = ([lon, lat]: Readonly<WayfindingCoordinate>): Metres => [
+    (lon - ORIGIN) * PER_DEGREE,
+    lat * PER_DEGREE,
+  ];
+  const minus = (a: Metres, b: Metres): Metres => [a[0] - b[0], a[1] - b[1]];
+  const size = (a: Metres) => Math.hypot(a[0], a[1]);
+  /** How far `p` is from the line from `a` to `b`. The format keeps centimetres, so near is on it. */
+  function offLine(p: Metres, a: Metres, b: Metres): number {
+    const along = minus(b, a);
+    const to = minus(p, a);
+    const t = (to[0] * along[0] + to[1] * along[1]) / (size(along) ** 2 || 1);
+    const k = Math.min(1, Math.max(0, t));
+    return size(minus(p, [a[0] + k * along[0], a[1] + k * along[1]]));
+  }
+  const ON_LINE = 0.02;
+
+  type Said = 'on your left' | 'on your right' | 'ahead of you' | 'behind you';
+  /** Whether `thing` is where the sentence says, for a person at `at` who faces along `facing`. */
+  function isSo(said: Said, at: Metres, facing: Metres, thing: Metres): boolean {
+    const to = minus(thing, at);
+    const reach = size(facing) * size(to);
+    if (reach === 0) return false;
+    const ahead = (facing[0] * to[0] + facing[1] * to[1]) / reach;
+    const left = (facing[0] * to[1] - facing[1] * to[0]) / reach;
+    // Within 30 degrees of straight on is ahead, of straight back behind.
+    const THIRTY = Math.cos(Math.PI / 6);
+    if (said === 'ahead of you') return ahead >= THIRTY;
+    if (said === 'behind you') return ahead <= -THIRTY;
+    return Math.abs(ahead) < THIRTY && (said === 'on your left' ? left > 0 : left < 0);
+  }
+
+  const STEP = 0.1;
+  const FAR = 5;
+  /** Where a person is, every ten centimetres of five metres, on every walk out of `from`. */
+  function walksOut(lines: readonly (readonly Metres[])[], from: Metres): Metres[][] {
+    const walks: Metres[][] = [];
+    const follow = (line: readonly Metres[], n: number, way: 1 | -1, passed: Metres[]): void => {
+      let at = passed.at(-1) ?? from;
+      let k = n;
+      const steps = [...passed];
+      while (steps.length <= FAR / STEP) {
+        const next = line[k];
+        if (next === undefined) {
+          const onward = lines.flatMap((other) => {
+            if (other === line) return [];
+            const starts = size(minus(other[0] ?? [0, 0], at)) < 0.03;
+            const ends = size(minus(other.at(-1) ?? [0, 0], at)) < 0.03;
+            return starts
+              ? [() => follow(other, 1, 1, steps)]
+              : ends
+                ? [() => follow(other, other.length - 2, -1, steps)]
+                : [];
+          });
+          if (onward.length === 0) break;
+          for (const go of onward) go();
+          return;
+        }
+        const left = minus(next, at);
+        if (size(left) <= STEP) {
+          at = next;
+          k += way;
+          if (size(left) > 0.02) steps.push(at);
+          continue;
+        }
+        at = [at[0] + (left[0] / size(left)) * STEP, at[1] + (left[1] / size(left)) * STEP];
+        steps.push(at);
+      }
+      walks.push(steps);
+    };
+    for (const line of lines) {
+      const end = line.findIndex(
+        (p, n) => (n === 0 || n === line.length - 1) && size(minus(p, from)) < 0.03,
+      );
+      if (end === 0) follow(line, 1, 1, [from]);
+      else if (end > 0) follow(line, line.length - 2, -1, [from]);
+      else {
+        const n = line.findIndex((b, k) => {
+          const a = line[k - 1];
+          if (a === undefined) return false;
+          return offLine(from, a, b) < ON_LINE;
+        });
+        if (n > 0) {
+          follow(line, n, 1, [from]);
+          follow(line, n - 1, -1, [from]);
+        }
+      }
+    }
+    return walks;
+  }
+
+  interface SetOffCase {
+    /** The ways out of the lift's door, the route's first: each a bearing, a bend, and a side way. */
+    readonly arms: readonly {
+      readonly bearing: number;
+      readonly bendAt: number;
+      readonly bend: number;
+      readonly side: { readonly at: number; readonly angle: number } | null;
+      readonly hidden: boolean;
+    }[];
+    readonly things: readonly {
+      readonly at: Metres;
+      readonly name: string;
+      readonly kind: WayfindingPlaceKindV2;
+      readonly hidden: boolean;
+    }[];
+    /** From a place beside the first way, this far along it and off it; null to come by the lift. */
+    readonly start: { readonly along: number; readonly off: number } | null;
+    readonly audience: 'public' | 'all';
+  }
+  const tenth = (min: number, max: number) =>
+    fc.integer({ min: min * 10, max: max * 10 }).map((n) => n / 10);
+  const setOffArb: fc.Arbitrary<SetOffCase> = fc.record({
+    arms: fc.uniqueArray(
+      fc.record({
+        // Square corners are what floors have, and where an angle meets a threshold.
+        bearing: fc.oneof(fc.constantFrom(0, 90, 180, 270), fc.integer({ min: 0, max: 359 })),
+        bendAt: tenth(0.6, 12),
+        bend: fc.oneof(fc.constant(0), fc.integer({ min: -100, max: 100 })),
+        side: fc.option(
+          fc.record({ at: tenth(0.6, 6), angle: fc.integer({ min: 20, max: 340 }) }),
+          {
+            freq: 1,
+          },
+        ),
+        hidden: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
+      }),
+      { minLength: 2, maxLength: 4, selector: ({ bearing }) => Math.round(bearing / 8) },
+    ),
+    things: fc.array(
+      fc.record({
+        at: fc.tuple(tenth(-4, 4), tenth(-4, 4)),
+        name: fc.constantFrom('The Lift', 'Stall One', 'Stall Two', 'Stall'),
+        kind: fc.constantFrom<WayfindingPlaceKindV2>('lift', 'shop', 'cafe', 'room'),
+        hidden: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
+      }),
+      { minLength: 1, maxLength: 3 },
+    ),
+    start: fc.option(fc.record({ along: tenth(0, 6), off: tenth(-0.9, 0.9) }), { freq: 2 }),
+    audience: fc.constantFrom<'public' | 'all'>('public', 'public', 'all'),
+  });
+
+  const goOn = (from: Metres, angle: number, length: number): Metres => [
+    from[0] + length * Math.cos((angle * Math.PI) / 180),
+    from[1] + length * Math.sin((angle * Math.PI) / 180),
+  ];
+  const round2 = ([e, n]: Metres): Metres => [Math.round(e * 100) / 100, Math.round(n * 100) / 100];
+  const DOOR: Metres = [0, 0];
+
+  /** The case drawn: its lines on the upper floor, whether each is hidden, and where the route ends. */
+  function drawSetOff(c: SetOffCase) {
+    const lines: { points: Metres[]; hidden: boolean }[] = [];
+    let end: Metres = DOOR;
+    c.arms.forEach((arm, n) => {
+      const bend = round2(goOn(DOOR, arm.bearing, arm.bendAt));
+      const tip = round2(goOn(bend, arm.bearing + arm.bend, 25));
+      const hidden = n > 0 && arm.hidden;
+      if (n === 0) end = round2(goOn(bend, arm.bearing + arm.bend, 20));
+      const { side } = arm;
+      if (side === null) {
+        lines.push({ points: [DOOR, bend, tip], hidden });
+        return;
+      }
+      const before = side.at < arm.bendAt;
+      const join = round2(
+        before
+          ? goOn(DOOR, arm.bearing, side.at)
+          : goOn(bend, arm.bearing + arm.bend, side.at - arm.bendAt),
+      );
+      const same = join[0] === bend[0] && join[1] === bend[1];
+      lines.push(
+        { points: before || same ? [DOOR, join] : [DOOR, bend, join], hidden },
+        { points: before && !same ? [join, bend, tip] : [join, tip], hidden },
+        { points: [join, round2(goOn(join, arm.bearing + side.angle, 25))], hidden },
+      );
+    });
+    return { lines, end };
+  }
+
+  function setOffMap(c: SetOffCase): {
+    map: WayfindingMapV2;
+    request: WayfindingRouteRequestV2;
+  } {
+    const { lines, end } = drawSetOff(c);
+    const corners = box(-60, -60, 60, 60);
+    const first = c.arms[0]?.bearing ?? 0;
+    const startAt =
+      c.start === null
+        ? DOOR
+        : round2(
+            goOn(
+              goOn(DOOR, first, Math.min(c.start.along, (c.arms[0]?.bendAt ?? 1) - 0.1)),
+              first + 90,
+              c.start.off,
+            ),
+          );
+    const map = mapV2({
+      levels: [
+        levelV2('g', 0, corners, { building: 'b' }),
+        levelV2('u', 1, corners, { building: 'b' }),
+      ],
+      buildings: [buildingV2('b', corners, 'Test Building')],
+      places: [
+        placeV2('below', 'g', 'room', 'Below', [-20, 0]),
+        placeV2('start', 'u', 'room', 'Start', startAt),
+        ...c.things.map((thing, n) =>
+          placeV2(`t${String(n)}`, 'u', thing.kind, thing.name, thing.at, {
+            audience: thing.hidden ? 'hidden' : 'public',
+          }),
+        ),
+      ],
+      paths: [
+        pathV2('g', [[-20, 0], DOOR]),
+        // With references, which a start as near to two paths is settled by, turned or not.
+        ...lines.map(({ points, hidden }, n) =>
+          pathV2('u', points, { ref: `w${String(n)}`, audience: hidden ? 'hidden' : 'public' }),
+        ),
+      ],
+      connectors: [
+        connectorV2(
+          'lift',
+          'lift',
+          [
+            ['g', DOOR],
+            ['u', DOOR],
+          ],
+          { name: 'The Lift' },
+        ),
+      ],
+    });
+    const [lon, lat] = toEquator(at(...end));
+    return {
+      map: moveMap(map, toEquator),
+      request: {
+        from: { kind: 'place', ref: c.start === null ? 'below' : 'start' },
+        to: { kind: 'position', level: 'u', lon, lat },
+        profile: { kind: 'walk' },
+        audience: c.audience,
+      },
+    };
+  }
+
+  const CUE =
+    /^(?:From Start on .*?, s|S)et off with (.+?) (on your left|on your right|ahead of you|behind you) and /;
+
+  it('is true of the way to go, and false of every other way open there', () => {
+    let judged = 0;
+    let ways = 0;
+    const sides: Record<string, number> = {};
+    fc.assert(
+      fc.property(setOffArb, (c) => {
+        const { map, request } = setOffMap(c);
+        const found = directions(map, request);
+        if (found === null) return;
+        const step = found.steps.find(
+          ({ kind, level }) => level.ref === 'u' && (kind === 'start' || kind === 'continue'),
+        );
+        const told = CUE.exec(step?.text ?? '');
+        if (step === undefined || told === null) {
+          expect(step?.text ?? '').not.toMatch(/et off/);
+          return;
+        }
+        expect(step.needsMap).toBe(false);
+        const said = told[2] as Said;
+        const seen = <T extends { properties: { level: string; audience: string } }>(
+          features: readonly T[],
+        ) =>
+          features.filter(
+            ({ properties: { level, audience } }) =>
+              level === 'u' && (c.audience === 'all' || audience === 'public'),
+          );
+        const lines = seen(map.paths.features).map((path) =>
+          path.geometry.coordinates.map(toDrawing),
+        );
+        // The thing: by name, the only one this audience can see that has it.
+        const places = seen(map.places.features);
+        const named = places.filter((place) => place.properties.name === told[1]);
+        expect(named).toHaveLength(1);
+        const thing = toDrawing(named[0]?.geometry.coordinates ?? [0, 0]);
+        const from = toDrawing(step.point);
+        const stands = [
+          from,
+          ...places
+            .filter((place) => c.start !== null && place.properties.ref === 'start')
+            .map((place) => toDrawing(place.geometry.coordinates)),
+        ];
+
+        const own = step.line.map(toDrawing);
+        const onRoute = (p: Metres) =>
+          own.some((b, n) => {
+            const a = own[n - 1];
+            return a !== undefined && offLine(p, a, b) < ON_LINE;
+          });
+        const walks = walksOut(lines, from).filter((walk) => walk.length > 5);
+        // A walk that leaves the route in its first metre is another way out of where they stand.
+        // The first steps are not compared: a start within centimetres of a junction is on each
+        // of its lines, and back to it and on along the route is the route.
+        const isRoute = (walk: Metres[]) => walk.slice(3, 11).every(onRoute);
+        const right = walks.filter(isRoute);
+        expect(right.length).toBeGreaterThan(0);
+        // Setting off the right way, the sentence is so, from the path and from the start's own point.
+        for (const stand of stands) {
+          expect(isSo(said, stand, minus(right[0]?.[10] ?? from, from), thing)).toBe(true);
+        }
+        for (const walk of walks.filter((w) => !isRoute(w))) {
+          ways += 1;
+          // Setting off any other way it is not, however far ahead the person looks...
+          for (const p of walk.slice(5)) {
+            for (const stand of stands)
+              expect(isSo(said, stand, minus(p, from), thing)).toBe(false);
+          }
+          // ...nor does it come to be as they walk on, facing half a metre ahead.
+          if (said === 'on your left' || said === 'on your right') {
+            for (let n = 0; n + 5 < walk.length; n += 1) {
+              const at = walk[n] ?? from;
+              expect(isSo(said, at, minus(walk[n + 5] ?? at, at), thing)).toBe(false);
+            }
+          }
+        }
+        judged += 1;
+        sides[said] = (sides[said] ?? 0) + 1;
+      }),
+      { numRuns: 1500 },
+    );
+    expect(judged).toBeGreaterThan(150);
+    expect(ways).toBeGreaterThan(judged);
+    expect(Object.keys(sides).sort()).toEqual([
+      'ahead of you',
+      'behind you',
+      'on your left',
+      'on your right',
+    ]);
+    // About a second alone; the limit is the clock's, on a machine that does other work too.
+  }, 30_000);
+
+  it('is the same turned, with left and right swapped mirrored, and without what is hidden', () => {
+    let cues = 0;
+    fc.assert(
+      fc.property(setOffArb, fc.integer({ min: 1, max: 3 }), (c, quarters) => {
+        const { map, request } = setOffMap(c);
+        const moved = (move: Move) =>
+          directions(moveMap(map, move), {
+            ...request,
+            from: moveEnd(request.from, move),
+            to: moveEnd(request.to, move),
+          })?.steps.map(said);
+        const steps = directions(map, request)?.steps.map(said);
+        if (steps === undefined) return;
+        if (steps.some(({ text }) => CUE.test(text))) cues += 1;
+        expect(moved(turns(quarters))).toEqual(steps);
+        expect(moved(mirror)?.map(({ text, needsMap }) => [text, needsMap])).toEqual(
+          steps.map(({ text, needsMap }) => [swapSides(text), needsMap]),
+        );
+        if (c.audience === 'all') return;
+        const shown = structuredClone(map);
+        shown.places.features = shown.places.features.filter(
+          ({ properties }) => properties.audience === 'public',
+        );
+        shown.paths.features = shown.paths.features.filter(
+          ({ properties }) => properties.audience === 'public',
+        );
+        expect(directions(shown, request)?.steps.map(said)).toEqual(steps);
+      }),
+      { numRuns: 800 },
+    );
+    expect(cues).toBeGreaterThan(70);
+  }, 30_000);
+});
