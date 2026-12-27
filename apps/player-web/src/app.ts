@@ -804,9 +804,9 @@ export class PlayerApp {
       },
       {
         onRevoked,
-        onActivated: () => {
+        onActivated: (publicationId, repair) => {
           // The main zone and every band, also for a repair of the same publication (LYX-02).
-          playback.wake();
+          playback.wake(repair ? undefined : publicationId);
           heartbeat.notifyChange();
           placeEmergency();
         },

@@ -1121,7 +1121,7 @@ Facts that follow from the SQL:
   if (rule.end > rule.start) return rule.days[day] === true && rule.start <= time && time < rule.end;
   return (rule.days[day] === true && time >= rule.start) || (rule.days[(day + 6) % 7] === true && time < rule.end);
   ```
-  String compares, as working hours do; `'24:00'` is greater than every `time`. Since CMS-199 it takes the event and the wall clock, and reads the first and the last day a version 8 event may have (`docs/portal-v2/schedule-event-dates.md` section 1).
+  String compares, as working hours do; `'24:00'` is greater than every `time`. Since CMS-199 it takes the event and the wall clock, and reads the first and the last day a version 8 event may have (`docs/portal-v2/schedule-event-dates.md` section 1). The input, the DTO and the statements below carry both days too, required and null for none (sections 5 and 7 there).
 - `ScheduleEventInputSchema = z.object({ playlistId: PlaylistIdSchema, ...scheduleRuleShape }).strict().superRefine(checkScheduleRule)`.
 - `ScheduleInputSchema = z.object({ name: NameSchema, description: DescriptionInputSchema.optional(), defaultPlaylistId: PlaylistIdSchema, events: z.array(ScheduleEventInputSchema).max(ABSOLUTE.maxScheduleEvents) }).strict()`, `type ScheduleInput`. One schema for POST and PUT. On PUT an absent `description` is left as it is; null clears it (as the playlist PUT). Doc comment: **a refusal of this body names its fields with dots**, as `parseInput` (apps/api/src/errors.ts:46) joins zod paths: `name`, `description`, `defaultPlaylistId`, `events.3.playlistId`, `events.3.days`, `events.3.start`, `events.3.end` (the event index counts from 0). The API's own playlist check (section 5) and the portal's mapping (section 7) use the same strings. The bracket form (`events[n].playlist`) belongs to push issues only.
 - `ScheduleEventDtoSchema = z.object({ playlist: PlaylistRefSchema, ...scheduleRuleShape }).strict()`.
@@ -1389,6 +1389,7 @@ It names what the events ask for at the corrected clock, so "wrong content at 9"
   - `TextInput type="time" width="sm"` "Start" and "End" (reuse the `.tx-screen-detail-pair` idea in the feature's own CSS);
   - `IconButton`s "Move event N up", "Move event N down" (disabled at the ends; focus stays on the moved event's button, the `moveItem` pattern of features/playlists/editor/PlaylistEditor.tsx:133) and "Remove event N".
   - Under the times, when `endsNextDay`: the hint "Ends the next day."
+  - Since CMS-199, under the times and before the buttons: `TextInput type="date"` "First day" and "Last day", both optional, with what they mean in words (`schedule-event-dates.md` section 7). The help texts are `scheduleHelp` in `lib/schedules.ts`, which names dates where the fields are shown.
   - Errors sit under their control with `aria-invalid` and `aria-describedby`. A Save that fails validation shows the error summary Banner and **focuses the summary** (`summaryRef.current?.focus()` after the frame, as AppEditor.tsx:146-155 does). Each summary entry is a link that focuses its control: the Name and Description fields, `schedule-default-playlist`, and for an event `schedule-event-{n}-playlist`, `schedule-event-{n}-day-0` (a days error) or `schedule-event-{n}-start` (a time error), found by the test ids already listed (`[data-testid="…"]` inside the form); AppEditor's class-per-field lookup has no per-event form. Entries read "Event 3: Choose a playlist."
   - **Focus after adding and removing.** "Add event" focuses the new event's Playlist select. "Remove event N" focuses the Remove button of the event that takes its place; when the last event of the list was removed, the previous event's Remove button; when no event is left, "Add event". Focus never falls to the body.
   - Because every control sits in a fieldset named "Event N", each has a unique accessible name with 50 events on the page.
@@ -1548,7 +1549,7 @@ Product intent this slice does not meet. The slice 3 section of stage-b.md keeps
 | Spec 11 r3, SCH-03 | Repeated hour runs once | It runs twice. |
 | SCH-05 | Lord Howe 30-minute shift | Wall-clock predicate; pinned by a test, not conformant in the gap and repeat. |
 | Spec 6.7, SCH-08 | "What plays at" preview equal to the player | Not built. The evaluator (`eventCovers`) is shared code, so the preview can reuse it. |
-| SCH-09, SCH-10 | Date ranges, one-off dated overrides | Weekly only. **Dated events will cost manifest v5**, because v4 is frozen when 0.4.0 is released. Media availability windows cover "only between these dates": an event whose items are all outside their windows lets the next covering event play (section 6, rule 4), so a dated notice can sit above a standing event at the same times. |
+| SCH-09, SCH-10 | Date ranges, one-off dated overrides | Weekly only. **Dated events will cost manifest v5**, because v4 is frozen when 0.4.0 is released. Media availability windows cover "only between these dates": an event whose items are all outside their windows lets the next covering event play (section 6, rule 4), so a dated notice can sit above a standing event at the same times. **Built since (CMS-199, manifest v8):** an optional first and last day on each event, the same day for a one-off (`schedule-event-dates.md`). |
 | Spec 11 r2, r7 | 14-day materialisation, tzdata record, time-sync gating | Not built; the fail-open rule stands in. |
 | SCH-06, SCH-11 | Zone change flow, zone picker | Sites are not editable yet. |
 
@@ -1577,7 +1578,7 @@ Questions 1 and 2 decided what was written. The defaults below were built (2026-
 |---|---|---|
 | 1 | A calendar or week grid now? README row B says "with a calendar". | No: an ordered list of weekly events. The grid is all-new CSS plus a keyboard equivalent; the list is the accessible form anyway. README row B is reworded. |
 | 2 | Overlapping events | Allowed; the higher one in the list plays (Move up, Move down). The alternative is to refuse overlaps, which needs no ordering but makes an exception inside a block mean splitting the block. |
-| 3 | One-off or dated events | Not in this slice; weekly only. Adding them later is manifest v5. |
+| 3 | One-off or dated events | Not in this slice; weekly only. Adding them later is manifest v5. Built since, as manifest v8 (CMS-199, `schedule-event-dates.md`). |
 | 4 | Must a schedule have a default playlist? | Yes. Working hours give a black screen when wanted. |
 | 5 | Items across all playlists of one schedule | At most the route limit, 200 (configurable to 500). |
 | 6 | Moment of change | Images and apps on the minute; a video finishes first. |
@@ -1679,7 +1680,7 @@ Open client questions (the build uses the default shown). Questions 6 to 9 are b
 |---|---|---|---|
 | 1 | A calendar or week grid now? README row B said "with a calendar". | No: an ordered list of weekly events. README row B is reworded. | A portal-only addition on the same data (all-new CSS and a keyboard equivalent); the list stays as the accessible form. |
 | 2 | Overlapping events | Allowed; the higher one in the list plays (Move up, Move down). | Refusing overlaps is a validation in the API and the editor; schedules saved meanwhile may hold overlaps. |
-| 3 | One-off or dated events | Not in this slice; weekly only. Media availability windows cover "only between these dates". | Manifest v5 and a new player version. |
+| 3 | One-off or dated events | Not in this slice; weekly only. Media availability windows cover "only between these dates". | Manifest v5 and a new player version. Built since, as manifest v8 (CMS-199, `schedule-event-dates.md`). |
 | 4 | Must a schedule have a default playlist? | Yes. Working hours give a black screen when wanted. | The column is `NOT NULL` and `publication.playlist_id` holds the default playlist: a schedule without one is a migration and a contract change. |
 | 5 | Items across all playlists of one schedule | At most the route limit, 200 (`LIMIT_MAX_PLAYLIST_ITEMS`, up to 500). | Raise the setting, or give schedules their own limit (marked `shortcut:` in capability.ts). |
 | 6 | Moment of change | Images and apps on the minute; a video finishes first. | Player change. |
@@ -2816,7 +2817,7 @@ Also deferred:
 - **Editor:** top and side presets; a template gallery. Done since: eight starting shapes in the create dialog (CMS-173, CMS-202; they are not presets, so only a band has the Band height field), and duplicating a layout from the list (CMS-188), and the edge fields per zone (the layout canvas editor's slice 1) and drag on the preview (its slice 2: select, resize by inner edges, move where there is room, snap; `layout-canvas-editor-plan.md`), and Fill width and Fill height (its slice 3), and the warning for the screens that use the layout and the preview opening on the first of them (its slice 4), and a name for each zone and edges typed in pixels (its question 7), and swapping two zones by drag or from the actions menu (CMS-184), and moving an edge or a zone by single pixels with the arrow keys (CMS-201).
 - **Zone content:** a media item or an app placed directly in a zone (since CMS-198 the editor chooses media and apps for a zone, and Save makes an ordinary playlist of them: `layout-canvas-editor-plan.md` section 4.19); fit per zone; stretch and none.
 - **Text band:** an explicit font size.
-- **Nesting:** layouts as schedule events, schedules in zones, dated events (all v6 once 0.5.0 is released).
+- **Nesting:** layouts as schedule events, schedules in zones, dated events (all v6 once 0.5.0 is released). Done since: dated events, as v8 (CMS-199); the other two wait for a later version.
 - **Player:** an atomic relayout (drain and swap); heartbeat v2 with per-zone state; `CapabilityProfile.maxVideoRegions`; the error log deduplicated by code and asset.
 - **Visual:** a background colour; z-order, overlap and transparency.
 - **Portal:** live content and 1:1 zoom in the preview; layouts in the Add-screen wizard and in bulk assign; the zones drawn on the screen page; a pre-push warning for old players (needs the player version on the server).

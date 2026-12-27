@@ -307,7 +307,13 @@ export interface PlanScheduleOptions {
   readonly webPagesEnabled?: boolean;
   /** Directories switched on (DIRECTORY_APPS_ENABLED, CMS-142); off by default, as publishing. */
   readonly directoryEnabled?: boolean;
+  /** Dates on events switched on (MANIFEST_V8_ENABLED, CMS-199); on by default. */
+  readonly datesEnabled?: boolean;
 }
+
+/** An event of a schedule to plan; one that names no dates is a weekly one. */
+export type FixtureEvent = Omit<SchedulePlanInput['events'][number], 'startDate' | 'endDate'> &
+  Partial<Pick<SchedulePlanInput['events'][number], 'startDate' | 'endDate'>>;
 
 /**
  * Plans each of the given playlists (keyed by id) as the API does: through `planPublication`
@@ -343,12 +349,14 @@ function planPlaylistOf(
 /** Plans a schedule over the given playlists (keyed by id) as the API does. */
 export function planSchedule(
   playlists: Readonly<Record<string, FixturePlaylist>>,
-  schedule: Pick<SchedulePlanInput, 'defaultPlaylistId' | 'events'>,
+  schedule: { readonly defaultPlaylistId: string; readonly events: readonly FixtureEvent[] },
   options: PlanScheduleOptions = {},
 ): PlanPublicationResult {
   const target = options.route ?? route();
   return planSchedulePublication({
-    ...schedule,
+    defaultPlaylistId: schedule.defaultPlaylistId,
+    events: schedule.events.map((event) => ({ startDate: null, endDate: null, ...event })),
+    datesEnabled: options.datesEnabled ?? true,
     planPlaylist: planPlaylistOf(playlists, options, target),
     route: target,
   });

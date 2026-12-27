@@ -5,9 +5,11 @@
  *
  * The player corrects its clock from the server's time, so a faked browser clock would not move
  * it (see the header of 06): the events here either cover every moment or a weekday three days
- * away in the site's zone (Australia/Melbourne), so no case can flip at midnight. The crossing
- * of an event edge is unit-tested only (apps/player-web/src/core/playback.test.ts). Schedules
- * are made through the API here; the portal journey (09) makes them through the UI.
+ * away in the site's zone (Australia/Melbourne), so no case can flip at midnight. The last case
+ * crosses two dates: its screen is offline, and its page's clock and running time move together,
+ * as on a device that stays on, so nothing corrects them. Other edges are unit-tested only
+ * (apps/player-web/src/core/playback.test.ts). Schedules are made through the API here; the
+ * portal journey (09) makes them through the UI.
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -61,15 +63,27 @@ async function playlistOf(label: string, media: MediaItem): Promise<string> {
   return id;
 }
 
-function scheduleWith(events: ScheduleInput['events']): ScheduleInput {
-  return { name: SCHEDULE_NAME, defaultPlaylistId: playlistA, events };
+type EventInput = ScheduleInput['events'][number];
+/** One schedule event; without `startDate` and `endDate` it is a weekly one. */
+type EventLike = Omit<EventInput, 'startDate' | 'endDate'> &
+  Partial<Pick<EventInput, 'startDate' | 'endDate'>>;
+
+function scheduleWith(events: readonly EventLike[]): ScheduleInput {
+  return {
+    name: SCHEDULE_NAME,
+    defaultPlaylistId: playlistA,
+    events: events.map((event) => ({ startDate: null, endDate: null, ...event })),
+  };
 }
 
 /** Pushes the screen's assigned content and waits until the player has adopted the publication. */
-async function pushAndAdopt(): Promise<StoredManifest['manifest']> {
+async function pushAndAdopt(
+  page: Page = player,
+  screenId: string = displayId,
+): Promise<StoredManifest['manifest']> {
   const response = await operator.api.post(
     '/api/push',
-    { displayIds: [displayId] },
+    { displayIds: [screenId] },
     { 'idempotency-key': randomUUID() },
   );
   expect(response.status(), await response.text()).toBe(200);
@@ -80,20 +94,19 @@ async function pushAndAdopt(): Promise<StoredManifest['manifest']> {
   const publicationId = body.results[0]?.publicationId;
   await expect
     .poll(
-      async () =>
-        (await readRecord<StoredManifest>(player, 'activeVersion'))?.manifest.publicationId,
+      async () => (await readRecord<StoredManifest>(page, 'activeVersion'))?.manifest.publicationId,
       { timeout: 90_000 },
     )
     .toBe(publicationId);
-  const stored = await readRecord<StoredManifest>(player, 'activeVersion');
+  const stored = await readRecord<StoredManifest>(page, 'activeVersion');
   if (stored === null) throw new Error('the player holds no active version');
   return stored.manifest;
 }
 
 /** Waits for `expected` on screen, then watches: nothing else and no blank moment for a while. */
-async function expectOnly(expected: MediaItem, what: string): Promise<void> {
-  await waitForLayer(player, what, (info) => info.assetId === expected.id);
-  const watched = await observePlayback(player, 6_000);
+async function expectOnly(expected: MediaItem, what: string, page: Page = player): Promise<void> {
+  await waitForLayer(page, what, (info) => info.assetId === expected.id);
+  const watched = await observePlayback(page, 6_000);
   expect(watched.sequence, what).toEqual([expected.id]);
   expect(watched.blankSamples, `blank samples of ${watched.samples}`).toBe(0);
 }
@@ -231,4 +244,73 @@ test('a schedule without events is pushed as its default playlist, below version
 
 test('the player saw no Content-Security-Policy violation while playing a schedule', async () => {
   expect(await cspViolations(player)).toEqual([]);
+});
+
+test('a dated event plays on its day and not after it, on a screen that is offline', async ({
+  browser,
+}) => {
+  const DAY_MS = 86_400_000;
+  const siteTime = (at: number) =>
+    new Intl.DateTimeFormat('sv-SE', {
+      timeZone: SITE_ZONE,
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }).format(at);
+  const now = Date.now();
+  const [hours = 0, minutes = 0] = siteTime(now).slice(11).split(':').map(Number);
+  // 06:00 at the site in two days, or an hour beside it when the clocks change before then. In
+  // UTC, the zone of this browser, it is still the day before.
+  const toTheDay = 2 * DAY_MS + ((6 - hours) * 60 - minutes) * 60_000;
+  const theDay = siteTime(now + toTheDay).slice(0, 10);
+
+  const context = await browser.newContext({
+    viewport: { width: 640, height: 360 },
+    timezoneId: 'UTC',
+  });
+  try {
+    const page = await context.newPage();
+    await page.clock.install({ time: now });
+    const display = await operator.api.createDisplay({
+      name: `ZZ sched dated ${runId}`,
+      canvas: { width: 1920, height: 1080 },
+    });
+    await openPlayer(page);
+    expect((await operator.api.claim(display.id, await pairingCode(page))).status()).toBe(200);
+    const { id } = await operator.api.createSchedule({
+      ...scheduleWith([
+        {
+          playlistId: playlistB,
+          days: EVERY_DAY,
+          start: '00:00',
+          end: '24:00',
+          startDate: theDay,
+          endDate: theDay,
+        },
+      ]),
+      name: `ZZ sched dated ${runId}`,
+    });
+    await operator.api.assignSchedule(display.id, id);
+
+    const manifest = await pushAndAdopt(page, display.id);
+    expect(manifest.schemaVersion).toBe(8);
+    expect(manifest.schedule?.events).toEqual([
+      {
+        playlist: 1,
+        days: EVERY_DAY,
+        start: '00:00',
+        end: '24:00',
+        startDate: theDay,
+        endDate: theDay,
+      },
+    ]);
+    await expectOnly(imageA, 'the default playlist, before the day', page);
+
+    await context.setOffline(true);
+    await page.clock.fastForward(toTheDay);
+    await expectOnly(imageB, "the event's playlist on its day", page);
+    await page.clock.fastForward(DAY_MS);
+    await expectOnly(imageA, 'the default playlist, the day after', page);
+  } finally {
+    await context.close();
+  }
 });
