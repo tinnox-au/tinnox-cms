@@ -530,6 +530,23 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     },
     { audits: ['player.revoke:success:operator'] },
   ),
+  'PATCH /api/displays/:id/sound': operator(async () => {
+    const display = await createDisplay(owner, org, 'Screen with sound');
+    return change(
+      () => send(owner, 'PATCH', `/api/displays/${display.id}/sound`, { muted: false }),
+      () => rowOf('display', display.id),
+    );
+  }),
+  'POST /api/displays/:id/mute': operator(async () => {
+    const display = await createDisplay(owner, org, 'Muted screen');
+    // Its sound is on, so that the mute changes something.
+    const on = await send(owner, 'PATCH', `/api/displays/${display.id}/sound`, { muted: false });
+    expect(on.status).toBe(200);
+    return change(
+      () => send(owner, 'POST', `/api/displays/${display.id}/mute`),
+      () => rowOf('display', display.id),
+    );
+  }),
   'POST /api/media': operator(async () => {
     const mediaIds = async (): Promise<string[]> =>
       (
@@ -2075,6 +2092,7 @@ describe('the desired pointer moves only to a publication the request inserted f
   const SUCCESS: Readonly<Record<string, number>> = {
     'POST /api/displays/:id/claim': 200,
     'POST /api/displays/:id/revoke-player': 200,
+    'POST /api/displays/:id/mute': 200,
     'POST /api/push': 200,
     'POST /api/members/:id/remove': 200,
     'POST /api/members/:id/sign-out': 200,
@@ -2572,6 +2590,28 @@ describe('the desired pointer moves only to a publication the request inserted f
       async () => {
         const display = await publishedDisplay('Revoked published screen');
         return () => send(owner, 'POST', `/api/displays/${display.id}/revoke-player`);
+      },
+      'published',
+    ],
+    [
+      'PATCH /api/displays/:id/sound',
+      'the sound of a published screen turned on',
+      async () => {
+        const display = await publishedDisplay('Published screen with sound');
+        return () => send(owner, 'PATCH', `/api/displays/${display.id}/sound`, { muted: false });
+      },
+      'published',
+    ],
+    [
+      'POST /api/displays/:id/mute',
+      'a published screen muted',
+      async () => {
+        const display = await publishedDisplay('Muted published screen');
+        const on = await send(owner, 'PATCH', `/api/displays/${display.id}/sound`, {
+          muted: false,
+        });
+        expect(on.status).toBe(200);
+        return () => send(owner, 'POST', `/api/displays/${display.id}/mute`);
       },
       'published',
     ],

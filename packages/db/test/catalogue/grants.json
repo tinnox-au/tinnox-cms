@@ -146,6 +146,8 @@
           "UPDATE (description)",
           "UPDATE (name)",
           "UPDATE (rotation)",
+          "UPDATE (sound_muted)",
+          "UPDATE (sound_volume)",
           "UPDATE (working_hours)"
         ]
       },

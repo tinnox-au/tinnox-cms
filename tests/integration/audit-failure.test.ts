@@ -506,6 +506,27 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       200,
     );
   }),
+  'display.sound': [
+    via(route('PATCH', ROUTES.displaySoundPattern), async () => {
+      const display = await createDisplay(owner, org, 'Screen with sound');
+      return change(
+        () => send(owner, 'PATCH', `/api/displays/${display.id}/sound`, { muted: false }),
+        () => rowOf('display', display.id),
+        200,
+      );
+    }),
+    via(route('POST', ROUTES.displayMutePattern), async () => {
+      const display = await createDisplay(owner, org, 'Muted screen');
+      // Its sound is on, so that the mute changes something.
+      const on = await send(owner, 'PATCH', `/api/displays/${display.id}/sound`, { muted: false });
+      expect(on.status).toBe(200);
+      return change(
+        () => send(owner, 'POST', `/api/displays/${display.id}/mute`),
+        () => rowOf('display', display.id),
+        200,
+      );
+    }),
+  ],
   'display.delete': via(route('DELETE', ROUTES.displayPattern), async () => {
     const display = await createDisplay(owner, org, 'Deleted screen');
     return change(

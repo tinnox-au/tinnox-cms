@@ -770,6 +770,14 @@ CMS-200. It needs the release of section 8.6 and may be the same one. No migrati
   Release the older commit only when both are 0. Otherwise set those apps back to Auto, Bold and Centre first, then push every screen that shows one: a screen keeps its last publication until then, also when its app was set back or deleted. The second line makes a role that cannot see every organisation stop with an error instead of answering 0. On RDS that is every role, so there go by the switch: while it was never on with this release, no app has a look.
 - **The switch.** In production it stays off until every line of section 7.5 is done.
 
+### 8.9 Next release — the sound of each screen
+
+`docs/sound-on-screens-design.md`, pull request 1. No player receives the setting, so nothing on a screen changes, and the portal has no control for it yet.
+
+- **Migration 0039 first.** It adds two columns with constant defaults and one check to `display`: every screen starts muted at 50. No row is rewritten. It holds `ACCESS EXCLUSIVE` on that table until it commits, while it reads each screen once, so heartbeats and the screen pages wait for it. An API from before 0039 names its columns and keeps working, so migrate, then start the new API.
+- **Reload open portal tabs once, first those of the people who send emergency messages.** Every answer about a screen has a new field, which the portal reads strictly. In a tab from before the release no list of screens loads until it is reloaded: the screen pages, the dashboard, the screen picker, and Send emergency message, which then says "The screens are not loaded yet." and sends nothing, also for All screens.
+- **No older commit after it.** The migration runner refuses a release without file 0039. The way back is a new commit that keeps the file.
+
 ### 8.10 Next release — copied players
 
 `docs/licence-copied-players-design.md`, step 1, approved by Michael on 2026-12-18.
