@@ -2,6 +2,7 @@ import type { WayfindingPlaceKindV2 } from '@tinnox/contracts';
 import type { WayfindingGraphV2 } from './wayfinding-graph-v2.ts';
 import {
   WAYFINDING_V2_PROFILES,
+  wayfindingDoorsV2,
   wayfindingReachV2,
   type WayfindingClosuresV2,
   type WayfindingProfileV2,
@@ -48,11 +49,12 @@ function vehicleHeights(graph: WayfindingGraphV2): number[] {
 /**
  * The most steps that are asked about: about a second's work. A walk of the network from a start
  * takes a step for each path and place, for every profile and every height of vehicle, in and
- * out, with and without the closures; finding the doors of the places takes two for each place
- * with each path. An ordinary map is far below it (a shopping centre: a thousand of each, and a
- * few clearances); only one with hundreds of entrances among thousands of paths, with hundreds of
- * clearances that all differ, or with thousands of places and of paths, is above, and the answer
- * for it is null, "cannot say", which the member may confirm: a hazard can be closed on any map.
+ * out, with and without the closures, and one for each path beside each place; finding the doors
+ * of the places takes two for each place with each path. An ordinary map is far below it (a
+ * shopping centre: a thousand of each, and a few clearances); only one with hundreds of entrances
+ * among thousands of paths, with hundreds of clearances that all differ, or with thousands of
+ * places and of paths, is above, and the answer for it is null, "cannot say", which the member
+ * may confirm: a hazard can be closed on any map.
  */
 export const WAYFINDING_CLOSURE_EFFECT_WORK = 60_000_000;
 
@@ -85,7 +87,8 @@ export interface WayfindingClosureEffect {
 /**
  * What `closed` takes away on `graph`, the graph of a map's PUBLIC part; null when the map has no
  * entrance and no place of `otherStarts`, so nobody can say where visitors start, or has too many
- * starts or too many clearances to ask about (WAYFINDING_CLOSURE_EFFECT_WORK). A place that is
+ * starts or too many clearances to ask about (WAYFINDING_CLOSURE_EFFECT_WORK), or is too crowded
+ * to find the doors of its places (`wayfindingDoorsV2`). A place that is
  * itself a start counts when another start reaches it; a kiosk is where people stand, never a
  * place they are sent to, so it is not counted. For the ways out it is: whoever stands there
  * wants to leave.
@@ -113,6 +116,11 @@ export function wayfindingClosureEffect(
   const walks = profiles * 2 * (starts.length + exits.length);
   const work = walks * (paths + places) + 2 * places * paths;
   if (starts.length === 0 || work > WAYFINDING_CLOSURE_EFFECT_WORK) return null;
+  const doors = wayfindingDoorsV2(graph);
+  // In and out, with and without the closures: every path beside every place, each time.
+  if (doors === null || work + 4 * profiles * doors.kept > WAYFINDING_CLOSURE_EFFECT_WORK) {
+    return null;
+  }
   const from = starts.map((start) => start.ref);
   const out = exits.map((exit) => exit.ref);
   const isExit = new Set(exits.map((exit) => exit.index));
@@ -121,7 +129,7 @@ export function wayfindingClosureEffect(
     // One height at a time: each vehicle is compared with itself, and only its places are held.
     for (const profile of asked(kind)) {
       const reached = (request: WayfindingClosuresV2 | undefined) =>
-        wayfindingReachV2(graph, { from, profile, closed: request }).map(
+        wayfindingReachV2(graph, { from, profile, closed: request, doors }).map(
           (places, n) =>
             new Set(
               [...places].filter(
@@ -130,7 +138,7 @@ export function wayfindingClosureEffect(
             ),
         );
       const leaving = (request: WayfindingClosuresV2 | undefined) =>
-        wayfindingReachV2(graph, { from: out, profile, closed: request, towards: true }).map(
+        wayfindingReachV2(graph, { from: out, profile, closed: request, towards: true, doors }).map(
           (places) => new Set([...places].filter((index) => !isExit.has(index))),
         );
       addLoss(ways, reached(undefined), reached(closed));
