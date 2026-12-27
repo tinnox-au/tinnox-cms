@@ -37,14 +37,15 @@ export function LayoutEditorPage() {
     [id],
   );
   const { state, reload } = useLoad(load);
-  const freshPlaylists = useFreshPlaylists();
+  const fresh = useFreshPlaylists();
 
   if (state.status === 'ready') {
     return (
       <LayoutEditor
         key={state.data.layout.id}
         initial={state.data.layout}
-        playlists={freshPlaylists ?? state.data.playlists}
+        playlists={fresh.playlists ?? state.data.playlists}
+        onPlaylistsReread={fresh.reread}
       />
     );
   }

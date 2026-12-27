@@ -688,3 +688,45 @@
 .tx-layout-preview__short {
   box-shadow: 0 0 0 2px var(--tx-canvas-fill);
 }
+
+/* ---------- Media or apps for a zone ---------- */
+
+/* The dialog is the library's card here: its own edge would cost a phone a sixth of the width. */
+.tx-layout-fill > .tx-playlist-editor-library {
+  padding: 0;
+  border-radius: 0;
+}
+
+/* What was chosen, on one line however long: "Remove last" stays where it is, press after press. */
+.tx-layout-fill__chosen {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.tx-layout-fill__chosen > .tx-truncate {
+  flex: 1;
+}
+
+.tx-dialog__footer-start:has(> .tx-layout-fill__chosen) {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+@media (max-width: 639px) {
+  .tx-dialog__footer-start:has(> .tx-layout-fill__chosen) {
+    flex-basis: 100%;
+  }
+}
+
+/* Too short for the title, the footer and a file between them (a page at 400 %): all of it scrolls. */
+@media (max-height: 420px) {
+  .tx-dialog:has(.tx-layout-fill) {
+    overflow-y: auto;
+  }
+
+  .tx-dialog__body:has(.tx-layout-fill) {
+    flex: none;
+    overflow: visible;
+  }
+}

@@ -35,9 +35,11 @@ import { LayoutScreens } from './LayoutScreens.tsx';
 import { LayoutSizeWarnings } from './LayoutSizeWarnings.tsx';
 import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
+import { LayoutZoneFill } from './LayoutZoneFill.tsx';
 import { LayoutZoneNotices } from './LayoutZoneNotices.tsx';
 import { StepperField } from './StepperField.tsx';
 import { useLayoutEditor } from './useLayoutEditor.ts';
+import { useZoneFill } from './useZoneFill.ts';
 import './layouts.css';
 
 const EDGE_UNITS = [
@@ -55,6 +57,8 @@ export interface LayoutEditorProps {
    * map (CMS-117), of which one zone only may.
    */
   readonly playlists: readonly PortalPlaylistSummary[];
+  /** Reads `playlists` again: a save has made some for the zones, or may have. */
+  readonly onPlaylistsReread: () => void;
 }
 
 /** The layout was deleted meanwhile, elsewhere: no save can go through, so the notice leads on. */
@@ -93,7 +97,11 @@ function deletedRefusal(error: unknown): ReactNode {
  * actions, no Undo and no selection or handles; Delete stays for a role that holds
  * `content.delete`.
  */
-export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
+export function LayoutEditor({
+  initial,
+  playlists: playlistsRead,
+  onPlaylistsReread,
+}: LayoutEditorProps) {
   const toast = useToast();
   const baseId = useId();
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
@@ -101,7 +109,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const savedToast = useRef('');
   const editor = useLayoutEditor({
     initial,
-    playlists,
+    playlists: playlistsRead,
+    onPlaylistsReread,
     onSaved: () => {
       savedToast.current = toast.success('Layout saved', {
         detail: 'Nothing changes on a screen until you push.',
@@ -113,6 +122,15 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   });
   const { saved, draft, dirty, saving, locked, readOnly, canDelete } = editor;
   const { errors, errorEntries, labels, boxes, sizes, option, least, pixels } = editor;
+  const { playlists } = editor;
+  const fill = useZoneFill({
+    layoutName: editor.title,
+    playlists,
+    stored: playlistsRead,
+    playlistIds: draft.zones.map((zone) => zone.playlistId),
+    contentOf: editor.contentOf,
+    onUse: editor.changeContent,
+  });
 
   const sizeLineOf = (index: number): string => {
     const box = boxes[index] ?? null;
@@ -379,6 +397,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     tooSmall={editor.tooSmall[index] === true}
                     playlists={editor.playlistOptions}
                     knownNames={editor.knownNames}
+                    unsaved={editor.contentOf(index) !== null}
                     disabled={locked}
                     readOnly={readOnly}
                     onName={(name) => {
@@ -386,6 +405,9 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     }}
                     onPlaylist={(playlistId) => {
                       editor.changePlaylist(index, playlistId);
+                    }}
+                    onFill={() => {
+                      fill.open(index);
                     }}
                     onEdge={(side, text, settled) => {
                       editor.changeEdge(index, side, text, settled);
@@ -448,6 +470,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           </Card>
         </div>
       </form>
+      {!readOnly && <LayoutZoneFill fill={fill} label={labels[fill.zone] ?? ''} />}
       <DeleteLayoutDialog
         layout={deleting}
         screens={editor.screens}

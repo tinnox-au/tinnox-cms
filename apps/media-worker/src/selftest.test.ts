@@ -8,16 +8,17 @@ describe('what the worker does after its self-test (no mixed mode)', () => {
     [true, true, false, 'refusing'],
     [true, false, false, 'refusing'],
     [false, true, true, 'confined'],
+    // Documents are off, so a worker that cannot render a PDF still inspects the rest.
     [false, true, false, 'confined'],
-    [false, false, false, 'unconfined'],
+    [false, false, false, 'refusing'],
   ] as const)('documents %s, confined %s, PDF canary %s: %s', (on, isConfined, documents, mode) => {
     expect(modeFor(on, { confined: isConfined, documents })).toBe(mode);
   });
 
-  it('[B8] never runs a job unconfined while documents are on', () => {
-    for (const isConfined of [true, false]) {
+  it('[B8] refuses every job when the parsers cannot be confined, documents on or off', () => {
+    for (const on of [true, false]) {
       for (const documents of [true, false]) {
-        expect(modeFor(true, { confined: isConfined, documents })).not.toBe('unconfined');
+        expect(modeFor(on, { confined: false, documents })).toBe('refusing');
       }
     }
   });

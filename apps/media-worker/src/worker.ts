@@ -20,10 +20,10 @@
  * kills the child's process group when the job ends or its time is up.
  *
  * At start-up it tests whether confinement holds on this host (selftest.ts). There is no mixed
- * mode: with documents switched on (MEDIA_DOCUMENTS_ENABLED=true) a worker whose self-test
- * fails refuses every job, images and videos included, and a job whose confinement fails is
- * failed, never run unconfined. With documents off the worker confines when it can, refuses
- * every PDF as unsupported, and inspects images and videos unconfined when it cannot.
+ * mode: a worker that cannot confine refuses every job, images and videos included, and a job
+ * whose confinement fails is failed, never run unconfined. With documents switched on
+ * (MEDIA_DOCUMENTS_ENABLED=true) a worker that cannot render a PDF confined refuses every job
+ * too; with them off it refuses every PDF as unsupported.
  *
  * The worker never deletes inbox files and never trusts its own earlier state:
  * a job with a "started" marker but no verdict means a previous run died while
@@ -46,13 +46,7 @@ import {
 } from '@tinnox/contracts';
 import { decideAttempt } from './attempts.ts';
 import type { PageSink } from './collect.ts';
-import {
-  childProgram,
-  confined,
-  runChild,
-  type ChildCommand,
-  type ChildOutcome,
-} from './confine.ts';
+import { childProgram, confined, runChild, type ChildOutcome } from './confine.ts';
 import {
   makeExchangeDir,
   publishExchangeFile,
@@ -60,13 +54,15 @@ import {
   writeNewExchangeFile,
 } from './exchange-file.ts';
 import type { ChildJob } from './frames.ts';
-import { modeFor, selfTest, type Mode, type SelfTest } from './selftest.ts';
+import { isDirectory, modeFor, selfTest, type Mode, type SelfTest } from './selftest.ts';
 
 const JOB_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json$/;
 const MAX_SPEC_BYTES = 16 * 1024;
 const MAX_MARKER_BYTES = 16;
 const POLL_INTERVAL_MS = 500;
 const ALIVE_INTERVAL_MS = 5_000;
+/** How often a worker that refuses every job tests itself again. */
+const RETEST_INTERVAL_MS = 60_000;
 
 export interface WorkerConfig {
   /** The job directory: `inbox` and `outbox` are under it. */
@@ -85,6 +81,14 @@ export interface WorkerConfig {
    * waiting job's deadline only while it saw the file within a minute (CMS-17 section 5.7).
    */
   readonly aliveIntervalMs?: number;
+  /** For the tests only, as aliveIntervalMs is. RETEST_INTERVAL_MS otherwise. */
+  readonly retestIntervalMs?: number;
+}
+
+/** What went wrong, as the system names it (ENOSPC, EACCES): never a path, which a message holds. */
+function errorName(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown';
+  return (error as NodeJS.ErrnoException).code ?? error.name;
 }
 
 export interface Worker {
@@ -190,7 +194,6 @@ export function createWorker(config: WorkerConfig): Worker {
   /** Starts the job's child on the job's file and returns what it sent, or why it could not start. */
   async function runJob(
     jobId: string,
-    mode: 'confined' | 'unconfined',
     limits: ChildJob['limits'],
     timeoutMs: number,
   ): Promise<ChildOutcome | { readonly refused: string }> {
@@ -208,18 +211,7 @@ export function createWorker(config: WorkerConfig): Worker {
     try {
       if (!(await input.stat()).isFile())
         return { refused: 'The job does not point at a regular file.' };
-      // Documents are rendered only confined: modeFor never gives "unconfined" with them on.
-      const job: ChildJob = {
-        jobId,
-        path,
-        limits,
-        documents: documentsEnabled && mode === 'confined',
-      };
-      const program = childProgram(job);
-      const command: ChildCommand =
-        mode === 'confined'
-          ? confined(helper, program)
-          : { file: program[0] ?? process.execPath, args: program.slice(1) };
+      const job: ChildJob = { jobId, path, limits, documents: documentsEnabled };
       const dirs = pagesDirs(jobId);
       let made = false;
       const sink: PageSink = {
@@ -231,7 +223,8 @@ export function createWorker(config: WorkerConfig): Worker {
           await writeNewExchangeFile(join(dirs.temp, fileName), bytes);
         },
       };
-      return await runChild(command, input.fd, job, sink, timeoutMs);
+      // The only way a job's child is started: through the helper.
+      return await runChild(confined(helper, childProgram(job)), input.fd, job, sink, timeoutMs);
     } finally {
       await input.close();
     }
@@ -250,11 +243,8 @@ export function createWorker(config: WorkerConfig): Worker {
     };
 
     if (mode === 'refusing') {
-      await reject(
-        'inspection_failed',
-        'The media worker cannot confine its parsers on this server, so it inspects no file.',
-        { reason: 'not_confined' },
-      );
+      // The uploader reads that the server is at fault, not the file; the log says why.
+      await reject('inspection_unavailable', null, { reason: 'not_confined' });
       return;
     }
 
@@ -294,7 +284,7 @@ export function createWorker(config: WorkerConfig): Worker {
 
     let outcome;
     try {
-      outcome = await runJob(jobId, mode, limits, timeoutMs);
+      outcome = await runJob(jobId, limits, timeoutMs);
     } catch (error) {
       await rm(dirs.temp, { recursive: true, force: true });
       await reject('inspection_failed', null, {
@@ -433,34 +423,72 @@ export function createWorker(config: WorkerConfig): Worker {
 
   async function run(signal: AbortSignal): Promise<void> {
     log('worker_started', { node: process.version, documents: documentsEnabled });
-    let test: SelfTest;
-    try {
-      test = await probe(null);
-    } catch (error) {
-      test = {
-        confined: false,
-        documents: false,
-        landlockAbi: null,
-        failures: [
-          `the self-test itself failed: ${error instanceof Error ? error.name : 'unknown'}`,
-        ],
-      };
-    }
-    logSelfTest(test);
-    const mode = modeFor(documentsEnabled, test);
-    log('worker_mode', { confinement: mode, documents: documentsEnabled });
+    // The API makes the job folder. The self-test waits for it: it must judge the real one.
+    const haveJobFolder = async (): Promise<boolean> =>
+      (await isDirectory(inbox)) && (await isDirectory(outbox));
+    if (!(await haveJobFolder())) log('waiting_for_job_folder');
+    while (!signal.aborted && !(await haveJobFolder())) await sleep(POLL_INTERVAL_MS);
+    if (signal.aborted) return;
 
-    // The parent does no long work itself, so a timer shows it is alive even during a job that
-    // takes its two minutes: the API relies on it (worker.process.test.ts holds it).
+    // The parent does no long work itself, so a timer shows it is alive even during a self-test
+    // that hangs or a job that takes its two minutes: the API relies on it
+    // (worker.process.test.ts holds it).
     const alive = setInterval(() => {
       void touchAlive().catch(() => undefined);
     }, config.aliveIntervalMs ?? ALIVE_INTERVAL_MS);
     alive.unref();
 
+    let logged = '';
+    let testedAt = 0;
+    /** Runs the self-test and returns the mode it decides; logs both when they are news. */
+    const decide = async (): Promise<Mode> => {
+      let test: SelfTest;
+      try {
+        test = await probe(null);
+      } catch (error) {
+        test = {
+          confined: false,
+          documents: false,
+          landlockAbi: null,
+          failures: [`the self-test itself failed: ${errorName(error)}`],
+        };
+      }
+      testedAt = Date.now();
+      const decided = modeFor(documentsEnabled, test);
+      const news = JSON.stringify([decided, test]);
+      if (news !== logged) {
+        logged = news;
+        logSelfTest(test);
+        log('worker_mode', {
+          confinement: decided,
+          documents: documentsEnabled,
+          ...(decided === 'refusing'
+            ? {
+                effect:
+                  'every upload is refused as inspection_unavailable until the self-test passes; it runs again every minute',
+                failures: test.failures,
+              }
+            : {}),
+        });
+      }
+      return decided;
+    };
+    let mode = await decide();
+    // One hiccup must not refuse the uploads already waiting.
+    if (mode === 'refusing' && !signal.aborted) mode = await decide();
+
     const done = new Set<string>();
     while (!signal.aborted) {
       try {
         await touchAlive();
+        // Only while refusing, and only a full pass of the same test ends that: what a restart
+        // would do, without waiting for someone to notice.
+        if (
+          mode === 'refusing' &&
+          Date.now() - testedAt >= (config.retestIntervalMs ?? RETEST_INTERVAL_MS)
+        ) {
+          mode = await decide();
+        }
         for (const jobId of await pendingJobs(done)) {
           if (signal.aborted) break;
           await processJob(jobId, mode);
