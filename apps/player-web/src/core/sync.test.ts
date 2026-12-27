@@ -1,4 +1,4 @@
-import type { PlayerError } from '@tinnox/contracts';
+import type { ManifestAppItem, PlayerError } from '@tinnox/contracts';
 import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault, RevokedError } from './errors.ts';
@@ -352,7 +352,8 @@ describe('syncCycle', () => {
         },
       },
     };
-    const { schedule: _none, ...flat } = makeManifestV8([{ items: [w.a.asset, styled] }], []);
+    const { schedule: _none, ...base } = makeManifestV8([{ items: [w.a.asset] }], []);
+    const flat = { ...base, assets: [...base.assets, styled] };
     w.api.manifestResults = [{ kind: 'manifest', raw: flat }];
     expect(await syncCycle(w.deps)).toEqual({
       kind: 'activated',
