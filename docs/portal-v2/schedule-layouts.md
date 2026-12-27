@@ -652,6 +652,7 @@ It also named seven planted faults that no test caught and four stated behaviour
 - What a hold costs the held zone (R8): it starts its playlist again, and a video in it can stand still for up to fifteen seconds a page.
 - A repair or the end of an emergency message at a change-over can cut a zone's item short (R11, R12). No test shows either yet.
 - A web page that an emergency message withheld stays empty until the change-over when the message ends while a push is pending (R13).
+- S2's test is narrower than section 7 names it: against a version 9 publication it asks for an image of the same organisation that is not in it, and is refused (`apps/api/test/schedule-layouts.integration.test.ts`). A map, a web page's fallback image and a file of another screen's publication are not asked for against version 9. The routes and the guards are unchanged.
 - Version 8's digests are recorded by CMS-200's own pull request, after this one: both switches are off, no Linux release reads version 8 or 9, and version 9 takes its items from version 8's schema, the look of a text app included.
 
 ## 13. What the build of the events pull request found

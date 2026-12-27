@@ -346,6 +346,20 @@ describe('a push of a schedule with a layout, switched on', () => {
       body: JSON.stringify({ publicationId: manifest.publicationId, assetIds: images }),
     });
     expect(urls.status).toBe(200);
+    // A file of the same organisation that is not in the publication gets no address, also when
+    // it is asked for beside one that is (section 7, S2).
+    const outside = (await readyImage(on, maker)).id;
+    const beyond = await fetch(`${on.url}${ROUTES.playerMediaUrls}`, {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({
+        publicationId: manifest.publicationId,
+        assetIds: [images[0], outside],
+      }),
+    });
+    expect((await expectError(beyond, 'not_found')).message).toBe(
+      'An asset is not part of that publication.',
+    );
     // The band's item is the third of the whole list, shown in zone 1; the same item in zone 0
     // is a zone the document never puts it in.
     const record = (zone: number, secondsAgo: number) => ({
@@ -550,7 +564,7 @@ describe('an event that shows a layout, switched off', () => {
       const again = await push(operator, [display.id], key);
       expect(PushResponseSchema.parse(await again.json()).results[0]?.outcome).toBe('rejected');
     }
-    // Assigning the schedule again, and publishing a playlist directly, write no version 9.
+    // Assigning the schedule again writes no publication.
     await assignSchedule(operator, display.id, schedule.id);
     expect(await versionsOf(display.id)).toEqual([4]);
 

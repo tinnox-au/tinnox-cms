@@ -252,8 +252,17 @@ Sydney, which the player lives through, and a renewal brings the video back with
 on every frame it paints (`watchDrawn` in `e2e/support/player.ts`). The spec's header lists what is
 arranged as the migrator and what only the hardware half can show. It writes `licence-hold-*.png`
 and `licence-hold-times.json` (the seconds from the hold's start to the holding screen, and from the
-grant to the own content) to the evidence directory. It runs last, and its `afterAll` starts the API
-with the real clock again and puts the second organisation back.
+grant to the own content) to the evidence directory. It runs last in its part, and its `afterAll`
+starts the API with the real clock again and puts the second organisation back.
+
+Layouts in schedules (CMS-203) added `e2e/31-schedule-layouts-player.spec.ts`: an event of a
+schedule that shows a layout, in the browser player. A push writes manifest version 9, the player
+splits its screen into the layout's zones for the event and gives the whole screen back after it,
+also at the start and the end of an event on a screen that is offline, and a schedule without a
+layout is version 4 again. Every item is a built-in app, so nothing is uploaded, and schedules and
+layouts are made through the API. The suite's API runs with `MANIFEST_V8_ENABLED` and
+`MANIFEST_V9_ENABLED` on. In a whole run it comes after `30-licence-hold.spec.ts`, on the real clock
+that spec's `afterAll` puts back; in CI it is in another part (`tests/e2e-parts.json`).
 
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
