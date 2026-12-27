@@ -19,9 +19,13 @@ export function contentTotalMessage(
 export const DOCUMENT_COUNTS_PER_PAGE = 'a document counts once per page';
 
 // shortcut: a layout may put video in every zone (up to 8 <video> elements while items swap); add CapabilityProfile.maxVideoRegions if Pi-class players lag (AV4:56).
-/** How many content regions a draft needs: one per zone of a layout, else one. */
+/**
+ * How many content regions a draft needs: one per zone of a layout, else one. With a schedule
+ * that names layouts, the zones of its largest: one scene is on the screen at a time.
+ */
 export function regionCount(draft: PublicationDraft): number {
-  return draft.zones?.length ?? 1;
+  const scheduled = draft.schedule?.layouts?.map((layout) => layout.zones.length) ?? [];
+  return Math.max(draft.zones?.length ?? 1, ...scheduled);
 }
 
 /**

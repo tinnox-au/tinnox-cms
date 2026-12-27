@@ -93,7 +93,13 @@ describe('AppsPage', () => {
     return render(
       <AuthenticatedProvider
         session={sessionFor('admin', {
-          features: { webPages: false, wayfinding: false, directory, manifestV8: true },
+          features: {
+            webPages: false,
+            wayfinding: false,
+            directory,
+            manifestV8: true,
+            manifestV9: false,
+          },
         })}
       >
         <ToastProvider>

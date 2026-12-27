@@ -8,7 +8,9 @@ import {
   type ManifestAssetV1,
   type ManifestAssetV2,
   type ManifestSchedule,
+  type ManifestScheduleLayout,
   type ManifestScheduleV8,
+  type ManifestScheduleV9,
   type ManifestWebFallback,
   type ManifestZone,
   type PushState,
@@ -17,7 +19,13 @@ import {
   type WorkingHours,
 } from '@tinnox/contracts';
 import { manifestVersionFor, type PlanPublicationResult } from './manifest.ts';
-import type { DraftSchedule, DraftZone, PublicationDraft, ResolvedMediaItem } from './types.ts';
+import type {
+  DraftSchedule,
+  DraftScheduleLayout,
+  DraftZone,
+  PublicationDraft,
+  ResolvedMediaItem,
+} from './types.ts';
 
 /**
  * The facts of one media entry that a player is given, besides the asset id.
@@ -103,24 +111,57 @@ function sameRun(a: Run, b: Run): boolean {
   return a.count === b.count && a.transition === b.transition && a.shuffle === b.shuffle;
 }
 
+/** The layouts of a schedule in order: each zone's rectangle and the run it plays. */
+function sameLayouts(
+  a: readonly DraftScheduleLayout[],
+  b: readonly ManifestScheduleLayout[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((layout, l) => {
+      const zones = b[l]?.zones;
+      return (
+        zones !== undefined &&
+        layout.zones.length === zones.length &&
+        layout.zones.every((zone, z) => {
+          const other = zones[z];
+          return (
+            other !== undefined &&
+            sameRect(zone.rect, other.rect) &&
+            zone.playlist === other.playlist
+          );
+        })
+      );
+    })
+  );
+}
+
 /**
- * Compared key by key, as `sameHours`: the playlists (count, transition, shuffle) and the
- * events in order (playlist, each of the seven days, start, end, and the first and the last
- * day, which a version before 8 does not have). Never `JSON.stringify`.
+ * Compared key by key, as `sameHours`: the playlists (count, transition, shuffle), the layouts
+ * (each zone's rectangle and run) and the default layout, which a version before 9 does not
+ * have, and the events in order (playlist or layout, each of the seven days, start, end, and the
+ * first and the last day, which a version before 8 does not have). Never `JSON.stringify`. An
+ * edit to a layout that a schedule names shows here, so the screen is offered a push.
  */
-function sameSchedule(a: DraftSchedule, b: ManifestSchedule | ManifestScheduleV8): boolean {
+function sameSchedule(
+  a: DraftSchedule,
+  b: ManifestSchedule | ManifestScheduleV8 | ManifestScheduleV9,
+): boolean {
   return (
     a.playlists.length === b.playlists.length &&
     a.playlists.every((playlist, i) => {
       const other = b.playlists[i];
       return other !== undefined && sameRun(playlist, other);
     }) &&
+    sameLayouts(a.layouts ?? [], ('layouts' in b ? b.layouts : undefined) ?? []) &&
+    a.defaultLayout === ('defaultLayout' in b ? b.defaultLayout : undefined) &&
     a.events.length === b.events.length &&
     a.events.every((event, i) => {
       const other = b.events[i];
       return (
         other !== undefined &&
         event.playlist === other.playlist &&
+        event.layout === ('layout' in other ? other.layout : undefined) &&
         event.days.length === other.days.length &&
         event.days.every((day, d) => day === other.days[d]) &&
         event.start === other.start &&
@@ -210,7 +251,8 @@ function sameContent(a: AppContent, b: AppContent): boolean {
  * changed fit. With a schedule or a layout the play list is every playlist's
  * (or zone's) items in one list, so a changed item is reported at its flat
  * index; last comes the schedule itself (each playlist's item count, transition
- * and shuffle, and the events in order: playlist, days, start, end, first and last day) or the
+ * and shuffle, each layout's zones, the default layout, and the events in order: playlist or
+ * layout, days, start, end, first and last day) or the
  * zones (each zone's rectangle, item count, transition and shuffle).
  *
  * Not compared: `publicationId`, `createdAt` and `muted`: the first two

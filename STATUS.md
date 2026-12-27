@@ -47,7 +47,6 @@ None.
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
-| CMS-179 | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | proposed | - | 25 Dec |
 | CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
@@ -133,7 +132,6 @@ None.
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | #384 | 27 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | #385 | 27 Dec |
-| CMS-210 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | Michael 27 Dec | #386 | 27 Dec |
 | CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | #389 | 27 Dec |
 | CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | #388 | 27 Dec |
 | CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | #390 | 27 Dec |
@@ -144,11 +142,13 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
+| CMS-210 | 27 Dec | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | #386 |
 | CMS-204 | 27 Dec | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | #383 |
 | CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
 | CMS-201 | 27 Dec | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
 | CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
 | CMS-197 | 27 Dec | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
+| CMS-179 | 27 Dec | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | #399 |
 | CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
 | CMS-188 | 26 Dec | Layouts: duplicate a layout from the list | #360 |
@@ -963,6 +963,9 @@ Merged 25 Dec with CI green. Tried on a local stack with a short session: the no
 ### CMS-179
 from: CMS-156
 
+**Evidence**
+Two tests added: over 100 emergency signs on one level, and a whole site west of Greenwich. Each was seen to fail with the code broken; CI green
+
 ### CMS-180
 from: CMS-156
 
@@ -1127,6 +1130,7 @@ Merged on Michael's word, both parts (374 the base, 375 the dates), CI green, re
 - 27 Dec: Michael said yes to the design and to building it: three small migrations with one new column permission, and the fallback may be a layout too.
 - 27 Dec: The server counts a schedule's items before loading them. Leftover risks come to Michael one by one with their test result.
 - 27 Dec: Second pull request open for review: an event can show a layout (steps 6 to 10), on top of the base. Nothing merged; the switch is off.
+- 27 Dec: Base merged (pull request 378): manifest version 9 and the player's change of scene are on main, switched off, not deployed. Still to come: events (pull request 393, in review), the default as a layout, the Linux player. Leftover risks stay open.
 
 ### CMS-204
 from: CMS-112
@@ -1142,6 +1146,8 @@ from: CMS-189
 - 27 Dec: 27 Dec: Michael, on damaged videos with Dolby sound (AC-3, E-AC-3) that pass today but freeze in Chrome: "refuse them". Work goes on without the AC-3 parser. Still for Michael: the two costs in the note, and the merge.
 - 27 Dec: Reviewed twice, fixes in. A crafted file could hide an unchecked video: closed. Still for Michael: who updates our ffmpeg, the newly accepted files, one older gap with hidden H.264 video, and the merge.
 - 27 Dec: Michael: "Yes, build it". The worker now counts the sound pieces again, so damaged files that would freeze a screen are refused as today. Reviewed; pull request updated. Still for Michael: who updates our ffmpeg, the newly accepted files, hidden H.264 video, the merge.
+- 27 Dec: Michael, 27 Dec, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos that use a second H.264 video as chapters are refused. Still for Michael: the newly accepted damaged files, and the merge.
+- 27 Dec: Michael, 27 Dec, "Merge when green": the 28 newly accepted files are fine, and pull request 391 is merged once its checks are green.
 
 ### CMS-206
 from: CMS-112
@@ -1167,6 +1173,9 @@ from: CMS-206
 
 ### CMS-210
 from: CMS-206
+
+**Evidence**
+Merged with green checks and two independent reviews. In the portal after the next deploy.
 
 ### CMS-211
 from: CMS-206
@@ -1267,9 +1276,8 @@ from: CMS-199
 from: CMS-17
 
 **Notes**
-- 27 Dec: Design note open as a proposal, pull request 394: seven questions for Michael in section 12. Nothing is built; the server and portal part waits for the answers.
-- 27 Dec: Player groundwork open as a draft, pull request 395: the player can give a video its sound, with the setting fixed at muted, so no screen changes. Independent review and CI still running. Not tried on a Raspberry Pi.
-- 27 Dec: Linux side: proposal open for review, pull request 396. In a container the image's Chromium plays videos with sound; framed web pages would be heard too unless blocked. Not tried on a Pi: a 15-minute listening test waits for Michael.
-- 27 Dec: Player groundwork, pull request 395: reviewed, fixes in, ready for Michael's review, CI queued. Still fixed at muted. To decide before sound goes on: silence a second zone's video while the full-screen fault slate covers it (recommended: yes).
-- 27 Dec: Michael agreed to all seven sound recommendations. Design: pull request 394. The stored setting with its two routes and migration: pull request 397, reviewed and tested, on top of 394. Next: heartbeat version 4, once copied players is merged.
-- 27 Dec: Pull request 395: main merged in again after pull request 387; the player's tests pass on the result, checks run again. The one red check was a portal test that also fails by chance on other branches.
+- 27 Dec: Michael agreed to all seven recommendations of the design (pull request 394, section 12).
+- 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent; merge 394, 395 and 396 when green, then 397 once it has its new migration number.
+- 27 Dec: Sound setting, pull request 397: stored setting, two routes, migration; reviewed twice. Takes the next free number after 378. Next: heartbeat version 4, once copied players is merged.
+- 27 Dec: Player groundwork, pull request 395: reviewed, fixed at muted, so no screen changes. The two rules above belong to the later step that turns sound on.
+- 27 Dec: Linux proposal, pull request 396. On the bench Pi videos play with sound to HDMI without a click. A 5.1 and a stereo video close together leave one silent. Nobody has listened yet: needs a television with speakers or wired earphones. Framed web pages would be heard unless blocked.

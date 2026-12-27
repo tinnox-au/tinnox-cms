@@ -297,6 +297,30 @@ describe('emergency places on the map', () => {
     expect(signs.filter((sign) => covers(sign.getBoundingClientRect(), box))).toEqual([]);
   });
 
+  it('keep the first 100 signs apart and leave the next at its own spot', async () => {
+    const [x, y] = centreView(true).here.at;
+    // Seven rows of fourteen, leaving the middle clear for two signs at "You are here".
+    const rows = [12, 20, 28, 65, 73, 81, 89].flatMap((north) =>
+      Array.from({ length: 14 }, (_, n) =>
+        placeAt('aed', `A${String(north)}-${String(n)}`, -140 + 11 * n, north),
+      ),
+    );
+    const first = [...rows, placeAt('aed', 'Lobby', x, y), placeAt('first_aid', 'Nurse', x, y)];
+    const host = await draw(withPlaces([...first, placeAt('assembly_point', 'Oval', 0, y)]));
+    expect(mapOf(host).querySelector('[data-wayfinding="here"]')).not.toBeNull();
+    expect(signsOf(host)).toHaveLength(101);
+    expect(hidden(host)).toEqual([]);
+    const names = [...mapOf(host).querySelectorAll('text')].map((el) => el.textContent);
+    expect(names).toEqual(expect.arrayContaining(['You are here', 'Lobby', 'Nurse']));
+    expect(names).not.toContain('Oval');
+    host.remove();
+
+    // At the first AED, sign 101 stays underneath it. The map draws the signs in reverse order.
+    const crowded = await draw(withPlaces([...first, placeAt('assembly_point', 'Oval', -140, 12)]));
+    expect(signsOf(crowded)).toHaveLength(101);
+    expect(hidden(crowded)).toEqual(['assembly_point 0', 'aed 100']);
+  });
+
   it('do not hold the screen up when a map has thousands', async () => {
     const many = Array.from({ length: 5000 }, (_, n) =>
       placeAt('aed', `AED ${String(n)}`, n % 70, Math.floor(n / 70)),

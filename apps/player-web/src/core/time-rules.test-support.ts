@@ -249,7 +249,7 @@ export const manifestV4Arb = (
 
 const TRUST_MS = 300_000;
 
-/** A manifest, an instant and the playlists just failed (`skipSlices`), with createdAt set. */
+/** A manifest, an instant and the playlists just failed (`skipScenes`), with createdAt set. */
 export const momentArb = (
   zone: fc.Arbitrary<string>,
 ): fc.Arbitrary<{ manifest: ManifestV4; epochMs: number; skip: Set<number> }> =>
