@@ -45,6 +45,7 @@ import {
 import { settle, sql, type AuditInput, type Change, type OrgReadTx, type OrgTx } from '@tinnox/db';
 import {
   buildManifest,
+  contentTotalMessage,
   decidePushState,
   draftMediaId,
   expandedItemCount,
@@ -419,11 +420,18 @@ export function draftItemOf(row: Omit<StoredItemRow, 'playlist_id'>): DraftItem 
  * Live (not deleted) playlists with their items, keyed by id. Two round trips
  * for any number of playlists. With `lock`, the playlists cannot be edited or
  * deleted until the transaction ends.
+ *
+ * With `wanted`, count first (CMS-203; docs/portal-v2/schedule-layouts.md section 5.6): one more
+ * round trip counts the item rows of each playlist, `wanted` says from those counts whose items
+ * to load, and a playlist it leaves out comes back with no items. The count is taken after the
+ * lock, as the items are: taken with it, a count that waited for an edit would be the one from
+ * before the edit.
  */
 export async function loadPlaylistDrafts<T extends OrgReadTx>(
   tx: T,
   playlistIds: readonly string[],
   lock: LockOn<T>,
+  wanted?: (itemRows: ReadonlyMap<string, number>) => ReadonlySet<string>,
 ): Promise<Map<string, PlaylistDraft>> {
   const drafts = new Map<string, PlaylistDraft>();
   const ids = [...new Set(playlistIds.map((id) => id.toLowerCase()))];
@@ -441,11 +449,22 @@ export async function loadPlaylistDrafts<T extends OrgReadTx>(
   );
   const itemsByPlaylist = new Map<string, DraftItem[]>();
   for (const row of playlists.rows) itemsByPlaylist.set(row.id, []);
+  let load = [...itemsByPlaylist.keys()];
+  if (wanted !== undefined) {
+    const counted = await tx.query<{ playlist_id: string; item_rows: number }>(
+      `SELECT playlist_id, count(*)::int AS item_rows FROM playlist_item
+       WHERE org_id = app_org_id() AND playlist_id = ANY($1::uuid[])
+       GROUP BY playlist_id`,
+      [load],
+    );
+    const keep = wanted(new Map(counted.rows.map((row) => [row.playlist_id, row.item_rows])));
+    load = load.filter((id) => keep.has(id));
+  }
   const items = await tx.query<StoredItemRow>(
     `SELECT playlist_id, media_id, app_id, duration_ms, fit, page_exceptions FROM playlist_item
      WHERE org_id = app_org_id() AND playlist_id = ANY($1::uuid[])
      ORDER BY playlist_id, position`,
-    [[...itemsByPlaylist.keys()]],
+    [load],
   );
   for (const row of items.rows) itemsByPlaylist.get(row.playlist_id)?.push(draftItemOf(row));
   for (const row of playlists.rows) {
@@ -984,6 +1003,33 @@ export async function assessDisplays<T extends OrgReadTx>(
     displays.flatMap((d) => (d.assigned_layout_id === null ? [] : [d.assigned_layout_id])),
     options.lock,
   );
+  /**
+   * The playlists whose items the planner will total for the display's content, as it totals
+   * them: a layout's zone by zone (a playlist in two zones counts twice), a schedule's each once.
+   * Null for one playlist, which is not totalled: its own limit is the planner's to judge.
+   */
+  const totalled = (display: DisplayPlanRow): readonly string[] | null => {
+    if (display.assigned_layout_id !== null) {
+      return layouts.get(display.assigned_layout_id)?.zones.map((zone) => zone.playlistId) ?? null;
+    }
+    if (display.assigned_schedule_id !== null) {
+      const schedule = schedules.get(display.assigned_schedule_id);
+      if (schedule === undefined) return null;
+      const ids = new Set([
+        schedule.defaultPlaylistId,
+        ...schedule.events.map((event) => event.playlistId),
+      ]);
+      return ids.size > 1 ? [...ids] : null;
+    }
+    return null;
+  };
+  /**
+   * Count first and refuse (section 5.6 of the design): the displays whose content holds more
+   * item rows than their route takes, each with that total. Their items are not loaded, unless
+   * content that fits uses the same playlist. A row is never more than the planner's count (a
+   * document counts once for each page there), so this refuses only what the planner would.
+   */
+  const over = new Map<string, number>();
   const drafts = await loadPlaylistDrafts(
     tx,
     [
@@ -995,6 +1041,29 @@ export async function assessDisplays<T extends OrgReadTx>(
       ...[...layouts.values()].flatMap((layout) => layout.zones.map((zone) => zone.playlistId)),
     ],
     options.lock,
+    (itemRows) => {
+      const keep = new Set<string>();
+      for (const display of displays) {
+        const ids = totalled(display);
+        if (ids === null) {
+          // One playlist: the display's own, or a schedule's default.
+          const one =
+            display.assigned_playlist_id ??
+            (display.assigned_schedule_id === null
+              ? undefined
+              : schedules.get(display.assigned_schedule_id)?.defaultPlaylistId);
+          if (one !== undefined) keep.add(one);
+          continue;
+        }
+        const total = ids.reduce((sum, id) => sum + (itemRows.get(id) ?? 0), 0);
+        if (total > ctx.delivery.get(display.route).capabilities().maxItems) {
+          over.set(display.id, total);
+        } else {
+          for (const id of ids) keep.add(id);
+        }
+      }
+      return keep;
+    },
   );
   /**
    * What the display has assigned: its playlist, its schedule with the schedule's
@@ -1068,25 +1137,40 @@ export async function assessDisplays<T extends OrgReadTx>(
           };
     };
     const route = ctx.delivery.get(display.route);
-    const plan =
-      layout !== null
-        ? planLayoutPublication({
-            canvas: { width: display.canvas_width, height: display.canvas_height },
-            contentRect: contentRectOf(display),
-            zones: layout.zones,
-            planPlaylist,
-            route,
-          })
-        : schedule !== null
-          ? planSchedulePublication({
-              defaultPlaylistId: schedule.defaultPlaylistId,
-              events: schedule.events,
-              datesEnabled: ctx.config.manifestV8Enabled,
-              layoutsEnabled: ctx.config.manifestV9Enabled,
+    const total = over.get(display.id);
+    const profile = route.capabilities();
+    const owner = layout !== null ? 'layout' : 'schedule';
+    const plan: PlanPublicationResult =
+      total !== undefined
+        ? {
+            ok: false,
+            issues: [
+              {
+                index: null,
+                code: 'too_many_items',
+                path: owner,
+                message: contentTotalMessage(owner, total, profile.label, profile.maxItems),
+              },
+            ],
+          }
+        : layout !== null
+          ? planLayoutPublication({
+              canvas: { width: display.canvas_width, height: display.canvas_height },
+              contentRect: contentRectOf(display),
+              zones: layout.zones,
               planPlaylist,
               route,
             })
-          : planDraft(ctx, display, playlist, mediaById, appsById, webPagesEnabled);
+          : schedule !== null
+            ? planSchedulePublication({
+                defaultPlaylistId: schedule.defaultPlaylistId,
+                events: schedule.events,
+                datesEnabled: ctx.config.manifestV8Enabled,
+                layoutsEnabled: ctx.config.manifestV9Enabled,
+                planPlaylist,
+                route,
+              })
+            : planDraft(ctx, display, playlist, mediaById, appsById, webPagesEnabled);
     const decided = decidePushState({ plan, currentManifest: loaded?.manifest ?? null });
     // A stored manifest that no longer parses cannot be compared with anything;
     // the display has a publication, and a push would replace it.
