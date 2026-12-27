@@ -302,11 +302,12 @@ export function startApp(deps: AppDependencies): void {
     }
   };
 
-  const selectStep = (index: number) => {
+  const selectStep = (index: number, byPointer: boolean) => {
     dispatch({ type: 'step_selected', index });
     mapView?.focusStep(viewSession(state, deps.clock()));
-    // The map, in view (nearest: no move when it already is). A jump, not a smooth scroll.
-    mapPanel.scrollIntoView({ block: 'nearest' });
+    // The map, in view (nearest: no move when it already is). A jump, not a smooth scroll. Not for
+    // a keyboard: the step has the focus, and would leave the screen.
+    if (byPointer) mapPanel.scrollIntoView({ block: 'nearest' });
   };
 
   const renderSteps = (view: SessionView) => {
@@ -342,7 +343,8 @@ export function startApp(deps: AppDependencies): void {
           ]),
         ]);
         button.type = 'button';
-        button.addEventListener('click', () => selectStep(index));
+        // A click that a key made counts no presses.
+        button.addEventListener('click', ({ detail }) => selectStep(index, detail > 0));
         return button;
       });
       stepList.replaceChildren(
