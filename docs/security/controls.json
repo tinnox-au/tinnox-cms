@@ -653,6 +653,14 @@
       "proof": "test"
     },
     {
+      "id": "B30",
+      "title": "The data fetcher: one process may fetch from outside, and reaches the weather provider only",
+      "threats": [],
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "Built on 2026-12-27 (CMS-3, DEC-57), switched off and unproven on a server. Its tests exist (apps/data-fetcher, scripts/lib/release-data-fetcher.test.ts, the firewall sandbox) but carry no control id and have no recorded mutation; step W8 registers the threat, the ids and the mutations after the test server's proof."
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],

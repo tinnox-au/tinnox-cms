@@ -295,12 +295,12 @@ describe('the source of the API and the media worker (design 4.3)', { timeout: 3
     // Node's network modules under its own or another name (neither reading follows a re-export
     // through this file).
     const text = read(at);
-    expect(text).not.toMatch(/^export\s*(\{|\*)/m);
-    const exported = [
-      ...text.matchAll(/^export (?:async )?(?:function|const|type|interface) ([A-Za-z0-9_]+)/gm),
-    ]
-      .map((match) => match[1])
-      .sort();
+    // Every line that exports must be one of these forms, each of which names what it exports:
+    // so no `export {`, `export *`, `export default`, `export let` or `export class` passes.
+    const exportLines = text.split('\n').filter((line) => /^export\b/.test(line));
+    const named = /^export (?:async )?(?:function|const|type|interface) ([A-Za-z0-9_]+)/;
+    expect(exportLines.filter((line) => !named.test(line))).toEqual([]);
+    const exported = exportLines.map((line) => named.exec(line)?.[1]).sort();
     expect(exported).toEqual([
       'Fetched',
       'Fixture',
