@@ -3828,7 +3828,7 @@
       "edits": [
         {
           "file": "apps/api/src/player-plays.ts",
-          "find": "  if (record.zone !== facts.zone) return 'zone';\n",
+          "find": "  if (typeof zone === 'number' ? record.zone !== zone : !zone.includes(record.zone)) return 'zone';\n",
           "replace": ""
         }
       ],
