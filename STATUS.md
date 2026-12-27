@@ -1019,6 +1019,7 @@ from: CMS-37
 
 **Notes**
 - 26 Dec: 93 days limits a report's length, not its age. In the same release, the report, both exports and the portal refuse or mark a period older than what is kept. Test a Melbourne day and a daylight-saving change.
+- 27 Dec: Michael 27 Dec, "B: local-day totals": days older than 93 days keep one total per screen, item and day on the screen's own clock. New table and a job that fills it; a short design first (plan 9.4).
 
 ### CMS-195
 from: CMS-37
