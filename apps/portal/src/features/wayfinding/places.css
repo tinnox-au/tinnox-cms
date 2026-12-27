@@ -97,6 +97,11 @@
   cursor: grabbing;
 }
 
+.tx-places-picture__svg[data-placing],
+.tx-places-picture__svg[data-placing] .tx-places-picture__place {
+  cursor: crosshair;
+}
+
 .tx-places-picture__svg path {
   vector-effect: non-scaling-stroke;
 }
@@ -191,6 +196,26 @@
   display: inline-flex;
   gap: var(--s-2);
   align-items: center;
+}
+
+/* ---------- Adding a place ---------- */
+
+.tx-places-adding {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
+.tx-places-adding p {
+  margin: 0;
+}
+
+.tx-places-adding__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
 }
 
 /* ---------- The fields, the changes and the checks ---------- */

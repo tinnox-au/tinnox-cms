@@ -2,6 +2,7 @@ import { wayfindingRefKey, type WayfindingVersionDto } from '@tinnox/contracts';
 import type { Ref } from 'react';
 import {
   PLACE_KIND_LABELS,
+  placeTitle,
   versionLabel,
   type changeLines,
   type DraftCheck,
@@ -112,14 +113,18 @@ export function PlacesCard({
                     onSelect(row.ref);
                   }}
                 >
-                  <span>{row.name.trim() === '' ? 'No name' : row.name}</span>
+                  <span>{placeTitle(row.name)}</span>
                   <span className="tx-places-list__meta">
                     {[
                       row.code,
                       PLACE_KIND_LABELS[row.kind],
                       row.level,
                       row.audience === 'hidden' ? 'Hidden' : null,
-                      changed.has(wayfindingRefKey(row.ref)) ? 'Changed' : null,
+                      row.added === true
+                        ? 'New'
+                        : changed.has(wayfindingRefKey(row.ref))
+                          ? 'Changed'
+                          : null,
                     ]
                       .filter(Boolean)
                       .join(', ')}
@@ -131,6 +136,53 @@ export function PlacesCard({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * What "Add a place" asks: where it stands. By a click on the picture under it, or by its button,
+ * which is the keyboard's way: the place is put down there and moved in metres in its fields.
+ */
+export function AddPlacePanel({
+  panelRef,
+  at,
+  onPut,
+  onCancel,
+}: {
+  /** Takes the focus when the panel opens. */
+  readonly panelRef: Ref<HTMLDivElement>;
+  /** The place chosen on this level, `path` with none, or null for a level with no path. */
+  readonly at: PlaceRow | 'path' | null;
+  readonly onPut: () => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <div
+      ref={panelRef}
+      className="tx-places-adding"
+      role="group"
+      aria-label="Where the new place stands"
+      tabIndex={-1}
+      data-testid="places-adding"
+    >
+      <p>
+        {at === null
+          ? 'This level has no path, so no route could reach a place on it. Choose another level.'
+          : 'Click on the picture where the new place stands. Without a mouse: put it down with the button, then move it by metres under “Position”.'}
+      </p>
+      <div className="tx-places-adding__actions">
+        {at !== null && (
+          <Button size="sm" onClick={onPut} data-testid="places-put">
+            {at === 'path'
+              ? 'Put it on a path of this level'
+              : `Put it at “${placeTitle(at.name)}”`}
+          </Button>
+        )}
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -210,7 +262,11 @@ export function ChangesCard({
                 <Button
                   size="sm"
                   icon={Undo2}
-                  aria-label={`Undo ${line.what.toLowerCase()} of ${line.place}`}
+                  aria-label={
+                    line.edit.edit === 'add'
+                      ? `Undo adding ${line.place}`
+                      : `Undo ${line.what.toLowerCase()} of ${line.place}`
+                  }
                   aria-disabled={locked || undefined}
                   onClick={() => {
                     onUndo(new Set([line.key]));

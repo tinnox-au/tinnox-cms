@@ -1822,7 +1822,7 @@ IMDF asks for a venue's category and address, which a map does not hold, so the 
 
 **Opening hours.** The format had none. `hours` is one line of text, at most 120 characters, on a place of the organisation's map. It is left out of the public part, because the players of releases 0.10.0 and 0.11.0 read that part strictly and would refuse the map. The field's hint says that visitors do not see opening hours yet. **Open, for Michael:** showing them needs a new manifest version for screens, or the phone page alone first.
 
-**Left out on purpose.** A place's category, logo and level, and adding or removing a place: hide it instead, which keeps its reference for links, screens and closures.
+**Left out on purpose.** A place's category, logo and level, and adding or removing a place: hide it instead, which keeps its reference for links, screens and closures. (Changed on 27 December 2026: a place can be added, with its category; 14.63. None is removed.)
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 2115182b, by reading, by running tests and probes and by planting 12 faults in a copy. No Critical or High; two Mediums (the guard between two editors; a hidden place's room staying public) and seven Lows, fixed. Unverified: a finger on a real phone, a screen reader, typing on a map at the format's limits.
 
@@ -2434,3 +2434,26 @@ No change to a route, and no migration, grant, route of the API, residual, allow
 **Speed.** Processor time for the 120 routes of a screen, before 356, on main and now: one level of 19,404 paths 1,437, 293 and 341 ms; the same with every door on a path with steps 923, 382 and 164 ms; four levels 619, 206 and 215 ms. Eight reaches of a closure on the first map: 262, 205 and 240 ms. The time on a Pi 5 is still to be measured.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
+
+### 14.63 Adding a place in the editor (CMS-211, 27 December 2026)
+
+**Asked for.** Michael, 27 December 2026: close the gap to Mappedin, "start with easy ones and non security critical ones". This is the first of the map-making gaps, and it changes what 14.43 left out. Built by Opus 5.6.
+
+**What a member does.** In "Edit places", "Add a place", then a click or a tap on the picture where it stands. Without a pointer: a button puts it where the chosen place stands, or on a path of the level when none is chosen, and the metre fields move it from there. Then its name and kind, and if wanted its code, category, opening hours and who sees it. It is one line under "Changes" with one undo, however much of it is filled in, and is saved as a new draft.
+
+**No API change.** The edits live in the browser. A save sends the whole map to the import route as before, and the API judges it as a file from a stranger. No migration, grant, route, permission, residual, allow-list entry, dependency, manifest or format field.
+
+| Point | Answer |
+|---|---|
+| The edit | `add`: a reference and the place whole. A later change of a place not saved yet goes into its `add` |
+| The reference | `place-` and a random UUID, made in the browser. Not counted up from this version's: a file import may have dropped a place that a link, a screen or a closure still names, and only the older versions would show it |
+| Emergency kinds | A defibrillator, first aid and an assembly point are refused by the schema and left out of the list, with the reason: in the wrong spot, one could cost a life. They need a review of their own |
+| Where it may stand | On its level and within the checker's `placeFaultM` of a path. A click elsewhere adds nothing and says why at once, also before the place has a name |
+| Who sees it | It starts hidden. Made public, "Before you save" says that visitors will see it, and the publish dialog names it among the places that become public (T24) |
+| Rooms (14.53) | Adding a place changes no room. A hidden room that a new public place stands in stays hidden, and the editor says so: nobody said that it may be shown. A public place that is added keeps the room it stands in on the map when that room's own place is hidden. Once saved, a room follows it as it follows any place |
+| Two members at once | As in 14.43: the save is refused, and the new place goes along to the newest version. When that version has no such level, the editor says so |
+| An answer that is lost | The newest version is read: when it holds the reference with the same values, the place is saved and is not added again |
+
+**Left.** Removing a place, adding places by a list, rooms and paths. The category of a place that is saved cannot be changed here, as before. **Open, for Michael:** the kind of a place that is already in the map can still be changed to a defibrillator, first aid or an assembly point (step 5.1), so a place can be added as a room, saved, and changed to one after that. The publish dialog names a place visitors see that changes its use; a hidden one that changes its use and is then shown is named as a new place, without its kind.
+
+**Tests.** The edit and its refusals (contract and domain), the page's logic, and the editor as a member uses it, by click, tap and keyboard, with two accessibility scans. The journey `tests/e2e/27` adds a place, publishes it, finds it by search on the phone page and gets a route to it. Not verified: a screen reader, and a finger on a real phone.

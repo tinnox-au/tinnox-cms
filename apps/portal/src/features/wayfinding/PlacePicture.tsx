@@ -22,6 +22,9 @@ export interface PlacePictureProps {
   readonly changed: ReadonlySet<string>;
   /** Nothing may be moved now (a save is on its way): a press then only selects or scrolls. */
   readonly locked: boolean;
+  /** A place is being added: a click anywhere, on another place too, says where it stands. */
+  readonly placing: boolean;
+  readonly onPlace: (to: WayfindingCoordinate) => void;
   readonly onSelect: (ref: string) => void;
   /** The place was let go here. The caller keeps the move or says why not. */
   readonly onMove: (ref: string, to: WayfindingCoordinate) => void;
@@ -111,7 +114,8 @@ function placeNames(
  * One level of a map being edited: its outline, areas, paths and places, hidden ones too, in the
  * metres the checker measures in. A press on a place selects it, and dragging it moves it; a
  * press on the ground moves the picture (with a mouse or a pen: a finger scrolls the page, and
- * drags only the place already selected). Nothing here takes focus: the list and the fields
+ * drags only the place already selected). While a place is being added, a click or a tap puts it
+ * there, and nothing else is selected or moved. Nothing here takes focus: the list and the fields
  * beside it are the keyboard's way to everything the pointer does here.
  *
  * Drawn by React, so a name of the map is text and never markup.
@@ -123,6 +127,8 @@ export function PlacePicture({
   selectedRef,
   changed,
   locked,
+  placing,
+  onPlace,
   onSelect,
   onMove,
 }: PlacePictureProps) {
@@ -235,7 +241,7 @@ export function PlacePicture({
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;
     const at = pointAt(event);
-    const place = placeAt(at);
+    const place = placing ? null : placeAt(at);
     const touch = event.pointerType === 'touch';
     const drags = place === null ? !touch : !locked && (!touch || place === selected);
     press.current = {
@@ -291,6 +297,9 @@ export function PlacePicture({
     if (current === null) return;
     press.current = null;
     setDragging(null);
+    if (kept && placing && !current.moved && !locked) {
+      onPlace(metres.coordinateOf({ eastM: current.at.x, northM: -current.at.y }));
+    }
     if (!kept || current.place === null) return;
     if (!current.moved) {
       select(current.place, current);
@@ -343,6 +352,7 @@ export function PlacePicture({
         aria-label={`${levelName}, ${String(here.length)} ${here.length === 1 ? 'place' : 'places'}. The list and the fields hold everything this picture shows.`}
         data-testid="places-picture"
         data-dragging={dragging === null ? undefined : ''}
+        data-placing={placing ? '' : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => {

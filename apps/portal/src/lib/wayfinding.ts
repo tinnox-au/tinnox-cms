@@ -496,6 +496,8 @@ export function roomsFollowing(
           return `${here} stays hidden: another place called “${one.other.properties.name}” is still hidden, and the room would show its name.`;
         case 'other_name':
           return leftPublic('renamed', name, level, its, 'stays');
+        case 'place_added':
+          return `${here} stays hidden: adding “${its}” does not show the room it stands in.`;
         case 'hidden_before':
           return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
       }

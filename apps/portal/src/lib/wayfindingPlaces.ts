@@ -2,7 +2,8 @@
  * The place editor of a wayfinding map (docs/wayfinding-plan.md, step 5.1 and section 14.43): the
  * pure part. No DOM and no React.
  *
- * A draft is a list of edits (`WayfindingPlaceEdit`), each one thing of one place by reference,
+ * A draft is a list of edits (`WayfindingPlaceEdit`), each one thing of one place by reference, or
+ * one place added whole (CMS-211: what is changed of it before it is saved goes into that edit),
  * held by the page until it is saved as a new version. So a change is undone by leaving its edit
  * out, and the same edits can be put on a newer version of the map when somebody saved one
  * meanwhile. What a map may be is the checker's to say, through `applyWayfindingPlaceEdits`; this
@@ -16,11 +17,14 @@ import {
   wayfindingRefKey,
   type WayfindingAppDto,
   type WayfindingAudience,
+  type WayfindingCategoryV2,
   type WayfindingCoordinate,
   type WayfindingLinkDto,
+  type WayfindingPlaceAdd,
   type WayfindingPlaceEdit,
   type WayfindingPlaceEditKind,
   type WayfindingPlaceKindV2,
+  type WayfindingPlaceThing,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
 import {
@@ -82,9 +86,13 @@ const EDIT_LABELS: { readonly [K in WayfindingPlaceEditKind]: string } = {
   hours: 'Opening hours',
   audience: 'Who sees it',
   position: 'Position',
+  add: 'New place',
 };
 
 const NONE = 'none';
+
+/** What a place is called while its name is empty. */
+export const placeTitle = (name: string): string => (name.trim() === '' ? 'No name' : name);
 
 // --------------------------------------------------------------------------------- the map
 
@@ -106,11 +114,14 @@ export interface PlaceRow {
   readonly kind: WayfindingPlaceKindV2;
   readonly code: string | null;
   readonly hours: string | null;
+  readonly category: WayfindingCategoryV2 | null;
   readonly audience: WayfindingAudience;
   readonly position: WayfindingCoordinate;
   readonly levelRef: string;
   /** The level's name. */
   readonly level: string;
+  /** The draft adds it: no version holds it yet. */
+  readonly added?: true;
 }
 
 /** Reads a stored version's document for editing. Throws for one the checker no longer passes. */
@@ -189,6 +200,7 @@ function sortedRows(map: CheckedWayfindingMap['map']): PlaceRow[] {
         kind: properties.kind,
         code: properties.code ?? null,
         hours: properties.hours ?? null,
+        category: properties.category ?? null,
         audience: properties.audience,
         position: [lon, lat],
         levelRef: properties.level,
@@ -224,18 +236,88 @@ export const editKey = ({ edit, ref }: Pick<WayfindingPlaceEdit, 'edit' | 'ref'>
   `${edit}:${wayfindingRefKey(ref)}`;
 
 /** The value as the map would store it, to compare by. */
-function stored(value: WayfindingPlaceEdit['to']): string {
+function stored(value: WayfindingPlaceAdd['to'][WayfindingPlaceThing]): string {
   return value === null ? '' : typeof value === 'string' ? value.trim() : value.join(',');
 }
 
 const rowOf = (rows: readonly PlaceRow[], ref: string): PlaceRow | undefined =>
   rows.find((row) => wayfindingRefKey(row.ref) === wayfindingRefKey(ref));
 
+/** The values a place is added with, as its row will hold them. */
+const rowValues = ({ level, ...values }: WayfindingPlaceAdd['to']) => ({
+  ...values,
+  levelRef: level,
+});
+
+/** Whether the map holds already what the edit sets. */
+function isHeld(row: PlaceRow | undefined, edit: WayfindingPlaceEdit): boolean {
+  if (row === undefined) return false;
+  if (edit.edit !== 'add') return stored(row[edit.edit]) === stored(edit.to);
+  const values = rowValues(edit.to);
+  return (Object.keys(values) as (keyof typeof values)[]).every(
+    (thing) => stored(row[thing]) === stored(values[thing]),
+  );
+}
+
+/**
+ * The edit that adds a place there: hidden and with no name until the member says otherwise. Its
+ * reference is random, not counted up from the ones in this version: a version before may have had
+ * a place that a file import dropped, and a link, a screen or a closure may still name it.
+ */
+export const newPlaceEdit = (
+  level: string,
+  position: WayfindingCoordinate,
+): WayfindingPlaceAdd => ({
+  edit: 'add',
+  ref: `place-${crypto.randomUUID()}`,
+  to: {
+    level,
+    position,
+    kind: 'room',
+    name: '',
+    code: null,
+    hours: null,
+    audience: 'hidden',
+    category: null,
+  },
+});
+
+/** Where a place can start without a pointer: on a path of the level, one visitors use first. */
+export function pathStart(
+  map: CheckedWayfindingMap['map'],
+  levelRef: string,
+): WayfindingCoordinate | null {
+  const here = map.paths.features.filter(({ properties }) => properties.level === levelRef);
+  const path = here.find(({ properties }) => properties.audience === 'public') ?? here[0];
+  const [lon, lat] = path?.geometry.coordinates[0] ?? [];
+  return lon === undefined || lat === undefined ? null : [lon, lat];
+}
+
+/** The draft's edit that adds this place, when the place is not saved yet. */
+export const addOf = (edits: Edits, ref: string | null): WayfindingPlaceAdd | null =>
+  edits.find(
+    (edit): edit is WayfindingPlaceAdd =>
+      edit.edit === 'add' && ref !== null && wayfindingRefKey(edit.ref) === wayfindingRefKey(ref),
+  ) ?? null;
+
 /**
  * `edits` with `edit` in place of the one that set the same thing. An edit back to what the map
- * holds, letter for letter, is no edit: a space typed at the end of a name still is one.
+ * holds, letter for letter, is no edit: a space typed at the end of a name still is one. A place
+ * that is not saved yet is added with the value instead, so that it stays one change.
  */
-export function withEdit(rows: readonly PlaceRow[], edits: Edits, edit: WayfindingPlaceEdit) {
+export function withEdit(
+  rows: readonly PlaceRow[],
+  edits: Edits,
+  edit: WayfindingPlaceEdit,
+): Edits {
+  const add = addOf(edits, edit.ref);
+  if (add !== null || edit.edit === 'add') {
+    // A kind no place is added with is the checker's to refuse, like every other value.
+    const next = (
+      edit.edit === 'add' ? edit : { ...add, to: { ...add?.to, [edit.edit]: edit.to } }
+    ) as WayfindingPlaceAdd;
+    return add === null ? [...edits, next] : edits.with(edits.indexOf(add), next);
+  }
   const key = editKey(edit);
   const now = rowOf(rows, edit.ref)?.[edit.edit];
   const same =
@@ -248,22 +330,37 @@ export function withEdit(rows: readonly PlaceRow[], edits: Edits, edit: Wayfindi
 
 /** The edits that would change the map: those it does not already hold. */
 export function pendingEdits(rows: readonly PlaceRow[], edits: Edits): Edits {
-  return edits.filter((edit) => {
-    const row = rowOf(rows, edit.ref);
-    return row === undefined || stored(row[edit.edit]) !== stored(edit.to);
-  });
+  return edits.filter((edit) => !isHeld(rowOf(rows, edit.ref), edit));
 }
 
-/** The places as the edits leave them, a value the checker will refuse included, as typed. */
-export function editedRows(rows: readonly PlaceRow[], edits: Edits): readonly PlaceRow[] {
+/**
+ * The places as the edits leave them, a value the checker will refuse included, as typed. Those
+ * that are not saved yet come first, where a list that shows only its beginning has them.
+ */
+export function editedRows(map: CheckedWayfindingMap['map'], edits: Edits): readonly PlaceRow[] {
+  const rows = placeRows(map);
   if (edits.length === 0) return rows;
+  const added: PlaceRow[] = [];
   const byRef = new Map<string, Partial<PlaceRow>>();
   for (const edit of edits) {
+    if (edit.edit === 'add') {
+      if (rowOf(rows, edit.ref) !== undefined) continue;
+      added.push({
+        ref: edit.ref,
+        ...rowValues(edit.to),
+        level: levelName(map, edit.to.level),
+        added: true,
+      });
+      continue;
+    }
     const key = wayfindingRefKey(edit.ref);
     byRef.set(key, { ...byRef.get(key), [edit.edit]: edit.to });
   }
-  return rows.map((row) => ({ ...row, ...byRef.get(wayfindingRefKey(row.ref)) }));
+  return [...added, ...rows.map((row) => ({ ...row, ...byRef.get(wayfindingRefKey(row.ref)) }))];
 }
+
+const levelName = (map: CheckedWayfindingMap['map'], ref: string): string =>
+  map.levels.features.find(({ properties }) => properties.ref === ref)?.properties.name ?? ref;
 
 const COMPASS = [
   'north',
@@ -306,6 +403,14 @@ const valueText = (edit: WayfindingPlaceEdit): string => {
   if (edit.edit === 'kind') return PLACE_KIND_LABELS[edit.to];
   if (edit.edit === 'audience') return AUDIENCE_LABELS[edit.to];
   if (edit.edit === 'position') return edit.to.join(', ');
+  if (edit.edit === 'add') {
+    const { kind, code, audience } = edit.to;
+    return [
+      PLACE_KIND_LABELS[kind],
+      ...(code === null || code.trim() === '' ? [] : [`code ${code.trim()}`]),
+      AUDIENCE_LABELS[audience],
+    ].join(', ');
+  }
   return edit.to === null || edit.to.trim() === '' ? NONE : edit.to.trim();
 };
 
@@ -317,6 +422,17 @@ export function changeLines(
 ): ChangeLine[] {
   return edits.map((edit) => {
     const row = rowOf(rows, edit.ref);
+    if (edit.edit === 'add') {
+      return {
+        key: editKey(edit),
+        edit,
+        place: placeTitle(edit.to.name),
+        level: levelName(map, edit.to.level),
+        what: EDIT_LABELS.add,
+        from: null,
+        to: valueText(edit),
+      };
+    }
     const line = {
       key: editKey(edit),
       edit,
@@ -345,6 +461,7 @@ export function replacedElsewhere(
   return new Set(
     pendingEdits(now, edits)
       .filter((edit) => {
+        if (edit.edit === 'add') return false;
         const [was, is] = [rowOf(before, edit.ref), rowOf(now, edit.ref)];
         return (
           was !== undefined && is !== undefined && stored(was[edit.edit]) !== stored(is[edit.edit])
@@ -375,6 +492,29 @@ export type DraftCheck =
       readonly warnings: readonly MapFinding[];
     }
   | { readonly ok: false; readonly refusals: readonly WayfindingPlaceEditRefusal[] };
+
+/** Which thing of its place a refusal of `edit` is about. */
+export const refusedThing = (
+  edit: WayfindingPlaceEdit,
+  refusal: WayfindingPlaceEditRefusal,
+): WayfindingPlaceThing | null => (edit.edit === 'add' ? (refusal.thing ?? null) : edit.edit);
+
+/** Why the place may not stand where `edits` put it, or null when it may. */
+export function positionRefusal(opened: OpenedVersion, edits: Edits, ref: string): string | null {
+  const { checked } = opened.check;
+  const pending = pendingEdits(placeRows(checked.map), edits);
+  const result = applyWayfindingPlaceEdits(checked, pending);
+  if (result.ok) return null;
+  const refusal = result.refusals.find((one) => {
+    const edit = one.index === null ? undefined : pending[one.index];
+    return (
+      edit !== undefined &&
+      wayfindingRefKey(edit.ref) === wayfindingRefKey(ref) &&
+      refusedThing(edit, one) === 'position'
+    );
+  });
+  return refusal?.message ?? null;
+}
 
 const REACHED_BY: { readonly [P in WayfindingCheckProfile]: string } = {
   walk: 'on foot',
@@ -477,7 +617,7 @@ export function checkDraft(
       });
     }
   }
-  // No edit changes a category, so the opened version's say what each place is listed under.
+  // No edit changes the category of a place that is there, so the opened version's say what each place is listed under.
   for (const { properties } of base.checked.map.places.features) {
     const key = wayfindingRefKey(properties.ref);
     const [row, old] = [now.get(key), was.get(key)];
@@ -497,13 +637,9 @@ export function checkDraft(
       message: `${named(row)} is no longer listed in the directory of ${names.join(', ')}: a directory leaves out lifts, stairs and escalators.`,
     });
   }
-  const listed = (rows: ReadonlyMap<string, PlaceRow>) =>
-    new Set(
-      base.checked.map.places.features
-        .filter(({ properties }) => shown(rows.get(wayfindingRefKey(properties.ref))))
-        .map(({ properties }) => properties.category),
-    );
-  const [had, left] = [listed(was), listed(now)];
+  const listed = (rows: readonly PlaceRow[]) =>
+    new Set(rows.filter(shown).map(({ category }) => category));
+  const [had, left] = [listed(before), listed(after)];
   for (const app of apps) {
     for (const category of app.categories) {
       if (!had.has(category) || left.has(category)) continue;

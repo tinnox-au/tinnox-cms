@@ -5,10 +5,10 @@ import {
   type WayfindingLinkDto,
   type WayfindingMapDto,
   type WayfindingPlaceEdit,
-  type WayfindingPlaceEditKind,
+  type WayfindingPlaceThing,
   type WayfindingVersionDto,
 } from '@tinnox/contracts';
-import { applyWayfindingPlaceEdits, type CheckedWayfindingMap } from '@tinnox/domain';
+import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
@@ -18,14 +18,19 @@ import { useReread } from '../../hooks/useReread.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { findingsFromApi } from '../../lib/wayfinding.ts';
 import {
+  addOf,
   changeLines,
   checkDraft,
   editedRows,
   editKey,
   findPlaces,
+  newPlaceEdit,
   openVersion,
+  pathStart,
   pendingEdits,
   placeRows,
+  positionRefusal,
+  refusedThing,
   replacedElsewhere,
   startingVersions,
   withEdit,
@@ -36,7 +41,7 @@ import {
 import type { WriteErrorWords } from '../../lib/writeFailure.ts';
 import { useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
-import { RefreshCw } from '../../ui/icons.ts';
+import { Plus, RefreshCw } from '../../ui/icons.ts';
 import {
   Banner,
   Button,
@@ -49,7 +54,7 @@ import {
   WriteErrorNotice,
 } from '../../ui/index.ts';
 import { MapFindings } from './MapFindings.tsx';
-import { ChangesCard, ChecksCard, PlacesCard } from './PlaceEditorCards.tsx';
+import { AddPlacePanel, ChangesCard, ChecksCard, PlacesCard } from './PlaceEditorCards.tsx';
 import { PlaceFields } from './PlaceFields.tsx';
 import { PlacePicture } from './PlacePicture.tsx';
 import { isFull, VersionLimitNotice } from './VersionLimitNotice.tsx';
@@ -96,7 +101,7 @@ interface Save {
 
 /**
  * The place editor of a map (docs/wayfinding-plan.md, step 5.1 and section 14.43). A member finds
- * a place, changes it in the fields or moves it on the picture, sees every change with its undo
+ * a place or adds one, changes it in the fields or moves it on the picture, sees every change with its undo
  * and what the checker says, and saves. The save is an import: the whole edited map becomes a new
  * draft, judged by the API like any document, and nothing is public until an Admin or Owner
  * publishes it. Until then the edits are held here alone.
@@ -132,7 +137,11 @@ export function PlaceEditor({
   const [openError, setOpenError] = useState<unknown>(null);
   const [query, setQuery] = useState('');
   const [selectedRef, setSelectedRef] = useState<string | null>(null);
-  /** Why the last move on the picture was not taken. */
+  /** "Add a place" was pressed: the next click on the picture says where it stands. */
+  const [placing, setPlacing] = useState(false);
+  /** Where each place the draft adds was put down, by its reference: its moves count from there. */
+  const [putAt, setPutAt] = useState<ReadonlyMap<string, WayfindingCoordinate>>(new Map());
+  /** Why the last move or click on the picture was not taken. */
   const [moveRefused, setMoveRefused] = useState<string | null>(null);
 
   const { map: document } = opened.check.checked;
@@ -193,7 +202,7 @@ export function PlaceEditor({
   // Another version is on its way: an edit made now would be judged on the one before it.
   const locked = form.locked || opening;
 
-  const shown = useMemo(() => editedRows(rows, edits), [rows, edits]);
+  const shown = useMemo(() => editedRows(document, edits), [document, edits]);
   const pending = useMemo(() => pendingEdits(rows, edits), [rows, edits]);
   const lines = useMemo(() => changeLines(document, rows, pending), [document, rows, pending]);
   const [checked, setChecked] = useState<{
@@ -229,17 +238,23 @@ export function PlaceEditor({
   );
   const found = shown.filter(({ ref }) => matches.has(ref));
   const selected = shown.find((row) => row.ref === selectedRef) ?? null;
-  const savedRow = rows.find((row) => row.ref === selectedRef) ?? null;
+  const add = selected?.added === true ? addOf(edits, selected.ref) : null;
+  const savedRow =
+    selected !== null && add !== null
+      ? { ...selected, position: putAt.get(add.ref) ?? selected.position }
+      : (rows.find((row) => row.ref === selectedRef) ?? null);
   const refusals = check?.ok === false ? check.refusals : [];
-  const errors = new Map<WayfindingPlaceEditKind, string>();
-  for (const { index, message } of refusals) {
-    const edit = index === null ? undefined : checked?.of[index];
+  const errors = new Map<WayfindingPlaceThing, string>();
+  for (const refusal of refusals) {
+    const edit = refusal.index === null ? undefined : checked?.of[refusal.index];
+    const thing = edit === undefined ? null : refusedThing(edit, refusal);
     if (
       edit !== undefined &&
+      thing !== null &&
       selected !== null &&
       wayfindingRefKey(edit.ref) === wayfindingRefKey(selected.ref)
     ) {
-      errors.set(edit.edit, message);
+      errors.set(thing, refusal.message);
     }
   }
 
@@ -262,7 +277,7 @@ export function PlaceEditor({
   const select = (ref: string) => {
     setMoveRefused(null);
     setSelectedRef(ref);
-    const level = rows.find((row) => row.ref === ref)?.levelRef;
+    const level = shown.find((row) => row.ref === ref)?.levelRef;
     if (level !== undefined) setChosenLevel(level);
   };
 
@@ -270,15 +285,45 @@ export function PlaceEditor({
   const move = (ref: string, to: WayfindingCoordinate) => {
     if (locked) return;
     const next: WayfindingPlaceEdit = { edit: 'position', ref, to };
-    const wanted = pendingEdits(rows, withEdit(rows, edits, next));
-    const result = applyWayfindingPlaceEdits(opened.check.checked, wanted);
-    const refusal = result.ok
-      ? undefined
-      : result.refusals.find(({ index }) => index !== null && wanted[index] === next);
-    if (refusal === undefined) edit(next);
-    else setMoveRefused(`Not moved. ${refusal.message}`);
+    const refusal = positionRefusal(opened, withEdit(rows, edits, next), ref);
+    if (refusal === null) edit(next);
+    else setMoveRefused(`Not moved. ${refusal}`);
   };
 
+  /** A new place put down on the level shown: added when it may stand there, else why not. */
+  const put = (to: WayfindingCoordinate) => {
+    if (locked) return;
+    const next = newPlaceEdit(levelRef, to);
+    const refusal = positionRefusal(opened, [...edits, next], next.ref);
+    if (refusal !== null) {
+      setMoveRefused(`Not added. ${refusal}`);
+      return;
+    }
+    edit(next);
+    setPutAt(new Map(putAt).set(next.ref, to));
+    setSelectedRef(next.ref);
+    // A search for another place would leave the new one out of the list.
+    setQuery('');
+    setPlacing(false);
+    nameNext.current = true;
+  };
+  /** Where the panel's button puts it: at the place chosen on this level, else on a path. */
+  const beside = selected?.levelRef === levelRef ? selected : null;
+  const onPath = useMemo(() => pathStart(document, levelRef), [document, levelRef]);
+  const start = beside?.position ?? onPath;
+
+  const addRef = useRef<HTMLButtonElement>(null);
+  const addingRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
+  /** The place just put down has no name yet: its field takes the focus once it is there. */
+  const nameNext = useRef(false);
+  useEffect(() => {
+    if (placing) addingRef.current?.focus();
+  }, [placing]);
+  useEffect(() => {
+    if (nameNext.current) nameRef.current?.focus();
+    nameNext.current = false;
+  }, [selectedRef]);
   const draftRef = useRef<HTMLDivElement>(null);
   const startRef = useRef<HTMLSelectElement>(null);
   const focusAfter = useRef<HTMLElement | null>(null);
@@ -432,7 +477,28 @@ export function PlaceEditor({
 
           <div className="tx-places__column">
             <Card as="section" aria-labelledby={`${baseId}-picture`}>
-              <CardHeader id={`${baseId}-picture`} title="Picture" size="title" />
+              <CardHeader
+                id={`${baseId}-picture`}
+                title="Picture"
+                size="title"
+                actions={
+                  readOnly ? undefined : (
+                    <Button
+                      ref={addRef}
+                      size="sm"
+                      icon={Plus}
+                      aria-disabled={locked || undefined}
+                      onClick={() => {
+                        setMoveRefused(null);
+                        setPlacing(true);
+                      }}
+                      data-testid="places-add"
+                    >
+                      Add a place
+                    </Button>
+                  )
+                }
+              />
               <div className="tx-places__fields">
                 {levels.length > 1 && (
                   <Field label="Level">
@@ -456,6 +522,20 @@ export function PlaceEditor({
                     )}
                   </Field>
                 )}
+                {placing && (
+                  <AddPlacePanel
+                    panelRef={addingRef}
+                    at={beside ?? (onPath === null ? null : 'path')}
+                    onPut={() => {
+                      if (start !== null) put(start);
+                    }}
+                    onCancel={() => {
+                      setMoveRefused(null);
+                      setPlacing(false);
+                      addRef.current?.focus();
+                    }}
+                  />
+                )}
                 <PlacePicture
                   map={document}
                   levelRef={levelRef}
@@ -463,6 +543,8 @@ export function PlaceEditor({
                   selectedRef={selectedRef}
                   changed={changed}
                   locked={locked}
+                  placing={placing}
+                  onPlace={put}
                   onSelect={select}
                   onMove={move}
                 />
@@ -475,12 +557,14 @@ export function PlaceEditor({
             <Card as="section" aria-labelledby={`${baseId}-place`}>
               <CardHeader
                 id={`${baseId}-place`}
-                title={savedRow === null ? 'Place' : savedRow.name}
+                title={savedRow === null ? 'Place' : add !== null ? 'New place' : savedRow.name}
                 size="title"
                 description={
                   savedRow === null
                     ? undefined
-                    : `${savedRow.level}. Links, screens and closures know it as ${savedRow.ref}, which never changes.`
+                    : add !== null
+                      ? `${savedRow.level}. Not saved yet.`
+                      : `${savedRow.level}. Links, screens and closures know it as ${savedRow.ref}, which never changes.`
                 }
               />
               {selected === null || savedRow === null ? (
@@ -495,6 +579,8 @@ export function PlaceEditor({
                   row={selected}
                   locked={locked}
                   errors={errors}
+                  add={add}
+                  nameRef={nameRef}
                   onEdit={edit}
                 />
               )}
