@@ -107,15 +107,22 @@ it(
 );
 
 describe('what is asked of the map while its drawing is lost', { timeout: 60_000 }, () => {
-  /** Where the map looks, once it has not moved for half a second. */
+  /** Where the map looks, once it has not moved for half a second in which the page was drawn. */
   const view = async (map: MapLibreMap) => {
-    let [last, since] = ['', performance.now()];
-    await vi.waitFor(() => {
-      const { lng, lat } = map.getCenter();
-      const now = [lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(1)].join(' ');
-      if (now !== last) [last, since] = [now, performance.now()];
-      expect(performance.now() - since).toBeGreaterThan(500);
-    }, 15_000);
+    let [last, since, frames] = ['', performance.now(), 0];
+    let frame = requestAnimationFrame(function drawn() {
+      frames += 1;
+      frame = requestAnimationFrame(drawn);
+    });
+    await vi
+      .waitFor(() => {
+        const { lng, lat } = map.getCenter();
+        const now = [lng.toFixed(5), lat.toFixed(5), map.getZoom().toFixed(1)].join(' ');
+        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
+        expect(performance.now() - since).toBeGreaterThan(500);
+        expect(frames).toBeGreaterThan(5);
+      }, 15_000)
+      .finally(() => cancelAnimationFrame(frame));
     return last;
   };
   /** The last step, on the destination's level, which is not the start's. */

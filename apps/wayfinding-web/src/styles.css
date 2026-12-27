@@ -449,7 +449,9 @@ button:disabled {
   pointer-events: none;
 }
 
+/* Positioned, so that the whole names in its buttons, which only a screen reader reads, scroll too. */
 .level-picker {
+  position: relative;
   z-index: 2;
   flex: none;
   max-height: 100%;
