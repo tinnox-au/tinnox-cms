@@ -169,6 +169,9 @@ describe('display rotation and working hours', () => {
         'alert_back_online',
         // 0017
         'deleted_at',
+        // 0038
+        'sound_muted',
+        'sound_volume',
       ].sort(),
     );
   });

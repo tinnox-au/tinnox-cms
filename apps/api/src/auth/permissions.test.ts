@@ -29,6 +29,9 @@ const EXPECTED_ROUTES = [
   'DELETE /api/displays/:id',
   'POST /api/displays/:id/claim',
   'POST /api/displays/:id/revoke-player',
+  // Sound (CMS-242).
+  'PATCH /api/displays/:id/sound',
+  'POST /api/displays/:id/mute',
   'GET /api/displays/:id/status',
   'GET /api/media',
   'POST /api/media',
@@ -123,8 +126,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 14 of wayfinding maps (CMS-116 and CMS-117), the 3 of their closures (CMS-155) and the 5 of Wayfinding apps (CMS-117), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(98);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 14 of wayfinding maps (CMS-116 and CMS-117), the 3 of their closures (CMS-155), the 5 of Wayfinding apps (CMS-117) and the 2 of a screen’s sound (CMS-242), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(100);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -228,6 +231,8 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     'POST /api/wayfinding/closures/:id/clear',
     // No removal: a way that cannot be used is closed whatever the licence (Michael, 24 Dec 2026).
     'POST /api/wayfinding/maps/:id/closures',
+    // No removal: staff can always stop the noise of a screen (Michael, 27 Dec 2026).
+    'POST /api/displays/:id/mute',
   ];
   /**
    * The routes whose refusal commits an audit row, so they decide it themselves; sending an
@@ -255,7 +260,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       if (key.startsWith('GET ')) expect(rule.licence, key).toBeUndefined();
       else expect(LICENCE_RULES, key).toContain(rule.licence);
     }
-    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(54);
+    expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(56);
   });
 
   it('never refuses exactly the removals, the clearing of an emergency message, the wayfinding withdrawal, and the end and the add of a closure', () => {
@@ -277,7 +282,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
       .map(([key]) => key)
       .sort();
     expect(withRule('active')).toEqual(active);
-    expect(active).toHaveLength(27);
+    expect(active).toHaveLength(28);
   });
 
   it('cannot leave a write without its rule, nor give a read one', () => {
@@ -367,7 +372,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(98);
+    expect(checkRouteTable(new Set())).toHaveLength(100);
   });
 });
 

@@ -154,6 +154,8 @@ const ACTIVE: Readonly<Record<string, Send>> = {
     }),
   'PATCH /api/displays/:id': (o, x) =>
     o.fetch(`/api/displays/${x.displayId}`, { method: 'PATCH', json: { name: 'Renamed' } }),
+  'PATCH /api/displays/:id/sound': (o, x) =>
+    o.fetch(`/api/displays/${x.displayId}/sound`, { method: 'PATCH', json: { volume: 20 } }),
   'PATCH /api/media/:id': (o, x) =>
     o.fetch(`/api/media/${x.mediaId}`, { method: 'PATCH', json: { name: 'Renamed' } }),
   'POST /api/apps': (o) =>
@@ -303,6 +305,11 @@ const ALWAYS: readonly (readonly [string, number, Send])[] = [
     'POST /api/displays/:id/revoke-player',
     200,
     (o, x) => o.fetch(`/api/displays/${x.displayId}/revoke-player`, { method: 'POST' }),
+  ],
+  [
+    'POST /api/displays/:id/mute',
+    200,
+    (o, x) => o.fetch(`/api/displays/${x.displayId}/mute`, { method: 'POST' }),
   ],
   [
     'DELETE /api/displays/:id',
@@ -692,7 +699,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     const writes = registeredRoutes(t.app)
       .filter((route) => operator.has(route) && !route.startsWith('GET '))
       .sort();
-    expect(writes).toHaveLength(54);
+    expect(writes).toHaveLength(56);
     const cases = [...Object.keys(ACTIVE), ...ALWAYS.map(([route]) => route), ...ROUTE].sort();
     expect(cases, 'a write row with no case here, or a case with no row').toEqual(writes);
     const ruleOf = (route: string): string => {

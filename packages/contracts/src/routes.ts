@@ -30,6 +30,12 @@ export const ROUTES = Object.freeze({
   displayClaim: (id: string) => `/api/displays/${enc(id)}/claim`,
   displayRevokePlayerPattern: '/api/displays/:id/revoke-player',
   displayRevokePlayer: (id: string) => `/api/displays/${enc(id)}/revoke-player`,
+  /** PATCH: the screen's sound setting (`DisplaySoundPatchSchema`). */
+  displaySoundPattern: '/api/displays/:id/sound',
+  displaySound: (id: string) => `/api/displays/${enc(id)}/sound`,
+  /** POST, with no body: mutes the screen, also when the licence has lapsed. */
+  displayMutePattern: '/api/displays/:id/mute',
+  displayMute: (id: string) => `/api/displays/${enc(id)}/mute`,
   displayStatusPattern: '/api/displays/:id/status',
   displayStatus: (id: string) => `/api/displays/${enc(id)}/status`,
   /** GET: the status of every display in one call. A fixed path, registered beside `:id`. */

@@ -1,5 +1,5 @@
 /**
- * Sites, displays, pairing claim, player revocation and delivery status.
+ * Sites, displays, their sound, pairing claim, player revocation and delivery status.
  * Every read runs inside readOrg with the organisation of the verified session; every write
  * runs inside changeAsOperator, which checks the member's role again first and writes the audit
  * rows the change returns on its transaction (auth/permissions.ts).
@@ -10,6 +10,7 @@ import {
   CanvasSpecSchema,
   DisplayCreateSchema,
   DisplayPatchSchema,
+  DisplaySoundPatchSchema,
   IdParamSchema,
   PairingClaimRequestSchema,
   ROUTES,
@@ -20,6 +21,7 @@ import {
   type DisplayDto,
   type DisplayListResponse,
   type DisplayPatch,
+  type DisplaySoundPatch,
   type Limits,
   type PairingClaimResponse,
   type RevokePlayerResponse,
@@ -67,6 +69,8 @@ interface DisplayRow {
   working_hours: WorkingHours | null;
   alert_offline_minutes: number | null;
   alert_back_online: boolean;
+  sound_muted: boolean;
+  sound_volume: number;
   created_at: Date;
   updated_at: Date;
   registration_id: string | null;
@@ -91,7 +95,7 @@ const DISPLAY_SELECT = `
   SELECT d.id, d.site_id, d.name, d.description, d.canvas_width, d.canvas_height,
          d.content_x, d.content_y, d.content_width, d.content_height,
          d.default_fit, d.route, d.rotation, d.working_hours, d.alert_offline_minutes,
-         d.alert_back_online, d.created_at, d.updated_at,
+         d.alert_back_online, d.sound_muted, d.sound_volume, d.created_at, d.updated_at,
          pr.id AS registration_id, pr.created_at AS registered_at,
          ARRAY(SELECT dt.tag_id FROM display_tag dt
                WHERE dt.display_id = d.id AND dt.org_id = d.org_id
@@ -126,6 +130,7 @@ function toDisplayDto(row: DisplayRow): DisplayDto {
     workingHours: row.working_hours,
     alertOfflineMinutes: row.alert_offline_minutes,
     alertBackOnline: row.alert_back_online,
+    sound: { muted: row.sound_muted, volume: row.sound_volume },
     route: row.route,
     player:
       row.registration_id === null || row.registered_at === null
@@ -197,6 +202,51 @@ function assignmentAfter(
 async function loadDisplay(tx: OrgReadTx, id: string): Promise<DisplayRow | null> {
   const { rows } = await tx.query<DisplayRow>(`${DISPLAY_SELECT} AND d.id = $1`, [id]);
   return rows[0] ?? null;
+}
+
+/**
+ * Writes the named part of a screen's sound setting. The other part is read under the row's lock,
+ * so a volume saved while somebody mutes the screen leaves it muted. A setting that is already as
+ * asked for writes nothing.
+ */
+async function changeSound(
+  tx: OrgTx,
+  membershipId: string,
+  id: string,
+  patch: DisplaySoundPatch,
+): Promise<Change<DisplayDto>> {
+  const locked = await tx.query<{ sound_muted: boolean; sound_volume: number }>(
+    `SELECT d.sound_muted, d.sound_volume FROM display d
+     WHERE d.id = $1 AND d.org_id = app_org_id() AND d.deleted_at IS NULL FOR UPDATE`,
+    [id],
+  );
+  const current = found(locked.rows[0], 'The screen');
+  const muted = patch.muted ?? current.sound_muted;
+  const volume = patch.volume ?? current.sound_volume;
+  const changed = muted !== current.sound_muted || volume !== current.sound_volume;
+  if (changed) {
+    await tx.query(
+      `UPDATE display SET sound_muted = $2, sound_volume = $3
+       WHERE id = $1 AND org_id = app_org_id()`,
+      [id, muted, volume],
+    );
+  }
+  const row = await loadDisplay(tx, id);
+  if (row === null) throw new Error('locked display is not visible');
+  return {
+    value: toDisplayDto(row),
+    audit: changed
+      ? {
+          actorType: 'operator',
+          actorId: membershipId,
+          action: 'display.sound',
+          objectType: 'display',
+          objectId: id,
+          result: 'success',
+          detail: { muted, volume },
+        }
+      : unaudited('nothing_changed'),
+  };
 }
 
 /** Configured limits may be tighter than the schema's absolute bounds. */
@@ -697,6 +747,22 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
         },
       };
     });
+  });
+
+  app.patch(ROUTES.displaySoundPattern, async (request): Promise<DisplayDto> => {
+    const session = operatorOf(request);
+    const { id } = parseInput(IdParamSchema, request.params, 'address');
+    const patch = parseInput(DisplaySoundPatchSchema, request.body, 'sound setting');
+    return changeAsOperator(ctx, request, (tx) => changeSound(tx, session.membershipId, id, patch));
+  });
+
+  /** Mute has a route of its own because it must work after a licence has lapsed (permissions.ts). */
+  app.post(ROUTES.displayMutePattern, async (request): Promise<DisplayDto> => {
+    const session = operatorOf(request);
+    const { id } = parseInput(IdParamSchema, request.params, 'address');
+    return changeAsOperator(ctx, request, (tx) =>
+      changeSound(tx, session.membershipId, id, { muted: true }),
+    );
   });
 
   // Desired vs downloaded vs reported-playing. Built from stored facts and the clock only.

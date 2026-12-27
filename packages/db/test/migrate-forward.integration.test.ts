@@ -61,6 +61,7 @@ import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import { DIRECTORY } from './levels/seed-0031.ts';
 import { PLAYS } from './levels/seed-0032.ts';
 import { DATED_PUBLICATION, datedManifest } from './levels/seed-0036.ts';
+import { SOUND_DISPLAY } from './levels/seed-0038.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -196,7 +197,7 @@ describe('the chain from 0004 to the newest migration', () => {
       alert_recipient: 2,
       app: 4,
       audit_event: 8,
-      display: 10,
+      display: 11,
       display_alert: 1,
       display_delivery: 4,
       display_tag: 1,
@@ -617,8 +618,8 @@ describe('what each migration did to the seeded rows', () => {
       alert_offline_minutes: number | null;
       alert_back_online: boolean;
     }>(
-      'SELECT id, alert_offline_minutes, alert_back_online FROM display WHERE id <> $1 ORDER BY id',
-      [DELETED_DISPLAY],
+      'SELECT id, alert_offline_minutes, alert_back_online FROM display WHERE id <> ALL($1) ORDER BY id',
+      [[DELETED_DISPLAY, SOUND_DISPLAY]],
     );
     expect(displays).toHaveLength(9);
     for (const display of displays) {

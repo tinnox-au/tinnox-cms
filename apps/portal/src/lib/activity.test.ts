@@ -902,6 +902,16 @@ describe('describeActivity', () => {
     expect(describeActivity(event({ action: 'playlist.create' })).text).toBe('Playlist created');
   });
 
+  it('says what a screen’s sound was set to', () => {
+    const sound = (detail: AuditEventDto['detail'], result: 'success' | 'failure' = 'success') =>
+      describeActivity(event({ action: 'display.sound', detail, result })).text;
+    expect(sound({ muted: false, volume: 40 })).toBe('Sound of screen set to 40%');
+    // The volume of a muted screen can be changed too: the row says how it was left.
+    expect(sound({ muted: true, volume: 40 })).toBe('Sound of screen set to muted');
+    expect(sound(null)).toBe('Sound setting of screen changed');
+    expect(sound(null, 'failure')).toBe('Sound setting change of screen failed');
+  });
+
   it('marks deletions, whose object can never be named', () => {
     for (const action of [
       'display.delete',

@@ -1,6 +1,6 @@
 # Sound on screens (CMS-242)
 
-Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12. Nothing here is built yet. The first pull request of section 13 brings the decision that replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
+Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-58 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull request 1 of section 13, the setting, is built; no player receives it yet.
 
 Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
