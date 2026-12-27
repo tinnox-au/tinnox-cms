@@ -120,7 +120,6 @@ None.
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
-| CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -139,6 +138,7 @@ None.
 | CMS-210 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | Michael 27 Dec | #386 | 27 Dec |
 | CMS-240 | Player: a push no longer cuts the first picture of its own playlist short | Michael 27 Dec | #387 | 27 Dec |
 | CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | #389 | 27 Dec |
+| CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | #388 | 27 Dec |
 
 ## Done, last 14 days
 
