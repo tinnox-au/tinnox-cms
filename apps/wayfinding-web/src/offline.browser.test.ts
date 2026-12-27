@@ -83,10 +83,11 @@ afterEach(async () => {
 describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
   it('goes on: a search, a place, a level and a route, with no request', async () => {
     await open();
+    await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
     await network(true);
     // The network is really gone: anything the page asked for now would fail.
     await expect(fetch('/')).rejects.toThrow(TypeError);
-    const before = performance.getEntriesByType('resource').length;
+    const cut = performance.now();
 
     choose('destination', 'Tansy');
     choose('start', 'Bright Pharmacy');
@@ -102,7 +103,9 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
       expect(shops()).toContain('Corvid Electronics Superstore');
       expect(shops()).not.toContain('Bright Pharmacy');
     }, 15_000);
-    expect(performance.getEntriesByType('resource')).toHaveLength(before);
+    // By when each was asked for: one under way at the cut is entered in the list after it.
+    const asked = performance.getEntriesByType('resource').filter((one) => one.startTime > cut);
+    expect(asked.map((one) => one.name)).toEqual([]);
     expect(seen(byId('map-message'))).toBe(false);
   });
 
