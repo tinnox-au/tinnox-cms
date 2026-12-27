@@ -40,9 +40,12 @@ export function isScanned(path: string): boolean {
 }
 
 // Put together from parts, so this file holds no statement the scan would find in itself.
-/** Finds each statement of `verbs` (part of a pattern) whose target is `table`. */
+/**
+ * Finds each statement of `verbs` (part of a pattern) whose target is `table`: bare or quoted,
+ * alone or under the schema, itself bare or quoted, with or without spaces around the dot.
+ */
 export const writesOn = (table: string, verbs: string): RegExp =>
-  new RegExp(String.raw`\b(${verbs})\s+(?:public\.)?"?${table}"?\b`, 'gi');
+  new RegExp(String.raw`\b(${verbs})\s+(?:"?public"?\s*\.\s*)?"?${table}"?\b`, 'gi');
 const WRITE = writesOn(
   'display_delivery',
   String.raw`INSERT\s+INTO|UPDATE(?:\s+ONLY)?|MERGE\s+INTO`,

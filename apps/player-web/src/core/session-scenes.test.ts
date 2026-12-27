@@ -124,6 +124,10 @@ function world() {
         log.push(`ahead ${zone} ${page.ahead} ${inLayout(view) ? 'in a layout' : 'whole screen'}`);
         count();
       },
+      dropAhead: () => {
+        page.ahead = null;
+        log.push(`drop ahead ${zone}`);
+      },
       clear: () => {
         page.on = false;
         page.ahead = null;
@@ -580,7 +584,7 @@ describe('web pages at a change of scene (section 3.4)', () => {
       [onPlaylist(3, '09:00', '10:00'), onLayout(0, '07:00', '12:00')],
     );
 
-  it('removes the old other zones before a web page of the next scene is prepared: two alive at most', async () => {
+  it('holds the old web zone while a web page of the next scene is prepared: its page stays on, and two are alive at most', async () => {
     const m = pagesInBand();
     w.slow.set(0, 300);
     w.activate(m);
@@ -589,20 +593,50 @@ describe('web pages at a change of scene (section 3.4)', () => {
     expect(w.log).toContain(`ahead 1 ${id(m, 3)} in a layout`);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(w.of(0).at(-1)).toBe(id(m, 4));
-    expect(w.log.indexOf('remove 1')).toBeLessThan(w.log.indexOf(`prepare 0 ${id(m, 4)}`));
+    // The band dropped what it had loaded ahead, and kept its box until the main zone's reveal.
+    const prepared = w.log.indexOf(`prepare 0 ${id(m, 4)}`);
+    expect(w.log.indexOf('drop ahead 1')).toBeLessThan(prepared);
+    expect(w.log.indexOf(`show 0 ${id(m, 4)}`)).toBeLessThan(w.log.indexOf('remove 1'));
+    // Held, it started nothing new: its second page never got its turn.
+    expect(w.of(1)).toEqual([id(m, 2)]);
     expect(w.mostPages()).toBe(2);
   });
 
-  it("starts the old scene's zones again when that web page cannot be shown and the scene goes on", async () => {
-    const m = pagesInBand();
-    w.failing.add(id(m, 4));
+  it('keeps the band on the screen through a whole round of web pages that hang, and at every retry', async () => {
+    // From 09:00 a playlist of three web pages lies over the layout, whose main zone plays a
+    // short item. None of the pages loads: each takes the full fifteen seconds to fail.
+    const m = makeManifestV9(
+      [
+        one(),
+        { items: [makeAppItem(20_000)] },
+        { items: [page(35_000), page(35_000)] },
+        { items: [page(), page(), page()] },
+      ],
+      [band(1, 2)],
+      [onPlaylist(3, '09:00', '10:00'), onLayout(0, '07:00', '12:00')],
+    );
+    for (const index of [4, 5, 6]) w.failing.add(id(m, index));
     w.activate(m);
     w.session.start();
-    await vi.advanceTimersByTimeAsync(32_000);
-    // The playlist of 09:00 failed as a whole: the layout under it is on again, band and all.
-    expect(w.removed()).toEqual(['remove 1']);
-    expect(w.of(0)).toEqual([id(m, 1), id(m, 1)]);
-    expect(w.of(1)).toEqual([id(m, 2), id(m, 2)]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    w.slow.set(0, 15_000);
+    // To 09:01:30: the three pages have failed and the layout's own item is back.
+    await vi.advanceTimersByTimeAsync(119_000);
+    const failed = w.events.filter(({ zone, event }) => zone === 0 && event.type === 'item_failed');
+    expect(failed).toHaveLength(3);
+    expect(new Set(w.of(0))).toEqual(new Set([id(m, 1)]));
+    // The band was never taken off: it was held for each page and played on after each failure.
+    expect(w.removed()).toEqual([]);
+    expect(w.log.filter((line) => line === 'drop ahead 1')).toHaveLength(3);
+    expect(w.of(1).filter((shown) => shown === id(m, 2)).length).toBeGreaterThanOrEqual(4);
+    expect(w.mostPages()).toBe(2);
+
+    // Five minutes later the event is tried again; the band is held again, never removed.
+    await vi.advanceTimersByTimeAsync(400_000);
+    expect(
+      w.events.filter(({ zone, event }) => zone === 0 && event.type === 'item_failed'),
+    ).toHaveLength(6);
+    expect(w.removed()).toEqual([]);
     expect(w.mostPages()).toBe(2);
   });
 
@@ -622,6 +656,8 @@ describe('web pages at a change of scene (section 3.4)', () => {
     const first = idOf(m.assets.at(-1));
     expect(w.of(0).at(-1)).toBe(first);
     expect(w.log.indexOf(`show 0 ${first}`)).toBeLessThan(w.log.indexOf('remove 1'));
+    // And not held either: the band's loop went on to the reveal.
+    expect(w.log).not.toContain('drop ahead 1');
   });
 
   it("loads a page of the main zone ahead with the scene's view, so it gets a frame and the zone's box", async () => {

@@ -15,6 +15,8 @@ export interface ZonePresenter extends Presenter {
   inUse(): ReadonlySet<string>;
   /** Clears the zone and takes its box off the stage. */
   remove(): void;
+  /** Drops the web page `prepare` loaded ahead, if any. What is on screen stays. */
+  dropAhead?(): void;
 }
 
 export interface ZoneSetDeps {
@@ -104,6 +106,8 @@ interface Zone {
   readonly presenter: ZonePresenter;
   readonly loop: { start(): void; wake(): void };
   readonly abort: AbortController;
+  /** Its loop was stopped by `holdWeb`: what it shows stays, and `release` starts it again. */
+  readonly held?: boolean;
 }
 
 /**
@@ -207,17 +211,7 @@ export class ZoneSet {
     const views = sceneViews(manifest, scene.layout);
     this.#sceneViews = views.slice(1);
     for (let n = 1; n < views.length; n += 1) {
-      const view = views[n] ?? null;
-      const abort = new AbortController();
-      const presenter = this.#deps.createPresenter(n);
-      const loop = this.#deps.createLoop(
-        n,
-        presenter,
-        async () => view,
-        AbortSignal.any([this.#deps.signal, abort.signal]),
-      );
-      this.#zones.set(n, { presenter, loop, abort });
-      loop.start();
+      this.#start(n, views[n] ?? null, this.#deps.createPresenter(n));
     }
   }
 
@@ -236,18 +230,51 @@ export class ZoneSet {
     return sceneViews(manifest, scene.layout)[0] ?? manifest;
   }
 
-  /** True when a zone of the scene on the stage, other than the main one, plays a web page. */
-  othersHoldWeb(): boolean {
-    return this.#sceneViews.some((view) => view.assets.some((item) => isWebItem(item)));
+  /**
+   * Holds every other zone of the scene on the stage that plays web pages, before the main zone
+   * prepares a web page of the next scene: the zone keeps the page it shows, drops the one it
+   * loaded ahead and starts nothing new, so that no more than two web pages are alive at once
+   * (section 3.4). Its box stays: the old scene looks whole until the main zone's reveal removes
+   * it (`show`), or until `release`. True when a zone is held.
+   */
+  holdWeb(): boolean {
+    let held = false;
+    for (const [n, zone] of this.#zones) {
+      const view = this.#sceneViews[n - 1];
+      if (view === undefined || !view.assets.some((item) => isWebItem(item))) continue;
+      held = true;
+      if (zone.held === true) continue;
+      // Stops its loop, also in the middle of preparing its next page; what is revealed stays.
+      zone.abort.abort();
+      zone.presenter.dropAhead?.();
+      this.#zones.set(n, { ...zone, held: true });
+    }
+    return held;
   }
 
   /**
-   * Removes the other zones of the scene on the stage before the main zone prepares a web page of
-   * the next scene, so that no more than two web pages are alive at once (section 3.4). The next
-   * `show` starts the zones of whatever scene the main zone then reveals, this one included.
+   * The web page the zones were held for could not be shown: they play on, each from the first
+   * item of its playlist, over the page it still shows.
    */
-  dropOthers(): void {
-    this.#dropScene();
+  release(): void {
+    if (this.#deps.signal.aborted) return;
+    for (const [n, zone] of this.#zones) {
+      if (zone.held !== true) continue;
+      this.#start(n, this.#sceneViews[n - 1] ?? null, zone.presenter);
+    }
+  }
+
+  /** Starts a loop for zone `n` of the scene on the stage over `view`, with `presenter`. */
+  #start(n: number, view: Manifest | null, presenter: ZonePresenter): void {
+    const abort = new AbortController();
+    const loop = this.#deps.createLoop(
+      n,
+      presenter,
+      async () => view,
+      AbortSignal.any([this.#deps.signal, abort.signal]),
+    );
+    this.#zones.set(n, { presenter, loop, abort });
+    loop.start();
   }
 
   #keyOf(scene: Scene | null): string | null {

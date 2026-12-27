@@ -7,9 +7,9 @@
 // It reads the files the pointer scan reads (isScanned of ./pointer-writer-check.ts: TypeScript,
 // JavaScript, shell and SQL, never test code) and finds each INSERT or MERGE whose target is the
 // table itself, not publication_asset or publication_map_asset. It reads text, not code: a comment
-// that spells the statement out is flagged too. It cannot see a table name built at run time or
-// spelled with a quoted schema, a comment between the words, a COPY into the table, or a write
-// through a view or a renamed table.
+// that spells the statement out is flagged too. It cannot see a table name built at run time, a
+// comment between the words, a COPY into the table, or a write through a view or a renamed
+// table.
 import { isScanned, writesOn } from './pointer-writer-check.ts';
 
 /** The one file that may insert a publication. */

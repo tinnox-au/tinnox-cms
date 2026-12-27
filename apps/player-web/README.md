@@ -751,7 +751,7 @@ sections 6.5 and 14.22), and a Directory app is a built-in app that no version b
 (CMS-142).
 
 **Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
-(`PLAYER_MANIFEST_VERSION`, now 8), the device player since 0.11.0, whose supervisor writes stored-state
+(`PLAYER_MANIFEST_VERSION`, now 9), the device player since 0.11.0, whose supervisor writes stored-state
 level 3 (`DEVICE_STORED_MANIFEST_VERSION` is 7). The device player of 0.10.0 took version 6: its
 supervisor read level 3 and still wrote level 2, so version 7 was reported as
 `manifest_unsupported_version`. A device takes 0.11.0 only after it has run 0.10.0.

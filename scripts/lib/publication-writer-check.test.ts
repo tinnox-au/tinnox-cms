@@ -22,6 +22,8 @@ describe('publicationInserts', () => {
     ['one with no column list', `${INSERT} SELECT * FROM old_publication`],
     ['the schema named', `INSERT INTO public.${TABLE} (id) VALUES ($1)`],
     ['a quoted table name', `INSERT INTO "${TABLE}" (id) VALUES ($1)`],
+    ['a quoted schema', `INSERT INTO "public"."${TABLE}" (id) VALUES ($1)`],
+    ['spaces around the dot', `INSERT INTO public . ${TABLE} (id) VALUES ($1)`],
     ['lower case and a line break', `insert into\n  ${TABLE} (id) values ($1)`],
     [
       'a MERGE',

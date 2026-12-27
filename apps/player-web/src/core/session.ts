@@ -157,12 +157,18 @@ export class PlaybackSession {
     const inner = deps.presenter;
     const prepare = inner.prepare?.bind(inner);
     const presenter: Presenter = {
-      show: (item, manifest, itemSignal, transition) => {
+      show: async (item, manifest, itemSignal, transition) => {
         const scene = main.scene;
         // At most two web pages alive at once, as before scenes (section 3.4): a zone's page and
-        // the one it loaded ahead would make three with this one.
-        if (isWebItem(item) && !zones.shows(scene) && zones.othersHoldWeb()) zones.dropOthers();
-        return inner.show(item, zones.mainView(manifest, scene), itemSignal, transition);
+        // the one it loaded ahead would make three with this one. The zone is held, not removed:
+        // a page that hangs for its whole fifteen seconds must not take the band off the screen.
+        const held = isWebItem(item) && !zones.shows(scene) && zones.holdWeb();
+        try {
+          return await inner.show(item, zones.mainView(manifest, scene), itemSignal, transition);
+        } catch (err) {
+          if (held) zones.release();
+          throw err;
+        }
       },
       clear: () => {
         inner.clear();
