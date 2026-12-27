@@ -62,7 +62,7 @@ import { DIRECTORY } from './levels/seed-0031.ts';
 import { PLAYS } from './levels/seed-0032.ts';
 import { DATED_PUBLICATION, datedManifest } from './levels/seed-0036.ts';
 import { LAYOUT_PUBLICATION, layoutManifest } from './levels/seed-0038.ts';
-import { COPIES } from './levels/seed-0039.ts';
+import { COPIES } from './levels/seed-0040.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -860,7 +860,7 @@ describe('what each migration did to the seeded rows', () => {
     );
   });
 
-  it('0039 gives no display from before it a run, and keeps the episode of copies seed-0039 planted', async () => {
+  it('0040 gives no display from before it a run, and keeps the episode of copies seed-0040 planted', async () => {
     const stored = await rows<Record<string, unknown> & { display_id: string }>(
       `SELECT display_id, recent_runs, recent_runs_at, run_returns, run_returns_since,
               copies_first_seen_at, copies_last_seen_at, copies_recorded_for, copies_alerted_for

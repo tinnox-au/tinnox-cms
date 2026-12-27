@@ -70,7 +70,7 @@ Version 8 is complete with those three settings, CMS-200's last part: anything m
 
 **A browser screen has no such rule:** it stores what it parses. A page opened before CMS-200's last part is deployed refuses a new text setting as malformed, and keeps its content, until it is reloaded. The Overview tab then shows the error without the advice to reload, which it gives only for an unsupported version. So the checklist says it: after CMS-200's last part is deployed, reload every browser screen before anybody styles a text app. That was accepted for `touch` in version 7. It can only happen on the test site: production is not live, and the setting of section 6 holds version 8 back there (`docs/security/operations-and-release-checklist.md` section 7.5).
 
-The two releases take the next free numbers. Copied players (`docs/licence-copied-players-design.md`) takes 0.13.0, with migration 0039, so they start after it.
+The two releases take the next free numbers. Copied players (`docs/licence-copied-players-design.md`) takes 0.13.0, with migration 0040, so they start after it.
 
 Considered:
 
