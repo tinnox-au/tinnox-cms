@@ -1,0 +1,163 @@
+# Sound on screens (CMS-242)
+
+Status: **PROPOSAL**, 27 December 2026. Nothing here is decided or built. Section 12 has the questions for Michael. If he agrees, a new decision replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
+
+Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected.
+
+**The proposal.** Each screen gets one mute state and one volume. Every screen is silent until somebody turns its sound on. The setting travels in the heartbeat reply, as emergency messages do, so a mute works within about 17 seconds on a screen that is reporting, also in the middle of a video, with no push. One zone of a layout is heard. An emergency message silences the video. The portal shows what the player reports, never that anybody hears it.
+
+## 1. The setting
+
+`{ muted: boolean, volume: 0..100 }`, one per screen. It is not part of a publication, so a change never shows "changes to push".
+
+| Part | Proposal | Reason |
+|---|---|---|
+| Stored | On `display`: `sound_muted boolean NOT NULL DEFAULT true` and `sound_volume smallint NOT NULL DEFAULT 50`, checked to be 0 to 100 | It belongs to the screen, as its rotation does. Unmuting brings the old volume back |
+| First volume | 50 | Sound turned on from a distance should not start at full strength. 100 is the file's own level; the CMS can only turn a file down |
+| Grant | `GRANT UPDATE (sound_muted, sound_volume) ON public.display TO tinnox_app` | `display` is granted column by column (`db/migrations/0006_stage_b_slice1.sql:53`) |
+| API | `POST /api/displays/:id/mute`, with no body, and `PATCH /api/displays/:id/sound` with `muted`, `volume` or both | Mute must work when the licence has lapsed (section 7), which the general screen `PATCH` does not |
+| Portal | A new tab, **Sound**, on the screen page, and a Mute button in the page's header while sound is on | Mute has to be quick to find. The slider saves when it is let go |
+
+## 2. How it reaches the screen: heartbeat version 4
+
+| Version | Report | Reply |
+|---|---|---|
+| 2, today | version 1 and `emergency` | version 1 and `emergency` |
+| 3, copied players | version 2 and `run` | the version 2 reply |
+| **4, sound** | version 3 and `sound: "on" \| "muted" \| "blocked"` | the version 2 reply and `sound: { muted, volume }`, never null |
+
+A heartbeat goes out every 13.5 to 16.5 s. Emergency messages use the same path: 8.4 s in the middle, 15.5 s at worst, on one development machine (`docs/portal-v2/stage-c-emergency.md` section 5.3).
+
+**Places that test for exactly version 2.** Copied players opens most of them to "2 or later". Version 4 still needs its own step in each:
+
+| Place on `main` | After copied players | Version 4 needs |
+|---|---|---|
+| `packages/delivery/src/browser/browser-route.ts:30` | A case each for 2 and 3; anything else is read as version 1 | A case for 4, or every version 4 report is refused |
+| `apps/api/src/routes/player.ts:950`, `:1074` | "2 or later" | `sound` in the reply to version 4 only |
+| `packages/contracts/src/responses.ts:294` | Unchanged: replies of version 1 and 2 | The new reply, or every API test of it fails |
+| `apps/player-web/src/platform/api.ts:497` | "2 or later" reads the version 2 reply | Its own reply schema: the version 2 schema refuses the whole reply because of `sound` |
+| `apps/player-web/src/core/heartbeat.ts:219` | 3 goes to 2, **anything else to 1** | Steps 4, 3, 2, 1. Otherwise a refused 4 falls to 1 and loses emergency messages for an hour |
+| `apps/player-web/src/app.ts:851`, `:1260` | "2 or later" | The sound step, and the diagnostics text |
+
+**Rules for the build:**
+- A report ignored for an old sequence number still gets the setting, as it gets the emergency message. Otherwise a mute never reaches one of two copied players. A report whose registration has ended gets "muted".
+- A player whose reports are no longer accepted in version 4 goes silent, because the CMS could not mute it. It asks for version 4 again after an hour. So a rollback of the API, or a stray `400` on the way, can silence a screen for up to an hour after it is over.
+- The API is deployed before any player that sends version 4.
+- Reports from the Linux image update (CMS-196) also want a new version. Whichever is merged second takes 5 and carries the fields of 4.
+
+**What `muted: true` in the manifest now means.** Proposed text for `docs/player-protocol-v1.md`: *"`muted` is always `true` and says nothing about a screen's sound. A player keeps every video silent until the `sound` field of a version 4 heartbeat reply allows sound, and then follows the latest such reply."* The manifest, its versions and the publish check for audio do not change.
+
+## 3. What the screen reports
+
+| Report | Meaning |
+|---|---|
+| `on` | The setting has sound on, and the browser has not refused it so far |
+| `muted` | The setting is muted, or its volume is 0, or no setting has arrived yet |
+| `blocked` | The setting has sound on, and the browser refused the last try, or the Linux image cannot play sound. The video plays on without sound |
+
+- **Stored** as `display_delivery.reported_sound`, whose table grant already covers it. It is read only from a version 4 report of the screen's current player. Its check is the closed list alone: one tied to the version column would refuse every heartbeat after a rollback of the API.
+- **An old Linux image** hides its own mute flag from the page. After a visitor's touch it would report `on` and be silent. So an image that can play sound says so by a feature name (`sound-1`, as `touch-1` does), and the player reports `blocked` without it.
+- **A refusal must never stop a video.** Today it fails the item (`apps/player-web/src/ui/presenter.ts:871`). The player starts a video with sound; if refused, it mutes it and starts it again. Unmuting a playing video that may not have sound pauses it with no error, so the player checks after each unmute, and mutes and resumes if needed.
+
+The player cannot know whether the television is muted or has speakers, or whether the file has a sound track. The Sound tab uses the first case that fits:
+
+| Case | What it says |
+|---|---|
+| No player, or not reporting | "This screen is not reporting. It keeps the last setting it received, and may still play sound." |
+| Report below version 4 | This player cannot take a sound setting yet. If sound is on, it starts by itself after a player update |
+| Setting and report differ (volume 0 counts as muted) | "Waiting for the screen. This normally takes less than 30 seconds." |
+| `blocked` | "The browser on this screen does not allow sound. Videos play without it." Then what to do (section 9) |
+| `muted` | "Muted. The player reports that it plays videos without sound." |
+| `on` | "The player reports that sound is on. TINNOX CMS cannot tell whether anybody hears it: check the screen's speakers and its own volume." |
+
+A change of volume alone is not confirmed: the report carries no volume.
+
+## 4. Several zones
+
+One zone is heard: the main zone, or the first zone in order whose list holds a video if the main zone's list holds none. The second half is for a kiosk whose main zone is a map.
+
+The player works it out from the manifest, for the layout on screen now, and not item by item: while the main zone shows a picture between two videos, no other zone takes over. A video outside its dates still counts. The setting also applies to the next video, which is loaded early. The Sound tab and the layout editor say the rule in one line.
+
+## 5. Emergency messages
+
+While a message is active the video is silent, whether or not the message can be drawn, and sound comes back when it ends. Web pages are stopped at the same point today (`apps/player-web/src/app.ts:690`). The messages themselves stay silent.
+
+## 6. No network, or a restart
+
+- **The network drops while playing:** the last setting stays. A mute made in the CMS does not arrive until a heartbeat succeeds again. Going silent at every network fault would be worse.
+- **The player restarts without a network:** silent until the first reply.
+
+The Linux kiosk restarts its browser every night at 03:30 (`infra/player-image/README.md` 17.5). With a network the first reply comes within seconds. Without one, the kiosk is silent until the network is back. Storing the last setting would close that gap, but it is a new stored record, which takes two Linux releases (`docs/linux-player-update-design.md` section 7.3), and it can bring back sound that somebody has muted since. Silence is the safer mistake, and the record can be added later.
+
+## 7. Who may change it
+
+- **Role:** Editor, Admin and Owner, with the existing key `screen.setup`. A Viewer sees the setting and has no controls.
+- **Audit:** one row per change, in the same transaction: a new action `display.sound` with the closed detail `{ muted, volume }`, the values after the change. A request that changes nothing writes nothing.
+- **After a licence has lapsed: muting works, everything else does not.** Screens go on playing for at least 30 days after the customer is told, and staff must be able to stop the noise. This fits the approved rule for that time, "look and remove": the mute route is `always`, the sound route `active`.
+
+## 8. Web pages in a layout
+
+A full-screen web page on the Linux player has a browser of its own, which stays muted. A web page in a layout, on a turned screen, or on a screen with a content rectangle runs in a frame inside the player's own browser. Two things keep it silent today: the browser's `--mute-audio` flag, and Chromium's rule against sound without a click. Our videos need the flag gone and the rule lifted for the player. Chromium then lifts it for the frames too, although we refuse them that permission by name.
+
+**The CMS mute would not help.** It mutes our videos, not a web page in a frame. Such a page could be heard on every screen with the new image, also on one whose sound is off.
+
+| Option | Cost |
+|---|---|
+| A. An image that can play sound shows no web pages in frames (the build switch `web_frame: n` exists) | Those pages show their fallback image, on every screen with that image, silent ones too. Touch kiosk images lose nothing: they have no web pages today |
+| B. Accept that such a page may be heard | Threat row W8 (`docs/portal-v2/stage-c-web-pages.md`) gets worse, with a new residual beside RES-129. Nobody can mute the page from the CMS |
+| C. Do not lift the rule. The image makes one artificial click on the player page after each start of the browser | Our videos then play with sound, and frames stay refused. One protection instead of two. It must be a click: the image shuts off every device with keys, on purpose |
+
+**Recommended: not B. Try C on the bench Pi; if it does not hold, A.** The effects described for lifting the rule and for a click were measured in Chrome on a Mac, not on the image. The Raspberry Pi session has been asked for that evidence; it is not in yet. In every option the image's build checks that require `--mute-audio` change, which needs Michael's word.
+
+## 9. A customer's own Chrome
+
+Chrome refuses sound until somebody allows it. On the screen's computer: open the site settings from the icon beside the player's address, set **Sound** to **Allow**, and reload the page. One click on the page also works, but should last only until the browser is closed. Starting Chrome with `--kiosk` does not help. Managed computers can use Chrome's policy `AutoplayAllowlist`.
+
+The portal shows these steps when a browser player reports `blocked`, with one warning: a web page in a layout can then be heard too, and the CMS cannot mute it. For a Linux device it says instead: "This device's system image cannot play sound yet. Contact TINNOX."
+
+## 10. Later, and why
+
+- **Mute per video:** needs a manifest version and two Linux releases; first in the next round.
+- **Choice per zone:** the same cost; the fixed rule covers the common case.
+- **Quiet hours:** the server can send them in the same field; second in the next round.
+- **Bulk mute:** the screens list already runs bulk actions; soon after this round.
+- **Sound mark in Media, and a warning for Dolby and ALAC sound:** needs a stored result from the media worker, which CMS-205 is changing now.
+- **Audio files:** a new kind of upload with its own security review.
+- **Loudness levelling:** the worker would have to decode customers' sound; only if customers complain.
+- **Captions:** need a decision on accessibility; until then, captions drawn into the picture.
+
+## 11. What nobody has tested
+
+- Any sound from the Linux image: AAC, which HDMI port plays, a cable pulled during a video, a screen without speakers.
+- Options A and C on the image, and `AutoplayAllowlist` anywhere.
+- Browser behaviour outside one Mac with Chrome 159 without a window. Nobody walked through the menu steps of section 9.
+- The delay on a real screen and network, and how even the volume steps sound.
+- What accessibility rules and music licences ask of a sign with sound. The research found sources; nobody checked them a second time.
+
+## 12. Questions for Michael
+
+1. **Is this the right first round:** on or off, volume and mute per screen, every screen silent until somebody turns sound on, one zone heard? *Recommended: yes.*
+2. **Which screens need sound first:** touch kiosks, other Linux screens, or customers' own Chrome? Do they have speakers? *Recommended: Linux kiosks without web pages in a layout, touch kiosks included, because question 3 does not hold them up. The wayfinding kiosk design assumes a silent device and would change. For a public kiosk, accessibility rules may ask for a way to stop the sound at the kiosk itself (not checked).*
+3. **Web pages in a layout on a Linux screen: may they be heard?** *Recommended: no. Try the click on the bench Pi (C); if it fails, show the fallback image (A).*
+4. **In a customer's own Chrome, do you accept that such a page can be heard once the customer allows sound?** *Recommended: yes, with the warning in the steps, as a recorded residual.*
+5. **May Editors change sound, and may staff still mute, but nothing more, after a licence has lapsed?** *Recommended: yes to both.*
+6. **No network: may a screen that restarts stay silent until it reaches the server, and may an offline screen keep playing sound although somebody muted it in the CMS?** *Recommended: yes to both, the second as a recorded residual.*
+7. **Does an emergency message silence the video?** *Recommended: yes.*
+
+**A yes also approves**, because the project's rules ask for it by name: two migrations with three new columns; the `UPDATE` grant of section 1; the audit action `display.sound`; the residuals of questions 4 and 6, with Michael as owner; the image feature name `sound-1`; new wording for W8; the decision that replaces part A of DEC-43. The image's changed build checks come back to him with the result from the Pi.
+
+## 13. Build plan
+
+| # | Pull request | Touches | Waits for |
+|---|---|---|---|
+| 1 | The setting: migration, two routes, audit action, screen data; the new decision | `db/migrations`, `packages/contracts`, `packages/domain`, `apps/api`, the words for the new action in `apps/portal/src/lib/activity.ts` | Michael's answers |
+| 2 | Heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
+| 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
+| 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Can be written now. To merge: pull requests 378 and 387 and copied players change the same files, so one at a time |
+| 5 | Player: sends version 4, follows the reply, reports its state; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
+| 6a | Linux image without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; Michael's word on the checks |
+| 6b | The ordinary Linux image; W8 | `infra/player-image`, `docs` | 6a, question 3, and the evidence from the Pi |
+| 7 | Proof: an end-to-end test of a mute in the middle of a video | `tests/e2e` | 3 and 5 |
+
+- **Release order:** the API with the portal, then the player, then the image on the bench Pi, where a person listens. No release switch is needed: the portal says when a player cannot take the setting yet.
+- **Migration numbers:** take one only when the pull request is ready. Two other branches already use 0038.
