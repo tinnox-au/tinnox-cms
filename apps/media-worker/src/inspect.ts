@@ -19,7 +19,7 @@ import { fileTypeFromFile } from 'file-type';
 import sharp from 'sharp';
 import { renderDocument, type DocumentInspection, type DocumentSink } from './document.ts';
 import { runTool } from './tool.ts';
-import { judgeProbe, judgeProbeFailure, PROBE_DECODERS, type VideoVerdict } from './video.ts';
+import { judgeProbe, soundNotReadWhole, stopsInSound } from './video.ts';
 
 export type Limits = MediaJobSpec['limits'];
 
@@ -141,8 +141,8 @@ async function inspectImage(
 
 const FFPROBE = '/usr/bin/ffprobe';
 
-// shortcut: no video poster frames; add an ffmpeg one-frame decode when video tiles need a still.
-async function inspectVideo(path: string, limits: Limits): Promise<FileInspection> {
+/** What ffprobe says of the file; undefined when it gives up on it or says nothing usable. */
+async function probe(path: string, ...options: string[]): Promise<unknown> {
   const run = await runTool(
     FFPROBE,
     [
@@ -157,33 +157,43 @@ async function inspectVideo(path: string, limits: Limits): Promise<FileInspectio
       'mp4',
       '-f',
       'mp4',
+      // The one decoder the image's ffprobe has (the Dockerfile's ffprobe stage). It names a track
+      // in any other codec and goes on. A decoder added there is refused here, and with it every
+      // file that needs it, until it is named here too.
       '-codec_whitelist',
-      PROBE_DECODERS.join(','),
+      'h264',
       '-print_format',
       'json',
       '-show_format',
       '-show_streams',
       // Read every packet (no decoding), so cut-off media data is noticed.
       '-count_packets',
+      ...options,
       '-i',
       `file:${path}`,
     ],
     FFPROBE_OUTPUT_CAP_BYTES,
   );
-  if (run.kind === 'unusable') return rejected('corrupt');
-  let verdict: VideoVerdict;
-  if (run.kind === 'failed') {
-    verdict = judgeProbeFailure(run.stderr);
-  } else {
-    let json: unknown;
-    try {
-      json = JSON.parse(run.stdout.toString('utf8'));
-    } catch {
-      return rejected('corrupt');
-    }
-    verdict = judgeProbe(json, limits);
+  if (run.kind !== 'ok') return undefined;
+  try {
+    return JSON.parse(run.stdout.toString('utf8'));
+  } catch {
+    return undefined;
   }
+}
+
+// shortcut: no video poster frames; add an ffmpeg one-frame decode when video tiles need a still.
+async function inspectVideo(path: string, limits: Limits): Promise<FileInspection> {
+  const json = await probe(path);
+  if (json === undefined) return rejected('corrupt');
+  const verdict = judgeProbe(json, limits);
   if (!verdict.ok) return rejected(verdict.code, verdict.detail);
+  // A missing piece of sound can hide in how far ffprobe looks ahead. Looking less far for every
+  // file would refuse a video whose picture starts later than its sound.
+  const short = soundNotReadWhole(json);
+  if (short.length > 0 && stopsInSound(await probe(path, '-analyzeduration', '1'), short)) {
+    return rejected('corrupt', 'The video data is incomplete.');
+  }
   return {
     outcome: 'accepted',
     kind: 'video',

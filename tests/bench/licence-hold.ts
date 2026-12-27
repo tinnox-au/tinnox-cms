@@ -121,15 +121,19 @@ async function answers(url: string): Promise<boolean> {
   }
 }
 
-/** A 10 second 1080p test pattern, made in the media worker's image as the fixtures are. */
+/** A 10 second 1080p test pattern, made in the same ffmpeg image as the fixtures. */
 function testVideo(): Buffer {
   const file = join(benchDir, 'pattern-1080p.mp4');
   if (!existsSync(file)) {
-    const image = process.env['TINNOX_WORKER_IMAGE'] ?? 'tinnox-cms-media-worker:m0';
+    const dockerfile = join(repoRoot, 'apps', 'api', 'test-fixtures', 'Dockerfile');
+    const image = execFileSync('docker', ['build', '--quiet', '-'], {
+      input: readFileSync(dockerfile),
+      encoding: 'utf8',
+    }).trim();
     // prettier-ignore
     execFileSync('docker', [
       'run', '--rm', '--network', 'none', '--user', `${String(process.getuid?.())}:${String(process.getgid?.())}`,
-      '--entrypoint', 'ffmpeg', '-v', `${benchDir}:/out`, image, '-loglevel', 'error', '-y',
+      '-v', `${benchDir}:/out`, image, '-loglevel', 'error', '-y',
       '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30:duration=10',
       '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-pix_fmt', 'yuv420p',
       '-b:v', '8M', '-movflags', '+faststart', '/out/unfinished.mp4',

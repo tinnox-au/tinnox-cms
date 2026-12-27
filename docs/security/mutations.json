@@ -4367,46 +4367,27 @@
       "digest": "8965a4d4f3fe682492efb75ee6ff291c77e45927363502e4be8748e26d0004bf"
     },
     {
-      "id": "refused-decoder-read-as-damage",
-      "change": "A file ffprobe gives up on because it may not open a track's decoder is called damaged, so a person with an HEVC or AV1 video is told the wrong thing",
-      "edits": [
-        {
-          "file": "apps/media-worker/src/video.ts",
-          "find": "  if (decoder === undefined) return reject('corrupt');",
-          "replace": "  if (decoder !== '') return reject('corrupt');"
-        }
-      ],
-      "tests": [
-        {
-          "file": "apps/media-worker/src/video.test.ts",
-          "title": "[B8] calls a %s stream an unsupported codec, not a damaged file"
-        }
-      ],
-      "failedOn": "2026-12-26",
-      "digest": "f752bc495163af271e97c523ce32da00fddae8d38638aab82537a5abe035fe37"
-    },
-    {
       "id": "ffprobe-opens-any-decoder",
-      "change": "ffprobe is not told which decoders it may open, so an upload reaches every video decoder ffmpeg has",
+      "change": "ffprobe is not told which decoder it may open, so a decoder added to its build reads uploads without a change here",
       "edits": [
         {
           "file": "apps/media-worker/src/inspect.ts",
-          "find": "      '-codec_whitelist',\n      PROBE_DECODERS.join(','),\n",
+          "find": "      '-codec_whitelist',\n      'h264',\n",
           "replace": ""
         }
       ],
       "tests": [
         {
           "file": "apps/media-worker/src/inspect.test.ts",
-          "title": "[B8] may use the MP4 reader only, and no video decoder but H.264"
+          "title": "[B8] may use the MP4 reader only, and no decoder but H.264"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "2963091fdbc459fb6556dd67d2193e5d552b7e6faee5639849bc58d1a6227c91"
+      "failedOn": "2026-12-27",
+      "digest": "ba6c68b40d2177dbef4c92c1dff403812e6329e8f4be3f71556a26606a1751ca"
     },
     {
       "id": "ffprobe-tries-any-format",
-      "change": "ffprobe is not told which reader to use, so an upload reaches every format reader ffmpeg has",
+      "change": "ffprobe is not told which reader to use, so a format reader added to its build reads uploads without a change here",
       "edits": [
         {
           "file": "apps/media-worker/src/inspect.ts",
@@ -4417,11 +4398,11 @@
       "tests": [
         {
           "file": "apps/media-worker/src/inspect.test.ts",
-          "title": "[B8] may use the MP4 reader only, and no video decoder but H.264"
+          "title": "[B8] may use the MP4 reader only, and no decoder but H.264"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "867a2ea24fd37f1b557a29f93895859bd7c63ab74e2f382e443897d12520669d"
+      "failedOn": "2026-12-27",
+      "digest": "b15b6b1c4bc8ba294a27e2ba4b19fc23c76dd431421f18ebb62bd1835520c82f"
     },
     {
       "id": "web-frame-top-navigation-allowed",

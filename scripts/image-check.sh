@@ -112,7 +112,7 @@ docker run --rm --name tinnox-cms-image-check-migrate --network host \
 
 step 'seed and sample media (development tools on the runner)'
 npm run --silent db:seed
-TINNOX_WORKER_IMAGE="$WORKER_IMAGE" npm run --silent fixtures
+npm run --silent fixtures
 
 step 'the API settings: the names the image reads, from .env'
 # The image itself says which names it reads (RUNTIME_ENV_NAMES), so the settings file holds
