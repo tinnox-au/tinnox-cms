@@ -747,7 +747,7 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **No older commit after it.** The migration runner refuses a release without file 0037. Do not go around it: an API that does not know the dates pushes a dated event as one that plays every week, and saving its schedule deletes the dates.
 - **The switch.** In production it stays off until version 8 is complete and every line of section 7.5 is done. On the test site it may go on with this release, once the browser screens were reloaded.
 
-### 8.8 Next release — copied players
+### 8.9 Next release — copied players
 
 `docs/licence-copied-players-design.md`, step 1, approved by Michael on 2026-12-18.
 
