@@ -51,6 +51,7 @@ describe('the import check in the browser (plan 6.2)', () => {
       level: 'Ground',
       levelRef: 'ground',
       code: null,
+      kind: 'information',
     });
     // The reachability of the public part, one line per profile that serves a place.
     expect(check.preview.reach.map(reachLine)).toContain('On foot: all 2 places reach each other');
@@ -631,6 +632,7 @@ describe('the public places under their levels (the publish preview)', () => {
     level,
     levelRef,
     code: null,
+    kind: 'room' as const,
   });
 
   it('keeps two levels of one name apart, each with its own places in the order they came', () => {
@@ -658,8 +660,16 @@ describe('the public places under their levels (the publish preview)', () => {
             level: 'Ground',
             levelRef: 'ground',
             code: null,
+            kind: 'gate',
           },
-          { ref: 'kiosk', name: 'Visitor kiosk', level: 'Ground', levelRef: 'ground', code: null },
+          {
+            ref: 'kiosk',
+            name: 'Visitor kiosk',
+            level: 'Ground',
+            levelRef: 'ground',
+            code: null,
+            kind: 'information',
+          },
         ],
       },
     ]);

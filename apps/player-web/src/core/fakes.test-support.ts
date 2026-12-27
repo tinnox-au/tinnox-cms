@@ -8,6 +8,8 @@ import type {
   ManifestItem,
   ManifestScheduleEvent,
   ManifestScheduleEventV8,
+  ManifestScheduleEventV9,
+  ManifestScheduleZone,
   ManifestV1,
   ManifestV2,
   ManifestV3,
@@ -15,6 +17,7 @@ import type {
   ManifestV5,
   ManifestV6,
   ManifestV8,
+  ManifestV9,
   ManifestWebItem,
   MediaUrlsResponse,
   PlayerError,
@@ -206,6 +209,53 @@ export function makeManifestV8(
       events: events.map((event) => ({ ...event, days: [...event.days] })),
     },
     ...overrides,
+  };
+}
+
+/** One playlist of a v9 test manifest: any item of today. */
+export interface TestRun {
+  readonly items: readonly (ManifestAssetV1 | ManifestV9['assets'][number])[];
+  readonly transition?: Transition;
+  readonly shuffle?: boolean;
+}
+
+/**
+ * A v9 manifest with a schedule (CMS-203). `runs[0]` is the default's run; each of `layouts` is
+ * its zones, `[0]` the main one, a zone's `playlist` an index into `runs`; an event names a run
+ * or a layout. `defaultLayout` makes the default a layout, whose main zone must be run 0. Media
+ * items without windows get none.
+ */
+export function makeManifestV9(
+  runs: readonly TestRun[],
+  layouts: readonly (readonly ManifestScheduleZone[])[],
+  events: readonly ManifestScheduleEventV9[],
+  overrides: Partial<ManifestV9> & { readonly defaultLayout?: number } = {},
+): ManifestV9 {
+  const { defaultLayout, ...rest } = overrides;
+  const { schemaVersion: _version, assets: _assets, ...base } = makeManifestV3([]);
+  return {
+    ...base,
+    schemaVersion: 9,
+    transition: runs[0]?.transition ?? 'cut',
+    shuffle: runs[0]?.shuffle ?? false,
+    assets: runs.flatMap((run) =>
+      run.items.map((item): ManifestV9['assets'][number] =>
+        isMediaItem(item) ? { availableFrom: null, availableUntil: null, ...item } : item,
+      ),
+    ),
+    schedule: {
+      playlists: runs.map((run) => ({
+        count: run.items.length,
+        transition: run.transition ?? 'cut',
+        shuffle: run.shuffle ?? false,
+      })),
+      ...(layouts.length === 0
+        ? {}
+        : { layouts: layouts.map((zones) => ({ zones: zones.map((zone) => ({ ...zone })) })) }),
+      ...(defaultLayout === undefined ? {} : { defaultLayout }),
+      events: events.map((event) => ({ ...event, days: [...event.days] })),
+    },
+    ...rest,
   };
 }
 

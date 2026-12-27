@@ -135,7 +135,13 @@ function frame(role: Role, on: boolean, element: ReactNode, at: string) {
   return (
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: false, wayfinding: on, directory: true, manifestV8: true },
+        features: {
+          webPages: false,
+          wayfinding: on,
+          directory: true,
+          manifestV8: true,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>
@@ -351,6 +357,71 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
     await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
     await shows(screen.getByTestId('wayfinding-code-dialog'), sentence);
+  });
+
+  it('offers an Editor the published places in a link’s window, and a Viewer none (CMS-210)', async () => {
+    serve();
+    const open = async (role: Role) => {
+      const screen = await openMap(role);
+      await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+      await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+      return screen.getByTestId('wayfinding-code-dialog');
+    };
+    const editors = await open('editor');
+    await editors.getByTestId('wayfinding-code-to').selectOptions('Front gate (Ground)');
+    await expect
+      .element(editors.getByTestId('wayfinding-code-address'))
+      .toHaveTextContent(`${SIGN.address ?? ''}&to=front-gate`);
+    // The hidden plant room is offered to nobody.
+    expect(editors.getByTestId('wayfinding-code-to').element().textContent).not.toContain('Plant');
+    await cleanup();
+    api.getWayfindingVersionDocument.mockClear();
+
+    const viewers = await open('viewer');
+    await expect.element(viewers.getByTestId('wayfinding-code-address')).toBeVisible();
+    await expect.element(viewers.getByTestId('wayfinding-code-to')).not.toBeInTheDocument();
+    await expect.element(viewers.getByTestId('wayfinding-code-from')).not.toBeInTheDocument();
+    expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
+  });
+
+  it('offers the places of the version published now, not when the page was loaded (CMS-210)', async () => {
+    serve();
+    const screen = await openMap('editor');
+    await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
+    // A colleague publishes a version with the plant room shown.
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: DRAFT.id });
+    api.getWayfindingVersionDocument.mockResolvedValue(
+      JSON.parse(JSON.stringify(inventedMap()).replaceAll('"hidden"', '"public"')),
+    );
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+    const code = screen.getByTestId('wayfinding-code-dialog');
+    await code.getByTestId('wayfinding-code-to').selectOptions('Plant room (Ground)');
+    await expect
+      .element(code.getByTestId('wayfinding-code-address'))
+      .toHaveTextContent(`${SIGN.address ?? ''}&to=plant`);
+  });
+
+  it('names the one kiosk a link with no starting place starts at, in the list of links (CMS-210)', async () => {
+    serve();
+    api.getWayfindingVersionDocument.mockResolvedValue(
+      JSON.parse(JSON.stringify(inventedMap()).replace('"kind":"information"', '"kind":"kiosk"')),
+    );
+    const screen = await openMap('editor');
+    await shows(
+      screen.getByTestId(`wayfinding-link-${SIGN.id}`),
+      'None: visitors start at the kiosk, Visitor kiosk (Ground)',
+    );
+  });
+
+  it('offers an Editor the places with the switch off too: they are only read (CMS-210)', async () => {
+    serve();
+    const screen = await openMap('editor', false);
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+    await expect
+      .element(screen.getByTestId('wayfinding-code-dialog').getByTestId('wayfinding-code-to'))
+      .toBeVisible();
   });
 
   it('never shows a link’s token outside its code dialog', async () => {

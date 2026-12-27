@@ -193,9 +193,9 @@
     },
     {
       "id": "SH-21",
-      "path": "apps/player-web/src/app.ts",
-      "hash": "f712671b912a",
-      "what": "The diagnostics row names the playlist of the first covering event, not the one on air after a fallback.",
+      "path": "apps/player-web/src/core/time-rules.ts",
+      "hash": "a81341d53635",
+      "what": "The diagnostics row names the scene (the playlist or the layout) of the first covering event, not the one on air after a fallback.",
       "why": "The row above it (\"On screen ... item N\") says what is really showing.",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
       "source": "docs/portal-v2/stage-b.md:1352",

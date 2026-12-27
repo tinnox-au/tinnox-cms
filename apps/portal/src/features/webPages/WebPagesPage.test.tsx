@@ -49,7 +49,13 @@ async function renderPage(role: Role, on: boolean, items: WebPageDto[] = [BOARD,
   return render(
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: on, wayfinding: false, directory: true, manifestV8: true },
+        features: {
+          webPages: on,
+          wayfinding: false,
+          directory: true,
+          manifestV8: true,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>
@@ -66,7 +72,13 @@ function renderBare(on: boolean, role: Role = 'owner') {
   return render(
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: on, wayfinding: false, directory: true, manifestV8: true },
+        features: {
+          webPages: on,
+          wayfinding: false,
+          directory: true,
+          manifestV8: true,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>
@@ -293,7 +305,13 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
   const switchedOff = (
     <AuthenticatedProvider
       session={sessionFor('editor', {
-        features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
+        features: {
+          webPages: false,
+          wayfinding: false,
+          directory: true,
+          manifestV8: true,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>

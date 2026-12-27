@@ -47,6 +47,8 @@ describe('deliveryWrites', () => {
       `UPDATE ONLY public.${TABLE} dd SET desired_publication_id = NULL`,
     ],
     ['a quoted table name', `UPDATE "${TABLE}" SET desired_publication_id = NULL`],
+    ['a quoted schema', `UPDATE "public"."${TABLE}" SET desired_publication_id = NULL`],
+    ['spaces around the dot', `UPDATE public . ${TABLE} SET desired_publication_id = NULL`],
     ['lower case', `update ${TABLE} set desired_publication_id = null`],
     [
       'a MERGE',

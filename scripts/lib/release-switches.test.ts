@@ -37,6 +37,7 @@ ${body}${name}
 
 const checkHolds = (lines: string) => runCheck('check_licence_holds_switch', lines);
 const checkVersion8 = (lines: string) => runCheck('check_manifest_v8_switch', lines);
+const checkVersion9 = (lines: string) => runCheck('check_manifest_v9_switch', lines);
 
 describe('the release refuses a holds switch the API would not start with', () => {
   it.each(['True', '1', 'on'])('refuses LICENCE_HOLDS_OFF=%s and names the parameter', (value) => {
@@ -113,6 +114,49 @@ describe('the release refuses a version 8 switch the API would not start with (C
   it('checks it before it stops the API', () => {
     const calls = RELEASE.split('\n');
     const check = calls.indexOf('check_manifest_v8_switch');
+    expect(check).toBeGreaterThan(calls.indexOf('write_api_settings'));
+    expect(check).toBeLessThan(calls.indexOf('stop_api'));
+  });
+});
+
+describe('the release refuses a version 9 switch the API would not start with (CMS-203)', () => {
+  it.each(['True', '1', 'on'])(
+    'refuses MANIFEST_V9_ENABLED=%s and names the parameter',
+    (value) => {
+      expect(checkVersion9(`MANIFEST_V8_ENABLED=true\nMANIFEST_V9_ENABLED=${value}\n`)).toEqual({
+        status: 1,
+        said: 'fail: parameter /tinnox-cms/test/api/MANIFEST_V9_ENABLED must be true or false',
+      });
+    },
+  );
+
+  it.each(['MANIFEST_V9_ENABLED=true\n', 'MANIFEST_V8_ENABLED=false\nMANIFEST_V9_ENABLED=true\n'])(
+    'refuses version 9 without version 8, and names both parameters: %j',
+    (lines) => {
+      expect(checkVersion9(lines)).toEqual({
+        status: 1,
+        said: 'fail: parameter /tinnox-cms/test/api/MANIFEST_V9_ENABLED is true, so /tinnox-cms/test/api/MANIFEST_V8_ENABLED must be true too',
+      });
+    },
+  );
+
+  it.each([
+    [
+      'MANIFEST_V8_ENABLED=true\nMANIFEST_V9_ENABLED=true\n',
+      'log: manifest version 9 is switched on for this environment',
+    ],
+    [
+      'MANIFEST_V8_ENABLED=true\nMANIFEST_V9_ENABLED=false\n',
+      'log: manifest version 9 is switched off for this environment',
+    ],
+    ['NODE_ENV=production\n', 'log: manifest version 9 is switched off for this environment'],
+  ])('goes on with %j and logs which way it is', (lines, said) => {
+    expect(checkVersion9(lines)).toEqual({ status: 0, said });
+  });
+
+  it('checks it before it stops the API', () => {
+    const calls = RELEASE.split('\n');
+    const check = calls.indexOf('check_manifest_v9_switch');
     expect(check).toBeGreaterThan(calls.indexOf('write_api_settings'));
     expect(check).toBeLessThan(calls.indexOf('stop_api'));
   });

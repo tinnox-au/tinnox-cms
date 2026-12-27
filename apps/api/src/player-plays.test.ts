@@ -5,6 +5,7 @@
  */
 import {
   isPlayTimeUncertain,
+  ManifestScheduleV9Schema,
   PLAY_RECORD_MAX_AGE_MS,
   PLAY_RECORD_MAX_AHEAD_MS,
   PLAY_TIME_UNCERTAIN_SKEW_MS,
@@ -19,6 +20,7 @@ import {
   playBatchSkewed,
   playItemFacts,
   playRecordProblem,
+  playScheduleRuns,
   playTimeProblem,
   type PlayItemFacts,
   type PlayItemRow,
@@ -35,6 +37,7 @@ const row = (over: Partial<PlayItemRow> = {}): PlayItemRow => ({
   ord: 1,
   schema_version: 1,
   zones: null,
+  schedule: null,
   item: image(),
   ...over,
 });
@@ -187,6 +190,118 @@ describe('playItemFacts', () => {
     expect(playItemFacts(row({ item: 'text' }), 0)).toBe('manifest');
     expect(playItemFacts(row({ schema_version: 5, zones: null }), 0)).toBe('manifest');
     expect(playItemFacts(row({ schema_version: 5, zones: [{ count: 1 }] }), 1)).toBe('manifest');
+  });
+});
+
+describe('the zones of a version 9 schedule (CMS-203)', () => {
+  const run = (count: number) => ({ count, transition: 'cut', shuffle: false });
+  const rule = {
+    days: [true, true, true, true, true, true, true],
+    start: '09:00',
+    end: '17:00',
+    startDate: null,
+    endDate: null,
+  };
+  /** A layout whose zones play these runs, side by side. */
+  const layout = (...playlists: number[]) => ({
+    zones: playlists.map((playlist, i) => ({
+      rect: { x: i * 480, y: 0, width: 480, height: 1080 },
+      playlist,
+    })),
+  });
+  /** The zones 0 to 3 a record of the item may name, or why there is none. */
+  const accepted = (schedule: unknown, itemIndex: number) => {
+    const read = playItemFacts(row({ schema_version: 9 }), itemIndex, playScheduleRuns(schedule));
+    if (typeof read === 'string') return read;
+    return [0, 1, 2, 3].filter((zone) => {
+      const problem = playRecordProblem(record({ itemIndex, zone }), read, RECEIVED);
+      expect([null, 'zone']).toContain(problem);
+      return problem === null;
+    });
+  };
+  // Items 0-1: run 0. Item 2: run 1. Items 3-5: run 2. Item 6: run 3. Item 7: run 4.
+  const playlists = [run(2), run(1), run(3), run(1), run(1)];
+  /** The default is playlist 0; one layout, and events on the whole screen. */
+  const mixed = {
+    playlists,
+    // Run 2 is a second zone and also an event's own; run 3 is in two zones, never the main one.
+    layouts: [layout(1, 2, 3), layout(1, 3)],
+    events: [
+      { layout: 0, ...rule },
+      { layout: 1, ...rule },
+      { playlist: 2, ...rule },
+      { playlist: 4, ...rule },
+    ],
+  };
+
+  it('accepts a run in each zone some scene shows it in, and in no other', () => {
+    expect(ManifestScheduleV9Schema.safeParse(mixed).success).toBe(true);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => accepted(mixed, i))).toEqual([
+      [0], // run 0, the default on the whole screen
+      [0],
+      [0], // run 1, the main zone of both layouts
+      [0, 1], // run 2, a second zone and an event on the whole screen
+      [0, 1],
+      [0, 1],
+      [1, 2], // run 3, only ever beside a main zone
+      [0], // run 4, only on the whole screen
+    ]);
+  });
+
+  it('accepts the main zone of the default layout in zone 0, and its band only in its own', () => {
+    const schedule = {
+      playlists,
+      layouts: [layout(0, 1), layout(2, 0, 3)],
+      defaultLayout: 0,
+      events: [
+        { layout: 1, ...rule },
+        { playlist: 4, ...rule },
+      ],
+    };
+    expect(ManifestScheduleV9Schema.safeParse(schedule).success).toBe(true);
+    expect([0, 2, 3, 6, 7].map((i) => accepted(schedule, i))).toEqual([
+      [0, 1], // run 0, also the second zone of the other layout
+      [1],
+      [0],
+      [2],
+      [0],
+    ]);
+  });
+
+  it('accepts run 0 in zone 0 when only the second zone of a layout names it', () => {
+    const schedule = {
+      playlists: [run(1), run(1)],
+      layouts: [layout(1, 0)],
+      events: [{ layout: 0, ...rule }],
+    };
+    expect(accepted(schedule, 0)).toEqual([0, 1]);
+    expect(accepted(schedule, 1)).toEqual([0]);
+  });
+
+  it('judges a version 9 document without scheduled layouts as the versions before it', () => {
+    const zones = [{ count: 2 }, { count: 1 }];
+    const zoneOf = (itemIndex: number, z: unknown) =>
+      playItemFacts(row({ schema_version: 9, zones: z }), itemIndex);
+    expect([0, 1, 2].map((i) => zoneOf(i, zones))).toMatchObject([
+      { zone: 0 },
+      { zone: 0 },
+      { zone: 1 },
+    ]);
+    expect(zoneOf(3, zones)).toBe('manifest');
+    expect(zoneOf(5, null)).toMatchObject({ zone: 0 });
+  });
+
+  it('says manifest for a schedule that does not read as one or does not cover the index', () => {
+    expect(accepted(mixed, 8)).toBe('manifest');
+    expect(accepted({ ...mixed, playlists: 'text' }, 0)).toBe('manifest');
+    expect(accepted({ ...mixed, layouts: [{ zones: [{ playlist: -1 }] }] }, 0)).toBe('manifest');
+    // A run the list does not have.
+    expect(accepted({ ...mixed, layouts: [layout(1, 5)] }, 0)).toBe('manifest');
+    expect(accepted({ ...mixed, events: [{ playlist: 5, ...rule }] }, 0)).toBe('manifest');
+  });
+
+  it('says item_index past the end of the list, whatever the schedule holds', () => {
+    expect(playItemFacts(row({ item: null }), 8, playScheduleRuns(mixed))).toBe('item_index');
   });
 });
 

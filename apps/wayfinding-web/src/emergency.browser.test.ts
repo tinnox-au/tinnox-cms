@@ -76,6 +76,9 @@ describe('a map with no emergency place has the pickers it had', () => {
     await vi.waitFor(() => {
       expect(groups.every((group) => group.querySelector('li') !== null)).toBe(true);
     });
+    // The one thing added since: the phone changes no word typed in the search box.
+    for (const box of document.querySelectorAll('.picker-search'))
+      box.removeAttribute('autocorrect');
     expect(await digest(written(picker('start')) + written(picker('destination')))).toBe(before);
   });
 });
