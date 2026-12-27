@@ -215,39 +215,6 @@
   fill: #ffffff;
 }
 
-.map-view-switch {
-  display: flex;
-  padding: 0.125rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg);
-  box-shadow: 0 1px 4px var(--shadow);
-}
-
-.map-view-switch button {
-  min-width: var(--tap);
-  min-height: var(--tap);
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--bg);
-  color: var(--fg);
-  font:
-    700 0.875rem system-ui,
-    sans-serif;
-}
-
-.map .map-view-switch button[aria-pressed='true'] {
-  background: var(--chosen);
-  color: var(--chosen-fg);
-}
-
-@media (hover: hover) {
-  .map-view-switch button:hover {
-    text-decoration: underline;
-  }
-}
-
 .map-zoom {
   display: flex;
   flex-direction: column;

@@ -122,12 +122,6 @@ export const LEVEL_SOURCES = ['level', 'areas', 'paths'] as const;
 /** The source of what the phone draws over the map: route, step, trail and accuracy circle. */
 export const LIVE_SOURCE = 'live';
 
-/** CMS-214 trial. Only the shops and rooms of the visible level stand above the floor. */
-export const RAISED_ROOMS = 'raised-rooms';
-export const RAISED_KINDS: readonly string[] = ['room', 'shop'];
-/** A visual cue only. The site has no measured shop heights. */
-export const ROOM_HEIGHT_M = 4;
-
 /** The GeoJSON the style starts with for every source, and the empty value to clear one. */
 export const EMPTY_COLLECTION = Object.freeze({
   type: 'FeatureCollection',
@@ -341,21 +335,19 @@ export function levelFeatures(
     },
     areas: {
       type: 'FeatureCollection',
-      features: map.areas.features.flatMap(({ geometry, properties }, id) => {
-        if (!here(properties.level)) return [];
-        return [
-          {
-            type: 'Feature',
-            // The index in the checked public map lets a tap on a roof find its area.
-            id,
-            properties:
-              properties.category === undefined
-                ? { kind: properties.kind }
-                : { kind: properties.kind, category: properties.category },
-            geometry: polygon(geometry.coordinates),
+      features: map.areas.features
+        .filter(({ properties }) => here(properties.level))
+        .map(({ geometry, properties }) => ({
+          type: 'Feature',
+          properties:
+            properties.category === undefined
+              ? { kind: properties.kind }
+              : { kind: properties.kind, category: properties.category },
+          geometry: {
+            type: 'Polygon',
+            coordinates: geometry.coordinates.map((ring) => ring.map(pointCopy)),
           },
-        ];
-      }),
+        })),
     },
     paths: {
       type: 'FeatureCollection',
@@ -436,10 +428,6 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
       'line-width': ['interpolate', ['linear'], ['zoom'], 16, 1.5, 20, 3],
     },
     'area-fill': { 'fill-color': areaFill(palette) },
-    [RAISED_ROOMS]: {
-      'fill-extrusion-color': areaFill(palette),
-      'fill-extrusion-height': ROOM_HEIGHT_M,
-    },
     // A building's outline, and a gap between everything inside it, as in the mockup.
     'area-outline': {
       'line-color': ['case', isBuilding, c.areaOutline, c.gap],
@@ -535,12 +523,6 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
       layer('area-fill', { type: 'fill', source: 'areas' }),
       layer('area-outline', { type: 'line', source: 'areas', layout: ROUND }),
       layer('level-outline', { type: 'line', source: 'level', layout: ROUND }),
-      layer(RAISED_ROOMS, {
-        type: 'fill-extrusion',
-        source: 'areas',
-        filter: ['in', ['get', 'kind'], ['literal', RAISED_KINDS]],
-        layout: { visibility: 'none' },
-      }),
       live('destination-outline', 'line', 'destination-area', ROUND),
       layer('path-casing', { type: 'line', source: 'paths', layout: ROUND }),
       layer('path-fill', { type: 'line', source: 'paths', layout: ROUND }),
