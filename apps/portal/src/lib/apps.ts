@@ -8,12 +8,16 @@
 import {
   APP_TYPES,
   AppCreateSchema,
+  hasTextLook,
+  type TEXT_LOOK_KEYS,
   type ApiErrorDetail,
   type AppContent,
   type AppDto,
   type AppType,
   type DisplayDto,
+  type TextSettings,
 } from '@tinnox/contracts';
+import type { TextSizeFit } from '@tinnox/app-render';
 import { sameJson } from '@tinnox/domain';
 import { contrastRatio, parseColour } from './contrast.ts';
 import { guidanceText, type Guided } from './guidance.ts';
@@ -205,6 +209,8 @@ export const APP_FIELD_LABELS: Readonly<Record<string, string>> = {
   rows: 'Rows',
   rowSlots: 'Row slots',
   textSize: 'Text size',
+  textWeight: 'Weight',
+  textAlign: 'Alignment',
   pageSeconds: 'Seconds per page',
   textColour: 'Text colour',
   backgroundColour: 'Background colour',
@@ -378,6 +384,95 @@ export function appErrorsFromApi(details: readonly ApiErrorDetail[]): AppErrors 
 }
 
 // ---------------------------------------------------------------------------
+// A text app's look
+
+/** One choice of a text app's look, for its heading and message together (CMS-200). */
+export interface TextLookChoice {
+  readonly key: (typeof TEXT_LOOK_KEYS)[number];
+  readonly hint?: string;
+  /** The option the settings hold no key for: how every text app looked before the choices. */
+  readonly unset: string;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+}
+
+/** The choices in the order of the form. */
+export const TEXT_LOOK: readonly TextLookChoice[] = [
+  {
+    key: 'textSize',
+    hint: 'Auto picks the size from the text. A size you choose stays the same, and shrinks only when the text does not fit.',
+    unset: 'auto',
+    options: [
+      { value: 'auto', label: 'Auto' },
+      { value: 'small', label: 'Small' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'large', label: 'Large' },
+    ],
+  },
+  {
+    key: 'textWeight',
+    unset: 'bold',
+    options: [
+      { value: 'bold', label: 'Bold' },
+      { value: 'normal', label: 'Normal' },
+    ],
+  },
+  {
+    key: 'textAlign',
+    unset: 'centre',
+    options: [
+      { value: 'left', label: 'Left' },
+      { value: 'centre', label: 'Centre' },
+      { value: 'right', label: 'Right' },
+    ],
+  },
+];
+
+/**
+ * The editor of a text app shows the choices while they are switched on (`features.manifestV8` of
+ * the session, CMS-199), and otherwise while the saved app or the form has one, so that it can be
+ * taken away.
+ */
+export function offersTextLook(switchedOn: boolean, saved: AppContent, draft: AppContent): boolean {
+  return draft.type === 'text' && (switchedOn || hasTextLook(saved) || hasTextLook(draft));
+}
+
+/** The option a text app has for a choice. */
+export function textLookOf(settings: TextSettings, choice: TextLookChoice): string {
+  return settings[choice.key] ?? choice.unset;
+}
+
+/** The settings with one choice made; the option that is stored as no key takes the key away. */
+export function withTextLook(
+  settings: TextSettings,
+  choice: TextLookChoice,
+  value: string,
+): TextSettings {
+  const { [choice.key]: _before, ...rest } = settings;
+  return value === choice.unset ? rest : { ...rest, [choice.key]: value };
+}
+
+/** The notice under the preview when a text app does not fit at a size chosen for it, or null. */
+export function sizeFitGuidance(content: AppContent, fit: TextSizeFit): Guided | null {
+  const size = content.type === 'text' ? content.settings.textSize : undefined;
+  if (size === undefined || fit === 'fits') return null;
+  const label = TEXT_LOOK[0]?.options.find((option) => option.value === size)?.label ?? size;
+  const split = `A word does not fit on one line at ${label} on this screen shape, so it is split`;
+  const facts = {
+    smaller: `The text does not fit at ${label} on this screen shape, so it is shown smaller.`,
+    split: `${split}.`,
+    'split-smaller': `${split} and the text is shown smaller.`,
+  };
+  return {
+    fact: facts[fit],
+    action:
+      size === 'small'
+        ? 'Shorten the text or preview another shape.'
+        : 'Choose a smaller size, shorten the text or preview another shape.',
+    otherwise: 'Preview another shape to compare.',
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Style and preview
 
 /** WCAG text contrast that reads well from a distance; under it the editor warns, never blocks. */
@@ -450,6 +545,37 @@ export function previewShapes(
       shape: shapeOfDisplay(display),
     })),
   ];
+}
+
+/**
+ * The "Preview on" choices of a text app that is offered a size (`offersTextLook`): those of
+ * `previewShapes` with a wide and a tall strip, as a layout's thin zones are, in which less text
+ * fits (CMS-200).
+ */
+export function textPreviewShapes(
+  displays: Parameters<typeof previewShapes>[0],
+): readonly PreviewShapeOption[] {
+  const shapes = previewShapes(displays);
+  const screens = shapes.length - displays.length;
+  return [
+    ...shapes.slice(0, screens),
+    { value: 'wide-strip', label: 'Wide strip 1920 × 162', shape: whole(1920, 162) },
+    { value: 'tall-strip', label: 'Tall strip 480 × 1080', shape: whole(480, 1080) },
+    ...shapes.slice(screens),
+  ];
+}
+
+/**
+ * The pixels to lay the preview out in, when it must break and shrink the text exactly where the
+ * screen does: for a text app with a size of its own, because the editor says how it fits (CMS-200).
+ * Undefined for every other app, which is laid out in the frame itself.
+ */
+export function previewPixels(
+  content: AppContent,
+  { canvas, contentRect }: CanvasPreviewShape,
+): { readonly width: number; readonly height: number } | undefined {
+  if (content.type !== 'text' || content.settings.textSize === undefined) return undefined;
+  return contentRect ?? canvas;
 }
 
 /** "Used in 2 playlists", "Not used". */

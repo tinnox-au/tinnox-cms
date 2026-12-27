@@ -1,4 +1,4 @@
-import type { PlayerError } from '@tinnox/contracts';
+import type { ManifestAppItem, PlayerError } from '@tinnox/contracts';
 import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault, RevokedError } from './errors.ts';
@@ -336,6 +336,41 @@ describe('syncCycle', () => {
     expect(w.reported.map((e) => e.code)).toEqual(['manifest_unsupported_version']);
     expect(w.state.active.manifest).toEqual(old);
     expect(w.api.calls.requestMediaUrls).toEqual([]);
+  });
+
+  it('takes a text app with a size, weight and side (version 8) as published, and the device refuses it as unsupported', async () => {
+    const styled: ManifestAppItem = {
+      kind: 'app',
+      appId: '7b0ee9d8-4f0c-4d1e-9a51-2f6d1c0a9e01',
+      durationMs: 5000,
+      content: {
+        type: 'text',
+        settings: {
+          heading: 'Lift closed',
+          body: 'Use lift 3',
+          textColour: '#ffffff',
+          backgroundColour: '#000000',
+          textSize: 'small',
+          textWeight: 'normal',
+          textAlign: 'left',
+        },
+      },
+    };
+    const { schedule: _none, ...base } = makeManifestV8([{ items: [w.a.asset] }], []);
+    const flat = { ...base, assets: [...base.assets, styled] };
+    w.api.manifestResults = [{ kind: 'manifest', raw: flat }];
+    expect(await syncCycle(w.deps)).toEqual({
+      kind: 'activated',
+      publicationId: flat.publicationId,
+    });
+    expect(w.state.active?.manifest).toEqual(flat);
+
+    const next = { ...flat, publicationId: crypto.randomUUID() };
+    w.api.manifestResults = [{ kind: 'manifest', raw: next }];
+    const device = { ...w.deps, manifestVersion: DEVICE_STORED_MANIFEST_VERSION } as const;
+    expect((await syncCycle(device)).kind).toBe('update_failed');
+    expect(w.reported.map((e) => e.code)).toEqual(['manifest_unsupported_version']);
+    expect(w.state.active?.manifest).toEqual(flat);
   });
 
   it('draws the kept map with the network gone, and does not download it again', async () => {

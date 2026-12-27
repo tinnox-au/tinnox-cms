@@ -5,7 +5,6 @@ import sharp from 'sharp';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inspectFile, type DocumentOptions, type Limits } from './inspect.ts';
 import { runTool } from './tool.ts';
-import { SOUND_DECODERS } from './video.ts';
 
 // No parser of the image runs here; the real ffprobe is in tests/integration/media-worker.test.ts.
 vi.mock('./tool.ts', () => ({ runTool: vi.fn() }));
@@ -86,31 +85,70 @@ describe('ffprobe', () => {
     Buffer.from('ftypisom\0\0\x02\0isommp41', 'latin1'),
   ]);
 
-  async function probe(run: Awaited<ReturnType<typeof runTool>>) {
-    vi.mocked(runTool).mockReset().mockResolvedValue(run);
+  type Run = Awaited<ReturnType<typeof runTool>>;
+  async function probe(run: Run, again: Run = run) {
+    vi.mocked(runTool).mockReset().mockResolvedValueOnce(run).mockResolvedValue(again);
     const path = join(dir, 'video.mp4');
     writeFileSync(path, mp4);
     const verdict = await inspectFile(path, limits, noDocuments);
-    return { verdict, args: vi.mocked(runTool).mock.calls[0]?.[1] ?? [] };
+    return { verdict, calls: vi.mocked(runTool).mock.calls.map((call) => call[1]) };
   }
 
-  it('[B8] may use the MP4 reader only, and no video decoder but H.264', async () => {
-    const { args } = await probe({ kind: 'failed', code: 1, stderr: '' });
-    const after = (option: string): string => args[args.indexOf(option) + 1] ?? '';
+  it('[B8] may use the MP4 reader only, and no decoder but H.264', async () => {
+    const { calls } = await probe({ kind: 'failed', code: 1, stderr: '' });
+    const args = calls[0] ?? [];
+    const after = (option: string): string | undefined => args[args.indexOf(option) + 1];
     expect(args).toEqual(expect.arrayContaining(['-f', '-format_whitelist', '-codec_whitelist']));
     expect([after('-f'), after('-format_whitelist')]).toEqual(['mp4', 'mp4']);
-    const decoders = after('-codec_whitelist').split(',');
-    // Every decoder on the list that is not one of a sound.
-    const pictures = decoders.filter((name) => !SOUND_DECODERS.includes(name));
-    expect(pictures).toEqual(['h264', 'mov_text', 'cc_dec', 'dvdsub', 'mjpeg', 'png', 'bmp']);
+    expect(after('-codec_whitelist')).toBe('h264');
   });
 
-  it('says what it could not take: a codec, or a damaged file', async () => {
-    const stderr = "[hevc @ 0x1] Codec (hevc) not on whitelist 'h264'\n";
-    expect((await probe({ kind: 'failed', code: 1, stderr })).verdict).toMatchObject({
-      errorCode: 'unsupported_codec',
-      errorDetail: 'a track uses codec hevc',
-    });
+  /** What ffprobe says of a 4-second video when it read this many pieces of each track. */
+  const count = (video: number, sound: number | undefined, declared = 168) => ({
+    kind: 'ok' as const,
+    stdout: Buffer.from(
+      JSON.stringify({
+        streams: [
+          {
+            ...{ codec_type: 'video', codec_name: 'h264', profile: 'High', pix_fmt: 'yuv420p' },
+            ...{ width: 320, height: 240, nb_frames: '100', nb_read_packets: String(video) },
+          },
+          {
+            ...{ codec_type: 'audio', codec_name: 'mp3', nb_frames: String(declared) },
+            nb_read_packets: sound === undefined ? undefined : String(sound),
+          },
+        ],
+        format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', duration: '4' },
+      }),
+    ),
+    stderr: '',
+  });
+
+  it.each([
+    // What is wrong with the sound, the first count, the second one, and the verdict.
+    ['a piece missing in the middle', count(100, 167), count(28, 1), 'rejected'],
+    ['that, and its end trimmed off', count(100, 160), count(28, 5), 'rejected'],
+    ['the first piece missing', count(100, 167), count(28, undefined), 'accepted'],
+    ['the end missing, or trimmed off', count(100, 160), count(100, 160), 'accepted'],
+    ['a count of samples', count(100, 188, 192_000), count(100, 188, 192_000), 'accepted'],
+    ['a second count that fails', count(100, 167), { kind: 'unusable' as const }, 'rejected'],
+  ])('counts again when sound was not read whole: %s', async (_name, run, again, outcome) => {
+    const { verdict, calls } = await probe(run, again);
+    expect(verdict.outcome).toBe(outcome);
+    expect(calls).toHaveLength(2);
+    const [first = [], second = []] = calls;
+    const at = second.indexOf('-analyzeduration');
+    expect(second.slice(at, at + 2)).toEqual(['-analyzeduration', '1']);
+    expect([...second.slice(0, at), ...second.slice(at + 2)]).toEqual(first);
+  });
+
+  it('counts once when all sound was read', async () => {
+    const { verdict, calls } = await probe(count(100, 168));
+    expect(verdict.outcome).toBe('accepted');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('calls a file ffprobe gives up on, or says nothing usable of, damaged', async () => {
     for (const run of [
       { kind: 'failed', code: 1, stderr: 'moov atom not found\n' },
       { kind: 'unusable' },

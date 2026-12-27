@@ -1,7 +1,7 @@
 // One writer of a publication (CMS-203; docs/portal-v2/schedule-layouts.md section 5.3).
-// createPublication in apps/api/src/publishing.ts refuses to store a manifest of version 9 while
-// MANIFEST_V9_ENABLED is off, and one that is too large. A second writer would skip both, and
-// nothing would fail: this scan refuses one. Read by scripts/lib/publication-writer-check.test.ts
+// createPublication in apps/api/src/publishing.ts refuses to store a manifest of version 8 or 9
+// while its switch is off (MANIFEST_V8_ENABLED, MANIFEST_V9_ENABLED), and one that is too large. A
+// second writer would skip both, and nothing would fail: this scan refuses one. Read by scripts/lib/publication-writer-check.test.ts
 // over every tracked file.
 //
 // It reads the files the pointer scan reads (isScanned of ./pointer-writer-check.ts: TypeScript,

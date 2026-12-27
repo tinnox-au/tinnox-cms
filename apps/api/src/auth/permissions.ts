@@ -75,8 +75,9 @@ export type KeyRule =
  * - `active`: refused with 409 licence_required unless the organisation is active, in the
  *   permit's re-check (`assertLicenceAllows`), before the route looks anything up.
  * - `always`: never refused for a licence: a removal, a sign-out, clearing an emergency message,
- *   and closing part of a wayfinding map (a way that cannot be used is closed for visitors
- *   whatever the licence: Michael, 24 December 2026).
+ *   closing part of a wayfinding map (a way that cannot be used is closed for visitors whatever
+ *   the licence: Michael, 24 December 2026), and muting a screen (a screen plays on for a time
+ *   after a lapse, and staff must be able to stop the noise: Michael, 27 December 2026).
  * - `route`: the gate lets it through, because the route decides for itself: its refusal must
  *   commit an audit row (the pairing claim, upload, publish and push: spec 6.2 and 6.3; the
  *   wayfinding map publish; and sending an emergency message, within the licence's limits while
@@ -170,6 +171,9 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'always',
     'player.revoke',
   ),
+  // Sound (CMS-242): after a lapse a screen may be muted, and nothing else of its sound changed.
+  [`PATCH ${ROUTES.displaySoundPattern}`]: write(all('screen.setup'), 'active', 'display.sound'),
+  [`POST ${ROUTES.displayMutePattern}`]: write(all('screen.setup'), 'always', 'display.sound'),
   [`GET ${ROUTES.displayStatusPattern}`]: read(all('org.read')),
 
   [`GET ${ROUTES.media}`]: read(all('org.read')),

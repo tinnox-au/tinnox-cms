@@ -1,7 +1,7 @@
 /**
  * createPublication (./publishing.ts) stores no manifest of version 9 while MANIFEST_V9_ENABLED
- * is off (CMS-203; docs/portal-v2/schedule-layouts.md section 5.3): the line behind the planner's
- * refusal, at the one place a publication is written (scripts/lib/publication-writer-check.ts).
+ * is off, and none of version 8 or later while MANIFEST_V8_ENABLED is (CMS-203, CMS-200;
+ * docs/portal-v2/schedule-layouts.md section 5.3): the line behind the planner's refusal, at the one place a publication is written (scripts/lib/publication-writer-check.ts).
  * The drafts come from the planner; the statements run on a fake connection.
  */
 import { DEFAULT_LIMITS } from '@tinnox/contracts';
@@ -14,6 +14,7 @@ import type { AppContext } from './context.ts';
 import { createPublication, type DisplayPlanRow } from './publishing.ts';
 
 const PLAYLIST = '00000000-0000-4000-8000-0000000000c1';
+const OTHER_PLAYLIST = '00000000-0000-4000-8000-0000000000c2';
 const LAYOUT = '00000000-0000-4000-8000-0000000000f1';
 const IMAGE = '00000000-0000-4000-8000-0000000000a1';
 const CANVAS = { width: 1920, height: 1080 };
@@ -94,7 +95,11 @@ function planned(content: { layoutId: string } | { otherPlaylistId: string }): P
 }
 
 /** Publishes `draft`; `versions` are the manifest versions its INSERT was sent. */
-async function publish(draft: PlannedPublication, manifestV9Enabled: boolean) {
+async function publish(
+  draft: PlannedPublication,
+  manifestV9Enabled: boolean,
+  manifestV8Enabled = true,
+) {
   const versions: number[] = [];
   const statements: string[] = [];
   const pool = {
@@ -116,7 +121,7 @@ async function publish(draft: PlannedPublication, manifestV9Enabled: boolean) {
   } as unknown as Pool;
   const ctx = {
     db: databaseOn(pool),
-    config: { manifestV9Enabled },
+    config: { manifestV8Enabled, manifestV9Enabled },
     delivery,
     now: () => new Date('2026-12-27T00:00:00.000Z'),
   } as unknown as AppContext;
@@ -139,7 +144,7 @@ async function publish(draft: PlannedPublication, manifestV9Enabled: boolean) {
   return { error, versions, statements };
 }
 
-describe('createPublication and MANIFEST_V9_ENABLED (CMS-203)', () => {
+describe('createPublication and the manifest switches (CMS-203, CMS-200)', () => {
   it('refuses version 9 while the switch is off, before any statement of its own', async () => {
     const { error, versions, statements } = await publish(planned({ layoutId: LAYOUT }), false);
     expect(error).toEqual(
@@ -157,8 +162,22 @@ describe('createPublication and MANIFEST_V9_ENABLED (CMS-203)', () => {
     });
   });
 
-  it('stores version 8 whichever way the switch is', async () => {
-    const dated = planned({ otherPlaylistId: '00000000-0000-4000-8000-0000000000c2' });
+  it.each([
+    ['8', planned({ otherPlaylistId: OTHER_PLAYLIST })],
+    ['9', planned({ layoutId: LAYOUT })],
+  ])('refuses version %s while the switch of version 8 is off', async (version, draft) => {
+    const { error, versions, statements } = await publish(draft, true, false);
+    expect(error).toEqual(
+      new Error(
+        `a manifest of version ${version} may not be stored while MANIFEST_V8_ENABLED is off`,
+      ),
+    );
+    expect(versions).toEqual([]);
+    expect(statements.some((text) => /pg_column_size|INSERT/.test(text))).toBe(false);
+  });
+
+  it('stores version 8 whichever way the switch of version 9 is', async () => {
+    const dated = planned({ otherPlaylistId: OTHER_PLAYLIST });
     for (const on of [false, true]) {
       expect(await publish(dated, on), String(on)).toMatchObject({ error: null, versions: [8] });
     }

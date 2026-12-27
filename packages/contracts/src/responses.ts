@@ -173,6 +173,8 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`DELETE ${ROUTES.displayPattern}`]: noContent,
   [`POST ${ROUTES.displayClaimPattern}`]: json(PairingClaimResponseSchema),
   [`POST ${ROUTES.displayRevokePlayerPattern}`]: json(RevokePlayerResponseSchema),
+  [`PATCH ${ROUTES.displaySoundPattern}`]: json(DisplayDtoSchema),
+  [`POST ${ROUTES.displayMutePattern}`]: json(DisplayDtoSchema),
   [`GET ${ROUTES.displayStatusPattern}`]: json(DeliveryStatusViewSchema),
 
   [`GET ${ROUTES.media}`]: json(MediaListResponseSchema),

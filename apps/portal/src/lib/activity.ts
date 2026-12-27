@@ -90,6 +90,11 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
   'auth.logout': { done: 'Person signed out', attempt: 'Sign-out', icon: 'account' },
   'display.create': { done: 'Screen added', attempt: 'Adding a screen', icon: 'screen' },
   'display.update': { done: 'Screen updated', attempt: 'Screen update', icon: 'screen' },
+  'display.sound': {
+    done: 'Sound setting of screen changed',
+    attempt: 'Sound setting change of screen',
+    icon: 'screen',
+  },
   'display.delete': { done: 'Screen deleted', attempt: 'Screen deletion', icon: 'screen' },
   // The recorded transition, not delivery: the row is written before any e-mail goes out (DEC-33).
   'display.offline_alert': {
@@ -761,6 +766,16 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'wayfinding.link_create':
       if (detailValue(event, 'hasStart') === true) done += ' with a starting place';
       break;
+    case 'display.sound': {
+      // Both values as they are after the change. The row does not say which of them changed, so
+      // the text must not say that this member muted the screen.
+      const muted = detailValue(event, 'muted');
+      const volume = countOf(detailValue(event, 'volume'));
+      if (typeof muted === 'boolean' && volume !== null) {
+        done = `Sound now ${muted ? 'muted' : 'on'}, volume ${String(volume)}%, on screen`;
+      }
+      break;
+    }
     // Their wording needs nothing from the detail. Listed by name, not as a default, so a new
     // action fails lint here until someone decides (adoption plan section 3.5).
     case 'alert_recipient.add':

@@ -49,49 +49,9 @@ const ProbeSchema = z.looseObject({
 
 /** 8-bit 4:2:0, the only chroma layout every mainstream browser decodes in H.264. */
 const PIXEL_FORMATS = new Set(['yuv420p', 'yuvj420p']);
+/** The codecs a cover picture can have. Chrome, which the screens run, plays none as a video. */
+const PICTURE_CODECS = new Set(['mjpeg', 'png', 'bmp']);
 const H264_PROFILES = new Set(['baseline', 'constrained baseline', 'main', 'extended', 'high']);
-
-/** Every sound ffprobe's MP4 reader can name (PROBE_DECODERS says why, and from where). */
-export const SOUND_DECODERS: readonly string[] = [
-  // Sounds of MP4 and QuickTime files.
-  ...['aac', 'aac_latm', 'ac3', 'alac', 'als', 'amrnb', 'amrwb', 'dca', 'eac3', 'evrc', 'flac'],
-  ...['mlp', 'mp1', 'mp2', 'mp3float', 'mp3on4float', 'opus', 'qcelp', 'truehd', 'vorbis'],
-  ...['pcm_alaw', 'pcm_mulaw', 'pcm_s8', 'pcm_u8', 'pcm_s16be', 'pcm_s16le', 'pcm_s24be'],
-  ...['pcm_s24le', 'pcm_s32be', 'pcm_s32le', 'pcm_s64le', 'pcm_f32be', 'pcm_f32le', 'pcm_f64be'],
-  ...['pcm_f64le', 'pcm_s64be', 'pcm_u16be', 'pcm_u16le', 'pcm_u24be', 'pcm_u24le', 'pcm_u32be'],
-  ...['pcm_u32le', 'adpcm_ima_qt', 'dvaudio', 'gsm', 'ilbc', 'mace3', 'mace6', 'nellymoser'],
-  ...['qdm2', 'qdmc', 'speex'],
-  // Sounds of AVI and WAV files, which the reader also knows by their old numbers.
-  ...['acelp.kelvin', 'adpcm_ct', 'adpcm_ima_dk3', 'adpcm_ima_dk4', 'adpcm_ima_oki'],
-  ...['adpcm_ima_wav', 'adpcm_ima_xbox', 'adpcm_ms', 'adpcm_sanyo', 'adpcm_swf', 'adpcm_yamaha'],
-  ...['adpcm_zork', 'atrac3', 'dfpwm', 'ftr', 'g722', 'g723_1', 'g726', 'g728', 'g729', 'gsm_ms'],
-  ...['iac', 'imc', 'metasound', 'misc4', 'msnsiren', 'on2avc', 'sipr', 'sonic', 'truespeech'],
-  ...['wmalossless', 'wmapro', 'wmav1', 'wmav2', 'wmavoice', 'xan_dpcm', 'xma1', 'xma2'],
-];
-
-/**
- * Every decoder ffprobe may open, by ffmpeg's name for it. ffprobe opens one for every track and
- * gives up on the whole file when it may not open one, so a name missing here is a file refused.
- * H.264 is the only video, and that is the point: ffmpeg has over 280 decoders for video and
- * pictures, and these four are all an upload can reach through ffprobe. ffmpeg's parsers are
- * another matter: they still read the headers of any track (HEVC, AV1, VP9 and others) before its
- * decoder is refused. No option closes them; only the sandbox contains them. Sound is never
- * played (DEC-43), so no file is refused for its sound: the list holds every sound the MP4 reader
- * can name, old ones included (the tables behind `avformat_get_mov_audio_tags` and
- * `avformat_get_riff_audio_tags`, `mp4_audio_types` and `ff_mov_get_lpcm_codec_id`). Read those
- * again when the Dockerfile's ffmpeg changes.
- *
- * One kind of file taken before is refused: chapter pictures, a track of stills that players show
- * beside the chapters, in anything but the JPEG, PNG and BMP of covers (GIF, TIFF, JPEG 2000, HEVC).
- */
-export const PROBE_DECODERS: readonly string[] = [
-  'h264',
-  ...SOUND_DECODERS,
-  // Captions and subtitles.
-  ...['mov_text', 'cc_dec', 'dvdsub'],
-  // Cover pictures.
-  ...['mjpeg', 'png', 'bmp'],
-];
 
 function reject(code: MediaErrorCode, detail: string | null = null): VideoVerdict {
   return { ok: false, code, detail };
@@ -118,18 +78,50 @@ function quarterTurn(stream: z.infer<typeof StreamSchema>): boolean {
   });
 }
 
+type Stream = z.infer<typeof StreamSchema>;
+
 /**
- * Judges what ffprobe printed to standard error when it gave up on a file. A decoder outside
- * PROBE_DECODERS is a codec TINNOX does not take, which is no damage; anything else is.
+ * The tracks that count as a video. ffprobe also calls a track a picture when another track names
+ * it as its chapters, whatever its codec, size and length, and a browser may play that one. So
+ * only PICTURE_CODECS are passed over.
  */
-export function judgeProbeFailure(stderr: string): VideoVerdict {
-  const decoder = /Codec \(([^)]+)\) not on whitelist/.exec(stderr)?.[1];
-  if (decoder === undefined) return reject('corrupt');
-  // By the decoder's name, which is the codec's or close to it (flv for FLV1), but for AV1's, a
-  // library with a name of its own.
-  // Which track it is ffprobe does not say: the video may be H.264, and a chapter picture not.
-  const codec = plain(decoder === 'libdav1d' ? 'av1' : decoder);
-  return reject('unsupported_codec', `a track uses codec ${codec}`);
+function videoTracks(streams: readonly Stream[]): Stream[] {
+  return streams.filter(
+    (s) =>
+      s.codec_type === 'video' &&
+      !(s.disposition?.attached_pic === 1 && PICTURE_CODECS.has(s.codec_name ?? '')),
+  );
+}
+
+/** Pieces the file's index declares for a track and ffprobe did not read; NaN without an index. */
+function unread(s: Stream): number {
+  return Number(s.nb_frames) - Number(s.nb_read_packets ?? 0);
+}
+
+/**
+ * The sound tracks that were not read whole. Without a decoder for its sound or its cover picture,
+ * ffprobe may look ahead for seconds to learn more of a file. It takes an error there for the end,
+ * and then reads on after the bad piece. A healthy track can be short too, when it counts samples
+ * or was trimmed at its end, so a second count decides (stopsInSound).
+ */
+export function soundNotReadWhole(probe: unknown): number[] {
+  const streams = ProbeSchema.safeParse(probe).data?.streams ?? [];
+  return streams.flatMap((s, i) => (s.codec_type === 'audio' && unread(s) > 0 ? [i] : []));
+}
+
+/**
+ * Judges a second count that hardly looked ahead: did it stop, before the end of the video, at a
+ * later piece than the first of one of these sound tracks? A screen's picture stands still there.
+ * It does not when the first piece is the missing one, or when the end was only trimmed off.
+ */
+export function stopsInSound(again: unknown, tracks: readonly number[]): boolean {
+  const parsed = ProbeSchema.safeParse(again);
+  if (!parsed.success) return true;
+  const { streams } = parsed.data;
+  return (
+    videoTracks(streams).some((s) => unread(s) > 0) &&
+    tracks.some((i) => Number(streams[i]?.nb_read_packets ?? 0) > 0)
+  );
 }
 
 export function judgeProbe(probe: unknown, limits: VideoLimits): VideoVerdict {
@@ -142,14 +134,15 @@ export function judgeProbe(probe: unknown, limits: VideoLimits): VideoVerdict {
     return reject('unsupported_type', `container ${plain(format.format_name ?? 'unknown')}`);
   }
 
-  const video = streams.filter(
-    (s) => s.codec_type === 'video' && s.disposition?.attached_pic !== 1,
-  );
+  const video = videoTracks(streams);
   const stream = video[0];
   if (stream === undefined) return reject('no_video_stream');
   if (video.length > 1) {
     return reject('unsupported_type', 'The file has more than one video stream.');
   }
+  // Its one video is another track's chapters. ffprobe counts the first piece of such a track
+  // twice, so a missing piece would go unseen below.
+  if (stream.disposition?.attached_pic === 1) return reject('no_video_stream');
 
   const codec = (stream.codec_name ?? '').toLowerCase();
   if (!(SUPPORTED_VIDEO_CODECS as readonly string[]).includes(codec)) {

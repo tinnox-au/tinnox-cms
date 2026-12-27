@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 243
+next_id: 244
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -43,7 +43,6 @@ None.
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
 | CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
-| CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
 | CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
@@ -52,11 +51,9 @@ None.
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
 | CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | proposed | - | 27 Dec |
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
-| CMS-214 | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | proposed | - | 27 Dec |
 | CMS-215 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | proposed | - | 27 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
-| CMS-218 | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | proposed | - | 27 Dec |
 | CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
 | CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
 | CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
@@ -79,6 +76,7 @@ None.
 | CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec |
 | CMS-239 | Wayfinding gap 9e: a live position indoors, as a paid pilot (W6; needs an app and equipment on each floor) | proposed | - | 27 Dec |
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
+| CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | proposed | - | 27 Dec |
 
 ## To do
 
@@ -130,8 +128,6 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | #384 | 27 Dec |
-| CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | #385 | 27 Dec |
-| CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | #389 | 27 Dec |
 | CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | #388 | 27 Dec |
 | CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | #390 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
@@ -140,14 +136,19 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
 | CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
+| CMS-218 | 27 Dec | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | - |
+| CMS-211 | 27 Dec | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | #389 |
 | CMS-210 | 27 Dec | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | #386 |
 | CMS-204 | 27 Dec | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | #383 |
 | CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
 | CMS-201 | 27 Dec | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
+| CMS-200 | 27 Dec | Text app: size, weight and alignment, in manifest version 8; switched off until the screens read it | #385 |
 | CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
 | CMS-197 | 27 Dec | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
 | CMS-179 | 27 Dec | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | #399 |
+| CMS-169 | 27 Dec | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | #401 |
 | CMS-163 | 27 Dec | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | #398 |
 | CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
@@ -213,8 +214,6 @@ None.
 | CMS-109 | 17 Dec | Portal keeps its scroll position when a page changes its own tab or filter (screen tabs jumped to the top) | #203 |
 | CMS-97 | 16 Dec | Screens table scrolls sideways by 12 px at 390 px phone width | #197 |
 | CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
-| CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
-| CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
 
 ## Parked
 
@@ -428,21 +427,6 @@ from: CMS-84
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
 - 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
-
-### CMS-93
-
-**Evidence**
-Released to test 13 Dec by the Deploy workflow on main (approved at Michael's request): the live portal serves a new build whose stylesheets carry PR 173's classes (screen detail aside, status chips, page intro); /health 200 and sign-in redirects to Cognito
-
-### CMS-94
-
-**Notes**
-- 13 Dec: PR 175 merged 13 Dec. Not live yet: update tinnox-cms-test-identity from CloudShell (README section on the sign-in pages' style), run verify-identity.sh, then check dark mode, corner radii, logo size and favicon on the real page
-- 13 Dec: Deploy to tinnox-cms-test-identity on 13 Dec rolled back: Cognito refused the wordmark logo (6:1; logos must be 1:1 to 4:1). Page unchanged. Fix (logo canvas 3.9:1 plus a ratio test) ready on branch claude/managed-login-logo-ratio, not yet a PR.
-- 13 Dec: Live on test since 13 Dec, deployed from PR 178's branch: Cognito kept every setting and image, verify-identity.sh passes, light and dark pages checked. Dark-mode colours equal to light were dropped by Cognito; fixed by one-step offsets. Done once PR 178 merges.
-
-**Evidence**
-PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COMPLETE). Cognito kept all 171 settings and 3 images as sent; verify-identity.sh test passes; light and dark sign-in pages checked by eye and computed styles on 13 Dec
 
 ### CMS-96
 
@@ -863,6 +847,7 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
 - 27 Dec: on the branch, local only. Kiosk lane done and checked whole (F22-F29). The week's Fable allowance ran out on 25 Dec mid-step in five lanes; all five restarted today, hard steps on Fable, the rest on Opus.
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
+- 28 Dec: 28 Dec: first pull request open (PR 404): main line S01-S19, kiosk lane, tools lane, one commit on main. Checked whole on the build Mac; first run on GitHub's runner pending. Part 2 (removals S20-S34, web, setup, contents lanes, documents) continues on local branches.
 
 ### CMS-165
 from: CMS-161
@@ -893,6 +878,9 @@ from: CMS-155
 **Notes**
 - 24 Dec: Lint ran out of 6 GB in 4 of the last 14 CI runs, two on main. The limit goes to 8 GB with the joined pull request of the layout editor and kiosk reviews. Left: why lint needs so much, it was 4 GB until 9 Dec
 - 24 Dec: Lint has 8 GB since PR 321. Left: why it needs so much
+
+**Evidence**
+Cause: each TypeScript project kept its own copy of shared files. One parser setting makes them share. Lint reports are the same with and without it, planted violations included; with a smaller heap the old setup runs out of memory and the new one finishes. The 8 GB limit stays
 
 ### CMS-170
 from: CMS-164
@@ -1145,12 +1133,11 @@ Merged with green checks and an independent review; three of the four seen in Sa
 from: CMS-189
 
 **Notes**
-- 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
-- 27 Dec: 27 Dec: Michael, on damaged videos with Dolby sound (AC-3, E-AC-3) that pass today but freeze in Chrome: "refuse them". Work goes on without the AC-3 parser. Still for Michael: the two costs in the note, and the merge.
-- 27 Dec: Reviewed twice, fixes in. A crafted file could hide an unchecked video: closed. Still for Michael: who updates our ffmpeg, the newly accepted files, one older gap with hidden H.264 video, and the merge.
-- 27 Dec: Michael: "Yes, build it". The worker now counts the sound pieces again, so damaged files that would freeze a screen are refused as today. Reviewed; pull request updated. Still for Michael: who updates our ffmpeg, the newly accepted files, hidden H.264 video, the merge.
-- 27 Dec: Michael, 27 Dec, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos that use a second H.264 video as chapters are refused. Still for Michael: the newly accepted damaged files, and the merge.
-- 27 Dec: Michael, 27 Dec, "Merge when green": the 28 newly accepted files are fine, and pull request 391 is merged once its checks are green.
+- 27 Dec: Pull request 391 merged, all checks green. Not released yet: it goes live with the next release of the media worker.
+- 27 Dec: Michael decided: "refuse them" (damaged Dolby videos that freeze); "Yes, build it" (count the sound pieces, so damaged files that would freeze a screen are refused as today).
+- 27 Dec: Michael, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos with a second H.264 video as chapters are refused. "Merge when green": the newly accepted files are fine.
+- 27 Dec: Not tested: a real Raspberry Pi, recordings straight from a phone, real DV, QDesign or AMR sound.
+- 27 Dec: Before screens play sound (CMS-242), add the AAC decoder back: without it a damaged AAC header goes unnoticed.
 
 ### CMS-206
 from: CMS-112
@@ -1183,6 +1170,9 @@ Merged with green checks and two independent reviews. In the portal after the ne
 ### CMS-211
 from: CMS-206
 
+**Evidence**
+Merged with green checks and independent reviews: a member adds a place in the editor. In the portal after the next deploy. Not yet: defibrillator, first aid and assembly point for a new place.
+
 ### CMS-212
 from: CMS-206
 
@@ -1191,6 +1181,9 @@ from: CMS-206
 
 ### CMS-214
 from: CMS-206
+
+**Evidence**
+Trial made and looked at: keep 2D, defer 3D, because the tilt hides some shop names and the switch covers shops. Pictures and code are in the history of pull request 400; pull request 403 took it out of main again. Not tried on a real phone
 
 ### CMS-215
 from: CMS-206
@@ -1203,6 +1196,9 @@ from: CMS-206
 
 ### CMS-218
 from: CMS-206
+
+**Evidence**
+Audit report posted as a comment on pull request 390: the phone page does not meet WCAG 2.2 AA yet, 12 problems (3 high, 9 medium), all older than that pull request as far as checked. The VoiceOver and TalkBack passes by a person are not done
 
 ### CMS-219
 from: CMS-206
@@ -1279,9 +1275,12 @@ from: CMS-199
 from: CMS-17
 
 **Notes**
-- 27 Dec: Michael agreed to all seven recommendations of the design (pull request 394, section 12).
-- 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent; merge 394, 395 and 396 when green, then 397 once it has its new migration number.
-- 27 Dec: Sound setting, pull request 397: stored setting, two routes, migration; reviewed twice. Takes the next free number after 378. Next: heartbeat version 4, once copied players is merged.
-- 27 Dec: Player groundwork, pull request 395: reviewed, fixed at muted, so no screen changes. The two rules above belong to the later step that turns sound on.
-- 27 Dec: Linux proposal, pull request 396. On the bench Pi videos play with sound to HDMI without a click. A 5.1 and a stereo video close together leave one silent. Nobody has listened yet: needs a television with speakers or wired earphones. Framed web pages would be heard unless blocked.
-- 27 Dec: Pull request 395: main merged in with layouts in schedules (378), all of the player's tests pass, checks run again. In a schedule's layout only the main zone is heard so far; the rest is for row 5 of the design.
+- 27 Dec: Michael agreed to all seven recommendations of the design (docs/sound-on-screens-design.md, section 12).
+- 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent. Both belong to the later step that turns sound on.
+- 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted), sound setting 397 (mute and volume per screen, every screen muted).
+- 28 Dec: Next: send the setting to the players (heartbeat version 4), once copied players is merged. Then the Sound tab and Mute button, the player step, the Linux image.
+- 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: pull request 402, waits for Michael's yes.
+- 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
+
+### CMS-243
+from: CMS-218

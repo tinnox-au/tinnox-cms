@@ -14,8 +14,8 @@ Development users (`support/dev-identity.ts`, `DevUserName`): `operator` (Owner 
 
 Stage B slice 2 (built-in apps) added `e2e/07-apps-player.spec.ts` (apps drawn by a
 paired player: the site's time zone, item order and index, a finished countdown, a QR
-code, a ticker on a strip canvas and on a screen rotated 90°, reduced motion, text fit,
-no CSP violation) and `e2e/08-apps-portal.spec.ts` (creating and editing an app through
+code, a ticker on a strip canvas and on a screen rotated 90°, reduced motion, text fit, a Text
+app in the size, weight and side chosen for it (version 8, CMS-200), no CSP violation) and `e2e/08-apps-portal.spec.ts` (creating and editing an app through
 the portal by keyboard, the contrast warning, adding an app to a playlist and pushing,
 deleting an app in use, the still ticker preview, no CSP violation and no web storage).
 
@@ -423,7 +423,7 @@ failing case: replay the seed printed above the finding before you call it flaky
 
 `npm run check:controls` fails when a control proven by a CI step (`"ci-step"` in `docs/security/controls.json`) names a command no step of `ci.yml` runs on every pull request: the step is gone or renamed, or it, or its job, has an `if:` or `continue-on-error`. The tie is the command, so a step's name can change freely; a name that carries a control id (`[B1.1]`) must run that control's command.
 
-`.github/workflows/worker-scan.yml` runs on a change to the media worker and every week, and is required by nothing: `scripts/image-scan.sh` (grype) looks for known flaws in the worker's image, and CodeQL reads `apps/media-worker/confine/confine.c`. The scan first requires that it still finds the known flaws of two old versions of poppler.
+`.github/workflows/worker-scan.yml` runs on a change to the media worker and every week, and is required by nothing: `scripts/image-scan.sh` (grype) looks for known flaws in the worker's image, and CodeQL reads `apps/media-worker/confine/confine.c`. The scan is also red when ffmpeg has released a later version of the line the image's `ffprobe` is built from. It first requires that it still finds the known flaws of two old versions of poppler, and still calls an old ffmpeg old.
 
 `scripts/lib/playwright-configs.test.ts` fails when a Playwright config is run by no step that runs on every pull request: a step or job under an `if:`, a workflow dispatched by hand or only scheduled, and a `--list` run do not count (CHK-8).
 

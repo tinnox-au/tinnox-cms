@@ -1,3 +1,4 @@
+import { hasTextLook } from '@tinnox/contracts';
 import type {
   AppContent,
   Canvas,
@@ -133,6 +134,11 @@ export function isWayfindingAppRecord(record: AppRecord): record is WayfindingAp
 /** A directory (CMS-142): a built-in app that needs manifest version 7. */
 export function isDirectoryRecord(record: AppRecord): boolean {
   return 'content' in record && record.content.type === 'directory';
+}
+
+/** A text app with a size, weight or side of its own (CMS-200), which needs manifest version 8. */
+export function hasTextLookRecord(record: AppRecord): boolean {
+  return 'content' in record && hasTextLook(record.content);
 }
 
 export interface DraftMediaItem {

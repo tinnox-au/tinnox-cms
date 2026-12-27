@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeProbe, judgeProbeFailure, type VideoLimits } from './video.ts';
+import { judgeProbe, type VideoLimits } from './video.ts';
 
 const limits: VideoLimits = {
   maxVideoWidthPx: 3840,
@@ -34,40 +34,6 @@ function probe(
     format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2', duration: '12.500000', ...format },
   };
 }
-
-describe('judgeProbeFailure', () => {
-  // As ffprobe 8.1.4 prints it with -v error for a stream whose decoder it may not open.
-  const refused = (decoder: string): string =>
-    `[${decoder} @ 0xffff8d2a4e10] Codec (${decoder}) not on whitelist 'h264,aac'\n`;
-
-  it.each([
-    ['hevc', 'a track uses codec hevc'],
-    ['vp9', 'a track uses codec vp9'],
-    // The decoder ffprobe picks for AV1 is a library with a name of its own.
-    ['libdav1d', 'a track uses codec av1'],
-  ])('[B8] calls a %s stream an unsupported codec, not a damaged file', (decoder, detail) => {
-    expect(judgeProbeFailure(refused(decoder))).toEqual({
-      ok: false,
-      code: 'unsupported_codec',
-      detail,
-    });
-  });
-
-  it('calls everything else ffprobe gives up on damaged', () => {
-    for (const stderr of ['', 'moov atom not found\nfile:/x: Invalid data found\n']) {
-      expect(judgeProbeFailure(stderr)).toEqual({ ok: false, code: 'corrupt', detail: null });
-    }
-  });
-
-  it('never echoes raw text of the file into the detail', () => {
-    const verdict = judgeProbeFailure(refused('<b>x</b>; rm -rf /'));
-    expect(verdict).toEqual({
-      ok: false,
-      code: 'unsupported_codec',
-      detail: 'a track uses codec ?b?x??b?? rm -rf ?',
-    });
-  });
-});
 
 describe('judgeProbe', () => {
   it('accepts H.264 4:2:0 in MP4 and reports size, duration and audio presence', () => {
@@ -155,6 +121,11 @@ describe('judgeProbe', () => {
       ),
     ).toMatchObject({ ok: false, code: 'no_video_stream' });
     // Cover art is a "video" stream to ffprobe; it is not a video.
+    const cover = { codec_type: 'video', codec_name: 'mjpeg', disposition: { attached_pic: 1 } };
+    expect(judgeProbe(probe(cover), limits)).toMatchObject({ ok: false, code: 'no_video_stream' });
+    expect(judgeProbe(probe({}, [cover]), limits)).toMatchObject({ ok: true });
+    // Nor is a file's one video when another track names it as its chapters: ffprobe counts its
+    // first piece twice, so a missing piece would go unseen.
     expect(judgeProbe(probe({ disposition: { attached_pic: 1 } }), limits)).toMatchObject({
       ok: false,
       code: 'no_video_stream',
@@ -168,6 +139,23 @@ describe('judgeProbe', () => {
       ),
     ).toMatchObject({ ok: false, code: 'unsupported_type' });
   });
+
+  it.each(['h264', 'vp9', 'av1', 'hevc'])(
+    'counts a %s track that ffprobe calls a picture as a video',
+    (codec) => {
+      const hidden = {
+        codec_type: 'video',
+        codec_name: codec,
+        width: 7680,
+        height: 4320,
+        disposition: { attached_pic: 1 },
+      };
+      expect(judgeProbe(probe({}, [hidden]), limits)).toMatchObject({
+        ok: false,
+        code: 'unsupported_type',
+      });
+    },
+  );
 
   it('enforces resolution and duration limits', () => {
     expect(judgeProbe(probe({ width: 7680, height: 4320 }), limits)).toMatchObject({
