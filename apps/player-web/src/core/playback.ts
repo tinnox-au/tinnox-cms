@@ -9,7 +9,14 @@ import {
   type Transition,
 } from '@tinnox/contracts';
 import { AbortedError, PlayerFault, toPlayerError } from './errors.ts';
-import { coveringSlices, playableIndexes, scheduleOf, sliceIndexes } from './time-rules.ts';
+import {
+  coveringScenes,
+  defaultScene,
+  sceneAt,
+  scheduleOf,
+  sliceIndexes,
+  type Scene,
+} from './time-rules.ts';
 import type { Clock, Sleep } from './types.ts';
 import { WEB_PRELOAD_MS } from './web.ts';
 
@@ -36,11 +43,15 @@ export interface PlaybackStep extends PlaybackPosition {
   readonly restarted: boolean;
   /** Index into `manifestPlaylists(manifest)` of the playlist that holds `index`. */
   readonly slice: number;
+  /** The scene the step was chosen for: that playlist on the whole screen, or a layout whose main zone plays it. */
+  readonly scene: Scene;
   /** That playlist's transition. */
   readonly transition: Transition;
   /** How many items may be shown now (working hours, schedule and windows). */
   readonly playable: number;
 }
+
+const NO_SCENES: ReadonlySet<number> = new Set<number>();
 
 function swap(order: number[], i: number, j: number): void {
   const a = order[i];
@@ -63,8 +74,9 @@ function shuffled(slice: { from: number; count: number }, random: () => number):
  * - nothing in it may be shown now (working hours, schedule, windows): 'not_now';
  * - a different active publication than the one playing: its first playable item;
  * - another playlist of the same publication than the one playing (an event of its schedule
- *   started or ended, or a playlist in `skipSlices` gave way): that playlist's first
- *   playable item, without a switch;
+ *   started or ended, or a scene in `skipScenes` gave way): that playlist's first
+ *   playable item, without a switch. Another scene with the same playlist in its main zone
+ *   (CMS-203) goes on at the next item;
  * - otherwise the next playable item, wrapping into a new round (a one-item playlist
  *   repeats). A shuffled playlist gets a new order each round that never starts with
  *   the item just shown, unless it is the only playable one.
@@ -76,15 +88,16 @@ export function nextStep(
   {
     now,
     random,
-    skipSlices,
-  }: { now: number; random: () => number; skipSlices?: ReadonlySet<number> },
+    skipScenes,
+  }: { now: number; random: () => number; skipScenes?: ReadonlySet<number> },
 ): PlaybackStep | 'not_now' | null {
   if (active === null || active.assets.length === 0) return null;
-  const playable = playableIndexes(active, now, skipSlices);
+  const onAir = sceneAt(active, now, skipScenes ?? NO_SCENES);
+  const playable = onAir?.playable ?? [];
   const first = playable[0];
-  if (first === undefined) return 'not_now';
+  if (onAir === null || first === undefined) return 'not_now';
   const allowed = new Set(playable);
-  // The playlist on air: `playableIndexes` never mixes slices, so the first index names it.
+  // The playlist on air: `sceneAt` never mixes slices, so the first index names it.
   const slices = manifestPlaylists(active);
   const sliceIndex = slices.findIndex((s) => s.from <= first && first < s.from + s.count);
   const slice = slices[sliceIndex];
@@ -125,6 +138,7 @@ export function nextStep(
         switched,
         restarted,
         slice: sliceIndex,
+        scene: onAir.scene,
         transition: slice.transition,
         playable: allowed.size,
       };
@@ -138,11 +152,14 @@ export function nextStep(
  * clock): the same publication, the same rules. Null when that cannot be told now: the playlist
  * is shuffled and its next round is not drawn yet, or nothing may be shown then. A guess for
  * loading a web page ahead of its turn, never a promise: `nextStep` decides at the boundary.
+ * With `scene`, also null when another scene is on air then: nothing is loaded ahead across a
+ * change of scene, so the pages of two scenes are not alive together for longer than the change.
  */
 export function peekNext(
   position: PlaybackPosition,
   at: number,
-  skipSlices: ReadonlySet<number>,
+  skipScenes: ReadonlySet<number>,
+  scene?: number,
 ): ManifestItem | null {
   let drew = false;
   const step = nextStep(position, position.manifest, {
@@ -151,9 +168,10 @@ export function peekNext(
       drew = true;
       return 0;
     },
-    skipSlices,
+    skipScenes,
   });
   if (step === null || step === 'not_now' || drew) return null;
+  if (scene !== undefined && step.scene.id !== scene) return null;
   return step.manifest.assets[step.index] ?? null;
 }
 
@@ -238,7 +256,7 @@ export type PlaybackEvent =
   | { readonly type: 'item_failed'; readonly error: PlayerError }
   /**
    * A whole round of the playlist failed; the screen was cleared. With a schedule this is the
-   * default playlist: a failed event playlist gives way without this event.
+   * default scene's playlist: a failed event's scene gives way without this event.
    */
   | { readonly type: 'all_failed'; readonly publicationId: string }
   /** Nothing is active, or (`not_now`) nothing in it is due to show now. The screen was cleared. */
@@ -269,7 +287,7 @@ export interface PlaybackTimings {
   /** Pause after one failed item, so a broken playlist cannot spin. */
   readonly failureGapMs: number;
   /**
-   * How long an event playlist that failed as a whole is passed over before it is tried
+   * How long an event's scene whose playlist failed as a whole is passed over before it is tried
    * again. Longer than `allFailedRetryMs`, because every try restarts the playlist that was
    * on air at its first item.
    */
@@ -314,9 +332,17 @@ export class PlaybackLoop {
   readonly #timings: PlaybackTimings;
   #position: PlaybackPosition | null = null;
   /**
-   * Event playlists (slices) of one publication that failed as a whole, each with the clock
-   * time of its next try. A set of slices, not one slot: with one slot two broken overlapping
-   * events would hand the skip to each other for ever and never reach the default playlist.
+   * The scene of the step chosen last; with nothing to show now, the scene the rule still gives
+   * (a default layout whose main zone has nothing), else null. The session reads it to give the
+   * main zone its box and the other zones their scene (session.ts).
+   */
+  #scene: Scene | null = null;
+  /**
+   * Events' scenes (`Scene.id`) of one publication whose main playlist failed as a whole, each
+   * with the clock time of its next try. A set, not one slot: with one slot two broken overlapping
+   * events would hand the skip to each other for ever and never reach the default. The key is the
+   * scene and not the playlist: a layout may have the default playlist as its main zone, and the
+   * default playlist on the whole screen must still play (CMS-203).
    */
   // shortcut: a retry restarts the playlist that was on air at its first item; keep its position when resume (spec section 11 rule 11) is built.
   #failed: { publicationId: string; retryAt: Map<number, number> } | null = null;
@@ -339,6 +365,10 @@ export class PlaybackLoop {
 
   get position(): PlaybackPosition | null {
     return this.#position;
+  }
+
+  get scene(): Scene | null {
+    return this.#scene;
   }
 
   start(): void {
@@ -387,15 +417,16 @@ export class PlaybackLoop {
 
       const now = this.#deps.clock.now();
       // One copy per step: the hold below must judge the item by the set its step was chosen with.
-      const skipSlices = this.#skipSlices(active, now, consecutiveFailures > 0);
+      const skipScenes = this.#skipScenes(active, now, consecutiveFailures > 0);
       const step = nextStep(this.#position, active, {
         now,
         random: this.#deps.random,
-        skipSlices,
+        skipScenes,
       });
       if (step === null) {
         presenter.clear();
         this.#position = null;
+        this.#scene = null;
         consecutiveFailures = 0;
         this.#deps.onEvent({ type: 'no_content' });
         if (!(await this.#idle(this.#timings.idleRecheckMs))) return;
@@ -404,13 +435,18 @@ export class PlaybackLoop {
       if (step === 'not_now') {
         // Keep the position, so coming back into hours is not a switch.
         presenter.clear();
+        // Before the event: the session reads it to stop the other zones, or to keep those of a
+        // default layout whose main zone has nothing.
+        this.#scene = active === null ? null : (sceneAt(active, now, skipScenes)?.scene ?? null);
         consecutiveFailures = 0;
         this.#deps.onEvent({ type: 'no_content', reason: 'not_now' });
         if (!(await this.#idle(this.#timings.idleRecheckMs))) return;
         continue;
       }
-      // A playlist that comes on starts with a clean count, in the same publication too.
-      if (step.restarted) consecutiveFailures = 0;
+      // A playlist that comes on starts with a clean count, in the same publication too; and so
+      // does a scene, whose main playlist may be the one that was playing.
+      if (step.restarted || this.#scene?.id !== step.scene.id) consecutiveFailures = 0;
+      this.#scene = step.scene;
       if (step.switched) {
         this.#deps.onEvent({ type: 'version_adopted', publicationId: step.manifest.publicationId });
       }
@@ -438,7 +474,7 @@ export class PlaybackLoop {
           ...(shown.substitute === true ? { substitute: true } : {}),
         });
         awaySince = null;
-        const end = await this.#hold(step, asset, shown, skipSlices);
+        const end = await this.#hold(step, asset, shown, skipScenes);
         this.#deps.onEvent({ type: 'item_ended', publicationId, index: step.index, end });
         consecutiveFailures = 0;
       } catch (err) {
@@ -473,15 +509,21 @@ export class PlaybackLoop {
         }
         consecutiveFailures += 1;
         // Counted against what may be shown now, so windows cannot hide a broken publication.
-        if (consecutiveFailures >= step.playable && step.slice !== 0) {
-          // Nothing in this event's playlist can be shown. Pass it over for a while: the next
-          // covering event or the default playlist plays, and the last good item stays on
-          // screen until then. Each failure was already reported as `item_failed`.
+        if (
+          consecutiveFailures >= step.playable &&
+          step.scene.id !== defaultScene(step.manifest).id
+        ) {
+          // Nothing in the main playlist of this event's scene can be shown. Pass the scene over
+          // for a while: the next covering event or the default plays, and the last good item
+          // stays on screen until then. Each failure was already reported as `item_failed`.
           if (this.#failed?.publicationId !== publicationId) {
             this.#failed = { publicationId, retryAt: new Map() };
           }
           // From the failure, not from the step: a stalled video fails only after its watchdog.
-          this.#failed.retryAt.set(step.slice, this.#deps.clock.now() + this.#timings.eventRetryMs);
+          this.#failed.retryAt.set(
+            step.scene.id,
+            this.#deps.clock.now() + this.#timings.eventRetryMs,
+          );
           consecutiveFailures = 0;
           if (!(await this.#pause(this.#timings.failureGapMs))) return;
         } else if (consecutiveFailures >= step.playable) {
@@ -498,16 +540,16 @@ export class PlaybackLoop {
   }
 
   /**
-   * The event playlists to pass over at `now`. Forgets every entry of another publication,
+   * The events' scenes to pass over at `now`. Forgets every entry of another publication,
    * of an event that has ended, and of a skip that has run its time. While the playlist on air
    * is part-way through a failing run (`midRound`) no skip ends by time: a retry would restart
    * that playlist with a clean count, and slow failures could then never add up to `all_failed`.
    */
-  #skipSlices(active: Manifest | null, now: number, midRound: boolean): ReadonlySet<number> {
+  #skipScenes(active: Manifest | null, now: number, midRound: boolean): ReadonlySet<number> {
     if (active === null || this.#failed?.publicationId !== active.publicationId) {
       this.#failed = null;
     } else {
-      const covering = coveringSlices(active, now);
+      const covering = coveringScenes(active, now).map((scene) => scene.id);
       for (const [slice, retryAt] of this.#failed.retryAt) {
         if (
           !covering.includes(slice) ||
@@ -527,14 +569,14 @@ export class PlaybackLoop {
    * Keeps the item on screen for its time and says how that time ended: `completed` when it ran
    * out (a still's hold, or a video that ended by itself), `cut` when a wake or a schedule edge
    * ended a still's hold early. Throws a PlayerFault when a video breaks or stalls.
-   * `skipSlices` is the set the step was chosen with: with any other set a skipped event
-   * playlist would look chosen, and every still of the default playlist would be cut at each minute.
+   * `skipScenes` is the set the step was chosen with: with any other set a skipped event's
+   * scene would look chosen, and every still of the default playlist would be cut at each minute.
    */
   async #hold(
     step: PlaybackStep,
     asset: ManifestItem,
     shown: ShownItem,
-    skipSlices: ReadonlySet<number>,
+    skipScenes: ReadonlySet<number>,
   ): Promise<ItemEnd> {
     const { sleep, signal, clock } = this.#deps;
     if (shown.finished === null) {
@@ -547,7 +589,8 @@ export class PlaybackLoop {
       let end: ItemEnd = 'completed';
       try {
         // With a schedule (v4) the hold sleeps in parts to the next wall-clock minute and ends
-        // early when the item may no longer be shown: rules have minute granularity, so a
+        // early when the item may no longer be shown, or when another scene is on air (CMS-203:
+        // the same playlist may go on in another box): rules have minute granularity, so a
         // still or an app changes on the minute. The check comes first, so an item whose reveal
         // took it past an edge ends at once. v1 to v3 take one sleep, as released.
         // shortcut: minute alignment assumes whole-minute zone offsets; poll every few seconds instead if a zone with a second-level offset is ever supported.
@@ -558,14 +601,14 @@ export class PlaybackLoop {
         // A web page that plays next is loaded ahead, unseen: at most WEB_PRELOAD_MS before its
         // turn, or from the start of this item when it is shorter. Any other next item changes
         // nothing here: the hold sleeps as it always did.
-        let ahead = this.#webAhead(step, remaining, skipSlices);
+        let ahead = this.#webAhead(step, remaining, skipScenes);
         while (remaining > 0) {
-          if (
-            scheduled &&
-            !playableIndexes(step.manifest, clock.now(), skipSlices).includes(step.index)
-          ) {
-            end = 'cut';
-            break;
+          if (scheduled) {
+            const onAir = sceneAt(step.manifest, clock.now(), skipScenes);
+            if (onAir?.scene.id !== step.scene.id || !onAir.playable.includes(step.index)) {
+              end = 'cut';
+              break;
+            }
           }
           if (ahead !== null && remaining <= WEB_PRELOAD_MS) {
             this.#prepare(ahead, step.manifest);
@@ -593,7 +636,7 @@ export class PlaybackLoop {
       () => 'cancelled' as const,
     );
     // After a video too, by the duration its manifest gives it.
-    const ahead = this.#webAhead(step, asset.durationMs, skipSlices);
+    const ahead = this.#webAhead(step, asset.durationMs, skipScenes);
     if (ahead !== null) {
       void sleep(
         Math.max(0, asset.durationMs - WEB_PRELOAD_MS),
@@ -625,11 +668,11 @@ export class PlaybackLoop {
   #webAhead(
     step: PlaybackStep,
     inMs: number,
-    skipSlices: ReadonlySet<number>,
+    skipScenes: ReadonlySet<number>,
   ): ManifestItem | null {
     if (this.#deps.presenter.prepare === undefined) return null;
     try {
-      const next = peekNext(step, this.#deps.clock.now() + inMs, skipSlices);
+      const next = peekNext(step, this.#deps.clock.now() + inMs, skipScenes, step.scene.id);
       return next !== null && isWebItem(next) ? next : null;
     } catch {
       return null;

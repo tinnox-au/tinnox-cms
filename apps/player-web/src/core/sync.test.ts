@@ -249,7 +249,7 @@ describe('syncCycle', () => {
 
   it('reports an unsupported manifest version separately', async () => {
     w.api.manifestResults = [
-      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 9 } },
+      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 10 } },
     ];
     const result = await syncCycle(w.deps);
     expect(result.kind).toBe('update_failed');
@@ -383,7 +383,7 @@ describe('syncCycle', () => {
   });
 
   it("remembers the publication of a manifest it refuses, when the document's id can be read", async () => {
-    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 9 };
+    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 10 };
     const malformed = { ...makeManifest([w.b.asset]), script: 'alert(1)' };
     w.api.manifestResults = [
       { kind: 'manifest', raw: unsupported },
@@ -508,7 +508,7 @@ describe('SyncLoop', () => {
 describe('SyncLoop.hintDesired', () => {
   it("an unsupported manifest's publication is remembered; a heartbeat hint for it does not wake the loop", async () => {
     const w = await world();
-    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 9 };
+    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 10 };
     w.api.defaultManifestResult = { kind: 'manifest', raw: refused };
     const abort = new AbortController();
     // The real sleep: after the refusal the loop waits out its update backoff (30 s or more).

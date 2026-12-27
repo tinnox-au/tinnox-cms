@@ -1,4 +1,4 @@
-import type { Manifest } from '@tinnox/contracts';
+import { isWebItem, type Manifest } from '@tinnox/contracts';
 import {
   DEFAULT_PLAYBACK_TIMINGS,
   PlaybackLoop,
@@ -69,6 +69,12 @@ function playEventOf(event: PlaybackEvent, loop: PlaybackLoop): ZonePlayEvent | 
 /**
  * The playback of one registered session: the main loop (zone 0) and the zone set of zones 1 and
  * up, all built here and nowhere else, so that `wake()` reaches every loop that plays (LYX-02).
+ *
+ * It also carries the scene the main loop chose (CMS-203, docs/portal-v2/schedule-layouts.md
+ * sections 1 and 3.1) to the two that need it. The main zone's presenter gets the scene's view,
+ * so its box is the scene's and not the whole screen. The zone set is told the scene when the
+ * main zone has revealed an item of it: only then the other zones of the old scene go and the new
+ * ones start, so a scene whose first item cannot be shown leaves the old one whole.
  * Lint holds the "nowhere else": a PlaybackLoop or ZoneSet built outside this file is refused
  * (`NO_LOOSE_PLAYBACK`, eslint.config.js).
  */
@@ -148,6 +154,28 @@ export class PlaybackSession {
     });
     const zones = this.#zones;
     recordStop(0, signal);
+    const inner = deps.presenter;
+    const prepare = inner.prepare?.bind(inner);
+    const presenter: Presenter = {
+      show: (item, manifest, itemSignal, transition) => {
+        const scene = main.scene;
+        // At most two web pages alive at once, as before scenes (section 3.4): a zone's page and
+        // the one it loaded ahead would make three with this one.
+        if (isWebItem(item) && !zones.shows(scene) && zones.othersHoldWeb()) zones.dropOthers();
+        return inner.show(item, zones.mainView(manifest, scene), itemSignal, transition);
+      },
+      clear: () => {
+        inner.clear();
+      },
+      // Absent when the presenter loads nothing ahead: the loop asks before it looks ahead.
+      ...(prepare === undefined
+        ? {}
+        : {
+            prepare: (item: Parameters<typeof prepare>[0], manifest: Manifest) => {
+              prepare(item, zones.mainView(manifest, main.scene));
+            },
+          }),
+    };
     const main: PlaybackLoop = new PlaybackLoop(
       {
         loadActive: async () => {
@@ -168,13 +196,17 @@ export class PlaybackSession {
           if (due) zones.wake();
           return zones.adopt(manifest);
         },
-        presenter: deps.presenter,
+        presenter,
         clock,
         sleep,
         random,
         signal,
         onEvent: (event) => {
           handled(0, event, main, () => {
+            // The change of scene: the main zone has revealed its item (or has none to show now).
+            if (event.type === 'item_started' || event.type === 'no_content') {
+              zones.show(main.scene);
+            }
             deps.onEvent(event);
           });
         },

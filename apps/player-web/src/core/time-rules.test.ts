@@ -19,7 +19,11 @@ import {
   makeManifestV4,
   makeManifestV8,
 } from './fakes.test-support.ts';
-import { coveringSlices, playableIndexes } from './time-rules.ts';
+import { coveringScenes, playableIndexes } from './time-rules.ts';
+
+/** The covering scenes by id: for a schedule without layouts, its playlists' numbers. */
+const coveringSlices = (...args: Parameters<typeof coveringScenes>): number[] =>
+  coveringScenes(...args).map((scene) => scene.id);
 
 const at = (iso: string): number => Date.parse(iso);
 

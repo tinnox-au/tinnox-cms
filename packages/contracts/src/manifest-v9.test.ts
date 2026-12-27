@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ABSOLUTE,
   ManifestItemV8Schema,
+  manifestLayoutZones,
   manifestPlaylists,
   MANIFEST_V9_MAX_LAYOUTS,
   MANIFEST_V9_MAX_RUNS,
@@ -408,5 +409,37 @@ describe('manifest v9: version 8 with layouts in the schedule', () => {
       [9, ZONES[1]?.rect, zoned.assets.slice(3)],
     ]);
     for (const view of views) expect(ManifestSchema.safeParse(view).success).toBe(true);
+  });
+
+  it('gives the zones of one of its layouts as views a player can play on their own', () => {
+    const scheduled = ManifestV9Schema.parse(
+      v9({
+        transition: 'fade',
+        schedule: schedule({
+          playlists: [
+            { count: 1, transition: 'fade', shuffle: false },
+            { count: 1, ...CUT },
+            { count: 1, transition: 'fade', shuffle: true },
+            { count: 1, ...CUT },
+          ],
+        }),
+      }),
+    );
+    const zones = manifestLayoutZones(scheduled, 0);
+    expect(zones.map(({ from }) => from)).toEqual([1, 2]);
+    expect(zones.map(({ view }) => [view.contentRect, view.transition, view.shuffle])).toEqual([
+      [MAIN, 'cut', false],
+      [BAND, 'fade', true],
+    ]);
+    // The same item objects, so a player can tell an item by identity.
+    expect(zones[0]?.view.assets[0]).toBe(scheduled.assets[1]);
+    expect(zones[1]?.view.assets).toEqual([scheduled.assets[2]]);
+    for (const { view } of zones) {
+      expect(view).not.toHaveProperty('schedule');
+      expect(view).toMatchObject({ canvas: scheduled.canvas, timeZone: scheduled.timeZone });
+      expect(ManifestSchema.safeParse(view).success).toBe(true);
+    }
+    expect(manifestLayoutZones(scheduled, 1)).toEqual([]);
+    expect(manifestLayoutZones(ManifestV9Schema.parse(flat()), 0)).toEqual([]);
   });
 });

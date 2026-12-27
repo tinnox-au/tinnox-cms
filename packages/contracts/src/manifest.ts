@@ -1144,6 +1144,32 @@ export function manifestZones(m: Manifest): Exclude<Manifest, ManifestV5>[] {
   });
 }
 
+/**
+ * The zones of one layout of a version 9 schedule, `[0]` the main zone, each as a manifest a
+ * player can play on its own, as `manifestZones` gives the top-level zones: the zone's run of
+ * `assets`, the run's transition and shuffle, and the zone's rectangle as the content rectangle,
+ * with no schedule. `from` is where the run starts in `m.assets`: a zone's loop counts in its
+ * view, a play record in the publication. Empty when the schedule has no such layout. Built on
+ * the player; never stored or sent.
+ */
+export function manifestLayoutZones(
+  m: ManifestV9,
+  layout: number,
+): { readonly view: ManifestV9; readonly from: number }[] {
+  const zones = m.schedule?.layouts?.[layout]?.zones ?? [];
+  const runs = manifestPlaylists(m);
+  return zones.flatMap((zone) => {
+    const run = runs[zone.playlist];
+    // Unreachable in a parsed document: a zone's playlist is an index into the runs.
+    if (run === undefined) return [];
+    const facts = zoneFacts(m, { rect: zone.rect, ...run });
+    const assets = m.assets.slice(run.from, run.from + run.count);
+    return [
+      { view: { schemaVersion: MANIFEST_SCHEMA_VERSION_V9, ...facts, assets }, from: run.from },
+    ];
+  });
+}
+
 /** Every manifest version, oldest first. */
 export const MANIFEST_VERSIONS = [
   MANIFEST_SCHEMA_VERSION,
