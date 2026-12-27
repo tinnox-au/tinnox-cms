@@ -499,7 +499,7 @@ Response `200` (`HeartbeatResponseSchema`):
 
 Rules:
 
-- **Sequence.** `seq` must increase with every report of one registration (persist it locally, so it survives a reload). A report whose `seq` is not greater than the stored one is answered `200 {"accepted": false, "ignoredReason": "stale_seq"}` and changes nothing. A delayed or replayed report therefore cannot overwrite newer state. The check and the update run under one row lock, so concurrent reports cannot interleave.
+- **Sequence.** `seq` must increase with every report of one registration (persist it locally, so it survives a reload). A report whose `seq` is not greater than the stored one is answered `200 {"accepted": false, "ignoredReason": "stale_seq"}` and changes nothing but the record of runs (version 3, below). A delayed or replayed report therefore cannot overwrite newer state. The check and the update run under one row lock, so concurrent reports cannot interleave.
 - **New registration, new sequence.** The stored sequence belongs to the registration that produced it. A newly paired player starts again from any number.
 - **Registration still active.** A report is stored only while the credential's registration is still the active one at the moment of the write. A request whose credential was accepted, and whose registration was revoked before its write (an operator revoke, a reset, a new player paired to the display), is still answered `200` by the sequence rule above, but stores nothing and is not kept as history; the next request gets `401 device_revoked`. A late report from a replaced player therefore never replaces the new player's report.
 - **Display.** `displayId` must be the display of the credential: otherwise `403 forbidden`.
@@ -514,7 +514,7 @@ Rules:
 
 ### Heartbeat version 2 (CMS-14: emergency messages)
 
-Status, 2026-12-06: the schemas are in `packages/contracts` (`HeartbeatV2Schema`, `HeartbeatResponseV2Schema`, `packages/contracts/src/player.ts`; the message, `packages/contracts/src/emergency.ts`). The API accepts version 2 (build step 4 of `docs/portal-v2/stage-c-emergency.md`; `apps/api/src/routes/player.ts`, `apps/api/src/player-emergency.ts`), and `player-web/0.6.0` sends it (step 5, `apps/player-web/README.md`, "Emergency messages"), falling back to version 1 against an API without it. Version 3 is reserved for the Linux device's telemetry.
+Status, 2026-12-06: the schemas are in `packages/contracts` (`HeartbeatV2Schema`, `HeartbeatResponseV2Schema`, `packages/contracts/src/player.ts`; the message, `packages/contracts/src/emergency.ts`). The API accepts version 2 (build step 4 of `docs/portal-v2/stage-c-emergency.md`; `apps/api/src/routes/player.ts`, `apps/api/src/player-emergency.ts`), and `player-web/0.6.0` sends it (step 5, `apps/player-web/README.md`, "Emergency messages"), falling back to version 1 against an API without it. Version 3 is below; the Linux device's telemetry takes a later version.
 
 Body `HeartbeatV2Schema`: version 1 with `"schemaVersion": 2` and one more field, the message the player is drawing at the moment it sends, or `null`:
 
@@ -535,7 +535,7 @@ Response `200` (`HeartbeatResponseV2Schema`): the version 1 reply and `emergency
 Rules:
 
 - **The server answers in the version it was asked in.** A version 1 report gets the version 1 reply, unchanged; `emergency` is never sent to it, because a version 1 player refuses an unknown field and would count the heartbeat as failed.
-- **Which version a body is.** Only a body whose `schemaVersion` is the number `2` is read as version 2 and held to `HeartbeatV2Schema`: without `emergency`, or with anything in it but one `id` that is a UUID, it is `400 validation_failed`. Every other body, one with no version or an unknown one included, is read as version 1 and answered as it always was. Every rule of version 1 above (sequence, display, publications, shape, lock wait, rate limit) holds for version 2 unchanged.
+- **Which version a body is.** Only a body whose `schemaVersion` is the number `2` is read as version 2 and held to `HeartbeatV2Schema`: without `emergency`, or with anything in it but one `id` that is a UUID, it is `400 validation_failed`. The number `3` is version 3 (below). Every other body, one with no version or an unknown one included, is read as version 1 and answered as it always was. Every rule of version 1 above (sequence, display, publications, shape, lock wait, rate limit) holds for version 2 unchanged.
 - **A server without version 2** answers a version 2 report `400 validation_failed` (version 1 is `schemaVersion: 1` and strict). A player that gets `400` to a version 2 report sends version 1, and asks in version 2 again once an hour (`player-web/0.6.0`; one request an hour, so a stray `400` cannot turn messages off until a restart). The API with version 2 is deployed before a player that sends it is served or released.
 - **Which message.** Only a message that targets the credential's display and is active (not cleared, and the server's `now()` before its expiry). Of several, the highest severity, then the newest. Never a message of another display or organisation.
 - **Ignored reports too.** A reply to a report ignored for a stale `seq` (`accepted: false`) names the current message all the same, so it never takes a message down by mistake. Its `emergency` field is not looked at and nothing of it is stored.
@@ -548,6 +548,26 @@ Rules:
 - **Nothing is stored on the device.** After any restart the player shows no message until a reply names one. `401 device_revoked` clears it with everything else.
 - **Drawing.** Text only, set with `textContent` and styled through CSSOM, fitted at the largest size that fits and shrunk below the usual floors only when the text does not fit there (`EMERGENCY_FIT`), on a layer above every zone and slate, in the phases that send heartbeats (`idle`, `playing`, `faulted`), outside working hours too. It is not a player phase, and playback carries on underneath. The severity is also a word ("Emergency", "Warning", "Notice"), never colour alone; nothing moves, flashes or plays sound.
 - **The acknowledgement** (`emergency` in the report) is stored with the report, and the first time a display names a message the server records when. An id that is not a message targeting this display (an id never issued, a message for other screens, another organisation's: all three get the same answer) is stored as none and changes nothing else (a cleared or expired message that targets it still counts until 10 minutes after its expiry: the player may name it once more after it ended, and a cleared one stays on an offline screen until its expiry): the report is accepted and answered as usual, never refused, because a refused heartbeat gets no reply and a player with no reply keeps its message. It is the player's word, not proof of what the panel shows: the portal says "reported showing".
+
+### Heartbeat version 3 (copied players)
+
+Body `HeartbeatV3Schema` (`packages/contracts/src/player.ts`): version 2 with `"schemaVersion": 3` and one more field, `run`, a UUID. The API accepts it from the release with migration 0040, and `player-web/0.13.0` and `player-device/0.13.0`, whose page is the same code, send it. Design: `docs/licence-copied-players-design.md` section 6.
+
+```json
+{ "schemaVersion": 3, "...": "every field of version 2, with its rules", "run": "uuid" }
+```
+
+Response `200`: the version 2 reply, unchanged.
+
+Rules:
+
+- **The run** is a random id the page draws once, when it starts. It is the same in every report of that page and different after a reload. The player keeps it in memory only: it never stores it, logs it or sends it on another route.
+- **What it is for.** Two copies of one player share a credential, so their runs take turns. A run that comes back after another one has reported is a return, and ten returns within ten minutes are taken as a sign of copies. TINNOX staff are told; the reply says nothing of it and the player does nothing about it.
+- **Without `run`**, or with one that is not a UUID, a version 3 report is `400 validation_failed`. Reports of version 1 and 2 have no run, and all of them count together as one run, "none".
+- **Which reports count.** Every report that passed every check that can refuse it, one ignored for a stale `seq` included. An ignored report changes nothing else, and its answer is unchanged. A refused report does not count, nor does one whose registration was revoked before the write.
+- **A new registration** starts with no runs.
+- **A server without version 3** answers a version 3 report `400 validation_failed`. The player then sends version 2, and version 1 if that is refused too, and asks in version 3 again once an hour. The API with version 3 is deployed before a player that sends it is served or released.
+- Every other rule of versions 1 and 2 above holds unchanged.
 
 What the portal derives (`GET /api/displays/:id/status`, `DeliveryStatusViewSchema`): `summary` is `unpaired`, `nothing_published`, `awaiting_player`, `stale`, `updating`, `standing_by`, `error` or `in_sync`. `standing_by` means the player holds the desired publication and reports nothing is due to show now (idle, no active publication); it is also reported for a moment between activation and the first item. Reports from a registration that is no longer the active one are not shown as current.
 
@@ -573,7 +593,7 @@ M0 negotiates on the server, at publish time, not with each device.
 - A player before `player-web/0.5.0` that receives v5 reports `manifest_unsupported_version` and keeps playing its last content, or its waiting slate when it has none; the same Overview hint applies. A 0.4.0 player retries it on its update backoff, not every 2 seconds. Reload every screen before the first layout push.
 - Version rule: a new manifest schema version is cut whenever a released player would reject the document. Players parse every version with strict objects, so any new field or item shape needs a new version. v2, v3 and v4 are frozen. v5 is frozen when `player-web/0.5.0` is released, so the next addition is v6: web items (CMS-18, DEC-49, `docs/portal-v2/stage-c-web-pages.md` section 4.1; built in contracts, written by the server from build step 6; section 5, Manifest v6). The addition after that is v7: wayfinding items (CMS-117, `docs/wayfinding-plan.md` section 6.5), which shipped first, so by the same rule dated events take the version after it, v8 (CMS-199), with the text app's new settings (CMS-200); layouts in schedules, which Michael had put beside them on 21 December 2026, wait for a later version (Michael, 26 December 2026; `docs/portal-v2/schedule-event-dates.md` sections 3 and 9). v7 also carries the app type `directory` (CMS-142, decision Q7 a of `docs/portal-v2/directory-app-plan.md`): v3 to v6 keep the six app types they were released with, so the server writes v7 exactly when an item is a map or a directory app and nothing needs v8, and the first release that reads v7 draws both. There is no push refusal for an older player (Q8 b): it reports `manifest_unsupported_version` and keeps its last content. A Chrome-tab player reads v7 from `player-web/0.10.0`, a Linux device from 0.11.0, the second of its two releases of stored-state level 3 (section 5, "Which player reads v7"). A player before the release that reads v6 reports `manifest_unsupported_version` and keeps its last content, as for v5; every screen that is to show a web page must be on that release first: `player-web/0.8.0` for a Chrome-tab player, and for a Linux device 0.9.0, which a device may take only once it has run 0.8.0 (the stored-state rule).
 
-A later LED route (a dedicated player over HDMI, or controller-native playback) gets its own profile and its own `route` id. Nothing in this protocol claims compatibility with any LED controller. Until then the Linux device player of DEC-36 pairs on the `browser` route and sends heartbeat version 1; its version, `player-device/<release>`, tells it apart (`docs/linux-player-build-plan.md` section 2.5).
+A later LED route (a dedicated player over HDMI, or controller-native playback) gets its own profile and its own `route` id. Nothing in this protocol claims compatibility with any LED controller. Until then the Linux device player of DEC-36 pairs on the `browser` route and sends the heartbeat version of its player release; its version, `player-device/<release>`, tells it apart (`docs/linux-player-build-plan.md` section 2.5).
 
 ## 10. Error codes a player must handle
 

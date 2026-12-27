@@ -491,10 +491,11 @@ export class PlayerHttpApi {
             const guarded = await guard(what, response);
             if (guarded.status !== 200) return this.#fail(what, response);
             const json = await readJson(guarded, what);
-            // The server answers in the version it was asked in; anything else is a failed
-            // send, which leaves an emergency message to its countdown (stage-c-emergency.md 4).
+            // The server answers in the version it was asked in, version 3 with the version 2
+            // reply; anything else is a failed send, which leaves an emergency message to its
+            // countdown (stage-c-emergency.md 4).
             const parsed =
-              heartbeat.schemaVersion === HEARTBEAT_SCHEMA_VERSION_V2
+              heartbeat.schemaVersion >= HEARTBEAT_SCHEMA_VERSION_V2
                 ? HeartbeatResponseV2Schema.safeParse(json)
                 : HeartbeatResponseSchema.safeParse(json);
             if (!parsed.success)

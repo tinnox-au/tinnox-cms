@@ -63,6 +63,7 @@ import {
   addMember,
   assignPlaylist,
   checkAlerts,
+  checkCopyEpisodes,
   checkLicenceNotices,
   CLOCK,
   confirmAlertAddress,
@@ -88,6 +89,7 @@ import {
   migratorUrl,
   newPairing,
   offRouteWriter,
+  openCopyEpisode,
   pairPlayer,
   pngBytes,
   pollPairing,
@@ -705,6 +707,29 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
         return `${String(t.sentMail.filter((mail) => mail.to === address).length)} e-mail(s)`;
       },
       state: () => countOf('licence_notice', 'org_id', locked.orgId),
+      whenAuditFails: '0 e-mail(s)',
+      whenAudited: '1 e-mail(s)',
+    };
+  }),
+  // The copy episodes job (docs/licence-copied-players-design.md section 6.4). The audit-debt guard
+  // does not judge display_delivery, so this case is what ties the mark to its row.
+  'org.licence_copies_seen': via(OFF_ROUTE, async () => {
+    const display = await createDisplay(owner, org, 'Copied player, audit failure');
+    const player = await pairPlayer(t, owner, display.id);
+    await openCopyEpisode(t, org, display.id, player.registrationId, t.ctx.now());
+    const mailed = () => t.sentMail.filter((mail) => mail.subject.includes(display.id)).length;
+    return {
+      attempt: async () => {
+        await checkCopyEpisodes(t, { staffEmails: ['audit-failure-staff@tinnox.example'] });
+        return `${String(mailed())} e-mail(s)`;
+      },
+      state: async () => {
+        const rows = await administrator<{ at: Date | null }>(
+          'SELECT copies_recorded_for AS at FROM public.display_delivery WHERE display_id = $1',
+          [display.id],
+        );
+        return rows[0]?.at?.toISOString() ?? 'not recorded';
+      },
       whenAuditFails: '0 e-mail(s)',
       whenAudited: '1 e-mail(s)',
     };

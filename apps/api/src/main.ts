@@ -17,6 +17,7 @@ import { buildApp } from './app.ts';
 import { createIdentityProvider } from './auth/oidc.ts';
 import { ConfigError, loadConfig, runtimeEnv, type AppConfig } from './config.ts';
 import type { AppContext } from './context.ts';
+import { runCopyEpisodes } from './copy-episodes.ts';
 import { purgePlayRecords, purgePlayTotals, runHousekeeping } from './housekeeping.ts';
 import { licenceNoticesMayStart, licenceRunLog, runLicenceNotices } from './licence-notices.ts';
 import { createLogger } from './logger.ts';
@@ -28,6 +29,8 @@ const HOUSEKEEPING_INTERVAL_MS = 60 * 60 * 1000;
 const ALERT_INTERVAL_MS = 60 * 1000;
 /** The licence notice job (design section 5.2): every 15 minutes. */
 const LICENCE_NOTICE_INTERVAL_MS = 15 * 60 * 1000;
+/** The copy episodes job (docs/licence-copied-players-design.md section 6.4). */
+const COPY_EPISODES_INTERVAL_MS = 60 * 1000;
 const MAP_COUNTS_INTERVAL_MS = 60 * 1000;
 
 async function main(): Promise<void> {
@@ -222,6 +225,40 @@ async function main(): Promise<void> {
     });
   };
 
+  // The copy episodes job (copy-episodes.ts): a self-rescheduling loop of its own, with or without
+  // a mailer, since an episode is recorded either way. Other instances skip on its database lock.
+  let copiesTimer: NodeJS.Timeout | undefined;
+  let copiesRun: Promise<void> = Promise.resolve();
+  let copiesSkippedInRow = 0;
+  const copiesLoop = (): void => {
+    copiesRun = runCopyEpisodes({
+      db,
+      mail: mailer,
+      staffEmails: config.licenceStaffEmails,
+      logger,
+      shouldStop: () => closing,
+    }).then(
+      (result) => {
+        // As for the alert check: a lock that stays held does not stop the job silently.
+        copiesSkippedInRow = result.skipped ? copiesSkippedInRow + 1 : 0;
+        if (copiesSkippedInRow > 0 && copiesSkippedInRow % 5 === 0) {
+          logger.warn(
+            { skippedInRow: copiesSkippedInRow },
+            'copy episodes job keeps skipping: another runner holds the lock',
+          );
+        } else if (result.recorded + result.failed > 0) {
+          logger.info(result, 'copy episodes job finished');
+        }
+      },
+      (error: unknown) => logger.error({ err: error }, 'copy episodes job failed'),
+    );
+    void copiesRun.then(() => {
+      if (closing) return;
+      copiesTimer = setTimeout(copiesLoop, COPY_EPISODES_INTERVAL_MS);
+      copiesTimer.unref();
+    });
+  };
+
   // The count of map link opens (map-counts.ts): once a minute, what the public map route
   // counted in memory is added to each link's row of the day. A self-rescheduling loop, so runs
   // never overlap in this process; other instances add their own counts to the same rows.
@@ -255,14 +292,16 @@ async function main(): Promise<void> {
     clearInterval(housekeepingTimer);
     clearTimeout(alertTimer);
     clearTimeout(licenceTimer);
+    clearTimeout(copiesTimer);
     clearTimeout(mapCountsTimer);
     // Do not wait for ever on open connections.
     const force = setTimeout(() => process.exit(1), 10_000);
     force.unref();
     try {
-      // The alert and licence runs stop claiming at their next organisation (shouldStop); the
-      // e-mails they have already claimed get the shutdown budget alongside closing the server.
-      await Promise.all([alertRun, licenceRun, mapCountsRun, app.close(), media.stop()]);
+      // The alert, licence and copy episodes runs stop claiming at their next organisation (shouldStop); the
+      // e-mails they have already claimed get the shutdown budget alongside closing the server, but
+      // for copied players, whose job begins no further e-mail and logs what it left.
+      await Promise.all([alertRun, licenceRun, copiesRun, mapCountsRun, app.close(), media.stop()]);
       // Once the listener is closed no open is being counted: write what the last minute
       // counted, so a restart loses none (map-counts.ts says what a crash loses).
       await writeMapCounts();
@@ -299,6 +338,7 @@ async function main(): Promise<void> {
   }
   if (config.licenceHoldsOff) logger.warn('LICENCE_HOLDS_OFF is on: no screen is held');
   licenceLoop();
+  copiesLoop();
   if (config.nodeEnv !== 'production') {
     logger.warn('development configuration: plain http on loopback, development identity realm');
   }

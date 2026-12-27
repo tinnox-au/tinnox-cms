@@ -8,7 +8,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { ROUTES } from '@tinnox/contracts';
-import type { Pool } from '@tinnox/db/testing';
+import { withOrg, type Pool } from '@tinnox/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   asMigratorIn,
@@ -56,7 +56,7 @@ describe('the statements of a player', () => {
   const unnamed: string[] = [];
   let t: TestApp;
   let org: TestOrg;
-  /** Sends one of each request a screen repeats: heartbeat, manifest, plays. */
+  /** Sends one of each request a screen repeats: heartbeat, one that is ignored, manifest, plays. */
   let round: () => Promise<void>;
 
   beforeAll(async () => {
@@ -103,6 +103,22 @@ describe('the statements of a player', () => {
         errors: [],
         player: { version: 'test', storagePersisted: null, online: true },
         emergency: null,
+      });
+      // The same seq again is ignored, as every report of a copied player can be all day.
+      await send(200, ROUTES.playerHeartbeat, {
+        schemaVersion: 3,
+        seq,
+        sentAt: now,
+        displayId: display.id,
+        downloadedPublicationId: publicationId,
+        activePublicationId: publicationId,
+        activeItemIndex: 0,
+        playerState: 'playing',
+        staging: null,
+        errors: [],
+        player: { version: 'test', storagePersisted: null, online: true },
+        emergency: null,
+        run: randomUUID(),
       });
       await send(200, ROUTES.playerManifest);
       await send(200, ROUTES.playerPlays, {
@@ -160,7 +176,7 @@ describe('the statements of a player', () => {
          FROM n, p`,
         [org.siteId],
       );
-      await db.query('ANALYZE public.display, public.publication');
+      await db.query('ANALYZE public.display, public.publication, public.licence_grant');
     });
     await round();
     const client = await t.pool.connect();
@@ -176,6 +192,8 @@ describe('the statements of a player', () => {
       await client.query("SET LOCAL plan_cache_mode = 'force_generic_plan'");
       // The tables of a test are small enough to read whole: this asks whether an index can serve.
       await client.query('SET LOCAL enable_seqscan = off');
+      // A plan kept by the rounds above was made without the setting: each is planned again.
+      await client.query('DISCARD PLANS');
       for (const { name, text, values } of kept) {
         const none = Array.from({ length: values }, () => 'NULL').join(', ');
         const { rows } = await client.query<{ 'QUERY PLAN': [{ Plan: PlanNode }] }>(
@@ -201,5 +219,112 @@ describe('the statements of a player', () => {
       await client.query('ROLLBACK');
       client.release();
     }
+  });
+
+  it('store the runs of two organisations’ copied players each in its own row, from one kept plan', async () => {
+    const screens = await Promise.all(
+      ['Prepared runs A', 'Prepared runs B'].map(async (name) => {
+        const own = await createOrg(name);
+        const operator = await signIn(t, own);
+        const { id } = await createDisplay(operator, own);
+        const player = await pairPlayer(t, operator, id);
+        return { own, operator, id, player, runs: [randomUUID(), randomUUID()] as const };
+      }),
+    );
+    type Screen = (typeof screens)[number];
+    const beat = async (s: Screen, seq: number, run: string): Promise<unknown> => {
+      const response = await fetch(`${t.url}${ROUTES.playerHeartbeat}`, {
+        method: 'POST',
+        headers: { ...s.player.headers, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          schemaVersion: 3,
+          seq,
+          sentAt: new Date().toISOString(),
+          displayId: s.id,
+          downloadedPublicationId: null,
+          activePublicationId: null,
+          activeItemIndex: null,
+          playerState: 'idle',
+          staging: null,
+          errors: [],
+          player: { version: 'test', storagePersisted: null, online: true },
+          emergency: null,
+          run,
+        }),
+      });
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { accepted: unknown }).accepted;
+    };
+    const stored = (s: Screen) =>
+      withOrg(t.testSql('reads what the heartbeats stored'), s.own.orgId, async (tx) => {
+        const { rows } = await tx.query<Record<string, unknown>>(
+          `SELECT last_seq, recent_runs, cardinality(recent_runs_at) AS times, run_returns,
+                  copies_first_seen_at IS NOT NULL AS copies,
+                  copies_recorded_for IS NOT NULL AS recorded
+           FROM display_delivery WHERE display_id = $1`,
+          [s.id],
+        );
+        return rows[0];
+      });
+    // Every connection so far is closed: pairing in parallel opened more, and the test above left
+    // plans on one. Every request below then shares one new connection, whose plans start at none.
+    const used = await Promise.all(
+      Array.from({ length: t.pool.totalCount }, () => t.pool.connect()),
+    );
+    for (const old of used) old.release(true);
+    const client = await t.pool.connect();
+    await client.query("SET plan_cache_mode = 'force_generic_plan'");
+    client.release();
+
+    // In turn by organisation, and one of each screen's two copies is ignored every time.
+    for (let i = 0; i < 6; i += 1) {
+      for (const s of screens) expect(await beat(s, 1000 + i, s.runs[0])).toBe(true);
+      for (const s of screens) expect(await beat(s, 1 + i, s.runs[1])).toBe(false);
+    }
+    const seen = { last_seq: '1005', times: 2, run_returns: 10, copies: true };
+    for (const s of screens) {
+      expect(await stored(s)).toEqual({
+        ...seen,
+        recent_runs: [s.runs[1], s.runs[0]],
+        recorded: false,
+      });
+      await asMigratorIn(s.own.orgId, (db) =>
+        db.query(
+          'UPDATE display_delivery SET copies_recorded_for = copies_first_seen_at WHERE display_id = $1',
+          [s.id],
+        ),
+      );
+    }
+
+    // The CASE parameters: a new pairing clears the mark of its own screen and of no other.
+    const [again, kept] = screens;
+    if (again === undefined || kept === undefined) throw new Error('two screens are needed');
+    const player = await pairPlayer(t, again.operator, again.id);
+    const run = randomUUID();
+    expect(await beat({ ...again, player }, 1, run)).toBe(true);
+    expect(await beat(kept, 1006, kept.runs[0])).toBe(true);
+    expect(await stored(again)).toEqual({
+      last_seq: '1',
+      recent_runs: [run],
+      times: 1,
+      run_returns: 0,
+      copies: false,
+      recorded: false,
+    });
+    expect(await stored(kept)).toEqual({
+      ...seen,
+      last_seq: '1006',
+      run_returns: 11,
+      recent_runs: [kept.runs[0], kept.runs[1]],
+      recorded: true,
+    });
+
+    // All of it on one connection, from plans made for no values: 14 accepted, 12 ignored.
+    const { rows } = await t.pool.query<{ generic: number }>(
+      `SELECT generic_plans::int AS generic FROM pg_prepared_statements
+       WHERE statement ~ '^UPDATE display_delivery\\s+SET (reporting_registration_id|recent_runs)'
+       ORDER BY generic_plans DESC`,
+    );
+    expect(rows).toEqual([{ generic: 14 }, { generic: 12 }]);
   });
 });
