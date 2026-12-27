@@ -117,7 +117,6 @@ None.
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
 | CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
-| CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 
@@ -140,6 +139,7 @@ None.
 | CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | #389 | 27 Dec |
 | CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | #388 | 27 Dec |
 | CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | #390 | 27 Dec |
+| CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
 
 ## Done, last 14 days
 
@@ -1137,6 +1137,7 @@ from: CMS-189
 **Notes**
 - 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
 - 27 Dec: 27 Dec: Michael, on damaged videos with Dolby sound (AC-3, E-AC-3) that pass today but freeze in Chrome: "refuse them". Work goes on without the AC-3 parser. Still for Michael: the two costs in the note, and the merge.
+- 27 Dec: Reviewed twice, fixes in. A crafted file could hide an unchecked video: closed. Still for Michael: who updates our ffmpeg, the newly accepted files, one older gap with hidden H.264 video, and the merge.
 
 ### CMS-206
 from: CMS-112
@@ -1258,3 +1259,5 @@ from: CMS-17
 
 **Notes**
 - 27 Dec: Design note open as a proposal, pull request 394: seven questions for Michael in section 12. Nothing is built; the server and portal part waits for the answers.
+- 27 Dec: Player groundwork open as a draft, pull request 395: the player can give a video its sound, with the setting fixed at muted, so no screen changes. Independent review and CI still running. Not tried on a Raspberry Pi.
+- 27 Dec: Linux side: proposal open for review, pull request 396. In a container the image's Chromium plays videos with sound; framed web pages would be heard too unless blocked. Not tried on a Pi: a 15-minute listening test waits for Michael.
