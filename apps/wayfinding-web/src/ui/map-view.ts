@@ -573,7 +573,6 @@ export function createMapView(
         void view.getSource<GeoJSONSource>(name)?.setData(data[name]);
       }
       drawnLevel = target.shownLevelRef;
-      fit(target);
     }
     void live.setData(liveFeatures(target, map));
   };
@@ -620,7 +619,7 @@ export function createMapView(
     if (!sized()) return;
     view.resize();
     if (pendingFit !== null) runPendingFit();
-    else if (autoFitted && latest !== null && styleReady) fit(latest);
+    else if (autoFitted && latest !== null) fit(latest);
   }).observe(container);
 
   /** The layers and the arrow in the colours of the scheme as it is; nothing with no style. */
@@ -694,6 +693,9 @@ export function createMapView(
 
   return {
     show(next) {
+      // Asked for here and not where the level is drawn, which waits for the style: of what is asked
+      // meanwhile (this, a route, a step) the last is the one fitted.
+      if (next.shownLevelRef !== null && next.shownLevelRef !== latest?.shownLevelRef) fit(next);
       latest = next;
       if (styleReady) draw(next);
       showDot(next.marker);
