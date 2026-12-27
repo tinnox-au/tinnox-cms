@@ -1,0 +1,31 @@
+# The one thing that starts the data fetcher's container (CMS-3;
+# docs/portal-v2/stage-c-outside-data-apps.md section 5.4, rule 11). Docker never starts it by
+# itself: its restart policy is "no" (infra/deploy/compose.data-fetcher.yml). So a container
+# that outlives this file, on a data disk moved to a new server whose system disk has no
+# firewall yet, stays stopped.
+#
+# Before every start, also a restart after the process ended with an error, the rules loaded in
+# the kernel are compared with the installed file (loaded-rules.sh): no start behind a wall
+# that is not the file's. A start that is refused is tried again every half minute; the
+# two-minute job (tinnox-data-fetcher-addresses) loads the rules again in between.
+#
+# It requires the firewall unit: stopping the firewall stops the data fetcher, and nothing else.
+# A release creates the container, proves its network box in a one-off container, and only then
+# enables and starts this unit; with weather off a release disables it (infra/deploy/release.sh).
+[Unit]
+Description=TINNOX: the data fetcher
+Requires=docker.service tinnox-data-fetcher-firewall.service
+After=docker.service tinnox-data-fetcher-firewall.service
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/bash /etc/tinnox/data-fetcher/loaded-rules.sh /etc/tinnox/data-fetcher/firewall.nft
+ExecStart=/usr/bin/docker start --attach tinnox-cms-data-fetcher
+ExecStop=/usr/bin/docker stop --time 5 tinnox-cms-data-fetcher
+# The container's own log goes where every container's goes; nothing of it into the journal.
+StandardOutput=null
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

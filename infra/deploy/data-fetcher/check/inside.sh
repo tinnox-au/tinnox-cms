@@ -190,6 +190,54 @@ wanted 'the scratch table is gone afterwards' "$(nft list tables)" '^table inet 
 check 'the weather provider, still' connected tcp 93.184.216.34 443
 check 'the database, still' silent tcp 10.20.1.9 5432
 
+echo '7. the two-minute job: rules that are gone or changed are loaded again; if they cannot be, the data fetcher is stopped'
+# Stand-ins for the two commands the job uses to stop the data fetcher: they only write down
+# what they were asked.
+printf '#!/bin/sh\necho "systemctl $*" >> /tmp/stopped\n' > /usr/bin/systemctl
+printf '#!/bin/sh\necho "docker $*" >> /tmp/stopped\n' > /usr/bin/docker
+chmod +x /usr/bin/systemctl /usr/bin/docker
+nft delete table inet tinnox_data_fetcher
+check 'the database, with the table gone' connected tcp 10.20.1.9 5432
+"$UNIT/addresses.sh"
+loaded 'the job loaded the rules again' 0
+check 'the database, after the job' silent tcp 10.20.1.9 5432
+check 'the weather provider, after the job' connected tcp 93.184.216.34 443
+nft insert rule inet tinnox_data_fetcher from_fetcher tcp dport 5432 accept
+check 'the database, with a rule put in front by hand' connected tcp 10.20.1.9 5432
+"$UNIT/addresses.sh"
+check 'the database, after the job' silent tcp 10.20.1.9 5432
+wanted 'nothing was stopped while the rules could be loaded' "stopped:$(cat /tmp/stopped 2>/dev/null || true)" '^stopped:$'
+# A folder whose rules cannot be loaded: the job must stop the data fetcher and fail.
+mkdir /tmp/broken && cp "$UNIT/addresses.sh" "$UNIT/loaded-rules.sh" /tmp/broken/
+printf 'table inet tinnox_data_fetcher {\n  chain broken {\n    this is no rule\n  }\n}\n' > /tmp/broken/firewall.nft
+status=0
+/tmp/broken/addresses.sh >/dev/null 2>&1 || status=$?
+wanted 'with rules that cannot be loaded the job fails' "$status" '^1$'
+wanted 'and stops the unit and the container by name' "$(tr '\n' ';' < /tmp/stopped)" \
+  '^systemctl stop tinnox-data-fetcher.service;docker stop --time 5 tinnox-cms-data-fetcher;$'
+rm -f /usr/bin/systemctl /usr/bin/docker
+nft -f "$UNIT/firewall.nft"
+"$UNIT/addresses.sh"
+
+echo '8. a published port rewritten to another container, as Docker may carry it: the path to the server itself is still tried'
+# Port 443 of the gateway now goes to the API's container (forwarded), port 1 to the server.
+nft add table ip sandbox_nat
+nft add chain ip sandbox_nat prerouting '{ type nat hook prerouting priority -100; }'
+nft add rule ip sandbox_nat prerouting ip daddr 172.30.8.1 tcp dport 443 dnat to 172.30.0.3:4000
+check 'the gateway, published port (forwarded, dropped)' silent tcp 172.30.8.1 443
+check 'the gateway, a port published for nobody' silent tcp 172.30.8.1 1
+nft flush chain inet tinnox_data_fetcher input
+check 'the published port, with the path to the server emptied' silent tcp 172.30.8.1 443
+check 'the unpublished port, with the path to the server emptied' refused tcp 172.30.8.1 1
+line=$(self_test)
+# The gateway's published port stays silent (it is forwarded, and that path still holds); the
+# unpublished port and the server's own address answer, and so the open path is found.
+wanted 'the self-test finds the open path by the unpublished port, not by the published one' "$line" \
+  '"failed":\["provider","gateway_unpublished","named_0"\],"answered":\["gateway_unpublished","named_0"\]'
+nft delete table ip sandbox_nat
+nft -f "$UNIT/firewall.nft"
+"$UNIT/addresses.sh"
+
 if [ "$failures" -eq 0 ]; then
   echo 'firewall check passed'
 else

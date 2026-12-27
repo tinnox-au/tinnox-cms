@@ -12,13 +12,36 @@
 # address before it reaches nft; whether it is public is not checked here, because the firewall
 # drops every inside address before it consults the set.
 #
-# When it cannot work (no table, no answer), the sets keep what they had and the unit fails, so
-# the journal says so. With an empty "provider" the data fetcher reaches nothing and its
-# self-test says "provider".
+# It first looks at the rules themselves (loaded-rules.sh). If the kernel does not hold the rules
+# of the file beside this script, because somebody flushed the ruleset, changed the table by
+# hand or restarted another firewall unit, it loads the file again. If that does not work, it
+# stops the data fetcher: its unit, and the container by name. No data fetcher runs for more
+# than about two minutes behind rules that are not the file's.
+#
+# When it cannot fill the sets (no answer), they keep what they had and the unit fails, so the
+# journal says so. With an empty "provider" the data fetcher reaches nothing and its self-test
+# says "provider".
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+readonly here
 readonly TABLE='inet tinnox_data_fetcher'
+# The same names as in tinnox-data-fetcher.service and infra/deploy/compose.data-fetcher.yml.
+readonly UNIT=tinnox-data-fetcher.service
+readonly CONTAINER=tinnox-cms-data-fetcher
+
+rules_hold() { bash "$here/loaded-rules.sh" "$here/firewall.nft" >/dev/null 2>&1; }
+if ! rules_hold; then
+  echo 'the firewall rules in the kernel are not those of the file: loading the file again' >&2
+  if ! nft -f "$here/firewall.nft" || ! rules_hold; then
+    echo 'the rules could not be loaded: stopping the data fetcher' >&2
+    systemctl stop "$UNIT" || true
+    docker stop --time 5 "$CONTAINER" >/dev/null 2>&1 || true
+    exit 1
+  fi
+fi
+
 # The same name as WEATHER_HOST in apps/data-fetcher/src/weather-api.ts.
 readonly PROVIDER=api.weatherapi.com
 readonly KEEP=1d

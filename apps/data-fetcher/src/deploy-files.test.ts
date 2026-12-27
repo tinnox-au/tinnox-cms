@@ -11,6 +11,8 @@ const file = (path: string): string =>
   readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 const firewall = file('infra/deploy/data-fetcher/firewall.nft');
 const addresses = file('infra/deploy/data-fetcher/addresses.sh');
+const unit = file('infra/deploy/data-fetcher/tinnox-data-fetcher.service');
+const firewallUnit = file('infra/deploy/data-fetcher/tinnox-data-fetcher-firewall.service');
 const main = file('infra/deploy/compose.yml');
 const compose = file('infra/deploy/compose.data-fetcher.yml');
 /** The data fetcher's block of its compose file: from its name to the next top-level key. */
@@ -90,6 +92,34 @@ describe('the deploy compose files', () => {
     expect(fetcher).toMatch(/networks:\n {6}fetch:\n {8}ipv4_address: 172\.30\.8\.2\n/);
     expect(compose).toMatch(
       /\n {2}fetch:\n {4}enable_ipv6: false\n {4}driver_opts:\n {6}com\.docker\.network\.bridge\.name: br-tnx-fetch\n {4}ipam:\n {6}config:\n {8}- subnet: 172\.30\.8\.0\/29\n {10}gateway: 172\.30\.8\.1\n/,
+    );
+  });
+
+  it('never let Docker start the data fetcher by itself: a unit of the server does', () => {
+    // Not after a crash, not when the daemon starts, not on a data disk moved to a new server.
+    expect(fetcher).toContain("\n    restart: 'no'\n");
+    expect(compose).not.toMatch(/restart: (unless-stopped|always|on-failure)/);
+    expect(fetcher).toContain('\n    container_name: tinnox-cms-data-fetcher\n');
+    // The unit: after the firewall, the loaded rules compared first, then that one container.
+    expect(unit).toMatch(/^Requires=docker\.service tinnox-data-fetcher-firewall\.service$/m);
+    expect(unit).toMatch(/^After=docker\.service tinnox-data-fetcher-firewall\.service$/m);
+    expect(unit).toMatch(
+      /^ExecStartPre=\/usr\/bin\/bash \/etc\/tinnox\/data-fetcher\/loaded-rules\.sh \/etc\/tinnox\/data-fetcher\/firewall\.nft\nExecStart=\/usr\/bin\/docker start --attach tinnox-cms-data-fetcher$/m,
+    );
+    expect(unit).toMatch(/^Restart=on-failure$/m);
+    expect(addresses).toContain('readonly UNIT=tinnox-data-fetcher.service\n');
+    expect(addresses).toContain('readonly CONTAINER=tinnox-cms-data-fetcher\n');
+  });
+
+  it('let nothing of Docker or the CMS depend on the firewall unit', () => {
+    // Stopping or restarting the firewall stops the data fetcher and nothing else.
+    expect(firewallUnit).not.toMatch(/^(RequiredBy|WantedBy)=.*docker/m);
+    const install = file('infra/deploy/data-fetcher/install.sh');
+    expect(install).not.toMatch(/^install .*docker\.service\.d/m);
+    expect(install).not.toMatch(/systemctl (restart|stop|reload)[^\n]* docker/);
+    // An earlier form made Docker require it: that file is taken away, never put there.
+    expect(install).toMatch(
+      /^rm -f \/etc\/systemd\/system\/docker\.service\.d\/20-tinnox-data-fetcher\.conf$/m,
     );
   });
 

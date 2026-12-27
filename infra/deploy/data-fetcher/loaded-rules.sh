@@ -30,6 +30,10 @@ listing() {
   nft list set inet "$1" inside || return 1
 }
 
+# One comparison at a time: the scratch table has one name.
+exec 8>/run/tinnox-data-fetcher-rules.lock
+flock 8
+
 have=$(listing "$REAL" 2>/dev/null) || {
   echo 'the table of the firewall around the data fetcher is not loaded'
   exit 1

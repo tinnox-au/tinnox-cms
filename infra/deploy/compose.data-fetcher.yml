@@ -2,11 +2,14 @@
 # the only process that fetches from outside, in Part 1 the weather provider's readings. It is a
 # file of its own so that a server without weather reads nothing of it:
 #
-#   docker compose -f compose.yml -f compose.data-fetcher.yml up -d    weather switched on
-#   docker compose -f compose.yml up -d --remove-orphans               weather off: the container,
-#                                                                      now an orphan, is removed
+#   docker compose -f compose.yml -f compose.data-fetcher.yml up --no-start data-fetcher
+#                                                    weather switched on: made, not yet started
+#   docker compose -f compose.yml up -d --remove-orphans
+#                                                    the start every server makes: names nothing here
 #
-# infra/deploy/release.sh chooses. With this file there is one more container, on a network of
+# infra/deploy/release.sh chooses, and it only creates the container and proves its network box
+# in a one-off copy: what starts it, and starts it again, is a unit of the server
+# (infra/deploy/data-fetcher/tinnox-data-fetcher.service). With this file there is one more container, on a network of
 # its own, with no database access and no secret of the API's: its one secret, the provider's
 # key, is in a settings file of its own. The server's firewall (infra/deploy/data-fetcher/) lets
 # that network reach the provider and the resolver and nothing else, and the data fetcher's
@@ -16,7 +19,13 @@ name: tinnox-cms-deploy
 services:
   data-fetcher:
     image: ${DATA_FETCHER_IMAGE:?}
-    restart: unless-stopped
+    # The name tinnox-data-fetcher.service and addresses.sh know it by.
+    container_name: tinnox-cms-data-fetcher
+    # Docker never starts this container by itself, not after a crash and not when the daemon
+    # or the server starts: only tinnox-data-fetcher.service does, on the system disk, after it
+    # has compared the firewall's loaded rules with their file. A container that a data disk
+    # carries to a new server stays stopped until the firewall is installed there.
+    restart: 'no'
     read_only: true
     user: '10004:10004'
     cap_drop:

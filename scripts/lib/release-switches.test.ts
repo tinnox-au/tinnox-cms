@@ -239,8 +239,8 @@ describe('the release fails when the media worker would refuse every upload', ()
       expect.stringMatching(/>"\$RELEASES_DIR\/current"$/),
       'tidy',
       'check_media_worker',
-      'start_data_fetcher',
-      'check_data_fetcher',
+      'create_data_fetcher',
+      'prove_and_start_data_fetcher',
       expect.stringMatching(/^log "release of .* finished"$/),
     ]);
   });
