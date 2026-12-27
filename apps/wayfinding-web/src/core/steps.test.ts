@@ -31,7 +31,7 @@ const STEPS = describeWayfindingRouteV2(ROUTE, SITE.graph);
 
 describe('the step list', () => {
   it('has one view for each step, built from its parts, with its level and the one selected', () => {
-    const views = stepViews(STEPS, 1, labelOf);
+    const views = stepViews(STEPS, 1, labelOf, ROUTE.changes);
     expect(views).toHaveLength(STEPS.length);
     views.forEach((view, index) => {
       const step = STEPS[index];
@@ -42,12 +42,14 @@ describe('the step list', () => {
       expect(view.selected).toBe(index === 1);
     });
     expect(views.map((view) => view.selected).filter(Boolean)).toHaveLength(1);
-    expect(stepViews(STEPS, null, labelOf).some((view) => view.selected)).toBe(false);
+    expect(stepViews(STEPS, null, labelOf, ROUTE.changes).some((view) => view.selected)).toBe(
+      false,
+    );
   });
 
   it('keeps the fixed words and the names apart: a name is never in a text part', () => {
     for (const step of STEPS) {
-      const views = stepViews([step], null, labelOf);
+      const views = stepViews([step], null, labelOf, ROUTE.changes);
       const names = step.parts.filter((part) => part.kind === 'name').map((part) => part.name);
       const shown = views[0]?.parts.filter((part) => part.kind === 'name').map((part) => part.text);
       expect(shown).toEqual(names);
@@ -55,18 +57,20 @@ describe('the step list', () => {
   });
 
   it('labels the level a step leaves and, for a change of level, the one it reaches', () => {
-    const views = stepViews(STEPS, null, labelOf);
+    const views = stepViews(STEPS, null, labelOf, ROUTE.changes);
     const change = views.find((view) => view.toLevelLabel !== null);
     expect(change?.toLevelLabel).toBe('Level 2');
     expect(change?.levelLabel).toBe('Ground');
     expect(views.filter((view) => view.toLevelLabel === null).length).toBeGreaterThan(0);
     // A level the picker does not know falls back to the route's own name for it.
-    expect(stepViews(STEPS, null, () => null)[0]?.levelLabel).toBe(STEPS[0]?.level.name);
+    expect(stepViews(STEPS, null, () => null, ROUTE.changes)[0]?.levelLabel).toBe(
+      STEPS[0]?.level.name,
+    );
   });
 
   it('has a signature that changes with the sentences, and not with the selection', () => {
-    const views = stepViews(STEPS, 0, labelOf);
-    expect(stepsSignature(views)).toBe(stepsSignature(stepViews(STEPS, 2, labelOf)));
+    const views = stepViews(STEPS, 0, labelOf, ROUTE.changes);
+    expect(stepsSignature(views)).toBe(stepsSignature(stepViews(STEPS, 2, labelOf, ROUTE.changes)));
     expect(stepsSignature(views)).not.toBe(stepsSignature(views.slice(1)));
   });
 });
@@ -157,14 +161,36 @@ describe('the picture beside each step', () => {
     expect(icon('turn', 'keep_middle')).toBe('straight');
     expect(icon('turn', 'around')).toBe('around');
     expect(icon('turn', 'follow_back')).toBe('around');
-    expect(icon('change_level')).toBe('level');
     expect(icon('arrive')).toBe('arrive');
   });
 
-  it('is in each step of a real route, a change of level among them', () => {
-    const steps = stepViews(STEPS, 0, labelOf);
-    expect(steps.map((step) => step.icon)).toContain('level');
-    expect(steps.at(-1)?.icon).toBe('arrive');
-    expect(steps[0]?.icon).not.toBe('level');
+  it('shows what a change of level is by: stairs only for stairs', () => {
+    const by = (kind: (typeof WAYFINDING_CONNECTOR_KINDS)[number]) =>
+      stepIcon({ kind: 'change_level', turn: null }, kind);
+    expect(WAYFINDING_CONNECTOR_KINDS.map((kind) => [kind, by(kind)])).toEqual([
+      ['lift', 'lift'],
+      ['stairs', 'stairs'],
+      ['escalator', 'slope'],
+      ['ramp', 'slope'],
+      ['travelator', 'slope'],
+      // A way in is a step of its own, a door; never a change of level.
+      ['entrance', 'slope'],
+    ]);
+  });
+
+  it('is in each step of a real route: the lift, and no stairs, when steps are avoided', () => {
+    const icons = (kind: 'walk' | 'step_free') => {
+      const found = route('info-g', 'shop-l2-s01', kind);
+      const steps = describeWayfindingRouteV2(found, SITE.graph);
+      return {
+        by: found.changes.map((change) => change.kind),
+        icons: stepViews(steps, 0, labelOf, found.changes).map((step) => step.icon),
+      };
+    };
+    const free = icons('step_free');
+    expect(free.by).toEqual(['lift']);
+    expect(free.icons.filter((icon) => icon === 'lift')).toHaveLength(1);
+    expect(free.icons).not.toContain('stairs');
+    expect(free.icons.at(-1)).toBe('arrive');
   });
 });
