@@ -173,8 +173,12 @@ export type WayfindingRoomFollows = {
    * `shared`: a corridor, lobby, building, yard or parking area holds other places.
    * `other_name`: the room had neither name of the renamed place.
    * `hidden_before`: an earlier version hid the place, not this save.
+   * `place_added`: a new public place stands in a hidden room, which stays hidden.
    */
-  | { readonly does: 'left'; readonly why: 'shared' | 'other_name' | 'hidden_before' }
+  | {
+      readonly does: 'left';
+      readonly why: 'shared' | 'other_name' | 'hidden_before' | 'place_added';
+    }
   /**
    * `holds`: the public place `other` stands in the room.
    * `names_hidden`: shown, the room would show the name of `other`, which stays hidden.
@@ -208,6 +212,8 @@ const unchanged = (a: Place, b: Place): boolean =>
  * - A place the save RENAMES and visitors see: its room gets the new name when it had the old one.
  * - A place the save SHOWS again: a hidden room it stands in is shown, unless that would show the
  *   name of another place that stays hidden. Never a shared area, and never by the name alone.
+ * - A place the save ADDS changes no room: nobody said that the hidden room round it may be shown.
+ *   Such a room is said. A room of another place stays public while a new public place is in it.
  * - By the name alone a room follows only where one place of the level has, or had, the name and
  *   one public area has it.
  *
@@ -235,7 +241,8 @@ export function wayfindingRoomsFollowing(
   const shown = new Set<Place>();
   /** The places the save hides, or renames in the visitors' sight; and the hidden ones it changes. */
   const [acting, hiddenBefore] = [new Set<string>(), new Set<string>()];
-  const [publicOn, shownOn] = [
+  const [publicOn, shownOn, addedOn] = [
+    new Map<string, PlacesByLongitude>(),
     new Map<string, PlacesByLongitude>(),
     new Map<string, PlacesByLongitude>(),
   ];
@@ -250,7 +257,10 @@ export function wayfindingRoomsFollowing(
     if (audience === 'public') addTo(publicOn, level, place);
     else if (!staysHidden.has(name)) staysHidden.set(name, place);
     const old = was.get(key);
-    if (old === undefined) continue;
+    if (old === undefined) {
+      if (audience === 'public') addTo(addedOn, level, place);
+      continue;
+    }
     const oldName = nameOf(old);
     oldNames.set(key, old.properties.name);
     had.set(place, oldName);
@@ -311,15 +321,21 @@ export function wayfindingRoomsFollowing(
     }
   }
 
-  for (const room of shown.size === 0 ? [] : after.areas.features) {
+  for (const room of shown.size + addedOn.size === 0 ? [] : after.areas.features) {
     const { level, audience, kind } = room.properties;
+    if (audience !== 'hidden' || SHARED_AREAS.includes(kind)) continue;
     const here = shownOn.get(level);
-    if (audience !== 'hidden' || here === undefined || SHARED_AREAS.includes(kind)) continue;
     const drawn = nameOf(room);
     const place =
-      here.findIn(room, (one) => nameOf(one) === drawn || had.get(one) === drawn) ??
-      here.findIn(room, () => true);
-    if (place === undefined) continue;
+      here?.findIn(room, (one) => nameOf(one) === drawn || had.get(one) === drawn) ??
+      here?.findIn(room, () => true);
+    if (place === undefined) {
+      const added = addedOn.get(level)?.findIn(room, () => true);
+      if (added !== undefined) {
+        rooms.push({ place: added, room, inside: true, does: 'left', why: 'place_added' });
+      }
+      continue;
+    }
     const found = { place, room, inside: true };
     const own = nameOf(place);
     // Renamed with the place when it had the place's old name, so that name is not shown.

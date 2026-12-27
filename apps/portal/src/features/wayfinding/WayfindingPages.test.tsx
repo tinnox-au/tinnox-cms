@@ -744,6 +744,39 @@ describe('import and publish', () => {
     await expect.element(publish.getByTestId('wayfinding-publish-confirm')).toBeEnabled();
   });
 
+  it('T24: names a defibrillator that becomes public as one, also when nothing is published', async () => {
+    const next = inventedMap() as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+      paths: { features: { properties: Record<string, unknown> }[] };
+    };
+    for (const { properties } of [...next.places.features, ...next.paths.features]) {
+      properties['audience'] = 'public';
+    }
+    // A hidden room in the version before, called by where it is.
+    Object.assign(next.places.features[2]?.properties ?? {}, { name: 'North foyer', kind: 'aed' });
+    serve();
+    api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
+      id === DRAFT.id ? Promise.resolve(next) : Promise.resolve(inventedMap()),
+    );
+    const screen = await openMap('admin');
+    await screen.getByTestId('wayfinding-version-publish').click();
+    const publish = screen.getByTestId('wayfinding-publish-dialog');
+    const words = 'North foyer (Ground), Defibrillator (AED)';
+    await expect.element(publish.getByTestId('wayfinding-publish-added')).toHaveTextContent(words);
+    await shows(
+      publish.getByTestId('wayfinding-publish-places'),
+      'North foyer, Defibrillator (AED)',
+    );
+    await screen.unmount();
+
+    // With nothing to compare with, the list of every place is the only one.
+    serve({ ...MAP, publishedVersionId: null }, [DRAFT]);
+    api.getWayfindingVersionDocument.mockResolvedValue(next);
+    const first = await openMap('admin');
+    await first.getByTestId('wayfinding-version-publish').click();
+    await shows(first.getByTestId('wayfinding-publish-places'), 'North foyer, Defibrillator (AED)');
+  });
+
   it('T24: says so when what visitors see now could not be read, or nothing is published', async () => {
     serve();
     api.getWayfindingVersionDocument.mockImplementation((_map: string, id: string) =>
