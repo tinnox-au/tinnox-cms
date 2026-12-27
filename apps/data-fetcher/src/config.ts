@@ -26,11 +26,14 @@
  * There is no other test-only setting, and none that only skips the self-test. An error names a
  * setting and never shows a value.
  *
- * Node reads settings of its own from the environment before this code runs. Those that would
- * weaken a connection are refused by name, so a stray line in the settings file cannot switch
- * off the certificate check, add a certificate authority, send requests through a proxy or load
- * other code: NODE_TLS_REJECT_UNAUTHORIZED, NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, SSL_CERT_DIR,
- * NODE_USE_ENV_PROXY and the *_PROXY variables. NODE_OPTIONS may only be the image's own value.
+ * Node, OpenSSL and the resolver read settings of their own from the environment before this
+ * code runs. The data fetcher refuses to start with any of them, so a stray line in the settings
+ * file cannot switch off the certificate check, add a certificate authority, send requests
+ * through a proxy, give the resolver a search list, load other code, or make Node print a
+ * request's address, which carries the key (NODE_DEBUG). Refused: every name that begins with
+ * NODE_ but NODE_ENV, NODE_VERSION (the base image's) and NODE_OPTIONS, which may only be the
+ * image's own value; SSL_CERT_FILE, SSL_CERT_DIR and OPENSSL_CONF; the *_PROXY names;
+ * LD_PRELOAD and LD_LIBRARY_PATH; RES_OPTIONS, LOCALDOMAIN and HOSTALIASES.
  */
 import type { Fixture, ProbeTarget } from './transport.ts';
 
@@ -46,7 +49,7 @@ export class ConfigError extends Error {}
 /** The image's own NODE_OPTIONS (apps/data-fetcher/Dockerfile); the compose file fixes it too. */
 export const NODE_OPTIONS = '--max-old-space-size=64';
 const REFUSED_NAMES =
-  /^(NODE_TLS_REJECT_UNAUTHORIZED|NODE_EXTRA_CA_CERTS|NODE_USE_ENV_PROXY|NODE_USE_SYSTEM_CA|SSL_CERT_FILE|SSL_CERT_DIR|(HTTPS?|ALL|NO)_PROXY)$/i;
+  /^(NODE_(?!ENV$|VERSION$|OPTIONS$).*|SSL_CERT_FILE|SSL_CERT_DIR|OPENSSL_CONF|(HTTPS?|ALL|NO)_PROXY|LD_PRELOAD|LD_LIBRARY_PATH|RES_OPTIONS|LOCALDOMAIN|HOSTALIASES)$/i;
 
 function targets(text: string): ProbeTarget[] {
   return text.split(',').map((entry) => {
