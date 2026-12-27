@@ -110,9 +110,10 @@ const NO_HTML_SINK_CALLS = [
 // DEC-13 and DEC-15: data leaves the machine only through a reviewed client. The import half of
 // the rule is the `outbound` facets of the import-boundary generator below, and
 // outboundLoadSelectors holds the import() and require() half; this is the global half, for the
-// API, the media worker and the server packages the API bundles (OUTBOUND_SOURCES).
+// API, the media worker, the data fetcher and the server packages the API bundles
+// (OUTBOUND_SOURCES).
 const OUTBOUND_MESSAGE =
-  'Outbound calls need a data-location review (DEC-13, DEC-15). The approved clients are auth/oidc.ts (identity provider, through IdentityProvider) and mail.ts (SMTP through createMailer, DEC-37); a new destination is reviewed first and then gets its own override in eslint.config.js.';
+  "Outbound calls need a data-location review (DEC-13, DEC-15). The approved clients are auth/oidc.ts (identity provider, through IdentityProvider) and mail.ts (SMTP through createMailer, DEC-37) in the API, and the data fetcher's one transport file (apps/data-fetcher/src/transport.ts, DEC-57); a new destination is reviewed first and then gets its own override in eslint.config.js.";
 const OUTBOUND_GLOBAL_NAMES = ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'];
 const NO_OUTBOUND_GLOBALS = {
   globals: OUTBOUND_GLOBAL_NAMES.map((name) => ({ name, message: OUTBOUND_MESSAGE })),
@@ -227,6 +228,8 @@ const ENV_READERS = [
   'apps/api/src/main.ts',
   'apps/api/src/alerts-once.ts',
   'apps/media-worker/src/main.ts',
+  // The data fetcher: its settings are its container's environment (config.ts).
+  'apps/data-fetcher/src/main.ts',
   'apps/player-supervisor/src/main.ts',
   // The device's launcher: its configuration is the image's environment (launcher/config.ts).
   'apps/player-supervisor/src/launcher/main.ts',
@@ -1661,6 +1664,8 @@ export const IMPORT_LAYERS = {
   'packages/delivery': ['contracts', 'domain'],
   'apps/api': ['contracts', 'db', 'storage', 'domain', 'delivery'],
   'apps/media-worker': ['contracts'],
+  // The data fetcher (CMS-3): the weather table's schema and the place list, nothing else.
+  'apps/data-fetcher': ['contracts'],
   'apps/portal': ['contracts', 'domain', 'app-render'],
   'packages/player-state': ['contracts'],
   'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
@@ -2113,6 +2118,9 @@ const NODE_ONLY_MODULES = [
 const OUTBOUND_SOURCES = [
   'apps/api',
   'apps/media-worker',
+  // The data fetcher is the one server process that fetches (DEC-57), and only through
+  // DATA_FETCHER_TRANSPORT_FILE: every other file of it is held like the API's.
+  'apps/data-fetcher',
   'packages/db',
   'packages/storage',
   'packages/delivery',
@@ -2127,12 +2135,55 @@ const OUTBOUND_CLIENTS = {
   nodemailer: 'apps/api/src/mail.ts',
 };
 
+// The data fetcher's transport (docs/portal-v2/stage-c-outside-data-apps.md section 5.4): the one
+// file of the product that opens a connection to a host outside, and only with these names of
+// Node's own modules. No HTTP client package, no http or http2, no datagram socket, and from
+// dns only the promise Resolver, never dns.lookup.
+const DATA_FETCHER_TRANSPORT_FILE = 'apps/data-fetcher/src/transport.ts';
+const DATA_FETCHER_TRANSPORT_NAMES = {
+  'dns/promises': ['Resolver'],
+  https: ['request'],
+  net: ['connect', 'isIP'],
+  tls: ['connect'],
+};
+const DATA_FETCHER_MESSAGE = `${OUTBOUND_MESSAGE} In the data fetcher only ${DATA_FETCHER_TRANSPORT_FILE} opens a connection (docs/portal-v2/stage-c-outside-data-apps.md section 5.4): ask through its Transport.`;
+
+/** The outbound patterns of the data fetcher's one transport file. */
+function dataFetcherTransportPatterns() {
+  const message = `${OUTBOUND_MESSAGE} The data fetcher's transport takes only ${Object.entries(
+    DATA_FETCHER_TRANSPORT_NAMES,
+  )
+    .map(([module, names]) => `${names.join(' and ')} from node:${module}`)
+    .join(', ')}.`;
+  return [
+    {
+      regex:
+        '^((node:)?(dgram|http|http2)|undici|axios|got|ky|node-fetch|cross-fetch|isomorphic-fetch|superagent|needle|request|ws|socket\\.io-client|aws-sdk|googleapis|openid-client|nodemailer|@(aws-sdk|smithy|google-cloud|azure|sendgrid)/[^/]+)(/|$)',
+      allowTypeImports: true,
+      message,
+    },
+    // dns itself (its lookup uses the system's own resolver and its search list) and every
+    // entry of it but dns/promises.
+    { regex: '^(node:)?dns(/(?!promises$).*)?$', allowTypeImports: true, message },
+    { regex: '^(node:)?(https|tls|net)/', allowTypeImports: true, message },
+    ...Object.entries(DATA_FETCHER_TRANSPORT_NAMES).map(([module, names]) => ({
+      regex: `^(node:)?${module}$`,
+      allowImportNames: names,
+      allowTypeImports: true,
+      message,
+    })),
+    { regex: '^(node:)?child_process$', allowTypeImports: true, message },
+  ];
+}
+
 /** The outbound patterns of the workspace `dir`, for a file that may use the client `allowed`. */
 function outboundPatterns(dir, allowed) {
   const message =
     dir === 'apps/media-worker'
       ? `${OUTBOUND_MESSAGE} The media worker needs none: it runs with no network (network_mode: none in infra/docker-compose.yml) and talks to the API through the job directory.`
-      : OUTBOUND_MESSAGE;
+      : dir === 'apps/data-fetcher'
+        ? DATA_FETCHER_MESSAGE
+        : OUTBOUND_MESSAGE;
   // A type-only import opens no connection (import type { IncomingMessage } from 'node:http').
   return [
     {
@@ -2891,8 +2942,15 @@ const IMPORT_FACETS = [
     only: OUTBOUND_SOURCES,
     group: 'outbound',
     files: ['apps/*/src/**', 'packages/*/src/**'],
-    ignores: [...TEST_FILES, ...Object.values(OUTBOUND_CLIENTS)],
+    ignores: [...TEST_FILES, ...Object.values(OUTBOUND_CLIENTS), DATA_FETCHER_TRANSPORT_FILE],
     patterns: (dir) => outboundPatterns(dir, null),
+  },
+  {
+    // ...and the data fetcher through its one transport file, by name (DEC-57).
+    only: ['apps/data-fetcher'],
+    group: 'outbound',
+    files: [DATA_FETCHER_TRANSPORT_FILE],
+    patterns: () => dataFetcherTransportPatterns(),
   },
   ...Object.entries(OUTBOUND_CLIENTS).map(([name, file]) => ({
     // ...except through its one reviewed client, in that client's file.
@@ -3238,6 +3296,7 @@ export default tseslint.config(
     // Server-side code and tooling.
     files: [
       'apps/api/**/*.ts',
+      'apps/data-fetcher/**/*.ts',
       'apps/media-worker/**/*.ts',
       'apps/player-supervisor/**/*.ts',
       'packages/**/*.ts',

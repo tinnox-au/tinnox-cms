@@ -1,0 +1,10 @@
+# Fills the firewall's two sets that follow the network (addresses.sh). Started by its timer.
+[Unit]
+Description=TINNOX: the addresses the data fetcher may reach
+Requires=tinnox-data-fetcher-firewall.service
+After=tinnox-data-fetcher-firewall.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/etc/tinnox/data-fetcher/addresses.sh
