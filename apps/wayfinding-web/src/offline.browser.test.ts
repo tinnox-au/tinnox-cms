@@ -174,44 +174,158 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     }
   });
 
-  it.each([
-    [390, 844, 100],
-    [375, 553, 100],
-    [320, 568, 100],
-    [390, 844, 125],
-    [899, 700, 100],
-    [900, 700, 100],
-    [1180, 820, 100],
-  ])(
-    'says it over the foot of the map, clear of the buttons there, at %i by %i with text at %i per cent',
-    async (w, h, text) => {
+  /** The page says it: the few words on a phone's map, the whole sentence on a wide screen's. */
+  const said = async (): Promise<HTMLElement> => {
+    await network(true);
+    await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(true), 5_000);
+    return byId(seen(byId('offline-tag')) ? 'offline-tag' : 'offline-note');
+  };
+  const meet = (a: DOMRect, b: DOMRect): boolean =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it.each(
+    [
+      [390, 844, 100],
+      [390, 844, 125],
+      [375, 553, 100],
+      [320, 568, 100],
+      [844, 390, 100],
+      [899, 700, 100],
+      [900, 700, 100],
+      [1180, 820, 100],
+    ].flatMap(([w = 0, h = 0, text = 0]) =>
+      ['the places to choose from', 'a route'].map((state) => [state, w, h, text] as const),
+    ),
+  )(
+    'says it over the map, with %s, clear of every button there and at the foot, at %i by %i with text at %i per cent',
+    async (state, w, h, text) => {
       await page.viewport(w, h);
       document.documentElement.style.setProperty('font-size', `${text}%`);
       await open();
-      await network(true);
-      await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(true), 5_000);
-      // A phone's map has room for a few words, a wide screen's for all of them.
-      const line = byId(seen(byId('offline-tag')) ? 'offline-tag' : 'offline-note');
+      if (state === 'a route') {
+        choose('destination', 'Tansy');
+        choose('start', 'Bright Pharmacy');
+      }
+      const line = await said();
       const box = line.getBoundingClientRect();
       const map = byId('map').getBoundingClientRect();
       expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
-      expect(box.top).toBeGreaterThanOrEqual(map.top);
+      expect(box.top).toBeGreaterThanOrEqual(Math.max(map.top, 0));
       expect(box.left).toBeGreaterThanOrEqual(map.left);
       expect(box.right).toBeLessThanOrEqual(map.right);
-      const sheet = byId('sheet').getBoundingClientRect();
-      expect(box.bottom <= sheet.top || box.left >= sheet.right).toBe(true);
-      expect(box.bottom).toBeLessThanOrEqual(map.bottom);
-      for (const button of document.querySelectorAll('.level, .map-zoom__button')) {
-        const other = button.getBoundingClientRect();
-        const apart =
-          box.right <= other.left ||
-          other.right <= box.left ||
-          box.bottom <= other.top ||
-          other.bottom <= box.top;
-        expect(apart, button.textContent).toBe(true);
+      expect(box.bottom).toBeLessThanOrEqual(Math.min(map.bottom, window.innerHeight));
+      const over = document.querySelectorAll('.level, .map-zoom__button, #sheet, #actions');
+      expect(over.length).toBeGreaterThan(4);
+      for (const other of over) {
+        expect(meet(box, other.getBoundingClientRect()), other.id || other.textContent).toBe(false);
       }
     },
   );
+
+  /** A press, a move of so many pixels to the right, and the end of it, where the page takes it. */
+  const drag = (x: number, y: number, by: number) => {
+    const on = document.elementFromPoint(x, y);
+    const send = (target: EventTarget | null, type: string, clientX: number) =>
+      target?.dispatchEvent(
+        new MouseEvent(type, { clientX, clientY: y, bubbles: true, buttons: 1, view: window }),
+      );
+    send(on, 'mousedown', x);
+    if (by !== 0) for (const part of [0.5, 1]) send(window.document, 'mousemove', x + by * part);
+    send(by === 0 ? on : window.document, 'mouseup', x + by);
+    send(on, 'click', x + by);
+  };
+  const middle = (el: HTMLElement): readonly [number, number] => {
+    const { left, top, width, height } = el.getBoundingClientRect();
+    return [left + width / 2, top + height / 2];
+  };
+
+  it.each([
+    [390, 844],
+    [1180, 820],
+  ])('chooses no place hidden under it, at %i by %i', async (w, h) => {
+    await page.viewport(w, h);
+    await open();
+    await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
+    const line = await said();
+    // The line lies on a shop: moved there, as the map may be moved under it.
+    const shop = document.querySelector<HTMLElement>('.map-shop:not([hidden]) > :first-child');
+    if (shop === null) throw new Error('no shop on the map');
+    const [x, y] = middle(shop);
+    const at = line.getBoundingClientRect();
+    line.style.setProperty('translate', `${x - at.left - 20}px ${y - at.top - 10}px`);
+    drag(x, y, 0);
+    expect(byId('destination-name').textContent).toBe('Choose where you are going');
+    // The same tap once the line has gone.
+    await network(false);
+    await vi.waitFor(() => expect(seen(line)).toBe(false), 5_000);
+    drag(x, y, 0);
+    expect(byId('destination-name').textContent).not.toBe('Choose where you are going');
+  });
+
+  it.each([
+    [320, 568],
+    [1180, 820],
+  ])('lies under the emergency symbols, and lets the map be dragged, at %i by %i', async (w, h) => {
+    await page.viewport(w, h);
+    await open();
+    const sign = document.querySelector<HTMLElement>('.map-amenity.is-emergency:not([hidden])');
+    if (sign === null) throw new Error('no emergency symbol on the map');
+    const line = await said();
+    const [x, y] = middle(line);
+    const before = sign.style.transform;
+    drag(x, y, 30);
+    await vi.waitFor(() => expect(sign.style.transform).not.toBe(before));
+    expect(byId('destination-name').textContent).toBe('Choose where you are going');
+    // Which of the two is painted above, where they meet: neither takes a press by itself.
+    const badge = sign.firstElementChild as HTMLElement;
+    const at = line.getBoundingClientRect();
+    const [signX, signY] = middle(badge);
+    line.style.setProperty(
+      'translate',
+      `${signX - at.left - at.width / 2}px ${signY - at.top - at.height / 2}px`,
+    );
+    for (const el of [line, sign, badge]) el.style.setProperty('pointer-events', 'auto');
+    expect(document.elementFromPoint(signX, signY)?.closest('.map-amenity')).toBe(sign);
+  });
+
+  it.each([
+    [1180, 820],
+    [1024, 768],
+  ])('hides no start of a route fitted after it came, at %i by %i', async (w, h) => {
+    await page.viewport(w, h);
+    await open();
+    const line = await said();
+    choose('destination', 'Tansy');
+    for (const start of ['Bright Pharmacy', 'Information Desk', 'Bean Theory', 'Wren']) {
+      if (byId('start-picker').hidden) byId('start-field').click();
+      choose('start', start);
+      const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
+      let [last, since] = ['', performance.now()];
+      await vi.waitFor(() => {
+        const now = label()?.style.transform ?? '';
+        if (now !== last) [last, since] = [now, performance.now()];
+        expect(label()?.textContent).toContain(start);
+        expect(performance.now() - since).toBeGreaterThan(500);
+      }, 10_000);
+      expect(
+        meet((label() as HTMLElement).getBoundingClientRect(), line.getBoundingClientRect()),
+        start,
+      ).toBe(false);
+    }
+  });
+
+  it('does not move the map when it comes', async () => {
+    await page.viewport(1180, 820);
+    await open();
+    await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
+    const where = () =>
+      [...document.querySelectorAll<HTMLElement>('.map-shop')].map((shop) => shop.style.transform);
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    const before = where();
+    await said();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(where()).toEqual(before);
+  });
 
   it.each([
     ['the map cannot be drawn', 100, () => null],
@@ -222,7 +336,8 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     startWhole(load(), { createMapView: map });
     await network(true);
     await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(true), 5_000);
-    expect(seen(byId('offline-tag'))).toBe(false);
+    const tag = byId('offline-tag');
+    expect(seen(tag) && tag.getBoundingClientRect().right > 0).toBe(false);
   });
 
   it('does not say it on a page that has no map: "still works" would be untrue', async () => {
