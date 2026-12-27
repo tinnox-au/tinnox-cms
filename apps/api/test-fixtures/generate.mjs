@@ -1,19 +1,17 @@
 #!/usr/bin/env node
 // Generates small synthetic sample media into apps/api/test-fixtures/out (gitignored).
-// Images are made with sharp on the host. Videos are made with ffmpeg INSIDE the
-// media-worker image (the host needs no ffmpeg), with no network and an argument
-// array - no shell. Build the image first:
-//   docker compose --env-file .env -f infra/docker-compose.yml --profile worker build media-worker
+// Images are made with sharp on the host. Videos are made with ffmpeg in a container (the host
+// needs none) with no network, by an argument array, no shell. Its image is the Dockerfile beside
+// this file, built here on the first run; the media worker's image has no ffmpeg.
 // Usage: node apps/api/test-fixtures/generate.mjs
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'out');
-const image = process.env.TINNOX_WORKER_IMAGE ?? 'tinnox-cms-media-worker:m0';
 mkdirSync(out, { recursive: true });
 
 const gradient = (width, height, a, b) =>
@@ -83,6 +81,11 @@ writeFileSync(
   ]),
 );
 
+// Without a build context: the Dockerfile copies nothing. Prints the image's id.
+const image = execFileSync('docker', ['build', '--quiet', '-'], {
+  input: readFileSync(join(here, 'Dockerfile')),
+  encoding: 'utf8',
+}).trim();
 function ffmpeg(args) {
   execFileSync(
     'docker',
@@ -91,12 +94,10 @@ function ffmpeg(args) {
       '--rm',
       '--network',
       'none',
-      // Write the outputs as the invoking user: the image's own user (uid 10001)
-      // cannot write into a checkout owned by someone else on Linux (CI runners).
+      // Write the outputs as the invoking user: the image's own user cannot
+      // write into a checkout owned by someone else on Linux (CI runners).
       '--user',
       `${process.getuid()}:${process.getgid()}`,
-      '--entrypoint',
-      'ffmpeg',
       '-v',
       `${out}:/out`,
       image,
@@ -137,7 +138,8 @@ ffmpeg([
   '/out/h264-with-audio.mp4',
 ]);
 // Supported, with a track of every other kind an MP4 may carry: ffprobe refuses a whole file when
-// it may not open the decoder of one of its tracks (PROBE_DECODERS, apps/media-worker/src/video.ts).
+// it has the decoder of one of its tracks and may not open it (-codec_whitelist,
+// apps/media-worker/src/inspect.ts), and goes past a track it has no decoder for.
 // Every sound ffmpeg can write into an MP4, subtitles, a time code and a cover picture; then the
 // sounds of old cameras and of Flash, which only its QuickTime writer takes.
 await sharp({ create: { width: 300, height: 300, channels: 3, background: '#336699' } })
@@ -178,13 +180,47 @@ ffmpeg(
     ['-ar', '8000', '-ac', '1', '-f', 'mov', '-brand', 'isom', '/out/h264-old-sounds.mp4'],
   ),
 );
-// A supported video track and an HEVC one: refused for its codec only where ffprobe may not open
-// the HEVC decoder, otherwise for having two video tracks.
+// Dolby and MP3 sound, healthy, and with the position of one part past the end of the file: the
+// middle one, and an early one, which ffprobe meets while it still looks ahead. Four seconds: in a
+// clip of two, ffprobe passes over the first kind in any sound.
+for (const [name, sound, part] of [
+  ['h264-dolby', 'ac3', (parts) => parts >> 1],
+  ['h264-mp3', 'libmp3lame', () => 3],
+]) {
+  ffmpeg([
+    ...['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25:duration=4'],
+    ...['-f', 'lavfi', '-i', 'sine=frequency=440:duration=4'],
+    ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', sound, `/out/${name}.mp4`],
+  ]);
+  const video = readFileSync(join(out, `${name}.mp4`));
+  // The sound track's box of positions: its name, 4 bytes of flags, how many, then 4 bytes each.
+  const positions = video.indexOf('stco', video.indexOf('soun'));
+  const at = part(video.readUInt32BE(positions + 8));
+  video.writeUInt32BE(video.length + 5000, positions + 12 + 4 * at);
+  writeFileSync(join(out, `${name}-damaged.mp4`), video);
+}
+// A supported video track and an HEVC one: refused for having two video tracks.
 ffmpeg([
   ...source,
   ...['-map', '0', '-map', '0', '-pix_fmt', 'yuv420p', '-c:v:0', 'libx264', '-c:v:1', 'libx265'],
   ...['-tag:v:1', 'hvc1', '/out/h264-then-hevc.mp4'],
 ]);
+// A VP9 track first, and an H.264 one that names it as its chapters: ffprobe calls the VP9 track a
+// picture, and Chrome plays it. ffmpeg writes chapters as a third track; the names are changed.
+writeFileSync(
+  join(out, 'chapters.txt'),
+  ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=2000\ntitle=One\n',
+);
+ffmpeg([
+  ...[...source, '-f', 'ffmetadata', '-i', '/out/chapters.txt', '-map_metadata', '1'],
+  ...['-map', '0', '-map', '0', '-pix_fmt', 'yuv420p', '-c:v:0', 'libvpx-vp9', '-b:v:0', '200k'],
+  ...['-c:v:1', 'libx264', '/out/vp9-as-chapters.mp4'],
+]);
+const chapters = readFileSync(join(out, 'vp9-as-chapters.mp4'));
+for (let at = chapters.indexOf('chap'); at !== -1; at = chapters.indexOf('chap', at + 1)) {
+  if (chapters.readUInt32BE(at + 4) === 3) chapters.writeUInt32BE(1, at + 4);
+}
+writeFileSync(join(out, 'vp9-as-chapters.mp4'), chapters);
 // Unsupported codecs in an MP4 container.
 ffmpeg([...source, '-c:v', 'libx265', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '/out/hevc.mp4']);
 ffmpeg([...source, '-c:v', 'libvpx-vp9', '-b:v', '200k', '/out/vp9.mp4']);

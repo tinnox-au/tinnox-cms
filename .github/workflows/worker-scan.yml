@@ -5,9 +5,10 @@
 #
 # The image is built for the scan, with Alpine's fixes of that day. A green run says that a new
 # build has no known high or critical flaw of a package that Alpine or npm lists a fix for, and no
-# known flaw of poppler that a later release fixes. Its log lists the others, but for ffmpeg's (the
-# script says why). It says nothing of the image a server runs, which keeps the packages of the
-# day it was released.
+# known flaw of poppler that a later release fixes, and that ffmpeg has released no later version of
+# the line its ffprobe is built from. Its log lists the other flaws, but for ffmpeg's (the script
+# says why). It says nothing of the image a server runs, which keeps the packages of the day it was
+# released.
 #
 # Neither job is required for a merge or by Deploy's guard. Making one required is Michael's
 # decision; a required check must run on every pull request, so its `paths` would go.
