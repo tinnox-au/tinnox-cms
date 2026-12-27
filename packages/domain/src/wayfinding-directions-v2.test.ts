@@ -2632,6 +2632,11 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
     expect(setOff(only([1, -5.2]), 'east')).toEqual([TO_EAST, true]);
     const room = placeV2('r', 'b', 'room', 'Room 9', [1, -1.5]);
     expect(setOff(upstairs({ places: [room] }), 'east')).toEqual([TO_EAST, true]);
+    // Nor by a name with nothing in it to read aloud.
+    expect(setOff(upstairs({ places: [shopAt('star', '★', [1, -1.5])] }), 'east')).toEqual([
+      TO_EAST,
+      true,
+    ]);
   });
 
   it('never sets off by the destination, but for the stairs a person just came by', () => {

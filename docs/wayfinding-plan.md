@@ -2562,3 +2562,59 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **Tests.** The edit and its refusals (contract and domain), the page's logic, and the editor as a member uses it, by click, tap and keyboard, with two accessibility scans. The journey `tests/e2e/27` adds a place, publishes it, finds it by search on the phone page and gets a route to it. The tap that adds a place, the finger that moves one and the swipe that scrolls the page are real touches of the test browser, not events the test makes up. Not verified: a screen reader, and a finger on a real phone.
 
 **Review.** Two independent reviews, 27 December 2026: nothing above Low. Fixed: a place whose save had gone through but whose answer was lost could not be changed; the button could offer a point of a path outside the level, where no place may stand; a tap took the focus from the new place's name; an emergency kind was not said before the save, nor of a new place at the publish; two new places with no name were not told apart. Older than this change and fixed with it: a finger could not move the chosen place in Chromium, since `touch-action` has no effect on an inline element.
+
+### 14.67 Which way to set off, in words (CMS-244, 28 December 2026)
+
+**Asked for.** Finding F1 of the accessibility audit of the phone page (first comment on pull request 390): some steps said "Walk about 15 metres to a right turn" and nothing of which way to start, so a person who cannot see the map could not begin. Michael, 28 December 2026: "Yes, fix them". Built by Opus 5.6. 14.66 has the audit's other findings.
+
+**What is said now.** One thing within 5 m of where the person sets off, and the side it is on: "Set off with Stairs A on your right and walk about 15 metres to a right turn." "From East Entrance on Ground of Demo Shopping Centre, set off with the exit behind you and walk about 90 metres to a left turn." The side is "on your left", "on your right", "ahead of you" or "behind you". The rest of the sentence is what it was.
+
+**The things, in this order.**
+
+1. The place that bears the name of the lift or stairs the person just took.
+2. The nearest other place of the kinds directions already name as landmarks.
+3. "The exit": a door that leads outside and may be left by, when it is the only door within 25 m.
+
+**When it is said.** Only where it is true of the route's way and false, by 15 degrees or more, of every other way out this audience can see. Each other way is followed for its first 5 m and through any junction in them, so a thing a person would pass on that side counts against it. A junction less than a metre on is part of where the person stands. The step keeps `needsMap`, its old sentence and the page's warning when:
+
+- nothing qualifies, or the words would fit another way too;
+- the name, or a longer name that holds it, stands twice within 25 m;
+- the thing is less than 1 m away;
+- the start is a position, not a place: GPS may be off by more than the thing's distance.
+
+The route's start is never used, nor its destination, but for one case: the destination is the lift or stairs the person just came out of ("Set off with Lift A on your left and walk about 1 metre").
+
+**Nothing is said from the way a person comes out of a lift, a door or an escalator.** The format gives none of them a facing direction, and the demo's escalators have one point for both levels.
+
+**Counts**, for every route between two public places. "Steps" are those with `needsMap`.
+
+| Map | Travelling | Routes | Routes with such a step, before | After | Steps, before | After |
+|---|---|---|---|---|---|---|
+| Demo centre (`dev-map-v2`) | Walking | 14,280 | 2,587 | 76 | 2,665 | 76 |
+| Demo centre | Avoid steps | 14,280 | 2,550 | 0 | 2,602 | 0 |
+| Older centre (`test-site`) | Walking | 21,462 | 10,020 | 161 | 10,183 | 161 |
+| Older centre | Avoid steps | 21,462 | 7,781 | 0 | 7,921 | 0 |
+| Building fixture | Walking | 30 | 3 | 3 | 3 | 3 |
+| Two-level test map | Walking | 30 | 4 | 4 | 4 | 4 |
+
+The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift, 76 after an escalator and 286 at a start on the path; its 2,602 with "Avoid steps" were 2,366 after a lift and 236 at a start. The yard, and vehicles on every map, had none and have none.
+
+**What still needs the map.** Every step left in the two centres is one after an escalator with no place near it. A map maker can settle those today by adding a place for the escalator beside the path. **Open, for Michael:** a facing direction on a connector's points would settle them in every map. It is a new field of the format, so it is not built.
+
+**Every other step reads as before.** The module before and after was run on every route of the five maps, for the public and the organisation, on foot, step-free and by car: 158,512 routes, 1,129,606 steps. Only steps that had `needsMap` changed, and in those only the words above were added.
+
+**Speed.** Looked for only on a step that would need the map. On a level of 15,000 places the directions of a route of 1,500 paths took a median of 2.5 to 2.7 ms, against 1.6 to 2.5 ms before.
+
+**Tests.** Examples for each rule, and a property test with a judge of its own: it reads the drawing, walks every other way out ten centimetres at a time, and holds that the sentence is true of the right way and of no other. It ran on 240,000 drawings beyond the ones each run draws. The same drawings turned, mirrored, and without what is hidden give the same steps, with left and right swapped when mirrored. Each rule was taken out in turn and a test failed.
+
+**Known limits.**
+
+- A place is a point here, as it is for landmarks at turns. A shop that stands on both sides of a path is judged by its point.
+- It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
+- What the public may not see is not weighed. A staff corridor that a visitor can see with their eyes is a way out the directions do not know of.
+
+**On kiosks** the sentence shows after the next player release. No version number is changed here.
+
+**Not verified:** a person who follows the directions without the map, a screen reader, and a real building's map.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
