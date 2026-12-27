@@ -69,6 +69,10 @@ export interface AppDependencies {
 
 const TICK_MS = 1000;
 
+/** Said while the phone reports no network and there is a map: all it needs is in the page. */
+const OFFLINE =
+  'Your phone has no internet connection. This page still works, but do not reload it. Paths closed since you opened it may not be shown.';
+
 /** What the page says after "Share this route"; nothing where the phone's share sheet opened. */
 const SHARE_NOTES: Readonly<Record<ShareResult, string | null>> = {
   offered: null,
@@ -107,6 +111,7 @@ export function startApp(deps: AppDependencies): void {
   const pageHost = requireElement('page-host', HTMLParagraphElement);
   const about = requireElement('about', HTMLDetailsElement);
   const closureNoteLine = requireElement('closure-note', HTMLParagraphElement);
+  const offlineNote = requireElement('offline-note', HTMLParagraphElement);
   const safety = requireElement('safety', HTMLParagraphElement);
   const trip = requireElement('trip', HTMLElement);
   const startField = requireElement('start-field', HTMLButtonElement);
@@ -353,6 +358,8 @@ export function startApp(deps: AppDependencies): void {
       closureNoteLine,
       state.site === null ? null : closureNote(state.closures, closureNow(), state.site.graph),
     );
+    // Read with every drawing, so at each tick: it needs no listener of its own.
+    setLine(offlineNote, state.site === null || navigator.onLine ? null : OFFLINE);
     positionAlert.classList.toggle('is-warning', view.positionAlert !== null);
     // The way of travelling follows the state: a map of roads alone opens on the vehicle.
     for (const radio of mode.querySelectorAll<HTMLInputElement>('input[name="mode"]')) {

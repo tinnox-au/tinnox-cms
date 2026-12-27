@@ -2465,3 +2465,19 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut or d
 **Not verified:** a real phone's share sheet, in Safari or Chrome. The tests stand in for it; the copy was looked at in Chromium.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency or change of the content policy.
+
+### 14.62 The phone page with no internet (CMS-208, 27 December 2026)
+
+**Asked for.** The second of the three steps of CMS-206 on the phone page. Built by Opus 5.6, the tests first.
+
+- **The page already went on without a network** once its map was drawn: the map, the search and the routes are all in the page. Nothing held it. `src/offline.browser.test.ts` now does: it cuts the network after the map is drawn, then searches, picks a place, gets a route and shows another level, and fails if the page asks for anything. It was seen to fail with one request added.
+- **One line while the phone reports no network:** "Your phone has no internet connection. This page still works, but do not reload it. Paths closed since you opened it may not be shown." It is read out when it comes, goes when the network is back, and is shown only when there is a map. It says "this page", not "the map", so that it is true for a browser that cannot draw the map as well.
+- **What it cannot know.** A phone that is on a Wi-Fi with no internet behind it reports a network, and the line is not shown.
+
+Nothing is stored and there is no service worker: a page reloaded with no network is lost, which is what the line says.
+
+**How the test cuts it.** It blocks every request of the page, and sets what the browser reports. The browser's own offline mode also cuts the socket the test runs through. That mode was tried by hand, on the development server, at phone and iPad size: the same steps worked, with no request.
+
+**Not verified:** a real phone in a car park or a lift.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, storage or change of the content policy.
