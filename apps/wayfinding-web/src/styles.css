@@ -986,6 +986,15 @@ button:disabled {
   background: var(--bg);
 }
 
+/*
+ * While someone is in an open picker, typing or going through its results, the buttons are not
+ * held: over a phone's keyboard they would cover the results. The sheet, not the search box
+ * alone: a press takes the focus from the box, and the buttons would come back under the finger.
+ */
+.is-choosing .sheet:focus-within ~ .actions {
+  position: static;
+}
+
 .action {
   flex: 1 1 2.5rem;
   min-height: 3rem;

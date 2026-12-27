@@ -3,7 +3,7 @@
 // The test browser's provider: it gives `cdp()` the Chrome DevTools Protocol's `send`.
 import type {} from '@vitest/browser-playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cdp, page } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import centreText from '../test-site/shopping-centre.json?raw';
 import { mountWhole, startWhole } from './app.test-support.ts';
@@ -401,6 +401,116 @@ describe.each([
     expect(Math.round(boxOf(byId('actions')).bottom)).toBe(window.innerHeight);
     expect(document.documentElement.scrollHeight).toBeGreaterThan(window.innerHeight);
     expect(boxOf(byId('locate')).width).toBeGreaterThan(boxOf(byId('recentre')).width);
+  });
+});
+
+// Found on an iPhone and an iPad (plan record 14.60).
+describe('typing in the search box on a phone', () => {
+  const box = () => {
+    const found = document.querySelector<HTMLInputElement>('#destination-picker .picker-search');
+    if (found === null) throw new Error('no search box');
+    return found;
+  };
+  const top = () => byId('actions').getBoundingClientRect().top;
+  const phone = async () => {
+    // As much of an iPhone's screen as its keyboard leaves.
+    await page.viewport(390, 440);
+    await open('');
+    expect(top()).toBeLessThan(window.innerHeight);
+  };
+
+  it('has no word changed by the phone: a shop’s name or a room’s code is in no dictionary', async () => {
+    await open('');
+    expect(box().getAttribute('autocorrect')).toBe('off');
+    expect(box().spellcheck).toBe(false);
+  });
+
+  it('does not hold the foot’s buttons over the results, and holds them again afterwards', async () => {
+    await phone();
+    const { height } = document.documentElement.getBoundingClientRect();
+    box().focus({ preventScroll: true });
+    expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
+    // Nothing else moves.
+    expect(document.documentElement.getBoundingClientRect().height).toBe(height);
+    box().blur();
+    expect(top()).toBeLessThan(window.innerHeight);
+  });
+
+  it('takes a press where the buttons would come back, on the thing that was pressed', async () => {
+    await phone();
+    box().focus();
+    const button = document.querySelector<HTMLElement>(
+      '#destination-picker .category:not([open]) summary',
+    );
+    if (button === null) throw new Error('no group of places');
+    // At the foot of the screen, where the bar is when it is held.
+    button.scrollIntoView({ block: 'end' });
+    const group = button.closest('details');
+    expect(group?.open).toBe(false);
+    await userEvent.click(button);
+    await vi.waitFor(() => expect(group?.open).toBe(true));
+  });
+});
+
+describe('the names of the shops on the map', { timeout: 60_000 }, () => {
+  type Edges = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
+  /** What a marker's name covers, as its letters are drawn, or null when it has none. */
+  const nameOf = (marker: Element): Edges | null => {
+    const name = marker.querySelector('.map-marker__name');
+    if (name === null || !name.checkVisibility()) return null;
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    return range.getBoundingClientRect();
+  };
+  const shops = () => [...document.querySelectorAll('.map-shop:not([hidden])')];
+  const meet = (a: Edges, b: Edges) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  /** Every name that lies on another shop's name or badge. */
+  const clashes = () =>
+    shops().flatMap((one) => {
+      const name = nameOf(one);
+      if (name === null) return [];
+      return shops()
+        .filter((other) => other !== one)
+        .filter((other) =>
+          [nameOf(other), other.firstElementChild?.getBoundingClientRect() ?? null].some(
+            (box) => box !== null && meet(name, box),
+          ),
+        )
+        .map((other) => `${one.getAttribute('title')} on ${other.getAttribute('title')}`);
+    });
+  /** Waits until no marker has moved, come or gone for half a second. */
+  const atRest = async () => {
+    let [last, since] = ['', performance.now()];
+    await vi.waitFor(() => {
+      const now = [...document.querySelectorAll<HTMLElement>('.map-shop')]
+        .map((marker) => `${marker.className} ${marker.hidden} ${marker.style.transform}`)
+        .join();
+      if (now !== last) [last, since] = [now, performance.now()];
+      expect(shops().length).toBeGreaterThan(0);
+      expect(performance.now() - since).toBeGreaterThan(500);
+    }, 15_000);
+  };
+
+  it.each([
+    ['an iPad upright', 834, 1130],
+    ['a small iPad upright', 744, 1050],
+    ['an iPad on its side', 1210, 760],
+  ])('lie on no other shop’s, on %s', async (_name, width, height) => {
+    await page.viewport(width, height);
+    startWhole({ ...centre(), checked: demo() }, { createMapView });
+    await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
+    let named = 0;
+    for (const level of ['Level 2', 'Level 1', 'Ground']) {
+      [...document.querySelectorAll<HTMLElement>('.level')]
+        .find((button) => button.textContent.includes(level))
+        ?.click();
+      await atRest();
+      expect(clashes(), level).toEqual([]);
+      named += shops().filter((shop) => nameOf(shop) !== null).length;
+    }
+    // Not by having none: the wide shops keep theirs.
+    expect(named).toBeGreaterThan(3);
   });
 });
 
