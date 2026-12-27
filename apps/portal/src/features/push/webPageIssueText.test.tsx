@@ -1,6 +1,6 @@
 /**
  * The portal's plain reasons for the two web publish codes (CMS-18, `pushIssueText`) and for a map
- * a screen cannot show (CMS-117) at each of the three places a push issue is shown: the push dialog, the playlist editor's push card and the
+ * a screen cannot show (CMS-117), and where an issue of a layout in a schedule is (CMS-203), at each of the three places a push issue is shown: the push dialog, the playlist editor's push card and the
  * screen page's content card. Each case fails if its place goes back to the server's sentence.
  */
 import type { DisplayDto, PushPlanResponse, PlaylistDto } from '@tinnox/contracts';
@@ -25,6 +25,13 @@ const NOT_ENABLED = pushIssueText({ code: 'web_pages_not_enabled', message: SERV
 const TWO_ZONES = pushIssueText({ code: 'web_in_more_than_one_zone', message: SERVER });
 const NO_MAPS = pushIssueText({ code: 'wayfinding_not_enabled', message: SERVER });
 
+const MISSING = {
+  path: 'events[4].layout',
+  code: 'layout_missing',
+  message: 'A layout of this schedule no longer exists.',
+} as const;
+const GONE = 'Event 5: A layout of this schedule no longer exists.';
+
 const PLAN: PushPlanResponse = {
   items: [
     {
@@ -37,6 +44,7 @@ const PLAN: PushPlanResponse = {
         { path: 'items[0]', code: 'web_pages_not_enabled', message: SERVER },
         { path: 'layout', code: 'web_in_more_than_one_zone', message: SERVER },
         { path: 'items[1]', code: 'wayfinding_not_enabled', message: SERVER },
+        MISSING,
       ],
       lastPushedAt: null,
     },
@@ -108,6 +116,8 @@ async function expectPlainReasons(screen: Awaited<ReturnType<typeof render>>) {
   await expect.element(screen.getByText(NOT_ENABLED, { exact: false })).toBeVisible();
   await expect.element(screen.getByText(TWO_ZONES, { exact: false })).toBeVisible();
   await expect.element(screen.getByText(NO_MAPS, { exact: false })).toBeVisible();
+  // An issue of a layout in a schedule says which event (CMS-203).
+  await expect.element(screen.getByText(GONE, { exact: false })).toBeVisible();
   expect(screen.getByText(SERVER, { exact: false }).query()).toBeNull();
 }
 

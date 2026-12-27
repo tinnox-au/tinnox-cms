@@ -3,12 +3,13 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { guidanceText, LAYOUT_IN_USE } from '../../lib/guidance.ts';
+import { guidanceText, LAYOUT_IN_SCHEDULE, LAYOUT_IN_USE } from '../../lib/guidance.ts';
+import { usedBySchedulesLabel } from '../../lib/layouts.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { refusalNames, screenWording } from '../../lib/playlistsListActions.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
-import { Monitor } from '../../ui/icons.ts';
+import { CalendarDays, Monitor } from '../../ui/icons.ts';
 import { Banner, ButtonLink, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import {
   InUseLicenceNote,
@@ -23,6 +24,7 @@ export interface LayoutToDelete {
   readonly id: string;
   readonly name: string;
   readonly assignedDisplayCount: number;
+  readonly scheduleCount: number;
 }
 
 const NO_SCREENS: readonly DisplayRef[] = [];
@@ -48,11 +50,11 @@ export interface DeleteLayoutDialogProps {
 }
 
 /**
- * Confirms deleting one layout. While the page knows that a screen has it assigned, the dialog says
- * so first, with the screens as links, and that the delete will be refused (as the playlists' delete
+ * Confirms deleting one layout. While the page knows that a screen has it assigned or a schedule
+ * shows it, the dialog says so first, and that the delete will be refused (as the playlists' delete
  * dialog does): the button stays, because the server decides and what the page read may be old.
- * The server's refusal (`layout_in_use`) takes the place of that warning and names the screens. Any
- * other refusal is shown with its error code.
+ * The server's refusal (`layout_in_use`) takes the place of that warning and names the screens
+ * or the schedules. Any other refusal is shown with its error code.
  */
 export function DeleteLayoutDialog({
   layout,
@@ -83,8 +85,10 @@ export function DeleteLayoutDialog({
   }
 
   const canAssign = useCan('screen.assign');
+  const canChangeSchedules = useCan('content.write');
   const known = screens ?? NO_SCREENS;
   const assigned = shown?.assignedDisplayCount ?? 0;
+  const inSchedules = usedBySchedulesLabel(shown?.scheduleCount ?? 0);
 
   const confirm = () => {
     if (busy || shown === null) return;
@@ -137,7 +141,21 @@ export function DeleteLayoutDialog({
             <p>{guidanceText(LAYOUT_IN_USE, canAssign)}</p>
           </Banner>
         )}
-        {assigned === 0 && (
+        {inSchedules !== null && failure === null && (
+          <Banner
+            tone="warn"
+            icon={CalendarDays}
+            title={inSchedules}
+            actions={
+              <ButtonLink size="sm" to="/schedules" icon={CalendarDays}>
+                Go to Schedules
+              </ButtonLink>
+            }
+          >
+            <p>{guidanceText(LAYOUT_IN_SCHEDULE, canChangeSchedules)}</p>
+          </Banner>
+        )}
+        {assigned === 0 && inSchedules === null && (
           <p>
             The layout is removed for good. Screens that already show it keep it until their next
             push.
@@ -158,8 +176,8 @@ export function DeleteLayoutDialog({
 }
 
 /**
- * The server refused because a screen has the layout assigned: its own sentence, then the screens
- * it names. It sends no ids, so a name is a link only where the page knows one screen of that name.
+ * The server refused because a screen has the layout assigned or a schedule shows it: its own
+ * sentence, then the screens or schedules it names. It sends no ids, so a name is a link only where the page knows one screen of that name.
  */
 function inUseRefusal(error: unknown, known: readonly DisplayRef[]) {
   if (!isApiRequestError(error) || error.code !== 'layout_in_use') return null;
@@ -180,6 +198,10 @@ function inUseRefusal(error: unknown, known: readonly DisplayRef[]) {
       <InUseList
         names={refusalNames(error.details, 'display').map(linked)}
         testId="layouts-delete-screens"
+      />
+      <InUseList
+        names={refusalNames(error.details, 'schedule')}
+        testId="layouts-delete-schedules"
       />
       <InUseLicenceNote />
     </Banner>

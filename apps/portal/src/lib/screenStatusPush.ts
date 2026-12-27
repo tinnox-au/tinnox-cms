@@ -147,7 +147,29 @@ const PLAIN_REASONS: Partial<Record<PushIssue['code'], string>> = {
     'Directories cannot be shown on screens yet: they will be switched on once the players are updated.',
 };
 
-/** The sentence shown for an issue: the portal's plain reason where it has one, else the server's. */
-export function pushIssueText(issue: Pick<PushIssue, 'code' | 'message'>): string {
-  return PLAIN_REASONS[issue.code] ?? issue.message;
+/** An issue of a layout that an event shows: `events[4].layout`, `events[4].zones[1].items[2]`. */
+const EVENT_LAYOUT_PATH = /^events\[(\d+)\]\.(?:layout$|zones\[(\d+)\])/;
+
+/**
+ * "Event 5, zone 2: " before an issue of a layout in a schedule (CMS-203), whose sentence was
+ * written for a layout on its own and does not say which event shows it. Empty for every other
+ * path: those sentences name what they are about.
+ */
+function issuePlace(path: string): string {
+  const [, event, zone] = EVENT_LAYOUT_PATH.exec(path) ?? [];
+  if (event === undefined) return '';
+  const inZone = zone === undefined ? '' : `, zone ${String(Number(zone) + 1)}`;
+  return `Event ${String(Number(event) + 1)}${inZone}: `;
+}
+
+/**
+ * The sentence shown for an issue: where it is, when the sentence does not say so (`issuePlace`),
+ * then the portal's plain reason where it has one, else the server's.
+ */
+export function pushIssueText({
+  path = '',
+  code,
+  message,
+}: Pick<PushIssue, 'code' | 'message'> & Partial<Pick<PushIssue, 'path'>>): string {
+  return issuePlace(path) + (PLAIN_REASONS[code] ?? message);
 }

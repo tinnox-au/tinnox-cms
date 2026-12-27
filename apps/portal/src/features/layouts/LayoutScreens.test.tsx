@@ -118,6 +118,22 @@ describe('LayoutEditor: the screens that use the layout', () => {
     },
   );
 
+  it.each([
+    [1, 'Also used by 1 schedule. Sizes on those screens are checked at the push.'],
+    [2, 'Also used by 2 schedules. Sizes on those screens are checked at the push.'],
+  ])('says beside them that %i schedule(s) use the layout too', async (count, text) => {
+    listDisplays.mockResolvedValue(screens(1));
+    const screen = await renderLayoutEditor({ initial: { ...on(1), scheduleCount: count } });
+    await expect.element(screen.getByTestId('layout-schedule-note')).toHaveTextContent(text);
+  });
+
+  it('says nothing of schedules where none uses it', async () => {
+    listDisplays.mockResolvedValue(screens(1));
+    const screen = await renderLayoutEditor({ initial: on(1) });
+    await expect.element(screen.getByRole('link', { name: 'Screen 1' })).toBeVisible();
+    expect(screen.getByTestId('layout-schedule-note').query()).toBeNull();
+  });
+
   it('with none, tells an editor where to assign it, and a Viewer only that there is none', async () => {
     listDisplays.mockResolvedValue([display(1, 1920, 1080, null)]);
     const editor = await renderLayoutEditor();

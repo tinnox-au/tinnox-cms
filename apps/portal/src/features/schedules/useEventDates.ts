@@ -7,7 +7,7 @@ import {
   type ScheduleEventDraft,
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
-import { useNow } from '../shared/index.ts';
+import { useNow } from '../shared/useNow.ts';
 
 export interface EventDatesOptions {
   readonly event: ScheduleEventDraft;

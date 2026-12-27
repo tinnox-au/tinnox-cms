@@ -7,6 +7,7 @@
 import {
   ABSOLUTE,
   type ApiErrorDetail,
+  type LayoutRef,
   LocalDateSchema,
   type PlaylistSummaryDto,
   type ScheduleDto,
@@ -20,12 +21,19 @@ import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 // ---------------------------------------------------------------------------
 // The editor's draft
 
+/** What an event shows: exactly one of the two is sent (docs/portal-v2/schedule-layouts.md). */
+export type EventContentKind = 'playlist' | 'layout';
+
 /** One weekly event as the form holds it. */
 export interface ScheduleEventDraft {
   /** Stable key for rendering and for the event's errors; not sent to the API. */
   readonly key: string;
+  /** Which of the two picks below is sent. The other stays, so a change of kind loses nothing. */
+  readonly kind: EventContentKind;
   /** '' while no playlist is chosen. */
   readonly playlistId: string;
+  /** With its name, which no list on the page holds; null while no layout is chosen. */
+  readonly layout: LayoutRef | null;
   /** Seven entries, Monday first: the days on which the event starts. */
   readonly days: readonly boolean[];
   /** '' or 'HH:mm', as a time field gives it. */
@@ -83,7 +91,9 @@ export function scheduleDraftFromDto(
     defaultPlaylistId: schedule.defaultPlaylist.id,
     events: schedule.events.map((event, index) => ({
       key: keys[index] ?? `saved-${String(index)}`,
-      playlistId: event.playlist.id,
+      kind: event.layout === null ? 'playlist' : 'layout',
+      playlistId: event.playlist?.id ?? '',
+      layout: event.layout,
       days: [...event.days],
       start: event.start,
       end: shownEnd(event.end),
@@ -97,7 +107,9 @@ export function scheduleDraftFromDto(
 export function newEventDraft(key: string): ScheduleEventDraft {
   return {
     key,
+    kind: 'playlist',
     playlistId: '',
+    layout: null,
     days: Array.from({ length: 7 }, () => true),
     start: '',
     end: '',
@@ -128,6 +140,80 @@ export function endsNextDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): b
 /** 00:00 to 00:00, which a time field cannot say by itself. */
 export function isWholeDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): boolean {
   return event.start === '00:00' && event.end === '00:00';
+}
+
+// ---------------------------------------------------------------------------
+// What an event shows (docs/portal-v2/schedule-layouts.md, section 6)
+
+/** The choice of what an event shows, in its order. */
+export const EVENT_CONTENT_CHOICES: readonly {
+  readonly value: EventContentKind;
+  readonly label: string;
+}[] = [
+  { value: 'playlist', label: 'Playlist' },
+  { value: 'layout', label: 'Layout' },
+];
+
+/** The name of that choice. */
+export const EVENT_CONTENT_LEGEND = 'Shows';
+
+/** Under an event's layout. */
+export const EVENT_LAYOUT_NOTE = 'The layout fills the whole screen for this event.';
+
+/** On the control that opens the layout picker: the chosen layout, or what to do. */
+export function layoutButtonText(layout: LayoutRef | null): string {
+  return layout?.name ?? 'Choose a layout';
+}
+
+/** Where "Open layout" leads; null while there is none to open. */
+export function layoutHref(layout: LayoutRef | null): string | null {
+  return layout === null ? null : `/layouts/${layout.id}`;
+}
+
+/** The id that is sent for the event; '' while nothing of its kind is chosen. */
+function contentId(event: ScheduleEventDraft): string {
+  return event.kind === 'layout' ? (event.layout?.id ?? '') : event.playlistId;
+}
+
+/**
+ * The editor offers a layout while they are switched on (`features.manifestV9` of the session),
+ * and otherwise while the saved schedule or the form holds one, so it can be changed or cleared.
+ */
+export function offersEventLayouts(
+  switchedOn: boolean,
+  saved: ScheduleDto,
+  draft: ScheduleDraft,
+): boolean {
+  return (
+    switchedOn ||
+    [scheduleDraftFromDto(saved), draft].some((d) => d.events.some((e) => e.kind === 'layout'))
+  );
+}
+
+/** The layouts the schedule's events show, each once. */
+export function scheduleLayoutIds(schedule: Pick<ScheduleDto, 'events'>): readonly string[] {
+  return [
+    ...new Set(schedule.events.flatMap(({ layout }) => (layout === null ? [] : [layout.id]))),
+  ];
+}
+
+/**
+ * Every playlist the schedule can play, each once: its default, its events' and those of the zones
+ * of `layouts`, which are the layouts of `scheduleLayoutIds`.
+ */
+export function schedulePlaylistIds(
+  schedule: Pick<ScheduleDto, 'defaultPlaylist' | 'events'>,
+  layouts: readonly {
+    readonly zones: readonly { readonly playlist: { readonly id: string } }[];
+  }[],
+): readonly string[] {
+  return [
+    ...new Set([
+      schedule.defaultPlaylist.id,
+      ...schedule.events.flatMap(({ playlist }) => (playlist === null ? [] : [playlist.id])),
+      ...layouts.flatMap(({ zones }) => zones.map((zone) => zone.playlist.id)),
+    ]),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -240,12 +326,16 @@ export function eventDateNotes(
   };
 }
 
-/** The help above the events, a paragraph each. */
-export function scheduleHelp(withDates: boolean): readonly string[] {
+/** The help above the events, a paragraph each: only of what the editor offers. */
+export function scheduleHelp(withDates: boolean, withLayouts: boolean): readonly string[] {
+  const newest = [
+    ...(withDates ? ['follow dates'] : []),
+    ...(withLayouts ? ['show layouts'] : []),
+  ].join(' or ');
   return [
-    'Events are checked from the top. When two events overlap, the higher one plays. If its playlist has nothing to show at that moment, the next event that applies plays. When no event applies, the default playlist plays.',
+    `Events are checked from the top. When two events overlap, the higher one plays. If its playlist${withLayouts ? ', or the main zone of its layout,' : ''} has nothing to show at that moment, the next event that applies plays. When no event applies, the default playlist plays.`,
     `${withDates ? 'Dates and times' : 'Times'} follow each screen’s site time zone. Images and apps change on the minute; a video finishes first. Nothing plays outside a screen’s working hours.`,
-    `Screens need player 0.4.0 or later to play events${withDates ? ', and the newest player to follow dates' : ''}. Reload the player page on each screen after this update; until then an older player keeps its last content and the screen’s page says so.`,
+    `Screens need player 0.4.0 or later to play events${newest === '' ? '' : `, and the newest player to ${newest}`}. Reload the player page on each screen after this update; until then an older player keeps its last content and the screen’s page says so.`,
   ];
 }
 
@@ -257,7 +347,8 @@ function descriptionToSave(text: string): string | null {
 
 function sameEvent(a: ScheduleEventDraft, b: ScheduleEventDraft): boolean {
   return (
-    a.playlistId === b.playlistId &&
+    a.kind === b.kind &&
+    contentId(a) === contentId(b) &&
     a.start === b.start &&
     a.end === b.end &&
     a.startDate === b.startDate &&
@@ -288,6 +379,7 @@ export function scheduleIsDirty(saved: ScheduleDto, draft: ScheduleDraft): boole
 /** The messages of one event, under the control each belongs to. */
 export interface ScheduleEventErrors {
   readonly playlistId?: string;
+  readonly layoutId?: string;
   readonly days?: string;
   /** Start and end share one message, shown under the pair. */
   readonly time?: string;
@@ -313,6 +405,17 @@ export type ScheduleDraftResult =
   | { readonly ok: true; readonly value: ScheduleInput }
   | { readonly ok: false; readonly errors: ScheduleErrors };
 
+/** Where the message about what an event shows sits: at the picker of its kind. */
+export const EVENT_CONTENT_SLOT = {
+  playlist: 'playlistId',
+  layout: 'layoutId',
+} as const satisfies Readonly<Record<EventContentKind, keyof ScheduleEventErrors>>;
+
+const CONTENT_MISSING: Readonly<Record<EventContentKind, string>> = {
+  playlist: 'Choose a playlist.',
+  layout: 'Choose a layout.',
+};
+
 /** What is wrong with one date field, or null. `day` names it: "first day", "last day". */
 function dateProblem(date: string, day: string): string | null {
   if (date === '' || dayOf(date) !== null) return null;
@@ -334,7 +437,9 @@ function datesProblem(event: ScheduleEventDraft): string | null {
 
 function eventProblems(event: ScheduleEventDraft): ScheduleEventErrors | null {
   const problems: { -readonly [slot in keyof ScheduleEventErrors]: string } = {};
-  if (event.playlistId === '') problems.playlistId = 'Choose a playlist.';
+  if (contentId(event) === '') {
+    problems[EVENT_CONTENT_SLOT[event.kind]] = CONTENT_MISSING[event.kind];
+  }
   if (!event.days.some(Boolean)) problems.days = 'Choose at least one day.';
   if (event.start === '' || event.end === '') {
     problems.time = 'Enter a start and an end time.';
@@ -387,7 +492,8 @@ export function validateScheduleDraft(draft: ScheduleDraft): ScheduleDraftResult
       description: descriptionToSave(draft.description),
       defaultPlaylistId: draft.defaultPlaylistId,
       events: draft.events.map((event) => ({
-        playlistId: event.playlistId,
+        playlistId: event.kind === 'playlist' ? event.playlistId : null,
+        layoutId: event.kind === 'layout' ? (event.layout?.id ?? null) : null,
         days: [...event.days],
         start: event.start,
         end: storedEnd(event.end),
@@ -399,7 +505,6 @@ export function validateScheduleDraft(draft: ScheduleDraft): ScheduleDraftResult
 }
 
 const EVENT_SLOTS: Readonly<Record<string, keyof ScheduleEventErrors>> = {
-  playlistId: 'playlistId',
   days: 'days',
   start: 'time',
   end: 'time',
@@ -410,9 +515,10 @@ const EVENT_SLOTS: Readonly<Record<string, keyof ScheduleEventErrors>> = {
 /**
  * A refusal's field details as messages at the controls. The API names the fields of this
  * body with dots (`ScheduleInputSchema`): `name`, `description`, `defaultPlaylistId`,
- * `events.2.playlistId`, `events.0.days`, `events.1.start`, `events.1.end`,
- * `events.1.startDate`, `events.1.endDate`; a bare `events.1` is the event's times. Anything
- * else (an unknown path, an index with no event) goes to `form`. The first message per slot wins.
+ * `events.2.playlistId`, `events.2.layoutId`, `events.0.days`, `events.1.start`, `events.1.end`,
+ * `events.1.startDate`, `events.1.endDate`; a bare `events.1` is the event's times. A
+ * message about either id sits at the picker that is shown. Anything else (an unknown path, an
+ * index with no event) goes to `form`. The first message per slot wins.
  */
 export function scheduleErrorsFromApi(
   details: readonly ApiErrorDetail[],
@@ -437,7 +543,12 @@ export function scheduleErrorsFromApi(
       first === 'events' && second !== undefined && /^\d+$/.test(second)
         ? draft.events[Number(second)]
         : undefined;
-    const slot = third === undefined ? 'time' : EVENT_SLOTS[third];
+    const slot =
+      third === undefined
+        ? 'time'
+        : event !== undefined && (third === 'playlistId' || third === 'layoutId')
+          ? EVENT_CONTENT_SLOT[event.kind]
+          : EVENT_SLOTS[third];
     if (event === undefined || slot === undefined) {
       top.form ??= message;
       continue;
@@ -495,6 +606,7 @@ export interface ScheduleErrorEntry {
 /** The first control of each slot of an event, by the suffix of its test id. */
 const EVENT_TARGETS: readonly (readonly [keyof ScheduleEventErrors, string])[] = [
   ['playlistId', 'playlist'],
+  ['layoutId', 'layout'],
   ['days', 'day-0'],
   ['time', 'start'],
   ['startDate', 'start-date'],

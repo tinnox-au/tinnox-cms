@@ -23,6 +23,16 @@ const IN_USE = new ApiRequestError({
   ],
   fromApi: true,
 });
+const IN_SCHEDULE = new ApiRequestError({
+  status: 409,
+  code: 'layout_in_use',
+  message: 'This layout is used by a schedule. Change the schedule first.',
+  details: [
+    { path: 'schedule', message: 'Shop week' },
+    { path: 'schedule', message: 'Weekend' },
+  ],
+  fromApi: true,
+});
 const LOBBY = { id: ID(1), name: 'Lobby' };
 const noop = () => undefined;
 
@@ -34,12 +44,13 @@ async function openDialog(
   assignedDisplayCount: number,
   screens?: readonly DisplayRef[],
   licence?: typeof LOCKED_LICENCE,
+  scheduleCount = 0,
 ) {
   const screen = await render(
     <WithSession role="editor" licence={licence}>
       <MemoryRouter>
         <DeleteLayoutDialog
-          layout={{ id: ID(9), name: 'Foyer band', assignedDisplayCount }}
+          layout={{ id: ID(9), name: 'Foyer band', assignedDisplayCount, scheduleCount }}
           screens={screens}
           onClose={noop}
           onDeleted={noop}
@@ -84,6 +95,35 @@ describe('DeleteLayoutDialog', () => {
     const { dialog } = await openDialog(0, []);
     await expect.element(dialog).toMatchTextContent(/removed for good/);
     await expect.element(dialog).not.toMatchTextContent(/Assigned to/);
+  });
+
+  it('says up front that schedules use the layout, with the way to them', async () => {
+    const { dialog } = await openDialog(0, [], undefined, 2);
+    await expect.element(dialog.getByText('Used by 2 schedules')).toBeVisible();
+    await expect
+      .element(dialog)
+      .toMatchTextContent(/Change the schedule first, or this delete will be refused\./);
+    await expect
+      .element(dialog.getByRole('link', { name: 'Go to Schedules' }))
+      .toHaveAttribute('href', '/schedules');
+    await expect.element(dialog).not.toMatchTextContent(/removed for good/);
+    await expect.element(dialog).not.toMatchTextContent(/Assigned to/);
+  });
+
+  it('names the schedules of the refusal', async () => {
+    deleteLayout.mockRejectedValue(IN_SCHEDULE);
+    const { screen, dialog } = await openDialog(0, [], undefined, 2);
+    await screen.getByTestId('layouts-delete-dialog-confirm').click();
+    const refusal = dialog.getByRole('alert');
+    await expect
+      .element(refusal)
+      .toMatchTextContent(/This layout is used by a schedule\. Change the schedule first\./);
+    const names = refusal
+      .getByRole('listitem')
+      .elements()
+      .map((item) => item.textContent);
+    expect(names).toEqual(['Shop week', 'Weekend']);
+    expect(dialog.getByText('Used by 2 schedules').query()).toBeNull();
   });
 
   it('shows the refusal in place of the warning, and says it once', async () => {

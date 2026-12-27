@@ -157,6 +157,7 @@ const SCHEDULE: ScheduleDto = {
   events: [
     {
       playlist: { id: ID(21), name: 'Evening board' },
+      layout: null,
       days: [true, true, true, true, true, true, true],
       start: '17:00',
       end: '21:00',
@@ -202,6 +203,7 @@ const LAYOUT: LayoutDto = {
     },
   ],
   assignedDisplayCount: 1,
+  scheduleCount: 0,
   createdAt: T,
   updatedAt: T,
 };
@@ -248,6 +250,35 @@ describe('ContentCard: a web page on a screen that shows it inside the player’
       .element(screen.getByTestId(NOTE))
       .toHaveTextContent(webPageOnScreenNote(scheduled) ?? '');
     expect(getSchedule).toHaveBeenCalledWith(ID(30), expect.anything());
+  });
+
+  it('warns for a schedule when a zone of a layout that an event shows holds a web page', async () => {
+    const [event] = SCHEDULE.events;
+    if (event === undefined) throw new Error('an event expected');
+    const shown = { ...event, playlist: null, layout: { id: LAYOUT.id, name: LAYOUT.name } };
+    // Two events with the same layout: it is read once each time the schedule is.
+    getSchedule.mockResolvedValue({ ...SCHEDULE, events: [event, shown, shown] });
+    getLayout.mockResolvedValue(LAYOUT);
+    listPlaylists.mockResolvedValue([summary(20, false), summary(21, false), summary(22, true)]);
+    const screen = await renderCard(SCHEDULED, ready(WITHOUT_WEB_PAGE));
+    await expect
+      .element(screen.getByTestId(NOTE))
+      .toHaveTextContent(webPageOnScreenNote(SCHEDULED) ?? '');
+    expect(new Set(getLayout.mock.calls.map(([id]) => id))).toEqual(new Set([LAYOUT.id]));
+    expect(getLayout.mock.calls.length).toBe(getSchedule.mock.calls.length);
+  });
+
+  it('says nothing for a schedule when a layout that it shows cannot be read', async () => {
+    const [event] = SCHEDULE.events;
+    if (event === undefined) throw new Error('an event expected');
+    const shown = { ...event, playlist: null, layout: { id: LAYOUT.id, name: LAYOUT.name } };
+    getSchedule.mockResolvedValue({ ...SCHEDULE, events: [shown] });
+    getLayout.mockRejectedValue(new Error('offline'));
+    listPlaylists.mockResolvedValue([summary(20, false), summary(22, true)]);
+    const screen = await renderCard(SCHEDULED, ready(WITHOUT_WEB_PAGE));
+    await expect.poll(() => getLayout.mock.settledResults[0]?.type).toBe('rejected');
+    await expect.element(screen.getByText('No items').first()).toBeVisible();
+    expect(screen.getByTestId(NOTE).query()).toBeNull();
   });
 
   it('warns for a layout when another zone’s playlist holds a web page', async () => {

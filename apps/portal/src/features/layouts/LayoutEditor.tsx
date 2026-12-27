@@ -31,7 +31,7 @@ import {
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
-import { LayoutScreens } from './LayoutScreens.tsx';
+import { LayoutScheduleNote, LayoutScreens } from './LayoutScreens.tsx';
 import { LayoutSizeWarnings } from './LayoutSizeWarnings.tsx';
 import { LayoutZoneActions } from './LayoutZoneActions.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
@@ -309,6 +309,7 @@ export function LayoutEditor({
                     count={saved.assignedDisplayCount}
                     screens={editor.screens}
                   />
+                  <LayoutScheduleNote count={saved.scheduleCount} />
                 </Fact>
                 <Fact label="Created" time={saved.createdAt} />
                 <Fact label="Updated" time={saved.updatedAt} />

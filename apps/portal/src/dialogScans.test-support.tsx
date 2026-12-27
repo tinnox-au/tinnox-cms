@@ -385,6 +385,7 @@ export function layout(n: number): LayoutDto {
       },
     ],
     assignedDisplayCount: 0,
+    scheduleCount: 0,
     createdAt: T,
     updatedAt: T,
   };
@@ -1270,7 +1271,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <DeleteLayoutDialog
               onReread={noop}
-              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 0 }}
+              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 0, scheduleCount: 0 }}
               onClose={noop}
               onDeleted={noop}
               rowFocus="opener"
@@ -1285,8 +1286,23 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           <Host>
             <DeleteLayoutDialog
               onReread={noop}
-              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 2 }}
+              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 2, scheduleCount: 0 }}
               screens={[{ id: ID(2), name: 'Lobby' }]}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'DeleteLayoutDialog',
+        name: 'delete layout dialog, in a schedule',
+        element: () => (
+          <Host>
+            <DeleteLayoutDialog
+              onReread={noop}
+              layout={{ id: ID(1), name: 'Layout 1', assignedDisplayCount: 0, scheduleCount: 2 }}
               onClose={noop}
               onDeleted={noop}
               rowFocus="opener"
