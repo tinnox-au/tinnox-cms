@@ -1292,6 +1292,7 @@ from: CMS-17
 - 27 Dec: Linux proposal, pull request 396. On the bench Pi videos play with sound to HDMI without a click. A 5.1 and a stereo video close together leave one silent. Nobody has listened yet: needs a television with speakers or wired earphones. Framed web pages would be heard unless blocked.
 - 27 Dec: Pull request 395: main merged in with layouts in schedules (378), all of the player's tests pass, checks run again. In a schedule's layout only the main zone is heard so far; the rest is for row 5 of the design.
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
+- 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted). Sound setting 397 is in its last round of checks.
 
 ### CMS-243
 from: CMS-218
