@@ -378,7 +378,8 @@ Resources:
       Protocol: email
       Endpoint: !Ref AlarmEmail
 
-  # Two periods in a row, so that one time-out on a busy server raises nothing. No line at all
+  # Three periods in a row: a busy server can fail the first two or three self-tests after a
+  # restart, up to four minutes apart, and then recover, which must raise nothing. No line at all
   # is the normal state, and also that of a worker that is not running: this alarm does not
   # tell of that.
   WorkerRefusingAlarm:
@@ -392,8 +393,8 @@ Resources:
       MetricName: WorkerRefusing
       Statistic: Sum
       Period: 300
-      EvaluationPeriods: 2
-      DatapointsToAlarm: 2
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
       Threshold: 1
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching

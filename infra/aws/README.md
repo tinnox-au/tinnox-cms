@@ -605,25 +605,36 @@ Leave out a parameter that the stack does not have yet; its default is used. A p
 out by mistake goes back to its default. Look at the change set in the CloudFormation console:
 it should add `WorkerRefusingFilter`, `WorkerRefusingAlarm`, `AlarmTopic` and
 `AlarmTopicEmail`. **Do not run it if it replaces or changes `Server` or `DataVolume`**; see
-"Replacing the server". After it has run, open the link in the e-mail that AWS sends to the
-address: until then AWS sends it nothing else. The alarm counts a line that a worker released before it
-does not write, so release as well.
+"Replacing the server". After it has run:
 
-**To test it without breaking the worker**: `aws cloudwatch set-alarm-state --alarm-name
-tinnox-cms-test-uploads-refused --state-value ALARM --state-reason test` sends the e-mail; the
-alarm goes back to OK at its next check, which sends the second one.
+1. Open the link in the e-mail that AWS sends to the address, within two days. Until then AWS
+   sends it nothing else, and after that the link is dead: empty `AlarmEmail`, then set it again.
+2. Release, if the running release is older than the alarm: its worker does not write the line
+   that the alarm counts.
+3. Test it, which does not touch the worker. Two e-mails must arrive: this one, and a second
+   when the alarm goes back to OK at its next check. Without them the alarm tells nobody.
+
+   ```bash
+   aws cloudwatch set-alarm-state --alarm-name tinnox-cms-test-uploads-refused --state-value ALARM --state-reason test
+   ```
 
 **When it goes off**, every upload is refused with "The server could not check this file when
 it was uploaded". Nothing else is affected, and files that were refused must be uploaded again.
 
 1. In the log group, search for `worker_mode`. The latest line lists what did not hold, in
    `failures`.
-2. `Landlock is not available`: the running kernel does not have it switched on. Go back to
-   the kernel from before the update, and restart the server.
+2. `the probe ended with 122`: the sandbox's Landlock step failed, most likely because the
+   running kernel does not have it switched on. On the server,
+   `cat /sys/kernel/security/lsm` must name `landlock`. If it does not, go back to the kernel
+   from before the update: `ls /boot/vmlinuz-*`, `sudo grubby --set-default /boot/vmlinuz-…`,
+   then restart the server. `Landlock is not available` without the 122 does not mean this: it
+   follows whenever the probe gave no answer.
 3. Only `the document canary` is named: PDFs fail and the rest would work. Set
    `MEDIA_DOCUMENTS_ENABLED` to `false` among the API's parameters and release again.
-4. Anything else: the line says which step of the self-test failed. `ran out of time` on a
-   busy server clears by itself, because the worker tests itself again every minute.
+4. `did not run to its end` or `ran out of time`: the server was too busy. It clears by itself,
+   because the worker tests itself again every minute; if it does not, look at what keeps the
+   server busy.
+5. Anything else: the line names the step of the self-test that failed.
 
 There is no switch that runs the worker without its sandbox, on purpose.
 
