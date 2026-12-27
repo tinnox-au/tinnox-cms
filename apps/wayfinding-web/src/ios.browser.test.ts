@@ -81,6 +81,9 @@ describe('typing in the search box on a phone', () => {
     // now, they would be under the finger and take the press.
     box().blur();
     expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
+    // Nor when the page is drawn again, as it is each second.
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
     document.querySelector<HTMLElement>('#destination-picker .place[data-ref]')?.click();
     // The start's picker comes next, by itself.
     expect(byId('start-picker').hidden).toBe(false);
