@@ -182,7 +182,7 @@ None.
 | Id | What | Decided |
 |---|---|---|
 | CMS-91 | HDMI-CEC display power for TV/LCD screens (Yodeck Turn monitor ON/OFF); deferred, after CMS-81 and a half-day bench spike | Michael, 11 Dec |
-| CMS-85 | LED output report, deferred: window size and pixel ratio as first fields of heartbeat v3, Overview line, mismatch warning. Before first unattended LED site | Michael, 11 Dec |
+| CMS-85 | LED output report, deferred: window size, pixel ratio first in a later heartbeat version, Overview line, mismatch warning. Before first unattended LED site | Michael, 11 Dec |
 | CMS-90 | Output mode per screen from the CMS, deferred: reopen when a named site needs a remote mode change and a faster device poll exists | Michael, 11 Dec |
 | CMS-103 | Open sign-up phase 5: public sign-up, licence codes for hardware, organisation deletion tool; opens with the website's pricing page | Michael, 17 Dec |
 | CMS-119 | Merge queue on main, deferred: needs Enterprise Cloud once the repo is private (deployment plan 8.2); board commits to main may restart queued runs | Michael, 19 Dec |
