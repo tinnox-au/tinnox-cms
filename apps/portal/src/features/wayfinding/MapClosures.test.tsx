@@ -49,7 +49,9 @@ const onReread = vi.fn();
 
 const page = (role: Role, on: boolean, map: WayfindingMapDto, sites = SITES) => (
   <AuthenticatedProvider
-    session={sessionFor(role, { features: { webPages: false, wayfinding: on, directory: true } })}
+    session={sessionFor(role, {
+      features: { webPages: false, wayfinding: on, directory: true, manifestV8: true },
+    })}
   >
     <ToastProvider>
       <main>
@@ -256,7 +258,7 @@ describe('the list', () => {
     render(
       <AuthenticatedProvider
         session={sessionFor(role, {
-          features: { webPages: false, wayfinding: true, directory: true },
+          features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
           licence,
         })}
       >

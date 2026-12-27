@@ -384,6 +384,12 @@ What follows from that:
   ends, so the playlist is tried afresh the next time its event comes on. Each try
   restarts the playlist that was on air at its first item.
   `all_failed` and the `faulted` phase now mean that the default playlist failed.
+- **Dates (manifest v8, CMS-199).** An event of version 8 also has a first and a last day,
+  null for no limit, and `eventCovers` reads them: the day on which the event started must
+  lie within them, so one that runs past midnight on its last day still ends at its own
+  time. It begins and ends offline too. The Chrome-tab player reads version 8; the device
+  player refuses it until its two releases of stored-state level 4
+  (`docs/portal-v2/schedule-event-dates.md` section 4).
 - **Daylight saving** follows the wall clock, as working hours do: an event wholly inside
   the skipped hour does not play that day, one that starts inside it starts when the
   clock resumes, and in the repeated hour an event edge applies twice.
@@ -742,11 +748,11 @@ signed in: a shown page can frame other sites, which would open with that profil
 ### Maps and directories (manifest v7, wayfinding step 3.3)
 
 A wayfinding item draws a map of the Wayfinding app (CMS-117; `docs/wayfinding-plan.md`
-sections 6.5 and 14.22), and a Directory app is a built-in app that only version 7 carries
+sections 6.5 and 14.22), and a Directory app is a built-in app that no version before 7 carries
 (CMS-142).
 
 **Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
-(`PLAYER_MANIFEST_VERSION`), the device player since 0.11.0, whose supervisor writes stored-state
+(`PLAYER_MANIFEST_VERSION`, now 8), the device player since 0.11.0, whose supervisor writes stored-state
 level 3 (`DEVICE_STORED_MANIFEST_VERSION` is 7). The device player of 0.10.0 took version 6: its
 supervisor read level 3 and still wrote level 2, so version 7 was reported as
 `manifest_unsupported_version`. A device takes 0.11.0 only after it has run 0.10.0.
@@ -857,11 +863,11 @@ fakes for the state store, the asset store, the API and the presenter, plus
   two zones; the device of the first level 3 release refusing version 7. `makeMap`,
   `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
   (`core/maps.test-support.ts`);
-- manifest v2 to v7 accepted in sync, version 8 refused, and version 6 refused by a player
-  whose platform stores versions 1 to 5 (the device in 0.8.0; from 0.11.0 the device platform
-  takes version 7, `platform/local-transport.test.ts`); a refused manifest's
-  publication is remembered, so a heartbeat hint for it does not wake the loop; a stored
-  v1 record and a stored v4 record load from IndexedDB. Test data: `makeManifest` in
+- manifest v2 to v8 accepted in sync, version 9 refused, version 8 refused by the device
+  (its platform takes version 7 from 0.11.0, `platform/local-transport.test.ts`), and version 6
+  refused by a player whose platform stores versions 1 to 5 (the device in 0.8.0); a refused
+  manifest's publication is remembered, so a heartbeat hint for it does not wake the loop; a
+  stored v1, v4 and v8 record load from IndexedDB. Test data: `makeManifest` in
   `core/fakes.test-support.ts` builds v1, `makeManifestV2` builds v2, `makeManifestV3`
   builds v3 and `makeManifestV4(playlists, events, overrides)` builds v4 (`playlists` are
   `{ items, transition?, shuffle? }` objects, `events` are manifest events);

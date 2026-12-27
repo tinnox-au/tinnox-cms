@@ -1,0 +1,11 @@
+# Half a minute after boot, then every two minutes: the provider's addresses may change.
+[Unit]
+Description=TINNOX: keep the data fetcher's firewall sets in step with the network
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=2min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

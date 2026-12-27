@@ -1,0 +1,20 @@
+# Loads the firewall around the data fetcher (firewall.nft) before Docker starts, at every boot.
+# Docker requires this unit (docker.service.d/20-tinnox-data-fetcher.conf): if the rules cannot
+# be loaded, no container starts, the API included, until someone repairs it. That is the price
+# of never running the data fetcher's container without its wall.
+[Unit]
+Description=TINNOX: the firewall around the data fetcher
+DefaultDependencies=no
+After=local-fs.target
+Before=docker.service network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/tinnox/data-fetcher/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/tinnox/data-fetcher/firewall.nft
+ExecStop=/usr/sbin/nft delete table inet tinnox_data_fetcher
+
+[Install]
+WantedBy=multi-user.target

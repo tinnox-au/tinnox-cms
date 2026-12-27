@@ -1,7 +1,18 @@
 import fc from 'fast-check';
-import { ManifestV4Schema, type ManifestV4, type WorkingHours } from '@tinnox/contracts';
+import {
+  ManifestV4Schema,
+  ManifestV8Schema,
+  type ManifestV4,
+  type WorkingHours,
+} from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
-import { KNOWN_ZONES, UNKNOWN_ZONES, momentArb } from './time-rules.test-support.ts';
+import {
+  datedMomentArb,
+  KNOWN_ZONES,
+  momentArb,
+  UNKNOWN_ZONES,
+  type DatedManifest,
+} from './time-rules.test-support.ts';
 import { playableIndexes } from './time-rules.ts';
 
 // Adoption plan section 4.4, property 2, and D11: every run draws a fresh seed, and a failure
@@ -60,17 +71,32 @@ function open(hours: WorkingHours | null, wall: Wall): boolean {
   );
 }
 
-function covers(rule: { days: boolean[]; start: string; end: string }, wall: Wall): boolean {
+interface Rule {
+  readonly days: readonly boolean[];
+  readonly start: string;
+  readonly end: string;
+  readonly startDate?: string | null;
+  readonly endDate?: string | null;
+}
+
+/** Whether an event that starts `ago` days before the wall clock's day has its dates around it. */
+function inDates(rule: Rule, wall: Wall, ago: number): boolean {
+  const noon = new Date(`${wall.stamp.slice(0, 10)}T12:00:00Z`);
+  noon.setUTCDate(noon.getUTCDate() - ago);
+  const started = noon.toISOString().slice(0, 10);
+  return (rule.startDate ?? '') <= started && started <= (rule.endDate ?? '~');
+}
+
+function covers(rule: Rule, wall: Wall): boolean {
   const [start, end, t] = [minutesOf(rule.start), minutesOf(rule.end), wall.minute];
-  if (end > start) return rule.days[wall.day] === true && start <= t && t < end;
-  return (
-    (rule.days[wall.day] === true && t >= start) ||
-    (rule.days[(wall.day + 6) % 7] === true && t < end)
-  );
+  const today = rule.days[wall.day] === true && inDates(rule, wall, 0);
+  if (end > start) return today && start <= t && t < end;
+  const yesterday = rule.days[(wall.day + 6) % 7] === true && inDates(rule, wall, 1);
+  return (today && t >= start) || (yesterday && t < end);
 }
 
 /** The slice each manifest index is in, from the playlist counts. */
-function sliceOf(m: ManifestV4): number[] {
+function sliceOf(m: ManifestV4 | DatedManifest): number[] {
   return m.schedule.playlists.flatMap((p, s) => Array.from({ length: p.count }, () => s));
 }
 
@@ -79,7 +105,11 @@ function sliceOf(m: ManifestV4): number[] {
  * plays the default playlist whole; outside hours nothing; otherwise the first covering event
  * whose playlist has something in its window, skipping failed playlists, then the default.
  */
-function oracle(m: ManifestV4, epochMs: number, skip: ReadonlySet<number>): number[] {
+function oracle(
+  m: ManifestV4 | DatedManifest,
+  epochMs: number,
+  skip: ReadonlySet<number>,
+): number[] {
   const slice = sliceOf(m);
   const indexes = (s: number) => slice.flatMap((owner, i) => (owner === s ? [i] : []));
   const wall = epochMs < Date.parse(m.createdAt) - 300_000 ? null : oracleWall(epochMs, m.timeZone);
@@ -108,6 +138,14 @@ describe('time-rules generators: self-checks', () => {
       }),
     );
   });
+
+  it('manifests with dates parse with ManifestV8Schema', () => {
+    fc.assert(
+      fc.property(datedMomentArb(fc.constantFrom(...KNOWN_ZONES)), ({ manifest }) => {
+        expect(ManifestV8Schema.safeParse(manifest).error?.issues ?? []).toEqual([]);
+      }),
+    );
+  });
 });
 
 describe('playableIndexes: properties (property 2)', () => {
@@ -118,6 +156,17 @@ describe('playableIndexes: properties (property 2)', () => {
         expect(new Set(playing.map((i) => sliceOf(manifest)[i])).size).toBeLessThanOrEqual(1);
         expect(playing).toEqual(oracle(manifest, epochMs, skip));
       }),
+    );
+  });
+
+  it('the same with a first and a last day on the events (version 8)', () => {
+    fc.assert(
+      fc.property(
+        datedMomentArb(fc.constantFrom(...KNOWN_ZONES)),
+        ({ manifest, epochMs, skip }) => {
+          expect(playableIndexes(manifest, epochMs, skip)).toEqual(oracle(manifest, epochMs, skip));
+        },
+      ),
     );
   });
 

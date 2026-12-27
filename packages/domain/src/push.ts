@@ -2,16 +2,13 @@ import {
   isAppItem,
   isWayfindingItem,
   isWebItem,
-  MANIFEST_SCHEMA_VERSION_V4,
-  MANIFEST_SCHEMA_VERSION_V5,
-  MANIFEST_SCHEMA_VERSION_V6,
-  MANIFEST_SCHEMA_VERSION_V7,
   manifestV2Facts,
   type AppContent,
   type Manifest,
   type ManifestAssetV1,
   type ManifestAssetV2,
   type ManifestSchedule,
+  type ManifestScheduleV8,
   type ManifestWebFallback,
   type ManifestZone,
   type PushState,
@@ -108,9 +105,10 @@ function sameRun(a: Run, b: Run): boolean {
 
 /**
  * Compared key by key, as `sameHours`: the playlists (count, transition, shuffle) and the
- * events in order (playlist, each of the seven days, start, end). Never `JSON.stringify`.
+ * events in order (playlist, each of the seven days, start, end, and the first and the last
+ * day, which a version before 8 does not have). Never `JSON.stringify`.
  */
-function sameSchedule(a: DraftSchedule, b: ManifestSchedule): boolean {
+function sameSchedule(a: DraftSchedule, b: ManifestSchedule | ManifestScheduleV8): boolean {
   return (
     a.playlists.length === b.playlists.length &&
     a.playlists.every((playlist, i) => {
@@ -126,7 +124,9 @@ function sameSchedule(a: DraftSchedule, b: ManifestSchedule): boolean {
         event.days.length === other.days.length &&
         event.days.every((day, d) => day === other.days[d]) &&
         event.start === other.start &&
-        event.end === other.end
+        event.end === other.end &&
+        event.startDate === ('startDate' in other ? other.startDate : null) &&
+        event.endDate === ('endDate' in other ? other.endDate : null)
       );
     })
   );
@@ -210,7 +210,7 @@ function sameContent(a: AppContent, b: AppContent): boolean {
  * changed fit. With a schedule or a layout the play list is every playlist's
  * (or zone's) items in one list, so a changed item is reported at its flat
  * index; last comes the schedule itself (each playlist's item count, transition
- * and shuffle, and the events in order: playlist, days, start, end) or the
+ * and shuffle, and the events in order: playlist, days, start, end, first and last day) or the
  * zones (each zone's rectangle, item count, transition and shuffle).
  *
  * Not compared: `publicationId`, `createdAt` and `muted`: the first two
@@ -334,20 +334,10 @@ export function firstDraftManifestDifference(
       return { kind: 'item', index, field: 'availableUntil' };
     }
   }
-  // Version 4 always has a schedule and version 5 zones; versions 6 and 7 may have either, or
-  // neither.
-  const schedule =
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V4 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V7
-      ? (manifest.schedule ?? null)
-      : null;
-  const zones =
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V5 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6 ||
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V7
-      ? (manifest.zones ?? null)
-      : null;
+  // Version 4 always has a schedule and version 5 zones; versions from 6 may have either, or
+  // neither. Read by presence, so a new version needs no line here.
+  const schedule = 'schedule' in manifest ? (manifest.schedule ?? null) : null;
+  const zones = 'zones' in manifest ? (manifest.zones ?? null) : null;
   if (
     draft.schedule === null
       ? schedule !== null

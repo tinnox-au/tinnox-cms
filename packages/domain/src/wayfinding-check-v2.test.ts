@@ -2005,6 +2005,29 @@ describe('the door of a public place', () => {
     );
   });
 
+  it('names the door the route finder takes, where paths are as near but for a micrometre', () => {
+    // From the Gate c is the nearest, b 0.64 micrometres further and a 1.4: as near as c is b
+    // alone, and by reference it is before c.
+    const { map } = JSON.parse(
+      readFileSync(new URL('../test/wayfinding-cases/near-ties.json', import.meta.url), 'utf8'),
+    ) as { map: WayfindingMapV2 };
+    const hidden = map.paths.features.map((path) => ({
+      ...path,
+      properties: {
+        ...path.properties,
+        audience: ['a', 'b', 'c'].includes(path.properties.ref ?? '')
+          ? ('hidden' as const)
+          : path.properties.audience,
+      },
+    }));
+    for (const features of [hidden, [...hidden].reverse()]) {
+      const faults = faultsOf({ ...map, paths: { ...map.paths, features } });
+      expect(faults.find(({ featureRef }) => featureRef === 'gate')?.message).toMatch(
+        /the path nearest to it \(path \d "b", 11\.83 m away\) is hidden/,
+      );
+    }
+  });
+
   it('accepts a public path as near as the hidden one, and a hidden place at a hidden door', () => {
     // The place stands on the junction where a public path and a hidden one both end.
     const junction = yard(

@@ -1,6 +1,6 @@
 import {
   isMapFile,
-  MANIFEST_SCHEMA_VERSION_V7,
+  MANIFEST_SCHEMA_VERSION_V8,
   type ManifestVersion,
   parseManifest,
   type ManifestFile,
@@ -13,12 +13,13 @@ import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts
 import { readStoredMap } from './maps.ts';
 
 /**
- * The newest manifest version the player's code reads: 7, with maps and directories (CMS-117,
- * CMS-142). What a running player takes from the server is its platform's `manifestVersion`,
- * which on the device is what its supervisor may store (PlayerPlatform): 7 since release 0.11.0,
- * and still 6 in 0.10.0, which first read stored-state level 3.
+ * The newest manifest version the player's code reads: 8, with dates on a schedule's events
+ * (CMS-199). What a running player takes from the server is its platform's `manifestVersion`:
+ * all of it in a Chrome tab, and on the device what its supervisor may store (PlayerPlatform),
+ * which is 7 since release 0.11.0 and stays 7 until the two releases of stored-state level 4
+ * (docs/portal-v2/schedule-event-dates.md section 4).
  */
-export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V7;
+export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V8;
 import { retryAfterMsOf } from './retry-after.ts';
 import {
   AbortedError,

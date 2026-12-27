@@ -21,7 +21,7 @@
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
- *   - DIRECTORY_APPS_ENABLED is exactly "true" or "false";
+ *   - DIRECTORY_APPS_ENABLED and MANIFEST_V8_ENABLED are exactly "true" or "false";
  *   - WEB_PAGES_ENABLED is exactly "true" or "false"; WEB_PAGES_TEST_SUFFIX, when set, is a name
  *     under the reserved .test domain.
  * Extra rules when NODE_ENV=production:
@@ -206,6 +206,17 @@ const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
+   * Whatever only manifest version 8 carries (CMS-199; docs/portal-v2/schedule-event-dates.md
+   * section 6, decided 2026-12-26): "true" lets it be saved and pushed; "false" (default) holds it
+   * back until the environment's players read version 8. The dates of schedule events (CMS-199)
+   * and the text app's new settings (CMS-200) share it. No route asks it yet. Any other value
+   * stops the API at start-up.
+   */
+  MANIFEST_V8_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
    * The end-to-end stack only (design section 9): one name under the reserved `.test` domain
    * whose hosts a web page's address may name, where the address rules refuse every other
    * reserved name. Production refuses to set it (T16). Lower case, as a host is after parsing.
@@ -385,6 +396,8 @@ export interface AppConfig {
   readonly mediaDocumentsEnabled: boolean;
   /** DIRECTORY_APPS_ENABLED: a directory may be created, added to a playlist and published (CMS-142). */
   readonly directoryAppsEnabled: boolean;
+  /** MANIFEST_V8_ENABLED: what only manifest version 8 carries may be saved and pushed (CMS-199). */
+  readonly manifestV8Enabled: boolean;
   /** Web pages on screens (CMS-18). */
   readonly webPages: {
     /** WEB_PAGES_ENABLED: the environment's switch. The organisation's flag is the other. */
@@ -850,6 +863,7 @@ export function loadConfig(
     mediaJobsDir: absoluteFromRepo(e.MEDIA_JOBS_DIR),
     mediaDocumentsEnabled: e.MEDIA_DOCUMENTS_ENABLED,
     directoryAppsEnabled: e.DIRECTORY_APPS_ENABLED,
+    manifestV8Enabled: e.MANIFEST_V8_ENABLED,
     webPages: Object.freeze({ enabled: e.WEB_PAGES_ENABLED, addressRules: webAddressRules }),
     trustProxy: 'value' in trustProxy ? trustProxy.value : false,
     secureCookies,

@@ -7,12 +7,14 @@ import type {
   ManifestAssetV1,
   ManifestItem,
   ManifestScheduleEvent,
+  ManifestScheduleEventV8,
   ManifestV1,
   ManifestV2,
   ManifestV3,
   ManifestV4,
   ManifestV5,
   ManifestV6,
+  ManifestV8,
   ManifestWebItem,
   MediaUrlsResponse,
   PlayerError,
@@ -183,6 +185,24 @@ export function makeManifestV4(
         transition: playlist.transition ?? 'cut',
         shuffle: playlist.shuffle ?? false,
       })),
+      events: events.map((event) => ({ ...event, days: [...event.days] })),
+    },
+    ...overrides,
+  };
+}
+
+/** A v8 manifest: `makeManifestV4`'s with a first and a last day on every event (CMS-199). */
+export function makeManifestV8(
+  playlists: readonly TestPlaylist[],
+  events: readonly ManifestScheduleEventV8[],
+  overrides: Partial<ManifestV8> = {},
+): ManifestV8 {
+  const { schedule, ...base } = makeManifestV4(playlists, events);
+  return {
+    ...base,
+    schemaVersion: 8,
+    schedule: {
+      playlists: schedule.playlists,
       events: events.map((event) => ({ ...event, days: [...event.days] })),
     },
     ...overrides,
