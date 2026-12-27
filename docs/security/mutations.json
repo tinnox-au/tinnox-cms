@@ -3838,8 +3838,8 @@
           "title": "[B21] holds the zone of a layout to the run of the list the index lies in"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "d9d763def518cebf1759ef4bb1d7971362014c81063a59f1764da1d713d6c50c"
+      "failedOn": "2026-12-27",
+      "digest": "c39b83af40b2d4fefcc3c36110bdb7b5fc805f1d043af95ac902a045710e38cd"
     },
     {
       "id": "play-record-window-off",
@@ -4974,7 +4974,7 @@
         }
       ],
       "failedOn": "2026-12-27",
-      "digest": "906a2914b1be7112f6baa723751276faa110b433a61dcf6ecae73b7ea88937e5"
+      "digest": "ddb3e7feba32df79e9b528fc10803687b1c9384f4969615d0a3391c8f421bf4b"
     },
     {
       "id": "web-pages-environment-switch-ignored",
@@ -4997,7 +4997,7 @@
         }
       ],
       "failedOn": "2026-12-27",
-      "digest": "deb30afa064f3c729e0aeea2a486a9371d3e80ff09384e0d59aea814af44f6dd"
+      "digest": "48759bfaf5049dcb0e3932167fbf10b5142cc7c4d51e0fc51e74840b2bbdc804"
     },
     {
       "id": "web-item-added-while-switched-off",
