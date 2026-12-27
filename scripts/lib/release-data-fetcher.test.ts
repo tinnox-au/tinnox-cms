@@ -640,7 +640,7 @@ describe('the release as a whole', () => {
     );
     // A container is found by the project's name and the service's, never by the service alone.
     expect(RELEASE).toMatch(
-      /container_of\(\) \{\n  docker ps -aq --filter "label=com\.docker\.compose\.project=\$PROJECT" \\\n    --filter "label=com\.docker\.compose\.service=\$1"\n\}/,
+      /container_of\(\) \{\n {2}docker ps -aq --filter "label=com\.docker\.compose\.project=\$PROJECT" \\\n {4}--filter "label=com\.docker\.compose\.service=\$1"\n\}/,
     );
     // After the one start of everything else, nothing stops or removes a container but the
     // data fetcher's own steps.
@@ -681,9 +681,9 @@ describe('a release that ends early', () => {
       RELEASE.indexOf('\nstart_data_fetcher() {'),
       RELEASE.indexOf('\ncheck_data_fetcher() {'),
     );
-    expect(start).toMatch(/DATA_FETCHER_UNPROVED=yes\n  if ! docker compose/);
+    expect(start).toMatch(/DATA_FETCHER_UNPROVED=yes\n {2}if ! docker compose/);
     const check = RELEASE.slice(RELEASE.indexOf('\ncheck_data_fetcher() {'));
     expect(check.match(/DATA_FETCHER_UNPROVED=no/g)).toHaveLength(1);
-    expect(check).toMatch(/"code":"ok"'\*\)\n        DATA_FETCHER_UNPROVED=no\n/);
+    expect(check).toMatch(/"code":"ok"'\*\)\n {8}DATA_FETCHER_UNPROVED=no\n/);
   });
 });
