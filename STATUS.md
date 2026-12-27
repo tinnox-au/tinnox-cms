@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 243
+next_id: 244
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -78,6 +78,7 @@ None.
 | CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec |
 | CMS-239 | Wayfinding gap 9e: a live position indoors, as a paid pilot (W6; needs an app and equipment on each floor) | proposed | - | 27 Dec |
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
+| CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | proposed | - | 27 Dec |
 
 ## To do
 
@@ -1288,3 +1289,6 @@ from: CMS-17
 - 27 Dec: Player groundwork, pull request 395: reviewed, fixed at muted, so no screen changes. The two rules above belong to the later step that turns sound on.
 - 27 Dec: Linux proposal, pull request 396. On the bench Pi videos play with sound to HDMI without a click. A 5.1 and a stereo video close together leave one silent. Nobody has listened yet: needs a television with speakers or wired earphones. Framed web pages would be heard unless blocked.
 - 27 Dec: Pull request 395: main merged in with layouts in schedules (378), all of the player's tests pass, checks run again. In a schedule's layout only the main zone is heard so far; the rest is for row 5 of the design.
+
+### CMS-243
+from: CMS-218
