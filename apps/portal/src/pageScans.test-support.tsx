@@ -1001,6 +1001,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ...['playlists', 'screens', 'media library'].flatMap((name) =>
     SCHEMES.map((scheme) => `page ${name}, rows selected (${scheme})`),
   ),
+  // The layout canvas while a slider of it has the focus (pages.a11y.test.tsx).
+  ...SCHEMES.map((scheme) => `page layout editor, edge in use (${scheme})`),
   ...MID_WIDTH_PAGES.flatMap((path) =>
     SCHEMES.map((scheme) => pageScanName(scanOf(path), scheme, { width: MID_WIDTH })),
   ),
