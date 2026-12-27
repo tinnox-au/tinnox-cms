@@ -1143,6 +1143,7 @@ from: CMS-189
 - 27 Dec: Reviewed twice, fixes in. A crafted file could hide an unchecked video: closed. Still for Michael: who updates our ffmpeg, the newly accepted files, one older gap with hidden H.264 video, and the merge.
 - 27 Dec: Michael: "Yes, build it". The worker now counts the sound pieces again, so damaged files that would freeze a screen are refused as today. Reviewed; pull request updated. Still for Michael: who updates our ffmpeg, the newly accepted files, hidden H.264 video, the merge.
 - 27 Dec: Michael, 27 Dec, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos that use a second H.264 video as chapters are refused. Still for Michael: the newly accepted damaged files, and the merge.
+- 27 Dec: Michael, 27 Dec, "Merge when green": the 28 newly accepted files are fine, and pull request 391 is merged once its checks are green.
 
 ### CMS-206
 from: CMS-112
