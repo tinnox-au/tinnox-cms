@@ -27,6 +27,7 @@ import {
   layoutEvent,
   layoutZones,
   push,
+  readyDocument,
   scheduleEvent,
   signIn,
   startTestApp,
@@ -193,6 +194,125 @@ describe('count first and refuse', () => {
     const rows = await plan();
     expect(rows.get(screens.fits)?.state).toBe('up_to_date');
   });
+
+  it('counts a playlist once however often a schedule uses it, and publishes a schedule that fits so', async () => {
+    // Small (1) and pair (2) are three items, the limit. Small is the default and in an event,
+    // pair is in two events: counted at each use they would be six.
+    const repeated = await createSchedule(operator, 'Repeated', small, [
+      scheduleEvent(pair, '08:00', '10:00'),
+      scheduleEvent(small, '10:00', '12:00'),
+      scheduleEvent(pair, '12:00', '14:00'),
+    ]);
+    const screen = (await createDisplay(operator, org, 'Repeated')).id;
+    await assignSchedule(operator, screen, repeated.id);
+    const response = await operator.fetch('/api/push');
+    expect(response.status, await response.clone().text()).toBe(200);
+    expect((await plan()).get(screen)).toMatchObject({ state: 'never_pushed', issues: [] });
+    const pushed = await push(operator, [screen]);
+    expect(pushed.status, await pushed.clone().text()).toBe(200);
+    expect(PushResponseSchema.parse(await pushed.json()).results).toMatchObject([
+      { displayId: screen, outcome: 'published' },
+    ]);
+  });
+
+  it('counts a playlist in two zones of a layout twice, and does not read its items', async () => {
+    const clock = await createApp(operator);
+    const both = await createPlaylist(operator, 'Both', [appItem(clock.id), appItem(clock.id)]);
+    const layout = await createLayout(operator, 'Both zones', layoutZones(both, both));
+    const screen = (await createDisplay(operator, org, 'Both zones')).id;
+    await assignLayout(operator, screen, layout.id);
+    sent.length = 0;
+    expect((await plan()).get(screen)?.issues).toEqual([
+      {
+        code: 'too_many_items',
+        path: 'layout',
+        message:
+          'The playlists of this layout hold 4 items in total; The browser player supports up to 3 (a document counts once per page).',
+      },
+    ]);
+    const reads = sent.filter(({ sql }) => READS_ITEMS.test(sql));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]?.values[0]).not.toContain(both);
+  });
+});
+
+/**
+ * The count is of item rows, where a document is one; the planner counts each page it plays. So
+ * the number of a refusal by rows is a lower bound when a document is among them, and the
+ * sentence, which says that a document counts once per page, must say so.
+ */
+describe('count first, with a document of several pages (MEDIA_DOCUMENTS_ENABLED)', () => {
+  let t: TestApp;
+  let org: TestOrg;
+  let operator: Operator;
+  /** One item row of three pages; and two and three apps. The route takes three items. */
+  let brochure: string;
+  let two: string;
+  let three: string;
+
+  beforeAll(async () => {
+    t = await startTestApp({ LIMIT_MAX_PLAYLIST_ITEMS: '3', MEDIA_DOCUMENTS_ENABLED: 'true' });
+    org = await createOrg('Count first, documents');
+    operator = await signIn(t, org);
+    const doc = await readyDocument(t, operator, org, 3);
+    const clock = appItem((await createApp(operator)).id);
+    brochure = await createPlaylist(operator, 'Brochure', [
+      { documentId: doc.id, pageDurationMs: 10_000, fit: 'contain', pageExceptions: [] },
+    ]);
+    two = await createPlaylist(operator, 'Two', [clock, clock]);
+    three = await createPlaylist(operator, 'Three', [clock, clock, clock]);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  /** The issues of the screen in the push plan, which the push must refuse it with too. */
+  async function refusal(screen: string): Promise<PushPlanRow['issues']> {
+    const response = await operator.fetch('/api/push');
+    const row = PushPlanResponseSchema.parse(await response.json()).items.find(
+      ({ display }) => display.id === screen,
+    );
+    expect(row?.state).toBe('blocked');
+    const { results } = PushResponseSchema.parse(await (await push(operator, [screen])).json());
+    expect(results).toMatchObject([{ outcome: 'rejected', issues: row?.issues }]);
+    return row?.issues ?? [];
+  }
+
+  for (const owner of ['schedule', 'layout'] as const) {
+    const screenWith = async (name: string, beside: string): Promise<string> => {
+      const screen = (await createDisplay(operator, org, name)).id;
+      if (owner === 'schedule') {
+        const { id } = await createSchedule(operator, name, brochure, [scheduleEvent(beside)]);
+        await assignSchedule(operator, screen, id);
+      } else {
+        const { id } = await createLayout(operator, name, layoutZones(brochure, beside));
+        await assignLayout(operator, screen, id);
+      }
+      return screen;
+    };
+
+    it(`says "at least" for a ${owner} that is over by its rows, a document among them`, async () => {
+      // Four rows where three fit; by pages the total is six.
+      expect(await refusal(await screenWith(`Rows, ${owner}`, three))).toEqual([
+        {
+          code: 'too_many_items',
+          path: owner,
+          message: `The playlists of this ${owner} hold at least 4 items in total; The browser player supports up to 3 (a document counts once per page).`,
+        },
+      ]);
+    });
+
+    it(`gives the exact total for a ${owner} that is over only by the pages of its document`, async () => {
+      // Three rows where three fit, so the items are read: three pages and two apps.
+      expect(await refusal(await screenWith(`Pages, ${owner}`, two))).toEqual([
+        {
+          code: 'too_many_items',
+          path: owner,
+          message: `The playlists of this ${owner} hold 5 items in total; The browser player supports up to 3 (a document counts once per page).`,
+        },
+      ]);
+    });
+  }
 });
 
 /**

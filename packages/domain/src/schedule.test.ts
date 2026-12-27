@@ -335,6 +335,30 @@ describe('planSchedulePublication', () => {
     expect(planned).toBe(0);
   });
 
+  it('says "at least" when the count of one playlist is a lower bound, and the plain total otherwise', () => {
+    const totalOf = (atLeast: readonly string[]): string | undefined =>
+      issuesOf(
+        planSchedulePublication({
+          defaultPlaylistId: ID.listDefault,
+          events: [event(ID.listLunch)],
+          datesEnabled: true,
+          planPlaylist: (id) => ({
+            name: id,
+            itemCount: 120,
+            ...(atLeast.includes(id) ? { atLeast: true } : {}),
+            plan: () => ({ ok: false, issues: [] }),
+          }),
+          route: route(200),
+        }),
+      )[0]?.message;
+    expect(totalOf([ID.listLunch])).toBe(
+      'The playlists of this schedule hold at least 240 items in total; The browser player supports up to 200 (a document counts once per page).',
+    );
+    expect(totalOf([])).toBe(
+      'The playlists of this schedule hold 240 items in total; The browser player supports up to 200 (a document counts once per page).',
+    );
+  });
+
   it('carries the display facts of the target into the combined draft', () => {
     const hours = [{ start: '09:00', end: '17:00' }, null, null, null, null, null, null];
     const target = display({ rotation: 90, workingHours: hours, timeZone: 'Australia/Lord_Howe' });

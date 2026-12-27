@@ -5,14 +5,18 @@ function megabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Why the playlists of a schedule or a layout are refused together: their item total is over the route's limit. */
+/**
+ * Why the playlists of a schedule or a layout are refused together: their item total is over the
+ * route's limit. `atLeast`: the total is a lower bound (`PlanPlaylist`), and the sentence says so.
+ */
 export function contentTotalMessage(
   owner: 'schedule' | 'layout',
   total: number,
   route: string,
   max: number,
+  atLeast = false,
 ): string {
-  return `The playlists of this ${owner} hold ${total} items in total; ${route} supports up to ${max} (${DOCUMENT_COUNTS_PER_PAGE}).`;
+  return `The playlists of this ${owner} hold ${atLeast ? 'at least ' : ''}${total} items in total; ${route} supports up to ${max} (${DOCUMENT_COUNTS_PER_PAGE}).`;
 }
 
 /** Said with every item count over a route's limit (CMS-17 section 6). */

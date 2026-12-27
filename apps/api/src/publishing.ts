@@ -420,6 +420,13 @@ export function draftItemOf(row: Omit<StoredItemRow, 'playlist_id'>): DraftItem 
   return { mediaId, durationMs: row.duration_ms, fit: row.fit };
 }
 
+/** What count first knows of a playlist: its item rows, and whether a document is among them. */
+interface CountedItems {
+  readonly item_rows: number;
+  /** A document is one row and counts once for each page it plays: the rows are a lower bound. */
+  readonly has_document: boolean;
+}
+
 /**
  * Live (not deleted) playlists with their items, keyed by id. Two round trips
  * for any number of playlists, three with `wanted`. With `lock`, the playlists cannot be edited or
@@ -435,7 +442,7 @@ export async function loadPlaylistDrafts<T extends OrgReadTx>(
   tx: T,
   playlistIds: readonly string[],
   lock: LockOn<T>,
-  wanted?: (itemRows: ReadonlyMap<string, number>) => ReadonlySet<string>,
+  wanted?: (itemRows: ReadonlyMap<string, CountedItems>) => ReadonlySet<string>,
 ): Promise<Map<string, PlaylistDraft>> {
   const drafts = new Map<string, PlaylistDraft>();
   const ids = [...new Set(playlistIds.map((id) => id.toLowerCase()))];
@@ -455,13 +462,15 @@ export async function loadPlaylistDrafts<T extends OrgReadTx>(
   for (const row of playlists.rows) itemsByPlaylist.set(row.id, []);
   let load = [...itemsByPlaylist.keys()];
   if (wanted !== undefined) {
-    const counted = await tx.query<{ playlist_id: string; item_rows: number }>(
-      `SELECT playlist_id, count(*)::int AS item_rows FROM playlist_item
+    const counted = await tx.query<CountedItems & { playlist_id: string }>(
+      `SELECT playlist_id, count(*)::int AS item_rows,
+         bool_or(page_exceptions IS NOT NULL) AS has_document
+       FROM playlist_item
        WHERE org_id = app_org_id() AND playlist_id = ANY($1::uuid[])
        GROUP BY playlist_id`,
       [load],
     );
-    const keep = wanted(new Map(counted.rows.map((row) => [row.playlist_id, row.item_rows])));
+    const keep = wanted(new Map(counted.rows.map((row) => [row.playlist_id, row])));
     load = load.filter((id) => keep.has(id));
   }
   const items = await tx.query<StoredItemRow>(
@@ -974,8 +983,8 @@ async function judgeManifestSize(
  * publication yet, the publication that would be built differs from the current
  * one, or equals it. One round trip for the schedules and one for the layouts (two
  * each inside a push), three for the playlists (the assigned ones and those of the
- * schedules and layouts, in one batch: the playlists, the count of their items, the items;
- * four inside a push), one for their media and one for their apps,
+ * schedules and layouts, in one batch: the playlists, the count of their items, the items),
+ * one for their media and one for their apps,
  * whatever the number of displays, then one for every `MANIFEST_BATCH_SIZE` displays
  * to compare with what they were last given. The push plan adds one for each distinct
  * manifest of a pending display that is too large for `manifestBytesBound` to clear
@@ -1050,7 +1059,7 @@ export async function assessDisplays<T extends OrgReadTx>(
    * that does not fit the screen, a playlist that is gone) is still said first.
    */
   const over = new Set<string>();
-  let itemRows: ReadonlyMap<string, number> = new Map();
+  let itemRows: ReadonlyMap<string, CountedItems> = new Map();
   const drafts = await loadPlaylistDrafts(
     tx,
     [
@@ -1074,7 +1083,7 @@ export async function assessDisplays<T extends OrgReadTx>(
           if (one !== undefined) keep.add(one);
           continue;
         }
-        const total = ids.reduce((sum, id) => sum + (counted.get(id) ?? 0), 0);
+        const total = ids.reduce((sum, id) => sum + (counted.get(id)?.item_rows ?? 0), 0);
         if (total > ctx.delivery.get(display.route).capabilities().maxItems) {
           over.add(display.id);
         } else {
@@ -1150,11 +1159,14 @@ export async function assessDisplays<T extends OrgReadTx>(
       if (used === undefined) return undefined;
       // Over the limit by its rows: none of its items was loaded, so the planner gets the row
       // count and nothing to plan. With every playlist found it refuses the total before it
-      // would plan one; with one gone it names that one, as it always did.
+      // would plan one; with one gone it names that one, as it always did. With a document among
+      // the rows the count is a lower bound, which the planner's sentence then says.
       if (counted) {
+        const rows = itemRows.get(id);
         return {
           name: used.name,
-          itemCount: itemRows.get(id) ?? 0,
+          itemCount: rows?.item_rows ?? 0,
+          ...(rows?.has_document === true ? { atLeast: true } : {}),
           plan: () => ({ ok: false, issues: [] }),
         };
       }
@@ -1193,7 +1205,8 @@ export async function assessDisplays<T extends OrgReadTx>(
             })
           : planDraft(ctx, display, playlist, mediaById, appsById, webPagesEnabled);
     // Unreachable: the rows of content that is over the limit make the planner refuse it. Without
-    // its items it must never be published, so a plan that passed is refused here all the same.
+    // its items it must never be published, so a plan that passed is refused here all the same;
+    // the plan can lack items that were not loaded, so its number is a lower bound.
     const owner = layout !== null ? 'layout' : 'schedule';
     const profile = route.capabilities();
     const plan: PlanPublicationResult =
@@ -1210,6 +1223,7 @@ export async function assessDisplays<T extends OrgReadTx>(
                   planned.draft.items.length,
                   profile.label,
                   profile.maxItems,
+                  true,
                 ),
               },
             ],

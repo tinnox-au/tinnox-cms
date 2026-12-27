@@ -302,6 +302,30 @@ describe('planLayoutPublication', () => {
     expect(draftOf(planLayout(playlists, ZONES, { route: route(300, 4) })).items).toHaveLength(300);
   });
 
+  it('says "at least" when the count of one zone is a lower bound, and the plain total otherwise', () => {
+    const totalOf = (atLeast: readonly string[]): string | undefined =>
+      issuesOf(
+        planLayoutPublication({
+          canvas: { width: 1920, height: 1080 },
+          contentRect: null,
+          zones: ZONES,
+          planPlaylist: (id) => ({
+            name: id,
+            itemCount: 120,
+            ...(atLeast.includes(id) ? { atLeast: true } : {}),
+            plan: () => ({ ok: false, issues: [] }),
+          }),
+          route: route(200, 4),
+        }),
+      )[0]?.message;
+    expect(totalOf([ID.listBand])).toBe(
+      'The playlists of this layout hold at least 240 items in total; The browser player supports up to 200 (a document counts once per page).',
+    );
+    expect(totalOf([])).toBe(
+      'The playlists of this layout hold 240 items in total; The browser player supports up to 200 (a document counts once per page).',
+    );
+  });
+
   it('lets the route judge the combined draft: a route with one region refuses a layout', () => {
     expect(issuesOf(planLayout(PLAYLISTS, ZONES, { route: route(200, 1) }))).toEqual([
       {
