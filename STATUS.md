@@ -53,7 +53,6 @@ None.
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | proposed | - | 26 Dec |
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
-| CMS-197 | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | proposed | - | 26 Dec |
 
 ## To do
 
@@ -104,6 +103,7 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | #373 | 26 Dec |
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | #375 | 27 Dec |
+| CMS-197 | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | Michael 27 Dec | #369 | 27 Dec |
 
 ## Done, last 14 days
 
@@ -984,6 +984,7 @@ Merged to main with every check that ran passed: Duplicate in a layout's row men
 - 26 Dec: Pull requests 364 to 367 are open for parts 1 to 3, stacked, for review. Part 4 (plan for a Rust trial) waits for Michael.
 - 26 Dec: PRs 364 to 367 are merged (parts 1 to 3), not released. PR 370 is open with the review fixes: a release then fails when the media worker refuses every upload. Merge it before the next release. The Rust trial plan waits for Michael's go.
 - 26 Dec: For Michael: a) an alarm for a worker that starts to refuse after a weekly server restart, yes or no; b) keep the old audio decoders open, or close them and refuse files with such sound.
+- 27 Dec: Michael, 27 Dec, on the alarm: "Prepare the alarm". PR 376 has it, on top of PR 370. It starts only once the environment's stack is updated with an e-mail address and a release has gone out. Still open for Michael: the old audio decoders.
 
 ### CMS-190
 from: CMS-185
@@ -1019,6 +1020,7 @@ from: CMS-37
 
 **Notes**
 - 26 Dec: 93 days limits a report's length, not its age. In the same release, the report, both exports and the portal refuse or mark a period older than what is kept. Test a Melbourne day and a daylight-saving change.
+- 27 Dec: Michael 27 Dec, "B: local-day totals": days older than 93 days keep one total per screen, item and day on the screen's own clock. New table and a job that fills it; a short design first (plan 9.4).
 
 ### CMS-195
 from: CMS-37

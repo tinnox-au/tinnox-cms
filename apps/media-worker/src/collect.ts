@@ -49,8 +49,11 @@ export type Collected =
 
 class Violation extends Error {}
 
-/** Error codes only the API decides (section 4.2). */
-const NOT_THE_WORKERS = new Set<string>(['document_too_large_for_quota']);
+/**
+ * Error codes a job's child may not send: one only the API decides (section 4.2), and one only
+ * the parent does, when it starts no child at all (worker.ts, "refusing").
+ */
+const NOT_THE_WORKERS = new Set<string>(['document_too_large_for_quota', 'inspection_unavailable']);
 
 interface State {
   document: boolean;
