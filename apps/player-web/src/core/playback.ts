@@ -152,14 +152,16 @@ export function nextStep(
  * clock): the same publication, the same rules. Null when that cannot be told now: the playlist
  * is shuffled and its next round is not drawn yet, or nothing may be shown then. A guess for
  * loading a web page ahead of its turn, never a promise: `nextStep` decides at the boundary.
- * With `scene`, also null when another scene is on air then: nothing is loaded ahead across a
- * change of scene, so the pages of two scenes are not alive together for longer than the change.
+ * With `scene`, the scene on air now, also null when the item belongs to another scene and one of
+ * the two is a layout: nothing is loaded ahead across such a change, so no more than two web
+ * pages are alive at it (session.ts). Between two playlists on the whole screen the next page is
+ * loaded ahead as it always was.
  */
 export function peekNext(
   position: PlaybackPosition,
   at: number,
   skipScenes: ReadonlySet<number>,
-  scene?: number,
+  scene?: Scene,
 ): ManifestItem | null {
   let drew = false;
   const step = nextStep(position, position.manifest, {
@@ -171,7 +173,13 @@ export function peekNext(
     skipScenes,
   });
   if (step === null || step === 'not_now' || drew) return null;
-  if (scene !== undefined && step.scene.id !== scene) return null;
+  if (
+    scene !== undefined &&
+    step.scene.id !== scene.id &&
+    (step.scene.layout !== null || scene.layout !== null)
+  ) {
+    return null;
+  }
   return step.manifest.assets[step.index] ?? null;
 }
 
@@ -672,7 +680,7 @@ export class PlaybackLoop {
   ): ManifestItem | null {
     if (this.#deps.presenter.prepare === undefined) return null;
     try {
-      const next = peekNext(step, this.#deps.clock.now() + inMs, skipScenes, step.scene.id);
+      const next = peekNext(step, this.#deps.clock.now() + inMs, skipScenes, step.scene);
       return next !== null && isWebItem(next) ? next : null;
     } catch {
       return null;

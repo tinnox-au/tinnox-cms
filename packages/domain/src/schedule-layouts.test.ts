@@ -26,7 +26,7 @@ import {
 } from './manifest.ts';
 import { firstDraftManifestDifference } from './push.ts';
 import { planSchedulePublication } from './schedule.ts';
-import type { DraftItem, PublicationDraft, PublishIssue } from './types.ts';
+import type { AppRecord, DraftItem, PublicationDraft, PublishIssue } from './types.ts';
 
 const image = (mediaId: string, durationMs = 5000): DraftItem => ({
   mediaId,
@@ -527,6 +527,79 @@ describe('a schedule with layouts: refusals', () => {
         options,
       ).ok,
     ).toBe(true);
+  });
+});
+
+describe('a schedule with layouts: the screen it is planned for', () => {
+  it("resolves a layout's zones inside the screen's content rectangle", () => {
+    const contentRect = { x: 100, y: 50, width: 1000, height: 500 };
+    const draft = draftOf(
+      plan(
+        { defaultPlaylistId: ID.listDefault, events: [onLayout(LAYOUT_A)] },
+        { display: display({ contentRect }) },
+      ),
+    );
+    // 80 % and 20 % of 500 px, from the rectangle's own corner.
+    expect(draft.schedule?.layouts).toEqual([
+      {
+        zones: [
+          { rect: { x: 100, y: 50, width: 1000, height: 400 }, playlist: 1 },
+          { rect: { x: 100, y: 450, width: 1000, height: 100 }, playlist: 2 },
+        ],
+      },
+    ]);
+    expect(() => buildManifest(draft, identity)).not.toThrow();
+  });
+
+  it("finds a zone's run whatever the letter case of its playlist id", () => {
+    const layouts = {
+      [LAYOUT_A]: bandZones(20, ID.listLunch.toUpperCase(), ID.listBand.toUpperCase()),
+    };
+    const draft = draftOf(
+      plan(
+        {
+          defaultPlaylistId: ID.listDefault,
+          events: [onPlaylist(ID.listLunch, '08:00', '09:00'), onLayout(LAYOUT_A)],
+        },
+        { layouts },
+      ),
+    );
+    expect(draft.schedule).toMatchObject({
+      playlists: [{ count: 2 }, { count: 1 }, { count: 1 }],
+      layouts: [{ zones: [{ playlist: 1 }, { playlist: 2 }] }],
+      events: [{ playlist: 1 }, { layout: 0 }],
+    });
+    expect(() => buildManifest(draft, identity)).not.toThrow();
+  });
+
+  it('lets maps play in one zone of a scheduled layout only, as in a layout assigned to the screen', () => {
+    const MAP_APP = '55555555-5555-4555-8555-000000000040';
+    const map: AppRecord = {
+      id: MAP_APP,
+      wayfinding: true,
+      resolved: {
+        ok: true,
+        map: {
+          assetId: '66666666-6666-4666-8666-000000000001',
+          bytes: 2048,
+          sha256: 'cd'.repeat(32),
+        },
+        hereRef: 'main-gate',
+        facingDegrees: 90,
+        categories: [],
+        code: null,
+      },
+    };
+    const withMap = { name: 'Map', items: [{ appId: MAP_APP, durationMs: 60_000 }] };
+    const result = planSchedule(
+      { ...PLAYLISTS, [ID.listLunch]: withMap, [ID.listBand]: withMap },
+      {
+        defaultPlaylistId: ID.listDefault,
+        events: [onPlaylist(ID.listEvening), onLayout(LAYOUT_A)],
+      },
+      { layouts: LAYOUTS, route: four, appsById: appsWithWeb().set(MAP_APP, map) },
+    );
+    expect(placed(result)).toEqual([['wayfinding_in_two_zones', 'events[1].zones[1].playlist']]);
   });
 });
 

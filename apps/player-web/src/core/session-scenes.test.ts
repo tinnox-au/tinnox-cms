@@ -5,6 +5,7 @@
 import {
   isMediaItem,
   isWebItem,
+  type Manifest,
   type ManifestAppItemV3,
   type ManifestItem,
   type ManifestScheduleEventV9,
@@ -18,6 +19,7 @@ import {
   EVERY_DAY,
   makeAppItem,
   makeAsset,
+  makeManifestV5,
   makeManifestV9,
   makeWebItem,
   type TestRun,
@@ -75,7 +77,7 @@ function world() {
   const events: { zone: number; event: PlaybackEvent }[] = [];
   const plays: { zone: number; event: ZonePlayEvent }[] = [];
   const abort = new AbortController();
-  let active: ManifestV9 | null = null;
+  let active: Manifest | null = null;
   /** Web pages alive in each presenter: the one on screen, one loading and one loaded ahead. */
   const pages = new Map<ZonePresenter, { on: boolean; loading: boolean; ahead: string | null }>();
   let mostPages = 0;
@@ -114,11 +116,12 @@ function world() {
           ...(shown.get(zone) ?? []),
           { id, rect: view.contentRect, inLayout: inLayout(view), offset: viewOffset(view) },
         ]);
-        return { finished: null };
+        // A video plays for its manifest duration and ends.
+        return { finished: item.kind === 'video' ? sleep(item.durationMs) : null };
       },
-      prepare: (item) => {
+      prepare: (item, view) => {
         page.ahead = idOf(item);
-        log.push(`ahead ${zone} ${page.ahead}`);
+        log.push(`ahead ${zone} ${page.ahead} ${inLayout(view) ? 'in a layout' : 'whole screen'}`);
         count();
       },
       clear: () => {
@@ -156,7 +159,7 @@ function world() {
     events,
     plays,
     abort,
-    activate(manifest: ManifestV9 | null) {
+    activate(manifest: Manifest | null) {
       active = manifest;
     },
     /** What zone `zone` has shown, by item id. */
@@ -178,7 +181,7 @@ describe('the change of scene (CMS-203)', () => {
   };
   /** Past 09:00, and long enough for a failed item's pause and the zones' first items. */
   const pastNine = (): Promise<unknown> => vi.advanceTimersByTimeAsync(32_000);
-  const id = (manifest: ManifestV9, index: number): string => idOf(manifest.assets[index]);
+  const id = (manifest: Manifest, index: number): string => idOf(manifest.assets[index]);
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -381,6 +384,162 @@ describe('the change of scene (CMS-203)', () => {
     expect(w.of(1).at(-1)).toBe(id(second, 2));
   });
 
+  it("does not cut the old scene's zones for another old item when a new publication is on its way", async () => {
+    const make = () =>
+      makeManifestV9(
+        [one(), one(), { items: [still(), still()] }],
+        [band(1, 2)],
+        [onLayout(0, '08:00', '10:00')],
+      );
+    const first = make();
+    await start(first);
+    w.slow.set(0, 200);
+    w.activate(make());
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(100);
+    // The main zone is preparing; the band still shows the item it showed.
+    expect(w.of(1)).toEqual([id(first, 2)]);
+  });
+
+  it('gives way to a publication with zones of its own, and to none', async () => {
+    const scheduled = makeManifestV9(
+      [one(), one(), one()],
+      [band(1, 2)],
+      [onLayout(0, '08:00', '10:00')],
+    );
+    await start(scheduled);
+    const assigned = makeManifestV5([
+      { rect: LEFT, items: [still()] },
+      { rect: RIGHT, items: [still()] },
+    ]);
+    w.activate(assigned);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(1_000);
+    // The scene's zone went before the publication's own zone 1 was made.
+    expect(w.removed()).toEqual(['remove 1']);
+    expect(w.log.indexOf('remove 1')).toBeLessThan(w.log.indexOf(`prepare 1 ${id(assigned, 1)}`));
+    expect([w.of(0).at(-1), w.of(1).at(-1)]).toEqual([id(assigned, 0), id(assigned, 1)]);
+    expect(w.last(1)).toMatchObject({ rect: RIGHT, offset: 1 });
+
+    // And back to the schedule: the publication's zone goes, the scene's starts at the reveal.
+    w.activate(scheduled);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.removed()).toEqual(['remove 1', 'remove 1']);
+    expect(w.of(1).at(-1)).toBe(id(scheduled, 2));
+
+    w.activate(null);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.removed()).toEqual(['remove 1', 'remove 1', 'remove 1']);
+  });
+
+  it('lets a video in the main zone finish before the screen changes', async () => {
+    const film = (await makeAsset(3, { kind: 'video', durationMs: 60_000 })).asset;
+    const m = makeManifestV9(
+      [{ items: [film] }, one(), one()],
+      [band(1, 2)],
+      [onLayout(0, '09:00', '10:00')],
+    );
+    await start(m);
+    // 09:00:10: the event began, the video plays on, and nothing of the layout is there.
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(w.of(0)).toEqual([id(m, 0)]);
+    expect(w.of(1)).toEqual([]);
+    // 09:00:31: the video ended at 09:00:30.
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(w.of(0)).toEqual([id(m, 0), id(m, 1)]);
+    expect(w.of(1)).toEqual([id(m, 2)]);
+    expect(
+      w.events.filter(({ zone, event }) => zone === 0 && event.type === 'item_ended'),
+    ).toMatchObject([{ event: { end: 'completed' } }]);
+  });
+
+  it('removes the zones of an event that ended when the default fails as a whole', async () => {
+    const m = makeManifestV9([one(), one(), one()], [band(1, 2)], [onLayout(0, '08:00', '09:00')]);
+    w.failing.add(id(m, 0));
+    await start(m);
+    expect(w.of(1)).toEqual([id(m, 2)]);
+    await pastNine();
+    expect(w.events.some(({ event }) => event.type === 'all_failed')).toBe(true);
+    expect(w.removed()).toEqual(['remove 1']);
+  });
+
+  it('starts the other zones of a default layout whose main playlist is broken, as an assigned layout does', async () => {
+    const m = makeManifestV9(
+      [one(), one(), one()],
+      [band(0, 1)],
+      [onPlaylist(2, '12:00', '13:00')],
+      {
+        defaultLayout: 0,
+      },
+    );
+    w.failing.add(id(m, 0));
+    await start(m);
+    expect(w.events.some(({ event }) => event.type === 'all_failed')).toBe(true);
+    expect(w.of(1)).toEqual([id(m, 1)]);
+  });
+
+  it('passes a failed layout over by its scene, though its main zone is the default playlist', async () => {
+    // From 09:00 a layout whose main zone plays the default playlist; its one item is broken.
+    const m = makeManifestV9([one(), one()], [band(0, 1)], [onLayout(0, '09:00', '10:00')]);
+    await start(m);
+    w.failing.add(id(m, 0));
+    await pastNine();
+    // The layout failed as a whole and was passed over without a word; then the default, the
+    // same playlist on the whole screen, failed too, and only that clears the screen.
+    const main = w.events.filter(({ zone }) => zone === 0).map(({ event }) => event.type);
+    const afterNine = main.slice(main.indexOf('item_ended') + 1);
+    expect(afterNine.slice(0, 3)).toEqual(['item_failed', 'item_failed', 'all_failed']);
+    expect(w.of(1)).toEqual([]);
+  });
+
+  it('counts the failures of a scene from its start, though the playlist was already failing', async () => {
+    // The default playlist is also the main zone of the 09:00 layout. Both its items are broken,
+    // and the first fails a moment before 09:00.
+    const m = makeManifestV9(
+      [{ items: [still(), still()] }, one()],
+      [band(0, 1)],
+      [onLayout(0, '09:00', '10:00')],
+    );
+    w.failing.add(id(m, 0)).add(id(m, 1));
+    vi.setSystemTime(BEFORE_NINE + 29_700);
+    w.activate(m);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const main = w.events
+      .filter(({ zone, event }) => zone === 0 && event.type !== 'version_adopted')
+      .map(({ event }) => event.type);
+    // One before 09:00; then the layout's two, and it is passed over; then the default's two.
+    expect(main.slice(0, main.indexOf('all_failed') + 1)).toEqual([
+      'item_failed',
+      'item_failed',
+      'item_failed',
+      'item_failed',
+      'item_failed',
+      'all_failed',
+    ]);
+  });
+
+  it('keeps the files of the old scene until the main zone has shown the new publication', async () => {
+    const picture = (await makeAsset(7)).asset;
+    const first = makeManifestV9(
+      [one(), one(), { items: [picture] }],
+      [band(1, 2)],
+      [onLayout(0, '08:00', '10:00')],
+    );
+    await start(first);
+    w.slow.set(0, 200);
+    w.activate(
+      makeManifestV9([one(), one(), one()], [band(1, 2)], [onLayout(0, '08:00', '10:00')]),
+    );
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.session.inUse().has(picture.sha256)).toBe(true);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(w.session.inUse().has(picture.sha256)).toBe(false);
+  });
+
   it("keeps the files of a scheduled layout's other zones from being collected", async () => {
     const picture = (await makeAsset(7)).asset;
     const m = makeManifestV9(
@@ -396,7 +555,7 @@ describe('the change of scene (CMS-203)', () => {
 
 describe('web pages at a change of scene (section 3.4)', () => {
   let w: ReturnType<typeof world>;
-  const id = (manifest: ManifestV9, index: number): string => idOf(manifest.assets[index]);
+  const id = (manifest: Manifest, index: number): string => idOf(manifest.assets[index]);
   const page = (durationMs = 60_000) => makeWebItem({ durationMs });
 
   beforeEach(() => {
@@ -427,7 +586,7 @@ describe('web pages at a change of scene (section 3.4)', () => {
     w.activate(m);
     w.session.start();
     await vi.advanceTimersByTimeAsync(27_000);
-    expect(w.log).toContain(`ahead 1 ${id(m, 3)}`);
+    expect(w.log).toContain(`ahead 1 ${id(m, 3)} in a layout`);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(w.of(0).at(-1)).toBe(id(m, 4));
     expect(w.log.indexOf('remove 1')).toBeLessThan(w.log.indexOf(`prepare 0 ${id(m, 4)}`));
@@ -447,9 +606,12 @@ describe('web pages at a change of scene (section 3.4)', () => {
     expect(w.mostPages()).toBe(2);
   });
 
-  it('leaves the old zones alone when they hold no web page, or the new item is none', async () => {
+  it.each([
+    ['they hold no web page', () => [one(), one(), one(), { items: [page()] }]],
+    ['the new item is no web page', () => [one(), one(), { items: [page(), page()] }, one()]],
+  ])('leaves the old zones alone until the reveal when %s', async (_when, runs) => {
     const m = makeManifestV9(
-      [one(), one(), one(), { items: [page()] }],
+      runs(),
       [band(1, 2)],
       [onPlaylist(3, '09:00', '10:00'), onLayout(0, '07:00', '12:00')],
     );
@@ -457,12 +619,25 @@ describe('web pages at a change of scene (section 3.4)', () => {
     w.activate(m);
     w.session.start();
     await vi.advanceTimersByTimeAsync(32_000);
-    expect(w.of(0).at(-1)).toBe(id(m, 3));
-    expect(w.log.indexOf(`show 0 ${id(m, 3)}`)).toBeLessThan(w.log.indexOf('remove 1'));
+    const first = idOf(m.assets.at(-1));
+    expect(w.of(0).at(-1)).toBe(first);
+    expect(w.log.indexOf(`show 0 ${first}`)).toBeLessThan(w.log.indexOf('remove 1'));
   });
 
-  it('loads nothing ahead across a change of scene', () => {
-    // The default playlist ends with nothing after it but the 09:00 scene's web page.
+  it("loads a page of the main zone ahead with the scene's view, so it gets a frame and the zone's box", async () => {
+    const m = makeManifestV9(
+      [one(), { items: [page(35_000), page(35_000)] }, one()],
+      [band(1, 2)],
+      [onLayout(0, '07:00', '12:00')],
+    );
+    w.activate(m);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(27_000);
+    expect(w.log).toContain(`ahead 0 ${id(m, 2)} in a layout`);
+  });
+
+  it('loads nothing ahead across a change of scene that has a layout on either side', () => {
+    // The default playlist ends with nothing after it but the 09:00 layout's web page.
     const m = makeManifestV9(
       [{ items: [page()] }, { items: [page()] }, one()],
       [band(1, 2)],
@@ -474,8 +649,26 @@ describe('web pages at a change of scene (section 3.4)', () => {
     const none: ReadonlySet<number> = new Set();
     // Asked without a scene, the next item is the layout's web page; with one, there is none.
     expect(peekNext(step, BEFORE_NINE + 60_000, none)).toBe(m.assets[1]);
-    expect(peekNext(step, BEFORE_NINE + 60_000, none, step.scene.id)).toBeNull();
+    expect(peekNext(step, BEFORE_NINE + 60_000, none, step.scene)).toBeNull();
     // Inside the scene the playlist's own next item is still loaded ahead.
-    expect(peekNext(step, BEFORE_NINE + 10_000, none, step.scene.id)).toBe(m.assets[0]);
+    expect(peekNext(step, BEFORE_NINE + 10_000, none, step.scene)).toBe(m.assets[0]);
+    // And the other way, out of the layout.
+    const inside = nextStep(null, m, { now: BEFORE_NINE + HOUR, random: () => 0 });
+    if (inside === null || inside === 'not_now') throw new Error('a step');
+    expect(inside.scene.layout).toBe(0);
+    expect(peekNext(inside, BEFORE_NINE + 2 * HOUR, none, inside.scene)).toBeNull();
+    expect(peekNext(inside, BEFORE_NINE + 2 * HOUR, none)).toBe(m.assets[0]);
+  });
+
+  it('still loads ahead from one playlist on the whole screen to another, as before scenes', () => {
+    const m = makeManifestV9(
+      [{ items: [page()] }, { items: [page()] }, one(), one()],
+      [band(2, 3)],
+      [onPlaylist(1, '09:00', '10:00'), onLayout(0, '20:00', '21:00')],
+    );
+    const step = nextStep(null, m, { now: BEFORE_NINE, random: () => 0 });
+    if (step === null || step === 'not_now') throw new Error('a step');
+    const none: ReadonlySet<number> = new Set();
+    expect(peekNext(step, BEFORE_NINE + 60_000, none, step.scene)).toBe(m.assets[1]);
   });
 });

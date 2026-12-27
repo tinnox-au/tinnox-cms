@@ -193,7 +193,7 @@ export class PlaybackSession {
           }
           // Before adopt, which runs before any woken zone reads: so a zone reads the views of
           // the version just read, and a zone that adopt creates is not woken before its first item.
-          if (due) zones.wake();
+          if (due) zones.wake(manifest);
           return zones.adopt(manifest);
         },
         presenter,
@@ -203,8 +203,16 @@ export class PlaybackSession {
         signal,
         onEvent: (event) => {
           handled(0, event, main, () => {
-            // The change of scene: the main zone has revealed its item (or has none to show now).
-            if (event.type === 'item_started' || event.type === 'no_content') {
+            // The change of scene: the main zone has revealed its item, or has none to show now,
+            // or its playlist failed as a whole. That last one is the default scene's: the other
+            // zones of an event that ended, or of a replaced publication, must not play on under
+            // the fault slate, and a default layout's other zones play as in a layout assigned
+            // to the screen.
+            if (
+              event.type === 'item_started' ||
+              event.type === 'no_content' ||
+              event.type === 'all_failed'
+            ) {
               zones.show(main.scene);
             }
             deps.onEvent(event);

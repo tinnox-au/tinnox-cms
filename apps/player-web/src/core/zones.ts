@@ -274,8 +274,20 @@ export class ZoneSet {
     return this.#publicationId;
   }
 
-  /** Wakes every zone's loop. Only the session calls this, from its own `wake()` (LYX-02). */
-  wake(): void {
+  /**
+   * Wakes every zone's loop. Only the session calls this, from its own `wake()` (LYX-02). With
+   * `next`, the version the main zone has just read and is about to adopt: a scene's zones are
+   * left alone when it is another publication. They play fixed views of the old one until the
+   * main zone's reveal removes them, so a wake would only cut their item for another old one.
+   */
+  wake(next?: Manifest | null): void {
+    if (
+      this.#scene !== null &&
+      next !== undefined &&
+      (next?.publicationId ?? null) !== this.#publicationId
+    ) {
+      return;
+    }
     for (const zone of this.#zones.values()) zone.loop.wake();
   }
 
