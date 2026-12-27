@@ -383,6 +383,36 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
       .toHaveTextContent('Foyer loop');
   });
 
+  it('clears the refusal when reopening Delete for the same web page', async () => {
+    deleteWebPage.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        fromApi: true,
+        code: 'app_in_use',
+        message: 'A playlist holds this web page.',
+      }),
+    );
+    const screen = await renderPage('editor', true);
+    const dialog = screen.getByTestId('web-pages-delete-dialog');
+    const refusal = dialog.getByRole('alert');
+    const openDelete = async () => {
+      await screen.getByRole('button', { name: 'Actions for Sales board' }).click();
+      await screen.getByRole('menuitem', { name: 'Delete' }).click();
+      await expect.element(dialog).toBeVisible();
+    };
+
+    await openDelete();
+    await screen.getByTestId('web-pages-delete-dialog-confirm').click();
+    await expect.element(refusal.getByText('app_in_use')).toBeVisible();
+    await screen.getByTestId('web-pages-delete-dialog-cancel').click();
+    await expect.element(dialog).not.toBeVisible();
+
+    await openDelete();
+    expect(refusal.query()).toBeNull();
+    await screen.getByTestId('web-pages-delete-dialog-confirm').click();
+    await expect.element(refusal.getByText('app_in_use')).toBeVisible();
+  });
+
   it('says when a fallback image is no longer in the library', async () => {
     const screen = await renderPage('editor', true, [webPage(4, { fallbackMediaId: ID(8) })]);
     await expect.element(screen.getByText('An image not in the library')).toBeVisible();

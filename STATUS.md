@@ -41,7 +41,6 @@ None.
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
-| CMS-163 | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | proposed | - | 24 Dec |
 | CMS-167 | Wayfinding: database indexes for the link and map counts, the closures list and the publish history, before many customers use it (needs a migration) | proposed | - | 24 Dec |
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-169 | CI: npm run lint reached its 6 GB memory limit on a runner (kiosk pull request, 24 Dec); measure what lint needs and fix it before it stops every pull request | proposed | - | 24 Dec |
@@ -149,6 +148,7 @@ None.
 | CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
 | CMS-197 | 27 Dec | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
 | CMS-179 | 27 Dec | Wayfinding tests left over: over 100 emergency signs on one level, a whole site west of Greenwich, float noise in nearerJunction | #399 |
+| CMS-163 | 27 Dec | Portal delete dialogs show an old refusal again when opened a second time on the same row (e.g. DeleteAppDialog); fixed in the four wayfinding dialogs already | #398 |
 | CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
 | CMS-188 | 26 Dec | Layouts: duplicate a layout from the list | #360 |
@@ -852,6 +852,9 @@ Every main-line licence part was reviewed, fixed and simplified (331) and the li
 ### CMS-163
 from: CMS-156
 
+**Evidence**
+Both dialogs (apps and web pages) open clean on the same row and still show a new refusal; the two new tests fail without the fix; CI green. Not deployed by this change
+
 ### CMS-164
 
 **Notes**
@@ -1281,3 +1284,4 @@ from: CMS-17
 - 27 Dec: Sound setting, pull request 397: stored setting, two routes, migration; reviewed twice. Takes the next free number after 378. Next: heartbeat version 4, once copied players is merged.
 - 27 Dec: Player groundwork, pull request 395: reviewed, fixed at muted, so no screen changes. The two rules above belong to the later step that turns sound on.
 - 27 Dec: Linux proposal, pull request 396. On the bench Pi videos play with sound to HDMI without a click. A 5.1 and a stereo video close together leave one silent. Nobody has listened yet: needs a television with speakers or wired earphones. Framed web pages would be heard unless blocked.
+- 27 Dec: Pull request 395: main merged in with layouts in schedules (378), all of the player's tests pass, checks run again. In a schedule's layout only the main zone is heard so far; the rest is for row 5 of the design.
