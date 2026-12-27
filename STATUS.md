@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 204
+next_id: 205
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -89,6 +89,7 @@ None.
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
 | CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
+| CMS-204 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -1080,3 +1081,6 @@ Merged on Michael's word after an independent review found no faults, with every
 - 27 Dec: Phase 1 done: the design is committed on branch claude/schedule-layouts-e89dff (docs/portal-v2/schedule-layouts.md), not pushed. It waits for Michael's answers to its decisions; nothing is built.
 - 27 Dec: Michael said yes to the design and to building it: three small migrations with one new column permission, and the fallback may be a layout too.
 - 27 Dec: The server counts a schedule's items before loading them. Leftover risks come to Michael one by one with their test result.
+
+### CMS-204
+from: CMS-112
