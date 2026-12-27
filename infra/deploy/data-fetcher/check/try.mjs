@@ -19,6 +19,12 @@ if (kind === 'udp') {
   const socket = connect({ host, port: Number(port) });
   socket.on('connect', () => done('connected'));
   socket.on('error', (error) =>
-    done(error.code === 'ECONNREFUSED' ? 'refused' : error.code === 'EHOSTUNREACH' || error.code === 'ENETUNREACH' ? 'silent' : `error:${error.code}`),
+    done(
+      error.code === 'ECONNREFUSED'
+        ? 'refused'
+        : error.code === 'EHOSTUNREACH' || error.code === 'ENETUNREACH'
+          ? 'silent'
+          : `error:${error.code}`,
+    ),
   );
 }

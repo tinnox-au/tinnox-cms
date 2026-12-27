@@ -1,5 +1,5 @@
 # One server of a deployed environment (docs/deployment-plan-2026-11-24.md, section 3.2):
-# the edge, the API and the media worker, and the data fetcher where weather is switched on. The database and the identity provider are
+# the edge, the API and the media worker. The database and the identity provider are
 # managed services and are not here. Local development keeps infra/docker-compose.yml.
 #
 #   docker compose --env-file /etc/tinnox/deploy.env -f infra/deploy/compose.yml up -d
@@ -111,79 +111,13 @@ services:
       retries: 3
       start_period: 10s
 
-  # The data fetcher (CMS-3; docs/portal-v2/stage-c-outside-data-apps.md): the only process that
-  # fetches from outside, in Part 1 the weather provider's readings. It runs only with the profile
-  # "weather", which release.sh gives when the environment has weather switched on; without the
-  # profile there is no container and no outbound request. It has a network of its own, no
-  # database access and no secret of the API's: its one secret, the provider's key, is in a
-  # settings file of its own. The server's firewall (infra/deploy/data-fetcher/) lets this
-  # network reach the provider and the resolver and nothing else, and the data fetcher's
-  # self-test refuses to fetch on a server where that firewall is missing.
-  data-fetcher:
-    profiles:
-      - weather
-    image: ${DATA_FETCHER_IMAGE:-tinnox-cms/data-fetcher:not-released}
-    restart: unless-stopped
-    read_only: true
-    user: '10004:10004'
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    pids_limit: 64
-    mem_limit: 128m
-    memswap_limit: 128m
-    cpus: 0.5
-    init: true
-    stop_grace_period: 5s
-    env_file:
-      - ${DATA_FETCHER_ENV_FILE:-/etc/tinnox/data-fetcher.env}
-    environment:
-      # Fixed here, after the settings file, so the file cannot change it: fixture mode, the one
-      # test-only setting, is taken only when this is "test" (apps/data-fetcher/src/config.ts).
-      NODE_ENV: production
-      DATA_FETCHER_EXCHANGE_DIR: /exchange
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=8m
-    volumes:
-      # The weather table, the one file it writes. The API will mount this volume read-only.
-      - outside_data:/exchange
-    networks:
-      fetch:
-        ipv4_address: 172.30.8.2
-    healthcheck:
-      # The table is rewritten every minute while the process runs, whatever the provider does.
-      test: ['CMD-SHELL', 'test -n "$(find /exchange/weather.json -mmin -3 2>/dev/null)"']
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
 networks:
   edge:
     ipam:
       config:
         - subnet: 172.30.0.0/29
-  # The data fetcher's own network: no other container is on it. The bridge's name, the range
-  # and the gateway are fixed because the server's firewall matches them
-  # (infra/deploy/data-fetcher/firewall.nft), and IPv6 is off because those rules allow none.
-  fetch:
-    enable_ipv6: false
-    driver_opts:
-      com.docker.network.bridge.name: br-tnx-fetch
-    ipam:
-      config:
-        - subnet: 172.30.8.0/29
-          gateway: 172.30.8.1
 
 volumes:
   edge_data:
   media:
   jobs:
-  # Memory-backed and small: a faulty data fetcher cannot fill the disk that holds the media.
-  outside_data:
-    driver: local
-    driver_opts:
-      type: tmpfs
-      device: tmpfs
-      o: size=1m,uid=10004,gid=10004,mode=0755,noexec,nosuid,nodev

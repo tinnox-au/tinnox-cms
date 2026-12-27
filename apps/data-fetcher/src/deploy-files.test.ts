@@ -10,16 +10,13 @@ const file = (path: string): string =>
   readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 const firewall = file('infra/deploy/data-fetcher/firewall.nft');
 const addresses = file('infra/deploy/data-fetcher/addresses.sh');
-const compose = file('infra/deploy/compose.yml');
-
-/** One top-level block of the compose file's `services:`, by its name. */
-function service(name: string): string {
-  const start = compose.indexOf(`\n  ${name}:\n`);
-  expect(start, name).toBeGreaterThan(-1);
-  const rest = compose.slice(start + 1);
-  const end = rest.slice(1).search(/\n {2}[a-z][a-z-]*:\n|\n[a-z]+:\n/);
-  return end === -1 ? rest : rest.slice(0, end + 1);
-}
+const main = file('infra/deploy/compose.yml');
+const compose = file('infra/deploy/compose.data-fetcher.yml');
+/** The data fetcher's block of its compose file: from its name to the next top-level key. */
+const fetcher = compose.slice(
+  compose.indexOf('\n  data-fetcher:\n'),
+  compose.indexOf('\nnetworks:\n'),
+);
 
 describe('the firewall file', () => {
   it('drops exactly the ranges the data fetcher itself refuses', () => {
@@ -62,11 +59,21 @@ describe('the firewall file', () => {
   });
 });
 
-describe('the deploy compose file', () => {
-  const fetcher = service('data-fetcher');
+describe('the deploy compose files', () => {
+  it('keep the data fetcher out of the file every server reads, in a file of its own', () => {
+    expect(main).not.toMatch(/data-fetcher:|outside_data|\bfetch:|172\.30\.8\./);
+    expect(compose).toMatch(/^name: tinnox-cms-deploy$/m);
+    expect(compose.match(/^ {2}[a-z][a-z_-]*:$/gm)).toEqual([
+      '  data-fetcher:',
+      '  fetch:',
+      '  outside_data:',
+    ]);
+    // No default: a release that adds this file must say which image and which settings file.
+    expect(fetcher).toContain('image: ${DATA_FETCHER_IMAGE:?}');
+    expect(fetcher).toMatch(/env_file:\n {6}- \$\{DATA_FETCHER_ENV_FILE:\?\}\n/);
+  });
 
-  it('runs the data fetcher only with the weather profile, hardened, on the network the firewall matches', () => {
-    expect(fetcher).toMatch(/\n {4}profiles:\n {6}- weather\n/);
+  it('run it hardened, on the network the firewall matches', () => {
     for (const line of [
       'read_only: true',
       "user: '10004:10004'",
@@ -85,22 +92,17 @@ describe('the deploy compose file', () => {
     );
   });
 
-  it('fixes production mode after the settings file, so the file cannot bring fixture mode', () => {
+  it('fix production mode after the settings file, so the file cannot bring fixture mode', () => {
     expect(fetcher).toMatch(/environment:\n(?: {6}#.*\n)* {6}NODE_ENV: production\n/);
     expect(fetcher).not.toContain('DATA_FETCHER_TEST_FIXTURE');
   });
 
-  it("gives it no file of the API's, no database and no other container's network", () => {
+  it("give it no file of the API's, no database and no other container's network", () => {
     expect(fetcher).not.toMatch(/API_ENV_FILE|DATABASE|media:|jobs:|\bedge\b/);
-    expect(fetcher).toMatch(
-      /env_file:\n {6}- \$\{DATA_FETCHER_ENV_FILE:-\/etc\/tinnox\/data-fetcher\.env\}\n/,
-    );
-    for (const other of ['edge', 'api', 'media-worker']) {
-      expect(service(other), other).not.toMatch(/\bfetch:|outside_data/);
-    }
+    expect(fetcher.match(/^ {6}- [a-z_]+:\/\S+$/gm)).toEqual(['      - outside_data:/exchange']);
   });
 
-  it('keeps the weather table on a small volume in memory', () => {
+  it('keep the weather table on a small volume in memory', () => {
     expect(compose).toMatch(
       /\n {2}outside_data:\n {4}driver: local\n {4}driver_opts:\n {6}type: tmpfs\n {6}device: tmpfs\n {6}o: size=1m,uid=10004,gid=10004,mode=0755,noexec,nosuid,nodev\n/,
     );
