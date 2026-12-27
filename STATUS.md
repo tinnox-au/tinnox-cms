@@ -56,7 +56,6 @@ None.
 | CMS-215 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | proposed | - | 27 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
-| CMS-218 | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | proposed | - | 27 Dec |
 | CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
 | CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
 | CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
@@ -141,6 +140,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
+| CMS-218 | 27 Dec | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | - |
 | CMS-210 | 27 Dec | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | #386 |
 | CMS-204 | 27 Dec | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | #383 |
 | CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
@@ -1203,6 +1203,9 @@ from: CMS-206
 
 ### CMS-218
 from: CMS-206
+
+**Evidence**
+Audit report posted as a comment on pull request 390: the phone page does not meet WCAG 2.2 AA yet, 12 problems (3 high, 9 medium), all older than that pull request as far as checked. The VoiceOver and TalkBack passes by a person are not done
 
 ### CMS-219
 from: CMS-206
