@@ -179,6 +179,7 @@ describe('display form validation', () => {
       workingHours: null,
       alertOfflineMinutes: 30,
       alertBackOnline: true,
+      sound: { muted: true, volume: 50 },
       route: 'browser',
       player: null,
       createdAt: T,

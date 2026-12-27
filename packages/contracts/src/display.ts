@@ -64,6 +64,30 @@ export const AlertOfflineMinutesSchema = z
   .max(2880)
   .refine((m) => m % 30 === 0, { message: 'must be a whole number of half hours' });
 
+/** Per cent of a file's own level: 100 plays it as it is. Twin of display_sound_volume_range (0039). */
+export const SoundVolumeSchema = z.number().int().min(0).max(100);
+
+/**
+ * A screen's sound (docs/sound-on-screens-design.md section 1). `volume` keeps its value while
+ * `muted` is true, so turning the sound on again brings the old volume back. It is the setting, not
+ * what the screen does: nothing sends it to a player yet.
+ */
+export const DisplaySoundSchema = z
+  .object({ muted: z.boolean(), volume: SoundVolumeSchema })
+  .strict();
+export type DisplaySound = z.infer<typeof DisplaySoundSchema>;
+
+/**
+ * `PATCH /api/displays/:id/sound`: `muted`, `volume` or both; what is not named keeps its value,
+ * so a new volume never turns the sound on. Values equal to the stored ones write nothing.
+ */
+export const DisplaySoundPatchSchema = DisplaySoundSchema.partial()
+  .strict()
+  .refine((p) => p.muted !== undefined || p.volume !== undefined, {
+    message: 'at least one field is required',
+  });
+export type DisplaySoundPatch = z.infer<typeof DisplaySoundPatchSchema>;
+
 /**
  * The schedule assigned to a display. The default playlist is carried so the screen page can
  * preview it without a second round trip.
@@ -116,6 +140,7 @@ export const DisplayDtoSchema = z
     /** Null: no offline e-mail. */
     alertOfflineMinutes: AlertOfflineMinutesSchema.nullable(),
     alertBackOnline: z.boolean(),
+    sound: DisplaySoundSchema,
     route: DeliveryRouteIdSchema,
     /** Present when a player registration is currently active for this display. */
     player: z

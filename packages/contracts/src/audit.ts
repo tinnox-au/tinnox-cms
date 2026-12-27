@@ -31,6 +31,7 @@ export const AUDIT_ACTIONS = [
   'auth.logout',
   'display.create',
   'display.update',
+  'display.sound',
   'display.delete',
   'display.offline_alert',
   'display.online_alert',
@@ -286,6 +287,12 @@ export interface AuditEventShapes {
       readonly assignedScheduleId?: string | null;
       readonly assignedLayoutId?: string | null;
     };
+  };
+  /** A screen's sound setting changed (CMS-242): the values after the change. */
+  'display.sound': {
+    readonly actorType: 'operator';
+    readonly objectType: 'display';
+    readonly detail: { readonly muted: boolean; readonly volume: number };
   };
   /**
    * A screen deleted by an operator (CMS-41): the row is kept with `deleted_at`. Its active

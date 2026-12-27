@@ -1,6 +1,6 @@
 # Sound on screens (CMS-242)
 
-Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12. Nothing here is built yet. The first pull request of section 13 brings the decision that replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
+Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull request 1 of section 13, the setting, is built; no player receives it yet.
 
 Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
@@ -80,7 +80,7 @@ The player works it out from the manifest, for the layout on screen now, and not
 
 ## 5. Emergency messages
 
-While a message is active the video is silent, whether or not the message can be drawn, and sound comes back when it ends. Web pages are stopped at the same point today (`apps/player-web/src/app.ts:690`). The messages themselves stay silent.
+While a message is active the video is silent, whether or not the message can be drawn, and sound comes back when it ends. Web pages are stopped at the same point today (`apps/player-web/src/app.ts:690`). The messages themselves stay silent. The same rule holds behind the full-screen fault screen, which shows when the main zone fails as a whole while another zone's video plays on (Michael, 27 December 2026).
 
 ## 6. No network, or a restart
 
@@ -128,7 +128,7 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 
 ## 11. What nobody has tested
 
-- Any sound from a real Raspberry Pi: AAC, which HDMI port plays, a cable pulled during a video, a screen without speakers. The test of section 8 ran in a container with a virtual sound device (https://github.com/tinnox-au/tinnox-cms/pull/396).
+- Whether anybody hears the sound of a real Raspberry Pi. On the bench Pi Chromium ran the HDMI sound card on one port, but nobody has listened yet. The other port, a cable pulled during a video and a screen without speakers are open. The test of section 8 ran in a container with a virtual sound device (`docs/linux-player-sound.md`, https://github.com/tinnox-au/tinnox-cms/pull/396).
 - `AutoplayAllowlist` in a customer's own Chrome.
 - Browser behaviour outside one Mac with Chrome 159 without a window. Nobody walked through the menu steps of section 9.
 - The delay on a real screen and network, and how even the volume steps sound.
@@ -155,8 +155,8 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 | 1 | The setting: migration, two routes, audit action, screen data; the new decision | `db/migrations`, `packages/contracts`, `packages/domain`, `apps/api`, the words for the new action in `apps/portal/src/lib/activity.ts` | Michael's answers |
 | 2 | Heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
 | 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
-| 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Written: pull request 395. To merge: pull requests 378, 387 and 393 and copied players change the same files, so one at a time. Whoever merges second with 378 or 393 applies the one-zone rule to a layout that a schedule names |
-| 5 | Player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; the four points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
+| 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Written: pull request 395. To merge: pull request 393 and copied players change the same files, so one at a time. A layout that a schedule names (378, merged) needs the one-zone rule too |
+| 5 | Player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
 | 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |
 | 6b | Only when a customer needs it: sound together with web pages in frames (option C); W8 | `infra/player-image`, `docs` | 6a and a yes from Michael |
 | 7 | Proof: an end-to-end test of a mute in the middle of a video | `tests/e2e` | 3 and 5 |
@@ -164,7 +164,8 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 - **For pull request 5, found while 4 and the Linux test were done.** None matters while sound is fixed at muted.
   - A sound output that breaks during a video can leave later videos standing still, with no error. A video with sound whose time does not move is played muted, and sound is tried again after more than 5 seconds.
   - A zone hidden by a change of canvas or rotation is silenced at once, not when its video ends.
-  - When the main zone fails as a whole, its fault screen covers the other zones. *Recommended, not yet agreed: a video behind it is silent, as under an emergency message.*
+  - **All videos go through one Web Audio output** (Michael, 27 December 2026). On the bench Pi the HDMI output can be opened only once at a time, and Chromium keeps one for each form of sound for 5 seconds. So a stereo video and one with 5.1 sound within that time leave one of them silent, with no error (`docs/linux-player-sound.md` section 4). The shared output was tried with a test page on the Pi, not with the player. A new test must show what happens when a browser refuses sound: a refused output may behave differently from a refused video, and the picture must play on.
+  - A video behind the full-screen fault screen is silent (section 5).
   - AC-3, E-AC-3 and ALAC sound plays silent on the Linux player, with no error, so the report says `on`.
 - **Release order:** the API with the portal, then the player, then the image on the bench Pi, where a person listens. No release switch is needed: the portal says when a player cannot take the setting yet.
-- **Migration numbers:** take one only when the pull request is ready. Two other branches already use 0038.
+- **Migration numbers:** take one only when the pull request is ready. The setting is 0039.

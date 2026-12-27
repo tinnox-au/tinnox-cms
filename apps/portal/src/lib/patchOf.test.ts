@@ -43,6 +43,7 @@ describe('patchOf (EAX-07, D24)', () => {
     tagIds: ['t1', 't2'],
     canvas: { width: 1920, height: 1080 },
     alertBackOnline: true,
+    sound: { muted: true, volume: 50 },
   };
 
   it('is null when nothing differs, also for equal values that are other objects', () => {

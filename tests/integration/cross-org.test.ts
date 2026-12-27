@@ -817,6 +817,14 @@ describe('organisation isolation through the API', () => {
         'revoke player',
         bob.fetch(`/api/displays/${a.displayId}/revoke-player`, { method: 'POST' }),
       ],
+      [
+        'turn the sound of A display on',
+        bob.fetch(`/api/displays/${a.displayId}/sound`, {
+          method: 'PATCH',
+          json: { muted: false, volume: 100 },
+        }),
+      ],
+      ['mute A display', bob.fetch(`/api/displays/${a.displayId}/mute`, { method: 'POST' })],
       ['DELETE display', bob.fetch(`/api/displays/${a.displayId}`, { method: 'DELETE' })],
       ['DELETE media', bob.fetch(`/api/media/${a.mediaId}`, { method: 'DELETE' })],
       [
@@ -1491,6 +1499,14 @@ describe('organisation isolation through the API', () => {
       ),
       'POST /api/displays/:id/revoke-player': probes(
         notFound((x) => as('POST', `/api/displays/${x.displayId}/revoke-player`)),
+      ),
+      'PATCH /api/displays/:id/sound': probes(
+        notFound((x) =>
+          as('PATCH', `/api/displays/${x.displayId}/sound`, { muted: false, volume: 100 }),
+        ),
+      ),
+      'POST /api/displays/:id/mute': probes(
+        notFound((x) => as('POST', `/api/displays/${x.displayId}/mute`)),
       ),
       'GET /api/displays/:id/status': probes(
         notFound((x) => as('GET', `/api/displays/${x.displayId}/status`)),

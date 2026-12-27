@@ -902,6 +902,16 @@ describe('describeActivity', () => {
     expect(describeActivity(event({ action: 'playlist.create' })).text).toBe('Playlist created');
   });
 
+  it('says how a change left a screen’s sound', () => {
+    const sound = (detail: AuditEventDto['detail'], result: 'success' | 'failure' = 'success') =>
+      describeActivity(event({ action: 'display.sound', detail, result })).text;
+    expect(sound({ muted: false, volume: 40 })).toBe('Sound now on, volume 40%, on screen');
+    // Also the row of a new volume on a screen that was already muted.
+    expect(sound({ muted: true, volume: 40 })).toBe('Sound now muted, volume 40%, on screen');
+    expect(sound(null)).toBe('Sound setting of screen changed');
+    expect(sound(null, 'failure')).toBe('Sound setting change of screen failed');
+  });
+
   it('marks deletions, whose object can never be named', () => {
     for (const action of [
       'display.delete',
@@ -1007,6 +1017,19 @@ describe('presentActivity', () => {
       actor: 'Person',
       subjectGone: false,
     });
+  });
+
+  it('names the screen last in a change of its sound', () => {
+    const item = presentActivity(
+      event({
+        action: 'display.sound',
+        objectType: 'display',
+        objectId: SCREEN,
+        detail: { muted: true, volume: 40 },
+      }),
+      NAMES,
+    );
+    expect(activitySentence(item)).toBe('Sound now muted, volume 40%, on screen: Foyer');
   });
 
   it('shows a push with its screen and its playlist', () => {
