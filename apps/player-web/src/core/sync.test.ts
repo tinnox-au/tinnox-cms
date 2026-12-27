@@ -135,7 +135,11 @@ describe('syncCycle', () => {
     w.state.active = { manifest, activatedAt: '2026-11-14T02:00:00.000Z' };
     w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
     const result = await syncCycle(w.deps);
-    expect(result).toEqual({ kind: 'activated', publicationId: manifest.publicationId });
+    expect(result).toEqual({
+      kind: 'activated',
+      publicationId: manifest.publicationId,
+      repair: true,
+    });
     // Asked without If-None-Match, so a 304 cannot hide the publication it needs. (The
     // second question is staging's usual "anything newer?" before it activates.)
     expect(w.api.calls.fetchManifest[0]).toBeNull();
@@ -249,7 +253,7 @@ describe('syncCycle', () => {
 
   it('reports an unsupported manifest version separately', async () => {
     w.api.manifestResults = [
-      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 9 } },
+      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 10 } },
     ];
     const result = await syncCycle(w.deps);
     expect(result.kind).toBe('update_failed');
@@ -383,7 +387,7 @@ describe('syncCycle', () => {
   });
 
   it("remembers the publication of a manifest it refuses, when the document's id can be read", async () => {
-    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 9 };
+    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 10 };
     const malformed = { ...makeManifest([w.b.asset]), script: 'alert(1)' };
     w.api.manifestResults = [
       { kind: 'manifest', raw: unsupported },
@@ -503,12 +507,37 @@ describe('SyncLoop', () => {
       { kind: 'up_to_date' },
     ]);
   });
+
+  it.each([
+    ['a new publication', false],
+    ['a repair of the publication already active', true],
+  ])('tells the app whether an activation is %s', async (_what, repair) => {
+    const w = await world();
+    const manifest = makeManifest([w.a.asset]);
+    // Active with its file gone from the cache.
+    if (repair) w.state.active = { manifest, activatedAt: '2026-11-14T02:00:00.000Z' };
+    w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
+    const abort = new AbortController();
+    const activated = await new Promise((resolve) => {
+      new SyncLoop(
+        { ...w.deps, signal: abort.signal },
+        {
+          onRevoked: () => undefined,
+          onActivated: (...args) => {
+            abort.abort();
+            resolve(args);
+          },
+        },
+      ).start();
+    });
+    expect(activated).toEqual([manifest.publicationId, repair]);
+  });
 });
 
 describe('SyncLoop.hintDesired', () => {
   it("an unsupported manifest's publication is remembered; a heartbeat hint for it does not wake the loop", async () => {
     const w = await world();
-    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 9 };
+    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 10 };
     w.api.defaultManifestResult = { kind: 'manifest', raw: refused };
     const abort = new AbortController();
     // The real sleep: after the refusal the loop waits out its update backoff (30 s or more).

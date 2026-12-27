@@ -61,6 +61,7 @@ import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import { DIRECTORY } from './levels/seed-0031.ts';
 import { PLAYS } from './levels/seed-0032.ts';
 import { DATED_PUBLICATION, datedManifest } from './levels/seed-0036.ts';
+import { LAYOUT_PUBLICATION, layoutManifest } from './levels/seed-0038.ts';
 import { SOUND_DISPLAY } from './levels/seed-0039.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
@@ -229,8 +230,8 @@ describe('the chain from 0004 to the newest migration', () => {
       player_release: 2,
       playlist: 5,
       playlist_item: 5,
-      publication: 5,
-      publication_asset: 5,
+      publication: 6,
+      publication_asset: 7,
       publication_map_asset: 1,
       schedule: 1,
       schedule_event: 2,
@@ -271,12 +272,17 @@ describe('the chain from 0004 to the newest migration', () => {
       A4.publication3,
       WAYFINDING_SCREEN.publication,
       DATED_PUBLICATION,
+      LAYOUT_PUBLICATION,
     ]);
     for (const { id, display_id: displayId, manifest } of stored) {
       // seed-0030's is held by the next test, with its map row.
       if (id === WAYFINDING_SCREEN.publication) continue;
       const written: unknown =
-        id === DATED_PUBLICATION ? datedManifest() : JSON.parse(manifestOf(id, displayId));
+        id === DATED_PUBLICATION
+          ? datedManifest()
+          : id === LAYOUT_PUBLICATION
+            ? layoutManifest()
+            : JSON.parse(manifestOf(id, displayId));
       expect(manifest, `publication ${id}`).toEqual(written);
     }
   });

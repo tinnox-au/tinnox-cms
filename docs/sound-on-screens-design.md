@@ -155,7 +155,7 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 | 1 | The setting: migration, two routes, audit action, screen data; the new decision | `db/migrations`, `packages/contracts`, `packages/domain`, `apps/api`, the words for the new action in `apps/portal/src/lib/activity.ts` | Michael's answers |
 | 2 | Heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
 | 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
-| 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Written: pull request 395. To merge: pull requests 378, 387 and 393 and copied players change the same files, so one at a time. Whoever merges second with 378 or 393 applies the one-zone rule to a layout that a schedule names |
+| 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Written: pull request 395. To merge: pull request 393 and copied players change the same files, so one at a time. A layout that a schedule names (378, merged) needs the one-zone rule too |
 | 5 | Player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
 | 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |
 | 6b | Only when a customer needs it: sound together with web pages in frames (option C); W8 | `infra/player-image`, `docs` | 6a and a yes from Michael |
@@ -168,4 +168,4 @@ The portal shows these steps when a browser player reports `blocked`, with one w
   - A video behind the full-screen fault screen is silent (section 5).
   - AC-3, E-AC-3 and ALAC sound plays silent on the Linux player, with no error, so the report says `on`.
 - **Release order:** the API with the portal, then the player, then the image on the bench Pi, where a person listens. No release switch is needed: the portal says when a player cannot take the setting yet.
-- **Migration numbers:** take one only when the pull request is ready. Two other branches already use 0038.
+- **Migration numbers:** take one only when the pull request is ready. The setting is 0039.

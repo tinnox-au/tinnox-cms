@@ -132,6 +132,8 @@ export function placePicker(options: PlacePickerOptions): PlacePicker {
   input.type = 'search';
   input.autocomplete = 'off';
   input.spellcheck = false;
+  // An iPhone would change a shop's name or a room's code as it is typed.
+  input.setAttribute('autocorrect', 'off');
   input.enterKeyHint = 'search';
   input.placeholder = 'Search by name or code';
   const label = el('label', { className: 'visually-hidden', text: 'Search by name or code' });

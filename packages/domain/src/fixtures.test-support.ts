@@ -309,6 +309,10 @@ export interface PlanScheduleOptions {
   readonly directoryEnabled?: boolean;
   /** Dates on events switched on (MANIFEST_V8_ENABLED, CMS-199); on by default. */
   readonly datesEnabled?: boolean;
+  /** Layouts in schedules switched on (MANIFEST_V9_ENABLED, CMS-203); on by default. */
+  readonly layoutsEnabled?: boolean;
+  /** The layouts a schedule may name, keyed by id: each one's zones as stored. */
+  readonly layouts?: Readonly<Record<string, LayoutPlanInput['zones']>>;
 }
 
 /** An event of a schedule to plan; one that names no dates is a weekly one. */
@@ -349,14 +353,25 @@ function planPlaylistOf(
 /** Plans a schedule over the given playlists (keyed by id) as the API does. */
 export function planSchedule(
   playlists: Readonly<Record<string, FixturePlaylist>>,
-  schedule: { readonly defaultPlaylistId: string; readonly events: readonly FixtureEvent[] },
+  schedule: {
+    readonly defaultPlaylistId: string | null;
+    readonly defaultLayoutId?: string | null;
+    readonly events: readonly FixtureEvent[];
+  },
   options: PlanScheduleOptions = {},
 ): PlanPublicationResult {
   const target = options.route ?? route();
+  const { canvas, contentRect } = options.display ?? display();
+  const { layouts } = options;
   return planSchedulePublication({
     defaultPlaylistId: schedule.defaultPlaylistId,
+    defaultLayoutId: schedule.defaultLayoutId ?? null,
     events: schedule.events.map((event) => ({ startDate: null, endDate: null, ...event })),
     datesEnabled: options.datesEnabled ?? true,
+    layoutsEnabled: options.layoutsEnabled ?? true,
+    ...(layouts === undefined
+      ? {}
+      : { layouts: { canvas, contentRect, zonesOf: (id: string) => layouts[id] } }),
     planPlaylist: planPlaylistOf(playlists, options, target),
     route: target,
   });

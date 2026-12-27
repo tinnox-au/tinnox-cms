@@ -142,7 +142,13 @@ async function open(
   ready: (
     screen: Awaited<ReturnType<typeof render>>,
   ) => ReturnType<Awaited<ReturnType<typeof render>>['getByText']>,
-  features?: { webPages: boolean; wayfinding: boolean; directory: boolean; manifestV8: boolean },
+  features?: {
+    webPages: boolean;
+    wayfinding: boolean;
+    directory: boolean;
+    manifestV8: boolean;
+    manifestV9: boolean;
+  },
 ) {
   vi.mocked(apiClient.loadSession).mockResolvedValue(
     sessionFor(role, features === undefined ? {} : { features }),
@@ -241,7 +247,7 @@ describe('the Viewer reads the empty states of the lists (SCR-18 to SCR-20, FE-7
       'viewer',
       '/apps/wayfinding',
       (screen) => screen.getByText(/No Wayfinding apps yet\./),
-      { webPages: false, wayfinding: true, directory: true, manifestV8: true },
+      { webPages: false, wayfinding: true, directory: true, manifestV8: true, manifestV9: false },
     );
     expect(main.innerText).toMatch('An editor adds Wayfinding apps.');
     expect(verdict('/apps/wayfinding', main)).toEqual([]);
