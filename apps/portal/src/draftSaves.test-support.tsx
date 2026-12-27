@@ -395,6 +395,8 @@ const SCHEDULE: ScheduleDto = {
       days: [true, true, true, true, true, false, false],
       start: '09:00',
       end: '17:00',
+      startDate: null,
+      endDate: null,
     },
   ],
   assignedDisplayCount: 0,
@@ -2678,7 +2680,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       element: () => (
         <AuthenticatedProvider
           session={sessionFor('owner', {
-            features: { webPages: false, wayfinding: true, directory: true },
+            features: { webPages: false, wayfinding: true, directory: true, manifestV8: true },
           })}
         >
           <WayfindingPlacesPage />

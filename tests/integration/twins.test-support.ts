@@ -171,24 +171,48 @@ export const daysArb: fc.Arbitrary<Day[]> = fc.oneof(
   { weight: 1, arbitrary: fc.array(fc.boolean(), { minLength: 0, maxLength: 9 }) },
 );
 
+/** The first and the last day of an event: the days of a window, so either may be none. */
+const eventDatesArb = windowArb.map(({ from, until }) => ({
+  startDate: from?.split('T')[0] ?? null,
+  endDate: until?.split('T')[0] ?? null,
+}));
+
 export interface Rule {
   readonly days: Day[];
   readonly start: string;
   readonly end: string;
+  readonly startDate: string | null;
+  readonly endDate: string | null;
 }
 export const ruleArb: fc.Arbitrary<Rule> = fc
-  .record({ days: daysArb, start: timeArb, end: timeArb, same: fc.boolean() })
-  .map(({ days, start, end, same }) => ({ days, start, end: same && start !== '' ? start : end }));
+  .record({
+    days: daysArb,
+    start: timeArb,
+    end: timeArb,
+    same: fc.boolean(),
+    dates: fc.oneof(
+      { weight: 3, arbitrary: fc.constant({ startDate: null, endDate: null }) },
+      { weight: 1, arbitrary: eventDatesArb },
+    ),
+  })
+  .map(({ days, start, end, same, dates }) => ({
+    days,
+    start,
+    end: same && start !== '' ? start : end,
+    ...dates,
+  }));
 
-const VALID_RULE: Rule = {
+export const VALID_RULE: Rule = {
   days: [true, true, true, true, true, false, false],
   start: '09:00',
   end: '17:00',
+  startDate: null,
+  endDate: null,
 };
 /**
- * Zero to three rules, 49, 50 or 51 copies of a valid one (the 50-event limit), or a valid rule
- * that ends at 24:00. Random rules reach that last one about once in 600 draws, so the self-check
- * missed it in about 3% of runs; the direct arm makes it a tenth of all draws.
+ * Zero to three rules, 49, 50 or 51 copies of a valid one (the 50-event limit), a valid rule that
+ * ends at 24:00, or a valid rule with dates, in and out of order and range. Random rules reach the last two so rarely that the
+ * self-check missed one in some runs (24:00 in about 3%); the direct arms make each a common draw.
  */
 export const eventsArb: fc.Arbitrary<Rule[]> = fc.oneof(
   { weight: 8, arbitrary: fc.array(ruleArb, { maxLength: 3 }) },
@@ -197,6 +221,7 @@ export const eventsArb: fc.Arbitrary<Rule[]> = fc.oneof(
     arbitrary: pick([49, 50, 51]).map((n) => Array.from({ length: n }, () => VALID_RULE)),
   },
   { weight: 1, arbitrary: fc.constant<Rule[]>([{ ...VALID_RULE, start: '00:00', end: '24:00' }]) },
+  { weight: 1, arbitrary: eventDatesArb.map((dates) => [{ ...VALID_RULE, ...dates }]) },
 );
 
 export interface Box {

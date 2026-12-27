@@ -98,7 +98,7 @@ const openMap = (role: Role, on = true, licence?: LicenceSummary) =>
   render(
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: false, wayfinding: on, directory: true },
+        features: { webPages: false, wayfinding: on, directory: true, manifestV8: true },
         ...(licence === undefined ? {} : { licence }),
       })}
     >

@@ -455,6 +455,16 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     NO_DESCRIPTION,
   ),
 
+  'public.schedule_event.schedule_event_dates_order': optional(
+    'CHECK ((start_date <= end_date))',
+    ['start_date', 'end_date'],
+    'Either day may be absent (no limit on that side); with one missing there is no order to break.',
+  ),
+  'public.schedule_event.schedule_event_dates_year': optional(
+    "CHECK ((((start_date >= '1000-01-01'::date) AND (start_date <= '9999-12-31'::date)) AND ((end_date >= '1000-01-01'::date) AND (end_date <= '9999-12-31'::date))))",
+    ['start_date', 'end_date'],
+    'Either day may be absent (no limit on that side); the other is still judged, because NULL AND false is false.',
+  ),
   'public.session.session_id_token_check': optional(
     'CHECK ((char_length(id_token) <= 8192))',
     ['id_token'],

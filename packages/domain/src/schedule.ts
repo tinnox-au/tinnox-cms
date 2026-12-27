@@ -2,7 +2,7 @@ import type { PlanPublicationResult } from './manifest.ts';
 import { markPlanned } from './planned.ts';
 import { touchWithWebIssues } from './playlist.ts';
 import { planSources, type PlanPlaylist } from './sources.ts';
-import type { PublicationDraft, PublicationValidator } from './types.ts';
+import type { PublicationDraft, PublicationValidator, PublishIssue } from './types.ts';
 
 export interface SchedulePlanInput {
   readonly defaultPlaylistId: string;
@@ -12,7 +12,12 @@ export interface SchedulePlanInput {
     readonly days: readonly boolean[];
     readonly start: string;
     readonly end: string;
+    /** First and last day, local to the screen's site; null for no limit (CMS-199). */
+    readonly startDate: string | null;
+    readonly endDate: string | null;
   }[];
+  /** MANIFEST_V8_ENABLED: off, an event with a date that would be sent refuses the plan. */
+  readonly datesEnabled: boolean;
   /** Called once per distinct playlist, so `plan` runs at most once per playlist. */
   readonly planPlaylist: PlanPlaylist;
   /** Judges the combined draft: the total number of items. */
@@ -29,6 +34,7 @@ export interface SchedulePlanInput {
  * list, default playlist first, and a `schedule` block that names the runs and the events.
  * When the playlists together hold more items than the route takes, that is the only issue,
  * and no playlist is planned: a successful plan keeps every item, so the count is the total.
+ * The dates of an event are judged before that, and only when they would be sent.
  */
 export function planSchedulePublication(input: SchedulePlanInput): PlanPublicationResult {
   // Distinct playlists in slice order: the default, then event playlists in first-use order.
@@ -38,6 +44,23 @@ export function planSchedulePublication(input: SchedulePlanInput): PlanPublicati
     const id = event.playlistId.toLowerCase();
     if (!sources.has(id)) sources.set(id, `events[${n}]`);
   });
+
+  // With one source the player could only ever pick the default playlist: no event is sent.
+  if (!input.datesEnabled && sources.size > 1) {
+    const dated = input.events.flatMap((event, n): PublishIssue[] =>
+      event.startDate === null && event.endDate === null
+        ? []
+        : [
+            {
+              index: null,
+              code: 'schedule_dates_not_enabled',
+              path: `events[${n}]`,
+              message: `Event ${n + 1} of this schedule has dates, and dates are not switched on yet: screens cannot follow them until their player is updated. Remove the event.`,
+            },
+          ],
+    );
+    if (dated.length > 0) return { ok: false, issues: dated };
+  }
 
   const planned = planSources(
     [...sources].map(([playlistId, source]) => ({ source, playlistId })),
@@ -71,6 +94,8 @@ export function planSchedulePublication(input: SchedulePlanInput): PlanPublicati
         days: [...event.days],
         start: event.start,
         end: event.end,
+        startDate: event.startDate,
+        endDate: event.endDate,
       })),
     },
   };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ManifestV8Schema, type ManifestV4, type ManifestV8 } from '@tinnox/contracts';
 import {
   EVERY_DAY,
   ID,
@@ -10,12 +11,14 @@ import {
   type FixturePlaylist,
 } from './fixtures.test-support.ts';
 import {
+  buildManifest,
   manifestVersionFor,
   type PlanPublicationResult,
   type PlannedPublication,
 } from './manifest.ts';
+import { firstDraftManifestDifference } from './push.ts';
 import { planSchedulePublication } from './schedule.ts';
-import type { DraftItem, PublishIssue } from './types.ts';
+import type { DraftItem, PublicationDraft, PublishIssue } from './types.ts';
 
 const image = (mediaId: string, durationMs = 5000): DraftItem => ({
   mediaId,
@@ -46,7 +49,8 @@ const event = (
   start = '11:30',
   end = '14:00',
   days: readonly boolean[] = WEEKDAYS,
-) => ({ playlistId, days, start, end });
+  dates: { startDate?: string; endDate?: string } = {},
+) => ({ playlistId, days, start, end, startDate: null, endDate: null, ...dates });
 
 function draftOf(plan: PlanPublicationResult): PlannedPublication {
   if (!plan.ok) throw new Error(`expected a draft, got ${plan.issues[0]?.code}`);
@@ -91,7 +95,7 @@ describe('planSchedulePublication', () => {
         { playlist: 2, days: EVERY_DAY, start: '22:00', end: '02:00' },
         { playlist: 1, days: saturday, start: '10:00', end: '15:00' },
         { playlist: 0, days: WEEKDAYS, start: '12:00', end: '12:30' },
-      ],
+      ].map((rule) => ({ ...rule, startDate: null, endDate: null })),
     });
     // Everything else is the default playlist's draft.
     expect({ ...draft, items: null, schedule: null }).toEqual({
@@ -112,6 +116,7 @@ describe('planSchedulePublication', () => {
         event(ID.listDefault),
         event(ID.listEvening),
       ],
+      datesEnabled: true,
       planPlaylist: (id) => {
         asked.push(id);
         const playlist = PLAYLISTS[id as keyof typeof PLAYLISTS];
@@ -257,6 +262,7 @@ describe('planSchedulePublication', () => {
     const plan = planSchedulePublication({
       defaultPlaylistId: ID.listDefault,
       events: [event(ID.listDefault)],
+      datesEnabled: true,
       planPlaylist: (id) => ({
         name: 'Reception loop',
         itemCount: 2,
@@ -306,6 +312,7 @@ describe('planSchedulePublication', () => {
     const plan = planSchedulePublication({
       defaultPlaylistId: ID.listDefault,
       events: [event(ID.listLunch), event(ID.listEvening)],
+      datesEnabled: true,
       planPlaylist: (id) => ({
         name: id,
         itemCount: 120,
@@ -349,5 +356,157 @@ describe('planSchedulePublication', () => {
       transition: 'cut',
       shuffle: false,
     });
+  });
+});
+
+// Dates on events (CMS-199): what a dated event does to the version and the document of a
+// publication, and what the planner does with one while MANIFEST_V8_ENABLED is off.
+describe('a draft whose schedule has dates', () => {
+  const planned = draftOf(
+    planSchedule(PLAYLISTS, {
+      defaultPlaylistId: ID.listDefault,
+      events: [event(ID.listLunch), event(ID.listEvening, '22:00', '02:00', EVERY_DAY)],
+    }),
+  );
+  const identity = { publicationId: ID.pubA, createdAt: new Date('2026-12-26T00:00:00Z') };
+  const withDates = (
+    startDate: string | null,
+    endDate: string | null,
+    place = 0,
+  ): PublicationDraft => {
+    if (planned.schedule === null) throw new Error('a schedule');
+    const events = planned.schedule.events.map((event, n) =>
+      n === place ? { ...event, startDate, endDate } : event,
+    );
+    return { ...planned, schedule: { ...planned.schedule, events } };
+  };
+
+  it('is version 8 with a first or a last day on any event, and version 4 with none', () => {
+    expect(planned.schedule?.events.map((e) => [e.startDate, e.endDate])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+    expect(manifestVersionFor(planned)).toBe(4);
+    expect(manifestVersionFor(withDates('2026-12-01', null))).toBe(8);
+    expect(manifestVersionFor(withDates(null, '2026-12-24'))).toBe(8);
+    expect(manifestVersionFor(withDates('2026-12-01', '2026-12-24'))).toBe(8);
+    // A new event goes to the bottom of the list, below the weekly ones.
+    expect(manifestVersionFor(withDates(null, '2026-12-24', 1))).toBe(8);
+  });
+
+  it('is written with both dates on every event, null for none', () => {
+    const manifest = buildManifest(withDates('2026-12-01', null), identity);
+    expect(ManifestV8Schema.parse(manifest)).toEqual(manifest);
+    expect(manifest.schemaVersion === 8 && manifest.schedule?.events).toEqual([
+      {
+        playlist: 1,
+        days: WEEKDAYS,
+        start: '11:30',
+        end: '14:00',
+        startDate: '2026-12-01',
+        endDate: null,
+      },
+      {
+        playlist: 2,
+        days: EVERY_DAY,
+        start: '22:00',
+        end: '02:00',
+        startDate: null,
+        endDate: null,
+      },
+    ]);
+    // Everything else is what version 4 carries.
+    const { schemaVersion: _8, schedule: _dated, ...body } = manifest as ManifestV8;
+    const {
+      schemaVersion: _4,
+      schedule: _weekly,
+      ...before
+    } = buildManifest(planned, identity) as ManifestV4;
+    expect(body).toEqual(before);
+  });
+
+  it('has changes waiting when a date is added, moved or taken away, and none when nothing changed', () => {
+    const shown = buildManifest(withDates('2026-12-01', '2026-12-24'), identity);
+    expect(firstDraftManifestDifference(withDates('2026-12-01', '2026-12-24'), shown)).toBeNull();
+    const difference = (draft: PublicationDraft) => firstDraftManifestDifference(draft, shown);
+    expect(difference(withDates('2026-12-02', '2026-12-24'))).toEqual({
+      kind: 'playback',
+      field: 'schedule',
+    });
+    expect(difference(withDates('2026-12-01', null))).toEqual({
+      kind: 'playback',
+      field: 'schedule',
+    });
+    // Without a date left it is a version 4 document again.
+    expect(difference(planned)).toEqual({ kind: 'playback', field: 'schemaVersion' });
+    expect(
+      firstDraftManifestDifference(withDates('2026-12-01', null), buildManifest(planned, identity)),
+    ).toEqual({ kind: 'playback', field: 'schemaVersion' });
+  });
+
+  it('keeps the dates of each event of the schedule', () => {
+    const draft = draftOf(
+      planSchedule(PLAYLISTS, {
+        defaultPlaylistId: ID.listDefault,
+        events: [
+          event(ID.listLunch, '11:30', '14:00', WEEKDAYS, { startDate: '2026-12-01' }),
+          event(ID.listDefault, '08:00', '09:00', WEEKDAYS, {
+            startDate: '2026-12-24',
+            endDate: '2026-12-24',
+          }),
+          event(ID.listEvening, '22:00', '02:00', EVERY_DAY),
+        ],
+      }),
+    );
+    expect(draft.schedule?.events.map((e) => [e.playlist, e.startDate, e.endDate])).toEqual([
+      [1, '2026-12-01', null],
+      [0, '2026-12-24', '2026-12-24'],
+      [2, null, null],
+    ]);
+    expect(manifestVersionFor(draft)).toBe(8);
+  });
+
+  it('is refused while dates are switched off, with one reason for each event that has one', () => {
+    const events = [
+      event(ID.listLunch),
+      event(ID.listLunch, '11:30', '14:00', WEEKDAYS, { startDate: '2026-12-01' }),
+      event(ID.listDefault, '08:00', '09:00', WEEKDAYS, { endDate: '2026-12-24' }),
+    ];
+    const plan = planSchedule(
+      PLAYLISTS,
+      { defaultPlaylistId: ID.listDefault, events },
+      { datesEnabled: false },
+    );
+    expect(issuesOf(plan)).toEqual(
+      [1, 2].map((n) => ({
+        index: null,
+        code: 'schedule_dates_not_enabled',
+        path: `events[${n}]`,
+        message: `Event ${n + 1} of this schedule has dates, and dates are not switched on yet: screens cannot follow them until their player is updated. Remove the event.`,
+      })),
+    );
+    // Judged first: a playlist that cannot be sent is not named beside the dates.
+    const empty = { ...PLAYLISTS, [ID.listLunch]: { name: 'Lunch', items: [] } };
+    const both = planSchedule(
+      empty,
+      { defaultPlaylistId: ID.listDefault, events },
+      { datesEnabled: false },
+    );
+    expect(issuesOf(both)).toEqual(issuesOf(plan));
+    // Weekly events alone are planned as before.
+    const weekly = { defaultPlaylistId: ID.listDefault, events: events.slice(0, 1) };
+    const drafts = [false, true].map((datesEnabled) =>
+      draftOf(planSchedule(PLAYLISTS, weekly, { datesEnabled })),
+    );
+    expect(drafts[0]).toEqual(drafts[1]);
+  });
+
+  it('is not refused when the schedule can only ever play its default playlist: no date is sent', () => {
+    const schedule = {
+      defaultPlaylistId: ID.listDefault,
+      events: [event(ID.listDefault, '11:30', '14:00', WEEKDAYS, { endDate: '2026-12-24' })],
+    };
+    const draft = draftOf(planSchedule(PLAYLISTS, schedule, { datesEnabled: false }));
+    expect(draft).toEqual(alone(ID.listDefault));
   });
 });

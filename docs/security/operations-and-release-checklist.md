@@ -613,6 +613,26 @@ The log names each organisation whose run failed. If the whole job was stopped, 
 
 If Michael agrees to give a new 30 days, grant a short licence for the parked screens: `licence-grant` as in section 7.2, with no `--from` (while a trial counts, give `--from <today's date>`: without it the licence starts when the trial ends), `--reason staff_exception`, `--screens <the number parked now>`, and `--until` tomorrow or later but not after the last day of the licence it adds to, under its own request reference. It unparks them at once. After the job's next run, run the query again and check that the rows have gone, before that licence ends. When it ends, each of those screens is parked again and gets a new "parked" e-mail and a new 30 days. The grant also sends the contacts the "will be parked" e-mail at once, and it shows as a licence in the customer's activity log and on their Licence page. A last day after the licence it adds to would also send "has been renewed" and the short licence's own ending warning.
 
+### 7.5 Manifest version 8: switching an environment on or off
+
+CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **What it gates so far:** the dates. While it is off, the portal offers no dates on a schedule that has none, the API refuses to save a schedule's first date, and a push of a schedule whose dates need version 8 is refused and names each event that has one. CMS-200 adds here what it gates of the text app.
+
+**Before a switch-on**, every line, in this order:
+
+1. The release that completes version 8 is live: the one with the last part of CMS-200. In production do not switch on before it. On the test site, which has only browser screens, the switch may go on with the first feature; then do step 2 again after that release.
+2. Every browser screen was reloaded once after that release, while it was online, and so was every open portal tab. A page from before it reads some of version 8 and refuses the rest as malformed; the screen then keeps its old content, and its Overview tab shows the error without the advice to reload. "Build" in the player's diagnostics overlay does not show a missed reload while the player number is still 0.12.0: pages from before and after version 8 both carry it. Look for a higher number if that release has one; otherwise see each screen reload.
+3. Every Linux device that is to show a dated schedule or a styled text runs the player release that stores version 8 (stored-state level 4, the second of its two releases). None does yet.
+4. No such screen is on "Screen paused" (section 7.4) while its player is too old: after the hold it stays there until its player can read the publication, or something it can read is pushed.
+5. Set `MANIFEST_V8_ENABLED=true` among the environment's API parameters and release. The release log says "manifest version 8 is switched on for this environment".
+
+A device paired later must run a player that reads version 8 before a dated schedule or a styled text is pushed to it. One that was missed keeps its old content, or its waiting slate when it has none, and its Overview tab says that its player is too old.
+
+**Switch-off:**
+
+1. Know what stops: from then on every push to a screen whose schedule has an event with a date is refused, an urgent change too, until that event is removed (unless the schedule only ever plays its default playlist). Taking away only its dates makes it play every week again. So have those events removed first, or tell the customers.
+2. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment".
+3. Screens keep what they show. The API must still read version 8 while any screen holds a publication of it, so never release an older commit that does not.
+
 ## 8. Migrating and starting the services
 
 Before approving a deployment, the deploy reviewer confirms that full CI passed on the newest commit on `main` that changed any file other than `STATUS.md`. The tip of `main` is often a board-only commit with only a secret scan.
@@ -677,3 +697,21 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
   4. **Players.** Reload every browser screen once while it is online, and look at "Build" in the player's diagnostics overlay: it must say player-web/0.12.0 or later. A reload that gets no answer keeps the old player, and nothing else on the screen says so, so reload again. Check that every Linux player has its update (the point on this release's player). This may finish after step 5, but before the first hold day. The first hold can start 30 full days after the first notice.
   5. **Notices on.** Create `api/LICENCE_STAFF_EMAILS` (addresses separated by commas, no spaces, at most 20) and check it twice: with an entry that is not an e-mail address the API does not start. Then release again. The first run sends a confirmation link to every recorded contact. A notice already due goes to a customer at the first run after one of its contacts has confirmed (Gates, below). Read the first run's line in the API log, "licence notice job finished": `refused` is null, `failed` is 0, and `links` is the number of recorded contacts.
 - **Gates.** Production sends no e-mail and holds nothing until the mail provider review lists a host in `REVIEWED_SMTP_HOSTS` (RES-114). TINNOX's contact line has its value, `LICENCE_CONTACT_LINE` in `packages/contracts/src/licence.ts`; a guard test, licence-contact-line.test.ts beside it, refuses a placeholder. Replies to MAIL_FROM will be read (Michael, 2026-12-26), so the address must be a mailbox that a person reads. The sender's address and name are raised with that review (item 42). Listing a host there is a code change and a release. From the first run of the notice job after a release that sends mail through it, with `LICENCE_STAFF_EMAILS` set, every notice already due goes out: for each organisation that has a confirmed contact, the `ended` e-mail if it is already locked, and the `parked` e-mail of each screen already parked if it is active. Their 30 days start then.
+
+### 8.6 Next release — manifest version 8, the base
+
+`docs/portal-v2/schedule-event-dates.md`, agreed by Michael on 2026-12-26. Nothing on a screen changes.
+
+- **Migration 0036 first.** It lets a publication be manifest version 8 and changes no row. It holds `ACCESS EXCLUSIVE` on `publication` until it commits, while it reads each publication once, so players' requests and pages that read one wait for it. An API from before 0036 never writes version 8, so migrate, then start the new API.
+- **Reload open portal tabs once.** The session gains `features.manifestV8`, which the portal reads strictly.
+- **Reload the browser screens once**, at any time after the release: from then on they read version 8. Until then they play as before. "Build" says 0.12.0 before and after, so it does not show whether a screen was reloaded.
+- **The switch** `MANIFEST_V8_ENABLED` stays off (section 7.5).
+
+### 8.7 Next release — first and last day of a schedule event
+
+`docs/portal-v2/schedule-event-dates.md`, step 2. It needs the release of section 8.6 and may be the same one. With the switch off, nobody sees a difference.
+
+- **Migration 0037 first.** It adds two empty columns and two checks to `schedule_event` and changes no row. It holds `ACCESS EXCLUSIVE` on that table until it commits, while it reads each event once, so the schedule pages and pushes wait for it.
+- **Reload open portal tabs once.** The answers about schedules have two new fields, which the portal reads strictly, and the API refuses a schedule with events saved by a tab from before the release.
+- **No older commit after it.** The migration runner refuses a release without file 0037. Do not go around it: an API that does not know the dates pushes a dated event as one that plays every week, and saving its schedule deletes the dates.
+- **The switch.** In production it stays off until version 8 is complete and every line of section 7.5 is done. On the test site it may go on with this release, once the browser screens were reloaded.

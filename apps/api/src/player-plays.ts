@@ -132,10 +132,10 @@ const StoredZonesSchema = z
  *   zones do not cover the index. Publishing validates a manifest before it stores it and a
  *   publication never changes, so this is a fault of the server's data, not of the player.
  *
- * A version 5 manifest has zones, and a version 6 or 7 manifest (CMS-18, CMS-117) has them when
- * it has a layout. A version 4 manifest's playlists are runs of the same list too
- * (`manifestPlaylists`), as are a version 6 or 7 manifest's with a schedule, but they all play in
- * the one main zone, so their zone is 0.
+ * A version 5 manifest has zones, and a later one (CMS-18, CMS-117, CMS-199) has them when it has
+ * a layout; no version before 5 has any. A version 4 manifest's playlists are runs of the same
+ * list too (`manifestPlaylists`), as are a later one's with a schedule, but they all play in the
+ * one main zone, so their zone is 0.
  */
 export function playItemFacts(
   row: PlayItemRow,
@@ -145,12 +145,7 @@ export function playItemFacts(
   const item = StoredItemSchema.safeParse(row.item);
   if (!item.success) return 'manifest';
   let zone = 0;
-  const zoned =
-    row.schema_version === 5 ||
-    ((row.schema_version === 6 || row.schema_version === 7) &&
-      row.zones !== null &&
-      row.zones !== undefined);
-  if (zoned) {
+  if (row.schema_version === 5 || (row.zones !== null && row.zones !== undefined)) {
     const zones = StoredZonesSchema.safeParse(row.zones);
     if (!zones.success) return 'manifest';
     let from = 0;
@@ -268,7 +263,7 @@ export const PLAY_BATCH_FACTS_SQL = `SELECT now() AS received_at,
  * The items the records name, each once: the publication is found only when it is this
  * display's, under row-level security, and the item is read from its stored manifest by index.
  * A pair whose publication is not found gives no row; an index past the end gives a null item.
- * `zones` is null for every manifest but version 5 and a version 6 or 7 manifest with a layout.
+ * `zones` is null for every manifest but version 5 and one of a later version with a layout.
  *
  * Each publication's manifest is read and decompressed once, however many of its items are
  * asked for: a stored manifest of 500 items is compressed out of line, and every `->` on the

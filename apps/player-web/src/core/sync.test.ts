@@ -1,4 +1,5 @@
 import type { PlayerError } from '@tinnox/contracts';
+import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault, RevokedError } from './errors.ts';
 import {
@@ -15,6 +16,7 @@ import {
   makeManifestV4,
   makeManifestV5,
   makeManifestV6,
+  makeManifestV8,
   makeWebItem,
   makeAppItem,
   MemoryAssetStore,
@@ -247,7 +249,7 @@ describe('syncCycle', () => {
 
   it('reports an unsupported manifest version separately', async () => {
     w.api.manifestResults = [
-      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 8 } },
+      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 9 } },
     ];
     const result = await syncCycle(w.deps);
     expect(result.kind).toBe('update_failed');
@@ -290,6 +292,46 @@ describe('syncCycle', () => {
     expect(w.api.calls.requestMediaUrls).toEqual([[w.a.asset.assetId, yard.map.assetId]]);
     expect(await w.assets.has(yard.map.sha256, yard.map.bytes)).toBe(true);
     expect(w.reported).toEqual([]);
+  });
+
+  /** An event on its own dates in a version 8 manifest: the default playlist, and the event's. */
+  const datedManifest = () =>
+    makeManifestV8(
+      [{ items: [w.a.asset] }, { items: [w.b.asset] }],
+      [
+        {
+          playlist: 1,
+          days: EVERY_DAY,
+          start: '09:00',
+          end: '17:00',
+          startDate: '2026-12-01',
+          endDate: null,
+        },
+      ],
+    );
+
+  it('takes a version 8 manifest: the dates of its events are stored as published, and the files of an event that has not begun are downloaded', async () => {
+    const manifest = datedManifest();
+    w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
+    expect(await syncCycle(w.deps)).toEqual({
+      kind: 'activated',
+      publicationId: manifest.publicationId,
+    });
+    expect(w.state.active?.manifest).toEqual(manifest);
+    expect(await w.assets.has(w.b.asset.sha256, w.b.asset.bytes)).toBe(true);
+    expect(w.reported).toEqual([]);
+  });
+
+  it('the device, whose supervisor stores no version 8 (stored-state level 3), refuses it as unsupported and keeps its content', async () => {
+    const old = makeManifestV7([w.a.asset]);
+    w.assets.seed(w.a);
+    w.state.active = { manifest: old, activatedAt: '2026-11-14T02:00:00.000Z' };
+    w.api.manifestResults = [{ kind: 'manifest', raw: datedManifest() }];
+    const deps = { ...w.deps, manifestVersion: DEVICE_STORED_MANIFEST_VERSION } as const;
+    expect((await syncCycle(deps)).kind).toBe('update_failed');
+    expect(w.reported.map((e) => e.code)).toEqual(['manifest_unsupported_version']);
+    expect(w.state.active.manifest).toEqual(old);
+    expect(w.api.calls.requestMediaUrls).toEqual([]);
   });
 
   it('draws the kept map with the network gone, and does not download it again', async () => {
@@ -341,7 +383,7 @@ describe('syncCycle', () => {
   });
 
   it("remembers the publication of a manifest it refuses, when the document's id can be read", async () => {
-    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 8 };
+    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 9 };
     const malformed = { ...makeManifest([w.b.asset]), script: 'alert(1)' };
     w.api.manifestResults = [
       { kind: 'manifest', raw: unsupported },
@@ -466,7 +508,7 @@ describe('SyncLoop', () => {
 describe('SyncLoop.hintDesired', () => {
   it("an unsupported manifest's publication is remembered; a heartbeat hint for it does not wake the loop", async () => {
     const w = await world();
-    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 8 };
+    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 9 };
     w.api.defaultManifestResult = { kind: 'manifest', raw: refused };
     const abort = new AbortController();
     // The real sleep: after the refusal the loop waits out its update backoff (30 s or more).

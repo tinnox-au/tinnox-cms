@@ -550,7 +550,7 @@ describe('LayoutEditor: media or apps for a zone (CMS-198)', () => {
     await off.unmount();
 
     const on = await openEditor('editor', {
-      features: { webPages: true, wayfinding: false, directory: false },
+      features: { webPages: true, wayfinding: false, directory: false, manifestV8: false },
     });
     await fillZone(on, [webPage(8).name]);
     await expect.element(on.getByTestId('layout-web-zone')).toBeVisible();
