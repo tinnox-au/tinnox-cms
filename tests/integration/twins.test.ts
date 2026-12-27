@@ -53,6 +53,7 @@ import {
   offlineMinutesArb,
   PG_ONLY_SPACE,
   SHARED_SPACE,
+  VALID_RULE,
   windowArb,
   zonesArb,
   type Box,
@@ -283,17 +284,21 @@ const schedulePair: Pair<Rule[], Rule[]> = {
     );
     await tx.query(
       `INSERT INTO schedule_event
-         (schedule_id, position, org_id, playlist_id, days, start_time, end_time)
+         (schedule_id, position, org_id, playlist_id, days, start_time, end_time,
+          start_date, end_date)
        SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.days::boolean[],
-              t.start_time, t.end_time
-       FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[])
-            WITH ORDINALITY AS t(playlist_id, days, start_time, end_time, ordinal)`,
+              t.start_time, t.end_time, t.start_date, t.end_date
+       FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::date[], $7::date[])
+            WITH ORDINALITY AS t(playlist_id, days, start_time, end_time, start_date, end_date,
+                                 ordinal)`,
       [
         rows[0]?.id,
         events.map(() => org.playlistId),
         events.map((event) => daysLiteral(event.days)),
         events.map((event) => event.start),
         events.map((event) => event.end),
+        events.map((event) => event.startDate),
+        events.map((event) => event.endDate),
       ],
     );
   },
@@ -421,7 +426,7 @@ describe('twins generators: self-checks', () => {
     ).toEqual([]);
   });
 
-  it('schedules land on 50 and 51 events, empty rules, 24:00 and 00:00, a newline, and bad days', () => {
+  it('schedules land on 50 and 51 events, empty rules, 24:00 and 00:00, a newline, bad days, and dates in and out of order and range', () => {
     const anyRule = (holds: (rule: Rule) => boolean) => (events: Rule[]) => events.some(holds);
     expect(
       landsOn(eventsArb, 2000, {
@@ -438,6 +443,14 @@ describe('twins generators: self-checks', () => {
         'no day': anyRule((r) => r.days.length === 7 && r.days.every((d) => d === false)),
         'a NULL day': anyRule((r) => r.days.includes(null)),
         'six or eight days': anyRule((r) => r.days.length === 6 || r.days.length === 8),
+        'a first day only, accepted': (e) =>
+          schedulePair.parse(e).ok && e.some((r) => r.startDate !== null && r.endDate === null),
+        'both days, accepted': (e) =>
+          schedulePair.parse(e).ok && e.some((r) => r.startDate !== null && r.endDate !== null),
+        'last day before the first': anyRule(
+          (r) => r.startDate !== null && r.endDate !== null && r.endDate < r.startDate,
+        ),
+        'a day in year 999 or 10000': anyRule((r) => /^(0999|10000)-/.test(r.startDate ?? '')),
       }),
     ).toEqual([]);
   });
@@ -531,16 +544,18 @@ const EDGES = {
     { from: '2026-12-01T09:00', until: '2026-12-01T09:00' },
   ],
   'schedule events': [
-    [{ days: [true, false, false, false, false, false, false], start: '00:00', end: '24:00' }],
-    [{ days: [true, true, true, true, true, true], start: '09:00', end: '17:00' }],
-    [{ days: [true, true, true, true, true, true, true], start: '24:00', end: '17:00' }],
-    [{ days: [true, true, true, true, true, true, true], start: '09:00', end: '00:00' }],
-    [{ days: [true, true, true, true, true, true, true], start: '09:00', end: '09:00' }],
-    Array.from({ length: 51 }, () => ({
-      days: [true, true, true, true, true, true, true],
-      start: '09:00',
-      end: '17:00',
-    })),
+    [{ ...VALID_RULE, days: [true, false, false, false, false, false, false] }],
+    [{ ...VALID_RULE, start: '00:00', end: '24:00' }],
+    [{ ...VALID_RULE, days: [true, true, true, true, true, true] }],
+    [{ ...VALID_RULE, start: '24:00' }],
+    [{ ...VALID_RULE, end: '00:00' }],
+    [{ ...VALID_RULE, end: '09:00' }],
+    [{ ...VALID_RULE, startDate: '2026-12-24', endDate: '2026-12-24' }],
+    [{ ...VALID_RULE, startDate: '2026-12-24', endDate: '2026-12-23' }],
+    [{ ...VALID_RULE, startDate: '1000-01-01', endDate: '9999-12-31' }],
+    [{ ...VALID_RULE, startDate: '0999-12-31' }],
+    [{ ...VALID_RULE, endDate: '10000-01-01' }],
+    Array.from({ length: 51 }, () => VALID_RULE),
   ],
   'layout zones': [
     [

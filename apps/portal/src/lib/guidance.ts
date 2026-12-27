@@ -271,6 +271,18 @@ export const SCHEDULE_DEFAULT_HINT: Guided = {
     'Keep at least one item in it that has no availability window, so the screen is never empty.',
 };
 
+/** Under a schedule event whose last run is over; whose clock says so is part of the fact. */
+export const SCHEDULE_EVENT_ENDED: Guided = {
+  fact: "Over by this computer's clock. Its files still go to the screens, and a push still checks its playlist.",
+  action: 'Remove the event if it is not needed again.',
+};
+
+/** Under a schedule event that has dates and is not the first in the list. */
+export const SCHEDULE_EVENT_BELOW: Guided = {
+  fact: 'Events above this one still win at the same times.',
+  action: 'Move it up if it should replace them on these days.',
+};
+
 /** The notice under an app's preview when the text had to shrink to fit the screen shape. */
 export const APP_OVERFLOW: Guided = {
   fact: 'The text does not fit this screen shape at a readable size, so it is shown smaller.',

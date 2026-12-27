@@ -141,7 +141,7 @@ describe('PlaybackSession.wake (LYX-02)', () => {
 
     const second = publication([MAIN, BAND]);
     w.activate(second);
-    w.session.wake();
+    w.session.wake(second.publicationId);
     await vi.advanceTimersByTimeAsync(0);
     expect(w.of(0)).toEqual([itemId(first.assets[0]!), itemId(second.assets[0]!)]);
     expect(w.of(1)).toEqual([itemId(first.assets[1]!), itemId(second.assets[1]!)]);
@@ -210,7 +210,7 @@ describe('PlaybackSession.wake (LYX-02)', () => {
     // The band could only read the outgoing publication now: it holds its item instead.
     const second = publication([MAIN, BAND]);
     w.activate(second);
-    w.session.wake();
+    w.session.wake(second.publicationId);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(w.of(1)).toEqual([old]);
     expect(w.of(0)).toEqual([video.assetId]);
@@ -231,7 +231,7 @@ describe('PlaybackSession.wake (LYX-02)', () => {
     const added = itemId(three.assets[2]!);
     w.failing.add(added);
     w.activate(three);
-    w.session.wake();
+    w.session.wake(three.publicationId);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(w.of(2)).toEqual([]);
 
@@ -245,7 +245,7 @@ describe('PlaybackSession.wake (LYX-02)', () => {
     // Back to two zones: zone 2 goes, and a wake after that shows nothing more in it.
     const two = publication([MAIN, BAND]);
     w.activate(two);
-    w.session.wake();
+    w.session.wake(two.publicationId);
     await vi.advanceTimersByTimeAsync(0);
     expect(w.removed).toEqual([2]);
     w.session.wake();
@@ -274,7 +274,7 @@ describe('PlaybackSession.wake (LYX-02)', () => {
     // 500 ms, as it would have.
     const next = publication([MAIN, BAND]);
     w.activate(next);
-    w.session.wake();
+    w.session.wake(next.publicationId);
     await vi.advanceTimersByTimeAsync(300);
     expect(w.of(1)).toEqual([band, band]);
     // And the wake was not lost: the band reads the new publication at once, not in an hour.
@@ -336,6 +336,77 @@ describe('PlaybackSession.wake (LYX-02)', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(w.of(1)).toEqual([band]);
   });
+
+  // A player with nothing to show looks every 5 s (idleRecheckMs). A look that falls between
+  // storing a new publication and the wake for it reads the publication first (staging cleans up
+  // files in between), and the wake then finds the first items on their way or on screen.
+  it.each([
+    ['while they are being revealed', 100],
+    ['just after they were revealed', 518],
+  ])(
+    'a wake for a new publication the idle look has already read does not cut its first items: %s',
+    async (_when, wakeAfter) => {
+      const page1 = (await makeAsset(1, { durationMs: 4_000 })).asset;
+      const page2 = (await makeAsset(2, { durationMs: 2_000 })).asset;
+      const [bandFirst, bandSecond] = [makeAppItem(4_000), makeAppItem(2_000)];
+      const manifest = makeManifestV5([
+        { rect: MAIN, items: [page1, page2] },
+        { rect: BAND, items: [bandFirst, bandSecond] },
+      ]);
+      w.slow.set(0, 500);
+      w.slow.set(1, 500);
+      w.session.start();
+      await vi.advanceTimersByTimeAsync(4_900);
+      w.activate(manifest);
+      // The look at 5 s, then the wake. The first items are on screen from 5.5 s.
+      await vi.advanceTimersByTimeAsync(100 + wakeAfter);
+      w.session.wake(manifest.publicationId);
+      await vi.advanceTimersByTimeAsync(4_499 - wakeAfter);
+      expect(w.of(0)).toEqual([page1.assetId]);
+      expect(w.of(1)).toEqual([bandFirst.appId]);
+      expect(w.plays.filter(({ event }) => event.type === 'ended')).toEqual([]);
+
+      // Their 4 s are over at 9.5 s; the next items take 500 ms to reveal.
+      await vi.advanceTimersByTimeAsync(501);
+      expect(w.of(0)).toEqual([page1.assetId, page2.assetId]);
+      expect(w.of(1)).toEqual([bandFirst.appId, bandSecond.appId]);
+    },
+  );
+
+  it("a wake for a new publication the idle look has already read does not cut a band's first item while the main zone plays a video", async () => {
+    const { asset: video } = await makeAsset(1, { kind: 'video', durationMs: 10_000 });
+    const [bandFirst, bandSecond] = [makeAppItem(4_000), makeAppItem(2_000)];
+    const manifest = makeManifestV5([
+      { rect: MAIN, items: [video] },
+      { rect: BAND, items: [bandFirst, bandSecond] },
+    ]);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(4_990);
+    w.activate(manifest);
+    await vi.advanceTimersByTimeAsync(28);
+    w.session.wake(manifest.publicationId);
+    await vi.advanceTimersByTimeAsync(3_981);
+    expect(w.of(1)).toEqual([bandFirst.appId]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.of(1)).toEqual([bandFirst.appId, bandSecond.appId]);
+    expect(w.of(0)).toEqual([video.assetId]);
+  });
+
+  it('a wake for every item (a repair, the end of an emergency message) is not lost to one for the new publication', async () => {
+    const [first, second] = [makeAppItem(HOUR), makeAppItem(HOUR)];
+    const manifest = makeManifestV5([
+      { rect: MAIN, items: [first, second] },
+      { rect: BAND, items: [still()] },
+    ]);
+    w.slow.set(0, 500);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(100);
+    w.session.wake();
+    w.session.wake(manifest.publicationId);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(w.of(0)).toEqual([first.appId, second.appId]);
+  });
 });
 
 describe('PlaybackSession: what play records are told (CMS-16)', () => {
@@ -376,8 +447,9 @@ describe('PlaybackSession: what play records are told (CMS-16)', () => {
     w.activate(manifest);
     w.session.start();
     await vi.advanceTimersByTimeAsync(10_000);
-    w.activate(publication([MAIN]));
-    w.session.wake();
+    const next = publication([MAIN]);
+    w.activate(next);
+    w.session.wake(next.publicationId);
     await vi.advanceTimersByTimeAsync(0);
     expect(w.plays.map((p) => (p.event.type === 'ended' ? p.event.end : p.event.type))).toEqual([
       'shown',
@@ -392,8 +464,9 @@ describe('PlaybackSession: what play records are told (CMS-16)', () => {
     w.activate(publication(THREE));
     w.session.start();
     await vi.advanceTimersByTimeAsync(1_000);
-    w.activate(publication([MAIN, BAND]));
-    w.session.wake();
+    const next = publication([MAIN, BAND]);
+    w.activate(next);
+    w.session.wake(next.publicationId);
     await vi.advanceTimersByTimeAsync(0);
     expect(w.plays.filter((p) => p.event.type === 'stopped').map((p) => p.zone)).toEqual([2]);
     w.abort.abort();
