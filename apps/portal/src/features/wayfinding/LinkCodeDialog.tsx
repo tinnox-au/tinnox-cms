@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { guidanceText, LINK_ADDRESS_KEY } from '../../lib/guidance.ts';
-import { placeLabel, shortHost } from '../../lib/wayfinding.ts';
+import { noStartLabel, placeLabel, placeLabeller, shortHost } from '../../lib/wayfinding.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Copy, Printer } from '../../ui/icons.ts';
 import { Banner, Button, Dialog, ErrorNotice, useToast } from '../../ui/index.ts';
@@ -56,6 +56,11 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
   const destinations = places.filter((place) => place.kind !== 'kiosk');
   const start = places.find((place) => place.ref === from) ?? null;
   const destination = destinations.find((place) => place.ref === to) ?? null;
+  const nameOf = placeLabeller(places);
+  // The sheet names a place as visitors know it; where that fits two, the member is told which.
+  const sameName = [destination, start].flatMap((place) =>
+    place !== null && nameOf(place) !== placeLabel(place) ? [nameOf(place)] : [],
+  );
   const startRef = shown?.startRef ?? null;
   const ownStart =
     startRef === null
@@ -149,6 +154,7 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
                 none="None: visitors choose"
                 searchLabel="Search places to go to"
                 places={destinations}
+                nameOf={nameOf}
                 value={destination?.ref ?? ''}
                 onChange={(ref) => {
                   setChoice({ opening, from, to: ref });
@@ -160,17 +166,24 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
                 hint="The way starts here. If a later version hides or removes it, the map opens as if none were chosen and does not say so."
                 none={
                   ownStart === undefined
-                    ? 'None: visitors choose where they are'
+                    ? noStartLabel(places)
                     : `The link’s own: ${placeLabel(ownStart)}`
                 }
                 searchLabel="Search places to start at"
                 places={places}
+                nameOf={nameOf}
                 value={start?.ref ?? ''}
                 onChange={(ref) => {
                   setChoice({ opening, from: ref, to });
                 }}
                 testId="wayfinding-code-from"
               />
+              {sameName.length > 0 && (
+                <p className="tx-small" role="status" data-testid="wayfinding-code-same-name">
+                  Another place has the same name on that level, and the sheet does not say which it
+                  is. This one means {sameName.join(' and ')}: note it before you hang the sheet.
+                </p>
+              )}
             </div>
           )}
           <LinkQrCode address={address} size={224} testId="wayfinding-code-qr" />
@@ -193,9 +206,18 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
               Copy address
             </Button>
           </div>
-          <p className="tx-small tx-muted">
-            The part after <span className="tx-code">#t=</span> is the link’s key.{' '}
-            {guidanceText(LINK_ADDRESS_KEY, mayRevoke)}
+          <p className="tx-small tx-muted" data-testid="wayfinding-code-key">
+            {address === own ? (
+              <>
+                The part after <span className="tx-code">#t=</span>
+              </>
+            ) : (
+              <>
+                The part between <span className="tx-code">#t=</span> and the next{' '}
+                <span className="tx-code">&amp;</span>
+              </>
+            )}{' '}
+            is the link’s key. {guidanceText(LINK_ADDRESS_KEY, mayRevoke)}
           </p>
         </div>
       )}
@@ -209,6 +231,7 @@ export function LinkCodeDialog({ link, publicTitle, published, onClose }: LinkCo
               {destination === null
                 ? 'Scan for the map and directions'
                 : `Scan for the way to ${placeLabel(destination)}`}
+              {start !== null && ` from ${placeLabel(start)}`}
             </p>
             <LinkQrCode address={address} className="tx-wf-sheet__qr" />
             <p className="tx-wf-sheet__host">{host}</p>

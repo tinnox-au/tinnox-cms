@@ -611,6 +611,24 @@ export function reachLine(reach: PublicReach): string {
 export const placeLabel = (place: PublicPlace): string =>
   `${place.name}${place.code === null ? '' : ` ${place.code}`} (${place.level})`;
 
+/** `placeLabel`, with the reference too where another of `places` would read the same. */
+export function placeLabeller(places: readonly PublicPlace[]): (place: PublicPlace) => string {
+  const count = new Map<string, number>();
+  for (const label of places.map(placeLabel)) count.set(label, (count.get(label) ?? 0) + 1);
+  return (place) => {
+    const label = placeLabel(place);
+    return (count.get(label) ?? 0) > 1 ? `${label}, ${place.ref}` : label;
+  };
+}
+
+/** What a link with no starting place does: the phone page starts at the map's one kiosk, or asks. */
+export function noStartLabel(places: readonly PublicPlace[]): string {
+  const [kiosk, another] = places.filter((place) => place.kind === 'kiosk');
+  return kiosk === undefined || another !== undefined
+    ? 'None: visitors choose where they are'
+    : `None: visitors start at the kiosk, ${placeLabel(kiosk)}`;
+}
+
 /** A version's public part: the document a screen is given, and the places a member may name. */
 export interface PublicPart {
   /** The public document, as a push stores it and a screen draws it. */

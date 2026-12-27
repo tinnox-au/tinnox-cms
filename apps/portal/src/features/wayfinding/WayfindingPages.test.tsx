@@ -378,6 +378,34 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
   });
 
+  it('offers the places of the version published now, not when the page was loaded (CMS-210)', async () => {
+    serve();
+    const screen = await openMap('editor');
+    await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
+    // A colleague publishes a version with the plant room shown.
+    api.getWayfindingMap.mockResolvedValue({ ...MAP, publishedVersionId: DRAFT.id });
+    api.getWayfindingVersionDocument.mockResolvedValue(
+      JSON.parse(JSON.stringify(inventedMap()).replaceAll('"hidden"', '"public"')),
+    );
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+    const code = screen.getByTestId('wayfinding-code-dialog');
+    await code.getByTestId('wayfinding-code-to').selectOptions('Plant room (Ground)');
+    await expect
+      .element(code.getByTestId('wayfinding-code-address'))
+      .toHaveTextContent(`${SIGN.address ?? ''}&to=plant`);
+  });
+
+  it('offers an Editor the places with the switch off too: they are only read (CMS-210)', async () => {
+    serve();
+    const screen = await openMap('editor', false);
+    await screen.getByRole('button', { name: 'Actions for Main entrance sign' }).click();
+    await screen.getByRole('menuitem', { name: 'Show code and address' }).click();
+    await expect
+      .element(screen.getByTestId('wayfinding-code-dialog').getByTestId('wayfinding-code-to'))
+      .toBeVisible();
+  });
+
   it('never shows a link’s token outside its code dialog', async () => {
     serve();
     const screen = await openMap('owner');

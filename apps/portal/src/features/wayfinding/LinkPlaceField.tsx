@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { matchesSearch } from '../../lib/listView.ts';
-import { placeLabel, type PublicPlace } from '../../lib/wayfinding.ts';
+import type { PublicPlace } from '../../lib/wayfinding.ts';
 import { Field, SearchField, Select } from '../../ui/index.ts';
 import './wayfinding.css';
 
@@ -12,6 +12,8 @@ export interface LinkPlaceFieldProps {
   /** The name of the search: "Search places to go to". */
   readonly searchLabel: string;
   readonly places: readonly PublicPlace[];
+  /** What a place is called in the list: two are never called the same. */
+  readonly nameOf: (place: PublicPlace) => string;
   /** The reference of the chosen place; '' for none. */
   readonly value: string;
   readonly onChange: (ref: string) => void;
@@ -23,8 +25,7 @@ const SEARCH_FROM = 12;
 
 /**
  * Chooses one of the places visitors see: the house select, which a search narrows on a map with
- * many. The chosen place stays on offer whatever is searched. A place is named with its level, and
- * with its reference too where another has the same name on the same level.
+ * many. The chosen place stays on offer whatever is searched.
  */
 export function LinkPlaceField({
   label,
@@ -32,6 +33,7 @@ export function LinkPlaceField({
   none,
   searchLabel,
   places,
+  nameOf,
   value,
   onChange,
   testId,
@@ -42,12 +44,6 @@ export function LinkPlaceField({
   );
   const chosen = places.find((place) => place.ref === value);
   const listed = chosen === undefined || found.includes(chosen) ? found : [...found, chosen];
-  const seen = new Map<string, number>();
-  for (const place of places) seen.set(placeLabel(place), (seen.get(placeLabel(place)) ?? 0) + 1);
-  const nameOf = (place: PublicPlace) => {
-    const name = placeLabel(place);
-    return (seen.get(name) ?? 0) > 1 ? `${name}, ${place.ref}` : name;
-  };
 
   return (
     <Field label={label} hint={hint} optional>

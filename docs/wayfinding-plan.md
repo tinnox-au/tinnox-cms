@@ -2439,15 +2439,20 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut or d
 
 **Asked for.** Michael, 27 December 2026: "can we close the gap between TINNOX and Mappedin?", with the easy items that are not critical to security first. This is one of them: an address of one room, for a calendar invitation, a booking system or an e-mail. Built by Opus 5.6.
 
-**Built.** The window of a link's code in the portal has two optional pickers over the published places, "Goes to" and "Starts at". The address, the code, "Copy address" and the printed sheet follow them; with a destination the sheet says "Scan for the way to Library (Level 1)". Nothing is saved: one link serves every room.
+**Built.** The window of a link's code in the portal has two optional pickers over the published places, "Goes to" and "Starts at". The address, the code, "Copy address" and the printed sheet follow them; the sheet says what was chosen: "Scan for the way to Library (Level 1) from Front desk (Ground)". Nothing is saved: one link serves every room.
 
 - The address is made by `wayfindingRouteAddress`, the builder of the kiosk's code, which now takes no start or no destination. A place is added by its reference, never by its name.
 - A kiosk is not offered under "Goes to": the phone page takes none as a destination. The page held the kind already, in the public part it derives, so the API is as it was.
 - A place is named with its level, and with its reference too where another place on that level has its name. From 12 places on, a search narrows each list.
-- A link with its own starting place says so ("The link's own: ..."); a place chosen under "Starts at" goes before it.
-- A role that is not given the places (a Viewer) sees no picker, and neither does anyone while no version is published. A failed read of the places says so, with "Try again".
+- A link with its own starting place says so ("The link's own: ..."); a place chosen under "Starts at" goes before it. With none, the picker names the map's one kiosk, where the phone page then starts, and says that visitors choose only where they do. The form that makes a link and the list of links said so of every map; they are put right too.
+- The map is read again when the window is opened, so the places are those of the version published now.
+- A role that is not given the places (a Viewer) sees no picker, and neither does anyone while no version is published. An Editor sees them also in a read-only organisation or with wayfinding switched off: they only read. A failed read of the places says so, with "Try again".
 
 **Known, and said beside the pickers.** When a later version hides or removes a chosen place, the address opens the map without it and does not say so. The publish does not warn of it: no address is kept, so nothing knows which places were given out.
+
+**Left.** Two places of one name on one level give sheets that read the same: the window tells the member which one the sheet means, and the sheet does not, since a reference says nothing to a visitor. A sheet does not name the link's own starting place, only one chosen here. A Viewer's list of links says "visitors choose" of a map with one kiosk, since a Viewer is not given the places.
+
+**Reviewed** independently on 27 December 2026: nothing above Low. The kiosk's name, the second reading of the map, the start on the sheet, the sentence about the link's key, the pickers while read-only, and the document's care with the downloaded list come from it.
 
 **For other systems.** `docs/wayfinding-deep-links.md`, "An address for each room": the pattern a booking system's template can fill in.
 

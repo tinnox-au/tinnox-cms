@@ -65,6 +65,25 @@ describe('a starting place that the published version no longer has', () => {
   });
 });
 
+describe('a link with no starting place', () => {
+  const none = async (places: readonly PublicPlace[]) => {
+    const screen = await render(dialogWith(places));
+    const start = screen.getByTestId('wayfinding-link-start').element() as HTMLSelectElement;
+    return start.options[0]?.text;
+  };
+
+  it('starts at the map’s one kiosk, which is named', async () => {
+    const stand = { ...place('stand', 'Lobby map stand'), kind: 'kiosk' as const };
+    expect(await none([GATE, stand])).toBe(
+      'None: visitors start at the kiosk, Lobby map stand (Ground)',
+    );
+  });
+
+  it('asks the visitor on a map with no kiosk', async () => {
+    expect(await none([GATE, KIOSK])).toBe('None: visitors choose where they are');
+  });
+});
+
 describe('a starting place chosen before the map was withdrawn under the dialog', () => {
   async function chosenThenWithdrawn() {
     api.createWayfindingLink.mockResolvedValue(wayfindingLink(1));

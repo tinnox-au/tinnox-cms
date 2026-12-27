@@ -53,9 +53,12 @@ One link serves every room of a map: only the reference in `to` changes. The por
 https://<map host>/#t=<token>&to=<room reference>
 ```
 
-- `https://<map host>/#t=<token>` is the link's address as the portal shows it, the same for every room. Make a link of its own for each system: revoking it then stops that system's addresses and no others.
-- `<room reference>` is the reference of the place in the published map (the "Reference" column of the list that "Download places as CSV" gives on the map's page). It is not the room's name or its door number, unless the map was drawn that way. Keep it in the booking system beside each room.
-- Add `&from=<reference>` only where every visitor starts at one place, such as the reception. Without it the page starts at the link's own starting place, or asks.
+- `https://<map host>/#t=<token>` is the link's address as the portal shows it with no place chosen, the same for every room. Make a link of its own for each system: revoking it then stops that system's addresses and no others.
+- `<room reference>` is the reference of the place in the published map, not the room's name or its door number, unless the map was drawn that way. Keep it in the booking system beside each room. For one room, choose it in the portal and copy what the address has after `&to=`. For many, use the "Reference" column of the list that "Download places as CSV" gives on the map's page, with care:
+  - Download it while no draft waits. The list is the newest draft's when there is one, not the published map's.
+  - Use only the rows whose "Audience" is public and whose "Use" is not a kiosk. The list holds hidden places and kiosks too, and the page ignores both as a destination.
+  - Read the "Reference" column as text. A spreadsheet turns a reference that looks like a number into another one: `1.10` becomes `1.1`.
+- Add `&from=<reference>` only where every visitor starts at one place, such as the reception. Without it the page starts at the link's own starting place, else at the map's one kiosk when it has exactly one, else it asks.
 - The token opens the map to whoever has the address: put it only where the people who may see the map read it. Everything after the `#` must stay there. An address with `?to=` in place of `#…&to=` sends the room to the server and does not open the map.
 - A place that a later version hides or removes is ignored, as above: the address still opens the map, with no destination, and says nothing of it. A version that renames a place and keeps its reference changes nothing here. Check the rooms' addresses after a publish that takes places away.
-- Some e-mail and calendar programs replace an address by one of their own that forwards to it. Try one address from a real invitation on a phone before all rooms get one.
+- Some e-mail and calendar programs replace an address by one of their own that forwards to it. The maker of such a program then holds the whole address, the key and the room: use a link of its own for e-mail, which can be revoked. Try one address from a real invitation on a phone before all rooms get one.

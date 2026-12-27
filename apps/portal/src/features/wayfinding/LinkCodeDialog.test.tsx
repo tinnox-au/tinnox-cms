@@ -99,8 +99,10 @@ describe('a place chosen for a link', () => {
     const sheet = document.querySelector('[data-testid="wayfinding-print-sheet"]');
     const code = sheet?.querySelector('svg');
     expect(code && decodeQr(code)).toBe(whole);
-    // Two sheets of one link are told apart, and a visitor reads where the code leads.
-    expect(sheet?.textContent).toContain('Scan for the way to Library (Level 1)');
+    // Two sheets of one link are told apart, also by the door each is hung at.
+    expect(sheet?.textContent).toContain(
+      'Scan for the way to Library (Level 1) from Front desk (Ground)',
+    );
     window.dispatchEvent(new Event('afterprint'));
 
     // Taken off again, the address is the link's own.
@@ -110,26 +112,53 @@ describe('a place chosen for a link', () => {
   });
 
   it('may be only where the visitor starts, and then goes before the link’s own start', async () => {
-    const { from, says } = await opened([DESK, LIBRARY], { ...LINK, startRef: 'DESK' });
+    const { dialog, from, says } = await opened([DESK, LIBRARY], { ...LINK, startRef: 'DESK' });
     // The link's own start is named, and needs no key: the phone page knows it.
     expect(optionsOf(from)[0]).toBe('The link’s own: Front desk (Ground)');
     expect(says()).toEqual(both(ADDRESS));
     await from.selectOptions('Library (Level 1)');
     expect(says()).toEqual(both(`${ADDRESS}&from=Lib-1.02_b`));
+
+    vi.stubGlobal('print', vi.fn());
+    await dialog.getByTestId('wayfinding-code-print').click();
+    await expect
+      .poll(() => document.querySelector('[data-testid="wayfinding-print-sheet"]')?.textContent)
+      .toContain('Scan for the map and directions from Library (Level 1)');
+    window.dispatchEvent(new Event('afterprint'));
+  });
+
+  it('leaves the start to the map’s one kiosk, which is then named, and with two asks', async () => {
+    const other = place('stand-2', 'Upper map stand', { kind: 'kiosk' });
+    const { screen, from } = await opened([DESK, STAND]);
+    expect(optionsOf(from)[0]).toBe('None: visitors start at the kiosk, Lobby map stand (Ground)');
+    await screen.rerender(windowOf(published([DESK, STAND, other])));
+    expect(optionsOf(from)[0]).toBe('None: visitors choose where they are');
+  });
+
+  it('leaves the key of the link told apart from the place', async () => {
+    const { dialog, to } = await opened([DESK, LIBRARY]);
+    const key = dialog.getByTestId('wayfinding-code-key');
+    await expect
+      .poll(() => key.element().textContent)
+      .toContain('The part after #t= is the link’s key.');
+    await to.selectOptions('Library (Level 1)');
+    await expect
+      .poll(() => key.element().textContent)
+      .toContain('The part between #t= and the next & is the link’s key.');
   });
 
   it('is never a kiosk to go to, which the phone page would drop, but may be one to start at', async () => {
     const { to, from } = await opened([DESK, STAND]);
     expect(optionsOf(to)).toEqual(['None: visitors choose', 'Front desk (Ground)']);
     expect(optionsOf(from)).toEqual([
-      'None: visitors choose where they are',
+      'None: visitors start at the kiosk, Lobby map stand (Ground)',
       'Front desk (Ground)',
       'Lobby map stand (Ground)',
     ]);
   });
 
   it('is told from another of its name by the level, and on one level by the reference', async () => {
-    const { to, says } = await opened([
+    const { dialog, to, from, says } = await opened([
       place('wc-1', 'Toilets'),
       place('wc-2', 'Toilets'),
       place('wc-3', 'Toilets', { level: 'Level 1', levelRef: '1' }),
@@ -141,6 +170,19 @@ describe('a place chosen for a link', () => {
     ]);
     await to.selectOptions('Toilets (Ground), wc-2');
     expect(says()).toEqual(both(`${ADDRESS}&to=wc-2`));
+    // The sheet has no reference on it, so the member is told which of the two it is for.
+    const note = dialog.getByTestId('wayfinding-code-same-name');
+    await expect
+      .element(note)
+      .toHaveTextContent(
+        'Another place has the same name on that level, and the sheet does not say which it is. This one means Toilets (Ground), wc-2: note it before you hang the sheet.',
+      );
+    await to.selectOptions('Toilets (Level 1)');
+    await expect.element(note).not.toBeInTheDocument();
+    await from.selectOptions('Toilets (Ground), wc-1');
+    await expect
+      .poll(() => note.query()?.textContent)
+      .toContain('This one means Toilets (Ground), wc-1');
   });
 
   it('is found among hundreds by a part of its name, whatever is in it', async () => {
