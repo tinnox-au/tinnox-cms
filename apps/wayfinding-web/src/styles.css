@@ -517,8 +517,8 @@ button:disabled {
 
 /*
  * The map itself with the keyboard's focus. An outline round it would be cut off with the rest of
- * what leaves its box, so the ring is drawn inside, over the drawing, and in two colours: one of
- * them stands out from whatever part of the map is under it.
+ * what leaves its box, so the ring is drawn inside, over the drawing, and in two colours that
+ * stand out from one another, whatever part of the map is under them.
  */
 .map:has(.maplibregl-canvas:focus-visible)::after {
   content: '';

@@ -5,7 +5,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { commands, page, userEvent } from 'vitest/browser';
 import './a11y.test-support.ts';
 import { stopPagesAfterEach } from './app.test-support.ts';
-import { byId, mapAtRest, openCentre, refOf } from './centre.test-support.ts';
+import { byId, drawn, mapAtRest, openCentre, refOf } from './centre.test-support.ts';
 import './styles.css';
 
 stopPagesAfterEach();
@@ -63,19 +63,6 @@ function drive(height: string): void {
   const field = byId('height') as HTMLInputElement;
   field.value = height;
   field.dispatchEvent(new Event('input'));
-}
-
-/** What is drawn in the frame as it is now, or in a part of it, as pixels. */
-async function drawn(part?: DOMRect): Promise<ImageData> {
-  const base64 = await page.screenshot({ element: document.documentElement, save: false });
-  const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
-  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-  const box = part ?? new DOMRect(0, 0, image.width, image.height);
-  const canvas = new OffscreenCanvas(box.width, box.height);
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (context === null) throw new Error('no 2D context');
-  context.drawImage(image, -box.left, -box.top);
-  return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 const WIDE_SPACING = { 'line-height': '1.5', 'letter-spacing': '0.12em', 'word-spacing': '0.16em' };

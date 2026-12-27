@@ -1,6 +1,7 @@
 // The phone page with the invented shopping centre and its map, for tests in the component project.
 import { Map as MapLibreMap } from 'maplibre-gl';
 import { expect, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
 import { startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
@@ -72,4 +73,17 @@ export async function mapAtRest(map: MapLibreMap): Promise<void> {
       expect(frames).toBeGreaterThan(5);
     }, 10_000)
     .finally(() => cancelAnimationFrame(frame));
+}
+
+/** What is drawn in the frame as it is now, or in a part of it, as pixels. */
+export async function drawn(part?: DOMRect): Promise<ImageData> {
+  const base64 = await page.screenshot({ element: document.documentElement, save: false });
+  const bytes = Uint8Array.from(atob(base64), (letter) => letter.charCodeAt(0));
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+  const box = part ?? new DOMRect(0, 0, image.width, image.height);
+  const canvas = new OffscreenCanvas(box.width, box.height);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (context === null) throw new Error('no 2D context');
+  context.drawImage(image, -box.left, -box.top);
+  return context.getImageData(0, 0, canvas.width, canvas.height);
 }

@@ -318,6 +318,44 @@ describe('the look: shops by category', () => {
     },
   );
 
+  it.each(['light', 'dark'] as const)(
+    '%s: draws the edge of a shop that can be tapped at 3:1 or more from the shop and the floor',
+    (palette) => {
+      const paint = layerPaint(palette);
+      const [outline, fill] = [
+        paint['area-outline']?.['line-color'],
+        paint['area-fill']?.['fill-color'],
+      ];
+      const floor = evaluate(fill, { kind: 'corridor' }) as string;
+      const kinds = [...Object.keys(CATEGORY_COLOURS[palette]), undefined];
+      for (const category of kinds) {
+        const shop = { kind: 'shop', tap: true, ...(category === undefined ? {} : { category }) };
+        const [edge, inside] = [evaluate(outline, shop), evaluate(fill, shop)] as [string, string];
+        expect(contrast(edge, inside), category).toBeGreaterThanOrEqual(3);
+        // An anchor tenant is a dark block on a light floor: its own colour is its edge.
+        const seen = Math.max(contrast(edge, floor), contrast(inside, floor));
+        expect(seen, category).toBeGreaterThanOrEqual(3);
+      }
+      const gap = evaluate(outline, { kind: 'shop' });
+      expect(evaluate(outline, { kind: 'shop', tap: true })).not.toBe(gap);
+    },
+  );
+
+  it('marks the areas that can be tapped, and no other', () => {
+    const [shop, other] = CATEGORISED.map.areas.features.filter(
+      ({ properties }) => properties.level === 'g' && properties.kind === 'shop',
+    );
+    const areas = levelFeatures(CATEGORISED.map, 'g', new Set([shop])).areas.features as {
+      properties: Record<string, unknown>;
+      geometry: { coordinates: unknown };
+    }[];
+    expect(other).toBeDefined();
+    const tapped = areas.filter(({ properties }) => 'tap' in properties);
+    expect(tapped.map(({ geometry }) => geometry.coordinates)).toEqual([
+      shop?.geometry.coordinates,
+    ]);
+  });
+
   it('draws no line between pieces of floor, and a gap round every shop', () => {
     const lineWidth = layerPaint('light')['area-outline']?.['line-width'];
     expect(evaluate(lineWidth, { kind: 'corridor' })).toBe(0);

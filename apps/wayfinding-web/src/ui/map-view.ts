@@ -627,7 +627,7 @@ export function createMapView(
     const live = view.getSource<GeoJSONSource>(LIVE_SOURCE);
     if (live === undefined) return;
     if (target.shownLevelRef !== null && target.shownLevelRef !== drawnLevel) {
-      const data = levelFeatures(map, target.shownLevelRef);
+      const data = levelFeatures(map, target.shownLevelRef, placeOfArea);
       for (const name of LEVEL_SOURCES) {
         // The collections are built by levelFeatures as plain GeoJSON.
         void view.getSource<GeoJSONSource>(name)?.setData(data[name]);
