@@ -648,12 +648,15 @@ carries that text, or the page names a link Cognito does not show yet.
      `/tinnox-cms/<environment>/data-fetcher/WEATHER_API_KEY`. It is the data fetcher's only
      parameter and never goes under `.../api/`.
   4. Set `WEATHER_APP_ENABLED=true` under `.../api/` and release. The release refuses to go on,
-     before anything stops, if the firewall is not loaded or is not this release's. It starts
-     the data fetcher by itself after everything else is up, and runs the data fetcher's own
-     self-test: a place that answers stops the data fetcher and fails the release, with the
-     rest of the release live.
+     before anything stops, if the environment is not `test`, or if the rules loaded in the
+     server's firewall are not this release's. It starts the data fetcher by itself after
+     everything else is up, and runs the data fetcher's own self-test. If that fails, the data
+     fetcher's container is removed and the release ends with an error; the API and the rest
+     stay up.
   The test server is the only environment where this is done until the firewall is proven
-  there and Michael has seen the result.
+  there and Michael has seen the result: `release.sh` refuses the switch anywhere else
+  (`WEATHER_ENVIRONMENTS`). To switch weather off, set the parameter to `false` or delete it
+  and release: the data fetcher's container is removed.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
   release or an image names it.
