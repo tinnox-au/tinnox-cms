@@ -127,7 +127,6 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
-| CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | #390 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
 
 ## Done, last 14 days
@@ -135,6 +134,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
+| CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
 | CMS-207 | 28 Dec | Wayfinding gap 1a: a Share this route button on the phone page | #384 |
 | CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
@@ -1166,6 +1166,9 @@ Merged inside pull request 390, checks green and reviewed: the phone page says w
 
 ### CMS-209
 from: CMS-206
+
+**Evidence**
+Merged, checks green and reviewed: an automatic accessibility scan of the phone page runs in CI. The problems a person's audit found are CMS-243.
 
 ### CMS-210
 from: CMS-206
