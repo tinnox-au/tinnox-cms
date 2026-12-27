@@ -19,8 +19,29 @@
 import ts from 'typescript';
 import { loadSpecifiers } from './load-specifiers.ts';
 
-/** The source the server runs: the API and the media worker (design section 4.3). */
-export const NO_FETCH_SOURCES = ['apps/api/src', 'apps/media-worker/src'] as const;
+/**
+ * The source the server runs: the API and the media worker (design section 4.3), and the data
+ * fetcher (CMS-3, DEC-57), the one process that does fetch, through one file.
+ */
+export const NO_FETCH_SOURCES = [
+  'apps/api/src',
+  'apps/media-worker/src',
+  'apps/data-fetcher/src',
+] as const;
+
+/**
+ * The data fetcher's transport: the one file of the server's source that opens a connection to
+ * a host outside (docs/portal-v2/stage-c-outside-data-apps.md section 5.4), and the names of
+ * Node's network modules it may take. Nothing else of those modules, no other network module,
+ * no client package and no global: the rest of this reading holds for it as for every file.
+ */
+export const DATA_FETCHER_TRANSPORT = 'apps/data-fetcher/src/transport.ts';
+export const TRANSPORT_NAMES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  'dns/promises': ['Resolver'],
+  https: ['request'],
+  net: ['connect', 'isIP'],
+  tls: ['connect'],
+});
 
 /**
  * The two files that hold an outbound client, and the one package each may load: the identity
@@ -161,7 +182,16 @@ export function outboundFindings(path: string, text: string): string[] {
   for (const load of loadsOf(path, text)) {
     if (load.typeOnly) continue;
     const builtin = builtinOf(load.specifier);
-    if (builtin === 'net') {
+    const transportNames =
+      path === DATA_FETCHER_TRANSPORT && builtin !== null
+        ? TRANSPORT_NAMES[load.specifier.replace(/^node:/, '')]
+        : undefined;
+    if (transportNames !== undefined) {
+      const names = load.names;
+      if (names === null || !names.every((name) => transportNames.includes(name))) {
+        findings.push(`loads ${load.specifier} for more than ${transportNames.join(' and ')}`);
+      }
+    } else if (builtin === 'net') {
       const names = load.names;
       if (names === null || !names.every((name) => NET_PARSERS.has(name))) {
         findings.push(`loads ${load.specifier} for more than isIP, isIPv4 and isIPv6`);
@@ -342,6 +372,8 @@ export const SERVER_DEPENDENCIES: Readonly<Record<string, Readonly<Record<string
     sharp: 'nothing',
     zod: 'nothing',
   },
+  // No package of its own: its transport is Node's own modules (DATA_FETCHER_TRANSPORT).
+  'apps/data-fetcher': { '@tinnox/contracts': 'workspace' },
   'packages/db': { '@tinnox/contracts': 'workspace', pg: 'database' },
   'packages/storage': {},
   'packages/delivery': { '@tinnox/contracts': 'workspace', '@tinnox/domain': 'workspace' },

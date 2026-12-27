@@ -153,8 +153,8 @@ export type Located =
  * resolves a name it must NOT be able to reach, without the public-address rule.
  */
 export function createLocator(options: TransportOptions = {}): {
-  locate(host: string): Promise<Located>;
-  resolve4(host: string): Promise<readonly string[] | null>;
+  readonly locate: (host: string) => Promise<Located>;
+  readonly resolve4: (host: string) => Promise<readonly string[] | null>;
 } {
   const { fixture } = options;
   const limits: Limits = { ...LIMITS, ...options.limits };

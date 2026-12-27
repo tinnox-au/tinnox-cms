@@ -13,10 +13,12 @@ import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
 import {
+  DATA_FETCHER_TRANSPORT,
   NO_FETCH_SOURCES,
   OUTBOUND_LINT_RULES,
   REVIEWED_CLIENTS,
   SERVER_DEPENDENCIES,
+  TRANSPORT_NAMES,
   disabledOutboundRules,
   outboundFindings,
 } from './server-no-fetch.ts';
@@ -248,6 +250,52 @@ describe('the source of the API and the media worker (design 4.3)', { timeout: 3
         Object.entries(REVIEWED_CLIENTS)
           .filter(([, name]) => name === client)
           .map(([path]) => path),
+      );
+    }
+  });
+
+  it("lets the data fetcher's transport take its few names, and nothing more (DEC-57)", () => {
+    const at = DATA_FETCHER_TRANSPORT;
+    expect(files).toContain(at);
+    expect(outboundFindings(at, read(at))).toEqual([]);
+    // The allowance is not empty: the file really takes each module it is allowed.
+    for (const module of Object.keys(TRANSPORT_NAMES)) {
+      expect(read(at), module).toMatch(new RegExp(`from 'node:${module}'`));
+    }
+    const refused: readonly string[] = [
+      "import { get } from 'node:https';",
+      "import https from 'node:https';",
+      "import * as tls from 'node:tls';",
+      "import { createServer } from 'node:net';",
+      "import { lookup } from 'node:dns/promises';",
+      "import { Resolver } from 'node:dns';",
+      "import { request } from 'node:http';",
+      "import { createSocket } from 'node:dgram';",
+      "import { connect } from 'node:http2';",
+      "import { request } from 'undici';",
+      "import { execFile } from 'node:child_process';",
+      "const tls = await import('node:tls');",
+      "void fetch('https://example.com');",
+      'void new WebSocket(address);',
+    ];
+    for (const line of refused) {
+      expect(outboundFindings(at, line), line).not.toEqual([]);
+    }
+    // The same names anywhere else in the data fetcher are refused whole.
+    const other = 'apps/data-fetcher/src/fetcher.ts';
+    for (const line of [
+      "import { request } from 'node:https';",
+      "import { connect } from 'node:tls';",
+      "import { connect } from 'node:net';",
+      "import { Resolver } from 'node:dns/promises';",
+    ]) {
+      expect(outboundFindings(other, line), line).not.toEqual([]);
+    }
+    for (const path of files.filter(
+      (file) => file.startsWith('apps/data-fetcher/') && file !== at,
+    )) {
+      expect(read(path), path).not.toMatch(
+        /from 'node:(https?|http2|tls|net|dns|dgram)(\/[a-z]+)?'/,
       );
     }
   });
