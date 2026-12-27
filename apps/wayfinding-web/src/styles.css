@@ -83,8 +83,9 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   /* What the browser scrolls to, a keyboard's focus above all, stops clear of the two buttons held
-     at the foot (.actions): their height, and room for the focus's outline. */
-  scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+     at the foot (.actions): their height where their words take two lines, as on the narrowest
+     phones and with text a little larger, and 6 px for the focus's outline. */
+  scroll-padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
 }
 
 body {

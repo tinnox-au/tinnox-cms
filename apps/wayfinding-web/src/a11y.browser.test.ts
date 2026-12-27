@@ -107,6 +107,14 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
     },
   ],
   [
+    'a route, with no internet',
+    async () => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+      await open(`&from=${START}&to=${SHOP}`);
+      expect(byId('offline-note').checkVisibility()).toBe(true);
+    },
+  ],
+  [
     'the nearest defibrillator',
     async () => {
       await open(`&from=${START}`);
@@ -137,7 +145,15 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
   ],
 ];
 
+/**
+ * Takes away what each page listens to of the colour scheme after its test. Chromium drops the
+ * drawing of the oldest maps once many are open, and such a map fails when the scheme changes.
+ */
+const schemeListeners = () => vi.spyOn(MediaQueryList.prototype, 'addEventListener');
+let listeners: ReturnType<typeof schemeListeners>;
+
 beforeEach(async () => {
+  listeners = schemeListeners();
   usePageDocument();
   await page.viewport(390, 844);
   // The page writes its lines again each second, and so does every page an earlier test left; the
@@ -145,8 +161,13 @@ beforeEach(async () => {
   vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
 });
 afterEach(() => {
+  listeners.mock.calls.forEach(([type, listener], n) => {
+    (listeners.mock.contexts[n] as MediaQueryList).removeEventListener(type, listener);
+  });
   vi.restoreAllMocks();
+  Reflect.deleteProperty(navigator, 'onLine');
   document.documentElement.style.removeProperty('font-size');
+  document.body.removeAttribute('style');
   document.body.replaceChildren();
   document.body.className = '';
 });
@@ -177,19 +198,28 @@ describe.each([
 
 describe('going through a route with a keyboard, which axe does not try', () => {
   it.each([
-    [390, 844],
-    [820, 1180],
+    [390, 844, 100],
+    [820, 1180, 100],
+    // Where the words of the two buttons take a second line, and the bar is higher.
+    [320, 568, 100],
+    [390, 844, 125],
   ])(
-    'shows what has the focus clear of the buttons held at the foot, at %i by %i',
-    async (w, h) => {
+    'shows what has the focus clear of the buttons held at the foot, at %i by %i with text at %i per cent',
+    async (w, h, text) => {
       await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
+      // The same widths on every computer: a phone's own fonts are about these.
+      document.body.style.setProperty('font-family', "'Liberation Sans', Arial, sans-serif");
       await open(`&from=${START}&to=${SHOP}`);
       window.scrollTo(0, 0);
       const stops = [byId('share'), ...document.querySelectorAll<HTMLElement>('.step-button')];
       expect(stops.length).toBeGreaterThan(5);
       const under = stops.filter((stop) => {
         stop.focus();
-        return stop.getBoundingClientRect().bottom > byId('actions').getBoundingClientRect().top;
+        // The outline is drawn 3 px off, and 3 px wide.
+        return (
+          stop.getBoundingClientRect().bottom + 6 > byId('actions').getBoundingClientRect().top
+        );
       });
       expect(under.map((stop) => stop.textContent)).toEqual([]);
     },
