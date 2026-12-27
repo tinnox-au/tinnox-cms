@@ -1822,7 +1822,7 @@ IMDF asks for a venue's category and address, which a map does not hold, so the 
 
 **Opening hours.** The format had none. `hours` is one line of text, at most 120 characters, on a place of the organisation's map. It is left out of the public part, because the players of releases 0.10.0 and 0.11.0 read that part strictly and would refuse the map. The field's hint says that visitors do not see opening hours yet. **Open, for Michael:** showing them needs a new manifest version for screens, or the phone page alone first.
 
-**Left out on purpose.** A place's category, logo and level, and adding or removing a place: hide it instead, which keeps its reference for links, screens and closures.
+**Left out on purpose.** A place's category, logo and level, and adding or removing a place: hide it instead, which keeps its reference for links, screens and closures. (Changed on 27 December 2026: a place can be added, with its category; 14.65. None is removed.)
 
 **Review.** A fresh Opus 5.6 reviewer, 23 December 2026, at 2115182b, by reading, by running tests and probes and by planting 12 faults in a copy. No Critical or High; two Mediums (the guard between two editors; a hidden place's room staying public) and seven Lows, fixed. Unverified: a finger on a real phone, a screen reader, typing on a map at the format's limits.
 
@@ -2476,3 +2476,28 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut or d
 **Tests.** The drawn code is read back in the component tests by a small decoder written from the QR standard (`qrDecode.test-support.ts`); in the preview macOS's own reader gave the same address. Looked at in Chromium at 1280 and 375 px on an invented map of 121 places. **Not verified:** a printed sheet, a scan by a phone, a screen reader.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
+
+### 14.65 Adding a place in the editor (CMS-211, 27 December 2026)
+
+**Asked for.** Michael, 27 December 2026: close the gap to Mappedin, "start with easy ones and non security critical ones". This is the first of the map-making gaps, and it changes what 14.43 left out. Built by Opus 5.6.
+
+**What a member does.** In "Edit places", "Add a place", then a click or a tap on the picture where it stands. Without a pointer: a button puts it where the chosen place stands, or, when none is chosen, on the first point of a path of the level that lies inside the level's outline (one visitors use first), and the metre fields move it from there. Then its name and kind, and if wanted its code, category, opening hours and who sees it. It is one line under "Changes" with one undo, however much of it is filled in, and is saved as a new draft.
+
+**No API change.** The edits live in the browser. A save sends the whole map to the import route as before, and the API judges it as a file from a stranger. No migration, grant, route, permission, residual, allow-list entry, dependency, manifest or format field.
+
+| Point | Answer |
+|---|---|
+| The edit | `add`: a reference and the place whole. A later change of a place not saved yet goes into its `add` |
+| The reference | `place-` and a random UUID, made in the browser. Not counted up from this version's: a file import may have dropped a place that a link, a screen or a closure still names, and only the older versions would show it |
+| Emergency kinds | A defibrillator, first aid and an assembly point are refused by the schema and left out of the list, with the reason: in the wrong spot, one could cost a life. They need a review of their own |
+| Where it may stand | On its level and within the checker's `placeFaultM` of a path. A click elsewhere adds nothing and says why at once, also before the place has a name |
+| Who sees it | It starts hidden. Made public, "Before you save" says that visitors will see it, and the publish dialog names it among the places that become public (T24) |
+| Rooms (14.53) | Adding a place changes no room. A hidden room that a new public place stands in stays hidden, and the editor says so: nobody said that it may be shown. A public place that is added keeps the room it stands in on the map when that room's own place is hidden. Once saved, a room follows it as it follows any place |
+| Two members at once | As in 14.43: the save is refused, and the new place goes along to the newest version. When that version has no such level, the editor says so |
+| An answer that is lost | The newest version is read: when it holds the reference with the same values, the place is saved and is not added again, and a change of it from then on is an ordinary edit. When it holds the reference with other values, the editor refuses the add and says so |
+
+**Left.** Removing a place, adding places by a list, rooms and paths. The category of a place that is saved cannot be changed here, as before. When the answer to a save is lost and the new place is changed again before the saved version is read, the two differ: the editor refuses the add, and the member must undo it and make that change anew on the saved place. **Open, for Michael:** the kind of a place that is already in the map can still be changed to a defibrillator, first aid or an assembly point (step 5.1), so a place can be added as a room, saved, and changed to one after that. Nothing refuses that; both looks before it reaches visitors say it. "Before you save" names every place the draft changes that is of an emergency kind, with the kind, hidden or not. The publish dialog gives the kind of every such place in its lists of places that become public, get another name, code or level, or move, and in the list of every place; one visitors see that changes its use is named with both uses, as before.
+
+**Tests.** The edit and its refusals (contract and domain), the page's logic, and the editor as a member uses it, by click, tap and keyboard, with two accessibility scans. The journey `tests/e2e/27` adds a place, publishes it, finds it by search on the phone page and gets a route to it. The tap that adds a place, the finger that moves one and the swipe that scrolls the page are real touches of the test browser, not events the test makes up. Not verified: a screen reader, and a finger on a real phone.
+
+**Review.** Two independent reviews, 27 December 2026: nothing above Low. Fixed: a place whose save had gone through but whose answer was lost could not be changed; the button could offer a point of a path outside the level, where no place may stand; a tap took the focus from the new place's name; an emergency kind was not said before the save, nor of a new place at the publish; two new places with no name were not told apart. Older than this change and fixed with it: a finger could not move the chosen place in Chromium, since `touch-action` has no effect on an inline element.

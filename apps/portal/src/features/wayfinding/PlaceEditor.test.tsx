@@ -20,6 +20,7 @@ import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/sessio
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
 import '../../styles/index.css';
 import { checkDraft } from '../../lib/wayfindingPlaces.ts';
+import { touch, withTouch } from '../../touchScreen.test-support.ts';
 import { ToastProvider } from '../../ui/index.ts';
 import {
   inventedMap,
@@ -399,6 +400,21 @@ describe('moving a place', () => {
     await expect.poll(textOf(screen.getByTestId('places-changes'))).toContain('Position: moved');
   });
 
+  it('by a real finger, and the page does not scroll under it', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await choose(screen, /Visitor kiosk/);
+    await withTouch(async () => {
+      const [x, y] = markAt(screen, 'kiosk');
+      const before = window.scrollY;
+      await touch([x, y], [x - 10, y - 10], [x - 20, y - 20], [x - 30, y - 20]);
+      await expect
+        .poll(textOf(screen.getByTestId('places-changes')))
+        .toMatch(/Position: moved \d+\.\d m north-west/);
+      expect(window.scrollY).toBe(before);
+    });
+  });
+
   it('keeps nothing of a drag the browser took away', async () => {
     serve([[DRAFT, yard()]]);
     const screen = await open();
@@ -426,6 +442,339 @@ describe('moving a place', () => {
     drag(screen, 'kiosk', -20, 0);
     await expect.element(screen.getByTestId('place-east')).toHaveValue('0');
     expect(textOf(screen.getByTestId('places-changes'))()).not.toContain('Position');
+  });
+});
+
+/** Where the mark of `ref` is drawn, in sight: its middle, in CSS px of the frame. */
+const markAt = (screen: Screen, ref: string): readonly [number, number] => {
+  const picture = screen.getByTestId('places-picture').element();
+  const mark = picture.querySelector(`[data-ref="${ref}"] .tx-places-picture__mark`);
+  if (mark === null) throw new Error(`no mark for ${ref}`);
+  mark.scrollIntoView({ block: 'center' });
+  const box = mark.getBoundingClientRect();
+  return [box.left + box.width / 2, box.top + box.height / 2];
+};
+/** Clicks the picture with the mouse this many CSS px from the mark of `ref`. */
+const press = async (screen: Screen, ref: string, dx: number, dy: number) => {
+  const picture = screen.getByTestId('places-picture');
+  const [x, y] = markAt(screen, ref);
+  const { left, top } = picture.element().getBoundingClientRect();
+  await picture.click({ position: { x: x + dx - left, y: y + dy - top } });
+};
+/** The places of the document the last save sent that the yard has not. */
+const addedPlaces = () => {
+  const [, checked] = api.importWayfindingVersion.mock.lastCall as [string, { map: Yard }];
+  return checked.map.places.features.filter(
+    ({ properties }) => !['front-gate', 'kiosk', 'plant'].includes(String(properties['ref'])),
+  );
+};
+
+describe('adding a place', () => {
+  usePortalDocument();
+
+  it('by a click on the picture: one change, hidden until the member says otherwise, saved as a new draft', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await expect.element(screen.getByTestId('places-adding')).toBeVisible();
+    await expectAccessible('wayfinding places, adding a place');
+    await press(screen, 'kiosk', -40, 0);
+    // Straight to its name.
+    await expect.poll(focused).toBe('place-name');
+    await expect.element(screen.getByTestId('places-adding')).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('radio', { name: 'Hidden' })).toBeChecked();
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.type(screen.getByTestId('place-name'), 'Koto Sushi');
+    await screen.getByTestId('place-kind').selectOptions('Food');
+    await screen.getByTestId('place-code').fill('G.12');
+    await screen.getByTestId('place-category').selectOptions('Food and drink');
+    await screen.getByTestId('place-hours').fill('Daily');
+    const changes = screen.getByTestId('places-changes');
+    await expect
+      .poll(textOf(changes))
+      .toContain('Koto Sushi (Ground). New place: Food, code G.12, Hidden');
+    expect(changes.getByRole('listitem').elements()).toHaveLength(1);
+    await expect.element(screen.getByRole('button', { name: /Koto Sushi.*New$/ })).toBeVisible();
+    // Nobody sees it yet, so nothing is said of visitors.
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByTestId('places-public').query()).toBeNull();
+    await expectAccessible('wayfinding places, a place added');
+
+    await screen.getByRole('radio', { name: 'Visitors' }).click({ force: true });
+    await expect
+      .poll(textOf(screen.getByTestId('places-public')))
+      .toContain('Visitors will see “Koto Sushi” (Ground) once this version is published.');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+    expect(addedPlaces()).toMatchObject([
+      {
+        properties: {
+          ref: expect.stringMatching(/^place-[0-9a-f-]{36}$/) as string,
+          level: 'ground',
+          name: 'Koto Sushi',
+          kind: 'food',
+          code: 'G.12',
+          category: 'food',
+          hours: 'Daily',
+          audience: 'public',
+        },
+      },
+    ]);
+  });
+
+  it('by the keyboard: where the chosen place stands, then by metres from there', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(3));
+    const screen = await open();
+    await screen.getByTestId('places-search').fill('kiosk');
+    await choose(screen, /Visitor kiosk/);
+    await screen.getByTestId('places-add').click();
+    await expect.poll(focused).toBe('places-adding');
+    await userEvent.tab();
+    await expect.poll(focused).toBe('places-put');
+    await expect
+      .element(screen.getByTestId('places-put'))
+      .toHaveTextContent('Put it at “Visitor kiosk”');
+    await screen.getByTestId('places-put').click();
+    await expect.poll(focused).toBe('place-name');
+    await userEvent.type(screen.getByTestId('place-name'), 'Koto');
+    // The search is cleared, or the new place would not be in the list.
+    await expect.element(screen.getByTestId('places-found')).toHaveTextContent('4 places');
+    await userEvent.type(screen.getByTestId('place-east'), '{ArrowDown}{ArrowDown}');
+    await expect.element(screen.getByTestId('place-east')).toHaveValue('-1');
+    // Its place in the metre fields holds when another one is looked at meanwhile.
+    await choose(screen, /Front gate/);
+    await choose(screen, /Koto/);
+    await expect.element(screen.getByTestId('place-east')).toHaveValue('-1');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+    const [lon] = addedPlaces()[0]?.geometry.coordinates ?? [];
+    expect(lon).toBeCloseTo(135.00029 - 1 / 96_400, 6);
+  });
+
+  it('by the keyboard with no place chosen: on a path of the level', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await expect
+      .element(screen.getByTestId('places-put'))
+      .toHaveTextContent('Put it on a path of this level');
+    await screen.getByTestId('places-put').click();
+    await screen.getByTestId('place-name').fill('Koto');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('says at once where it cannot stand, adds nothing, and waits for another click', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    // In the margin over the level's outline.
+    await screen.getByTestId('places-picture').click({ position: { x: 100, y: 3 } });
+    await expect
+      .poll(textOf(screen.getByTestId('places-move-refused')))
+      .toMatch(/^Not added\. “New place” would be/);
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    // On the mark of another place: the click still means the new one. A finger can do it too.
+    await withTouch(() => touch(markAt(screen, 'kiosk')));
+    await expect.poll(focused).toBe('place-name');
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('');
+    await expect.poll(textOf(screen.getByTestId('places-move-refused'))).toBe('');
+    // Dragged off its level, still without a name: put back, with the reason.
+    const ref = screen.getByTestId('places-list').getByRole('button', { name: /No name/ });
+    drag(screen, ref.element().getAttribute('data-ref') ?? '', 0, -600);
+    await expect
+      .poll(textOf(screen.getByTestId('places-move-refused')))
+      .toMatch(/^Not moved\. “New place” would be outside Ground/);
+    // Typed there, it is said at the field.
+    await screen.getByTestId('place-north').fill('900');
+    await expect
+      .poll(textOf(screen.getByRole('group', { name: 'Position' })))
+      .toContain('would be outside Ground');
+  });
+
+  it('by a tap of a finger, and the keyboard’s focus stays in its name', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await withTouch(async () => {
+      const [x, y] = markAt(screen, 'kiosk');
+      await touch([x - 40, y]);
+      await expect.element(screen.getByTestId('place-name')).toBeVisible();
+      // The browser sends a mouse press and a click after a tap: past them, the focus is still here.
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(focused()).toBe('place-name');
+    });
+    expect(screen.getByTestId('places-changes').getByRole('listitem').elements()).toHaveLength(1);
+  });
+
+  it('not by a finger that scrolls the page, nor by a mouse that moves the picture', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    // From the chosen place, which the finger would move when no place is being added.
+    await choose(screen, /Visitor kiosk/);
+    await screen.getByTestId('places-add').click();
+    await withTouch(async () => {
+      const [x, y] = markAt(screen, 'kiosk');
+      const before = window.scrollY;
+      await touch([x, y], [x, y - 30], [x, y - 60], [x, y - 90]);
+      await expect.poll(() => window.scrollY).toBeGreaterThan(before);
+    });
+    const picture = screen.getByTestId('places-picture');
+    markAt(screen, 'kiosk');
+    await userEvent.dragAndDrop(picture, picture, {
+      sourcePosition: { x: 100, y: 100 },
+      targetPosition: { x: 160, y: 130 },
+    });
+    await expect.element(screen.getByTestId('places-adding')).toBeVisible();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('by the keyboard also where the paths reach past the outline of the level', async () => {
+    const map = yard() as unknown as {
+      paths: { features: { geometry: { coordinates: number[][] } }[] };
+    };
+    const path = map.paths.features[0]?.geometry.coordinates;
+    path?.splice(0, 1, [134.999, -30]);
+    serve([[DRAFT, map]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await screen.getByTestId('places-put').click();
+    await expect.poll(focused).toBe('place-name');
+    await screen.unmount();
+
+    // No end of the path is on the level: the list and the picture still say where.
+    path?.splice(1, 1, [135.0015, -30]);
+    map.paths.features.splice(1, 1);
+    serve([
+      [wayfindingVersion(4), map],
+      [DRAFT, yard()],
+    ]);
+    const other = await open();
+    await other.getByTestId('places-add').click();
+    await expect
+      .poll(textOf(other.getByTestId('places-adding')))
+      .toContain('Without a mouse: choose a place of this level in the list first');
+    expect(other.getByTestId('places-put').query()).toBeNull();
+    await choose(other, /Visitor kiosk/);
+    await other.getByTestId('places-put').click();
+    await expect.poll(focused).toBe('place-name');
+  });
+
+  it('offers no defibrillator, first aid or assembly point, and says why', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await press(screen, 'kiosk', -40, 0);
+    const kinds = () =>
+      [...(screen.getByTestId('place-kind').element() as HTMLSelectElement).options].map(
+        ({ value }) => value,
+      );
+    await expect.element(screen.getByTestId('place-kind')).toBeVisible();
+    expect(kinds()).toHaveLength(20);
+    for (const kind of ['aed', 'first_aid', 'assembly_point']) expect(kinds()).not.toContain(kind);
+    await expect
+      .element(screen.getByText(/in the wrong spot, one could cost a life/))
+      .toBeVisible();
+    // A place that is in the map keeps every kind, and has no category field.
+    await choose(screen, /Visitor kiosk/);
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Visitor kiosk');
+    expect(kinds()).toHaveLength(23);
+    expect(screen.getByTestId('place-category').query()).toBeNull();
+  });
+
+  it('is given up without a change, and undone whole', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await screen.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(focused).toBe('places-add');
+    await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+    // A press means what it did before.
+    await press(screen, 'kiosk', 0, 0);
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Visitor kiosk');
+
+    await screen.getByTestId('places-add').click();
+    await press(screen, 'kiosk', -40, 0);
+    await screen.getByTestId('place-name').fill('Koto');
+    await screen.getByTestId('place-code').fill('G.12');
+    await screen.getByRole('button', { name: 'Undo adding Koto' }).click();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    expect(textOf(screen.getByTestId('places-list'))()).not.toContain('Koto');
+    await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+  });
+
+  it('goes along to the newest version when another member saved first', async () => {
+    serve([[DRAFT, yard()]]);
+    api.importWayfindingVersion.mockRejectedValueOnce(refused('stale'));
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await press(screen, 'kiosk', -40, 0);
+    await screen.getByTestId('place-name').fill('Koto');
+    await screen.getByTestId('places-save').click();
+    serve([
+      [wayfindingVersion(4), yard({ kiosk: { name: 'Welcome point' } })],
+      [DRAFT, yard()],
+    ]);
+    await screen.getByTestId('places-put-on-newest').click();
+    await expect.poll(textOf(screen.getByTestId('places-list'))).toContain('Welcome point');
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Koto');
+    expect(screen.getByTestId('places-replaces').query()).toBeNull();
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(5));
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+    expect(addedPlaces()).toMatchObject([{ properties: { name: 'Koto' } }]);
+    expect(sent('kiosk')).toMatchObject({
+      versionsSeen: 2,
+      place: { properties: { name: 'Welcome point' } },
+    });
+  });
+
+  it('is not added twice when the answer of its save was lost', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await screen.getByTestId('places-add').click();
+    await press(screen, 'kiosk', -40, 0);
+    await screen.getByTestId('place-name').fill('Koto');
+    api.importWayfindingVersion.mockImplementation((_id: string, checked: { map: unknown }) => {
+      serve([
+        [wayfindingVersion(4), checked.map],
+        [DRAFT, yard()],
+      ]);
+      return Promise.reject(refused('network_error'));
+    });
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText('The save could not be confirmed')).toBeVisible();
+    await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    expect(
+      screen.getByTestId('places-list').getByRole('button', { name: /Koto/ }).elements(),
+    ).toHaveLength(1);
+
+    // It is in the map now: changed and saved like any other place.
+    await screen.getByTestId('place-name').fill('Koto Sushi');
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Koto Sushi');
+    await expect
+      .poll(textOf(screen.getByTestId('places-changes')))
+      .toContain('Name: Koto → Koto Sushi');
+    api.importWayfindingVersion.mockResolvedValue(wayfindingVersion(5));
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/^Landed on/)).toBeVisible();
+    expect(addedPlaces()).toMatchObject([{ properties: { name: 'Koto Sushi' } }]);
+  });
+
+  it('is not offered to a read-only organisation', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open(true, LOCKED_LICENCE);
+    await expect.element(screen.getByTestId('places-picture')).toBeVisible();
+    expect(screen.getByTestId('places-add').query()).toBeNull();
   });
 });
 
@@ -492,6 +841,23 @@ describe('what a change does to others', () => {
 
 /** The version another member saves meanwhile. */
 const THEIRS = wayfindingVersion(4, { importedAt: '2026-12-20T03:00:00.000Z' });
+
+describe('a place that becomes a defibrillator', () => {
+  usePortalDocument();
+
+  it('T24: is said so before the save, hidden or not', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await choose(screen, /Plant room/);
+    await screen.getByTestId('place-kind').selectOptions('Defibrillator');
+    await expect
+      .poll(textOf(screen.getByTestId('places-emergency')))
+      .toBe('“Plant room” (Ground): Defibrillator (AED). It is hidden from visitors.');
+    await expect.element(screen.getByText('Check these emergency places')).toBeVisible();
+    await expectAccessible('wayfinding places, an emergency place changed');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+  });
+});
 
 describe('two members at once', () => {
   usePortalDocument();
