@@ -616,7 +616,7 @@ If Michael agrees to give a new 30 days, grant a short licence for the parked sc
 
 ### 7.5 Manifest version 8: switching an environment on or off
 
-CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **Neither feature is built yet: until the first is, the switch changes nothing but the session's `features.manifestV8`.** The release that brings a feature adds here what the switch gates.
+CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **What it gates of the text app:** the size, weight and side of a text. While it is off, the app editor shows no such choices on a text app that has none, the API refuses to save the first one, and a push or publish of content that holds a text app with one is refused and names each. The dates are not built yet: the release that brings them adds here what the switch gates of them.
 
 **Before a switch-on**, every line, in this order:
 
@@ -628,7 +628,7 @@ CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael 
 
 A device paired later must run a player that reads version 8 before a dated schedule or a styled text is pushed to it. One that was missed keeps its old content, or its waiting slate when it has none, and its Overview tab says that its player is too old.
 
-**Switch-off:**
+**Switch-off:** know first what stops. From then on every push to a screen whose content holds a text app with a size, weight or side of its own is refused, an urgent change too, until that app is set back to Auto, Bold and Centre (its editor still shows the choices).
 
 1. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment".
 2. Screens keep what they show. The API must still read version 8 while any screen holds a publication of it, so never release an older commit that does not.
@@ -706,3 +706,11 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **Reload open portal tabs once.** The session gains `features.manifestV8`, which the portal reads strictly.
 - **Reload the browser screens once**, at any time after the release: from then on they read version 8. Until then they play as before. "Build" says 0.12.0 before and after, so it does not show whether a screen was reloaded.
 - **The switch** `MANIFEST_V8_ENABLED` stays off (section 7.5).
+
+### 8.7 Next release — the look of a text app, which completes manifest version 8
+
+CMS-200. It needs the release of section 8.6 and may be the same one. No migration, and no stored row changes. With the switch off nobody sees a difference: every text app is drawn as before.
+
+- **Reload every browser screen and every open portal tab once, after this release and before the switch goes on**, also when they were reloaded for section 8.6. A page from before this release refuses a text app with a look as malformed: a screen keeps its old content, and the portal cannot read that app.
+- **No older commit once a text app has a look.** An API from before this release cannot read such an app, nor a publication that holds one.
+- **The switch.** In production it stays off until every line of section 7.5 is done.

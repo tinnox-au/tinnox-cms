@@ -269,7 +269,7 @@ In the same editor set **Text colour** to `#111111` (background stays `#000000`)
 
 - [ ] Create a **Clock** named `Clock`: the preview shows the current time; **Time format** switches between 12-hour and 24-hour; **Show seconds** adds seconds. Below the preview a note says the preview uses this computer's time zone and each screen uses its site's time zone. Save.
 - [ ] Create a **Text** app named `Welcome text` with heading `Welcome` and message `Visit reception for your badge`. Clear both heading and message and press Save: the error "Enter a heading or a message." appears. Put the heading back and Save.
-- [ ] In `Welcome text`, under **Style**: **Text size** is on Auto, **Weight** on Bold and **Alignment** on Centre. Choose Medium, Normal and Left: the preview changes at each click. Choose **Preview on** Wide strip: a note under the preview says when the text is too long for the size and is shown smaller. Put Auto, Bold and Centre back: Save has nothing to save.
+- [ ] Only where manifest version 8 is switched on (`MANIFEST_V8_ENABLED`; elsewhere the three choices are not shown): in `Welcome text`, under **Style**: **Text size** is on Auto, **Weight** on Bold and **Alignment** on Centre. Choose Medium, Normal and Left: the preview changes at each click. Choose **Preview on** Wide strip: a note under the preview says when the text is too long for the size and is shown smaller. Put Auto, Bold and Centre back: Save has nothing to save.
 - [ ] The Apps list now shows three apps, each with **Used in** reading "Not used".
 
 ### T5.4 Validation and delete guard (checked later)
