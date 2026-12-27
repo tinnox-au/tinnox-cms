@@ -488,7 +488,7 @@ describe('what each migration did to the seeded rows', () => {
         start_date: '2026-12-01',
         end_date: '2026-12-24',
       },
-      // 0039's own, which shows the layout.
+      // 0040's own, which shows the layout.
       {
         schedule_id: A9.schedule,
         playlist_id: null,

@@ -640,7 +640,7 @@ CMS-203 (`docs/portal-v2/schedule-layouts.md` section 5.3, decided by Michael on
 
 **Before a switch-on**, every line, in this order:
 
-1. The release of section 8.8 is live, and `MANIFEST_V8_ENABLED` is `true` for this environment, with every line of section 7.5 done.
+1. The release of section 8.10 is live, and `MANIFEST_V8_ENABLED` is `true` for this environment, with every line of section 7.5 done.
 2. Every browser screen was reloaded once after that release, while it was online, and so was every open portal tab. A page from before it reports `manifest_unsupported_version`, keeps its old content, and its Overview tab says that its player is too old.
 3. Every Linux device that is to show a layout in a schedule runs the player release that writes version 9. The release before it must read version 9 first (`docs/portal-v2/schedule-layouts.md` section 3.8). Neither release exists yet.
 4. No such screen is on "Screen paused" (section 7.4) while its player is too old: after the hold it stays there until its player can read the publication, or something it can read is pushed.
@@ -737,13 +737,13 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **No older commit after it.** The migration runner refuses a release without file 0037. Do not go around it: an API that does not know the dates pushes a dated event as one that plays every week, and saving its schedule deletes the dates.
 - **The switch.** In production it stays off until version 8 is complete and every line of section 7.5 is done. On the test site it may go on with this release, once the browser screens were reloaded.
 
-### 8.8 Next release — layouts in schedules
+### 8.10 Next release — layouts in schedules
 
 `docs/portal-v2/schedule-layouts.md`. An event of a schedule can show a layout. With the switch off, no screen shows anything new.
 
-- **Migrations 0038 and 0039 first, then start the new API.** 0038 lets a publication be manifest version 9 and changes no row. It holds `ACCESS EXCLUSIVE` on `publication` until it commits, while it reads each publication once, so players' requests and pages that read one wait for it. 0039 lets an event of a schedule name a layout instead of a playlist. It holds `ACCESS EXCLUSIVE` on `schedule_event` and `SHARE ROW EXCLUSIVE` on `layout` until it commits, so reads and saves of schedules and layouts, the push plan, pushes and the delete of a playlist wait for it.
+- **Migrations 0038 and 0040 first, then start the new API.** 0038 lets a publication be manifest version 9 and changes no row. It holds `ACCESS EXCLUSIVE` on `publication` until it commits, while it reads each publication once, so players' requests and pages that read one wait for it. 0040 lets an event of a schedule name a layout instead of a playlist. It holds `ACCESS EXCLUSIVE` on `schedule_event` and `SHARE ROW EXCLUSIVE` on `layout` until it commits, so reads and saves of schedules and layouts, the push plan, pushes and the delete of a playlist wait for it.
 - **Reload open portal tabs once.** The portal reads the API's answers strictly, and the answers about schedules and layouts have new fields. The API refuses a schedule with events saved by a tab from before the release.
-- **No older commit after it.** The migration runner refuses a release without files 0038 and 0039, and the API then stays stopped. Do not go around it, and do not start an older API by hand: it reads an event with a layout as no event, so a push sends the schedule without it, and saving the schedule deletes it.
+- **No older commit after it.** The migration runner refuses a release without files 0038 and 0040, and the API then stays stopped. Do not go around it, and do not start an older API by hand: it reads an event with a layout as no event, so a push sends the schedule without it, and saving the schedule deletes it.
 - **Reload the browser screens once**, at any time after the release: from then on they read version 9.
 - **Linux screens** read version 9 only after their two releases (section 7.6, line 3).
 - **The switch** `MANIFEST_V9_ENABLED` stays off until every line of section 7.6 is done.

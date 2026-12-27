@@ -177,7 +177,7 @@ const eventDatesArb = windowArb.map(({ from, until }) => ({
   endDate: until?.split('T')[0] ?? null,
 }));
 
-/** What an event names: exactly one is right (schedule_event_one_content, 0039). */
+/** What an event names: exactly one is right (schedule_event_one_content, 0040). */
 export type Shows = 'playlist' | 'layout' | 'both' | 'neither';
 
 export interface Rule {
