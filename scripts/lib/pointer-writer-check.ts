@@ -40,10 +40,12 @@ export function isScanned(path: string): boolean {
 }
 
 // Put together from parts, so this file holds no statement the scan would find in itself.
-const TABLE = String.raw`(?:public\.)?"?display_delivery"?\b`;
-const WRITE = new RegExp(
-  String.raw`\b(INSERT\s+INTO|UPDATE(?:\s+ONLY)?|MERGE\s+INTO)\s+${TABLE}`,
-  'gi',
+/** Finds each statement of `verbs` (part of a pattern) whose target is `table`. */
+export const writesOn = (table: string, verbs: string): RegExp =>
+  new RegExp(String.raw`\b(${verbs})\s+(?:public\.)?"?${table}"?\b`, 'gi');
+const WRITE = writesOn(
+  'display_delivery',
+  String.raw`INSERT\s+INTO|UPDATE(?:\s+ONLY)?|MERGE\s+INTO`,
 );
 const POINTER = /\bdesired_(?:publication_id|at)\b/i;
 // After an INSERT's target: an optional alias, then the column list.

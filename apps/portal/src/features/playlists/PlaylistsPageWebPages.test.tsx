@@ -56,7 +56,13 @@ async function renderPage() {
   return render(
     <AuthenticatedProvider
       session={sessionFor('editor', {
-        features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
+        features: {
+          webPages: false,
+          wayfinding: false,
+          directory: true,
+          manifestV8: true,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>

@@ -1,6 +1,6 @@
 # Layouts in schedules (CMS-203)
 
-Status: **decided by Michael on 27 December 2026** ("Yes, go ahead", to a list that carried each decision of section 9 with its recommendation). Section 9 records what that settles. Section 10 says what an independent check changed, section 11 what four judges changed after it, and section 12 what nobody has run. The base (steps 1 to 5) is being built; the switch stays off.
+Status: **decided by Michael on 27 December 2026** ("Yes, go ahead", to a list that carried each decision of section 9 with its recommendation). Section 9 records what that settles. Section 10 says what an independent check changed, section 11 what four judges changed after it, section 12 what the build of the base found, and section 13 what nobody has run. The base (steps 1 to 5) is being built; the switch stays off.
 
 Today an event of a schedule names a playlist, and so does the schedule's default. This lets an event, and later the default, show a **layout** instead: the screen is split into zones for that time, and goes back to what comes next when the event ends. The screen decides by itself, also when it is offline.
 
@@ -48,6 +48,8 @@ In the schedule editor each event has a choice, **Playlist** or **Layout**, and 
 - When only the main zone's playlist is the same, it carries on at its next item in its new box. The other zones start at their first item.
 - A playlist that comes on starts at its first item (or a new shuffle), as today. There is no resume.
 - One exception to "the old scene stays whole", for web pages (3.4): when the new scene's first item is a web page and another zone of the old scene holds web pages, the old other zones are removed before that item is prepared. So at most two web pages are alive at any moment, as today.
+
+- One more, found in the build: an app, a web page and a map are laid out in their box before they are ready, as they are today. So when the first item of the new scene is one of those, the main zone's box takes its new rectangle while the item loads, with the old item in it, and the other zones still change at the reveal. A picture or a video changes its box and the zones in one step. A change of publication behaves the same way today.
 
 Two effects a person will see: a video in another zone is cut at the change, and a video in the main zone delays the change by up to its own length.
 
@@ -178,7 +180,7 @@ The main zone of the scene on air: zone 0, the session's main loop. As today it 
 - The main zone's playlist fails as a whole (every item of a round): **that scene** is passed over for five minutes, and the next event or the default plays. Today the key is the run, and run 0 is never passed over (`time-rules.ts`). With layouts the key is the scene, because an event's layout may have the default playlist as its main zone; only the default scene is never passed over. For a document without layouts the two keys name the same thing.
 - Another zone's playlist fails as a whole: that zone goes empty and the rest of the layout plays on, as in a layout today.
 - The default fails as a whole: the screen is cleared and says so, as today.
-- **A turn with no data to show** (one rule, shared with the CMS-3 design). A weather or feed app whose data is missing or too old hides: its turn is skipped. For the rule above, a skipped turn counts as a failed item. So a scene whose main playlist holds only such apps, all without data, is passed over for five minutes and the next event or the default plays, instead of one colour for the length of the event. The default scene is the last resort and keeps the app's own background colour. In another zone a hidden app leaves that zone's colour, as CMS-3 says. This design builds the scene side (a skipped turn counts); CMS-3 builds the app's side, with a player test of an event that holds only a weather app without data. The portal's warning for such a scene is CMS-3's.
+- **A turn with no data to show** (one rule, shared with the CMS-3 design). A weather or feed app whose data is missing or too old hides: its turn is skipped. For the rule above, a skipped turn counts as a failed item. So a scene whose main playlist holds only such apps, all without data, is passed over for five minutes and the next event or the default plays, instead of one colour for the length of the event. The default scene is the last resort and keeps the app's own background colour. In another zone a hidden app leaves that zone's colour, as CMS-3 says. The scene side is there already: the loop counts every item that cannot be shown, and the count is kept for each scene. So CMS-3's app must report "no data" as an item that cannot be shown, not as a shown item; CMS-3 builds that, with a player test of an event that holds only a weather app without data. The portal's warning for such a scene is CMS-3's.
 
 ### 3.4 Video and memory on a Pi
 
@@ -594,11 +596,23 @@ After Michael's answer, four fresh Fable 5.2 readers judged this design and the 
 - The judges describe the count as a statement inside `loadPlaylistDrafts` and the sum in `assessDisplays`. The sum needs to know which content uses which playlist, which `loadPlaylistDrafts` does not know. The split between the two functions is decided when step 6 is built; the rule of 5.6 holds either way.
 - The judges' order of work puts the copied-players branch before any player or player-route work. The base (steps 4 and 5) is built now on the coordinating session's word; both branches change `apps/player-web/src/app.ts`, so whichever merges second merges the other in.
 
-## 12. Unverified
+## 12. What the build of the base found
+
+Steps 1 to 5, built test first on 27 December 2026. Fable 5.2 built steps 1, 2 and 4; Opus 5.6 built steps 3 and 5.
+
+- **The main zone's box and an item that lays out early** (section 1). The presenter lays an app, a web page and a map out in their box before they are ready. Changing that is a change to the presenter that this card does not need. It is said in section 1 and goes to Michael with the base.
+- **The scene has a number, not a new type.** A playlist on the whole screen is its run's number, as before; a layout is a number below zero. So the loop's skip list and every test of versions 4 to 8 kept their values.
+- **The other zones of a scheduled layout outlive their publication** until the main zone has shown an item of the next one. Without that a push to a screen in a scheduled layout would empty its other zones for the time one item takes to load.
+- **The play-record check** reads the schedule block on one row for each publication of a batch, in the one statement there was. Only a schedule with `layouts` sends it; every other manifest is judged as before.
+- **The source scan** reads text. It does not see a table name built at run time or spelled with a quoted schema, a comment between the words, `COPY`, a write through a view or a renamed table, or a file type other than TypeScript, JavaScript, SQL and shell. These are the limits of the scan for the screen's pointer (RES-49). No residual was added for them; whether one is wanted is Michael's call.
+- **Version 8's digest is not recorded yet** (step 1): CMS-200's last part still changes version 8. Until then the existing tests of versions 4 to 8 hold that nothing changed, and the digests of versions 1 to 7 passed untouched.
+- **The player was planted with seven faults by hand**, one at a time (no web rule, the hold ignoring the scene, loading ahead across scenes, the scene dropped at the read, the zones told before the reveal, the main zone keeping the screen's box, a zone kept by its number). The new tests caught each.
+
+## 13. Unverified
 
 The design was written without running anything. Marked "unverified pending runtime" until the step that builds it reports otherwise:
 
-- every test named in section 7;
+- every test named in section 7 that belongs to steps 6 to 12; those of the base exist and pass (the contract, the planner, the switch, the scan, the play-record check, the player's change of scene);
 - that the lock order of 4.4 holds under load without a deadlock; the check found no ring on paper;
 - the change-over on real hardware: a Pi going from a full-screen video to a layout with a video band and back, and its memory while it does;
 - memory on a Pi at a change-over with two web pages alive (3.4);
