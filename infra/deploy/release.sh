@@ -16,11 +16,11 @@
 #      and removes the data fetcher if there is one (CMS-3): every release makes it anew or
 #      leaves none, so none runs unproved while a release is under way or after one that
 #      failed; and, where weather is switched on, checks that the rules loaded in the
-#      server's firewall around the data fetcher are this release's, writes the data fetcher's settings
-#      file, which holds its one parameter and no setting of the API's, and pulls its image
-#      (see check_weather_switch, remove_data_fetcher, check_data_fetcher_firewall,
-#      write_data_fetcher_settings and prepare_data_fetcher). Everything about weather that can be refused is refused here,
-#      before anything stops;
+#      server's firewall around the data fetcher are this release's, writes the data
+#      fetcher's settings file, which holds its one parameter and no setting of the API's, and
+#      pulls its image (see check_weather_switch, remove_data_fetcher,
+#      check_data_fetcher_firewall, write_data_fetcher_settings and prepare_data_fetcher).
+#      Everything about weather that can be refused is refused here, before anything stops;
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
 #   4. waits until the API's dependencies answer (/readyz);
@@ -29,11 +29,14 @@
 #   6. where weather is on, makes the data fetcher's container without starting it, proves its
 #      network box with the data fetcher's own self-test in a one-off container on the same
 #      network, and only then has the server's unit start it (see create_data_fetcher,
-#      prove_and_start_data_fetcher). No data fetcher that outlasts the release exists before
-#      its proof, so a release that is ended at any moment, however, leaves none running
-#      unproved. Docker never starts this container by itself. The data fetcher's compose file
-#      is no part of step 3, so trouble with weather cannot keep the API from starting. If
-#      step 6 fails, the container is removed and the rest of the release is live.
+#      prove_and_start_data_fetcher). No data fetcher that outlasts the release is started
+#      before its proof, so a release that is ended at any moment, however, leaves none running
+#      unproved: what it can leave is the container, made and never started, which the next
+#      release removes first. Docker never starts this container by itself. The release then
+#      waits until the started container says it is healthy, which it does once it has written
+#      its table. The data fetcher's compose file is no part of step 3, so trouble with weather
+#      cannot keep the API from starting. If step 6 fails, the container is removed and the
+#      rest of the release is live.
 #
 # If a migration fails the API stays stopped: the schema is then between two releases,
 # and neither the old code nor the new one is known to be right for it. The portal and
@@ -463,12 +466,17 @@ wait_until_ready() {
 # that will not go refuses the release there, and cannot fail the start of the API later as an
 # orphan. A server that never had weather has no such unit; that is no error.
 remove_data_fetcher() {
-  local id left
+  local id left state
   systemctl disable --now "$DATA_FETCHER_UNIT" >/dev/null 2>&1 || true
-  # A unit that is still up would start the next container made under that name, before its
-  # proof. (A server that has no such unit answers "inactive".)
-  ! systemctl is-active --quiet "$DATA_FETCHER_UNIT" ||
-    fail "the data fetcher's unit could not be stopped"
+  # A unit that is still up, or on its way up (waiting to try again, or still comparing the
+  # rules), would start the next container made under that name, before its proof. Only a unit
+  # that is at rest passes. (A server that has no such unit answers "inactive"; one that has
+  # no systemd at all answers nothing.)
+  state=$(systemctl show --property ActiveState --value "$DATA_FETCHER_UNIT" 2>/dev/null) || true
+  case "$state" in
+    inactive | failed | '') ;;
+    *) fail "the data fetcher's unit could not be stopped" ;;
+  esac
   id=$(container_of data-fetcher) || fail 'Docker could not list the data fetcher container'
   [ -n "$id" ] || return 0
   # shellcheck disable=SC2086  # one id per line, each its own argument
@@ -522,12 +530,13 @@ create_data_fetcher() {
 # any signal, leaves no data fetcher running that was not proved.
 prove_and_start_data_fetcher() {
   [ "$WEATHER" = on ] || return 0
-  local line='' attempt running='' errors="$RUN_DIR/tinnox-data-fetcher-self-test.err"
+  local line='' attempt ended why health='' errors="$RUN_DIR/tinnox-data-fetcher-self-test.err"
   for attempt in 1 2 3; do
     [ "$attempt" = 1 ] || sleep 10
+    ended=0
     line=$(timeout -k 10 90 docker compose --project-name "$PROJECT" --file "$here/compose.yml" \
       --file "$here/compose.data-fetcher.yml" \
-      run --rm --no-deps -T data-fetcher --self-test </dev/null 2>"$errors" | tail -n 1) || true
+      run --rm --no-deps -T data-fetcher --self-test </dev/null 2>"$errors" | tail -n 1) || ended=$?
     case "$line" in
       *'"event":"self_test","code":"ok"'*) break ;;
       *'"event":"self_test","code":"failed"'*'"answered":['*)
@@ -537,12 +546,18 @@ prove_and_start_data_fetcher() {
         ;;
       *'"event":"self_test","code":"failed"'*) ;;
       *)
-        # What Compose, Docker or the data fetcher's settings said, cut to plain characters: a
-        # settings error of the data fetcher names a setting and never shows a value.
-        log "the data fetcher's self-test did not run: $(tail -n 1 "$errors" 2>/dev/null | tr -cd 'A-Za-z0-9 ._:,/-' | cut -c1-200)"
+        # 124 and 137 are what timeout answers when it had to end the command (137: by KILL).
+        if [ "$ended" = 124 ] || [ "$ended" = 137 ]; then
+          why='did not end within 90 seconds and was ended'
+        else
+          # What Compose, Docker or the data fetcher's settings said, cut to plain characters: a
+          # settings error of the data fetcher names a setting and never shows a value.
+          why="did not run: $(tail -n 1 "$errors" 2>/dev/null | tr -cd 'A-Za-z0-9 ._:,/-' | cut -c1-200)"
+        fi
+        log "the data fetcher's self-test $why"
         rm -f "$errors"
         remove_data_fetcher
-        fail "the data fetcher's self-test did not run. The data fetcher was not started and is removed; the rest of the release is live"
+        fail "the data fetcher's self-test ${why%%:*}. The data fetcher was not started and is removed; the rest of the release is live"
         ;;
     esac
   done
@@ -555,19 +570,23 @@ prove_and_start_data_fetcher() {
       fail "the data fetcher's network box could not be proved. The data fetcher was not started and is removed; the rest of the release is live"
       ;;
   esac
+  # Started is not enough: a data fetcher that ends a moment later, or cannot write its table,
+  # was running at one look. Its health check (compose.data-fetcher.yml) says healthy once the
+  # table is there, within seconds of a good start. Two minutes, as long as the start of
+  # everything else may take.
   if systemctl enable --now "$DATA_FETCHER_UNIT" >/dev/null 2>&1; then
-    for attempt in 1 2 3 4 5 6; do
-      running=$(docker inspect --format '{{.State.Running}}' "$DATA_FETCHER_CONTAINER" 2>/dev/null) || true
-      [ "$running" != true ] || break
+    for attempt in {1..24}; do
+      health=$(docker inspect --format '{{.State.Health.Status}}' "$DATA_FETCHER_CONTAINER" 2>/dev/null) || true
+      [ "$health" != healthy ] || break
       sleep 5
     done
   fi
-  if [ "$running" != true ]; then
-    log 'the data fetcher was proved, but its unit did not start it'
+  if [ "$health" != healthy ]; then
+    log "the data fetcher was proved, but did not become healthy under its unit (it says: ${health:-nothing})"
     remove_data_fetcher
     fail 'the data fetcher did not start, and is removed. The rest of the release is live'
   fi
-  log 'started the data fetcher'
+  log 'started the data fetcher: it is healthy'
 }
 
 # A worker that cannot confine its parsers refuses every upload, and its container still says

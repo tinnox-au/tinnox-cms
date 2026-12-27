@@ -212,6 +212,34 @@ ${functionOf('check_media_worker')}check_media_worker
   }
 }
 
+describe('every switch the release can refuse', () => {
+  it('is checked after the settings are written and before the API stops, none left out', () => {
+    // A check that is defined and no longer called would let a wrong value through until the
+    // new API refuses to start, with the old one already stopped.
+    const defined = [...RELEASE.matchAll(/^(check_[a-z0-9_]+_switch)\(\) \{$/gm)].map(
+      (match) => match[1] ?? '',
+    );
+    expect(defined).toEqual([
+      'check_web_pages_switch',
+      'check_directory_switch',
+      'check_manifest_v8_switch',
+      'check_manifest_v9_switch',
+      'check_licence_holds_switch',
+      'check_weather_switch',
+    ]);
+    const written = RELEASE.lastIndexOf('\nwrite_api_settings\n');
+    const stopped = RELEASE.lastIndexOf('\nstop_api\n');
+    expect(written).toBeGreaterThan(0);
+    for (const name of defined) {
+      const calls = RELEASE.split('\n').filter((line) => line === name);
+      expect(calls, name).toHaveLength(1);
+      const at = RELEASE.lastIndexOf(`\n${name}\n`);
+      expect(at, name).toBeGreaterThan(written);
+      expect(at, name).toBeLessThan(stopped);
+    }
+  });
+});
+
 describe('the release fails when the media worker would refuse every upload', () => {
   const passed = 'log: the media worker can confine its parsers';
 

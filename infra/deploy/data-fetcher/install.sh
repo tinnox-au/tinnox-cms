@@ -8,9 +8,13 @@
 #
 # It installs nftables if the server has none, checks that this server's nft takes the rules and
 # its kernel loads them, copies the rules, the scripts and the units, and starts the timer.
-# Running it again replaces the files and loads the rules again. It never restarts Docker, and
-# no unit of Docker's or of the CMS depends on anything here: only the data fetcher's own unit
-# does, and a release enables that one, not this script.
+# Running it again replaces the files and loads the rules again; it must be run again from the
+# release directory of every later release that changes one of the files it installs, because
+# a release with weather on compares them (infra/aws/README.md, section 6). It never restarts
+# Docker, and no unit of Docker's or of the CMS depends on anything here: only the data
+# fetcher's own unit does, and a release enables that one, not this script. Its last step runs
+# the two-minute job once, and that job starts a data fetcher whose unit a release has enabled
+# and that is not running, also one a person stopped by hand without disabling it.
 #
 # To take the firewall away again (weather must be switched off first, by a release):
 #   systemctl disable --now tinnox-data-fetcher.service tinnox-data-fetcher-addresses.timer

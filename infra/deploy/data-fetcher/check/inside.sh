@@ -191,11 +191,31 @@ check 'the weather provider, still' connected tcp 93.184.216.34 443
 check 'the database, still' silent tcp 10.20.1.9 5432
 
 echo '7. the two-minute job: rules that are gone or changed are loaded again; if they cannot be, the data fetcher is stopped'
-# Stand-ins for the two commands the job uses to stop the data fetcher: they only write down
-# what they were asked to do. Asked how the unit is, the first says "running".
-printf '#!/bin/sh\ncase "$1" in is-active | is-enabled) exit 0 ;; esac\necho "systemctl $*" >> /tmp/stopped\n' > /usr/bin/systemctl
-printf '#!/bin/sh\necho "docker $*" >> /tmp/stopped\n' > /usr/bin/docker
+# Stand-ins for the two commands the job uses: they only write down what they were asked to do.
+# Asked how a unit is, systemctl answers from three files: is the data fetcher's unit running,
+# is it enabled (a second answer, if given, for the second time it is asked), is Docker running.
+cat > /usr/bin/systemctl <<'STUB'
+#!/bin/sh
+case "$1" in
+  is-active)
+    case "$3" in docker.service) exit "$(cat /tmp/docker-active)" ;; *) exit "$(cat /tmp/unit-active)" ;; esac ;;
+  is-enabled)
+    answer=$(sed -n 1p /tmp/unit-enabled)
+    [ "$(wc -l < /tmp/unit-enabled)" -lt 2 ] || sed -i 1d /tmp/unit-enabled
+    exit "$answer" ;;
+esac
+echo "systemctl $*" >> /tmp/asked
+STUB
+printf '#!/bin/sh\necho "docker $*" >> /tmp/asked\n' > /usr/bin/docker
 chmod +x /usr/bin/systemctl /usr/bin/docker
+state() { # unit running (0 yes), unit enabled (0 yes; "0 1": yes, then no), Docker running (0 yes)
+  echo "$1" > /tmp/unit-active
+  printf '%s\n' $2 > /tmp/unit-enabled
+  echo "$3" > /tmp/docker-active
+  : > /tmp/asked
+}
+asked() { tr '\n' ';' < /tmp/asked; }
+state 0 0 0
 nft delete table inet tinnox_data_fetcher
 check 'the database, with the table gone' connected tcp 10.20.1.9 5432
 "$UNIT/addresses.sh"
@@ -206,29 +226,51 @@ nft insert rule inet tinnox_data_fetcher from_fetcher tcp dport 5432 accept
 check 'the database, with a rule put in front by hand' connected tcp 10.20.1.9 5432
 "$UNIT/addresses.sh"
 check 'the database, after the job' silent tcp 10.20.1.9 5432
-wanted 'nothing was stopped while the rules could be loaded' "stopped:$(cat /tmp/stopped 2>/dev/null || true)" '^stopped:$'
+wanted 'nothing was stopped while the rules could be loaded' "asked:$(asked)" '^asked:$'
+wanted 'the lock of the comparison is root'"'"'s alone' "$(stat -c %a /run/tinnox-data-fetcher-rules.lock)" '^600$'
 # A folder whose rules cannot be loaded: the job must stop the data fetcher and fail.
 mkdir /tmp/broken && cp "$UNIT/addresses.sh" "$UNIT/loaded-rules.sh" /tmp/broken/
 printf 'table inet tinnox_data_fetcher {\n  chain broken {\n    this is no rule\n  }\n}\n' > /tmp/broken/firewall.nft
 status=0
 /tmp/broken/addresses.sh >/dev/null 2>&1 || status=$?
 wanted 'with rules that cannot be loaded the job fails' "$status" '^1$'
-wanted 'and stops the unit and the container by name' "$(tr '\n' ';' < /tmp/stopped)" \
+wanted 'and stops the unit and the container by name' "$(asked)" \
   '^systemctl stop tinnox-data-fetcher.service;docker stop --time 5 tinnox-cms-data-fetcher;$'
+state 0 0 3
+/tmp/broken/addresses.sh >/dev/null 2>&1 || true
+wanted 'with Docker stopped by a person it stops the unit and does not talk to Docker' "$(asked)" \
+  '^systemctl stop tinnox-data-fetcher.service;$'
 # The unit enabled and not running, with rules that hold: the job starts it. Not enabled and
-# not running: the job stops the container by name, whoever started it.
-: > /tmp/stopped
-printf '#!/bin/sh\ncase "$1" in is-active) exit 3 ;; is-enabled) exit "$(cat /tmp/enabled)" ;; esac\necho "systemctl $*" >> /tmp/stopped\n' > /usr/bin/systemctl
+# not running: the job stops the unit and the container by name, whoever started it.
 nft -f "$UNIT/firewall.nft"
-echo 0 > /tmp/enabled
+state 3 0 0
 "$UNIT/addresses.sh" 2>/dev/null
-wanted 'an enabled unit that is not running is started' "$(tr '\n' ';' < /tmp/stopped)" \
+wanted 'an enabled unit that is not running is started' "$(asked)" \
   '^systemctl start tinnox-data-fetcher.service;$'
-: > /tmp/stopped
-echo 1 > /tmp/enabled
+state 3 '0 1' 0
+"$UNIT/addresses.sh" 2>/dev/null
+wanted 'a unit that was disabled while the job started it is stopped again' "$(asked)" \
+  '^systemctl start tinnox-data-fetcher.service;systemctl stop tinnox-data-fetcher.service;$'
+state 3 1 0
 "$UNIT/addresses.sh"
-wanted 'a container whose unit is not meant to run is stopped by name' "$(tr '\n' ';' < /tmp/stopped)" \
-  '^docker stop --time 5 tinnox-cms-data-fetcher;$'
+wanted 'a unit that is not meant to run is stopped, and the container by name' "$(asked)" \
+  '^systemctl stop tinnox-data-fetcher.service;docker stop --time 5 tinnox-cms-data-fetcher;$'
+# A person has stopped Docker: the job starts and stops nothing, so Docker stays down.
+state 3 0 3
+"$UNIT/addresses.sh"
+wanted 'with Docker stopped, an enabled unit is not started' "asked:$(asked)" '^asked:$'
+state 3 1 3
+"$UNIT/addresses.sh"
+wanted 'with Docker stopped, nothing is asked of Docker' "asked:$(asked)" '^asked:$'
+# The sets cannot be filled (no name server): the job fails, and still keeps the unit in step.
+state 3 0 0
+cp /etc/resolv.conf /tmp/resolv.conf
+: > /etc/resolv.conf
+status=0
+"$UNIT/addresses.sh" 2>/dev/null || status=$?
+wanted 'with no name server the job fails' "$status" '^1$'
+wanted 'and has still started the enabled unit' "$(asked)" '^systemctl start tinnox-data-fetcher.service;$'
+cat /tmp/resolv.conf > /etc/resolv.conf
 rm -f /usr/bin/systemctl /usr/bin/docker
 nft -f "$UNIT/firewall.nft"
 "$UNIT/addresses.sh"

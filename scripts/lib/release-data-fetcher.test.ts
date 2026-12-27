@@ -356,7 +356,8 @@ nft() { echo "$*" >> "$SETTINGS_DIR/nft.calls"; ${changed.flush === false ? 'ret
 /**
  * Stand-ins for docker and systemctl that keep two facts in files: whether the data fetcher's
  * container exists (`made`), and whether it runs (`running`). Docker makes and removes it and
- * never starts it; only `systemctl enable --now` of its unit starts it, as on a server.
+ * never starts it; only `systemctl enable --now` of its unit starts it, as on a server. A
+ * running container says it is healthy, unless `health` says otherwise.
  */
 const server = (
   options: {
@@ -366,6 +367,8 @@ const server = (
     pull?: string;
     unit?: string;
     disable?: string;
+    health?: string;
+    state?: string;
   } = {},
 ): string => `docker() {
   echo "docker $*" >> "$SETTINGS_DIR/calls"
@@ -373,7 +376,7 @@ const server = (
     ps) [ ! -e "$SETTINGS_DIR/made" ] || echo abc123 ;;
     rm) rm -f "$SETTINGS_DIR/made" "$SETTINGS_DIR/running" ;;
     pull) ${options.pull ?? 'true'} ;;
-    inspect) [ -e "$SETTINGS_DIR/running" ] && echo true || echo false ;;
+    inspect) ${options.health ?? '[ -e "$SETTINGS_DIR/running" ] && echo healthy || echo'} ;;
     compose)
       case "$*" in
         *' config '*) ${options.config ?? 'true'} ;;
@@ -389,7 +392,7 @@ systemctl() {
   case "$1 $2" in
     'enable --now') ${options.unit ?? '[ -e "$SETTINGS_DIR/made" ] && : > "$SETTINGS_DIR/running"'} ;;
     'disable --now') ${options.disable ?? 'rm -f "$SETTINGS_DIR/running"'} ;;
-    'is-active --quiet') [ -e "$SETTINGS_DIR/running" ] ;;
+    'show --property') ${options.state ?? '[ -e "$SETTINGS_DIR/running" ] && echo active || echo inactive'} ;;
   esac
 }
 sleep() { :; }`;
@@ -462,7 +465,7 @@ describe('taking the data fetcher away', () => {
     expect(calls()).toBe(
       [
         'systemctl disable --now tinnox-data-fetcher.service',
-        'systemctl is-active --quiet tinnox-data-fetcher.service',
+        'systemctl show --property ActiveState --value tinnox-data-fetcher.service',
         'docker ps -aq --filter label=com.docker.compose.project=tinnox-cms-deploy --filter label=com.docker.compose.service=data-fetcher',
         'docker rm --force abc123',
         'docker ps -aq --filter label=com.docker.compose.project=tinnox-cms-deploy --filter label=com.docker.compose.service=data-fetcher',
@@ -480,6 +483,30 @@ describe('taking the data fetcher away', () => {
     });
     expect(calls()).not.toMatch(/^docker rm/m);
   });
+
+  it.each(['activating', 'deactivating', 'active', 'reloading', 'maintenance'])(
+    'fails when the unit says "%s" after the disable: on its way up it would start the next container',
+    (state) => {
+      leftover();
+      const done = remove(server({ state: `echo ${state}` }));
+      expect(done).toMatchObject({
+        status: 1,
+        said: "fail: the data fetcher's unit could not be stopped",
+      });
+      expect(calls()).not.toMatch(/^docker rm/m);
+    },
+  );
+
+  it.each(['echo inactive', 'echo failed', 'return 1', 'return 127'])(
+    'goes on when the unit is at rest, or the server has no such unit or no systemd (%s)',
+    (state) => {
+      leftover();
+      expect(remove(server({ state }))).toMatchObject({
+        status: 0,
+        said: 'log: removed the data fetcher container',
+      });
+    },
+  );
 
   it('does nothing more than look on a server that has none', () => {
     expect(remove()).toMatchObject({ status: 0, said: '' });
@@ -535,7 +562,7 @@ describe('the data fetcher at the end of a release', () => {
         'log: removed the data fetcher container',
         'log: made the data fetcher container: it is not started yet',
         "log: the data fetcher's self-test passed (attempt 1)",
-        'log: started the data fetcher',
+        'log: started the data fetcher: it is healthy',
       ].join('\n'),
     );
     expect(running()).toBe(true);
@@ -600,6 +627,36 @@ describe('the data fetcher at the end of a release', () => {
     expect(existsSync(join(dir, 'tinnox-data-fetcher-self-test.err'))).toBe(false);
   });
 
+  it.each([124, 137])(
+    'says that the self-test was ended by its time limit (timeout answers %i), not that it did not run',
+    (status) => {
+      const done = end('on', {
+        selfTest: `echo ' Container tinnox-cms-deploy-data-fetcher-run-1  Created' >&2; return ${status}`,
+      });
+      expect(done.status).toBe(1);
+      expect(done.said).toContain(
+        "log: the data fetcher's self-test did not end within 90 seconds and was ended\n",
+      );
+      expect(done.said).toContain(
+        "fail: the data fetcher's self-test did not end within 90 seconds and was ended. The data fetcher was not started and is removed",
+      );
+      expect(done.said).not.toMatch(/did not run|Created/);
+      expect(made() || running()).toBe(false);
+      expect(selfTests()).toBe(1);
+      expect(calls()).not.toContain('enable --now');
+      expect(existsSync(join(dir, 'tinnox-data-fetcher-self-test.err'))).toBe(false);
+    },
+  );
+
+  it('still takes a result that was printed, whatever the exit status of the run', () => {
+    // An answer from a place that must be silent is never lost to a late time limit.
+    const answered = end('on', {
+      selfTest: `${line('"code":"failed","failed":["gateway"],"answered":["gateway"]')}; return 124`,
+    });
+    expect(answered.said).toContain('its firewall does not hold');
+    expect(answered.said).not.toContain('did not end within');
+  });
+
   it('gives the self-test a time limit that a stuck one cannot outlast, and no terminal', () => {
     expect(functionOf('prove_and_start_data_fetcher')).toMatch(
       /timeout -k 10 90 docker compose [^|]*run --rm --no-deps -T data-fetcher --self-test <\/dev\/null 2>"\$errors" \| tail -n 1/,
@@ -639,10 +696,40 @@ describe('the data fetcher at the end of a release', () => {
       expect(done.status, unit).toBe(1);
       expect(made() || running(), unit).toBe(false);
       expect(done.said, unit).toContain(
-        'log: the data fetcher was proved, but its unit did not start it',
+        'log: the data fetcher was proved, but did not become healthy under its unit (it says: nothing)',
       );
       expect(done.said, unit).toContain('fail: the data fetcher did not start, and is removed');
     }
+  });
+
+  it.each(['starting', 'unhealthy'])(
+    'removes it and fails when it runs and stays "%s": it could not write its table',
+    (health) => {
+      const done = end('on', { selfTest: PASSED, health: `echo ${health}` });
+      expect(done.status).toBe(1);
+      expect(made() || running()).toBe(false);
+      expect(done.said).toContain(
+        `log: the data fetcher was proved, but did not become healthy under its unit (it says: ${health})`,
+      );
+      expect(done.said).not.toContain('started the data fetcher');
+      // Two minutes of looks, five seconds apart, at the health state and nothing else.
+      const looks = calls().match(/^docker inspect .*$/gm) ?? [];
+      expect(looks).toHaveLength(24);
+      expect(new Set(looks)).toEqual(
+        new Set(['docker inspect --format {{.State.Health.Status}} tinnox-cms-data-fetcher']),
+      );
+    },
+  );
+
+  it('waits for a data fetcher that is healthy only after some looks', () => {
+    const done = end('on', {
+      selfTest: PASSED,
+      health: `echo x >> "$SETTINGS_DIR/looks"; [ "$(wc -l < "$SETTINGS_DIR/looks")" -ge 4 ] && echo healthy || echo starting`,
+    });
+    expect(done.status).toBe(0);
+    expect(done.said).toContain('log: started the data fetcher: it is healthy');
+    expect(running()).toBe(true);
+    expect(calls().match(/^docker inspect /gm)).toHaveLength(4);
   });
 });
 

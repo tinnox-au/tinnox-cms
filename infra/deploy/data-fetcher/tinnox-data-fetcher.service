@@ -23,13 +23,19 @@ After=docker.service tinnox-data-fetcher-firewall.service
 [Service]
 Type=simple
 ExecStartPre=/usr/bin/bash /etc/tinnox/data-fetcher/loaded-rules.sh /etc/tinnox/data-fetcher/firewall.nft
-ExecStart=/usr/bin/docker start --attach tinnox-cms-data-fetcher
+# The container's own output goes where every container's goes (Docker's log driver) and is
+# thrown away here: nothing a data fetcher prints reaches the journal. What the journal does
+# get is the comparison's one line when it refuses a start, and Docker's own words from the
+# stop commands below ("No such container" when a release has made none).
+ExecStart=/usr/bin/bash -c 'exec /usr/bin/docker start --attach tinnox-cms-data-fetcher >/dev/null 2>&1'
 ExecStop=/usr/bin/docker stop --time 5 tinnox-cms-data-fetcher
 # Once more when everything of this unit has ended, however it ended (a start that was refused,
 # a stop that came while the start was still on its way): the container does not outlive it.
 ExecStopPost=-/usr/bin/docker stop --time 5 tinnox-cms-data-fetcher
-# The container's own log goes where every container's goes; nothing of it into the journal.
-StandardOutput=null
+# A stop that arrives a moment after the start finds no container yet, and the attached client
+# does not end on systemd's signal: after this long the client is killed and the line above
+# stops the container. "docker stop" itself needs about five seconds.
+TimeoutStopSec=20
 Restart=on-failure
 RestartSec=30
 

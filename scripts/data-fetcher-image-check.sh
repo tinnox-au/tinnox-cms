@@ -121,7 +121,17 @@ if reader '(echo x > /exchange/other) 2>/dev/null'; then fail 'the read-only rea
 [ "$(docker exec "$NAME-fetcher" id -u)" = 10004 ] || fail 'the data fetcher does not run as its own user'
 if docker exec "$NAME-fetcher" sh -c 'echo x > /app/x' 2>/dev/null; then fail 'the root is writable'; fi
 
-# As a release does it: a second process inside the same container, within its memory limit.
+# The health check of the compose file, which a release waits for after the start: true once
+# the table is written.
+health=$(sed -n "s/^      test: \['CMD-SHELL', '\(.*\)'\]\$/\1/p" infra/deploy/compose.data-fetcher.yml)
+[ -n "$health" ] || fail 'the compose file has no health check to try'
+docker exec "$NAME-fetcher" sh -c "$health" || fail 'the health check of the compose file says unhealthy beside a written table'
+if docker exec "$NAME-fetcher" sh -c "${health//weather.json/none.json}"; then
+  fail 'the health check says healthy for a table that is not there'
+fi
+
+# A second process inside the same container stays within its memory limit. (A release runs its
+# self-test in a one-off container of its own: step 6.)
 docker exec "$NAME-fetcher" node --disable-warning=ExperimentalWarning \
   apps/data-fetcher/src/main.ts --self-test | grep -q '"event":"self_test","code":"ok"' ||
   fail 'the self-test, run inside the running container, did not pass'
