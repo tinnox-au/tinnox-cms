@@ -145,15 +145,7 @@ const STATES: readonly (readonly [string, () => Promise<void>])[] = [
   ],
 ];
 
-/**
- * Takes away what each page listens to of the colour scheme after its test. Chromium drops the
- * drawing of the oldest maps once many are open, and such a map fails when the scheme changes.
- */
-const schemeListeners = () => vi.spyOn(MediaQueryList.prototype, 'addEventListener');
-let listeners: ReturnType<typeof schemeListeners>;
-
 beforeEach(async () => {
-  listeners = schemeListeners();
   usePageDocument();
   await page.viewport(390, 844);
   // The page writes its lines again each second, and so does every page an earlier test left; the
@@ -161,9 +153,6 @@ beforeEach(async () => {
   vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
 });
 afterEach(() => {
-  listeners.mock.calls.forEach(([type, listener], n) => {
-    (listeners.mock.contexts[n] as MediaQueryList).removeEventListener(type, listener);
-  });
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'onLine');
   document.documentElement.style.removeProperty('font-size');

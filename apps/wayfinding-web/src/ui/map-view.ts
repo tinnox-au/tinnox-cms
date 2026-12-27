@@ -618,14 +618,38 @@ export function createMapView(
     else if (autoFitted && latest !== null && styleReady) fit(latest);
   }).observe(container);
 
-  view.once('load', () => {
+  /** The layers and the arrow in the colours of the scheme as it is; nothing with no style. */
+  const repaint = () => {
+    if (!styleReady) return;
+    for (const [layer, paint] of Object.entries(layerPaint(palette()))) {
+      for (const [name, value] of Object.entries(paint)) {
+        // Names and values come from layerPaint, the table the style was built from.
+        view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
+      }
+    }
+    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
+      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
+    }
+  };
+  /** The style is there: what was asked of the map meanwhile is drawn. */
+  const onStyleReady = () => {
     styleReady = true;
     addArrow();
+    repaint();
     if (latest !== null) {
       draw(latest);
       setLabels(latest);
     }
     runPendingFit();
+  };
+  view.once('load', onStyleReady);
+  // The browser may drop the map's drawing (a phone put away) and give it back later. MapLibre has
+  // no style in between, and then makes it again as it was, whatever has changed since.
+  view.on('webglcontextlost', () => {
+    styleReady = false;
+  });
+  view.on('webglcontextrestored', () => {
+    view.once('style.load', onStyleReady);
   });
   // Labels follow the zoom as it changes, once a frame, so they never pile up mid-pinch.
   let labelFrame = 0;
@@ -642,18 +666,7 @@ export function createMapView(
     if (latest !== null) setLabels(latest);
   });
 
-  darkQuery.addEventListener('change', () => {
-    if (!styleReady) return;
-    for (const [layer, paint] of Object.entries(layerPaint(palette()))) {
-      for (const [name, value] of Object.entries(paint)) {
-        // Names and values come from layerPaint, the table the style was built from.
-        view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
-      }
-    }
-    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
-      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
-    }
-  });
+  darkQuery.addEventListener('change', repaint);
   darkQuery.addEventListener('change', paintMarkers);
 
   const showDot = (marker: MarkerView | null) => {

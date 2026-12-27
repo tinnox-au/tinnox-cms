@@ -2496,6 +2496,8 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 - **axe found nothing to fix** in the page. It was seen to find a fault: with the muted text made paler, in light and in dark, with the swap button's name or the markers' names taken away, and with no main part, scans failed.
 - **One fault that axe cannot see, fixed.** The two buttons held at the foot of the screen could cover what a keyboard had moved to: at 390 by 844 "Share this route" was wholly under them, at 820 by 1180 "About this map" was, and steps were in part (WCAG 2.2, 2.4.11, AA). The page now tells the browser to stop scrolling clear of them (`scroll-padding-bottom`), and a test goes through the route's stops at both sizes. The first value, 4.5rem, was less than the bar where the words of its buttons take two lines (independent review, 27 December): it is now 5.75rem, which clears that bar and the focus's outline, and the test also goes through 320 px, and 390 px with text at 125 %.
 
+- **One older fault the scan led to, fixed.** A browser may drop the map's drawing (a phone put away) and give it back later. If the phone changed between light and dark meanwhile, the page's script failed, and the map came back in the colours of before. The map is now brought up to date when its drawing is back: the colours, the level and the route. `src/map-context.browser.test.ts` loses the drawing on purpose and was seen to fail first.
+
 **What the scan does not judge.**
 
 - It is made at the page's end, where the foot's buttons lie in their own place. Anywhere else axe takes a button partly under them, which scrolls clear, for one that is too small.
