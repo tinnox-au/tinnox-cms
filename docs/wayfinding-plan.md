@@ -2611,7 +2611,7 @@ The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift,
 
 **Known limits.**
 
-- A place is a point here, as it is for landmarks at turns. A shop that stands on both sides of a path is judged by its point. The graph the directions read holds no outlines. A trial outside the repository found the room of each place in the two centres: of 23,131 public sentences, 21,793 name a place with one, and each of those rooms lies wholly on the side that is said.
+- **Until the second pull request of CMS-244, a place is judged by its point, not by its shape.** A shop that wraps a corner, or stands on both sides of a path, can be said to be on one side when part of it is on another. The graph the directions read holds no outlines; the second pull request brings them. CMS-244 stays open until both are in, and both go in before the next player release and before any customer's map. In the two invented centres no sentence is wrong for this: of 23,131 public sentences, 21,793 name a place with a room, and each of those rooms lies wholly on the side that is said.
 - A door that is not for everyone is known by hiding it, or by English words in its name. One called only "Door 7" is taken for an exit.
 - It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
 - What the public may not see is not weighed. A staff corridor that a visitor can see with their eyes is a way out the directions do not know of.
