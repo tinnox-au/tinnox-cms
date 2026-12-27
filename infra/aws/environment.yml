@@ -19,7 +19,7 @@ Metadata:
           - DataVolumeSnapshotId
           - DataVolumeAttached
       - Label: { default: Network and logs }
-        Parameters: [VpcCidr, LogRetentionDays]
+        Parameters: [VpcCidr, LogRetentionDays, AlarmEmail]
 
 Parameters:
   EnvironmentName:
@@ -115,6 +115,16 @@ Parameters:
     Default: 30
     AllowedValues: [7, 14, 30, 60, 90, 180, 365]
     Description: How long container logs are kept in CloudWatch Logs.
+  AlarmEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    ConstraintDescription: One e-mail address, or empty.
+    Description: >-
+      Who is told when the media worker refuses every upload, and when it takes them again.
+      AWS first sends a link to this address, and nothing else until it is opened. Empty -
+      the alarm shows in CloudWatch and tells nobody. It is stored in the stack, not in
+      this repository.
 
 Rules:
   AustraliaOnly:
@@ -128,6 +138,7 @@ Conditions:
   HasHostedZone: !Not [!Equals [!Ref HostedZoneId, '']]
   FromSnapshot: !Not [!Equals [!Ref DataVolumeSnapshotId, '']]
   AttachDataVolume: !Equals [!Ref DataVolumeAttached, 'true']
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
 
 Resources:
   # ------------------------------------------------------------------ network
@@ -336,6 +347,59 @@ Resources:
     Properties:
       LogGroupName: !Sub '/tinnox-cms/${EnvironmentName}'
       RetentionInDays: !Ref LogRetentionDays
+
+  # ------------------------------------------------------------------ alarm
+  # A media worker that cannot confine its parsers refuses every upload and looks healthy
+  # (docs/portal-v2/stage-c-documents.md section 5.2, "No mixed mode"). A release checks it;
+  # this tells of one that starts to refuse later, after the weekly restart for example. The
+  # worker writes the line below after each self-test that fails, one to two and a half minutes
+  # apart, and none once it passes. What to do: README.md section 6, "The upload alarm".
+  WorkerRefusingFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref LogGroup
+      FilterPattern: '{ $.event = "worker_refusing" }'
+      MetricTransformations:
+        - MetricNamespace: !Sub 'TinnoxCms/${EnvironmentName}'
+          MetricName: WorkerRefusing
+          MetricValue: '1'
+
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Condition: HasAlarmEmail
+    Properties:
+      TopicName: !Sub 'tinnox-cms-${EnvironmentName}-alarms'
+
+  AlarmTopicEmail:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+  # Three periods in a row: a busy server can fail the first two or three self-tests after a
+  # restart, up to four minutes apart, and then recover, which must raise nothing. No line at all
+  # is the normal state, and also that of a worker that is not running: this alarm does not
+  # tell of that.
+  WorkerRefusingAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub 'tinnox-cms-${EnvironmentName}-uploads-refused'
+      AlarmDescription: !Sub >-
+        The media worker of ${EnvironmentName} cannot start its sandbox, so it refuses every
+        upload. What to do - infra/aws/README.md section 6, "The upload alarm".
+      Namespace: !Sub 'TinnoxCms/${EnvironmentName}'
+      MetricName: WorkerRefusing
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
+      OKActions: !If [HasAlarmEmail, [!Ref AlarmTopic], !Ref 'AWS::NoValue']
 
   # ------------------------------------------------------------------ server permissions
   # What the server itself may do. Containers cannot use this role: the metadata hop

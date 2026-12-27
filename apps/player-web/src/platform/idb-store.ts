@@ -1,4 +1,4 @@
-import type { Manifest, PlayerError } from '@tinnox/contracts';
+import { ManifestSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
 import { deleteDB, openDB, type IDBPDatabase, type OpenDBCallbacks } from 'idb';
 import type { z } from 'zod';
 import {
@@ -15,6 +15,13 @@ import {
   type StagingRecord,
   type StateStore,
 } from '../core/types.ts';
+
+/**
+ * A tab stores what it reads, so its two records take every manifest version; the shared
+ * schemas take what the device's supervisor may store (stored-state levels).
+ */
+const TabActiveVersionSchema = ActiveVersionSchema.extend({ manifest: ManifestSchema });
+const TabStagingRecordSchema = StagingRecordSchema.extend({ manifest: ManifestSchema });
 
 export const PLAYER_DB_NAME = 'tinnox-player';
 const DB_VERSION = 1;
@@ -154,11 +161,11 @@ export class IdbStateStore implements StateStore {
   }
 
   async getActive(): Promise<ActiveVersion | null> {
-    return parseOrNull(ActiveVersionSchema, await this.#db.get(KV, KEYS.active));
+    return parseOrNull(TabActiveVersionSchema, await this.#db.get(KV, KEYS.active));
   }
 
   async getStaging(): Promise<StagingRecord | null> {
-    return parseOrNull(StagingRecordSchema, await this.#db.get(KV, KEYS.staging));
+    return parseOrNull(TabStagingRecordSchema, await this.#db.get(KV, KEYS.staging));
   }
 
   async putStaging(record: StagingRecord): Promise<void> {

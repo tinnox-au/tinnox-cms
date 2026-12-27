@@ -162,6 +162,18 @@ describe('playItemFacts', () => {
     expect([0, 1, 2, 3, 4, 5].map(zoneOf)).toEqual([0, 0, 1, 2, 2, 2]);
   });
 
+  it('puts an item of a version 8 manifest in its zone when it has zones, and in zone 0 without', () => {
+    // A layout in version 8 (CMS-199): one whose text app uses what that version adds (CMS-200).
+    const zones = [{ count: 2 }, { count: 1 }];
+    const zoneOf = (itemIndex: number, z: unknown) => {
+      const read = playItemFacts(row({ schema_version: 8, zones: z }), itemIndex);
+      return typeof read === 'string' ? read : read.zone;
+    };
+    expect([0, 1, 2].map((i) => zoneOf(i, zones))).toEqual([0, 0, 1]);
+    expect(zoneOf(3, zones)).toBe('manifest');
+    expect([null, undefined].map((none) => zoneOf(2, none))).toEqual([0, 0]);
+  });
+
   it('keeps a version 4 manifest in zone 0: its playlists are runs of the list, not zones', () => {
     expect(playItemFacts(row({ schema_version: 4, zones: null }), 3)).toMatchObject({ zone: 0 });
   });

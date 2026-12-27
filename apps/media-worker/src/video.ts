@@ -73,9 +73,11 @@ export const SOUND_DECODERS: readonly string[] = [
  * Every decoder ffprobe may open, by ffmpeg's name for it. ffprobe opens one for every track and
  * gives up on the whole file when it may not open one, so a name missing here is a file refused.
  * H.264 is the only video, and that is the point: ffmpeg has over 280 decoders for video and
- * pictures, and these four are all an upload can reach through ffprobe. Sound is never played
- * (DEC-43), so no file is refused for its sound: the list holds every sound the MP4 reader can
- * name, old ones included (the tables behind `avformat_get_mov_audio_tags` and
+ * pictures, and these four are all an upload can reach through ffprobe. ffmpeg's parsers are
+ * another matter: they still read the headers of any track (HEVC, AV1, VP9 and others) before its
+ * decoder is refused. No option closes them; only the sandbox contains them. Sound is never
+ * played (DEC-43), so no file is refused for its sound: the list holds every sound the MP4 reader
+ * can name, old ones included (the tables behind `avformat_get_mov_audio_tags` and
  * `avformat_get_riff_audio_tags`, `mp4_audio_types` and `ff_mov_get_lpcm_codec_id`). Read those
  * again when the Dockerfile's ffmpeg changes.
  *
@@ -125,7 +127,9 @@ export function judgeProbeFailure(stderr: string): VideoVerdict {
   if (decoder === undefined) return reject('corrupt');
   // By the decoder's name, which is the codec's or close to it (flv for FLV1), but for AV1's, a
   // library with a name of its own.
-  return reject('unsupported_codec', `codec ${plain(decoder === 'libdav1d' ? 'av1' : decoder)}`);
+  // Which track it is ffprobe does not say: the video may be H.264, and a chapter picture not.
+  const codec = plain(decoder === 'libdav1d' ? 'av1' : decoder);
+  return reject('unsupported_codec', `a track uses codec ${codec}`);
 }
 
 export function judgeProbe(probe: unknown, limits: VideoLimits): VideoVerdict {

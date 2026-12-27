@@ -9,9 +9,9 @@
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
 #      for PDF documents from it for the media worker (see export_documents_switch), and
-#      reads the switches for web pages, directories and licence holds, which the API takes
-#      from that same file (see check_web_pages_switch, check_directory_switch and
-#      check_licence_holds_switch);
+#      reads the switches for web pages, directories, manifest version 8 and licence holds,
+#      which the API takes from that same file (see check_web_pages_switch,
+#      check_directory_switch, check_manifest_v8_switch and check_licence_holds_switch);
 #      and, where weather is switched on (CMS-3), checks that the server's firewall around
 #      the data fetcher is loaded and is this release's, pulls the data fetcher's image and
 #      writes its settings file, which holds its one parameter and no setting of the API's
@@ -19,14 +19,20 @@
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
 #   4. waits until the API's dependencies answer (/readyz);
-#   5. where weather is on, starts the data fetcher by itself, after everything else is up, and
+#   5. requires that the media worker can confine its parsers: one that cannot refuses every
+#      upload and looks healthy (see check_media_worker);
+#   6. where weather is on, starts the data fetcher by itself, after everything else is up, and
 #      runs its own self-test inside its container (see start_data_fetcher, check_data_fetcher).
 #      The data fetcher's compose file is no part of step 3, so a fault in it cannot keep the
-#      API from starting. If step 5 fails the rest of the release is live.
+#      API from starting. If step 6 fails the rest of the release is live.
 #
 # If a migration fails the API stays stopped: the schema is then between two releases,
 # and neither the old code nor the new one is known to be right for it. The portal and
 # the player still load; every request to the API fails until a release succeeds.
+# If step 5 fails the new release is live and recorded as the current one; the worker then
+# refuses uploads, unless the server was only too busy for its self-test.
+# If step 6 fails the new release is live too; the data fetcher then fetches nothing, and is
+# stopped if a place it must not reach answered it.
 #
 # It prints no setting and no secret. Its output goes back to whoever started the release
 # and into /var/log/tinnox-release.log.
@@ -193,6 +199,21 @@ check_directory_switch() {
     true) log 'directories are switched on for this environment' ;;
     '' | false) log 'directories are switched off for this environment' ;;
     *) fail "parameter $PARAMETERS/api/DIRECTORY_APPS_ENABLED must be true or false" ;;
+  esac
+}
+
+# What only manifest version 8 carries (CMS-199: the dates of schedule events; CMS-200: the text
+# app's new settings) is switched on per environment by one setting, MANIFEST_V8_ENABLED=true under
+# the API's parameters, once the environment's players read version 8
+# (docs/security/operations-and-release-checklist.md section 7.5). As for directories, this logs
+# which way it is and refuses, before anything stops, a value the API would refuse to start with.
+check_manifest_v8_switch() {
+  local value
+  value=$(sed -n 's/^MANIFEST_V8_ENABLED=//p' "$API_ENV_FILE")
+  case "$value" in
+    true) log 'manifest version 8 is switched on for this environment' ;;
+    '' | false) log 'manifest version 8 is switched off for this environment' ;;
+    *) fail "parameter $PARAMETERS/api/MANIFEST_V8_ENABLED must be true or false" ;;
   esac
 }
 
@@ -426,6 +447,37 @@ check_data_fetcher() {
   log "WARNING: the data fetcher's self-test could not prove everything in three tries, so it fetches nothing yet and tries again every minute: $line"
 }
 
+# A worker that cannot confine its parsers refuses every upload, and its container still says
+# healthy: that check asks only whether the worker is alive (docs/portal-v2/stage-c-documents.md
+# section 5.2, "No mixed mode"). So the new container runs the worker's own self-test, and must
+# pass what the worker asks for: confinement, and with documents on a PDF rendered under it. Its
+# exit status does not say which of the two failed, so the line it prints is read. Three tries,
+# because a busy server can make one time out; the worker tries again as well.
+check_media_worker() {
+  local id attempt said=''
+  id=$(container_of media-worker)
+  [ -n "$id" ] || fail 'there is no media worker container after the start'
+  for attempt in 1 2 3; do
+    [ "$attempt" = 1 ] || sleep 5
+    said=$(docker exec "$id" node --disable-warning=ExperimentalWarning \
+      apps/media-worker/src/main.ts --self-test 2>&1 | tail -n 1) || true
+    case "$said" in
+      *'"confined":true,"documents":true,'*) ;;
+      *'"confined":true,"documents":false,'*) [ "$MEDIA_DOCUMENTS_ENABLED" != true ] || continue ;;
+      *) continue ;;
+    esac
+    log 'the media worker can confine its parsers'
+    return 0
+  done
+  log "the media worker's self-test: ${said:-it said nothing}"
+  case "$said" in
+    *'"confined":true,'*)
+      log 'only PDF documents fail: to take images and videos, set MEDIA_DOCUMENTS_ENABLED to false and release again'
+      ;;
+  esac
+  fail "the media worker's self-test did not pass in three tries, so it probably refuses every upload. The rest of the release is live. See the lines above, and the last worker_mode line of the worker's log"
+}
+
 tidy() {
   # Old release directories hold only the compose file and this script.
   find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' 2>/dev/null |
@@ -446,6 +498,7 @@ write_api_settings
 export_documents_switch
 check_web_pages_switch
 check_directory_switch
+check_manifest_v8_switch
 check_licence_holds_switch
 check_weather_switch
 check_data_fetcher_firewall
@@ -464,6 +517,7 @@ log 'started the containers'
 wait_until_ready
 printf '%s %s\n' "$TINNOX_TAG" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$RELEASES_DIR/current"
 tidy
+check_media_worker
 start_data_fetcher
 check_data_fetcher
 log "release of $TINNOX_TAG to $TINNOX_ENV finished"

@@ -123,8 +123,8 @@ describe('manifest v7: version 6 with the wayfinding item', () => {
     expect(ManifestV7Schema.safeParse(v7({ zones, schedule })).success).toBe(false);
   });
 
-  it('is the newest version, and version 6 stays closed to the item', () => {
-    expect(MANIFEST_VERSIONS.at(-1)).toBe(7);
+  it('comes after version 6, which stays closed to the item', () => {
+    expect(MANIFEST_VERSIONS).toContain(7);
     expect(ManifestV6Schema.safeParse(v7({ schemaVersion: 6 })).success).toBe(false);
     expect(
       ManifestV6Schema.safeParse(v7({ schemaVersion: 6, assets: [media(11), web()] })).success,

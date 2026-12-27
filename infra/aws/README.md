@@ -54,7 +54,7 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 
 | Template | Stack name | Creates | About, per month |
 | --- | --- | --- | --- |
-| `environment.yml` | `tinnox-cms-test` | Network, the server with its fixed address and data disk, its role, log group, nightly disk snapshots, weekly patching, the key for secrets, the release document, optional DNS records | US$26 |
+| `environment.yml` | `tinnox-cms-test` | Network, the server with its fixed address and data disk, its role, log group, nightly disk snapshots, weekly patching, the key for secrets, the release document, the upload alarm (section 6), optional DNS records | US$26 |
 | `database.yml` | `tinnox-cms-test-database` | RDS PostgreSQL 17, one zone (the server's), 7 days of backups, in subnets with no route to the internet | US$21 |
 | `identity.yml` | `tinnox-cms-test-identity` | Cognito user pool with an authenticator app required, the sign-in pages, the API's app client | US$0 |
 | `delivery.yml` | `tinnox-cms-delivery` | Four image repositories, the GitHub identity provider, the deploy role | under US$1 |
@@ -134,6 +134,7 @@ In Sydney, in this order. For every stack:
      `sudo tail -f /var/log/tinnox-bootstrap.log`.
    - If it fails: read that log, then delete the stack. The server must be stopped first
      (EC2 console, Instance state, Stop), or the data disk may refuse to detach.
+   - `AlarmEmail`: who is told when uploads are refused (section 6, "The upload alarm").
    - When it is complete: update the stack with `TerminationProtection` true.
 2. **DNS**, if `HostedZoneId` was empty: three A records, `app.test.tinnox-one.com.au`,
    `player.test.tinnox-one.com.au` and `map.test.tinnox-one.com.au` (the public map page,
@@ -165,8 +166,8 @@ no token (`docs/linux-player-update-design.md`, U4 and section 9). The host name
 into every signed release (`--file-host`) and into the image (`TINNOX_FILE_HOST`,
 `infra/player-image/README.md` 19.1), so it is chosen once per environment and never moved.
 One stack per environment; for the test site, as below. The stack creates no upload role:
-uploads are made with a person's own AWS session. A role for the signing workflow comes
-with U1 (board card CMS-68).
+uploads are made with a person's own AWS session. The signing workflow's role (board card
+CMS-68) only signs and cannot upload.
 
 **How it answers.** HTTPS only (an `http://` request gets 403, never a redirect, which the
 device would refuse anyway), TLS 1.2 at least, GET and HEAD only, nothing forwarded but the
@@ -269,8 +270,8 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    curl -sS -o /dev/null -D - -H 'Range: bytes=0-99' "$h/$p/$n/<sha256>"
    curl -sSI "http://player-releases.test.tinnox-one.com.au/$p/$n/release.json"
    curl -sSI "https://$b.s3.ap-southeast-2.amazonaws.com/$p/$n/release.json"
-   for path in "/$p/999999/release.json" / // /%2F '/?list-type=2' /. /.. "/$p/.." "/$p/$n/.."; do
-     curl -sS --path-as-is -o /dev/null -w "%{http_code} $path\n" "$h$path"
+   for u in "/$p/999999/release.json" / // /%2F '/?list-type=2' /. /.. "/$p/.." "/$p/$n/.."; do
+     curl -sS --path-as-is -o /dev/null -w "%{http_code} $u\n" "$h$u"
    done
    ```
 
@@ -288,6 +289,42 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    the GitHub deployment environment `player-image-release`, which a tag's image build
    reads (`infra/player-image/README.md` 19.1).
 
+**For production** (board card CMS-79) the host is `player-releases.tinnox-one.com.au` and the
+stack `tinnox-cms-production-release-files`. The steps are the ones above, run from the
+checkout on a Mac after `aws login --profile tinnox`: the CLI runs the stack as you, as
+CloudShell does, and the template is small enough to go with the call. The certificate:
+
+```bash
+export AWS_PROFILE=tinnox; h=player-releases.tinnox-one.com.au
+cert=$(aws acm request-certificate --region us-east-1 --domain-name "$h" --validation-method DNS --key-algorithm EC_prime256v1 --tags Key=project,Value=tinnox-cms Key=environment,Value=production --query CertificateArn --output text)
+aws acm describe-certificate --region us-east-1 --certificate-arn "$cert" --query 'Certificate.DomainValidationOptions[0].ResourceRecord'
+```
+
+If the last line prints `null`, run that line again, not the request. Add the CNAME it
+prints at the DNS provider; GoDaddy takes the name without the domain
+(`_….player-releases`). Then the stack. The first wait gives up after about 5 minutes and
+stops the rest: run the block again until the certificate is issued.
+
+```bash
+s=tinnox-cms-production-release-files
+aws acm wait certificate-validated --region us-east-1 --certificate-arn "$cert" &&
+aws cloudformation create-stack --region ap-southeast-2 --stack-name "$s" --template-body file://infra/aws/release-files.yml --tags Key=project,Value=tinnox-cms Key=environment,Value=production --parameters ParameterKey=EnvironmentName,ParameterValue=production ParameterKey=HostName,ParameterValue="$h" ParameterKey=CertificateArn,ParameterValue="$cert" &&
+aws cloudformation wait stack-create-complete --region ap-southeast-2 --stack-name "$s" &&
+aws cloudformation update-termination-protection --region ap-southeast-2 --stack-name "$s" --enable-termination-protection &&
+aws cloudformation describe-stacks --region ap-southeast-2 --stack-name "$s" --query 'Stacks[0].{Role:RoleARN,Outputs:Outputs[].[OutputKey,OutputValue]}'
+```
+
+`Role` must be `null`. Add the CNAME from the host name (`player-releases` at GoDaddy) to
+`DistributionDomainName`, and publish the committed key set, with `BucketName`:
+
+```bash
+b=<BucketName>; p=player-device-linux; v=1; d=$(mktemp -d)
+aws s3 cp "s3://$b/$p/" "$d/$p/" --recursive --exclude '*' --include "keyset-$v" --region ap-southeast-2
+npm run player-release -- publish --base "$d" --keyset infra/player-image/trust/keyset.json
+aws s3 cp "$d/$p/keyset-$v" "s3://$b/$p/keyset-$v" --no-overwrite --region ap-southeast-2
+aws s3 cp "s3://$b/$p/keyset-$v" - --region ap-southeast-2 | cmp - infra/player-image/trust/keyset.json
+```
+
 ### The production release key (`release-signing.yml`)
 
 Written on 9 December 2026 (board card CMS-68). **Created the same day** from CloudShell as
@@ -295,9 +332,10 @@ Written on 9 December 2026 (board card CMS-68). **Created the same day** from Cl
 attached to the stack, and termination protection on (what it showed is below the steps).
 The GitHub environment `player-release-signing` was created the same day with `gh api`, as
 step 1 says (main only; the owner as required reviewer, who may approve his own run;
-administrators may not bypass), with its two variables of step 3. Not done yet: the
-repository's two variables of step 3 (production has no API origin or file host yet), the
-production key set (step 4) and the first signing run (step 5). The production releases of
+administrators may not bypass), with its two variables of step 3. The repository's two
+variables of step 3 were set on 26 December 2026, and the same day the production file host
+was created, key set 1 published there and the first signing run made, as a rehearsal
+(what it showed is below the steps). The production releases of
 the Linux device player are signed with an Ed25519 key that never leaves KMS
 (`docs/linux-player-update-design.md` section 16), by the job of
 `.github/workflows/player-release.yml` and nothing else. The test site's release key stays
@@ -329,9 +367,9 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
 3. **The variables.** Of the environment `player-release-signing`:
    `PLAYER_RELEASE_KMS_KEY` (`ReleaseKeyArn`) and `PLAYER_RELEASE_SIGNING_ROLE`
    (`SigningRoleArn`). Of the repository, because the build job names no environment:
-   `PLAYER_RELEASE_API_ORIGIN` (the production API's origin) and `PLAYER_RELEASE_FILE_HOST`
-   (the production file host, a stack of `release-files.yml` for production, not created
-   either). None is a secret.
+   `PLAYER_RELEASE_API_ORIGIN` (`https://app.tinnox-one.com.au`) and
+   `PLAYER_RELEASE_FILE_HOST` (`https://player-releases.tinnox-one.com.au`, the production
+   file host above). None is a secret.
 4. **The key set.** From the checkout, with an AWS session that may read the key (an
    administrator of the account): `npm run player-release -- kms-key --kms-key
    <ReleaseKeyAliasArn>` prints the public key and key id. Put that public key in a key
@@ -347,10 +385,15 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
 5. **The first signing run.** Actions, Player release, Run workflow on `main`, with the
    sequence, the oldest sequence devices may go back to, and the key set's version. The
    run refuses a commit whose code has not passed CI, builds with no credential, then waits
-   for your approval at the environment; approve it, and it signs through KMS and keeps the
+   for your approval at the environment. Approve it within a day: the unsigned tree is kept no
+   longer, and a later approval fails before anything is signed (start a new run, with the
+   same sequence). It then signs through KMS and keeps the
    signed tree as the artifact `player-release-signed` for 7 days. Publish it as step 4 of the file host
-   above. The run is the first time anything here meets AWS: a refusal of the tool prints
-   the AWS error code only.
+   above. A refusal of the tool prints the AWS error code only. The rehearsal (CMS-79) was
+   this same run with sequence 1000000, its signed tree checked and not published. The
+   workflow takes only the committed roots and the key set on the production file host, so
+   what it signed is a real production release: its sequence is spent, and the first
+   published release takes a higher one.
 
 **Seen on 9 December 2026**, from CloudShell as the account's administrator, after the
 stack completed: the stack's `RoleARN` is empty and termination protection is on; the key
@@ -359,8 +402,19 @@ is `ECC_NIST_EDWARDS25519` for `SIGN_VERIFY` with `ED25519_SHA_512` (and
 id is `5c8ef53280076e70`, the same by the CLI and by the device's `keyIdOf`; and
 `aws kms sign` with `ED25519_SHA_512` over a `RAW` message, as that administrator, was
 refused with `AccessDeniedException`, so the key's Deny holds for an administrator who has
-not changed the policy. Not seen yet: a signature by the role, which needs the GitHub
-environment and a run of the workflow.
+not changed the policy.
+
+**Seen on 26 December 2026** (board card CMS-79). The production file host: the stack's
+`RoleARN` is empty and termination protection is on; `keyset-1` is served byte for byte as
+committed; `http://` and the bucket's own address answer 403; and the listing paths and a
+key set that is not there answer 404 (`/..` answers 400). The rehearsal, sequence 1000000
+from `main` at `3191a191`: the run waited for the approval, took the role, and KMS signed.
+Read from the artifact on a Mac: the signature is plain Ed25519 (64 bytes) and verifies
+with the public key KMS gives, by Node's own crypto; the device's own check
+(`checkReleaseTree`), under the committed roots and the key set the host serves, accepts
+the tree, and refuses it unsigned, with a file or the manifest changed, or for another
+environment. Nothing was published. Not seen: a device installing a release this key
+signed, and AWS refusing the role another algorithm or message type.
 
 What holds, and what does not:
 
@@ -446,8 +500,10 @@ image, which is the API's code with the migrations, `infra/deploy/compose.yml` a
 job uses for the API, release and worker images it tests on arm64 (CMS-39), pushes them, and starts the release document
 `tinnox-cms-test-release` on the server with the commit id. On the server, `release.sh`
 of that commit pulls the images, writes the API's settings file, stops the API, runs the
-migrations, starts everything and waits for `/readyz`. If a migration fails the API stays
-stopped until a release succeeds. Its output is in the workflow run and in
+migrations, starts everything, waits for `/readyz` and requires that the media worker can
+confine its parsers. If a migration fails the API stays stopped until a release succeeds. If
+only the worker's check fails, the new release is live and the worker probably refuses every
+upload: the output says what did not hold. Its output is in the workflow run and in
 `/var/log/tinnox-release.log`.
 
 The GitHub deployment environment needs three variables, none of them secret:
@@ -602,6 +658,59 @@ carries that text, or the page names a link Cognito does not show yet.
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
   release or an image names it.
 
+### The upload alarm
+
+The media worker refuses every upload while it cannot start the sandbox its parsers run in.
+A release checks that. The alarm `tinnox-cms-<environment>-uploads-refused` tells of a worker
+that starts to refuse later, for example when the weekly update brought another kernel. It
+goes off within about 15 minutes and clears by itself about as long after the worker has
+recovered. An e-mail goes to `AlarmEmail` both times.
+
+**To switch it on for an environment that exists**, add its address to the stack. Upload the
+template as in section 3, then make a change set in CloudShell first, because the template may
+hold other changes since the stack's last update:
+
+```bash
+aws cloudformation create-change-set --stack-name tinnox-cms-test --change-set-name upload-alarm --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-environment.yml --capabilities CAPABILITY_IAM --parameters ParameterKey=AlarmEmail,ParameterValue=… ParameterKey=EnvironmentName,UsePreviousValue=true ParameterKey=PortalHostName,UsePreviousValue=true ParameterKey=PlayerHostName,UsePreviousValue=true ParameterKey=MapHostName,UsePreviousValue=true ParameterKey=HostedZoneId,UsePreviousValue=true ParameterKey=ImageId,UsePreviousValue=true ParameterKey=InstanceType,UsePreviousValue=true ParameterKey=DataVolumeSizeGiB,UsePreviousValue=true ParameterKey=DataVolumeSnapshotId,UsePreviousValue=true ParameterKey=DataVolumeAttached,UsePreviousValue=true ParameterKey=TerminationProtection,UsePreviousValue=true ParameterKey=VpcCidr,UsePreviousValue=true ParameterKey=LogRetentionDays,UsePreviousValue=true
+```
+
+Leave out a parameter that the stack does not have yet; its default is used. A parameter left
+out by mistake goes back to its default. Look at the change set in the CloudFormation console:
+it should add `WorkerRefusingFilter`, `WorkerRefusingAlarm`, `AlarmTopic` and
+`AlarmTopicEmail`. **Do not run it if it replaces or changes `Server` or `DataVolume`**; see
+"Replacing the server". After it has run:
+
+1. Open the link in the e-mail that AWS sends to the address, within two days. Until then AWS
+   sends it nothing else, and after that the link is dead: empty `AlarmEmail`, then set it again.
+2. Release, if the running release is older than the alarm: its worker does not write the line
+   that the alarm counts.
+3. Test it, which does not touch the worker. Two e-mails must arrive: this one, and a second
+   when the alarm goes back to OK at its next check. Without them the alarm tells nobody.
+
+   ```bash
+   aws cloudwatch set-alarm-state --alarm-name tinnox-cms-test-uploads-refused --state-value ALARM --state-reason test
+   ```
+
+**When it goes off**, every upload is refused with "The server could not check this file when
+it was uploaded". Nothing else is affected, and files that were refused must be uploaded again.
+
+1. In the log group, search for `worker_mode`. The latest line lists what did not hold, in
+   `failures`.
+2. `the probe ended with 122`: the sandbox's Landlock step failed, most likely because the
+   running kernel does not have it switched on. On the server,
+   `cat /sys/kernel/security/lsm` must name `landlock`. If it does not, go back to the kernel
+   from before the update: `ls /boot/vmlinuz-*`, `sudo grubby --set-default /boot/vmlinuz-…`,
+   then restart the server. `Landlock is not available` without the 122 does not mean this: it
+   follows whenever the probe gave no answer.
+3. Only `the document canary` is named: PDFs fail and the rest would work. Set
+   `MEDIA_DOCUMENTS_ENABLED` to `false` among the API's parameters and release again.
+4. `did not run to its end` or `ran out of time`: the server was too busy. It clears by itself,
+   because the worker tests itself again every minute; if it does not, look at what keeps the
+   server busy.
+5. Anything else: the line names the step of the self-test that failed.
+
+There is no switch that runs the worker without its sandbox, on purpose.
+
 ### The sign-in pages' style
 
 Cognito's managed login pages are styled to match the portal: `ApiClientBranding` in
@@ -750,7 +859,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   organisation's management account.
 - A record of data events (each object or parameter read). The trail records management
   events only.
-- Alarms, dashboards, VPC flow logs: monitoring is left out of stage 0 on purpose.
+- Alarms but the upload alarm (section 6), dashboards, VPC flow logs: monitoring is left out
+  of stage 0 on purpose. So nothing tells of a server, an API or a media worker that is not
+  running at all.
 - S3 for media (month two), e-mail (off), a second zone, Melbourne.
 
 ## 9. Unverified pending runtime
@@ -799,6 +910,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   appears under the by-id name the set-up waits for; the set-up's report reaches the
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
+- The upload alarm (27 December 2026) has not been created on any stack: CloudFormation has not
+  read this version of `environment.yml`, `cfn-lint` was not run on it, and whether the
+  organisation's policies allow an SNS topic and an alarm is not known.
 - `release-files.yml`: created for the test site on 6 December 2026 (validated by
   CloudFormation; `cfn-lint` still not run). Seen then: the region policy allowed ACM in
   us-east-1 and the CloudFront function; a missing file answers 404; `Range` gives 206

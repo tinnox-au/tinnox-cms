@@ -7,6 +7,8 @@ import {
   ROTATIONS,
   type LayoutBox,
   type Manifest,
+  type ManifestScheduleEventV8,
+  type ManifestScheduleV8,
   type WorkingHours,
 } from '@tinnox/contracts';
 import { knownZoneArb, workingHoursArb } from './delivery-state.test-support.ts';
@@ -14,6 +16,7 @@ import {
   EVERY_DAY,
   ID,
   clockContent,
+  directoryContent,
   display,
   planLayout,
   planSchedule,
@@ -73,11 +76,13 @@ const FEATURES = [
   'schedule',
   'zones',
   'web',
+  'directory',
+  'dates',
 ] as const;
 type Feature = (typeof FEATURES)[number];
 
 /** The version each feature needs on its own (the docstring of manifestVersionFor). */
-const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5 | 6>> = {
+const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8>> = {
   window: 2,
   fade: 2,
   shuffle: 2,
@@ -86,8 +91,11 @@ const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5 | 6>> = {
   app: 3,
   schedule: 4,
   zones: 5,
-  // A web item takes version 6 whatever else is on (CMS-18 section 4.1).
+  // A web item takes version 6 whatever else is on (CMS-18 section 4.1), and a directory 7.
   web: 6,
+  directory: 7,
+  // A first or a last day on an event of the schedule (CMS-199).
+  dates: 8,
 };
 
 function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
@@ -101,6 +109,9 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
       ? [{ kind: 'app' as const, appId: ID.clock, durationMs: 5000, content: clockContent }]
       : []),
     ...(on.has('web') ? [webItem] : []),
+    ...(on.has('directory')
+      ? [{ kind: 'app' as const, appId: ID.ticker, durationMs: 5000, content: directoryContent }]
+      : []),
   ];
   const transition = on.has('fade') ? ('fade' as const) : ('cut' as const);
   const shuffle = on.has('shuffle');
@@ -116,7 +127,16 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
     schedule: on.has('schedule')
       ? {
           playlists: [head, tail],
-          events: [{ playlist: 1, days: EVERY_DAY, start: '09:00', end: '17:00' }],
+          events: [
+            {
+              playlist: 1,
+              days: EVERY_DAY,
+              start: '09:00',
+              end: '17:00',
+              startDate: null,
+              endDate: on.has('dates') ? '2026-12-24' : null,
+            },
+          ],
         }
       : null,
     zones: on.has('zones')
@@ -129,10 +149,11 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
 }
 
 describe('manifestVersionFor: the whole feature lattice (property 7, exhaustive)', () => {
-  // 2^9 combinations, no randomness: a finite lattice is checked whole.
+  // 2^11 combinations, no randomness: a finite lattice is checked whole, less the half of dates
+  // without a schedule: a date is an event's.
   const combinations = Array.from({ length: 2 ** FEATURES.length }, (_, mask) =>
     FEATURES.filter((_, bit) => (mask & (1 << bit)) !== 0),
-  );
+  ).filter((features) => !features.includes('dates') || features.includes('schedule'));
 
   it('the version chosen is the largest any switched-on feature needs, and the build carries it', () => {
     for (const features of combinations) {
@@ -280,6 +301,28 @@ const MEDIA_STAND_IN = {
   availableUntil: null,
 } as const;
 
+/** Each event of a version 8 schedule with one change, its dates among them, once for each event. */
+function datedVariants(
+  m: Extract<Manifest, { schemaVersion: 8 }>,
+  schedule: ManifestScheduleV8,
+): readonly Manifest[] {
+  const changes: ((e: ManifestScheduleEventV8) => ManifestScheduleEventV8)[] = [
+    (e) => ({ ...e, startDate: e.startDate === null ? '2026-11-01' : null }),
+    (e) => ({ ...e, startDate: '2026-11-02' }),
+    (e) => ({ ...e, endDate: e.endDate === null ? '2027-01-31' : null }),
+    (e) => ({ ...e, endDate: '2027-01-30' }),
+    (e) => ({ ...e, playlist: e.playlist + 1 }),
+    (e) => ({ ...e, start: e.start === '00:00' ? '00:01' : '00:00' }),
+    (e) => ({ ...e, end: otherEnd(e.end) }),
+  ];
+  return changes.flatMap((change) =>
+    eachEntry(schedule.events, change).map((events) => ({
+      ...m,
+      schedule: { ...schedule, events },
+    })),
+  );
+}
+
 /**
  * Every field firstDraftManifestDifference (push.ts) reads, each with every change a player would
  * act on. The keys are typed by push.ts's own DraftManifestDifference kinds, PlaybackField and
@@ -340,6 +383,7 @@ const MUTATIONS: Readonly<
       ? []
       : [{ ...m, timeZone: m.timeZone === 'UTC' ? 'Australia/Perth' : 'UTC' }],
   schedule: (m) => {
+    if (m.schemaVersion === 8) return m.schedule === undefined ? [] : datedVariants(m, m.schedule);
     if (m.schemaVersion !== 4 && m.schemaVersion !== 6) return [];
     const schedule = m.schedule;
     if (schedule === undefined) return [];
@@ -367,7 +411,7 @@ const MUTATIONS: Readonly<
     ];
   },
   zones: (m) => {
-    if (m.schemaVersion !== 5 && m.schemaVersion !== 6) return [];
+    if (m.schemaVersion !== 5 && m.schemaVersion !== 6 && m.schemaVersion !== 8) return [];
     const zones = m.zones;
     if (zones === undefined) return [];
     const changes: ((z: Zone) => Zone)[] = [
@@ -531,10 +575,34 @@ function withWebItem(plan: PlanPublicationResult, fallback: boolean): PlanPublic
   };
 }
 
-/** Plans of either kind, two thirds of them with a web item (with or without a fallback). */
+/**
+ * `plan` with dates on the events of its schedule (CMS-199), so its manifest is version 8: both
+ * dates, one of them, or none, by the event's place. A plan with no schedule stays as it is.
+ */
+function withDates(plan: PlanPublicationResult): PlanPublicationResult {
+  if (!plan.ok || plan.draft.schedule === null) return plan;
+  const events = plan.draft.schedule.events.map((event, n) => ({
+    ...event,
+    startDate: n % 4 === 1 || n % 4 === 3 ? null : '2026-12-01',
+    endDate: n % 4 === 2 || n % 4 === 3 ? null : '2026-12-24',
+  }));
+  return { ok: true, draft: { ...plan.draft, schedule: { ...plan.draft.schedule, events } } };
+}
+
+/**
+ * Plans of either kind, two thirds of them with a web item (with or without a fallback), and half
+ * of those with a schedule with dates.
+ */
 const anyPlanArb: fc.Arbitrary<PlanPublicationResult> = fc
-  .tuple(fc.oneof(schedulePlanArb, layoutPlanArb), fc.constantFrom('none', 'fallback', 'bare'))
-  .map(([plan, web]) => (web === 'none' ? plan : withWebItem(plan, web === 'fallback')));
+  .tuple(
+    fc.oneof(schedulePlanArb, layoutPlanArb),
+    fc.constantFrom('none', 'fallback', 'bare'),
+    fc.boolean(),
+  )
+  .map(([plan, web, dated]) => {
+    const planned = web === 'none' ? plan : withWebItem(plan, web === 'fallback');
+    return dated ? withDates(planned) : planned;
+  });
 
 describe('draftMatchesManifest: properties (property 8)', () => {
   it('a draft matches its manifest after a JSON round trip, and stops matching after every player-visible change', () => {

@@ -123,9 +123,10 @@ export const MEDIA_ERROR_MESSAGES: { readonly [K in MediaErrorCode]: string } = 
   inspection_timeout: 'The file took too long to inspect and was rejected.',
   inspection_failed:
     'The file could not be inspected. Try again; if it keeps failing, re-export the file.',
-  // The media worker cannot confine its parsers on this server, so it refuses every file.
+  // The media worker could not confine its parsers, so it refused every file. In the past tense:
+  // the text stays with the file after the worker has recovered.
   inspection_unavailable:
-    'This server cannot check files at the moment. Your file is not the problem. Upload it again later; if this keeps happening, contact TINNOX support.',
+    'The server could not check this file when it was uploaded. Your file is not the problem. Upload it again; if this keeps happening, contact TINNOX support.',
   document_encrypted:
     'This PDF is protected with a password. Save it without a password and upload it again.',
   // The limit can be configured, so the count and the limit go in errorDetail.

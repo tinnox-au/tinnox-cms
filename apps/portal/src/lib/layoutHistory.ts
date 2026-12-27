@@ -35,6 +35,11 @@ export function closed<D>(history: History<D>): History<D> {
   return history.open === null ? history : { ...history, open: null };
 }
 
+/** Without the last step, whose changes came back to where they began. */
+export function withoutLast<D>(history: History<D>): History<D> {
+  return { ...history, past: history.past.slice(0, -1), open: null };
+}
+
 /** The value before the last step, and the history with that step moved to the future; null with no step. */
 export function undone<D>(
   history: History<D>,
