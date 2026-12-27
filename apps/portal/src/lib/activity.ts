@@ -772,7 +772,7 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
       const muted = detailValue(event, 'muted');
       const volume = countOf(detailValue(event, 'volume'));
       if (typeof muted === 'boolean' && volume !== null) {
-        done += `: now ${muted ? 'muted' : 'on'}, volume ${String(volume)}%`;
+        done = `Sound now ${muted ? 'muted' : 'on'}, volume ${String(volume)}%, on screen`;
       }
       break;
     }

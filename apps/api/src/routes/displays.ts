@@ -206,8 +206,8 @@ async function loadDisplay(tx: OrgReadTx, id: string): Promise<DisplayRow | null
 
 /**
  * Writes the named part of a screen's sound setting. The other part is read under the row's lock,
- * so a volume saved while somebody mutes the screen leaves it muted. A setting that is already as
- * asked for writes nothing.
+ * so a volume saved while somebody mutes the screen leaves it muted. No key changes, so a row that
+ * only refers to the screen does not wait. A setting that is already as asked for writes nothing.
  */
 async function changeSound(
   tx: OrgTx,
@@ -217,7 +217,7 @@ async function changeSound(
 ): Promise<Change<DisplayDto>> {
   const locked = await tx.query<{ sound_muted: boolean; sound_volume: number }>(
     `SELECT d.sound_muted, d.sound_volume FROM display d
-     WHERE d.id = $1 AND d.org_id = app_org_id() AND d.deleted_at IS NULL FOR UPDATE`,
+     WHERE d.id = $1 AND d.org_id = app_org_id() AND d.deleted_at IS NULL FOR NO KEY UPDATE`,
     [id],
   );
   const current = found(locked.rows[0], 'The screen');
