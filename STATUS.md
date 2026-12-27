@@ -135,7 +135,6 @@ None.
 | CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | #384 | 27 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | #385 | 27 Dec |
 | CMS-210 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | Michael 27 Dec | #386 | 27 Dec |
-| CMS-240 | Player: a push no longer cuts the first picture of its own playlist short | Michael 27 Dec | #387 | 27 Dec |
 | CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | #389 | 27 Dec |
 | CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | #388 | 27 Dec |
 | CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | #390 | 27 Dec |
@@ -145,6 +144,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
 | CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
 | CMS-201 | 27 Dec | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
 | CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
@@ -1251,6 +1251,11 @@ from: CMS-206
 ### CMS-239
 from: CMS-206
 
+### CMS-240
+
+**Evidence**
+Merged on Michael's word with every check green, the browser suite included; not deployed, not tried on a real screen
+
 ### CMS-241
 from: CMS-199
 
@@ -1261,3 +1266,5 @@ from: CMS-17
 - 27 Dec: Design note open as a proposal, pull request 394: seven questions for Michael in section 12. Nothing is built; the server and portal part waits for the answers.
 - 27 Dec: Player groundwork open as a draft, pull request 395: the player can give a video its sound, with the setting fixed at muted, so no screen changes. Independent review and CI still running. Not tried on a Raspberry Pi.
 - 27 Dec: Linux side: proposal open for review, pull request 396. In a container the image's Chromium plays videos with sound; framed web pages would be heard too unless blocked. Not tried on a Pi: a 15-minute listening test waits for Michael.
+- 27 Dec: Player groundwork, pull request 395: reviewed, fixes in, ready for Michael's review, CI queued. Still fixed at muted. To decide before sound goes on: silence a second zone's video while the full-screen fault slate covers it (recommended: yes).
+- 27 Dec: Michael agreed to all seven sound recommendations. Design: pull request 394. The stored setting with its two routes and migration: pull request 397, reviewed and tested, on top of 394. Next: heartbeat version 4, once copied players is merged.
