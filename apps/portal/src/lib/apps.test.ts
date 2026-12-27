@@ -25,6 +25,7 @@ import {
   filterAppList,
   inUsePlaylistNames,
   isTimeBased,
+  offersTextLook,
   previewShapes,
   previewZoneNote,
   sameOnceTidied,
@@ -339,6 +340,15 @@ describe("a text app's size, weight and alignment (CMS-200)", () => {
     expect(
       look({ ...settings, textSize: 'large', textWeight: 'normal', textAlign: 'left' }),
     ).toEqual(['large', 'normal', 'left']);
+  });
+
+  it('is offered while it is switched on, else while the saved app or the form has one', () => {
+    const plain = { type: 'text', settings } as const;
+    const large = { type: 'text', settings: { ...settings, textSize: 'large' } } as const;
+    expect(offersTextLook(true, plain, plain)).toBe(true);
+    expect(offersTextLook(false, plain, plain)).toBe(false);
+    expect(offersTextLook(false, large, plain)).toBe(true);
+    expect(offersTextLook(false, plain, large)).toBe(true);
   });
 
   it('sends a choice, and nothing once the choice is put back', () => {

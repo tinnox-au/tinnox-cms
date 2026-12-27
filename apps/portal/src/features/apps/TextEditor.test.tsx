@@ -10,7 +10,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, type RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
 import { app } from '../../lib/mediaLibrary.test-support.ts';
-import { WithSession } from '../../session/session.test-support.tsx';
+import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
+import { sessionFor, WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { AppEditor } from './AppEditor.tsx';
 
@@ -41,19 +42,21 @@ const BEFORE: TextSettings = {
 const text = (settings: TextSettings): AppDto =>
   app(1, { name: 'Lift notice', content: { type: 'text', settings } });
 
-async function open(settings: TextSettings, role: Role = 'editor') {
+/** `manifestV8`: the environment's MANIFEST_V8_ENABLED, as the session says it. */
+async function open(settings: TextSettings, role: Role = 'editor', manifestV8 = true) {
   const initial = text(settings);
   listDisplays.mockResolvedValue([]);
   getApp.mockResolvedValue(initial);
   patchApp.mockImplementation((_from, patch) => Promise.resolve({ ...initial, ...patch }));
+  const features = { webPages: false, wayfinding: false, directory: false, manifestV8 };
   return render(
-    <WithSession role={role}>
+    <AuthenticatedProvider session={sessionFor(role, { features })}>
       <ToastProvider>
         <MemoryRouter>
           <AppEditor initial={initial} />
         </MemoryRouter>
       </ToastProvider>
-    </WithSession>,
+    </AuthenticatedProvider>,
   );
 }
 
@@ -134,6 +137,30 @@ describe('the look of a Text app in the app editor', () => {
     await screen.getByTestId('stale-reload-dialog-confirm').click();
     await expect.element(screen.getByTestId('app-editor-heading')).toHaveValue('Lift open again');
     expect(chosen(screen)).toEqual(['auto', 'bold', 'left']);
+  });
+
+  it('offers no choice while they are switched off, and still edits the text', async () => {
+    const screen = await open(BEFORE, 'editor', false);
+    await expect.element(screen.getByTestId('app-editor-heading')).toBeVisible();
+    expect(screen.getByRole('radiogroup').elements()).toEqual([]);
+    await screen.getByTestId('app-editor-heading').fill('Lift open');
+    await screen.getByTestId('app-editor-save').click();
+    await expect.poll(() => patchApp.mock.calls.length).toBe(1);
+    expect(patchApp.mock.calls[0]?.[1]).toEqual({
+      content: { type: 'text', settings: { ...BEFORE, heading: 'Lift open' } },
+    });
+  });
+
+  it('lets an app that has a choice lose it while they are switched off, and offers none after', async () => {
+    const screen = await open({ ...BEFORE, textSize: 'large' }, 'editor', false);
+    expect(chosen(screen)).toEqual(['large', 'bold', 'centre']);
+    await option(screen, 'Text size', 'Auto').click();
+    // Still there until it is saved, so that the choice can be put back.
+    expect(chosen(screen)).toEqual(['auto', 'bold', 'centre']);
+    await screen.getByTestId('app-editor-save').click();
+    await expect.poll(() => patchApp.mock.calls.length).toBe(1);
+    expect(patchApp.mock.calls[0]?.[1]).toEqual({ content: { type: 'text', settings: BEFORE } });
+    await expect.poll(() => screen.getByRole('radiogroup').elements()).toEqual([]);
   });
 
   it('a viewer sees the choices and cannot change them', async () => {

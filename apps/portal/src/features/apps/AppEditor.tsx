@@ -32,6 +32,7 @@ import {
   dateFormatLabel,
   headerField,
   isTimeBased,
+  offersTextLook,
   previewZoneNote,
   NO_APP_ERRORS,
   sizeFitGuidance,
@@ -48,7 +49,7 @@ import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
-import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven, useSession } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import {
   ChevronLeft,
@@ -129,6 +130,7 @@ export function AppEditor({ initial }: AppEditorProps) {
   const shapeId = useId();
   const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
+  const lookOn = useSession().features.manifestV8;
 
   const [saved, setSaved] = useState(initial);
   const [errors, setErrors] = useState<AppErrors>(NO_APP_ERRORS);
@@ -174,6 +176,7 @@ export function AppEditor({ initial }: AppEditorProps) {
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
+  const withLook = offersTextLook(lookOn, saved.content, draft.content);
   /** Counts the versions loaded after a 409 `stale`: the table's Undo goes with the draft. */
   const [loads, setLoads] = useState(0);
   const [overflow, setOverflow] = useState(false);
@@ -984,6 +987,7 @@ export function AppEditor({ initial }: AppEditorProps) {
 
               <FormSection title="Style" layout="rows">
                 {content.type === 'text' &&
+                  withLook &&
                   TEXT_LOOK.map((choice) => {
                     const label = appFieldLabel(choice.key);
                     return (

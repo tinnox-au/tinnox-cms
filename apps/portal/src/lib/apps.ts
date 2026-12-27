@@ -8,6 +8,7 @@
 import {
   APP_TYPES,
   AppCreateSchema,
+  hasTextLook,
   type TEXT_LOOK_KEYS,
   type ApiErrorDetail,
   type AppContent,
@@ -425,6 +426,14 @@ export const TEXT_LOOK: readonly TextLookChoice[] = [
     ],
   },
 ];
+
+/**
+ * The editor shows the choices while they are switched on (`features.manifestV8` of the session,
+ * CMS-199), and otherwise while the saved app or the form has one, so that it can be taken away.
+ */
+export function offersTextLook(switchedOn: boolean, saved: AppContent, draft: AppContent): boolean {
+  return switchedOn || hasTextLook(saved) || hasTextLook(draft);
+}
 
 /** The option a text app has for a choice. */
 export function textLookOf(settings: TextSettings, choice: TextLookChoice): string {
