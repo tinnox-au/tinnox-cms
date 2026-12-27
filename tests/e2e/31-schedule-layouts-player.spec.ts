@@ -251,11 +251,15 @@ test('a layout comes at the start of its event and goes at its end, on a screen 
 }) => {
   const HOUR_MS = 3_600_000;
   const now = Date.now();
-  // A whole hour of the site, two to three hours from now, and the hour after it.
-  const startAt = (Math.floor(now / HOUR_MS) + 3) * HOUR_MS;
-  const endAt = startAt + HOUR_MS;
   const siteTime = (at: number) =>
     new Intl.DateTimeFormat('sv-SE', { timeZone: SITE_ZONE, timeStyle: 'short' }).format(at);
+  // A whole hour of the site, two to three hours from now, and the hour after it. On the night
+  // the site's clocks go back, one hour comes twice: an edge in it would be a start equal to its
+  // end, or a start the clock has already shown. Then the event is two hours later.
+  const whole = (Math.floor(now / HOUR_MS) + 3) * HOUR_MS;
+  const twice = [whole - HOUR_MS, whole + HOUR_MS].some((at) => siteTime(at) === siteTime(whole));
+  const startAt = twice ? whole + 2 * HOUR_MS : whole;
+  const endAt = startAt + HOUR_MS;
   const end = siteTime(endAt);
 
   const context = await browser.newContext({ viewport: VIEWPORT, timezoneId: 'UTC' });
