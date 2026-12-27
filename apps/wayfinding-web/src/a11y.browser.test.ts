@@ -153,6 +153,11 @@ beforeEach(async () => {
   vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
 });
 afterEach(() => {
+  // The map's drawing is given back: else every map made so far is painted again when the scheme
+  // changes, and the next one waits for them all.
+  for (const canvas of document.querySelectorAll('canvas')) {
+    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'onLine');
   document.documentElement.style.removeProperty('font-size');
