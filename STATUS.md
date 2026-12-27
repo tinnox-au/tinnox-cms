@@ -245,6 +245,7 @@ None.
 - 27 Dec: Michael's answers: a separate data fetcher may fetch, on the test server only until its firewall is proven there. WeatherAPI.com's free plan now, the paid plan after the first confirmed customer.
 - 27 Dec: RSS starts with sites TINNOX staff approved. One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
 - 27 Dec: 27 Dec: pull request 379 is open for review, nothing merged or deployed: the data fetcher's box for weather (built against stand-ins, no request to the provider) and the design corrected to Michael's answers. The manifest part, migration, API, player and portal wait for the version 9 base.
+- 27 Dec: 27 Dec: pull request 379 (the data fetcher's box) was merged. Pull request 392 is open with the fixes from its independent review: only a unit of the server starts the data fetcher, after its proof. Nothing switched on or deployed.
 
 ### CMS-6
 from: CMS-1
