@@ -3029,7 +3029,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-09 chat, asked to accept or refuse RES-121 as worded in pull request 133: \"accept\"",
       "acceptedOn": "2026-12-09",
-      "source": "infra/aws/README.md:371",
+      "source": "infra/aws/README.md:424",
       "controls": [
         "B19.10"
       ],
