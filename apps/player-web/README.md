@@ -257,7 +257,8 @@ without backoff.
 The renderer reads `activeVersion` at every item boundary. A video is never cut short
 by an activation. A still image's hold is ended early when a new version is activated,
 so a long image duration does not delay the switch; the switch is still a clean cut from
-one whole item to another.
+one whole item to another. A still that already belongs to the new version keeps its time: the
+renderer can read that version before it is told of the activation.
 
 **Garbage collection** deletes a cached asset only when it is referenced by neither the
 active version nor the staging version and is not on screen or being prepared. It runs
