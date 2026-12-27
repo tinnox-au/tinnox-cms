@@ -42,14 +42,20 @@ trap cleanup EXIT
 fail() {
   echo "FAILED: $*" >&2
   docker logs "$NAME-fetcher" 2>&1 | tail -20 >&2 || true
+  echo '-- the stand-in provider said:' >&2
+  docker logs "$NAME-provider" 2>&1 | tail -10 >&2 || true
   exit 1
 }
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
   -keyout "$work/key.pem" -out "$work/cert.pem" -days 2 \
   -subj /CN=weather.test -addext subjectAltName=DNS:weather.test 2>/dev/null
-chmod 0644 "$work/key.pem" "$work/cert.pem"
 cp apps/data-fetcher/scripts/fixture-provider.mjs "$work/"
+# The stand-in runs as the image's own user, not as whoever runs this script: on Linux it can
+# read these files only if the folder and the files let everybody. The key is this run's
+# throwaway, for a name that exists nowhere.
+chmod 0755 "$work"
+chmod 0644 "$work/key.pem" "$work/cert.pem" "$work/fixture-provider.mjs"
 
 docker network create --internal --subnet "$SUBNET" "$NAME" >/dev/null
 # The volume of infra/deploy/compose.data-fetcher.yml: memory-backed, a fixed size, the data fetcher's own.
@@ -63,6 +69,15 @@ hardened=(--read-only --user 10004:10004 --cap-drop ALL --security-opt no-new-pr
 docker run --detach --name "$NAME-provider" --network "$NAME" --ip "$PROVIDER_ADDRESS" \
   --read-only --cap-drop ALL --volume "$work:/fixture:ro" --entrypoint node "$IMAGE" \
   /fixture/fixture-provider.mjs /fixture/key.pem /fixture/cert.pem 8443 >/dev/null
+
+# The stand-in must be listening before the data fetcher's first self-test, which is tried
+# again only a minute later.
+for _ in $(seq 1 30); do
+  docker logs "$NAME-provider" 2>&1 | grep -q 'fixture provider listening' && break
+  sleep 1
+done
+docker logs "$NAME-provider" 2>&1 | grep -q 'fixture provider listening' ||
+  fail 'the stand-in provider did not start'
 
 echo '1. fixture mode: a reading from the stand-in reaches the table'
 docker run --detach --name "$NAME-fetcher" --network "$NAME" "${hardened[@]}" \
