@@ -30,9 +30,13 @@ listing() {
   nft list set inet "$1" inside || return 1
 }
 
-# One comparison at a time: the scratch table has one name.
+# One comparison at a time: the scratch table has one name. It waits half a minute for another
+# one to end, no longer: a comparison that cannot be made is a failure.
 exec 8>/run/tinnox-data-fetcher-rules.lock
-flock 8
+flock -w 30 8 || {
+  echo 'another comparison of the rules did not end in time'
+  exit 1
+}
 
 have=$(listing "$REAL" 2>/dev/null) || {
   echo 'the table of the firewall around the data fetcher is not loaded'

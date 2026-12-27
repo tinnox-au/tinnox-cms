@@ -15,8 +15,14 @@
 # It first looks at the rules themselves (loaded-rules.sh). If the kernel does not hold the rules
 # of the file beside this script, because somebody flushed the ruleset, changed the table by
 # hand or restarted another firewall unit, it loads the file again. If that does not work, it
-# stops the data fetcher: its unit, and the container by name. No data fetcher runs for more
-# than about two minutes behind rules that are not the file's.
+# stops the data fetcher: its unit, and the container by name. So no data fetcher runs for more
+# than about two minutes behind rules that are not the file's (its service ends a run that
+# hangs after a minute and a half, and the comparison waits half a minute for another one).
+#
+# It also keeps the data fetcher and its unit in step. If the unit is enabled and not running
+# (the firewall unit was stopped and came back, or failed at a boot and was repaired), it
+# starts it, once the rules hold. If the unit is not running and is not meant to, it stops the
+# container by name, in case anything else started it.
 #
 # When it cannot fill the sets (no answer), they keep what they had and the unit fails, so the
 # journal says so. With an empty "provider" the data fetcher reaches nothing and its self-test
@@ -73,5 +79,17 @@ have=$(nft list set $TABLE provider | grep -Eo '([0-9]+\.){3}[0-9]+' | sort -u |
     echo "add element $TABLE provider { $address timeout $KEEP }"
   done
 } | nft -f -
+
+# The data fetcher runs under its unit or not at all.
+if ! command -v systemctl >/dev/null 2>&1; then
+  : # the sandbox of firewall-check.sh has no systemd; a server always has
+elif ! systemctl is-active --quiet "$UNIT"; then
+  if systemctl is-enabled --quiet "$UNIT" 2>/dev/null; then
+    echo 'the data fetcher is enabled and not running: starting it' >&2
+    systemctl start "$UNIT" || true
+  else
+    docker stop --time 5 "$CONTAINER" >/dev/null 2>&1 || true
+  fi
+fi
 
 [ -n "$provider" ] || { echo "no IPv4 address for the weather provider's name" >&2; exit 1; }

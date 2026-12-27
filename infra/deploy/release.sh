@@ -438,12 +438,17 @@ wait_until_ready() {
 # Takes the data fetcher away: its unit is disabled and stopped, so nothing starts it again,
 # and its containers (the lasting one and any one-off of a self-test) are removed by their name
 # in the project. Fails if one is still there afterwards or Docker cannot say. Called first
-# thing after the switch is read, whatever it says, while the old API still runs: a container
+# thing after the switch has been read as on or off, while the old API still runs (a value
+# that is neither refuses the release before this, and leaves the data fetcher as it was): a container
 # that will not go refuses the release there, and cannot fail the start of the API later as an
 # orphan. A server that never had weather has no such unit; that is no error.
 remove_data_fetcher() {
   local id left
   systemctl disable --now "$DATA_FETCHER_UNIT" >/dev/null 2>&1 || true
+  # A unit that is still up would start the next container made under that name, before its
+  # proof. (A server that has no such unit answers "inactive".)
+  ! systemctl is-active --quiet "$DATA_FETCHER_UNIT" ||
+    fail "the data fetcher's unit could not be stopped"
   id=$(container_of data-fetcher) || fail 'Docker could not list the data fetcher container'
   [ -n "$id" ] || return 0
   # shellcheck disable=SC2086  # one id per line, each its own argument
@@ -497,12 +502,12 @@ create_data_fetcher() {
 # any signal, leaves no data fetcher running that was not proved.
 prove_and_start_data_fetcher() {
   [ "$WEATHER" = on ] || return 0
-  local line='' attempt running=''
+  local line='' attempt running='' errors="$RUN_DIR/tinnox-data-fetcher-self-test.err"
   for attempt in 1 2 3; do
     [ "$attempt" = 1 ] || sleep 10
-    line=$(timeout 90 docker compose --project-name "$PROJECT" --file "$here/compose.yml" \
+    line=$(timeout -k 10 90 docker compose --project-name "$PROJECT" --file "$here/compose.yml" \
       --file "$here/compose.data-fetcher.yml" \
-      run --rm --no-deps -T data-fetcher --self-test 2>/dev/null | tail -n 1) || true
+      run --rm --no-deps -T data-fetcher --self-test </dev/null 2>"$errors" | tail -n 1) || true
     case "$line" in
       *'"event":"self_test","code":"ok"'*) break ;;
       *'"event":"self_test","code":"failed"'*'"answered":['*)
@@ -512,12 +517,16 @@ prove_and_start_data_fetcher() {
         ;;
       *'"event":"self_test","code":"failed"'*) ;;
       *)
-        log "the data fetcher's self-test did not run"
+        # What Compose, Docker or the data fetcher's settings said, cut to plain characters: a
+        # settings error of the data fetcher names a setting and never shows a value.
+        log "the data fetcher's self-test did not run: $(tail -n 1 "$errors" 2>/dev/null | tr -cd 'A-Za-z0-9 ._:,/-' | cut -c1-200)"
+        rm -f "$errors"
         remove_data_fetcher
         fail "the data fetcher's self-test did not run. The data fetcher was not started and is removed; the rest of the release is live"
         ;;
     esac
   done
+  rm -f "$errors"
   case "$line" in
     *'"event":"self_test","code":"ok"'*) log "the data fetcher's self-test passed (attempt $attempt)" ;;
     *)

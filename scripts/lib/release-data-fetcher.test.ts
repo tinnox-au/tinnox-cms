@@ -43,7 +43,7 @@ fail() { echo "fail: $1"; exit 1; }
 WEATHER=off
 DATA_FETCHER_UNIT=tinnox-data-fetcher.service
 DATA_FETCHER_CONTAINER=tinnox-cms-data-fetcher
-timeout() { shift; "$@"; }
+timeout() { shift 3; "$@"; }
 WEATHER_ENVIRONMENTS=' test '
 TINNOX_ENV=${environment}
 ${stubs}
@@ -55,6 +55,7 @@ ${names.map(functionOf).join('')}${call}
       PATH: process.env['PATH'],
       PARAMETERS: '/tinnox-cms/test',
       SETTINGS_DIR: dir,
+      RUN_DIR: dir,
       API_ENV_FILE: join(dir, 'api.env'),
       DATA_FETCHER_ENV_FILE: join(dir, 'data-fetcher.env'),
       FIREWALL_DIR: join(dir, 'installed'),
@@ -358,7 +359,14 @@ nft() { echo "$*" >> "$SETTINGS_DIR/nft.calls"; ${changed.flush === false ? 'ret
  * never starts it; only `systemctl enable --now` of its unit starts it, as on a server.
  */
 const server = (
-  options: { make?: string; selfTest?: string; config?: string; pull?: string; unit?: string } = {},
+  options: {
+    make?: string;
+    selfTest?: string;
+    config?: string;
+    pull?: string;
+    unit?: string;
+    disable?: string;
+  } = {},
 ): string => `docker() {
   echo "docker $*" >> "$SETTINGS_DIR/calls"
   case "$1" in
@@ -380,7 +388,8 @@ systemctl() {
   echo "systemctl $*" >> "$SETTINGS_DIR/calls"
   case "$1 $2" in
     'enable --now') ${options.unit ?? '[ -e "$SETTINGS_DIR/made" ] && : > "$SETTINGS_DIR/running"'} ;;
-    'disable --now') rm -f "$SETTINGS_DIR/running" ;;
+    'disable --now') ${options.disable ?? 'rm -f "$SETTINGS_DIR/running"'} ;;
+    'is-active --quiet') [ -e "$SETTINGS_DIR/running" ] ;;
   esac
 }
 sleep() { :; }`;
@@ -453,12 +462,23 @@ describe('taking the data fetcher away', () => {
     expect(calls()).toBe(
       [
         'systemctl disable --now tinnox-data-fetcher.service',
+        'systemctl is-active --quiet tinnox-data-fetcher.service',
         'docker ps -aq --filter label=com.docker.compose.project=tinnox-cms-deploy --filter label=com.docker.compose.service=data-fetcher',
         'docker rm --force abc123',
         'docker ps -aq --filter label=com.docker.compose.project=tinnox-cms-deploy --filter label=com.docker.compose.service=data-fetcher',
         '',
       ].join('\n'),
     );
+  });
+
+  it('fails, and removes nothing, when the unit cannot be stopped: it would start the next container unproved', () => {
+    leftover();
+    const done = remove(server({ disable: 'return 1' }));
+    expect(done).toMatchObject({
+      status: 1,
+      said: "fail: the data fetcher's unit could not be stopped",
+    });
+    expect(calls()).not.toMatch(/^docker rm/m);
   });
 
   it('does nothing more than look on a server that has none', () => {
@@ -569,6 +589,23 @@ describe('the data fetcher at the end of a release', () => {
     },
   );
 
+  it('says what stopped the self-test from running, in plain characters only', () => {
+    const done = end('on', {
+      selfTest: `echo 'Error: a container name "/x" is in use; \$(id) \`id\` <b>' >&2; return 1`,
+    });
+    expect(done.status).toBe(1);
+    expect(done.said).toContain(
+      "log: the data fetcher's self-test did not run: Error: a container name /x is in use id id b",
+    );
+    expect(existsSync(join(dir, 'tinnox-data-fetcher-self-test.err'))).toBe(false);
+  });
+
+  it('gives the self-test a time limit that a stuck one cannot outlast, and no terminal', () => {
+    expect(functionOf('prove_and_start_data_fetcher')).toMatch(
+      /timeout -k 10 90 docker compose [^|]*run --rm --no-deps -T data-fetcher --self-test <\/dev\/null 2>"\$errors" \| tail -n 1/,
+    );
+  });
+
   it('never starts it when the self-test prints nothing or something else', () => {
     for (const selfTest of ['return 1', 'echo crashed']) {
       rmSync(join(dir, 'calls'), { force: true });
@@ -618,7 +655,7 @@ fail() { echo "fail: $1"; exit 1; }
 WEATHER=on
 DATA_FETCHER_UNIT=tinnox-data-fetcher.service
 DATA_FETCHER_CONTAINER=tinnox-cms-data-fetcher
-timeout() { shift; "$@"; }
+timeout() { shift 3; "$@"; }
 ${server({ selfTest })}
 ${FUNCTIONS.map(functionOf).join('')}create_data_fetcher
 prove_and_start_data_fetcher
@@ -628,6 +665,7 @@ prove_and_start_data_fetcher
       env: {
         PATH: process.env['PATH'],
         SETTINGS_DIR: dir,
+        RUN_DIR: dir,
         here: join(dir, 'release'),
         PROJECT: 'tinnox-cms-deploy',
       },

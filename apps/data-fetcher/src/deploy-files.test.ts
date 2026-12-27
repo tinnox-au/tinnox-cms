@@ -106,9 +106,37 @@ describe('the deploy compose files', () => {
     expect(unit).toMatch(
       /^ExecStartPre=\/usr\/bin\/bash \/etc\/tinnox\/data-fetcher\/loaded-rules\.sh \/etc\/tinnox\/data-fetcher\/firewall\.nft\nExecStart=\/usr\/bin\/docker start --attach tinnox-cms-data-fetcher$/m,
     );
-    expect(unit).toMatch(/^Restart=on-failure$/m);
+    expect(unit).toMatch(/^Restart=on-failure\nRestartSec=30$/m);
+    // Stopping the unit stops the container, and once more when everything of it has ended.
+    expect(unit).toMatch(/^ExecStop=\/usr\/bin\/docker stop --time 5 tinnox-cms-data-fetcher$/m);
+    expect(unit).toMatch(
+      /^ExecStopPost=-\/usr\/bin\/docker stop --time 5 tinnox-cms-data-fetcher$/m,
+    );
     expect(addresses).toContain('readonly UNIT=tinnox-data-fetcher.service\n');
     expect(addresses).toContain('readonly CONTAINER=tinnox-cms-data-fetcher\n');
+  });
+
+  it('keep the rules and the data fetcher in step every two minutes, with time limits', () => {
+    const job = file('infra/deploy/data-fetcher/tinnox-data-fetcher-addresses.service');
+    expect(job).toMatch(/^Requires=tinnox-data-fetcher-firewall\.service$/m);
+    expect(job).toMatch(/^TimeoutStartSec=90$/m);
+    expect(file('infra/deploy/data-fetcher/tinnox-data-fetcher-addresses.timer')).toMatch(
+      /^OnUnitActiveSec=2min$/m,
+    );
+    expect(firewallUnit).toMatch(/^Before=docker\.service network-pre\.target$/m);
+    expect(file('infra/deploy/data-fetcher/loaded-rules.sh')).toMatch(/^flock -w 30 8 \|\| \{$/m);
+    // The job compares the rules before anything else it does, loads them again when they
+    // differ, and stops the data fetcher by its unit and by its name when it cannot.
+    const repair = addresses.indexOf('if ! rules_hold; then');
+    expect(repair).toBeGreaterThan(0);
+    expect(repair).toBeLessThan(addresses.indexOf('resolver_file=/etc/resolv.conf'));
+    expect(addresses).toMatch(
+      /if ! rules_hold; then\n[^\n]*\n {2}if ! nft -f "\$here\/firewall\.nft" \|\| ! rules_hold; then\n[^\n]*\n {4}systemctl stop "\$UNIT" \|\| true\n {4}docker stop --time 5 "\$CONTAINER" >\/dev\/null 2>&1 \|\| true\n {4}exit 1\n/,
+    );
+    // And the data fetcher runs under its unit or not at all.
+    expect(addresses).toMatch(
+      /elif ! systemctl is-active --quiet "\$UNIT"; then\n {2}if systemctl is-enabled --quiet "\$UNIT" 2>\/dev\/null; then\n[^\n]*\n {4}systemctl start "\$UNIT" \|\| true\n {2}else\n {4}docker stop --time 5 "\$CONTAINER" >\/dev\/null 2>&1 \|\| true\n/,
+    );
   });
 
   it('let nothing of Docker or the CMS depend on the firewall unit', () => {

@@ -659,8 +659,9 @@ carries that text, or the page names a link Cognito does not show yet.
 - **Weather, once it is on:**
   - **After a release**, a place shows weather again when its turn in the rota comes: up to
     30 minutes. Every release removes the data fetcher and makes it anew, with no readings.
-  - **To switch it off**, set the parameter to `false` or delete it, and release: the unit is
-    disabled and the container removed.
+  - **To switch it off**, set the parameter to exactly `false` or delete it, and release: the
+    unit is disabled and the container removed. Any other value (`off`, `False`) refuses the
+    release and leaves the data fetcher running as it was.
   - **To change the provider's key** (after a leak, or for the paid plan), write the new value
     to the parameter and **release**; a release of the same commit is enough. Restarting the
     container does not take a new key: the settings file is written by a release only.
@@ -668,10 +669,15 @@ carries that text, or the page names a link Cognito does not show yet.
     does, after it has compared the firewall's loaded rules with their file; it starts it again
     after a crash, and at a boot. `systemctl status tinnox-data-fetcher` says how it is.
   - **The firewall unit** (`tinnox-data-fetcher-firewall`) can be reloaded, restarted or
-    stopped without touching Docker or the CMS: stopping it stops the data fetcher only. To
-    load the rules again, `systemctl reload tinnox-data-fetcher-firewall` or run `install.sh`
-    again. Every two minutes a job compares the loaded rules with their file, loads them again
-    if they differ, and stops the data fetcher if it cannot.
+    stopped without touching Docker or the CMS: stopping it stops the data fetcher only, and
+    restarting it restarts the data fetcher. To load the rules again,
+    `systemctl reload tinnox-data-fetcher-firewall` or run `install.sh` again. Every two
+    minutes a job (`tinnox-data-fetcher-addresses`) compares the loaded rules with their file
+    and loads them again if they differ; if it cannot, it stops the data fetcher. The same job
+    brings a stopped firewall unit back, and starts the data fetcher again when its unit is
+    enabled and not running and the rules hold. So a firewall stopped by hand is back within
+    about two minutes, with the data fetcher; to keep both down, switch weather off by a
+    release. `journalctl -u tinnox-data-fetcher-addresses` says what the job did.
   - **To take the firewall away**, switch weather off by a release first, then
     `systemctl disable --now tinnox-data-fetcher.service tinnox-data-fetcher-addresses.timer tinnox-data-fetcher-firewall.service`.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,

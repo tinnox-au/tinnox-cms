@@ -192,8 +192,8 @@ check 'the database, still' silent tcp 10.20.1.9 5432
 
 echo '7. the two-minute job: rules that are gone or changed are loaded again; if they cannot be, the data fetcher is stopped'
 # Stand-ins for the two commands the job uses to stop the data fetcher: they only write down
-# what they were asked.
-printf '#!/bin/sh\necho "systemctl $*" >> /tmp/stopped\n' > /usr/bin/systemctl
+# what they were asked to do. Asked how the unit is, the first says "running".
+printf '#!/bin/sh\ncase "$1" in is-active | is-enabled) exit 0 ;; esac\necho "systemctl $*" >> /tmp/stopped\n' > /usr/bin/systemctl
 printf '#!/bin/sh\necho "docker $*" >> /tmp/stopped\n' > /usr/bin/docker
 chmod +x /usr/bin/systemctl /usr/bin/docker
 nft delete table inet tinnox_data_fetcher
@@ -215,6 +215,20 @@ status=0
 wanted 'with rules that cannot be loaded the job fails' "$status" '^1$'
 wanted 'and stops the unit and the container by name' "$(tr '\n' ';' < /tmp/stopped)" \
   '^systemctl stop tinnox-data-fetcher.service;docker stop --time 5 tinnox-cms-data-fetcher;$'
+# The unit enabled and not running, with rules that hold: the job starts it. Not enabled and
+# not running: the job stops the container by name, whoever started it.
+: > /tmp/stopped
+printf '#!/bin/sh\ncase "$1" in is-active) exit 3 ;; is-enabled) exit "$(cat /tmp/enabled)" ;; esac\necho "systemctl $*" >> /tmp/stopped\n' > /usr/bin/systemctl
+nft -f "$UNIT/firewall.nft"
+echo 0 > /tmp/enabled
+"$UNIT/addresses.sh" 2>/dev/null
+wanted 'an enabled unit that is not running is started' "$(tr '\n' ';' < /tmp/stopped)" \
+  '^systemctl start tinnox-data-fetcher.service;$'
+: > /tmp/stopped
+echo 1 > /tmp/enabled
+"$UNIT/addresses.sh"
+wanted 'a container whose unit is not meant to run is stopped by name' "$(tr '\n' ';' < /tmp/stopped)" \
+  '^docker stop --time 5 tinnox-cms-data-fetcher;$'
 rm -f /usr/bin/systemctl /usr/bin/docker
 nft -f "$UNIT/firewall.nft"
 "$UNIT/addresses.sh"
