@@ -397,8 +397,10 @@ Caddy profile, Remove Profile. On the Mac, deleting
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded, where that
   moves nothing that can be pressed: after everything on the page, and over the map, where a tap on it
   chooses nothing that it hides.
-- **Accessibility** (CMS-209): `a11y.browser.test.ts` scans the page's main states with axe. The
-  rules and what each scan covers are in `tests/README.md`.
+- **Accessibility** (CMS-209, CMS-243): `a11y.browser.test.ts` scans the page's main states with
+  axe and goes through the page with the Tab key: each stop in sight, with its ring drawn
+  (`focus.test-support.ts`). The rules and what each scan covers are in `tests/README.md`; what an
+  audit found, and what is left, in plan 14.66.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
   build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
   and the other headers on every answer of the page and its files, the worker's file and a 404
