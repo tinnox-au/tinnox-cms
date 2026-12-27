@@ -394,6 +394,20 @@ describe('a worker that cannot confine its parsers', slow, () => {
     expect(await run.verdict(run.job(await png()))).toMatchObject({ outcome: 'accepted' });
   });
 
+  it('says so after every self-test while it refuses, for the alarm, and stops once it passes', async () => {
+    const run = start(false, () => undefined, { helper: 'missing', retestIntervalMs: 20 });
+    const said = () => run.events.filter((e) => e.event === 'worker_refusing').length;
+    await expect.poll(said, { timeout: 15_000 }).toBeGreaterThan(3);
+    standInHelper(run.helper);
+    expect(await run.verdict(run.job(await png()))).toBeDefined();
+    await expect
+      .poll(() => run.events.findLast((e) => e.event === 'worker_mode')?.fields['confinement'])
+      .toBe('confined');
+    const before = said();
+    expect(await run.verdict(run.job(await png()))).toMatchObject({ outcome: 'accepted' });
+    expect(said()).toBe(before);
+  });
+
   it('[B8] tests itself a second time before it refuses the uploads that wait', async () => {
     const image = await png();
     let waiting = '';
