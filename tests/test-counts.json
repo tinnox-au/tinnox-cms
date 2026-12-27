@@ -31,7 +31,8 @@
     "27-wayfinding-journey.spec.ts": 8,
     "28-wayfinding-screen.spec.ts": 5,
     "29-wayfinding-kiosk.spec.ts": 4,
-    "30-licence-hold.spec.ts": 7
+    "30-licence-hold.spec.ts": 7,
+    "31-schedule-layouts-player.spec.ts": 5
   },
   "layout": {
     "09-review-round-2.spec.ts": 16,
