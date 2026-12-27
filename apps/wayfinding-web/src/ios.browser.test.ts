@@ -59,15 +59,22 @@ describe('typing in the search box on a phone', () => {
     expect(box().spellcheck).toBe(false);
   });
 
-  it('does not hold the foot’s buttons over the results, and holds them again afterwards', async () => {
+  it('does not hold the foot’s buttons over the results, and holds them again once it is closed', async () => {
     await phone();
     const { height } = document.documentElement.getBoundingClientRect();
     box().focus({ preventScroll: true });
     expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
     // Nothing else moves.
     expect(document.documentElement.getBoundingClientRect().height).toBe(height);
+    // Safari's press on a result: the box loses the focus and nothing has it. Were the buttons back
+    // now, they would be under the finger and take the press.
     box().blur();
-    expect(top()).toBeLessThan(window.innerHeight);
+    expect(top()).toBeGreaterThanOrEqual(window.innerHeight);
+    document.querySelector<HTMLElement>('#destination-picker .place[data-ref]')?.click();
+    byId('start-field').click();
+    document.querySelector<HTMLElement>('#start-picker .picker-close')?.click();
+    expect(document.body.classList.contains('is-choosing')).toBe(false);
+    expect(Math.round(byId('actions').getBoundingClientRect().bottom)).toBe(window.innerHeight);
   });
 
   it('takes a press where the buttons would come back, on the thing that was pressed', async () => {
