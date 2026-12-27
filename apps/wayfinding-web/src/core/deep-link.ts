@@ -1,11 +1,13 @@
 import { wayfindingRefKey } from '@tinnox/contracts';
+import { wayfindingRouteAddress } from '@tinnox/domain';
 import type { DeepLink } from './fragment.ts';
-import { placeOf, type SessionEvent, type Site } from './session.ts';
+import { placeOf, type SessionEvent, type SessionState, type Site } from './session.ts';
 
 // What a link asks for once the map is known: the events that put the page where the link says,
 // by the same reducer the visitor's own taps go through. Every value is looked up in the public
 // map by reference (capitals ignored, as the map compares them); one the map has no such public
-// thing for is dropped, so the page starts as it would with no deep link. No DOM here.
+// thing for is dropped, so the page starts as it would with no deep link. And the other way: the
+// address that opens the route on the page, for a visitor who shares it. No DOM here.
 
 /**
  * The events for a link on `site`, in the order they are applied:
@@ -38,4 +40,19 @@ export function deepLinkEvents(
   const level = link.level === null ? undefined : site.levelByKey.get(wayfindingRefKey(link.level));
   if (level !== undefined) events.push({ type: 'level_shown', ref: level.ref });
   return events;
+}
+
+/**
+ * The address that opens the route on the page, or null when there is none to share: no route, a
+ * page with no link, a vehicle (the contract has no key for it, or for its height), or the nearest
+ * of a kind (an address names one place, which need not be the nearest to whoever opens it, and
+ * which tells where the phone is). A start at the phone's position is left out: no address carries
+ * a coordinate.
+ */
+export function routeToShare(linkAddress: string | null, state: SessionState): string | null {
+  const { plan, mode, start, destinationRef, nearest } = state;
+  if (plan.kind !== 'route' || mode === 'vehicle' || nearest !== null) return null;
+  if (destinationRef === null) return null;
+  const from = start?.kind === 'place' ? start.ref : null;
+  return wayfindingRouteAddress(linkAddress, from, destinationRef, mode === 'step_free');
 }
