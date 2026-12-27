@@ -265,6 +265,30 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
   it.each([
     [320, 568],
     [1180, 820],
+  ])('leaves an emergency symbol that lies over it to be pressed, at %i by %i', async (w, h) => {
+    await page.viewport(w, h);
+    await open();
+    const sign = [...document.querySelectorAll<HTMLElement>('.map-amenity.is-emergency')].find(
+      (one) => !one.hidden && one.textContent.includes('First Aid'),
+    );
+    if (sign === undefined) throw new Error('no First Aid symbol on the map');
+    const line = await said();
+    const [x, y] = middle(sign.firstElementChild as HTMLElement);
+    const at = line.getBoundingClientRect();
+    line.style.setProperty(
+      'translate',
+      `${x - at.left - at.width / 2}px ${y - at.top - at.height / 2}px`,
+    );
+    // On the line beside the symbol: nothing, whatever is under it.
+    drag(x - 40, y, 0);
+    expect(byId('destination-name').textContent).toBe('Choose where you are going');
+    drag(x, y, 0);
+    expect(byId('destination-name').textContent).toBe('First Aid');
+  });
+
+  it.each([
+    [320, 568],
+    [1180, 820],
   ])('lies under the emergency symbols, and lets the map be dragged, at %i by %i', async (w, h) => {
     await page.viewport(w, h);
     await open();

@@ -580,11 +580,13 @@ export function createMapView(
   // may start on one), so the tap comes from the map, and never at the end of a drag.
   view.on('click', (event) => {
     if (latest === null || latest.shownLevelRef === null) return;
-    // People tap a message to put it away: that chooses nothing of what the message hides.
-    if (onOfflineLine(event.originalEvent)) return;
+    // People tap a message to put it away: that chooses nothing of what the message hides. The
+    // emergency symbols are drawn over it, and are pressed as ever.
+    const onLine = onOfflineLine(event.originalEvent);
     const spots: Spot[] = [];
     for (const [id, label] of labels) {
       if (label.shown === null || label.shown === 'none') continue;
+      if (onLine && !isWayfindingEmergencyKind(label.kind)) continue;
       const point = view.project(label.anchor);
       const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
       const [x, y] = [point.x + label.moved[0], point.y + label.moved[1] + down];
@@ -596,6 +598,7 @@ export function createMapView(
       onPlaceTapped(marker.ref);
       return;
     }
+    if (onLine) return;
     const area = smallestAreaAt(
       map,
       latest.shownLevelRef,

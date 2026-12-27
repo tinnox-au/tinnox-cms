@@ -395,7 +395,7 @@ Caddy profile, Remove Profile. On the Mac, deleting
 - **With no internet** (CMS-208) an open page goes on: it asks for nothing after its map is drawn
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded, where that
   moves nothing that can be pressed: after everything on the page, and over the map, where a tap on it
-  chooses nothing.
+  chooses nothing that it hides.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
   build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
   and the other headers on every answer of the page and its files, the worker's file and a 404
