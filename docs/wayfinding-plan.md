@@ -2435,7 +2435,7 @@ No change to a route, and no migration, grant, route of the API, residual, allow
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
 
-### 14.62 A link and a code that lead to one room (CMS-210, 27 December 2026)
+### 14.64 A link and a code that lead to one room (CMS-210, 27 December 2026)
 
 **Asked for.** Michael, 27 December 2026: "can we close the gap between TINNOX and Mappedin?", with the easy items that are not critical to security first. This is one of them: an address of one room, for a calendar invitation, a booking system or an e-mail. Built by Opus 5.6.
 
