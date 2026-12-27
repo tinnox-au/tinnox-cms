@@ -2498,6 +2498,7 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 
 - **One older fault the scan led to, fixed.** A browser may drop the map's drawing (a phone put away) and give it back later. If the phone changed between light and dark meanwhile, the page's script failed, and the map came back in the colours of before. The map is now brought up to date when its drawing is back: the colours, the level and the route. `src/map-context.browser.test.ts` loses the drawing on purpose and was seen to fail first.
 - **Two more, from the third review, fixed.** Names lay on one another when the map's stylesheet came after its first fit, so they are measured again when it comes (`src/ios.browser.test.ts`, which also no longer takes a map not yet fitted for one at rest). And a fit asked for while the drawing was lost (the phone turned, a step on another level) was lost with it; the last one asked for is now made when the drawing is back.
+- **A long list of levels**, from the fourth: the whole names in the level buttons, which only a screen reader reads, scroll with them, so that 30 levels add no blank strip to the page's end (`src/many-levels.browser.test.ts`).
 
 **What the scan does not judge.**
 
