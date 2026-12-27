@@ -32,8 +32,10 @@
 -- Locks: ACCESS EXCLUSIVE on schedule_event until commit, and SHARE ROW EXCLUSIVE on layout for
 -- the new key, while the check and the key read each event once (at most 50 for each schedule).
 -- No rewrite: the new column has no default. The index is built in the same transaction, on a
--- small table (CONCURRENTLY is not allowed in a migration). Reads and saves of schedules and
--- layouts, the push plan, pushes and the delete of a playlist wait for that moment. This file
+-- small table (CONCURRENTLY is not allowed in a migration). Reads and saves of schedules, the
+-- push plan, pushes, the delete of a playlist and a save or a delete of a layout wait for that
+-- moment. A read of layouts waits only in an API that counts their schedules, which this
+-- release's does (a read and a row lock do not conflict with SHARE ROW EXCLUSIVE). This file
 -- locks schedule_event and layout only, never schedule: the API takes schedule first, and the
 -- other order in one transaction could deadlock with a running save. Migrate, then start the new
 -- API; run it while the API is idle, which the release does by itself.

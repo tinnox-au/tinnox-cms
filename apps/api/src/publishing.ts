@@ -422,7 +422,7 @@ export function draftItemOf(row: Omit<StoredItemRow, 'playlist_id'>): DraftItem 
 
 /**
  * Live (not deleted) playlists with their items, keyed by id. Two round trips
- * for any number of playlists. With `lock`, the playlists cannot be edited or
+ * for any number of playlists, three with `wanted`. With `lock`, the playlists cannot be edited or
  * deleted until the transaction ends.
  *
  * With `wanted`, count first (CMS-203; docs/portal-v2/schedule-layouts.md section 5.6): one more
@@ -973,8 +973,9 @@ async function judgeManifestSize(
  * assigned content cannot be published (blocked), the display has no
  * publication yet, the publication that would be built differs from the current
  * one, or equals it. One round trip for the schedules and one for the layouts (two
- * each inside a push), two for the playlists (the assigned ones and those of the
- * schedules and layouts, in one batch), one for their media and one for their apps,
+ * each inside a push), three for the playlists (the assigned ones and those of the
+ * schedules and layouts, in one batch: the playlists, the count of their items, the items;
+ * four inside a push), one for their media and one for their apps,
  * whatever the number of displays, then one for every `MANIFEST_BATCH_SIZE` displays
  * to compare with what they were last given. The push plan adds one for each distinct
  * manifest of a pending display that is too large for `manifestBytesBound` to clear
@@ -1042,11 +1043,14 @@ export async function assessDisplays<T extends OrgReadTx>(
   };
   /**
    * Count first and refuse (section 5.6 of the design): the displays whose content holds more
-   * item rows than their route takes, each with that total. Their items are not loaded, unless
-   * content that fits uses the same playlist. A row is never more than the planner's count (a
-   * document counts once for each page there), so this refuses only what the planner would.
+   * item rows than their route takes. Their items are not loaded, unless content that fits uses
+   * the same playlist. A row is never more than the planner's count (a document counts once for
+   * each page there), so this refuses only what the planner would. The planner still gives the
+   * answer, from `itemRows`, so what it says before the total (a switch that is off, a layout
+   * that does not fit the screen, a playlist that is gone) is still said first.
    */
-  const over = new Map<string, number>();
+  const over = new Set<string>();
+  let itemRows: ReadonlyMap<string, number> = new Map();
   const drafts = await loadPlaylistDrafts(
     tx,
     [
@@ -1055,7 +1059,8 @@ export async function assessDisplays<T extends OrgReadTx>(
       ...[...layouts.values()].flatMap((layout) => layout.zones.map((zone) => zone.playlistId)),
     ],
     options.lock,
-    (itemRows) => {
+    (counted) => {
+      itemRows = counted;
       const keep = new Set<string>();
       for (const display of displays) {
         const ids = totalled(display);
@@ -1069,9 +1074,9 @@ export async function assessDisplays<T extends OrgReadTx>(
           if (one !== undefined) keep.add(one);
           continue;
         }
-        const total = ids.reduce((sum, id) => sum + (itemRows.get(id) ?? 0), 0);
+        const total = ids.reduce((sum, id) => sum + (counted.get(id) ?? 0), 0);
         if (total > ctx.delivery.get(display.route).capabilities().maxItems) {
-          over.set(display.id, total);
+          over.add(display.id);
         } else {
           for (const id of ids) keep.add(id);
         }
@@ -1139,23 +1144,60 @@ export async function assessDisplays<T extends OrgReadTx>(
       };
     }
     const { playlist, schedule, layout } = content;
+    const counted = over.has(display.id);
     const planPlaylist: PlanPlaylist = (id) => {
       const used = drafts.get(id);
-      return used === undefined
-        ? undefined
-        : {
-            name: used.name,
-            // The route's item limit counts each page a document plays (CMS-17 section 6).
-            itemCount: expandedItemCount(used.items, mediaById),
-            plan: () => planDraft(ctx, display, used, mediaById, appsById, webPagesEnabled),
-          };
+      if (used === undefined) return undefined;
+      // Over the limit by its rows: none of its items was loaded, so the planner gets the row
+      // count and nothing to plan. With every playlist found it refuses the total before it
+      // would plan one; with one gone it names that one, as it always did.
+      if (counted) {
+        return {
+          name: used.name,
+          itemCount: itemRows.get(id) ?? 0,
+          plan: () => ({ ok: false, issues: [] }),
+        };
+      }
+      return {
+        name: used.name,
+        // The route's item limit counts each page a document plays (CMS-17 section 6).
+        itemCount: expandedItemCount(used.items, mediaById),
+        plan: () => planDraft(ctx, display, used, mediaById, appsById, webPagesEnabled),
+      };
     };
     const route = ctx.delivery.get(display.route);
-    const total = over.get(display.id);
-    const profile = route.capabilities();
+    const planned: PlanPublicationResult =
+      layout !== null
+        ? planLayoutPublication({
+            canvas: { width: display.canvas_width, height: display.canvas_height },
+            contentRect: contentRectOf(display),
+            zones: layout.zones,
+            planPlaylist,
+            route,
+          })
+        : schedule !== null
+          ? planSchedulePublication({
+              defaultPlaylistId: schedule.defaultPlaylistId,
+              events: schedule.events,
+              datesEnabled: ctx.config.manifestV8Enabled,
+              layoutsEnabled: ctx.config.manifestV9Enabled,
+              // The layouts were loaded above for every schedule that names one. One that is
+              // not there was deleted between two reads of a push plan (`layout_missing`).
+              layouts: {
+                canvas: { width: display.canvas_width, height: display.canvas_height },
+                contentRect: contentRectOf(display),
+                zonesOf: (layoutId) => layouts.get(layoutId)?.zones,
+              },
+              planPlaylist,
+              route,
+            })
+          : planDraft(ctx, display, playlist, mediaById, appsById, webPagesEnabled);
+    // Unreachable: the rows of content that is over the limit make the planner refuse it. Without
+    // its items it must never be published, so a plan that passed is refused here all the same.
     const owner = layout !== null ? 'layout' : 'schedule';
+    const profile = route.capabilities();
     const plan: PlanPublicationResult =
-      total !== undefined
+      counted && planned.ok
         ? {
             ok: false,
             issues: [
@@ -1163,35 +1205,16 @@ export async function assessDisplays<T extends OrgReadTx>(
                 index: null,
                 code: 'too_many_items',
                 path: owner,
-                message: contentTotalMessage(owner, total, profile.label, profile.maxItems),
+                message: contentTotalMessage(
+                  owner,
+                  planned.draft.items.length,
+                  profile.label,
+                  profile.maxItems,
+                ),
               },
             ],
           }
-        : layout !== null
-          ? planLayoutPublication({
-              canvas: { width: display.canvas_width, height: display.canvas_height },
-              contentRect: contentRectOf(display),
-              zones: layout.zones,
-              planPlaylist,
-              route,
-            })
-          : schedule !== null
-            ? planSchedulePublication({
-                defaultPlaylistId: schedule.defaultPlaylistId,
-                events: schedule.events,
-                datesEnabled: ctx.config.manifestV8Enabled,
-                layoutsEnabled: ctx.config.manifestV9Enabled,
-                // The layouts were loaded above for every schedule that names one. One that is
-                // not there was deleted between two reads of a push plan (`layout_missing`).
-                layouts: {
-                  canvas: { width: display.canvas_width, height: display.canvas_height },
-                  contentRect: contentRectOf(display),
-                  zonesOf: (layoutId) => layouts.get(layoutId)?.zones,
-                },
-                planPlaylist,
-                route,
-              })
-            : planDraft(ctx, display, playlist, mediaById, appsById, webPagesEnabled);
+        : planned;
     const decided = decidePushState({ plan, currentManifest: loaded?.manifest ?? null });
     // A stored manifest that no longer parses cannot be compared with anything;
     // the display has a publication, and a push would replace it.

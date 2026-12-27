@@ -47,11 +47,12 @@
  *     against another closure, also at the ceiling, and two that end one closure.
  *  8. A layout that an event of a schedule shows (CMS-203; docs/portal-v2/schedule-layouts.md
  *     section 4.4 and row S6): a save of the schedule against the layout's deletion, in both
- *     orders, and a push of the schedule against an edit of the layout, in both orders, and
- *     against a save of the schedule. These are held before a write, not before the COMMIT: the
- *     describe's comment says why.
+ *     orders, and a push of the schedule against an edit of the layout, in both orders, against
+ *     a save of the schedule and against a save of a zone's playlist. These are held before a
+ *     write, not before the COMMIT: the describe's comment says why. With them, what the routes
+ *     answer when the foreign key does refuse, which only an injected error can reach.
  *
- * Rule 2 (AGENTS.md): two of the races have a bystander in another organisation, sent while the
+ * Rule 2 (AGENTS.md): three of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
  */
 import { randomUUID } from 'node:crypto';
@@ -2427,6 +2428,152 @@ describe('a layout in a schedule, against a change to either (CMS-203)', () => {
     expect(await published(pushed, screen.displayId)).toEqual([[BAND_30]]);
     expect(faults.databaseErrors()).toEqual([]);
     expect(await planStateOf(screen.displayId)).toBe('up_to_date');
+  });
+
+  // The push locks the playlists, then counts their items, then reads them. A count that waited
+  // together with the lock would be the one from before the save, and refuse content that fits.
+  it('a save that takes items off a playlist only a zone uses, then a push that was over the limit: the push waits for the save, counts what is stored now and publishes the new items', async () => {
+    const small = await startTestApp(
+      { LIMIT_MAX_PLAYLIST_ITEMS: '3', MANIFEST_V8_ENABLED: 'true', MANIFEST_V9_ENABLED: 'true' },
+      1000,
+      { wrapPool: faults.wrapPool },
+    );
+    try {
+      const operator = await signIn(small, org);
+      const clock = await createApp(owner, CLOCK, `Clock of a full zone ${randomUUID()}`);
+      const name = 'Emptied under a push';
+      // One item in the default, one in the main zone and three here: five where three fit.
+      const playlist = await createPlaylist(
+        owner,
+        name,
+        [1, 2, 3].map(() => appItem(clock.id, 10)),
+      );
+      const path = `/api/playlists/${playlist}`;
+      const layout = await createLayout(owner, name, layoutZones(main, playlist));
+      const schedule = await createSchedule(owner, name, usual, [layoutEvent(layout.id)]);
+      const { id: displayId } = await createDisplay(owner, org, name);
+      await assignSchedule(owner, displayId, schedule.id);
+      const before = await push(operator, [displayId]);
+      expect(await before.json()).toMatchObject({
+        results: [{ outcome: 'rejected', issues: [{ code: 'too_many_items', path: 'schedule' }] }],
+      });
+
+      const expectedUpdatedAt = await versionOf(owner, path);
+      const [saved, pushed] = await meet(
+        () =>
+          send(operator, 'PUT', path, {
+            name,
+            items: [appItem(clock.id, 7)],
+            expectedUpdatedAt,
+          }),
+        /INSERT INTO playlist_item/,
+        () => push(operator, [displayId]),
+      );
+      expect(saved.status).toBe(200);
+      expect(await pushed.json()).toMatchObject({
+        results: [{ displayId, outcome: 'published', issues: [] }],
+      });
+      const rows = await administrator<{ manifest: unknown }>(
+        'SELECT manifest FROM public.publication WHERE display_id = $1',
+        [displayId],
+      );
+      // The default's item, the main zone's, and the one the save put in the band.
+      expect(
+        rows.map((row) => ManifestSchema.parse(row.manifest).assets.map((item) => item.durationMs)),
+      ).toEqual([[10_000, 10_000, 7000]]);
+      expect(faults.databaseErrors()).toEqual([]);
+    } finally {
+      faults.disarmAll();
+      await small.close();
+    }
+  });
+
+  // Rule 2: the wait itself would tell another organisation that the id exists.
+  it('another organisation’s save that names the layout while it is being deleted: it does not wait, and is answered as for an id that was never issued', async () => {
+    const layout = await layoutOf('Deleted beside a bystander');
+    const theirs = await createPlaylist(otherOwner, 'The bystander’s loop');
+    const save = (layoutId: string) =>
+      send(otherOwner, 'POST', '/api/schedules', {
+        name: 'The bystander’s schedule',
+        defaultPlaylistId: theirs,
+        events: [scheduleEvent(theirs), layoutEvent(layoutId)],
+      });
+    const mark = await newestAuditRow();
+    const held = faults.hold((text) => /DELETE FROM layout_zone/.test(text));
+    const deleting = removeLayout(layout.id)();
+    try {
+      const holder = await reachedBefore(held, deleting, 'the deletion');
+      const [foreign, unknown] = await withoutWaitingFor(
+        sql,
+        holder,
+        Promise.all([save(layout.id), save(randomUUID())]),
+        'another organisation’s save was held up by the deletion',
+      );
+      const bodies = [];
+      for (const answer of [foreign, unknown]) {
+        const error = await expectError(answer, 'validation_failed');
+        expect(error.details).toEqual([
+          { path: 'events.1.layoutId', message: 'The layout was not found.' },
+        ]);
+        bodies.push({ ...error, requestId: null });
+      }
+      expect(bodies[0]).toEqual(bodies[1]);
+      // The deletion was still held when both were answered: its zones are there.
+      expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(2);
+    } finally {
+      held.release();
+      await Promise.allSettled([deleting]);
+    }
+    expect((await deleting).status).toBe(204);
+    expect(faults.databaseErrors()).toEqual([]);
+    expect(await auditRowsAfter(mark)).toEqual(['layout.delete:success']);
+  });
+
+  // PINNED BY INJECTION: the locks the tests above prove keep the foreign key from ever refusing,
+  // so its error is the test's own, sent in place of the statement (`never-sent`) as PostgreSQL
+  // would give it. This pins that both routes map the key, not that the answer can occur.
+  describe('when the foreign key does refuse (pinned by injection)', () => {
+    const refuseAt = (at: RegExp) =>
+      faults.arm({
+        mode: 'never-sent',
+        at,
+        error: Object.assign(new pg.DatabaseError('a refusal the test made up', 0, 'error'), {
+          code: '23503',
+          constraint: 'schedule_event_layout_fk',
+        }),
+      });
+
+    it('at a save: 409 conflict, and nothing is stored or audited', async () => {
+      const layout = await layoutOf('Gone at the save');
+      const name = `Refused schedule ${randomUUID()}`;
+      const mark = await newestAuditRow();
+      const refusal = refuseAt(/INSERT INTO schedule_event/);
+      const response = await send(owner, 'POST', '/api/schedules', {
+        name,
+        defaultPlaylistId: usual,
+        events: [layoutEvent(layout.id)],
+      });
+      const error = await expectError(response, 'conflict');
+      await refusal.delivered;
+      expect(error.message).toBe(
+        'A layout in this schedule was deleted meanwhile. Reload and try again.',
+      );
+      expect(await countOf('schedule', 'name', name)).toBe(0);
+      expect(await countOf('schedule_event', 'layout_id', layout.id)).toBe(0);
+      expect(await auditRowsAfter(mark)).toEqual([]);
+    });
+
+    it('at a deletion of the layout: 409 layout_in_use, and the layout and its zones stay, with no audit row', async () => {
+      const layout = await layoutOf('Taken at the deletion');
+      const mark = await newestAuditRow();
+      const refusal = refuseAt(/DELETE FROM layout WHERE/);
+      const error = await expectError(await removeLayout(layout.id)(), 'layout_in_use');
+      await refusal.delivered;
+      expect(error.message).toBe('This layout has just been added to a schedule. Try again.');
+      expect(await countOf('layout', 'id', layout.id)).toBe(1);
+      expect(await countOf('layout_zone', 'layout_id', layout.id)).toBe(2);
+      expect(await auditRowsAfter(mark)).toEqual([]);
+    });
   });
 });
 

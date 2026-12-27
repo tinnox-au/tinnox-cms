@@ -206,9 +206,19 @@ describe('an event that shows a layout, switched on', () => {
     // A layout that is gone and a playlist that is gone are told apart, the layout first.
     const both = [layoutEvent(randomUUID()), scheduleEvent(randomUUID())];
     expect(await refused(await create(maker, both))).toEqual([['events.0.layoutId', notFound]]);
-    // No refusal writes an audit row (D3: an edit's 400).
-    const audited = await auditEvents(maker, '&category=schedule');
-    expect(audited.filter((event) => event.result !== 'success')).toEqual([]);
+  });
+
+  it("writes no audit row for a refused save, of any kind (D3: an edit's 400)", async () => {
+    const before = await auditEvents(maker);
+    await refused(await create(maker, [layoutEvent(randomUUID())]));
+    await refused(await create(maker, [{ ...scheduleEvent(lunch), layoutId: layout.id }]));
+    await refused(await create(operator, [layoutEvent(layout.id)]));
+    const schedule = await createSchedule(maker, 'Audited once', usual, [scheduleEvent(lunch)]);
+    await refused(await replace(operator, schedule.id, [layoutEvent(layout.id)], 'Audited once'));
+    // One row more than before: the create that worked.
+    const after = await auditEvents(maker);
+    expect(after.slice(1)).toEqual(before);
+    expect(after[0]).toMatchObject({ action: 'schedule.create', objectId: schedule.id });
   });
 
   it('stays as it is when a stale save is refused', async () => {
@@ -408,6 +418,58 @@ describe('a push of a schedule with a layout, switched on', () => {
       publicationId: null,
     });
     expect(await versionsOf(display.id)).toEqual([]);
+  });
+});
+
+describe('a schedule with a layout that holds too many items', () => {
+  // Two playlists of 101 items in the zones of a layout: 203 item rows with the default's one,
+  // where a screen takes 200. The server counts them before it loads any (count first).
+  let crowded: LayoutDto;
+  let thinAndCrowded: LayoutDto;
+  beforeAll(async () => {
+    const many = Array.from({ length: 101 }, () => imageItem(images[0] ?? ''));
+    const left = await createPlaylist(maker, 'Crowded left', many);
+    const right = await createPlaylist(maker, 'Crowded right', many);
+    crowded = await createLayout(maker, 'Crowded', layoutZones(left, right, 50));
+    thinAndCrowded = await createLayout(maker, 'Thin and crowded', layoutZones(left, right, 1));
+  });
+  const screenWith = async (layoutId: string, name: string): Promise<string> => {
+    const display = await createDisplay(maker, org, name);
+    const schedule = await saved(await create(maker, [layoutEvent(layoutId)], name), 201);
+    await assignSchedule(maker, display.id, schedule.id);
+    return display.id;
+  };
+  const issuesOf = async (by: Operator, displayId: string) =>
+    (await planRow(by, displayId))?.issues.map(({ code, path }) => [code, path]);
+
+  it('is refused for its total, in the plan and in the push', async () => {
+    const displayId = await screenWith(crowded.id, 'Crowded screen');
+    expect(await planRow(maker, displayId)).toMatchObject({
+      state: 'blocked',
+      issues: [
+        {
+          code: 'too_many_items',
+          path: 'schedule',
+          message:
+            'The playlists of this schedule hold 203 items in total; The browser player supports up to 200 (a document counts once per page).',
+        },
+      ],
+    });
+    expect(await pushed(maker, displayId)).toMatchObject({ outcome: 'rejected' });
+  });
+
+  it('is told first what the planner tells first: the switch, then a layout that does not fit', async () => {
+    // With the switch off the reason is the switch, not the count: removing items would not help.
+    const crowdedScreen = await screenWith(crowded.id, 'Crowded, switched off');
+    expect(await issuesOf(operator, crowdedScreen)).toEqual([
+      ['schedule_layouts_not_enabled', 'events[0]'],
+    ]);
+    expect((await pushed(operator, crowdedScreen))?.issues.map((issue) => issue.code)).toEqual([
+      'schedule_layouts_not_enabled',
+    ]);
+    // A zone too small on this screen is said before the total, as for content that fits.
+    const thinScreen = await screenWith(thinAndCrowded.id, 'Thin and crowded');
+    expect(await issuesOf(maker, thinScreen)).toEqual([['zone_too_small', 'events[0].zones[1]']]);
   });
 });
 
