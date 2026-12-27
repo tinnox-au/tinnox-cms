@@ -48,6 +48,7 @@ export const MANIFEST_SCHEMA_VERSION_V5 = 5;
 export const MANIFEST_SCHEMA_VERSION_V6 = 6;
 export const MANIFEST_SCHEMA_VERSION_V7 = 7;
 export const MANIFEST_SCHEMA_VERSION_V8 = 8;
+export const MANIFEST_SCHEMA_VERSION_V9 = 9;
 
 /**
  * The kinds and types of a manifest's media assets, frozen with player 0.1.0 and the same in every
@@ -628,6 +629,244 @@ export const ManifestV8Schema = manifestV2Object
   .superRefine(checkManifestV6Body);
 export type ManifestV8 = z.infer<typeof ManifestV8Schema>;
 
+/** The most layouts a version 9 schedule holds: one for each event, and the default's. */
+export const MANIFEST_V9_MAX_LAYOUTS = ABSOLUTE.maxScheduleEvents + 1;
+/** The most runs a version 9 schedule holds: every zone of every layout a playlist of its own. */
+export const MANIFEST_V9_MAX_RUNS = MANIFEST_V9_MAX_LAYOUTS * ABSOLUTE.maxLayoutZones;
+
+/**
+ * One zone of a layout in a version 9 schedule: a rectangle in canvas pixels, as
+ * `ManifestZoneSchema`'s, and the run it plays, an index into `schedule.playlists`. The run
+ * carries the count, the transition and the shuffle, so a playlist used in several zones or
+ * events is sent once.
+ */
+export const ManifestScheduleZoneSchema = z
+  .object({
+    rect: RectSchema,
+    playlist: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MANIFEST_V9_MAX_RUNS - 1),
+  })
+  .strict();
+export type ManifestScheduleZone = z.infer<typeof ManifestScheduleZoneSchema>;
+
+/** A layout of a version 9 schedule: its zones, `[0]` the main zone. No id and no name. */
+export const ManifestScheduleLayoutSchema = z
+  .object({
+    zones: z.array(ManifestScheduleZoneSchema).min(2).max(ABSOLUTE.maxLayoutZones),
+  })
+  .strict();
+export type ManifestScheduleLayout = z.infer<typeof ManifestScheduleLayoutSchema>;
+
+/**
+ * An event of version 9: version 8's, showing a playlist or a layout, exactly one. The other key
+ * is absent, not null. `playlist` is an index into `schedule.playlists`, `layout` one into
+ * `schedule.layouts`. A schema of its own: version 8's caps `playlist` at the events' number.
+ */
+export const ManifestScheduleEventV9Schema = z
+  .object({
+    playlist: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MANIFEST_V9_MAX_RUNS - 1)
+      .optional(),
+    layout: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MANIFEST_V9_MAX_LAYOUTS - 1)
+      .optional(),
+    ...scheduleRuleShape,
+    ...scheduleDatesShape,
+  })
+  .strict()
+  .superRefine((event, ctx) => {
+    checkScheduleRule(event, ctx);
+    checkScheduleDates(event, ctx);
+    if ((event.playlist === undefined) === (event.layout === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'an event shows a playlist or a layout, exactly one',
+      });
+    }
+  });
+export type ManifestScheduleEventV9 = z.infer<typeof ManifestScheduleEventV9Schema>;
+
+/**
+ * The schedule of version 9 (docs/portal-v2/schedule-layouts.md section 2.2). `playlists` are the
+ * runs of `assets`, as in versions 4 to 8, each playlist once; `[0]` is the default's run: the
+ * default playlist, or the main zone of the default layout. `layouts` lists each layout once and
+ * is absent when the schedule names none. `defaultLayout` is absent when run 0 fills the screen
+ * whenever no event wins.
+ */
+export const ManifestScheduleV9Schema = z
+  .object({
+    playlists: z.array(ManifestSchedulePlaylistSchema).min(1).max(MANIFEST_V9_MAX_RUNS),
+    layouts: z.array(ManifestScheduleLayoutSchema).min(1).max(MANIFEST_V9_MAX_LAYOUTS).optional(),
+    defaultLayout: z
+      .number()
+      .int()
+      .nonnegative()
+      .max(MANIFEST_V9_MAX_LAYOUTS - 1)
+      .optional(),
+    events: z.array(ManifestScheduleEventV9Schema).min(1).max(ABSOLUTE.maxScheduleEvents),
+  })
+  .strict();
+export type ManifestScheduleV9 = z.infer<typeof ManifestScheduleV9Schema>;
+
+/**
+ * Checks of a version 9 schedule: version 4's over the runs, version 5's over the zones of each
+ * layout, and that nothing is unused, so a screen downloads no file it can never show.
+ */
+function checkManifestV9Schedule(
+  m: PlaylistBody & { schedule: ManifestScheduleV9 },
+  ctx: z.RefinementCtx,
+): void {
+  checkManifestV2Body(m, ctx);
+  const { playlists, events, defaultLayout } = m.schedule;
+  const layouts = m.schedule.layouts ?? [];
+  if (playlists.reduce((sum, playlist) => sum + playlist.count, 0) !== m.assets.length) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['schedule', 'playlists'],
+      message: 'playlist counts must add up to the number of assets',
+    });
+  }
+  const first = playlists[0];
+  if (first !== undefined && (first.transition !== m.transition || first.shuffle !== m.shuffle)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['schedule', 'playlists', 0],
+      message: 'the first playlist must carry the top-level transition and shuffle',
+    });
+  }
+  // What is named, to find what is not. An index out of range is one fault, not also "unused".
+  const usedRuns = new Set<number>([0]);
+  const usedLayouts = new Set<number>();
+  let inRange = true;
+  const outOfRange = (path: (string | number)[], list: string): void => {
+    inRange = false;
+    ctx.addIssue({ code: 'custom', path, message: `must be an index into schedule.${list}` });
+  };
+  events.forEach((event, index) => {
+    if (event.playlist !== undefined) {
+      if (event.playlist >= playlists.length) {
+        outOfRange(['schedule', 'events', index, 'playlist'], 'playlists');
+      }
+      usedRuns.add(event.playlist);
+    }
+    if (event.layout !== undefined) {
+      if (event.layout >= layouts.length) {
+        outOfRange(['schedule', 'events', index, 'layout'], 'layouts');
+      }
+      usedLayouts.add(event.layout);
+    }
+  });
+  const area = m.contentRect ?? { x: 0, y: 0, width: m.canvas.width, height: m.canvas.height };
+  layouts.forEach((layout, l) => {
+    layout.zones.forEach((zone, i) => {
+      const path = ['schedule', 'layouts', l, 'zones', i];
+      if (zone.playlist >= playlists.length) outOfRange([...path, 'playlist'], 'playlists');
+      usedRuns.add(zone.playlist);
+      const r = zone.rect;
+      if (
+        r.x < area.x ||
+        r.y < area.y ||
+        r.x + r.width > area.x + area.width ||
+        r.y + r.height > area.y + area.height
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, 'rect'],
+          message: 'the zone must lie inside the content rectangle',
+        });
+      }
+      if (layout.zones.slice(0, i).some((other) => rectsOverlap(other.rect, r))) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [...path, 'rect'],
+          message: 'zones must not overlap',
+        });
+      }
+    });
+  });
+  if (defaultLayout !== undefined) {
+    const main = layouts[defaultLayout]?.zones[0];
+    if (main === undefined) outOfRange(['schedule', 'defaultLayout'], 'layouts');
+    else if (main.playlist !== 0) {
+      // Run 0 is what the screen falls back to, and carries the top-level transition and shuffle.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['schedule', 'defaultLayout'],
+        message: 'the main zone of the default layout must play the first playlist',
+      });
+    }
+    usedLayouts.add(defaultLayout);
+  }
+  if (!inRange) return;
+  layouts.forEach((_, l) => {
+    if (!usedLayouts.has(l)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['schedule', 'layouts', l],
+        message: 'a layout must be named by an event or be the default',
+      });
+    }
+  });
+  playlists.forEach((_, p) => {
+    if (!usedRuns.has(p)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['schedule', 'playlists', p],
+        message: 'a playlist must be the first, or be named by an event or a zone',
+      });
+    }
+  });
+}
+
+/** Checks of version 9: version 3's or 5's as in version 6, or the version 9 schedule's. */
+function checkManifestV9Body(
+  m: PlaylistBody & {
+    schedule?: ManifestScheduleV9 | undefined;
+    zones?: ManifestZone[] | undefined;
+  },
+  ctx: z.RefinementCtx,
+): void {
+  if (m.schedule !== undefined && m.zones !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['zones'],
+      message: 'a manifest has a schedule or zones, not both',
+    });
+    return;
+  }
+  if (m.schedule !== undefined) checkManifestV9Schedule({ ...m, schedule: m.schedule }, ctx);
+  else if (m.zones !== undefined) checkManifestV5Body({ ...m, zones: m.zones }, ctx);
+  else checkManifestV2Body(m, ctx);
+}
+
+/**
+ * Manifest version 9 (CMS-203, docs/portal-v2/schedule-layouts.md section 2): version 8 with a
+ * wider `schedule`: an event, and the default, may show a layout. Its items are version 8's, the
+ * same schema object. Written exactly when the schedule block names a layout; every other screen
+ * keeps getting versions 1 to 8. The browser player reads it; no Linux release does yet, and its
+ * shape is free to change until the one that reads it is cut. A player that does not read it
+ * reports `manifest_unsupported_version` and keeps its last content.
+ */
+export const ManifestV9Schema = manifestV2Object
+  .extend({
+    schemaVersion: z.literal(MANIFEST_SCHEMA_VERSION_V9),
+    assets: z.array(ManifestItemV8Schema).min(1).max(ABSOLUTE.maxPlaylistItems),
+    schedule: ManifestScheduleV9Schema.optional(),
+    zones: z.array(ManifestZoneSchema).min(2).max(ABSOLUTE.maxLayoutZones).optional(),
+  })
+  .strict()
+  .superRefine(checkManifestV9Body);
+export type ManifestV9 = z.infer<typeof ManifestV9Schema>;
+
 export type ManifestItem =
   ManifestAssetV1 | ManifestAssetV2 | ManifestAppItem | ManifestWebItem | ManifestWayfindingItem;
 
@@ -713,6 +952,7 @@ export const ManifestSchema = z.discriminatedUnion('schemaVersion', [
   ManifestV6Schema,
   ManifestV7Schema,
   ManifestV8Schema,
+  ManifestV9Schema,
 ]);
 export type Manifest = z.infer<typeof ManifestSchema>;
 
@@ -780,6 +1020,7 @@ function manifestRuns(m: Manifest): readonly ManifestSchedulePlaylist[] | null {
     case MANIFEST_SCHEMA_VERSION_V6:
     case MANIFEST_SCHEMA_VERSION_V7:
     case MANIFEST_SCHEMA_VERSION_V8:
+    case MANIFEST_SCHEMA_VERSION_V9:
       return m.schedule?.playlists ?? m.zones ?? null;
     case MANIFEST_SCHEMA_VERSION:
     case MANIFEST_SCHEMA_VERSION_V2:
@@ -818,15 +1059,15 @@ export function manifestPlaylists(m: Manifest): ManifestPlaylistSlice[] {
 
 /**
  * The zones of any manifest, each as a manifest a player can play on its own, so player code
- * has no version branches. Versions 1 to 4, and 6 to 8 without zones, give `[m]`, the same object.
+ * has no version branches. Versions 1 to 4, and 6 to 9 without zones, give `[m]`, the same object.
  * Version 5 gives one version 3 view per zone: the zone's run of `assets`, the zone's transition
  * and shuffle, and the zone's rectangle as the content rectangle; every other field is copied
- * from `m`. Versions 6 to 8 with zones give one view of their own version per zone in the same
+ * from `m`. Versions 6 to 9 with zones give one view of their own version per zone in the same
  * way, with no `zones` (a zone may hold web or wayfinding items, which version 3 cannot). Built on the player; never stored
  * or sent.
  */
-/** A zone's view of a version 6 to 8 manifest, without its items: the zone's own facts over `m`'s. */
-function zoneFacts(m: ManifestV6 | ManifestV7 | ManifestV8, zone: ManifestZone) {
+/** A zone's view of a version 6 to 9 manifest, without its items: the zone's own facts over `m`'s. */
+function zoneFacts(m: ManifestV6 | ManifestV7 | ManifestV8 | ManifestV9, zone: ManifestZone) {
   return {
     publicationId: m.publicationId,
     displayId: m.displayId,
@@ -870,6 +1111,16 @@ export function manifestZones(m: Manifest): Exclude<Manifest, ManifestV5>[] {
       return { schemaVersion: MANIFEST_SCHEMA_VERSION_V8, ...zoneFacts(m, zone), assets };
     });
   }
+  if (m.schemaVersion === MANIFEST_SCHEMA_VERSION_V9) {
+    // Top-level zones only: a layout a schedule names is a scene, chosen by the player's rule.
+    if (m.zones === undefined) return [m];
+    let from = 0;
+    return m.zones.map((zone): ManifestV9 => {
+      const assets = m.assets.slice(from, from + zone.count);
+      from += zone.count;
+      return { schemaVersion: MANIFEST_SCHEMA_VERSION_V9, ...zoneFacts(m, zone), assets };
+    });
+  }
   if (m.schemaVersion !== MANIFEST_SCHEMA_VERSION_V5) return [m];
   let from = 0;
   return m.zones.map((zone): ManifestV3 => {
@@ -903,6 +1154,7 @@ export const MANIFEST_VERSIONS = [
   MANIFEST_SCHEMA_VERSION_V6,
   MANIFEST_SCHEMA_VERSION_V7,
   MANIFEST_SCHEMA_VERSION_V8,
+  MANIFEST_SCHEMA_VERSION_V9,
 ] as const;
 export type ManifestVersion = (typeof MANIFEST_VERSIONS)[number];
 
@@ -914,7 +1166,7 @@ export type ManifestVersion = (typeof MANIFEST_VERSIONS)[number];
  */
 export function parseManifest(
   input: unknown,
-  highest: ManifestVersion = MANIFEST_SCHEMA_VERSION_V8,
+  highest: ManifestVersion = MANIFEST_SCHEMA_VERSION_V9,
 ):
   | { ok: true; manifest: Manifest }
   | { ok: false; reason: 'unsupported_version' | 'malformed'; message: string } {
@@ -940,7 +1192,8 @@ export function parseManifest(
     | typeof ManifestV5Schema
     | typeof ManifestV6Schema
     | typeof ManifestV7Schema
-    | typeof ManifestV8Schema;
+    | typeof ManifestV8Schema
+    | typeof ManifestV9Schema;
   switch (version.data.schemaVersion) {
     case MANIFEST_SCHEMA_VERSION:
       schema = ManifestV1Schema;
@@ -965,6 +1218,9 @@ export function parseManifest(
       break;
     case MANIFEST_SCHEMA_VERSION_V8:
       schema = ManifestV8Schema;
+      break;
+    case MANIFEST_SCHEMA_VERSION_V9:
+      schema = ManifestV9Schema;
       break;
     default:
       return unsupported();

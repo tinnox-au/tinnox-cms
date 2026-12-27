@@ -7,6 +7,7 @@ import {
   MANIFEST_SCHEMA_VERSION_V6,
   MANIFEST_SCHEMA_VERSION_V7,
   MANIFEST_SCHEMA_VERSION_V8,
+  MANIFEST_SCHEMA_VERSION_V9,
   manifestItemDownloads,
   ManifestSchema,
   type Limits,
@@ -58,16 +59,33 @@ function needsV8(draft: PublicationDraft): boolean {
 }
 
 /**
- * The oldest manifest version that carries the draft: 8 with a first or a last day on an event
+ * True when the draft uses something only manifest version 9 carries: a layout in its schedule
+ * (CMS-203). The planner sets `layouts` whenever the default or an event names one; the other
+ * two are read as well, so a draft that names a layout without listing it fails the built
+ * document's own check instead of going out as an older version.
+ */
+function needsV9(draft: PublicationDraft): boolean {
+  return (
+    draft.schedule !== null &&
+    (draft.schedule.layouts !== undefined ||
+      draft.schedule.defaultLayout !== undefined ||
+      draft.schedule.events.some((event) => event.layout !== undefined))
+  );
+}
+
+/**
+ * The oldest manifest version that carries the draft: 9 with a layout in its schedule (CMS-203),
+ * else 8 with a first or a last day on an event
  * of its schedule (CMS-199), else 7 with a map (wayfinding step 3.1) or a directory app
  * (CMS-142; with a layout, a schedule or neither, and with web items or none), else 6 with a
  * web item (CMS-18), else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2
- * option, else 1. So version 8 is written exactly when something in the draft needs it
- * (`needsV8`), version 7 exactly when an item is a map or a directory, which versions 3 to 6
+ * option, else 1. So version 9 and version 8 are each written exactly when something in the
+ * draft needs it (`needsV9`, `needsV8`), version 7 exactly when an item is a map or a directory, which versions 3 to 6
  * refuse, and version 6 exactly when one is a web item and neither, and every other screen
  * keeps getting the version it got before.
  */
-export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 {
+export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 {
+  if (needsV9(draft)) return MANIFEST_SCHEMA_VERSION_V9;
   if (needsV8(draft)) return MANIFEST_SCHEMA_VERSION_V8;
   if (
     draft.items.some(
@@ -185,8 +203,10 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
           availableUntil: item.availableUntil,
         };
       }),
-      // Version 4 (and 6 to 8 with a schedule) is version 3 plus the schedule, copied field by
-      // field; the dates of its events exist from version 8, which says both on every event.
+      // Version 4 (and 6 to 9 with a schedule) is version 3 plus the schedule, copied field by
+      // field; the dates of its events exist from version 8 on, which says both on every event.
+      // The layouts, the default layout and an event's layout are version 9's (`needsV9`), and
+      // absent from a draft of any other version.
       ...(draft.schedule === null
         ? {}
         : {
@@ -196,18 +216,38 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
                 transition: playlist.transition,
                 shuffle: playlist.shuffle,
               })),
+              ...(draft.schedule.layouts === undefined
+                ? {}
+                : {
+                    layouts: draft.schedule.layouts.map((layout) => ({
+                      zones: layout.zones.map((zone) => ({
+                        rect: {
+                          x: zone.rect.x,
+                          y: zone.rect.y,
+                          width: zone.rect.width,
+                          height: zone.rect.height,
+                        },
+                        playlist: zone.playlist,
+                      })),
+                    })),
+                  }),
+              ...(draft.schedule.defaultLayout === undefined
+                ? {}
+                : { defaultLayout: draft.schedule.defaultLayout }),
               events: draft.schedule.events.map((event) => ({
-                playlist: event.playlist,
+                ...(event.layout === undefined
+                  ? { playlist: event.playlist }
+                  : { layout: event.layout }),
                 days: [...event.days],
                 start: event.start,
                 end: event.end,
-                ...(version === MANIFEST_SCHEMA_VERSION_V8
+                ...(version >= MANIFEST_SCHEMA_VERSION_V8
                   ? { startDate: event.startDate, endDate: event.endDate }
                   : {}),
               })),
             },
           }),
-      // Version 5 (and 6 to 8 with a layout) is version 3 plus the zones, copied field by field.
+      // Version 5 (and 6 to 9 with a layout) is version 3 plus the zones, copied field by field.
       ...(draft.zones === null
         ? {}
         : {

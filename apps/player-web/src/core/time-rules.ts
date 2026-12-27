@@ -6,6 +6,7 @@ import {
   type Manifest,
   type ManifestSchedule,
   type ManifestScheduleV8,
+  type ManifestScheduleV9,
   type ManifestV1,
   type WallClock,
 } from '@tinnox/contracts';
@@ -31,14 +32,20 @@ function trustedWallClock(
  * The schedule of a manifest: version 4's, or a later version's when it has one (from version 8
  * its events have dates); null for every other manifest.
  */
-export function scheduleOf(manifest: Manifest): ManifestSchedule | ManifestScheduleV8 | null {
+export function scheduleOf(
+  manifest: Manifest,
+): ManifestSchedule | ManifestScheduleV8 | ManifestScheduleV9 | null {
   return 'schedule' in manifest ? (manifest.schedule ?? null) : null;
 }
 
 /** The playlists the events name at `local`, in priority order, each once. */
-function coveringAt(schedule: ManifestSchedule | ManifestScheduleV8, local: WallClock): number[] {
+function coveringAt(
+  schedule: ManifestSchedule | ManifestScheduleV8 | ManifestScheduleV9,
+  local: WallClock,
+): number[] {
   const slices: number[] = [];
   for (const event of schedule.events) {
+    if (event.playlist === undefined) continue;
     if (eventCovers(event, local) && !slices.includes(event.playlist)) {
       slices.push(event.playlist);
     }
