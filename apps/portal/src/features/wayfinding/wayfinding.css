@@ -142,6 +142,23 @@
   text-align: center;
 }
 
+.tx-wf-code__places {
+  display: grid;
+  gap: var(--s-4);
+  inline-size: 100%;
+  text-align: start;
+}
+
+.tx-wf-code__search.tx-search {
+  inline-size: 100%;
+  max-inline-size: none;
+  margin-block-end: var(--s-2);
+}
+
+.tx-wf-code__found:not(:empty) {
+  margin-block-end: var(--s-2);
+}
+
 .tx-wf-code__host {
   margin: 0;
   font-size: 17px;

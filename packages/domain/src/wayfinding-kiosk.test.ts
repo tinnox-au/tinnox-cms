@@ -754,4 +754,13 @@ describe('the code’s address', () => {
   ])('[B29.5] is null for %s', (_, link, from, to) => {
     expect(wayfindingRouteAddress(link, from, to, false)).toBeNull();
   });
+
+  it('leaves out the start, the destination or both where there is none (a room’s link, CMS-210)', () => {
+    expect(wayfindingRouteAddress(LINK, null, 'Room-3.14_b', false)).toBe(`${LINK}&to=Room-3.14_b`);
+    expect(wayfindingRouteAddress(LINK, 'info', null, false)).toBe(`${LINK}&from=info`);
+    expect(wayfindingRouteAddress(LINK, null, null, false)).toBe(LINK);
+    // What is there is still held to its form.
+    expect(wayfindingRouteAddress(LINK, null, 'shoes&x=1', false)).toBeNull();
+    expect(wayfindingRouteAddress(LINK, '', null, false)).toBeNull();
+  });
 });

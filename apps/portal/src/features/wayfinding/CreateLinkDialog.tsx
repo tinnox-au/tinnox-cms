@@ -9,7 +9,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
-import { linkLabelError, placeLabel } from '../../lib/wayfinding.ts';
+import { linkLabelError, noStartLabel, placeLabel } from '../../lib/wayfinding.ts';
 import type { PublicPlace } from '../../lib/wayfinding.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, Field, Select, TextInput, WriteErrorNotice } from '../../ui/index.ts';
@@ -193,7 +193,7 @@ export function CreateLinkDialog({
                 });
               }}
             >
-              <option value="">None: visitors choose where they are</option>
+              <option value="">{noStartLabel(places ?? [])}</option>
               {offered.map((place) => (
                 <option key={place.ref} value={place.ref}>
                   {placeLabel(place)}
