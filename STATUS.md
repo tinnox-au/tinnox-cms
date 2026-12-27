@@ -264,7 +264,7 @@ from: CMS-27
 - 25 Nov: Michael activated AWS advanced features (cannot be undone). TINNOX now administers the organisation and its policies. The region policy still allows Sydney only.
 - 25 Nov: stacks created in Sydney (server, RDS PostgreSQL 17, Cognito, image delivery); billing has started. First release to test succeeded; TINNOX Internal created; sign-in and sign-out work. CloudTrail and a US$250 budget warning set.
 - 26 Nov: the edge did not forward /player to the API, so a player got no pairing code. Fixed and released (pull request 53); each release now checks both API prefixes from outside. Next: pair the Pi.
-- 26 Dec: Michael, 26 Dec: eight launch choices answered (own AWS account and key for production, host names, sign-in address, retention): pull request 363, plan section 9. Fable check outstanding.
+- 27 Dec: Michael, 26-27 Dec: eight launch choices answered; pull request 363 merged (plan section 9, DEC-55). Two Opus reviews replaced the Fable check. Work: CMS-107, CMS-191 to 195.
 
 ### CMS-38
 from: CMS-37
@@ -985,6 +985,8 @@ Merged to main with every check that ran passed: Duplicate in a layout's row men
 - 26 Dec: PRs 364 to 367 are merged (parts 1 to 3), not released. PR 370 is open with the review fixes: a release then fails when the media worker refuses every upload. Merge it before the next release. The Rust trial plan waits for Michael's go.
 - 26 Dec: For Michael: a) an alarm for a worker that starts to refuse after a weekly server restart, yes or no; b) keep the old audio decoders open, or close them and refuse files with such sound.
 - 27 Dec: Michael, 27 Dec, on the alarm: "Prepare the alarm". PR 376 has it, on top of PR 370. It starts only once the environment's stack is updated with an e-mail address and a release has gone out. Still open for Michael: the old audio decoders.
+- 27 Dec: PRs 370 and 376 are merged. The upload alarm starts only once the environment's stack is updated with an e-mail address and a release has gone out.
+- 27 Dec: PR 377 has the Rust trial note for Michael to decide. It advises: no trial now, try a smaller ffprobe instead. If Michael agrees, that also settles the old audio decoders. Merging the page starts nothing.
 
 ### CMS-190
 from: CMS-185

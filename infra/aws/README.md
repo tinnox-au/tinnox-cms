@@ -54,7 +54,7 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 
 | Template | Stack name | Creates | About, per month |
 | --- | --- | --- | --- |
-| `environment.yml` | `tinnox-cms-test` | Network, the server with its fixed address and data disk, its role, log group, nightly disk snapshots, weekly patching, the key for secrets, the release document, optional DNS records | US$26 |
+| `environment.yml` | `tinnox-cms-test` | Network, the server with its fixed address and data disk, its role, log group, nightly disk snapshots, weekly patching, the key for secrets, the release document, the upload alarm (section 6), optional DNS records | US$26 |
 | `database.yml` | `tinnox-cms-test-database` | RDS PostgreSQL 17, one zone (the server's), 7 days of backups, in subnets with no route to the internet | US$21 |
 | `identity.yml` | `tinnox-cms-test-identity` | Cognito user pool with an authenticator app required, the sign-in pages, the API's app client | US$0 |
 | `delivery.yml` | `tinnox-cms-delivery` | Four image repositories, the GitHub identity provider, the deploy role | under US$1 |
@@ -134,6 +134,7 @@ In Sydney, in this order. For every stack:
      `sudo tail -f /var/log/tinnox-bootstrap.log`.
    - If it fails: read that log, then delete the stack. The server must be stopped first
      (EC2 console, Instance state, Stop), or the data disk may refuse to detach.
+   - `AlarmEmail`: who is told when uploads are refused (section 6, "The upload alarm").
    - When it is complete: update the stack with `TerminationProtection` true.
 2. **DNS**, if `HostedZoneId` was empty: three A records, `app.test.tinnox-one.com.au`,
    `player.test.tinnox-one.com.au` and `map.test.tinnox-one.com.au` (the public map page,
@@ -637,6 +638,59 @@ carries that text, or the page names a link Cognito does not show yet.
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
   release or an image names it.
 
+### The upload alarm
+
+The media worker refuses every upload while it cannot start the sandbox its parsers run in.
+A release checks that. The alarm `tinnox-cms-<environment>-uploads-refused` tells of a worker
+that starts to refuse later, for example when the weekly update brought another kernel. It
+goes off within about 15 minutes and clears by itself about as long after the worker has
+recovered. An e-mail goes to `AlarmEmail` both times.
+
+**To switch it on for an environment that exists**, add its address to the stack. Upload the
+template as in section 3, then make a change set in CloudShell first, because the template may
+hold other changes since the stack's last update:
+
+```bash
+aws cloudformation create-change-set --stack-name tinnox-cms-test --change-set-name upload-alarm --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-environment.yml --capabilities CAPABILITY_IAM --parameters ParameterKey=AlarmEmail,ParameterValue=… ParameterKey=EnvironmentName,UsePreviousValue=true ParameterKey=PortalHostName,UsePreviousValue=true ParameterKey=PlayerHostName,UsePreviousValue=true ParameterKey=MapHostName,UsePreviousValue=true ParameterKey=HostedZoneId,UsePreviousValue=true ParameterKey=ImageId,UsePreviousValue=true ParameterKey=InstanceType,UsePreviousValue=true ParameterKey=DataVolumeSizeGiB,UsePreviousValue=true ParameterKey=DataVolumeSnapshotId,UsePreviousValue=true ParameterKey=DataVolumeAttached,UsePreviousValue=true ParameterKey=TerminationProtection,UsePreviousValue=true ParameterKey=VpcCidr,UsePreviousValue=true ParameterKey=LogRetentionDays,UsePreviousValue=true
+```
+
+Leave out a parameter that the stack does not have yet; its default is used. A parameter left
+out by mistake goes back to its default. Look at the change set in the CloudFormation console:
+it should add `WorkerRefusingFilter`, `WorkerRefusingAlarm`, `AlarmTopic` and
+`AlarmTopicEmail`. **Do not run it if it replaces or changes `Server` or `DataVolume`**; see
+"Replacing the server". After it has run:
+
+1. Open the link in the e-mail that AWS sends to the address, within two days. Until then AWS
+   sends it nothing else, and after that the link is dead: empty `AlarmEmail`, then set it again.
+2. Release, if the running release is older than the alarm: its worker does not write the line
+   that the alarm counts.
+3. Test it, which does not touch the worker. Two e-mails must arrive: this one, and a second
+   when the alarm goes back to OK at its next check. Without them the alarm tells nobody.
+
+   ```bash
+   aws cloudwatch set-alarm-state --alarm-name tinnox-cms-test-uploads-refused --state-value ALARM --state-reason test
+   ```
+
+**When it goes off**, every upload is refused with "The server could not check this file when
+it was uploaded". Nothing else is affected, and files that were refused must be uploaded again.
+
+1. In the log group, search for `worker_mode`. The latest line lists what did not hold, in
+   `failures`.
+2. `the probe ended with 122`: the sandbox's Landlock step failed, most likely because the
+   running kernel does not have it switched on. On the server,
+   `cat /sys/kernel/security/lsm` must name `landlock`. If it does not, go back to the kernel
+   from before the update: `ls /boot/vmlinuz-*`, `sudo grubby --set-default /boot/vmlinuz-…`,
+   then restart the server. `Landlock is not available` without the 122 does not mean this: it
+   follows whenever the probe gave no answer.
+3. Only `the document canary` is named: PDFs fail and the rest would work. Set
+   `MEDIA_DOCUMENTS_ENABLED` to `false` among the API's parameters and release again.
+4. `did not run to its end` or `ran out of time`: the server was too busy. It clears by itself,
+   because the worker tests itself again every minute; if it does not, look at what keeps the
+   server busy.
+5. Anything else: the line names the step of the self-test that failed.
+
+There is no switch that runs the worker without its sandbox, on purpose.
+
 ### The sign-in pages' style
 
 Cognito's managed login pages are styled to match the portal: `ApiClientBranding` in
@@ -785,7 +839,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   organisation's management account.
 - A record of data events (each object or parameter read). The trail records management
   events only.
-- Alarms, dashboards, VPC flow logs: monitoring is left out of stage 0 on purpose.
+- Alarms but the upload alarm (section 6), dashboards, VPC flow logs: monitoring is left out
+  of stage 0 on purpose. So nothing tells of a server, an API or a media worker that is not
+  running at all.
 - S3 for media (month two), e-mail (off), a second zone, Melbourne.
 
 ## 9. Unverified pending runtime
@@ -826,6 +882,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   appears under the by-id name the set-up waits for; the set-up's report reaches the
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
+- The upload alarm (27 December 2026) has not been created on any stack: CloudFormation has not
+  read this version of `environment.yml`, `cfn-lint` was not run on it, and whether the
+  organisation's policies allow an SNS topic and an alarm is not known.
 - `release-files.yml`: created for the test site on 6 December 2026 (validated by
   CloudFormation; `cfn-lint` still not run). Seen then: the region policy allowed ACM in
   us-east-1 and the CloudFront function; a missing file answers 404; `Range` gives 206
