@@ -250,9 +250,21 @@ export interface PlaybackOptions {
 }
 
 /**
+ * A layout of a publication's schedule (CMS-203): its zones, `[0]` the main zone, each a
+ * rectangle in canvas pixels, already resolved for the target display, and the run it plays, an
+ * index into the schedule's `playlists`.
+ */
+export interface DraftScheduleLayout {
+  readonly zones: readonly { readonly rect: Rect; readonly playlist: number }[];
+}
+
+/**
  * The schedule of a publication: `playlists` are consecutive runs of the draft's `items`
- * (`[0]` is the default playlist) and `events` are the weekly rules in priority order, each
- * naming its playlist by index, with its first and its last day (CMS-199), null for no limit.
+ * (`[0]` is the default's: the default playlist, or the main zone of the default layout) and
+ * `events` are the weekly rules in priority order, each with its first and its last day
+ * (CMS-199), null for no limit. An event names its playlist or its layout by index, exactly one
+ * (CMS-203). `layouts` holds each layout once and is absent, never empty, when the schedule
+ * names none; `defaultLayout` is absent when run 0 fills the screen whenever no event wins.
  */
 export interface DraftSchedule {
   readonly playlists: readonly {
@@ -260,8 +272,11 @@ export interface DraftSchedule {
     readonly transition: Transition;
     readonly shuffle: boolean;
   }[];
+  readonly layouts?: readonly DraftScheduleLayout[] | undefined;
+  readonly defaultLayout?: number | undefined;
   readonly events: readonly {
-    readonly playlist: number;
+    readonly playlist?: number | undefined;
+    readonly layout?: number | undefined;
     readonly days: readonly boolean[];
     readonly start: string;
     readonly end: string;
@@ -302,7 +317,7 @@ export interface PublicationDraft {
   readonly rotation: Rotation;
   readonly workingHours: WorkingHours | null;
   readonly timeZone: string;
-  /** Null unless an event of the assigned schedule uses a playlist other than its default. */
+  /** Null unless the assigned schedule can show more than one scene (a playlist, or a layout). */
   readonly schedule: DraftSchedule | null;
   /** Null unless a layout is assigned. Never set together with `schedule`. */
   readonly zones: readonly DraftZone[] | null;

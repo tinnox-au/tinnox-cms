@@ -107,7 +107,13 @@ async function renderEditor(
   return render(
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: false, wayfinding, directory: false, manifestV8: false },
+        features: {
+          webPages: false,
+          wayfinding,
+          directory: false,
+          manifestV8: false,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>

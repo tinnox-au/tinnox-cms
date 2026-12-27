@@ -21,7 +21,8 @@
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
- *   - DIRECTORY_APPS_ENABLED and MANIFEST_V8_ENABLED are exactly "true" or "false";
+ *   - DIRECTORY_APPS_ENABLED, MANIFEST_V8_ENABLED and MANIFEST_V9_ENABLED are exactly "true" or
+ *     "false", and version 9 is on only with version 8;
  *   - WEB_PAGES_ENABLED is exactly "true" or "false"; WEB_PAGES_TEST_SUFFIX, when set, is a name
  *     under the reserved .test domain.
  * Extra rules when NODE_ENV=production:
@@ -217,6 +218,17 @@ const EnvSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   /**
+   * Whatever only manifest version 9 carries (CMS-203; docs/portal-v2/schedule-layouts.md section
+   * 5.3, decided 2026-12-27): "true" lets it be pushed; "false" (default) holds it back until the
+   * environment's players read version 9. Layouts in schedules need it. It needs
+   * MANIFEST_V8_ENABLED, because version 9 carries what version 8 does. Any other value stops the
+   * API at start-up.
+   */
+  MANIFEST_V9_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
    * The end-to-end stack only (design section 9): one name under the reserved `.test` domain
    * whose hosts a web page's address may name, where the address rules refuse every other
    * reserved name. Production refuses to set it (T16). Lower case, as a host is after parsing.
@@ -398,6 +410,8 @@ export interface AppConfig {
   readonly directoryAppsEnabled: boolean;
   /** MANIFEST_V8_ENABLED: what only manifest version 8 carries may be saved and pushed (CMS-199). */
   readonly manifestV8Enabled: boolean;
+  /** MANIFEST_V9_ENABLED: what only manifest version 9 carries may be pushed (CMS-203). */
+  readonly manifestV9Enabled: boolean;
   /** Web pages on screens (CMS-18). */
   readonly webPages: {
     /** WEB_PAGES_ENABLED: the environment's switch. The organisation's flag is the other. */
@@ -826,6 +840,11 @@ export function loadConfig(
   if (e.SESSION_IDLE_TIMEOUT_SECONDS > e.SESSION_TTL_SECONDS) {
     problems.push('SESSION_IDLE_TIMEOUT_SECONDS must not exceed SESSION_TTL_SECONDS');
   }
+  if (e.MANIFEST_V9_ENABLED && !e.MANIFEST_V8_ENABLED) {
+    problems.push(
+      'MANIFEST_V9_ENABLED needs MANIFEST_V8_ENABLED to be true as well: version 9 carries what version 8 does',
+    );
+  }
 
   if (problems.length > 0 || limits === undefined || 'problem' in trustProxy) {
     throw new ConfigError(problems);
@@ -864,6 +883,7 @@ export function loadConfig(
     mediaDocumentsEnabled: e.MEDIA_DOCUMENTS_ENABLED,
     directoryAppsEnabled: e.DIRECTORY_APPS_ENABLED,
     manifestV8Enabled: e.MANIFEST_V8_ENABLED,
+    manifestV9Enabled: e.MANIFEST_V9_ENABLED,
     webPages: Object.freeze({ enabled: e.WEB_PAGES_ENABLED, addressRules: webAddressRules }),
     trustProxy: 'value' in trustProxy ? trustProxy.value : false,
     secureCookies,

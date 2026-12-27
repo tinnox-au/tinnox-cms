@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  measureWayfindingV2,
   parseWayfindingMapV2,
   WAYFINDING_V2_LIMITS,
   WAYFINDING_VERSION_MAX_WARNING_CODES,
@@ -51,6 +52,7 @@ import {
   wayfindingV2Fixture,
   type Metres,
 } from './wayfinding-v2.test-support.ts';
+import { walkToRoom, westernFixture } from './wayfinding-west.test-support.ts';
 import { at, metresBetween } from './wayfinding.test-support.ts';
 import { WORKED_TEST_TIMEOUT_MS, workedMs } from './worked-ms.test-support.ts';
 
@@ -173,6 +175,22 @@ describe('the building fixture', () => {
     const again = accepted(checkWayfindingMapV2(JSON.parse(JSON.stringify(checked.map))));
     expect(again.checked.map).toEqual(checked.map);
     expect(again.warnings).toEqual([]);
+  });
+
+  it('gives the same route and directions with the whole site west of Greenwich', () => {
+    const site = westernFixture();
+    expect(measureWayfindingV2(site).east).toBeLessThan(0);
+    const east = accepted(checkWayfindingMapV2(wayfindingV2Fixture()));
+    const west = accepted(checkWayfindingMapV2(site));
+    expect(west.warnings).toEqual([]);
+
+    const original = walkToRoom(east.checked);
+    const moved = walkToRoom(west.checked);
+    expect(moved.legs).toEqual(original.legs);
+    expect(moved.connectors).toEqual(original.connectors);
+    expect(moved.lengthM).toBeCloseTo(original.lengthM, 6);
+    expect(moved.timeS).toBeCloseTo(original.timeS, 6);
+    expect(moved.directions).toEqual(original.directions);
   });
 
   it('passes anywhere on the globe a map may lie', () => {

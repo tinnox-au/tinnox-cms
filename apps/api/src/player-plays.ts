@@ -30,6 +30,8 @@
 import {
   ABSOLUTE,
   isPlayTimeUncertain,
+  MANIFEST_V9_MAX_LAYOUTS,
+  MANIFEST_V9_MAX_RUNS,
   PLAY_RECORD_MAX_AGE_MS,
   PLAY_RECORD_MAX_AHEAD_MS,
   PLAY_RECORD_MAX_DURATION_MS,
@@ -66,7 +68,7 @@ export const PLAY_DROP_REASONS = [
   'publication',
   /** `itemIndex` is past the end of the publication's list. */
   'item_index',
-  /** `zone` is not the run of the list the index lies in (0 for a manifest before version 5). */
+  /** The manifest never shows the item in `zone` (before version 5, any zone but 0). */
   'zone',
   /** More passes than fit in `durationMs` at the item's own duration. */
   'plays',
@@ -77,8 +79,11 @@ export type PlayDropReason = (typeof PLAY_DROP_REASONS)[number];
 
 /** What the stored manifest says about one item of one publication. */
 export interface PlayItemFacts {
-  /** The run of `assets` the index lies in: the zone of a layout, 0 without one. */
-  readonly zone: number;
+  /**
+   * The run of `assets` the index lies in: the zone of a layout, 0 without one. A list when the
+   * schedule shows layouts (version 9): every zone some scene shows the item's run in.
+   */
+  readonly zone: number | readonly number[];
   /** The item's own duration in the manifest: its hold, or a video's natural length. */
   readonly durationMs: number;
   /** Exactly one of the two, as play_record_one_item asks. */
@@ -91,7 +96,15 @@ export interface PlayItemRow {
   readonly ord: number;
   readonly schema_version: unknown;
   readonly zones: unknown;
+  /** The schedule block when it has layouts, on one row of each publication; null on the others. */
+  readonly schedule: unknown;
   readonly item: unknown;
+}
+
+/** One run of a schedule that shows layouts: the index after its last item, and its zones. */
+export interface PlayRun {
+  readonly end: number;
+  readonly zones: readonly number[];
 }
 
 const StoredItemSchema = z.union([
@@ -124,27 +137,85 @@ const StoredZonesSchema = z
   .array(z.looseObject({ count: z.number().int().positive().max(ABSOLUTE.maxPlaylistItems) }))
   .min(1)
   .max(ABSOLUTE.maxLayoutZones);
+const RunIndexSchema = z
+  .number()
+  .int()
+  .nonnegative()
+  .max(MANIFEST_V9_MAX_RUNS - 1);
+/** Only what the zone check needs of a schedule with layouts. */
+const StoredLayoutScheduleSchema = z.object({
+  playlists: z
+    .array(z.object({ count: z.number().int().positive().max(ABSOLUTE.maxPlaylistItems) }))
+    .min(1)
+    .max(MANIFEST_V9_MAX_RUNS),
+  layouts: z
+    .array(
+      z.object({
+        zones: z
+          .array(z.object({ playlist: RunIndexSchema }))
+          .min(1)
+          .max(ABSOLUTE.maxLayoutZones),
+      }),
+    )
+    .min(1)
+    .max(MANIFEST_V9_MAX_LAYOUTS),
+  events: z
+    .array(z.object({ playlist: RunIndexSchema.optional() }))
+    .max(ABSOLUTE.maxScheduleEvents),
+});
+
+/**
+ * The zones each run of a version 9 schedule with layouts may be shown in (CMS-203,
+ * docs/portal-v2/schedule-layouts.md section 3.7), worked out once for each publication:
+ * - zone 0 for run 0, the default's: the whole screen, or the default layout's main zone;
+ * - zone 0 for a run an event shows on the whole screen;
+ * - zone z for a run that is zone z of some layout.
+ * `manifest` when it does not read as such a schedule, as for `playItemFacts`.
+ */
+export function playScheduleRuns(schedule: unknown): readonly PlayRun[] | 'manifest' {
+  const read = StoredLayoutScheduleSchema.safeParse(schedule);
+  if (!read.success) return 'manifest';
+  const { playlists, layouts, events } = read.data;
+  const placed = [
+    { run: 0, zone: 0 },
+    ...events.flatMap(({ playlist }) => (playlist === undefined ? [] : { run: playlist, zone: 0 })),
+    ...layouts.flatMap(({ zones }) => zones.map(({ playlist }, zone) => ({ run: playlist, zone }))),
+  ];
+  const zonesOf = playlists.map(() => new Set<number>());
+  for (const { run, zone } of placed) {
+    const zones = zonesOf[run];
+    if (zones === undefined) return 'manifest';
+    zones.add(zone);
+  }
+  let end = 0;
+  return playlists.map(({ count }, run) => {
+    end += count;
+    return { end, zones: [...(zonesOf[run] ?? [])] };
+  });
+}
 
 /**
  * The facts of one item, from what `PLAY_ITEMS_SQL` read of the stored manifest:
  * - `item_index` when the index is past the end of the list (the row's `item` is null);
  * - `manifest` when what is stored there does not read as an item, or a version 5 manifest's
- *   zones do not cover the index. Publishing validates a manifest before it stores it and a
+ *   zones, or the runs of a schedule with layouts, do not cover the index. Publishing validates a manifest before it stores it and a
  *   publication never changes, so this is a fault of the server's data, not of the player.
  *
  * A version 5 manifest has zones, and a later one (CMS-18, CMS-117, CMS-199) has them when it has
  * a layout; no version before 5 has any. A version 4 manifest's playlists are runs of the same
  * list too (`manifestPlaylists`), as are a later one's with a schedule, but they all play in the
- * one main zone, so their zone is 0.
+ * one main zone, so their zone is 0. Only a schedule that shows layouts (version 9) puts a run in
+ * other zones: `runs` is what `playScheduleRuns` read of it, absent for every other manifest.
  */
 export function playItemFacts(
   row: PlayItemRow,
   itemIndex: number,
+  runs?: readonly PlayRun[] | 'manifest',
 ): PlayItemFacts | 'item_index' | 'manifest' {
   if (row.item === null || row.item === undefined) return 'item_index';
   const item = StoredItemSchema.safeParse(row.item);
   if (!item.success) return 'manifest';
-  let zone = 0;
+  let zone: PlayItemFacts['zone'] = 0;
   if (row.schema_version === 5 || (row.zones !== null && row.zones !== undefined)) {
     const zones = StoredZonesSchema.safeParse(row.zones);
     if (!zones.success) return 'manifest';
@@ -158,6 +229,10 @@ export function playItemFacts(
       from += run.count;
     }
     if (zone === -1) return 'manifest';
+  } else if (runs !== undefined) {
+    const run = runs === 'manifest' ? undefined : runs.find(({ end }) => itemIndex < end);
+    if (run === undefined) return 'manifest';
+    zone = run.zones;
   }
   const data = item.data;
   return data.kind === 'app' || data.kind === 'web' || data.kind === 'wayfinding'
@@ -204,7 +279,8 @@ export function playRecordProblem(
   if (time !== null) return time;
   if (facts === undefined) return 'publication';
   if (typeof facts === 'string') return facts;
-  if (record.zone !== facts.zone) return 'zone';
+  const { zone } = facts;
+  if (typeof zone === 'number' ? record.zone !== zone : !zone.includes(record.zone)) return 'zone';
   if (record.plays > maxPlaysOf(record.durationMs, facts.durationMs)) return 'plays';
   return null;
 }
@@ -265,6 +341,9 @@ export const PLAY_BATCH_FACTS_SQL = `SELECT now() AS received_at,
  * A pair whose publication is not found gives no row; an index past the end gives a null item.
  * `zones` is null for every manifest but version 5 and one of a later version with a layout.
  *
+ * `schedule` is null but for a schedule that shows layouts (version 9), and then comes back on the
+ * first of the publication's rows only: it is large, and one answer serves all of its records.
+ *
  * Each publication's manifest is read and decompressed once, however many of its items are
  * asked for: a stored manifest of 500 items is compressed out of line, and every `->` on the
  * column itself would decompress it again, up to 300 times for a batch of 100 records. The
@@ -287,8 +366,13 @@ export const PLAY_ITEMS_SQL = `WITH m AS MATERIALIZED (
 SELECT n.ord::int AS ord,
   m.d -> 'schemaVersion' AS schema_version,
   m.d -> 'zones' AS zones,
+  CASE WHEN n.ord = n.first_ord AND m.d -> 'schedule' ? 'layouts'
+    THEN m.d -> 'schedule' END AS schedule,
   m.d -> 'assets' -> n.item_index AS item
-FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS n(publication_id, item_index, ord)
+FROM (
+  SELECT publication_id, item_index, ord, min(ord) OVER (PARTITION BY publication_id) AS first_ord
+  FROM unnest($2::uuid[], $3::int[]) WITH ORDINALITY AS named(publication_id, item_index, ord)
+) n
 JOIN m ON m.id = n.publication_id`;
 
 /** How many stored records are read around each new one to look for an overlap. */
@@ -476,9 +560,18 @@ export async function storePlayBatch(
       ],
       { prepared: true },
     );
+    // The rows come in any order, so every schedule is read before the first item is judged.
+    const publicationOf = (row: PlayItemRow): string =>
+      asked[row.ord - 1]?.[1].publicationId.toLowerCase() ?? '';
+    const runs = new Map<string, readonly PlayRun[] | 'manifest'>();
+    for (const row of items.rows) {
+      if (row.schedule !== null) runs.set(publicationOf(row), playScheduleRuns(row.schedule));
+    }
     for (const row of items.rows) {
       const pair = asked[row.ord - 1];
-      if (pair !== undefined) facts.set(pair[0], playItemFacts(row, pair[1].itemIndex));
+      if (pair !== undefined) {
+        facts.set(pair[0], playItemFacts(row, pair[1].itemIndex, runs.get(publicationOf(row))));
+      }
     }
   }
 

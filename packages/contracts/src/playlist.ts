@@ -415,6 +415,12 @@ export const PUBLISH_REJECTION_CODES = [
   // An event of a schedule has a date (CMS-199) while MANIFEST_V8_ENABLED is off: the screens'
   // players do not read manifest version 8 yet.
   'schedule_dates_not_enabled',
+  // An event or the default of a schedule shows a layout (CMS-203) while MANIFEST_V9_ENABLED is
+  // off: the screens' players do not read manifest version 9 yet.
+  'schedule_layouts_not_enabled',
+  // A layout that an event of a schedule names no longer exists. Only in a push plan, which
+  // reads without locks: in a push the foreign key and the share lock hold the layout.
+  'layout_missing',
   // The organisation is in try-out or its licences have ended (docs/licence-phase-1-build-spec.md
   // section 6.3): the one issue of every screen it publishes or pushes to, decided before the
   // content is checked.

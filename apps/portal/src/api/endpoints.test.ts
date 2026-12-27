@@ -365,7 +365,13 @@ async function harness(
             csrfToken: CSRF,
             expiresAt: AT,
             limits: DEFAULT_LIMITS,
-            features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
+            features: {
+              webPages: false,
+              wayfinding: false,
+              directory: true,
+              manifestV8: true,
+              manifestV9: false,
+            },
             licence: {
               state: 'active',
               screens: { limit: 10, inUse: 0, drop: null },

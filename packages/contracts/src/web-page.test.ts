@@ -221,8 +221,14 @@ describe('web page settings and shapes', () => {
     expect(WebPageDtoSchema.safeParse({ ...dto, settings: {} }).success).toBe(false);
   });
 
-  it('tells the portal whether web pages, wayfinding, directories and manifest version 8 are on, and nothing else', () => {
-    const features = { webPages: true, wayfinding: false, directory: true, manifestV8: false };
+  it('tells the portal whether web pages, wayfinding, directories and manifest versions 8 and 9 are on, and nothing else', () => {
+    const features = {
+      webPages: true,
+      wayfinding: false,
+      directory: true,
+      manifestV8: false,
+      manifestV9: false,
+    };
     expect(SessionFeaturesSchema.safeParse(features).success).toBe(true);
     for (const name of Object.keys(features)) {
       const { [name as keyof typeof features]: _left, ...rest } = features;

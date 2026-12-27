@@ -19,6 +19,7 @@ import {
 import { mediaLoadProblem } from '../../lib/mediaDetailState.ts';
 import { memberLabel } from '../../lib/users.ts';
 import {
+  noStartLabel,
   opensLabel,
   VERSION_STATUS_LABELS,
   WAYFINDING_OFF,
@@ -168,12 +169,13 @@ export function WayfindingMapPage() {
   const [changed, setChanged] = useState<string | null>(null);
 
   const view = state.status === 'ready' ? state.data : null;
-  // The published version's places, for a new link's starting place: only a reader who may make
-  // links reads the document (it holds hidden features: map.write, which every map.link role has).
+  // The published version's places, for a new link's starting place and for the place a link's
+  // address leads to. A reader of documents only (it holds hidden features), also while read-only
+  // or switched off: an address that leads to a place changes nothing.
   const publishedId = view?.map.publishedVersionId ?? null;
   const publishedCheck = useCheckedVersion(
     id,
-    canLink ? publishedId : null,
+    canRead ? publishedId : null,
     publishedId === null ? null : (checkedHere.get(publishedId) ?? null),
   );
   if (reloadFrom !== null && view !== null && state.status === 'ready') {
@@ -260,7 +262,7 @@ export function WayfindingMapPage() {
   const publishedPlaces =
     publishedCheck.status === 'ready' ? (publishedCheck.data?.preview.places ?? null) : null;
   const placeName = (ref: string | null): string => {
-    if (ref === null) return 'None: visitors choose';
+    if (ref === null) return noStartLabel(publishedPlaces ?? []);
     const place = publishedPlaces?.find((item) => item.ref.toLowerCase() === ref.toLowerCase());
     return place === undefined ? ref : `${place.name} (${place.level})`;
   };
@@ -449,6 +451,8 @@ export function WayfindingMapPage() {
         <MenuItem
           icon={QrCode}
           onSelect={() => {
+            // Read again: the window offers the places of the version published now.
+            reload();
             setShowingCode(link);
           }}
         >
@@ -753,6 +757,7 @@ export function WayfindingMapPage() {
       <LinkCodeDialog
         link={showingCode}
         publicTitle={map.publicTitle}
+        published={publishedCheck}
         onClose={() => {
           setShowingCode(null);
         }}

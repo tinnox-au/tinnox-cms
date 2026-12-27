@@ -42,7 +42,13 @@ beforeEach(() => {
   serveOrganisation();
   vi.mocked(apiClient.loadSession).mockResolvedValue(
     sessionFor('owner', {
-      features: { webPages: true, wayfinding: true, directory: true, manifestV8: true },
+      features: {
+        webPages: true,
+        wayfinding: true,
+        directory: true,
+        manifestV8: true,
+        manifestV9: false,
+      },
     }),
   );
 });

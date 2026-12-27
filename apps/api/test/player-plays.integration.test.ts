@@ -24,6 +24,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   ABSOLUTE,
+  ManifestV9Schema,
   PLAY_BATCHES_PER_MINUTE,
   PLAY_RECORD_MAX_AGE_MS,
   PLAY_RECORD_MAX_AHEAD_MS,
@@ -42,6 +43,7 @@ import {
   PLAY_ITEMS_SQL,
   PLAY_OVERLAP_SQL,
   playOverlapValues,
+  type PlayItemRow,
 } from '../src/player-plays.ts';
 import {
   appItem,
@@ -656,6 +658,165 @@ describe('POST /player/plays', () => {
       const next = envelope([rec(s.publicationId, { endedAt: ago(15_000) })]);
       expect(await replyOf(await send(s.player, next))).toMatchObject({ stored: 1 });
       expect(logged(next['batchId'])).toEqual([]);
+    });
+  });
+
+  describe('a version 9 publication, whose schedule shows layouts (CMS-203)', () => {
+    /** Two zones side by side, playing these runs. */
+    const layout = (main: number, side: number): Json => ({
+      zones: [main, side].map((playlist, i) => ({
+        rect: { x: i * 100, y: 0, width: 100, height: 100 },
+        playlist,
+      })),
+    });
+    const event = (shows: Json): Json => ({
+      ...shows,
+      days: [true, true, true, true, true, true, true],
+      start: '09:00',
+      end: '17:00',
+      startDate: null,
+      endDate: null,
+    });
+    /**
+     * Stores a version 9 publication of `runs` runs of one item each, the screen's own items over
+     * and over, as the runtime role: no route writes version 9 yet.
+     */
+    async function publishV9(
+      s: Screen,
+      runs: number,
+      layouts: Json[],
+      events: Json[],
+    ): Promise<string> {
+      const id = randomUUID();
+      const cut = { transition: 'cut', shuffle: false };
+      await withOrg(
+        t.testSql('stores a version 9 publication, which no route makes yet'),
+        orgA.orgId,
+        async (tx) => {
+          const { rows } = await tx.query<{ manifest: { assets: Json[] } & Json }>(
+            'SELECT manifest FROM publication WHERE id = $1 AND org_id = app_org_id()',
+            [s.publicationId],
+          );
+          const like = rows[0]?.manifest;
+          if (like === undefined) throw new Error('the screen has no publication');
+          const assets = Array.from({ length: runs }, (_, i) => ({
+            availableFrom: null,
+            availableUntil: null,
+            ...like.assets[i % like.assets.length],
+          }));
+          const manifest = ManifestV9Schema.parse({
+            contentRect: null,
+            timeZone: 'Australia/Sydney',
+            rotation: 0,
+            workingHours: null,
+            ...like,
+            ...cut,
+            schemaVersion: 9,
+            publicationId: id,
+            assets,
+            schedule: { playlists: assets.map(() => ({ count: 1, ...cut })), layouts, events },
+          });
+          await tx.query(
+            `INSERT INTO publication
+               (id, org_id, display_id, playlist_id, manifest, idempotency_key, created_by)
+             SELECT $2::uuid, org_id, display_id, playlist_id, $3::jsonb, $2::uuid::text, created_by
+             FROM publication WHERE id = $1 AND org_id = app_org_id()`,
+            [s.publicationId, id, JSON.stringify(manifest)],
+          );
+        },
+      );
+      return id;
+    }
+
+    it('stores a record that names a second zone of a scheduled layout, and drops one that names a zone the document never puts the run in', async () => {
+      const s = await playing(alice, orgA, 'Layouts in a schedule', 4);
+      // Run 2 is the second zone of the layout and an event on the whole screen.
+      const publicationId = await publishV9(
+        s,
+        4,
+        [layout(1, 2)],
+        [event({ layout: 0 }), event({ playlist: 2 }), event({ playlist: 3 })],
+      );
+      // The same items in another schedule of the same batch: here run 3 is the second zone.
+      const other = await publishV9(
+        s,
+        4,
+        [layout(1, 3)],
+        [event({ layout: 0 }), event({ playlist: 2 })],
+      );
+      const batch = envelope([
+        rec(publicationId, { itemIndex: 0, zone: 0, endedAt: ago(90_000) }),
+        rec(publicationId, { itemIndex: 1, zone: 0, endedAt: ago(80_000) }),
+        rec(publicationId, { itemIndex: 2, zone: 1, endedAt: ago(80_000) }),
+        rec(publicationId, { itemIndex: 2, zone: 0, endedAt: ago(70_000) }),
+        rec(other, { itemIndex: 3, zone: 1, endedAt: ago(60_000) }),
+        // The main zone's run in the second, a run only ever on the whole screen, a zone the
+        // layout does not have, and run 3 of the other schedule on the whole screen.
+        rec(publicationId, { itemIndex: 1, zone: 1 }),
+        rec(publicationId, { itemIndex: 3, zone: 1 }),
+        rec(publicationId, { itemIndex: 2, zone: 2 }),
+        rec(other, { itemIndex: 3, zone: 0 }),
+        // The screen's older publication has no zones: judged as before, in the same batch.
+        rec(s.publicationId, { itemIndex: 2, zone: 0, endedAt: ago(50_000) }),
+        rec(s.publicationId, { itemIndex: 2, zone: 1 }),
+        rec(publicationId, { itemIndex: 4, zone: 1 }),
+      ]);
+      expect(await replyOf(await send(s.player, batch))).toEqual({
+        stored: 6,
+        dropped: 6,
+        duplicate: false,
+      });
+      expect(
+        (await recordsOf(orgA, s.id)).map((r) => [
+          r.publication_id,
+          r.item_index,
+          r.zone,
+          r.media_id,
+        ]),
+      ).toEqual([
+        [publicationId, 0, 0, s.mediaIds[0]],
+        [publicationId, 1, 0, s.mediaIds[1]],
+        [publicationId, 2, 1, s.mediaIds[2]],
+        [publicationId, 2, 0, s.mediaIds[2]],
+        [other, 3, 1, s.mediaIds[3]],
+        [s.publicationId, 2, 0, s.mediaIds[2]],
+      ]);
+      expect(await batchesOf(orgA, s.id)).toMatchObject([{ records: 6, dropped: 6 }]);
+      expect(logged(batch['batchId'])).toMatchObject([{ droppedBy: { zone: 5, item_index: 1 } }]);
+    });
+
+    it('reads the schedule block once for each publication, for a hundred records', async () => {
+      const s = await playing(alice, orgA, 'One read of the schedule');
+      const events = Array.from({ length: 50 }, (_, i) => event({ layout: i }));
+      const layouts = Array.from({ length: 50 }, (_, i) => layout(i * 2, i * 2 + 1));
+      const first = await publishV9(s, 100, layouts, events);
+      const second = await publishV9(s, 100, layouts, events);
+      const itemsOf = (named: string[]) =>
+        withOrg(reading(), orgA.orgId, async (tx) => {
+          const { rows } = await tx.query<PlayItemRow>(PLAY_ITEMS_SQL, [
+            s.id,
+            named,
+            named.map((_, i) => i),
+            [...new Set(named)],
+          ]);
+          expect(rows).toHaveLength(100);
+          return rows.filter((row) => row.schedule !== null).map((row) => named[row.ord - 1]);
+        });
+      expect(await itemsOf(Array.from({ length: 100 }, () => first))).toEqual([first]);
+      const two = Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? first : second));
+      expect((await itemsOf(two)).sort()).toEqual([first, second].sort());
+      // A publication without scheduled layouts gives none.
+      expect(await itemsOf(Array.from({ length: 100 }, () => s.publicationId))).toEqual([]);
+
+      // The route accepts each of the hundred in the zone its run is in.
+      const records = Array.from({ length: 100 }, (_, i) =>
+        rec(first, { itemIndex: i, zone: i % 2, endedAt: ago(20_000 + i * 6000) }),
+      );
+      expect(await replyOf(await send(s.player, envelope(records)))).toEqual({
+        stored: 100,
+        dropped: 0,
+        duplicate: false,
+      });
     });
   });
 

@@ -405,20 +405,27 @@ describe('apps', () => {
   });
 });
 
-describe('the version 8 switch (MANIFEST_V8_ENABLED, CMS-199)', () => {
-  it('is manifestV8 in the session, and neither it nor the directory switch turns the other on', async () => {
-    const org = await createOrg('Version 8 switch');
-    for (const [setting, expected] of [
-      ['MANIFEST_V8_ENABLED', { directory: false, manifestV8: true }],
-      ['DIRECTORY_APPS_ENABLED', { directory: true, manifestV8: false }],
+describe('the manifest version switches (MANIFEST_V8_ENABLED, CMS-199; MANIFEST_V9_ENABLED, CMS-203)', () => {
+  it('are manifestV8 and manifestV9 in the session, and no switch turns another on', async () => {
+    const org = await createOrg('Version switches');
+    for (const [settings, expected] of [
+      [['MANIFEST_V8_ENABLED'], { directory: false, manifestV8: true, manifestV9: false }],
+      // Version 9 needs version 8 (config.ts).
+      [
+        ['MANIFEST_V8_ENABLED', 'MANIFEST_V9_ENABLED'],
+        { directory: false, manifestV8: true, manifestV9: true },
+      ],
+      [['DIRECTORY_APPS_ENABLED'], { directory: true, manifestV8: false, manifestV9: false }],
     ] as const) {
-      const api = await startTestApp({ [setting]: 'true' });
+      const api = await startTestApp(
+        Object.fromEntries(settings.map((setting) => [setting, 'true'])),
+      );
       try {
         const operator = await signIn(api, org);
         const session = SessionResponseSchema.parse(
           await (await operator.fetch('/api/session')).json(),
         );
-        expect(session.authenticated && session.features, setting).toMatchObject(expected);
+        expect(session.authenticated && session.features, settings.join()).toMatchObject(expected);
       } finally {
         await api.close();
       }
