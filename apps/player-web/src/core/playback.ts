@@ -359,9 +359,12 @@ export class PlaybackLoop {
    * Set by wake() and cleared at each read of the active version. A wake that comes while an
    * item is being prepared or revealed, when there is no wait to end yet, ends the hold that
    * follows: without it the wake would be lost, and the zone would hold an item of the previous
-   * publication for its whole time.
+   * publication for its whole time. A publication's id when every wake since that read was for
+   * its activation (the last one's), `true` when one was for every item, null when none came.
    */
-  #woken = false;
+  #woken: string | true | null = null;
+  /** The publication of the still or the app on hold; null while nothing is held. */
+  #held: string | null = null;
   /** True from the moment a video is chosen until the next read: a wake cannot end its hold. */
   #inVideo = false;
   #running = false;
@@ -389,13 +392,15 @@ export class PlaybackLoop {
 
   /**
    * Ends an idle wait or a still image's hold early (a version was just activated), also one
-   * that has not begun yet because the item is still being revealed. Never cuts a video. Returns
-   * whether the loop now reads the active version without first playing a video to its end.
+   * that has not begun yet because the item is still being revealed. Never cuts a video, nor an
+   * item of `activated`, the publication that was just activated: the loop may have read it
+   * between its storing and this wake, and its first item keeps its time. Without `activated`
+   * every still's hold ends. Returns whether no video keeps the loop from its next read.
    * Call it through PlaybackSession.wake(), which wakes every zone (LYX-02).
    */
-  wake(): boolean {
-    this.#woken = true;
-    this.#wake?.abort();
+  wake(activated?: string): boolean {
+    if (this.#woken !== true) this.#woken = activated ?? true;
+    if (this.#woken !== this.#held) this.#wake?.abort();
     return !this.#inVideo;
   }
 
@@ -408,7 +413,7 @@ export class PlaybackLoop {
 
     while (!signal.aborted) {
       // A wake from here on is for the read below or the hold after it.
-      this.#woken = false;
+      this.#woken = null;
       this.#inVideo = false;
       let active: Manifest | null;
       try {
@@ -592,8 +597,10 @@ export class PlaybackLoop {
       // may end its hold early (wake). A video is always allowed to finish.
       const wake = new AbortController();
       this.#wake = wake;
-      // Woken while the item was being revealed: the reveal has finished, and the hold ends now.
-      if (this.#woken) wake.abort();
+      this.#held = step.manifest.publicationId;
+      // Woken while the item was being revealed: the reveal has finished, and the hold ends now,
+      // unless the wake was for the publication the item belongs to.
+      if (this.#woken !== null && this.#woken !== this.#held) wake.abort();
       let end: ItemEnd = 'completed';
       try {
         // With a schedule (v4) the hold sleeps in parts to the next wall-clock minute and ends
@@ -635,6 +642,7 @@ export class PlaybackLoop {
         end = 'cut';
       } finally {
         this.#wake = null;
+        this.#held = null;
       }
       return end;
     }
@@ -702,7 +710,7 @@ export class PlaybackLoop {
     const wake = new AbortController();
     this.#wake = wake;
     // Woken since the last read (while an item failed, say): look again at once.
-    if (this.#woken) wake.abort();
+    if (this.#woken !== null) wake.abort();
     try {
       await sleep(ms, AbortSignal.any([signal, wake.signal]));
     } catch {
