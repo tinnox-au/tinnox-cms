@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import centreText from '../test-site/shopping-centre.json?raw';
 import yardText from '../test-site/yard.json?raw';
-import { startWhole } from './app.test-support.ts';
+import { startWhole, stopPagesAfterEach } from './app.test-support.ts';
+import type { AppDependencies } from './app.ts';
 import { parseFragment } from './core/fragment.ts';
 import { checkSite } from './core/site.ts';
 import { shareAddress } from './platform/share.ts';
@@ -13,6 +14,8 @@ import './styles.css';
 
 const LINK = `https://map.example.test/#t=${'A'.repeat(43)}`;
 const COPIED = 'The address of this route is copied. Paste it into a message to share the route.';
+const COPIED_NO_START = 'The address is copied. It holds your destination, not where you are.';
+const SHARED_NO_START = 'The address you shared holds your destination, not where you are.';
 const FAILED =
   'This browser could not share or copy the route. Open the map in your phone’s main browser and try again.';
 
@@ -31,6 +34,16 @@ const refOf = (name: string): string => {
 const DESK = refOf('Information Desk');
 const SHOP = refOf('Tansy Tea House');
 
+/** A point on an outdoor path of the map, where a position can be used. */
+const [LON = 0, LAT = 0] = (() => {
+  const { map } = checked(centreText);
+  const outdoor = map.levels.features.find(({ properties }) => properties.outdoor)?.properties.ref;
+  return (
+    map.paths.features.find(({ properties }) => properties.level === outdoor)?.geometry
+      .coordinates[0] ?? []
+  );
+})();
+
 const byId = (id: string): HTMLElement => {
   const found = document.getElementById(id);
   if (found === null) throw new Error(`no #${id}`);
@@ -41,7 +54,11 @@ const button = () => byId('share');
 const note = () => byId('share-note');
 
 /** The page opened through a link with these values after its token. */
-async function open(values: string, map = centreText): Promise<void> {
+async function open(
+  values: string,
+  map = centreText,
+  overrides: Partial<AppDependencies> = {},
+): Promise<void> {
   startWhole(
     {
       kind: 'link',
@@ -52,7 +69,7 @@ async function open(values: string, map = centreText): Promise<void> {
       checked: checked(map),
       warnings: [],
     },
-    { link: parseFragment(new URL(`${LINK}${values}`).hash), share: shareAddress },
+    { link: parseFragment(new URL(`${LINK}${values}`).hash), share: shareAddress, ...overrides },
   );
   await vi.waitFor(() => {
     expect(document.querySelector('#destination-picker .picker')).not.toBeNull();
@@ -71,10 +88,10 @@ function browserHas(ways: {
   });
 }
 
+stopPagesAfterEach();
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'share');
   Reflect.deleteProperty(navigator, 'clipboard');
-  document.body.replaceChildren();
 });
 
 describe('“Share this route”', () => {
@@ -117,6 +134,78 @@ describe('“Share this route”', () => {
     document.querySelector<HTMLInputElement>('input[value="step_free"]')?.click();
     expect(seen(button())).toBe(true);
     expect(seen(note())).toBe(false);
+  });
+
+  /** A route from the desk, whose start is then changed to the phone's position. */
+  const startAtPosition = async (fix: boolean) => {
+    await open(`&from=${DESK}&to=${SHOP}`, centreText, {
+      positionWatch: {
+        start: (onFix) => {
+          if (fix) onFix({ lon: LON, lat: LAT, accuracyM: 5, at: Date.now(), headingDeg: null });
+          return () => undefined;
+        },
+      },
+    });
+    byId('start-field').click();
+    document.querySelector<HTMLElement>('#start-picker .place--extra')?.click();
+    expect(byId('start-name').textContent).toMatch(/position/i);
+    expect(byId('status-detail').textContent).toMatch(
+      fix ? /^(?!.*Waiting)/ : /Information Desk.*Waiting for your position/,
+    );
+    expect(seen(button())).toBe(true);
+  };
+
+  it.each([
+    ['the phone’s position', true],
+    ['a position still waited for, with the route shown from the place before', false],
+  ])('says the start is left out, copied or shared, when it is %s', async (_name, fix) => {
+    const writeText = vi.fn(() => Promise.resolve());
+    browserHas({ writeText });
+    await startAtPosition(fix);
+    button().click();
+    await vi.waitFor(() => expect(note().textContent).toBe(COPIED_NO_START));
+    expect(writeText.mock.calls).toEqual([[`${LINK}&to=${SHOP}`]]);
+
+    browserHas({ share: () => Promise.resolve(), writeText });
+    button().click();
+    await vi.waitFor(() => expect(note().textContent).toBe(SHARED_NO_START));
+    expect(seen(note())).toBe(true);
+
+    // Nothing was shared: nothing to say of it.
+    browserHas({ share: () => Promise.reject(new DOMException('closed', 'AbortError')) });
+    button().click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen(note())).toBe(false);
+  });
+
+  it('takes no second press while the share sheet is open', async () => {
+    let close = (): void => undefined;
+    // As a browser does: a second call is refused while the first is not settled.
+    const share = vi
+      .fn<() => Promise<void>>()
+      .mockImplementationOnce(() => new Promise((resolve) => (close = resolve)))
+      .mockImplementation(() => Promise.reject(new DOMException('open', 'InvalidStateError')));
+    const writeText = vi.fn(() => Promise.resolve());
+    browserHas({ share, writeText });
+    await open(`&from=${DESK}&to=${SHOP}`);
+    button().click();
+    button().click();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(writeText).not.toHaveBeenCalled();
+    expect(seen(note())).toBe(false);
+    // Once it is closed the button works again.
+    close();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    button().click();
+    await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+  });
+
+  it('is not offered for the nearest defibrillator, which is another for another reader', async () => {
+    await open(`&from=${DESK}`);
+    document.querySelector<HTMLElement>('[data-nearest="aed"]')?.click();
+    expect(document.querySelectorAll('#steps .step').length).toBeGreaterThan(0);
+    expect(seen(button())).toBe(false);
   });
 
   it('copies it where the share sheet does not open', async () => {

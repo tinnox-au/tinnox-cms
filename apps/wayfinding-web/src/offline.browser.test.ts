@@ -3,9 +3,9 @@
 // The test browser's provider: it gives `cdp()` the Chrome DevTools Protocol's `send`.
 import type {} from '@vitest/browser-playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cdp } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
-import { startWhole } from './app.test-support.ts';
+import { startWhole, stopPagesAfterEach } from './app.test-support.ts';
 import { checkSite } from './core/site.ts';
 import type { PageLoad } from './platform/page-source.ts';
 import './styles.css';
@@ -69,12 +69,15 @@ const load = (): PageLoad => {
 /** The demo centre as a link opens it, once its map is drawn. */
 async function open(): Promise<void> {
   startWhole(load(), { createMapView });
-  await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
+  // On the smallest phones the map has room for no shop's badge, only for the emergency symbols.
+  const drawn = '.map-shop:not([hidden]), .map-amenity:not([hidden])';
+  await vi.waitFor(() => expect(document.querySelector(drawn)).not.toBeNull(), 15_000);
 }
 
+stopPagesAfterEach();
 afterEach(async () => {
   await network(false);
-  document.body.replaceChildren();
+  document.documentElement.removeAttribute('style');
 });
 
 describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
@@ -115,10 +118,115 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     await vi.waitFor(() => expect(seen(note())).toBe(false), 5_000);
   });
 
+  /** Everything a finger may be on, by its place on the screen. */
+  const pressable = () =>
+    [...document.querySelectorAll<HTMLElement>('button, a, input, summary')]
+      .filter(seen)
+      .map((el) => {
+        const { left, top, width, height } = el.getBoundingClientRect();
+        return `${el.textContent.trim() || el.id} ${[left, top, width, height].map(Math.round).join()}`;
+      });
+  const states: readonly (readonly [string, () => void])[] = [
+    ['the places to choose from', () => undefined],
+    [
+      'the results of a search',
+      () => {
+        const box = document.querySelector<HTMLInputElement>('#destination-picker .picker-search');
+        box?.focus();
+        if (box) box.value = 'Tansy';
+        box?.dispatchEvent(new Event('input'));
+      },
+    ],
+    [
+      'the steps of a route',
+      () => {
+        choose('destination', 'Tansy');
+        choose('start', 'Bright Pharmacy');
+      },
+    ],
+  ];
+
+  it.each(
+    [
+      [390, 844],
+      [360, 640],
+      [1180, 820],
+    ].flatMap(([w = 0, h = 0]) => states.map(([name, show]) => [name, w, h, show] as const)),
+  )('moves nothing under a finger by saying so: %s, at %i by %i', async (_name, w, h, show) => {
+    await page.viewport(w, h);
+    // As in Safari, which does not hold what is on the screen when something comes above it.
+    document.documentElement.style.setProperty('overflow-anchor', 'none');
+    await open();
+    show();
+    for (const y of [0, 200]) {
+      window.scrollTo(0, y);
+      const before = pressable();
+      expect(before.length).toBeGreaterThan(5);
+      await network(true);
+      await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(true), 5_000);
+      expect(pressable()).toEqual(before);
+      await network(false);
+      await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(false), 5_000);
+      expect(pressable()).toEqual(before);
+    }
+  });
+
+  it.each([
+    [390, 844, 100],
+    [375, 553, 100],
+    [320, 568, 100],
+    [390, 844, 125],
+    [899, 700, 100],
+    [900, 700, 100],
+    [1180, 820, 100],
+  ])(
+    'says it over the foot of the map, clear of the buttons there, at %i by %i with text at %i per cent',
+    async (w, h, text) => {
+      await page.viewport(w, h);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
+      await open();
+      await network(true);
+      await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(true), 5_000);
+      // A phone's map has room for a few words, a wide screen's for all of them.
+      const line = byId(seen(byId('offline-tag')) ? 'offline-tag' : 'offline-note');
+      const box = line.getBoundingClientRect();
+      const map = byId('map').getBoundingClientRect();
+      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+      expect(box.top).toBeGreaterThanOrEqual(map.top);
+      expect(box.left).toBeGreaterThanOrEqual(map.left);
+      expect(box.right).toBeLessThanOrEqual(map.right);
+      const sheet = byId('sheet').getBoundingClientRect();
+      expect(box.bottom <= sheet.top || box.left >= sheet.right).toBe(true);
+      expect(box.bottom).toBeLessThanOrEqual(map.bottom);
+      for (const button of document.querySelectorAll('.level, .map-zoom__button')) {
+        const other = button.getBoundingClientRect();
+        const apart =
+          box.right <= other.left ||
+          other.right <= box.left ||
+          box.bottom <= other.top ||
+          other.bottom <= box.top;
+        expect(apart, button.textContent).toBe(true);
+      }
+    },
+  );
+
+  it.each([
+    ['the map cannot be drawn', 100, () => null],
+    ['the text is twice as large, so the map has no room', 200, createMapView],
+  ])('says it at the end of the page alone where %s', async (_name, text, map) => {
+    await page.viewport(390, 844);
+    document.documentElement.style.setProperty('font-size', `${text}%`);
+    startWhole(load(), { createMapView: map });
+    await network(true);
+    await vi.waitFor(() => expect(seen(byId('offline-note'))).toBe(true), 5_000);
+    expect(seen(byId('offline-tag'))).toBe(false);
+  });
+
   it('does not say it on a page that has no map: "still works" would be untrue', async () => {
     await network(true);
     startWhole({ kind: 'message', message: 'try_again', detail: [] });
     await vi.waitFor(() => expect(seen(byId('problems'))).toBe(true));
     expect(byId('offline-note').hidden).toBe(true);
+    expect(byId('offline-tag').hidden).toBe(true);
   });
 });
