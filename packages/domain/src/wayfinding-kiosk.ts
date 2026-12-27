@@ -175,14 +175,16 @@ export type WayfindingKioskResult =
  */
 export function wayfindingRouteAddress(
   link: string | null,
-  from: string | null,
+  start: string | null,
   to: string,
   stepFree: boolean,
 ): string | null {
   if (!WayfindingCodeAddressSchema.safeParse(link).success) return null;
-  if (![from ?? to, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;
-  const start = from === null ? '' : `&from=${from}`;
-  const address = `${String(link)}${start}&to=${to}${stepFree ? '&step-free=1' : ''}`;
+  // With no start there is one part to judge, the destination.
+  const from = start ?? to;
+  if (![from, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;
+  const starts = start === null ? '' : `&from=${from}`;
+  const address = `${String(link)}${starts}&to=${to}${stepFree ? '&step-free=1' : ''}`;
   return address.length <= MAX_ADDRESS_LENGTH ? address : null;
 }
 
