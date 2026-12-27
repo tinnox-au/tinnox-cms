@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 242
+next_id: 243
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -119,6 +119,7 @@ None.
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
+| CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -1249,3 +1250,6 @@ from: CMS-206
 
 ### CMS-241
 from: CMS-199
+
+### CMS-242
+from: CMS-17
