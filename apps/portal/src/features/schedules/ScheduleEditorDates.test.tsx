@@ -160,16 +160,19 @@ describe('the dates of a schedule event', () => {
     expect(sentDates()).toEqual([[null, null]]);
   });
 
-  it('are never saved half typed, and the message leads to the field', async () => {
+  it.each([
+    ['first day', 'start-date'],
+    ['last day', 'end-date'],
+  ])('are never saved with the %s half typed, and the message leads to it', async (day, part) => {
     const screen = await open(scheduleOf(event()));
     await screen.getByTestId('schedule-name').fill('Summer');
-    await userEvent.type(screen.getByTestId('schedule-event-0-start-date'), '24');
+    const field = screen.getByTestId(`schedule-event-0-${part}`);
+    await userEvent.type(field, '24');
     await screen.getByTestId('schedule-save').click();
-    const line = 'Event 1: Finish the first day, or clear it.';
-    await screen.getByRole('link', { name: line }).click();
-    const first = screen.getByTestId('schedule-event-0-start-date');
-    await expect.element(first).toHaveFocus();
-    await expect.element(first).toHaveAccessibleDescription('Finish the first day, or clear it.');
+    const message = `Finish the ${day}, or clear it.`;
+    await screen.getByRole('link', { name: `Event 1: ${message}` }).click();
+    await expect.element(field).toHaveFocus();
+    await expect.element(field).toHaveAccessibleDescription(message);
     expect(replaceSchedule).not.toHaveBeenCalled();
   });
 

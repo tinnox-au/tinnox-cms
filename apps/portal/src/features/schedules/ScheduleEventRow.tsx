@@ -1,18 +1,17 @@
-import { localWallClock, type PlaylistSummaryDto } from '@tinnox/contracts';
-import type { SyntheticEvent } from 'react';
+import type { PlaylistSummaryDto } from '@tinnox/contracts';
 import { guidanceText, SCHEDULE_EVENT_BELOW, SCHEDULE_EVENT_ENDED } from '../../lib/guidance.ts';
-import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { WEEKDAYS } from '../../lib/screenDetail.ts';
 import {
   endsNextDay,
-  eventDateNotes,
+  isWholeDay,
   type ScheduleEventDraft,
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
 import { ArrowDown, ArrowUp, CircleExclamationPoint, Trash } from '../../ui/icons.ts';
 import { Checkbox, Field, Icon, IconButton, StatusPill, TextInput } from '../../ui/index.ts';
-import { PlaylistSelect, useNow } from '../shared/index.ts';
+import { PlaylistSelect } from '../shared/index.ts';
 import './schedules.css';
+import { useEventDates } from './useEventDates.ts';
 
 export interface ScheduleEventRowProps {
   /** Position in the list, from 0. The event reads "Event {index + 1}". */
@@ -73,45 +72,28 @@ export function ScheduleEventRow({
   const nextDay = endsNextDay(event);
   const timeInvalid = errors?.time !== undefined || undefined;
   const lastRunId = `${testId}-${event.key}-last-run`;
-  // Drawn again with the clock, so the mark appears while the page is open.
-  useNow(event.endDate !== '');
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const notes = eventDateNotes(event, index, localWallClock(Date.now(), zone));
+  const dates = useEventDates({ event, index, errors, disabled, onChange });
+  const { notes } = dates;
 
-  // A half-typed date reports '' and fires no change, so it is also read on blur, which comes
-  // before Save (as on the media details page).
-  const typeDate =
-    (field: 'startDate' | 'endDate') => (change: SyntheticEvent<HTMLInputElement>) => {
-      if (disabled) return;
-      const input = change.currentTarget;
-      const text = input.validity.badInput ? INCOMPLETE_DATE_TIME : input.value;
-      if (text !== event[field]) onChange({ [field]: text }, field);
-    };
-  const dateErrors = {
-    startDate: errors?.startDate,
-    endDate: errors?.endDate ?? errors?.dates,
-  };
   const dateErrorId = (field: 'startDate' | 'endDate') => `${testId}-${event.key}-${field}-error`;
   const dateField = (field: 'startDate' | 'endDate', label: string, suffix: string) => (
     <Field label={label} optional>
       {(control) => (
         <TextInput
           {...control}
-          aria-invalid={dateErrors[field] !== undefined || undefined}
+          {...dates[field].input}
+          aria-invalid={dates[field].error !== undefined || undefined}
           type="date"
           width="sm"
-          value={event[field] === INCOMPLETE_DATE_TIME ? '' : event[field]}
           readOnly={disabled}
           aria-describedby={
-            dateErrors[field] !== undefined
+            dates[field].error !== undefined
               ? dateErrorId(field)
               : notes.lastRun !== null
                 ? lastRunId
                 : undefined
           }
           data-testid={`${testId}-${suffix}`}
-          onChange={typeDate(field)}
-          onBlur={typeDate(field)}
         />
       )}
     </Field>
@@ -253,8 +235,7 @@ export function ScheduleEventRow({
             Ends the next day.
           </p>
         )}
-        {/* 00:00 to 00:00 is the whole day; a time field cannot say so by itself. */}
-        {event.start === '00:00' && event.end === '00:00' && (
+        {isWholeDay(event) && (
           <p className="tx-field__hint" data-testid={`${testId}-all-day`}>
             The whole day.
           </p>
@@ -270,11 +251,11 @@ export function ScheduleEventRow({
             {actions}
           </div>
         )}
-        {dateErrors.startDate !== undefined && (
-          <ErrorText id={dateErrorId('startDate')} message={dateErrors.startDate} />
+        {dates.startDate.error !== undefined && (
+          <ErrorText id={dateErrorId('startDate')} message={dates.startDate.error} />
         )}
-        {dateErrors.endDate !== undefined && (
-          <ErrorText id={dateErrorId('endDate')} message={dateErrors.endDate} />
+        {dates.endDate.error !== undefined && (
+          <ErrorText id={dateErrorId('endDate')} message={dates.endDate.error} />
         )}
         {notes.lastRun !== null && (
           <p id={lastRunId} className="tx-field__hint" data-testid={`${testId}-last-run`}>

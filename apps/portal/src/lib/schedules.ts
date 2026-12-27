@@ -125,6 +125,11 @@ export function endsNextDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): b
   return event.start !== '' && event.end !== '' && storedEnd(event.end) < event.start;
 }
 
+/** 00:00 to 00:00, which a time field cannot say by itself. */
+export function isWholeDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): boolean {
+  return event.start === '00:00' && event.end === '00:00';
+}
+
 // ---------------------------------------------------------------------------
 // The dates of an event (docs/portal-v2/schedule-event-dates.md)
 
@@ -178,7 +183,7 @@ export function lastRunText(event: ScheduleEventDraft): string | null {
   if (endsNextDay(event)) {
     return `${when}, ${event.start}, until ${weekdayFormat.format(day + DAY_MS)} ${event.end}.`;
   }
-  if (event.start === '00:00' && event.end === '00:00') return `${when}, the whole day.`;
+  if (isWholeDay(event)) return `${when}, the whole day.`;
   return `${when}, ${event.start} to ${event.end === '00:00' ? 'midnight' : event.end}.`;
 }
 
