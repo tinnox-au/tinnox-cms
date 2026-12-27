@@ -1131,17 +1131,21 @@ button:disabled {
     background: var(--page);
   }
 
+  /*
+   * The sheet scrolls in what the rest of the panel leaves it, and that is never less than 11rem:
+   * with large text the panel is then taller than the screen, and the page scrolls, the map with it.
+   */
   .app {
     display: grid;
     grid-template-columns: 24rem minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(11rem, 1fr) auto;
     grid-template-areas:
       'masthead map'
       'trip map'
       'sheet map'
       'actions map';
-    height: 100vh;
-    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
   .masthead {
@@ -1166,6 +1170,8 @@ button:disabled {
 
   .sheet {
     grid-area: sheet;
+    /* Its row is what is left over, and never as tall as all it holds. */
+    contain: size;
     margin: 0;
     overflow-y: auto;
     border: 0;
@@ -1228,6 +1234,8 @@ button:disabled {
   }
 
   .offline-note {
+    position: sticky;
+    bottom: 1rem;
     z-index: 1;
     grid-area: map;
     place-self: end start;
