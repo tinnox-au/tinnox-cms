@@ -1137,6 +1137,7 @@ from: CMS-189
 **Notes**
 - 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
 - 27 Dec: 27 Dec: Michael, on damaged videos with Dolby sound (AC-3, E-AC-3) that pass today but freeze in Chrome: "refuse them". Work goes on without the AC-3 parser. Still for Michael: the two costs in the note, and the merge.
+- 27 Dec: Reviewed twice, fixes in. A crafted file could hide an unchecked video: closed. Still for Michael: who updates our ffmpeg, the newly accepted files, one older gap with hidden H.264 video, and the merge.
 
 ### CMS-206
 from: CMS-112
