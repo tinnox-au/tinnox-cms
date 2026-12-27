@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 230
+next_id: 231
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -70,6 +70,7 @@ None.
 | CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec |
 | CMS-228 | Wayfinding gap 7b: place names, and the touch kiosk, in a second language (after 7a) | proposed | - | 27 Dec |
 | CMS-229 | Wayfinding gap 8a: the map inside a customer's website (changes the page's framing rule) | proposed | - | 27 Dec |
+| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | proposed | - | 27 Dec |
 
 ## To do
 
@@ -1186,4 +1187,7 @@ from: CMS-206
 from: CMS-206
 
 ### CMS-229
+from: CMS-206
+
+### CMS-230
 from: CMS-206
