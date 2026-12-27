@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 207
+next_id: 208
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -92,6 +92,7 @@ None.
 | CMS-204 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | Michael 27 Dec | - | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
+| CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -1095,3 +1096,6 @@ from: CMS-189
 
 ### CMS-206
 from: CMS-112
+
+### CMS-207
+from: CMS-206
