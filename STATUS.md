@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 203
+next_id: 204
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -27,7 +27,6 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | proposed | - | 17 Nov |
 | CMS-6 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | proposed | - | 17 Nov |
 | CMS-20 | Self-service sign-up with payment (like Yodeck): new customers sign up and pay, invites complete without TINNOX | proposed | - | 19 Nov |
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
@@ -39,7 +38,6 @@ None.
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
 | CMS-99 | Open sign-up: open a Stripe account for TINNOX (legal entity, ABN, bank account, statement name); Michael's own step | proposed | - | 16 Dec |
-| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | proposed | - | 16 Dec |
 | CMS-104 | Open sign-up phase 4: invitations by e-mailed link without TINNOX, Google sign-in, one e-mail address one way to sign in | proposed | - | 16 Dec |
 | CMS-108 | Open sign-up: lawyer and accountant list: terms, refund wording, privacy statement naming Stripe, GST invoices, the July 2027 subscription law | proposed | - | 16 Dec |
 | CMS-146 | Directory: player release and end-to-end test (plan slices 4 and 7), then turn on DIRECTORY_APPS_ENABLED; waits for wayfinding step 3.3 | proposed | - | 22 Dec |
@@ -89,11 +87,10 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-198 | Layout editor: fill a zone with media or an app without leaving the editor | Michael 26 Dec | - | 26 Dec |
-| CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | - | 26 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
-| CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | - | 26 Dec |
-| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | - | 26 Dec |
+| CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
+| CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | - | 27 Dec |
+| CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -105,11 +102,15 @@ None.
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
+| CMS-202 | Create layout: more starting shapes (halves, thirds, 2 by 2 grid, side bar) | Michael 26 Dec | #371 | 26 Dec |
+| CMS-201 | Layout editor: nudge the selected zone or edge with the arrow keys | Michael 26 Dec | #373 | 26 Dec |
+| CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | #375 | 27 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
 | CMS-188 | 26 Dec | Layouts: duplicate a layout from the list | #360 |
 | CMS-187 | 26 Dec | Layout editor: separate the look from the logic, so a new design replaces only the visible part | #359 |
@@ -175,8 +176,6 @@ None.
 | CMS-96 | 14 Dec | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | #188 |
 | CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
 | CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
-| CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
-| CMS-82 | 12 Dec | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | #168 |
 
 ## Parked
 
@@ -349,28 +348,6 @@ from: CMS-68
 **Notes**
 - 26 Dec: The workflow takes only the committed roots and the key set on the production file host, so the rehearsal signs a real production release, checked and not published. Host: player-releases.tinnox-one.com.au.
 - 26 Dec: Rehearsal run approved by Michael and signed through KMS; the device's own check accepts the release. Not published; sequence 1000000 is spent. The production file host serves key set 1. Left: the doc updates, not yet in a pull request.
-
-### CMS-82
-
-**Notes**
-- 11 Dec: 82-1 decided by Michael 11 Dec: 'Accept all' (flat signed imageFeatures list, /opt/tinnox/image-features with fetcher-1 inferred on older images, skip on unknown need, repairs never skipped, tools refuse unknown names); 'Order rule only'; 'Name it + same batch'. Reporting open.
-- 11 Dec: 82-1 reporting decided by Michael 11 Dec: 'Yes, staff e-mail': a skip gets a heartbeat version letter raised through the existing staff update alert (migration, audit detail, alerts.ts; Fable).
-- 11 Dec: PR 168 ready: skip, staff alert (0023), release tool, image recipe (not built). Two reviews, no Critical/High/Medium. Owed: Michael confirms RES-126 re-mail cost before first --image-feature release; image batch; bench 82-9 after 83-7.
-- 12 Dec: 12 Dec: PR 168 merged after Opus and Fable 5.2 reviews (three Lows fixed). Its residual is now RES-127 (PR 167 took RES-126). Left: image build, bench 82-9, Michael confirms RES-127's alert cost before any release uses --image-feature
-
-**Evidence**
-Merged 12 Dec (DEC-47, RES-127) after Opus and Fable 5.2 reviews; image build and bench run 82-9 not done yet
-
-### CMS-83
-
-**Notes**
-- 11 Dec: Michael 11 Dec, design 13.4, all as recommended: A cut_off+stopped; B 30 min; C once per release (deferrals exactly 1); D no uptime evidence; E accept repeat of a no-result request; F dark inconclusive keeps 20 h (CMS-81 to fix); G TEST_SCHEDULE unchanged
-- 11 Dec: Michael 11 Dec, review round: CRS-01a (a 3rd fast trial after a power cut that also corrupts selection.json) accepted as a new residual; RES-106 wider wording (attempt.json, deferral counts) accepted
-- 11 Dec: PR 167 ready: rule, design 13.4, tests (process cases fail on old code), docs, review round (Fable+Opus) fixed; new RES-126. Left: bench 83-7, first in queue B2
-- 12 Dec: 12 Dec: PR 167 merged after an Opus short review and a Fable 5.2 security review (one Low, fixed in the design doc). Not yet released or run on the bench Pi (83-7, first in the bench queue)
-
-**Evidence**
-Merged 12 Dec (PRs 167 and 170, DEC-48) after Opus and Fable 5.2 reviews; bench run 83-7 not done yet
 
 ### CMS-84
 
@@ -1062,3 +1039,20 @@ from: CMS-185
 **Notes**
 - 26 Dec: PR 369 is open with all three fixes, waiting for CI and review. Not checked: a kiosk on a real device. Fable's review of PR 356 is still open and should read PR 369 as well.
 - 26 Dec: An Opus 5.6 agent reviewed PR 369 in place of Fable (Michael: 'if it's non security critical, we can skip Fable'). It found two faults, both fixed with tests in PR 369. Still open: Michael's review, a kiosk on a real device.
+
+### CMS-198
+
+**Evidence**
+Merged on Michael's word after an independent review found no faults, with every CI check of the pull request green; not tried in Safari, Firefox or with a real screen reader
+
+### CMS-199
+
+**Notes**
+- 26 Dec: Version 8 base and the browser player's part built on claude/schedule-event-dates-e154d5 (local, no PR). For Michael, asked in that session: two migrations; what version 8 carries; a setting to hold it back in production; Linux screens learn it last. None of these is written yet.
+- 27 Dec: First of two pull requests open: the base of manifest version 8, https://github.com/tinnox-au/tinnox-cms/pull/374. CMS-200 waits for it on main. The dates themselves follow in a second one, built on it. Agreed: one switch, off in production; layouts in schedules wait for a later version.
+
+### CMS-200
+
+**Notes**
+- 26 Dec: Editor, drawing and API part built, tested and reviewed on claude/text-app-styling-820fad (local, no PR). Left: the version 8 part, after the CMS-199 branch may be merged in, then a player try and the PR. For Michael: a switch that keeps version 8 off until all players read it?
+- 26 Dec: Michael said yes to one switch for version 8, shared with CMS-199 and off in production at first; CMS-199 builds it. CMS-200 waits until the first CMS-199 pull request is on main, then merges main and adds its version 8 part.

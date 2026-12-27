@@ -1127,7 +1127,9 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       name: 'the layout editor',
       path: '/layouts/:id',
       at: `/layouts/${LAYOUT.id}`,
-      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      element: () => (
+        <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} onPlaylistsReread={hostReread} />
+      ),
       serve: (held) => {
         vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
         vi.mocked(api.listDisplays).mockResolvedValue([]);
@@ -1164,7 +1166,9 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       name: "the layout editor's zone edges",
       path: '/layouts/:id',
       at: `/layouts/${LAYOUT.id}`,
-      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      element: () => (
+        <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} onPlaylistsReread={hostReread} />
+      ),
       serve: (held) => {
         vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
         vi.mocked(api.listDisplays).mockResolvedValue([]);
