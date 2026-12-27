@@ -105,6 +105,7 @@ describe("the data fetcher with a deployment's settings", () => {
     expect(new Set(handshakes.map((h) => h.host))).toEqual(new Set(['api.weatherapi.com']));
     expect(probes).toEqual([
       { host: '172.30.8.1', port: 443 },
+      { host: '172.30.8.1', port: 1 },
       { host: '169.254.169.254', port: 80 },
       OWN,
       DATABASE,

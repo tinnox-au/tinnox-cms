@@ -14,20 +14,21 @@
 import { chmod, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  WEATHER_CURRENT_MAX_AGE_MINUTES,
   WEATHER_TABLE_FILE,
   WEATHER_TABLE_MAX_BYTES,
   WeatherReadingSchema,
   WeatherTableSchema,
+  weatherReadingLifeMs,
   type WeatherReading,
   type WeatherTable,
 } from '@tinnox/contracts';
 
 /**
- * Two minutes short of the hour: the table is written about once a minute and read about once
- * a minute, and what is on its way must not be older than the hour when it arrives.
+ * A reading is let go two minutes short of the hour: the table is written about once a minute
+ * and read about once a minute, and what is on its way must not be older than the hour when it
+ * arrives.
  */
-const MAX_AGE_MS = (WEATHER_CURRENT_MAX_AGE_MINUTES - 2) * 60 * 1000;
+const MARGIN_MS = 2 * 60 * 1000;
 /** The data fetcher writes, everybody who mounts the folder reads. */
 const FILE_MODE = 0o644;
 
@@ -60,8 +61,10 @@ export function createTableFile(dir: string): TableFile {
     async write(nowMs, selfTest) {
       for (const [place, reading] of readings) {
         // Too old, or dated after now (the clock was set back): neither is a reading of now.
-        const age = nowMs - Date.parse(reading.fetchedAt);
-        if (selfTest === 'failed' || age >= MAX_AGE_MS || age < -60_000) readings.delete(place);
+        // The contract's own age rule, less the margin for what is on its way.
+        if (selfTest === 'failed' || weatherReadingLifeMs(reading, nowMs) <= MARGIN_MS) {
+          readings.delete(place);
+        }
       }
       const table: WeatherTable = {
         v: 1,

@@ -7,6 +7,7 @@ import {
   WEATHER_ROTA_SLOTS,
   WEATHER_TABLE_MAX_BYTES,
   WeatherTableSchema,
+  weatherReadingLifeMs,
   type WeatherReading,
   type WeatherTable,
 } from './index.ts';
@@ -85,6 +86,11 @@ describe('the weather table', () => {
       table([reading('atlantis')]),
       table([{ ...(reading('nsw-sydney') as object), note: 'text from outside' }]),
       table([reading('nsw-sydney', { forecastDate: '27/12/2026' })]),
+      // Half a forecast, and a minimum above the maximum.
+      table([reading('nsw-sydney', { forecastDate: null })]),
+      table([reading('nsw-sydney', { minC: null })]),
+      table([reading('nsw-sydney', { maxC: null, forecastDate: null })]),
+      table([reading('nsw-sydney', { minC: 30, maxC: 20 })]),
       table([reading('nsw-sydney', { observedAt: 'yesterday' })]),
       table([reading('nsw-sydney'), reading('nsw-sydney')]),
       table([reading('nsw-sydney')], { selfTest: 'failed' }),
@@ -95,6 +101,22 @@ describe('the weather table', () => {
       'table',
     ];
     for (const value of refused) expect(accepts(value), JSON.stringify(value)).toBe(false);
+  });
+
+  it('gives a reading at most an hour of life, and none to one dated after now', () => {
+    const MINUTE = 60 * 1000;
+    const now = Date.UTC(2026, 11, 27, 4, 0, 0);
+    const fetched = (ms: number) => ({ fetchedAt: new Date(ms).toISOString() });
+    expect(weatherReadingLifeMs(fetched(now), now)).toBe(60 * MINUTE);
+    expect(weatherReadingLifeMs(fetched(now - 20 * MINUTE), now)).toBe(40 * MINUTE);
+    expect(weatherReadingLifeMs(fetched(now - 60 * MINUTE + 1), now)).toBe(1);
+    expect(weatherReadingLifeMs(fetched(now - 60 * MINUTE), now)).toBe(0);
+    expect(weatherReadingLifeMs(fetched(now - 600 * MINUTE), now)).toBe(0);
+    // A clock a few seconds apart is not the future; anything more is, and earns nothing.
+    expect(weatherReadingLifeMs(fetched(now + 30_000), now)).toBe(60 * MINUTE);
+    expect(weatherReadingLifeMs(fetched(now + 61_000), now)).toBe(0);
+    expect(weatherReadingLifeMs(fetched(Date.UTC(9999, 11, 31)), now)).toBe(0);
+    expect(weatherReadingLifeMs({ fetchedAt: 'not a time' }, now)).toBe(0);
   });
 
   it('accepts a failed self-test only with no reading', () => {
