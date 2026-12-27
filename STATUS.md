@@ -986,6 +986,7 @@ Merged to main with every check that ran passed: Duplicate in a layout's row men
 - 26 Dec: For Michael: a) an alarm for a worker that starts to refuse after a weekly server restart, yes or no; b) keep the old audio decoders open, or close them and refuse files with such sound.
 - 27 Dec: Michael, 27 Dec, on the alarm: "Prepare the alarm". PR 376 has it, on top of PR 370. It starts only once the environment's stack is updated with an e-mail address and a release has gone out. Still open for Michael: the old audio decoders.
 - 27 Dec: PRs 370 and 376 are merged. The upload alarm starts only once the environment's stack is updated with an e-mail address and a release has gone out.
+- 27 Dec: PR 377 has the Rust trial note for Michael to decide. It advises: no trial now, try a smaller ffprobe instead. If Michael agrees, that also settles the old audio decoders. Merging the page starts nothing.
 
 ### CMS-190
 from: CMS-185
