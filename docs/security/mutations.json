@@ -6934,7 +6934,7 @@
         }
       ],
       "failedOn": "2026-12-27",
-      "digest": "79eecf697e0d5acb2faa87c0eb0727eaf0558084a503364abdfdb369e45db8a6"
+      "digest": "228f142f4781cc477635022ddcd7b48818a3c56bc78fd27cf54e85b264cce6c1"
     },
     {
       "id": "licence-list-without-copied-players",
@@ -6953,7 +6953,7 @@
         }
       ],
       "failedOn": "2026-12-27",
-      "digest": "13c41e8fde2d15d4895f1e837cce71cc4a0b86f8313c96d6173ec9d2a568a4f9"
+      "digest": "25f213132d4dded0dea25311de8737a552acfe574110e19328217aa5d0aa750c"
     },
     {
       "id": "map-row-guard-off",
