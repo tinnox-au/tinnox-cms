@@ -7,10 +7,12 @@
 import {
   ABSOLUTE,
   type ApiErrorDetail,
+  LocalDateSchema,
   type PlaylistSummaryDto,
   type ScheduleDto,
   type ScheduleInput,
   type ScheduleSummaryDto,
+  type WallClock,
 } from '@tinnox/contracts';
 import { matchesSearch, sortRows, type SortAccessors, type SortState } from './listView.ts';
 import { descriptionProblem, nameProblem } from './playlistEditor.ts';
@@ -30,6 +32,12 @@ export interface ScheduleEventDraft {
   readonly start: string;
   /** '' or 'HH:mm'; '00:00' is midnight at the end of the day. */
   readonly end: string;
+  /**
+   * The first and the last day on which the event may start, as a date field gives them: '' for
+   * no limit, 'YYYY-MM-DD', or `INCOMPLETE_DATE_TIME` (mediaDetailDraft.ts) for one typed in part.
+   */
+  readonly startDate: string;
+  readonly endDate: string;
 }
 
 export interface ScheduleDraft {
@@ -79,13 +87,23 @@ export function scheduleDraftFromDto(
       days: [...event.days],
       start: event.start,
       end: shownEnd(event.end),
+      startDate: event.startDate ?? '',
+      endDate: event.endDate ?? '',
     })),
   };
 }
 
-/** A new event: no playlist, every day ticked, no times. */
+/** A new event: no playlist, every day ticked, no times and no dates. */
 export function newEventDraft(key: string): ScheduleEventDraft {
-  return { key, playlistId: '', days: Array.from({ length: 7 }, () => true), start: '', end: '' };
+  return {
+    key,
+    playlistId: '',
+    days: Array.from({ length: 7 }, () => true),
+    start: '',
+    end: '',
+    startDate: '',
+    endDate: '',
+  };
 }
 
 /** The events with the one at `index` moved by `delta` places; the same list when it cannot move. */
@@ -107,6 +125,125 @@ export function endsNextDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): b
   return event.start !== '' && event.end !== '' && storedEnd(event.end) < event.start;
 }
 
+// ---------------------------------------------------------------------------
+// The dates of an event (docs/portal-v2/schedule-event-dates.md)
+
+const DAY_MS = 86_400_000;
+
+/** A date field's day as UTC midnight; null for an empty, half-typed or impossible one. */
+function dayOf(date: string): number | null {
+  return LocalDateSchema.safeParse(date).success ? Date.parse(date) : null;
+}
+
+/** 0 is Monday, as in `days`; 1 January 1970 was a Thursday. */
+function weekdayOf(day: number): number {
+  return (((day / DAY_MS + 3) % 7) + 7) % 7;
+}
+
+/**
+ * The day on which the last run starts: the last chosen weekday on or before the last day. Null
+ * when there is no last day, or no chosen weekday between the two dates.
+ */
+function lastRunDay(event: ScheduleEventDraft): number | null {
+  const last = dayOf(event.endDate);
+  if (last === null) return null;
+  const first = dayOf(event.startDate) ?? -Infinity;
+  for (let day = last; day >= first && day > last - 7 * DAY_MS; day -= DAY_MS) {
+    if (event.days[weekdayOf(day)] === true) return day;
+  }
+  return null;
+}
+
+/** An event's times can be read, and are not the same. */
+function hasTimes(event: ScheduleEventDraft): boolean {
+  return event.start !== '' && event.end !== '' && event.start !== storedEnd(event.end);
+}
+
+const dayFormat = new Intl.DateTimeFormat('en-AU', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+const weekdayFormat = new Intl.DateTimeFormat('en-AU', { weekday: 'short', timeZone: 'UTC' });
+
+/**
+ * "Last plays Thu 31 Dec 2026, 22:00, until Fri 02:00.": the last run of an event with a last
+ * day, which also says what the last day means past midnight. Null while there is none to say.
+ */
+export function lastRunText(event: ScheduleEventDraft): string | null {
+  const day = lastRunDay(event);
+  if (day === null || !hasTimes(event)) return null;
+  const when = `Last plays ${weekdayFormat.format(day)} ${dayFormat.format(day)}`;
+  if (endsNextDay(event)) {
+    return `${when}, ${event.start}, until ${weekdayFormat.format(day + DAY_MS)} ${event.end}.`;
+  }
+  if (event.start === '00:00' && event.end === '00:00') return `${when}, the whole day.`;
+  return `${when}, ${event.start} to ${event.end === '00:00' ? 'midnight' : event.end}.`;
+}
+
+/**
+ * True once the last run is over on the wall clock `now`. The editor reads the clock and zone of
+ * the person who looks, so for a screen in another zone the mark can be some hours early or late.
+ */
+export function eventHasEnded(event: ScheduleEventDraft, now: WallClock): boolean {
+  const day = lastRunDay(event);
+  if (day === null || !hasTimes(event)) return false;
+  const time = storedEnd(event.end);
+  const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const over = day + (endsNextDay(event) ? DAY_MS : 0) + minutes * 60_000;
+  return over <= Date.parse(`${now.stamp}:00Z`);
+}
+
+function hasDates(event: ScheduleEventDraft): boolean {
+  return event.startDate !== '' || event.endDate !== '';
+}
+
+/**
+ * The editor shows the date fields while dates are switched on (`features.manifestV8` of the
+ * session), and otherwise while the saved schedule or the form holds one, so it can be cleared.
+ */
+export function offersEventDates(
+  switchedOn: boolean,
+  saved: ScheduleDto,
+  draft: ScheduleDraft,
+): boolean {
+  return switchedOn || [scheduleDraftFromDto(saved), draft].some((d) => d.events.some(hasDates));
+}
+
+/** What the editor says of one event's dates. */
+export interface EventDateNotes {
+  /** Its last run is over. */
+  readonly ended: boolean;
+  /** `lastRunText`. */
+  readonly lastRun: string | null;
+  /** It can still play and has events above it, which win where both apply. */
+  readonly belowOthers: boolean;
+}
+
+/** `now` is this computer's wall clock; null when its zone cannot be read, and nothing is over. */
+export function eventDateNotes(
+  event: ScheduleEventDraft,
+  index: number,
+  now: WallClock | null,
+): EventDateNotes {
+  const ended = now !== null && eventHasEnded(event, now);
+  return {
+    ended,
+    lastRun: lastRunText(event),
+    belowOthers: index > 0 && hasDates(event) && !ended,
+  };
+}
+
+/** The help above the events, a paragraph each. */
+export function scheduleHelp(withDates: boolean): readonly string[] {
+  return [
+    'Events are checked from the top. When two events overlap, the higher one plays. If its playlist has nothing to show at that moment, the next event that applies plays. When no event applies, the default playlist plays.',
+    `${withDates ? 'Dates and times' : 'Times'} follow each screen’s site time zone. Images and apps change on the minute; a video finishes first. Nothing plays outside a screen’s working hours.`,
+    `Screens need player 0.4.0 or later to play events${withDates ? ', and the newest player to follow dates' : ''}. Reload the player page on each screen after this update; until then an older player keeps its last content and the screen’s page says so.`,
+  ];
+}
+
 // The rule of the playlist editor's private `descriptionToSave` (lib/playlistEditor.ts).
 function descriptionToSave(text: string): string | null {
   const trimmed = text.replace(/\r\n?/g, '\n').trim();
@@ -118,6 +255,8 @@ function sameEvent(a: ScheduleEventDraft, b: ScheduleEventDraft): boolean {
     a.playlistId === b.playlistId &&
     a.start === b.start &&
     a.end === b.end &&
+    a.startDate === b.startDate &&
+    a.endDate === b.endDate &&
     a.days.length === b.days.length &&
     a.days.every((day, index) => day === b.days[index])
   );
@@ -147,6 +286,10 @@ export interface ScheduleEventErrors {
   readonly days?: string;
   /** Start and end share one message, shown under the pair. */
   readonly time?: string;
+  readonly startDate?: string;
+  readonly endDate?: string;
+  /** What is wrong with the two dates together; shown at the last day. */
+  readonly dates?: string;
 }
 
 export interface ScheduleErrors {
@@ -165,8 +308,27 @@ export type ScheduleDraftResult =
   | { readonly ok: true; readonly value: ScheduleInput }
   | { readonly ok: false; readonly errors: ScheduleErrors };
 
+/** What is wrong with one date field, or null. `day` names it: "first day", "last day". */
+function dateProblem(date: string, day: string): string | null {
+  if (date === '' || dayOf(date) !== null) return null;
+  const year = /^(\d+)-/.exec(date)?.[1];
+  // A year typed with two digits is "0026" in a date field.
+  return year === undefined
+    ? `Finish the ${day}, or clear it.`
+    : `Check the year of the ${day}: “${year}” is typed here.`;
+}
+
+/** What is wrong with the two dates together, or null. */
+function datesProblem(event: ScheduleEventDraft): string | null {
+  if (event.startDate === '' || event.endDate === '') return null;
+  if (event.endDate < event.startDate) return 'The last day is before the first day.';
+  return event.days.some(Boolean) && lastRunDay(event) === null
+    ? 'None of the chosen days is between these dates, so the event would never play.'
+    : null;
+}
+
 function eventProblems(event: ScheduleEventDraft): ScheduleEventErrors | null {
-  const problems: { playlistId?: string; days?: string; time?: string } = {};
+  const problems: { -readonly [slot in keyof ScheduleEventErrors]: string } = {};
   if (event.playlistId === '') problems.playlistId = 'Choose a playlist.';
   if (!event.days.some(Boolean)) problems.days = 'Choose at least one day.';
   if (event.start === '' || event.end === '') {
@@ -175,6 +337,12 @@ function eventProblems(event: ScheduleEventDraft): ScheduleEventErrors | null {
     // 00:00 to 00:00 is stored as 00:00 to 24:00, the whole day, so it does not come here.
     problems.time = 'Start and end must differ. For the whole day, set both to 00:00.';
   }
+  const startDate = dateProblem(event.startDate, 'first day');
+  if (startDate !== null) problems.startDate = startDate;
+  const endDate = dateProblem(event.endDate, 'last day');
+  if (endDate !== null) problems.endDate = endDate;
+  const dates = startDate === null && endDate === null ? datesProblem(event) : null;
+  if (dates !== null) problems.dates = dates;
   return Object.keys(problems).length === 0 ? null : problems;
 }
 
@@ -218,6 +386,8 @@ export function validateScheduleDraft(draft: ScheduleDraft): ScheduleDraftResult
         days: [...event.days],
         start: event.start,
         end: storedEnd(event.end),
+        startDate: event.startDate === '' ? null : event.startDate,
+        endDate: event.endDate === '' ? null : event.endDate,
       })),
     },
   };
@@ -228,14 +398,16 @@ const EVENT_SLOTS: Readonly<Record<string, keyof ScheduleEventErrors>> = {
   days: 'days',
   start: 'time',
   end: 'time',
+  startDate: 'startDate',
+  endDate: 'endDate',
 };
 
 /**
  * A refusal's field details as messages at the controls. The API names the fields of this
  * body with dots (`ScheduleInputSchema`): `name`, `description`, `defaultPlaylistId`,
- * `events.2.playlistId`, `events.0.days`, `events.1.start`, `events.1.end`; a bare
- * `events.1` is the event's times. Anything else (an unknown path, an index with no event)
- * goes to `form`. The first message per slot wins.
+ * `events.2.playlistId`, `events.0.days`, `events.1.start`, `events.1.end`,
+ * `events.1.startDate`, `events.1.endDate`; a bare `events.1` is the event's times. Anything
+ * else (an unknown path, an index with no event) goes to `form`. The first message per slot wins.
  */
 export function scheduleErrorsFromApi(
   details: readonly ApiErrorDetail[],
@@ -243,7 +415,7 @@ export function scheduleErrorsFromApi(
 ): ScheduleErrors {
   const top: { name?: string; description?: string; defaultPlaylistId?: string; form?: string } =
     {};
-  const events = new Map<string, { playlistId?: string; days?: string; time?: string }>();
+  const events = new Map<string, { -readonly [slot in keyof ScheduleEventErrors]: string }>();
   for (const detail of details) {
     const [first, second, third] = detail.path.split('.');
     const text = detail.message.trim();
@@ -282,18 +454,26 @@ export function withoutScheduleError(
   return rest;
 }
 
-/** The errors without one message of one event; the same object when it had none. */
+/** What `datesProblem` looks at: a change of one may put the two dates right. */
+const DATES_FOLLOW: readonly (keyof ScheduleEventErrors)[] = ['days', 'startDate', 'endDate'];
+
+/**
+ * The errors without the messages of one event that a change of `slot` makes stale; the same
+ * object when it had none.
+ */
 export function withoutEventError(
   errors: ScheduleErrors,
   key: string,
   slot: keyof ScheduleEventErrors,
 ): ScheduleErrors {
-  const current = errors.events.get(key);
-  if (current?.[slot] === undefined) return errors;
-  const { [slot]: _removed, ...rest } = current;
+  const current = Object.entries(errors.events.get(key) ?? {});
+  const rest = current.filter(
+    ([at]) => at !== slot && !(at === 'dates' && DATES_FOLLOW.includes(slot)),
+  );
+  if (rest.length === current.length) return errors;
   const events = new Map(errors.events);
-  if (Object.keys(rest).length === 0) events.delete(key);
-  else events.set(key, rest);
+  if (rest.length === 0) events.delete(key);
+  else events.set(key, Object.fromEntries(rest));
   return { ...errors, events };
 }
 
@@ -312,6 +492,9 @@ const EVENT_TARGETS: readonly (readonly [keyof ScheduleEventErrors, string])[] =
   ['playlistId', 'playlist'],
   ['days', 'day-0'],
   ['time', 'start'],
+  ['startDate', 'start-date'],
+  ['endDate', 'end-date'],
+  ['dates', 'end-date'],
 ];
 
 /** The error summary, top to bottom in the order of the form. Events count from 1. */

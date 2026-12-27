@@ -109,6 +109,9 @@ export interface ScheduleInput {
     /** HH:mm in the screen's site zone; an end of 24:00 is midnight. */
     readonly start: string;
     readonly end: string;
+    /** YYYY-MM-DD in the screen's site zone, both included; null for no limit. */
+    readonly startDate: string | null;
+    readonly endDate: string | null;
   }[];
 }
 

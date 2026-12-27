@@ -11,7 +11,7 @@
     "08-apps-portal.spec.ts": 7,
     "09-review-round-2.spec.ts": 23,
     "09-schedules-portal.spec.ts": 9,
-    "10-schedules-player.spec.ts": 4,
+    "10-schedules-player.spec.ts": 5,
     "11-accessibility.spec.ts": 110,
     "12-layouts-portal.spec.ts": 14,
     "13-layouts-player.spec.ts": 11,
@@ -38,10 +38,10 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 13748,
+    "unit": 13767,
     "process": 33,
-    "component (chromium)": 3602,
-    "integration": 2491,
-    "api-integration": 1042
+    "component (chromium)": 3613,
+    "integration": 2508,
+    "api-integration": 1052
   }
 }

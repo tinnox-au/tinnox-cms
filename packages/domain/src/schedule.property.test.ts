@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LocalDateTimeSchema,
   ManifestSchema,
+  ScheduleEventInputSchema,
   ScheduleRuleSchema,
   WorkingHoursSchema,
 } from '@tinnox/contracts';
@@ -25,8 +26,9 @@ import {
 
 const IDENTITY = { publicationId: ID.pubA, createdAt: new Date('2026-11-25T00:00:00.000Z') };
 
-function planOf(c: ScheduleCase): PlanPublicationResult {
+function planOf(c: ScheduleCase, datesEnabled = true): PlanPublicationResult {
   return planSchedule(c.playlists, c.schedule, {
+    datesEnabled,
     display: c.display,
     mediaById: c.mediaById,
     route: route(c.maxItems),
@@ -37,6 +39,13 @@ function planOf(c: ScheduleCase): PlanPublicationResult {
 function namesAnotherPlaylist(c: ScheduleCase): boolean {
   const own = c.schedule.defaultPlaylistId.toLowerCase();
   return c.schedule.events.some((event) => event.playlistId.toLowerCase() !== own);
+}
+
+/** The version the schedule block of the case needs, or null when no event is sent. */
+function blockVersion(c: ScheduleCase): 4 | 8 | null {
+  if (!namesAnotherPlaylist(c)) return null;
+  const dated = c.schedule.events.some((e) => e.startDate !== null || e.endDate !== null);
+  return dated ? 8 : 4;
 }
 
 describe('schedule generators: self-checks', () => {
@@ -65,8 +74,8 @@ describe('schedule generators: self-checks', () => {
         expect(count).toBeGreaterThanOrEqual(1);
         expect(count).toBeLessThanOrEqual(8);
         expect(c.schedule.events.length).toBeLessThanOrEqual(50);
-        for (const { playlistId: _, ...rule } of c.schedule.events) {
-          expect(ScheduleRuleSchema.safeParse(rule).success).toBe(true);
+        for (const event of c.schedule.events) {
+          expect(ScheduleEventInputSchema.safeParse(event).success).toBe(true);
         }
         if (c.display.workingHours !== null) {
           expect(WorkingHoursSchema.safeParse(c.display.workingHours).success).toBe(true);
@@ -77,7 +86,7 @@ describe('schedule generators: self-checks', () => {
 });
 
 describe('planSchedulePublication: properties (property 3)', () => {
-  it('in a zone this runtime knows, an accepted plan builds, parses, and is version 4 exactly when an event names another playlist', () => {
+  it('in a zone this runtime knows, an accepted plan builds, parses, and is version 4 or 8 exactly when an event names another playlist, 8 when an event has a date', () => {
     fc.assert(
       fc.property(scheduleCaseArb(false, knownZoneArb), (c) => {
         const plan = planOf(c);
@@ -87,7 +96,30 @@ describe('planSchedulePublication: properties (property 3)', () => {
         }
         const manifest = buildManifest(plan.draft, IDENTITY);
         expect(ManifestSchema.safeParse(JSON.parse(JSON.stringify(manifest))).success).toBe(true);
-        expect(manifest.schemaVersion === 4).toBe(namesAnotherPlaylist(c));
+        const { schemaVersion } = manifest;
+        expect(schemaVersion === 4 || schemaVersion === 8 ? schemaVersion : null).toBe(
+          blockVersion(c),
+        );
+      }),
+    );
+  });
+
+  it('with dates switched off, refuses exactly the plans that would be version 8, and changes no other', () => {
+    fc.assert(
+      fc.property(scheduleCaseArb(true, knownZoneArb), (c) => {
+        const [off, on] = [planOf(c, false), planOf(c)];
+        if (blockVersion(c) !== 8) {
+          expect(off).toEqual(on);
+          return;
+        }
+        expect(on.ok).toBe(true);
+        expect(off.ok ? [] : off.issues.map((issue) => [issue.code, issue.path])).toEqual(
+          c.schedule.events.flatMap((e, n) =>
+            e.startDate === null && e.endDate === null
+              ? []
+              : [['schedule_dates_not_enabled', `events[${n}]`]],
+          ),
+        );
       }),
     );
   });
@@ -103,7 +135,7 @@ describe('planSchedulePublication: properties (property 3)', () => {
         const plan = planOf(c);
         if (!plan.ok) return;
         const version = manifestVersionFor(plan.draft);
-        expect(version === 4).toBe(namesAnotherPlaylist(c));
+        expect(version === 4 || version === 8 ? version : null).toBe(blockVersion(c));
         if (version === 1) {
           expect(ManifestSchema.safeParse(buildManifest(plan.draft, IDENTITY)).success).toBe(true);
         } else {
