@@ -812,7 +812,7 @@ from: CMS-156
 - 24 Dec: Michael, 24 Dec: release file becomes .img.xz; bootloader tools (rpi-eeprom, raspi-utils, raspi-config, sudo) leave the field build and stay on the test build, rewording the 2 Dec 'the packages stay'; no compressed root in this batch.
 - 24 Dec: Michael, 24 Dec: Pi-only trims and smaller boot and data partitions go in, each revertible; a release is refused until a bench Pi pass is recorded. The build container's resolv.conf in the image and every confirmed review finding are fixed in this batch.
 - 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
-- 25 Dec: on the branch, local only: the safety net (S01-S14), missing planted faults, three fixes, first removals (S17-S19). Building in six parallel lanes: removals S20-S34 on the main line, the deferred findings (F05-F52) in five side worktrees.
+- 27 Dec: on the branch, local only. Kiosk lane done and checked whole (F22-F29). The week's Fable allowance ran out on 25 Dec mid-step in five lanes; all five restarted today, hard steps on Fable, the rest on Opus. F41 waits for Michael's word on eight unit-alias list lines.
 
 ### CMS-165
 from: CMS-161
