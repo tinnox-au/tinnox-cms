@@ -636,7 +636,11 @@ carries that text, or the page names a link Cognito does not show yet.
   rerun the set-up.
 - **Before weather is switched on in an environment** (CMS-3;
   `docs/portal-v2/stage-c-outside-data-apps.md` sections 5.4 and 6), once per server and again
-  after the server is replaced:
+  after the server is replaced. **Only with a release that has
+  `data-fetcher/tinnox-data-fetcher.service` in its release directory.** The first release
+  that carried the data fetcher did not: with it, Docker itself restarted the container, also
+  on a replaced server before any firewall was there. With such a release
+  `WEATHER_APP_ENABLED` must not be set on any server, the test server included.
   1. Update the delivery stack (`delivery.yml`), which adds the `tinnox-cms/data-fetcher`
      repository; the next Deploy run then pushes the image.
   2. On the server, as root, run `data-fetcher/install.sh` from the newest release directory
