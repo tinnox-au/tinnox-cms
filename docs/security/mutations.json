@@ -6796,6 +6796,40 @@
       "digest": "60283f2b25814dd19a20580dbdc6fceb15f7834bd788c88f84cae04ff2dab5f8"
     },
     {
+      "id": "copies-episode-gap-one-way",
+      "change": "A new episode starts only when copies were last seen more than a day ago, so with the server's clock set back copies that start join an episode that is over and are not recorded",
+      "edits": [
+        {
+          "file": "packages/domain/src/copy-detection.ts",
+          "find": "Math.abs(now - copiesLastSeenAt.getTime()) > COPIES_EPISODE_GAP_MS",
+          "replace": "now - copiesLastSeenAt.getTime() > COPIES_EPISODE_GAP_MS"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/copy-detection.test.ts",
+          "title": "[B26.9] starts an episode when the clock was set back by more than 24 hours, and not by exactly 24"
+        }
+      ]
+    },
+    {
+      "id": "licence-list-drops-copies-still-seen",
+      "change": "licence-list drops an episode 30 days after it was recorded although its copies are still seen",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-records.ts",
+          "find": " OR last_seen_at > now() - interval '30 days'",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record"
+        }
+      ]
+    },
+    {
       "id": "licence-list-without-copied-players",
       "change": "licence-list prints no copied players, the one place staff see an organisation's while production sends no mail",
       "edits": [
@@ -6808,7 +6842,7 @@
       "tests": [
         {
           "file": "tests/integration/provision-member.test.ts",
-          "title": "[B26.9] licence-list prints the copied players of 30 days, last seen only for the one still on record"
+          "title": "[B26.9] licence-list prints the copied players recorded or still seen in 30 days, last seen only for the one still on record"
         }
       ],
       "failedOn": "2026-12-26",

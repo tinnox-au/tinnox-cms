@@ -110,14 +110,15 @@ export function reduceRuns(current: RunState, event: RunEvent): RunState {
     runs.splice(DROPPED_RUN_INDEX, 1);
     runsAt.splice(DROPPED_RUN_INDEX, 1);
   }
-  // 6. Copies seen; a new episode after a day without.
+  // 6. Copies seen; a new episode after a day without, either side of now as in step 4: with the
+  // clock set back, copies that start would be added to an episode that is over, and not recorded.
   let copiesFirstSeenAt = start.copiesFirstSeenAt;
   let copiesLastSeenAt = start.copiesLastSeenAt;
   if (isReturn && runReturns >= RUN_RETURNS_THRESHOLD) {
     if (
       copiesFirstSeenAt === null ||
       copiesLastSeenAt === null ||
-      now - copiesLastSeenAt.getTime() > COPIES_EPISODE_GAP_MS
+      Math.abs(now - copiesLastSeenAt.getTime()) > COPIES_EPISODE_GAP_MS
     ) {
       copiesFirstSeenAt = event.receivedAt;
     }

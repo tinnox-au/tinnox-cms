@@ -340,6 +340,22 @@ describe('reduceRuns: windows and episodes', () => {
     expect(next.copiesFirstSeenAt).toEqual(new Date(T0 + first + 24 * HOUR + 1));
   });
 
+  it('[B26.9] starts an episode when the clock was set back by more than 24 hours, and not by exactly 24', () => {
+    // The time copies were last seen is then in the future: without this rule, copies that start
+    // before the clock has passed it by a day would be added to the old episode, unrecorded.
+    const old = feed(burst(0)).state;
+    const lastSeen = 82.5 * SECOND;
+    expect(old.copiesLastSeenAt).toEqual(new Date(T0 + lastSeen));
+    // Both runs are still remembered, so each of ten reports returns: copies are seen at the last.
+    const tenEnding = (at: number) => burst(at - 67.5 * SECOND).slice(0, 10);
+    const same = feed(tenEnding(lastSeen - 24 * HOUR), old).state;
+    expect(same.copiesFirstSeenAt).toEqual(old.copiesFirstSeenAt);
+    expect(same.copiesLastSeenAt).toEqual(new Date(T0 + lastSeen - 24 * HOUR));
+    const next = feed(tenEnding(lastSeen - 24 * HOUR - 1), old).state;
+    expect(next.copiesFirstSeenAt).toEqual(new Date(T0 + lastSeen - 24 * HOUR - 1));
+    expect(next.copiesLastSeenAt).toEqual(next.copiesFirstSeenAt);
+  });
+
   it('a report of another registration starts afresh', () => {
     const seen = feed(twoCopies(15 * SECOND, 7.5 * SECOND, 2 * MINUTE)).state;
     expect(seen.copiesFirstSeenAt).not.toBeNull();

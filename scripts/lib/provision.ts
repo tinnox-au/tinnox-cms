@@ -807,8 +807,8 @@ export async function licenceContact(
 }
 
 /**
- * Prints an organisation's licences and state (spec section 5), and its copied players of the last
- * 30 days (docs/licence-copied-players-design.md section 6.4). Reads only: it writes nothing,
+ * Prints an organisation's licences and state (spec section 5), and its copied players recorded or
+ * still seen in the last 30 days (docs/licence-copied-players-design.md section 6.4). Reads only: it writes nothing,
  * so no audit row (approval 9). It reads as every licence command does: the organization row as
  * tinnox_definer, then the licences inside the organisation, as the migrator under row-level
  * security.

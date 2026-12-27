@@ -401,11 +401,11 @@ export async function licenceReport(
 }
 
 /**
- * The copied players of the organisation in the last 30 days, oldest first, from the audit rows of
- * the copy_episodes job (docs/licence-copied-players-design.md section 6.4); no line when there is
- * none. "Recorded" is when the job wrote the row, normally up to a minute after the first sign.
- * "Last seen" is on the display's row, which holds one episode, so only the display's newest line
- * has it, and only while that episode is the one the row holds.
+ * The copied players of the organisation recorded or still seen in the last 30 days, oldest first,
+ * from the audit rows of the copy_episodes job (docs/licence-copied-players-design.md section 6.4),
+ * or one line that says there are none. "Recorded" is when the job wrote the row, normally up to a
+ * minute after the first sign. "Last seen" is on the display's row, which holds one episode, so
+ * only the display's newest line has it, and only while that episode is the one the row holds.
  */
 export async function copiedPlayerLines(tx: OrgTx): Promise<string[]> {
   const { rows } = await tx.query<{
@@ -415,24 +415,26 @@ export async function copiedPlayerLines(tx: OrgTx): Promise<string[]> {
     recorded_at: Date;
     last_seen_at: Date | null;
   }>(
-    `SELECT d.id AS display_id, d.name AS screen_name, s.name AS site_name,
-            ae.occurred_at AS recorded_at,
-            CASE WHEN dd.copies_recorded_for = dd.copies_first_seen_at
-                  AND ae.id = max(ae.id) OVER (PARTITION BY ae.object_id)
-                 THEN dd.copies_last_seen_at END AS last_seen_at
-     FROM audit_event ae
-     JOIN display d ON d.id::text = ae.object_id AND d.org_id = ae.org_id
-     JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
-     LEFT JOIN display_delivery dd ON dd.display_id = d.id AND dd.org_id = d.org_id
-     WHERE ae.org_id = app_org_id() AND ae.category = 'org'
-       AND ae.action = 'org.licence_copies_seen'
-       AND ae.occurred_at > now() - interval '30 days'
-     ORDER BY ae.id`,
+    `WITH episode AS (
+       SELECT ae.id, d.id AS display_id, d.name AS screen_name, s.name AS site_name,
+              ae.occurred_at AS recorded_at,
+              CASE WHEN dd.copies_recorded_for = dd.copies_first_seen_at
+                    AND ae.id = max(ae.id) OVER (PARTITION BY ae.object_id)
+                   THEN dd.copies_last_seen_at END AS last_seen_at
+       FROM audit_event ae
+       JOIN display d ON d.id::text = ae.object_id AND d.org_id = ae.org_id
+       JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
+       LEFT JOIN display_delivery dd ON dd.display_id = d.id AND dd.org_id = d.org_id
+       WHERE ae.org_id = app_org_id() AND ae.category = 'org'
+         AND ae.action = 'org.licence_copies_seen'
+     )
+     SELECT display_id, screen_name, site_name, recorded_at, last_seen_at FROM episode
+     WHERE recorded_at > now() - interval '30 days' OR last_seen_at > now() - interval '30 days'
+     ORDER BY id`,
   );
-  if (rows.length === 0) return [];
   const text = (value: string): string => JSON.stringify(printable(value));
   return [
-    `Episodes of copied players recorded in the last 30 days: ${String(rows.length)}.`,
+    `Episodes of copied players recorded or still seen in the last 30 days: ${rows.length === 0 ? 'none' : String(rows.length)}.`,
     ...rows.map(
       (row) =>
         `  display ${row.display_id}  ${text(row.screen_name)} at ${text(row.site_name)}  recorded ${row.recorded_at.toISOString()} (UTC)${row.last_seen_at === null ? '' : `  last seen ${row.last_seen_at.toISOString()} (UTC)`}`,

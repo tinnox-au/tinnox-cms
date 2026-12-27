@@ -42,6 +42,8 @@ import {
 const HEARTBEAT_ROW_LOCK = /FROM display_delivery\s+WHERE display_id = \$1[^;]*FOR UPDATE/;
 /** The heartbeat's write: the row lock is held, and the message for the reply has been read. */
 const HEARTBEAT_WRITE = /^UPDATE display_delivery\s+SET reporting_registration_id/;
+/** The write of a report ignored for a stale seq: its run, and nothing else. */
+const IGNORED_WRITE = /^UPDATE display_delivery\s+SET recent_runs/;
 /** The statements of apps/api/src/player-emergency.ts. */
 const EMERGENCY_STATEMENT = /emergency_(message|target|delivery)/;
 
@@ -646,6 +648,34 @@ describe('emergency messages in the heartbeat (CMS-14 step 4)', () => {
       last_seq: '1',
     });
     expect(await acknowledged(org, id)).toEqual([]);
+  });
+
+  it('the revocation window: an ignored report revoked after the message was read, before its write, is told no message', async () => {
+    const { id, player } = await screen('stale, window before the write');
+    const message = await send(org);
+    await beat(player, showing(id, 5, null));
+    // While its registration is active, an ignored report is told the message.
+    expect(await (await heartbeat(player, showing(id, 5, null))).json()).toMatchObject({
+      accepted: false,
+      emergency: { id: message },
+    });
+
+    const held = holds.hold((text) => IGNORED_WRITE.test(text));
+    const late = heartbeat(player, showing(id, 5, null));
+    await held.reached;
+    try {
+      expect((await revoke(id)).status).toBe(200);
+    } finally {
+      held.release();
+    }
+    const answered = await late;
+    expect(answered.status).toBe(200);
+    expect(await answered.json()).toMatchObject({
+      accepted: false,
+      ignoredReason: 'stale_seq',
+      emergency: null,
+    });
+    await expectError(await heartbeat(player, showing(id, 6, null)), 'device_revoked');
   });
 
   it('answers a malformed version 2 report 400, never a 500, and stores nothing', async () => {

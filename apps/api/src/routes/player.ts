@@ -1074,11 +1074,11 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         if (stored && acknowledged !== null && acknowledged !== row.reported_emergency_id) {
           await recordEmergencyFirstReport(tx, device.displayId, acknowledged);
         }
-        // A report that was accepted and not stored lost its registration between the credential
-        // lookup and the write. The message was read just before that; it is not handed to a
-        // credential now known to be revoked. The player's next request answers 401, which
+        // A report that stored nothing, not even its run, lost its registration between the
+        // credential lookup and the write. The message was read just before that; it is not handed
+        // to a credential now known to be revoked. The player's next request answers 401, which
         // clears everything it shows.
-        if (reduced.accepted && !stored) emergency = null;
+        if (!runStored) emergency = null;
         // History is diagnostic only. Ignored reports (stale or replayed seq, or one whose
         // registration is no longer active) are not kept, and stored ones are sampled to at most
         // one row per display per interval, so a player cannot grow the table faster than that.
