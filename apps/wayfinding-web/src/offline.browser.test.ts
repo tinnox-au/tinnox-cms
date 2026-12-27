@@ -128,7 +128,8 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
   /** Everything a finger may be on, by its place on the screen. */
   const pressable = () =>
     [...document.querySelectorAll<HTMLElement>('button, a, input, summary')]
-      .filter(seen)
+      // A place on the map is a button for the keyboard: a finger there is on the map.
+      .filter((el) => seen(el) && getComputedStyle(el).pointerEvents !== 'none')
       .map((el) => {
         const { left, top, width, height } = el.getBoundingClientRect();
         return `${el.textContent.trim() || el.id} ${[left, top, width, height].map(Math.round).join()}`;
