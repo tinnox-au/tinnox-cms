@@ -2434,3 +2434,18 @@ No change to a route, and no migration, grant, route of the API, residual, allow
 **Speed.** Processor time for the 120 routes of a screen, before 356, on main and now: one level of 19,404 paths 1,437, 293 and 341 ms; the same with every door on a path with steps 923, 382 and 164 ms; four levels 619, 206 and 215 ms. Eight reaches of a closure on the first map: 262, 205 and 240 ms. The time on a Pi 5 is still to be measured.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
+
+### 14.60 What an iPhone and an iPad showed on the phone page (27 December 2026)
+
+**Asked for.** The page had run in Chromium only. On 27 December it was tried in Safari on the iPhone 17 and iPad Pro 11-inch simulators (iOS 27.0): the map, search, routes, zoom and turning the iPad work. Four faults were found (Michael: "Yes, fix them"). Built by Opus 5.6, the tests first.
+
+- **The results were under the foot's buttons.** With the keyboard open, "Show my position" and "Recentre" stood on it and covered the results. While someone is in an open picker the two buttons are not held at the foot of the screen; they stay at the end of the page. The rule follows the focus in the sheet, not in the search box alone: a press on a result takes the focus out of the box first, and the buttons would come back under the finger and take the press.
+- **The iPhone could change a word** typed in the search box. `autocorrect` is off there.
+- **Names ran into each other** on an iPad held upright, in Chromium too. A name was held against its own box, which is never narrower than its longest word, so one too wide always counted as fitting. It is held against its label's width, the shop's. One that does not fit is set smaller or left out, its badge kept, as was meant from the start.
+- **A lift's step showed stairs.** Every change of level had one picture. A lift has its own, stairs have the steps, and an escalator, a ramp or a travelator a slope.
+
+**What it costs.** Fewer names on a map seen small: on level 1 of the invented centre, at an iPad's upright size, the narrow shops whose longest word does not fit show their badge alone until the map is zoomed.
+
+**Not verified:** a real iPhone, iPad or Android phone; GPS; a published link.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
