@@ -1037,7 +1037,7 @@ Linux player: update the operating system without a visit (two-copy image, `docs
 - All build work, the points of the reviews of 26 Dec included: section 11, pieces 1 to 11. Bench tests: section 12, B1 to B22. The layout is final only after a CM5 with 32 GB or more of built-in storage has run it.
 - Took over CMS-95 (dropped 26 Dec): Chromium updates without a visit, the gate on web pages at sites nobody visits (DEC-49 E, RES-128), and the fix for RES-105, which needs a piece of its own.
 - No residual is accepted: each comes to Michael with its test result before the piece that causes it is merged (section 10). Two are new questions: RES-139, widened by signing every production image with a root (before piece 2), and a dark picture the health check cannot see (before piece 4).
-- The migration for heartbeat version 3 is agreed in principle only.
+- The migration for a later heartbeat version (3 went to copied players) is agreed in principle only.
 - CMS-164 changes the same recipe files: the layout piece starts from its result.
 
 **Notes**
