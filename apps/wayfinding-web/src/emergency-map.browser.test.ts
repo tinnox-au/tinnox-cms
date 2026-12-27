@@ -5,7 +5,7 @@ import type { CheckedWayfindingMap } from '@tinnox/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import centreText from '../test-site/shopping-centre.json?raw';
-import { startWhole } from './app.test-support.ts';
+import { startWhole, stopPagesAfterEach } from './app.test-support.ts';
 import { INITIAL_SESSION, reduceSession, viewSession } from './core/session.ts';
 import { checkSite } from './core/site.ts';
 import './styles.css';
@@ -45,8 +45,9 @@ function centre(...more: More[]): CheckedWayfindingMap {
   return checked.checked;
 }
 
+stopPagesAfterEach();
 afterEach(() => {
-  document.body.replaceChildren();
+  Reflect.deleteProperty(navigator, 'onLine');
   document.body.removeAttribute('style');
 });
 
@@ -142,8 +143,18 @@ describe('the height of the map while a picker is open', { timeout: 30_000 }, ()
     [375, 553, 128],
     [899, 700, 224],
   ])('leaves the emergency buttons their room, at %i by %i', async (width, height, map) => {
+    // The same widths on every computer, as above.
+    document.body.style.setProperty('font-family', "'Liberation Sans', Arial, sans-serif");
     await open(width, height);
-    expect(boxOf('#map').height).toBeCloseTo(map, 0);
+    const room = () => {
+      expect(boxOf('#map').height).toBeCloseTo(map, 0);
+      expect(boxOf('[data-nearest="aed"]').bottom).toBeLessThanOrEqual(boxOf('.actions').top);
+    };
+    room();
+    // And with no internet, which the page then says (CMS-208).
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    await vi.waitFor(() => expect(boxOf('#offline-note').height).toBeGreaterThan(0), 5_000);
+    room();
   });
 
   it('is a third of the window over the start’s picker, which has no such buttons', async () => {

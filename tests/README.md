@@ -100,7 +100,8 @@ Its tests are counted with the spec's in `test-counts.json`; in the spec run alo
 them.
 
 Two more scans use the same rule set, allow-list and verdict (`scripts/lib/a11y-rules.ts`), and
-both run in CI's quality job. The component project scans the screens outside the
+both run in CI's quality job. The component project scans the wayfinding phone page (the table
+below) and the screens outside the
 route table (`apps/portal/src/shellScreens.a11y.test.tsx`: each export of
 `apps/portal/src/shell/Screens.tsx`, the page `RequirePermission` shows to a role a route does not
 open, and each state of the alert confirmation page) in light and dark, through the browser
@@ -135,9 +136,10 @@ here because an axe result holds only at the width it was taken at.
 | `e2e/11-accessibility.spec.ts` (full stack) | the routed pages and the dialogs it opens, in light and dark; the Viewer walk, in light only | 1280 x 900, the viewport of the e2e contexts (`e2e/support/contexts.ts`) |
 | `apps/portal/src/pages.a11y.test.tsx` (component project, no stack) | every page of `PAGE_ROUTES`, in the real shell with its navigation drawer, in light and dark, each opened on the small organisation of `pageScans.test-support.tsx`; also as an Editor and as a Viewer on each page that role may open, seven pages at 768 px (one of each layout), and three list pages with a row selected | the frame's width, 414 x 896 as measured on 2026-11-30 (Vitest's browser default; `vitest.config.ts` sets none); 768 px and the selected-row scans set their own viewport and put the frame back after |
 | `apps/portal/src/shellScreens.a11y.test.tsx`, `dialogs.a11y.test.tsx` (component project) | the screens outside the route table; every modal, in its refused, unconfirmed, held and in-use states too, and the navigation drawer | the same frame |
+| `apps/wayfinding-web/src/a11y.browser.test.ts` (component project) | the main states of the wayfinding phone page with its map, where it has one, in light and dark, with text as it is and at 200 % (`component: wayfinding <state> (<scheme>, <text> %)`; no allow-list entry may name one, as the check for a stale entry does not know them) | 390 x 844, which the test sets |
 | `playwright.layout.config.ts` (stackless) | the player's information screens | 1920 x 1080 (the player is a full screen) |
 
-The component width is measured, not assumed: each of the three component scan files has a test
+The component width is measured, not assumed: each of the portal's three component scan files has a test
 that calls `expectPhoneWidth` (`apps/portal/src/a11y.test-support.ts`), which fails when the frame
 is wider than `PHONE_MAX_WIDTH` (480 px), so a Vitest upgrade or a viewport setting that moves the
 frame to another width fails there instead of changing what the scans mean. Not scanned at all:

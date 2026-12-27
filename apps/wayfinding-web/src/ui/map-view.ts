@@ -50,7 +50,10 @@ import {
   LEVEL_MAX_ZOOM,
   ROUTE_MAX_ZOOM,
   ROUTE_SIDE_ROOM,
+  roomBeside,
+  shiftClear,
   type Box,
+  type Insets,
 } from '../core/map-fit.ts';
 import {
   amenityDetail,
@@ -87,13 +90,15 @@ type PaintPropertyValue = Parameters<MapLibreMap['setPaintProperty']>[2];
 
 setWorkerUrl(workerUrl);
 
-function addStylesheet(): void {
-  if (document.querySelector('link[data-map-stylesheet]') !== null) return;
+function addStylesheet(): HTMLLinkElement {
+  const there = document.querySelector<HTMLLinkElement>('link[data-map-stylesheet]');
+  if (there !== null) return there;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = mapStylesheet;
   link.dataset.mapStylesheet = '';
   document.head.append(link);
+  return link;
 }
 
 export interface MapView {
@@ -122,6 +127,20 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** Where a line for no internet is: the few words on a phone, the sentence on any screen. */
+function offlineLines(): readonly DOMRect[] {
+  return ['offline-tag', 'offline-note'].flatMap((id) => [
+    ...(document.getElementById(id)?.getClientRects() ?? []),
+  ]);
+}
+
+/** Whether a press is on a line for no internet, which lies over the map and lets it through. */
+function onOfflineLine({ clientX: x, clientY: y }: MouseEvent): boolean {
+  return offlineLines().some(
+    (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
+  );
+}
+
 function asLngLatBounds(bounds: Bounds): [[number, number], [number, number]] {
   return [
     [bounds[0][0], bounds[0][1]],
@@ -146,7 +165,7 @@ export function createMapView(
   },
 ): MapView | null {
   const map = checked.map;
-  addStylesheet();
+  const stylesheet = addStylesheet();
   const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
   const palette = (): Palette => (darkQuery.matches ? 'dark' : 'light');
   const whole = mapBounds(map);
@@ -290,7 +309,8 @@ export function createMapView(
   let drawnLevel: string | null = null;
 
   // What covers the map: the level pills, the sheet pulled up over its lower edge, the trip card
-  // and the bar of buttons when the page is scrolled under them, and whatever part of the map is
+  // and the bar of buttons when the page is scrolled under them, the sentence for no internet on a
+  // wide screen, and whatever part of the map is
   // off the screen. A fit lands in the rest (src/core/map-fit.ts). The zoom buttons are small and
   // sit in a corner, as in the mockup: keeping a whole edge clear for them would shrink every
   // level.
@@ -304,6 +324,8 @@ export function createMapView(
       document.getElementById('sheet'),
       document.getElementById('trip'),
       document.querySelector('.actions'),
+      document.getElementById('offline-tag'),
+      document.getElementById('offline-note'),
     ].flatMap((node) =>
       node instanceof HTMLElement && !node.hidden && node.getClientRects().length > 0
         ? [box(node)]
@@ -311,16 +333,63 @@ export function createMapView(
     );
     const mapBox = box(container);
     const screen = document.documentElement;
-    return fitInsets(mapBox, covers, { width: screen.clientWidth, height: screen.clientHeight });
+    const rem = parseFloat(getComputedStyle(screen).fontSize);
+    return fitInsets(
+      mapBox,
+      covers,
+      { width: screen.clientWidth, height: screen.clientHeight },
+      rem,
+    );
   };
-  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0) => {
-    const inset = padding();
+  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0, inset = padding()) => {
     view.fitBounds(asLngLatBounds(bounds), {
       padding: { ...inset, left: inset.left + sideRoom, right: inset.right + sideRoom },
       bearing: 0,
       maxZoom,
       animate: !prefersReducedMotion(),
     });
+  };
+  /**
+   * The padding for a route, with room for its start's name beside a line for no internet, as far
+   * as the map has it. The name is taken as it will be drawn: as large as the phone's letters make
+   * it at the zoom of the fit. The destination comes first: the trip's card names the start.
+   */
+  const routePadding = (target: SessionView, bounds: Bounds): Insets => {
+    const inset = padding();
+    const from = container.getBoundingClientRect();
+    const lines = offlineLines()
+      .filter((line) => boxesMeet(line, from))
+      .map(({ left, top, right, bottom }) => ({
+        left: left - from.left,
+        top: top - from.top,
+        right: right - from.left,
+        bottom: bottom - from.top,
+      }));
+    const start =
+      target.startRef === null ? undefined : labels.get(wayfindingRefKey(target.startRef));
+    if (lines.length === 0 || start === undefined || target.shownLevelRef === null) return inset;
+    if (start.levelKey !== wayfindingRefKey(target.shownLevelRef)) return inset;
+    const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
+    const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
+      padding: { ...inset, left, right },
+      bearing: 0,
+      maxZoom: ROUTE_MAX_ZOOM,
+    })?.zoom;
+    if (zoom === undefined) return inset;
+    const [[west, south], [east, north]] = bounds;
+    const perDegree = (512 * 2 ** zoom) / 360;
+    setLabels(target, zoom);
+    const { offsetWidth: wide, offsetHeight: high } = start.marker.element;
+    setLabels(target);
+    // Where the start is once the map is fitted, from the map's top left.
+    const [lon, lat] = start.anchor;
+    const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
+    const y =
+      (inset.top + from.height - inset.bottom) / 2 -
+      ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
+    const up = start.widthM === null ? y : y - high / 2;
+    const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
+    return roomBeside(inset, shiftClear(name, lines, from.height), from.height);
   };
   // True while the view is the page's own fit, not one the visitor panned or zoomed: then a
   // change of the map's size fits again.
@@ -351,10 +420,20 @@ export function createMapView(
       target.marker === null ? null : [target.marker.lon, target.marker.lat];
     // The route with its destination's shop, so the shop is in view whole, not cut at its door.
     const shop = destinationArea(map, target);
+    // The start's too while a line for no internet lies over the map: the start's name stands in
+    // the middle of its shop, and would be under the line with the route itself clear of it.
+    const mapBox = container.getBoundingClientRect();
+    const startShop = offlineLines().some((line) => boxesMeet(line, mapBox))
+      ? destinationArea(map, { ...target, destinationRef: target.startRef })
+      : null;
     const route =
       target.drawing.routeLines.length === 0
         ? []
-        : [...target.drawing.routeLines.flat(), ...(shop?.geometry.coordinates[0] ?? [])];
+        : [
+            ...target.drawing.routeLines.flat(),
+            ...(shop?.geometry.coordinates[0] ?? []),
+            ...(startShop?.geometry.coordinates[0] ?? []),
+          ];
     // A level is fitted by its outline (the building's floor), so it fills the map.
     const level =
       target.shownLevelRef === null
@@ -363,7 +442,7 @@ export function createMapView(
     const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole, whole);
     if (bounds === null) return;
     if (route.length === 0) fitTo(bounds, LEVEL_MAX_ZOOM);
-    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM);
+    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM, routePadding(target, bounds));
     autoFitted = true;
   };
   /**
@@ -443,8 +522,8 @@ export function createMapView(
     });
   };
 
-  const setLabels = (target: SessionView) => {
-    const zoom = view.getZoom();
+  /** The labels as they are at the map's zoom, or as they would be at another. */
+  const setLabels = (target: SessionView, zoom = view.getZoom()) => {
     const shown = target.shownLevelRef === null ? null : wayfindingRefKey(target.shownLevelRef);
     const destination =
       target.destinationRef === null ? null : wayfindingRefKey(target.destinationRef);
@@ -549,7 +628,6 @@ export function createMapView(
         void view.getSource<GeoJSONSource>(name)?.setData(data[name]);
       }
       drawnLevel = target.shownLevelRef;
-      fit(target);
     }
     void live.setData(liveFeatures(target, map));
   };
@@ -558,9 +636,13 @@ export function createMapView(
   // may start on one), so the tap comes from the map, and never at the end of a drag.
   view.on('click', (event) => {
     if (latest === null || latest.shownLevelRef === null) return;
+    // People tap a message to put it away: that chooses nothing of what the message hides. The
+    // emergency symbols are drawn over it, and are pressed as ever.
+    const onLine = onOfflineLine(event.originalEvent);
     const spots: Spot[] = [];
     for (const [id, label] of labels) {
       if (label.shown === null || label.shown === 'none') continue;
+      if (onLine && !isWayfindingEmergencyKind(label.kind)) continue;
       const point = view.project(label.anchor);
       const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
       const [x, y] = [point.x + label.moved[0], point.y + label.moved[1] + down];
@@ -572,6 +654,7 @@ export function createMapView(
       onPlaceTapped(marker.ref);
       return;
     }
+    if (onLine) return;
     const area = smallestAreaAt(
       map,
       latest.shownLevelRef,
@@ -591,17 +674,41 @@ export function createMapView(
     if (!sized()) return;
     view.resize();
     if (pendingFit !== null) runPendingFit();
-    else if (autoFitted && latest !== null && styleReady) fit(latest);
+    else if (autoFitted && latest !== null) fit(latest);
   }).observe(container);
 
-  view.once('load', () => {
+  /** The layers and the arrow in the colours of the scheme as it is; nothing with no style. */
+  const repaint = () => {
+    if (!styleReady) return;
+    for (const [layer, paint] of Object.entries(layerPaint(palette()))) {
+      for (const [name, value] of Object.entries(paint)) {
+        // Names and values come from layerPaint, the table the style was built from.
+        view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
+      }
+    }
+    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
+      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
+    }
+  };
+  /** The style is there: what was asked of the map meanwhile is drawn. */
+  const onStyleReady = () => {
     styleReady = true;
     addArrow();
+    repaint();
     if (latest !== null) {
       draw(latest);
       setLabels(latest);
     }
     runPendingFit();
+  };
+  view.once('load', onStyleReady);
+  // The browser may drop the map's drawing (a phone put away) and give it back later. MapLibre has
+  // no style in between, and then makes it again as it was, whatever has changed since.
+  view.on('webglcontextlost', () => {
+    styleReady = false;
+  });
+  view.on('webglcontextrestored', () => {
+    view.once('style.load', onStyleReady);
   });
   // Labels follow the zoom as it changes, once a frame, so they never pile up mid-pinch.
   let labelFrame = 0;
@@ -618,18 +725,13 @@ export function createMapView(
     if (latest !== null) setLabels(latest);
   });
 
-  darkQuery.addEventListener('change', () => {
-    if (!styleReady) return;
-    for (const [layer, paint] of Object.entries(layerPaint(palette()))) {
-      for (const [name, value] of Object.entries(paint)) {
-        // Names and values come from layerPaint, the table the style was built from.
-        view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
-      }
-    }
-    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
-      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
-    }
+  // A name is measured to be fitted in its shop, so what was measured before the stylesheet came
+  // is measured again: else names lie on one another until the visitor zooms.
+  stylesheet.addEventListener('load', () => {
+    if (latest !== null) setLabels(latest);
   });
+
+  darkQuery.addEventListener('change', repaint);
   darkQuery.addEventListener('change', paintMarkers);
 
   const showDot = (marker: MarkerView | null) => {
@@ -646,6 +748,9 @@ export function createMapView(
 
   return {
     show(next) {
+      // Asked for here and not where the level is drawn, which waits for the style: of what is asked
+      // meanwhile (this, a route, a step) the last is the one fitted.
+      if (next.shownLevelRef !== null && next.shownLevelRef !== latest?.shownLevelRef) fit(next);
       latest = next;
       if (styleReady) draw(next);
       showDot(next.marker);
