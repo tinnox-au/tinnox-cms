@@ -411,3 +411,20 @@ The e-mail phase of the licences (`docs/licence-email-phase-design.md`, approved
 | T12 | A licence e-mail never carries a price, a request reference, a staff id, the licence's reason or, to a customer, anything of another organisation (design section 4.5). A staff e-mail may name several organisations and goes only to the staff list; a refused one is logged with ids and the error code only. The heading of a limited emergency message stays in staff mailboxes. Audit rows of the contacts carry counts or a contact's id, never an address. |
 | T7 | A player may report a holding id: a version 8 id that is no publication is taken as a holding id and stored as none, in the screen's own heartbeat log only. |
 | T19 | TINNOX staff are e-mailed after each emergency message sent under the licence limits, tried once: a refused or lost e-mail is not sent again. |
+
+## 29. Layouts in schedules (CMS-203, 2026-12-27)
+
+An event of a schedule may show a layout instead of a playlist. A push copies every playlist of the schedule, the playlists of the layout's zones too, into one immutable publication (manifest v9), and the player decides from its own corrected clock what fills the screen. It is switched off (`MANIFEST_V9_ENABLED`). The default of a schedule is still a playlist. Spec: `docs/portal-v2/schedule-layouts.md`; its section 7 holds the whole security review. No new dependency, route, role, permission, table or database grant. No residual is accepted: what is left below is open.
+
+| Threat | Change |
+|---|---|
+| T2 | Another organisation's layout id in an event is answered as an id that was never issued: the save looks it up under row-level security and answers 400 "not found"; the foreign key is on `(layout_id, org_id)`, so the database refuses it even if the API were wrong; the push loads layouts and playlists under row-level security again. |
+| T2 | A signed link reaches no file outside the publication: v9 keeps one flat list of items, and the rows that the file routes read are written and checked as before. |
+| T2 | Database roles: `tinnox_app`'s table-wide grants cover the new column, `tinnox_definer` gets nothing, and there is no `sec.*` function and no role switch in a migration. |
+| T9 | Version 9 must not reach screens that cannot read it: the save and the push refuse it while the switch is off, `createPublication`, the only writer of a publication, refuses to store it, a source scan refuses a second writer, and the API does not start with version 9 on and version 8 off. Left: the switch is trusted configuration, and a screen paired later with an old page needs a reload. |
+| T15 | A very large schedule of layouts: the caps on events, zones, slices and items; the server counts item rows first and does not load content that is over the item limit; the manifest's bytes are measured. Left: the database still reads the rows it counts, and one push plan still judges up to 10,000 screens. |
+| T12 | Audit: no new kind of change. `schedule.create` and `schedule.update` commit with the change and hold ids and a count, never names. The detail does not list each event's layout. |
+| T2 | A layout deleted while a schedule that names it is saved: the save takes a share lock on each layout it names, the delete takes the layout `FOR UPDATE` before it reads who uses it, and the foreign key is the last line, answered 409. Five tests let two requests meet, in each order (a save and a delete, an edit and a push, a save and a push); each fails when its lock is taken away. Left: the order of locks over all paths is an argument on paper (section 4.4 of the spec), and no test runs them under load. |
+| T20 | False play records for a zone: a record is kept only when the stored document places that slice in that zone in some scene, and the schedule block is read once for each publication of a batch. Left: a record is still the player's own word (RES-123), and the server cannot tell apart a slice that is in two zones. |
+| T5 | Names never reach a screen: v9 holds no id or name of a schedule, a layout or a zone, and the schema is strict. |
+

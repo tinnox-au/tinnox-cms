@@ -669,6 +669,21 @@ Expected:
 - [ ] **Playlists**, row menu of `Ticker band` → Delete, confirm: refused with "Used by the layout Lobby with ticker." and a **Go to Layouts** button.
 - [ ] **Layouts**, row menu of `Lobby with ticker` → Delete, confirm: refused with "This layout is assigned to a screen" naming `Reception TV`.
 
+### T12.7 A layout in a schedule's event
+
+Needs `MANIFEST_V8_ENABLED=true` and `MANIFEST_V9_ENABLED=true` for the API, and the player page reloaded since then. Uses the schedule of T11.3 and the layout `Lobby with ticker`. In that schedule, remove every event, then add one event.
+
+- [ ] The event has a group **Shows** with **Playlist** and **Layout**. Choose **Layout** and pick `Lobby with ticker`: under it are "The layout fills the whole screen for this event." and a link **Open layout**. Choose **Playlist** and then **Layout** again: the layout is still chosen.
+- [ ] Set the event to every day, **Start** two minutes from now and **End** four minutes from now. **Save**, assign the schedule to `Reception TV` and push. The player shows `Main loop` on the whole screen.
+- [ ] On the start minute the player changes to the layout: two zones, with the ticker in the band. On the end minute it goes back to `Main loop` on the whole screen. No blank moment at either change.
+- [ ] Make a playlist `Long video` with one video of at least two minutes, and make it the schedule's default. Set **Start** two minutes from now, **Save** and push. On the start minute the video goes on to its end, and only then the screen changes to the layout. Set the default back to `Main loop`, **Save** and push.
+- [ ] **Layouts**, row menu of `Lobby with ticker`: the list says "Used by 1 schedule". Delete, confirm: refused, and the refusal names the schedule.
+- [ ] With the event still on the layout, set `MANIFEST_V9_ENABLED=false` and restart the API. The saved schedule still shows the layout. A push of it is refused, and the reason names the event and says to change it to a playlist or remove it.
+- [ ] Change the event to **Playlist**, `Lunch specials`, and **Save**. A schedule without a layout now shows no **Shows** group.
+- [ ] Set `MANIFEST_V9_ENABLED=true` and restart the API. In the schedule editor choose **Layout** and pick `Lobby with ticker`, but do not save. Set `MANIFEST_V9_ENABLED=false`, restart the API, and press **Save** in the same tab: refused, and nothing is saved.
+
+Assign the layout `Lobby with ticker` to `Reception TV` again and push, so that the next sections start as they expect.
+
 ---
 
 ## 13. Push dialog: groups, blocked and bulk

@@ -1,6 +1,6 @@
 # Layouts in schedules (CMS-203)
 
-Status: **decided by Michael on 27 December 2026** ("Yes, go ahead", to a list that carried each decision of section 9 with its recommendation). Section 9 records what that settles. Section 10 says what an independent check changed, section 11 what four judges changed after it, section 12 what the build of the base found, and section 13 what nobody has run. The base (steps 1 to 5) is being built; the switch stays off.
+Status: **decided by Michael on 27 December 2026** ("Yes, go ahead", to a list that carried each decision of section 9 with its recommendation). Section 9 records what that settles. Section 10 says what an independent check changed, section 11 what four judges changed after it, section 12 what the build of the base found, section 13 what the build of the events pull request found, and section 14 what nobody has run. The base (steps 1 to 5) is being built; the switch stays off.
 
 Today an event of a schedule names a playlist, and so does the schedule's default. This lets an event, and later the default, show a **layout** instead: the screen is split into zones for that time, and goes back to what comes next when the event ends. The screen decides by itself, also when it is offline.
 
@@ -626,7 +626,19 @@ Steps 1 to 5, built test first on 27 December 2026. Fable 5.2 built steps 1, 2 a
 
 It also named seven planted faults that no test caught and four stated behaviours without a test. Each has a test now; the faults were planted again and are caught. Its note for step 6: the loader must hand the planner the layouts of a schedule, or the planner throws.
 
-## 13. Unverified
+## 13. What the build of the events pull request found
+
+Steps 6 to 10, built test first on 27 December 2026, on a branch cut from the base. Fable 5.2 built step 6 (the count, the migration, the routes, the loaders and the tenant tests); Opus 5.6 agents built the registers and database tests of the migration, the race and statement-count tests, the portal (steps 7 and 8) and the end-to-end test (step 9); a Sonnet agent wrote the documents (step 10), read by the builder of step 6.
+
+- **Count first, as built** (5.6). `loadPlaylistDrafts` takes one more argument: a function that is given the item rows of each playlist and says whose items to load. `assessDisplays` gives it the sum for each screen's content. So the loader stays the one place that reads playlists, and the rule stays where the screens are known. One more statement for a push plan, whatever the number of screens.
+- **A schedule without a layout sends one statement fewer** than one with layouts: the layouts read is skipped when there is none to ask for. With layouts the list of statements is the same for one layout and for twelve.
+- **Answers of the save.** A layout that cannot be seen is told first and alone, then a playlist: the save takes its locks in the order schedule, layout, playlist. With the switch off the refusal comes before any lookup, so a layout that does not exist gets the same answer as one that does.
+- **The foreign key was compared field by field** as `tinnox_app`: an event that names another organisation's layout and one that names an id never issued give the same error, in every field, and neither message holds the id.
+- **Migration 0037's test was changed.** It compared the whole of `schedule_event` after upgrading to the newest file, so 0039 would have broken it. It now takes its facts after 0037 alone. No assertion about 0037 was dropped.
+- **Five races were run**, each with the waiting proven on the server: a save and a delete of its layout, in both orders; an edit of a layout and a push, in both orders; and a save that changes an event's layout against a push. That last one was added in the build: the push learns which layouts to lock from the schedule's events, so it must read them after the save it waited for. No fault was found. Each test fails when its lock is taken away.
+- **The secret scan in CI is red for a reason outside this card.** It reads every branch of the repository. Its three findings are test values on the branch of pull request 379; none is on `main` or in this card's commits (the same scanner, run on each range).
+
+## 14. Unverified
 
 The design was written without running anything. Marked "unverified pending runtime" until the step that builds it reports otherwise:
 
