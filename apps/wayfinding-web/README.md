@@ -393,6 +393,8 @@ Caddy profile, Remove Profile. On the Mac, deleting
   the phone's position is left out. None for a vehicle, and none in the files mode.
 - **With no internet** (CMS-208) an open page goes on: it asks for nothing after its map is drawn
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded.
+- **Accessibility** (CMS-209): `a11y.browser.test.ts` scans the page's main states with axe. The
+  rules and what each scan covers are in `tests/README.md`.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
   build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
   and the other headers on every answer of the page and its files, the worker's file and a 404

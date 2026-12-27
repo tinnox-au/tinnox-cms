@@ -2481,3 +2481,21 @@ Nothing is stored and there is no service worker: a page reloaded with no networ
 **Not verified:** a real phone in a car park or a lift.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, storage or change of the content policy.
+
+### 14.63 The phone page's accessibility scan (CMS-209, 27 December 2026)
+
+**Asked for.** The last of the three steps of CMS-206 on the phone page. Built by Opus 5.6.
+
+- **The scan.** `src/a11y.browser.test.ts` runs axe on six states: loading (with the line for a slow one), choosing a place, a route (its address copied, "About this map" open), the nearest defibrillator, no route with paths closed, and a link that does not open. Each is scanned with its map, in light and dark, 390 px wide, with text as it is and twice as large: 24 scans. The rule set (WCAG 2.2 A and AA, and the landmarks) and the allow-list are the ones of every other scan. No state presses the link to 000.
+- **axe found nothing to fix** in the page. It was seen to find a fault: with the muted text made paler, in light and in dark, with the swap button's name or the markers' names taken away, and with no main part, scans failed.
+- **One fault that axe cannot see, fixed.** The two buttons held at the foot of the screen could cover what a keyboard had moved to: at 390 by 844 "Share this route" was wholly under them, at 820 by 1180 "About this map" was, and steps were in part (WCAG 2.2, 2.4.11, AA). The page now tells the browser to stop scrolling clear of them (`scroll-padding-bottom`), and a test goes through the route's stops at both sizes.
+
+**What the scan does not judge.**
+
+- It is made at the page's end, where the foot's buttons lie in their own place. Anywhere else axe takes a button partly under them, which scrolls clear, for one that is too small.
+- axe cannot decide the contrast of the names drawn over the map's canvas; it prints them, as in every other scan. Their colours were chosen for contrast on their shops (`src/core/categories.ts`).
+- What the canvas itself draws. The search, the steps and the levels say the same in text.
+
+**Not verified:** a screen reader (VoiceOver, TalkBack), a keyboard with Safari, and a person who uses either.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency or change of the content policy.

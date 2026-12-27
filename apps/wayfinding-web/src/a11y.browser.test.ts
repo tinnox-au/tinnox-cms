@@ -1,0 +1,197 @@
+// The accessibility scan (axe) of the phone page's main states (CMS-209), as the page is laid out,
+// with its map: light and dark, at a phone's width, with text as it is and twice as large.
+// In a file of its own, as ios.browser.test.ts says of layout tests.
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commands, page } from 'vitest/browser';
+import demoText from '../dev-map-v2/shopping-centre.json?raw';
+import { expectAccessible, usePageDocument } from './a11y.test-support.ts';
+import { startWhole } from './app.test-support.ts';
+import type { AppDependencies } from './app.ts';
+import { parseFragment } from './core/fragment.ts';
+import { checkSite } from './core/site.ts';
+import type { LinkLoad } from './platform/page-source.ts';
+import './styles.css';
+import { createMapView } from './ui/map-view.ts';
+
+const checked = (() => {
+  const result = checkSite({ kind: 'v2', document: JSON.parse(demoText) as unknown });
+  if (!result.ok) throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
+  return result.checked;
+})();
+const refOf = (name: string): string => {
+  const found = checked.map.places.features.find(({ properties }) => properties.name === name);
+  if (found === undefined) throw new Error(`the demo map has no place called ${name}`);
+  return found.properties.ref;
+};
+const START = refOf('Bright Pharmacy');
+const SHOP = refOf('Tansy Tea House');
+
+const LINK: LinkLoad = {
+  kind: 'link',
+  publicTitle: 'Invented Centre',
+  startRef: null,
+  closures: [],
+  clockOffsetMs: 0,
+  checked,
+  warnings: [],
+};
+
+const byId = (id: string): HTMLElement => {
+  const found = document.getElementById(id);
+  if (found === null) throw new Error(`no #${id}`);
+  return found;
+};
+const status = () => byId('status').textContent;
+
+/** The page opened through a link with these values, once its map is drawn. */
+async function open(
+  values: string,
+  load: LinkLoad = LINK,
+  overrides: Partial<AppDependencies> = {},
+): Promise<void> {
+  const link = parseFragment(`#t=${'A'.repeat(43)}${values}`);
+  startWhole(load, { link, createMapView, ...overrides });
+  await vi.waitFor(() => {
+    expect(document.querySelector('.map-shop:not([hidden])')).not.toBeNull();
+  }, 15_000);
+}
+
+/** Waits until nothing in the document has changed for half a second: the map has come to rest. */
+const atRest = () =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      changes.disconnect();
+      resolve();
+    };
+    let timer = setTimeout(done, 500);
+    const changes = new MutationObserver(() => {
+      clearTimeout(timer);
+      timer = setTimeout(done, 500);
+    });
+    changes.observe(document, { subtree: true, childList: true, attributes: true });
+  });
+
+/** Each state, and how a visitor comes to it. None of them presses the link to 000. */
+const STATES: readonly (readonly [string, () => Promise<void>])[] = [
+  [
+    'loading, with the line for a slow one',
+    () => {
+      startWhole(LINK, { loadPage: () => new Promise(() => undefined) });
+      for (const animation of byId('slow-note').getAnimations()) animation.finish();
+      expect(byId('slow-note').checkVisibility({ visibilityProperty: true })).toBe(true);
+      return Promise.resolve();
+    },
+  ],
+  [
+    'choosing a place',
+    async () => {
+      await open('');
+      // A category open and a search made: the two lists of places.
+      const box = document.querySelector<HTMLInputElement>('#destination-picker .picker-search');
+      if (box === null) throw new Error('no search box');
+      box.value = 'te';
+      box.dispatchEvent(new Event('input'));
+      expect(
+        document.querySelectorAll('#destination-picker .place[data-ref]').length,
+      ).toBeGreaterThan(1);
+    },
+  ],
+  [
+    'a route, its address copied, and "About this map"',
+    async () => {
+      await open(`&from=${START}&to=${SHOP}`, LINK, { share: () => Promise.resolve('copied') });
+      expect(status()).toBe('Route to Tansy Tea House');
+      byId('share').click();
+      await vi.waitFor(() => expect(byId('share-note').hidden).toBe(false));
+      byId('about').setAttribute('open', '');
+    },
+  ],
+  [
+    'the nearest defibrillator',
+    async () => {
+      await open(`&from=${START}`);
+      document.querySelector<HTMLElement>('[data-nearest="aed"]')?.click();
+      expect(status()).toMatch(/^Nearest defibrillator: /);
+      expect(byId('emergency-dial').checkVisibility()).toBe(true);
+    },
+  ],
+  [
+    'no route, with paths closed',
+    async () => {
+      const pathRefs = checked.map.paths.features.flatMap(({ properties }) => properties.ref ?? []);
+      const closures = [
+        { pathRefs, connectorRefs: [], reason: 'works' as const, endsAtMs: Date.now() + 3_600_000 },
+      ];
+      await open(`&from=${START}&to=${SHOP}`, { ...LINK, closures });
+      expect(document.querySelectorAll('#steps .step')).toHaveLength(0);
+      expect(status()).toMatch(/no .*route|no way/i);
+      expect(byId('closure-note').hidden).toBe(false);
+    },
+  ],
+  [
+    'a link that does not open',
+    async () => {
+      startWhole({ kind: 'message', message: 'not_answering', detail: [] });
+      await vi.waitFor(() => expect(byId('problems').hidden).toBe(false));
+    },
+  ],
+];
+
+beforeEach(async () => {
+  usePageDocument();
+  await page.viewport(390, 844);
+  // The page writes its lines again each second, and so does every page an earlier test left; the
+  // scan starts again when the document changes under it. What is scanned is the page at rest.
+  vi.spyOn(window, 'setInterval').mockReturnValue(0 as unknown as ReturnType<typeof setInterval>);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  document.documentElement.style.removeProperty('font-size');
+  document.body.replaceChildren();
+  document.body.className = '';
+});
+afterAll(() => commands.emulateColorScheme(null));
+
+describe.each([
+  ['light', 100],
+  ['dark', 100],
+  ['light', 200],
+  ['dark', 200],
+] as const)(
+  'the phone page in %s, with text at %i per cent',
+  { timeout: 60_000 },
+  (scheme, text) => {
+    it.each(STATES)('has no accessibility fault that axe finds: %s', async (name, show) => {
+      await commands.emulateColorScheme(scheme);
+      document.documentElement.style.setProperty('font-size', `${text}%`);
+      expect(matchMedia(`(prefers-color-scheme: ${scheme})`).matches).toBe(true);
+      await show();
+      // At the page's end the foot's two buttons lie in their own place. Anywhere else they are held
+      // over the page, and axe takes what is under them, which scrolls clear, for a target too small.
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await atRest();
+      await expectAccessible(`wayfinding ${name} (${scheme}, ${text} %)`);
+    });
+  },
+);
+
+describe('going through a route with a keyboard, which axe does not try', () => {
+  it.each([
+    [390, 844],
+    [820, 1180],
+  ])(
+    'shows what has the focus clear of the buttons held at the foot, at %i by %i',
+    async (w, h) => {
+      await page.viewport(w, h);
+      await open(`&from=${START}&to=${SHOP}`);
+      window.scrollTo(0, 0);
+      const stops = [byId('share'), ...document.querySelectorAll<HTMLElement>('.step-button')];
+      expect(stops.length).toBeGreaterThan(5);
+      const under = stops.filter((stop) => {
+        stop.focus();
+        return stop.getBoundingClientRect().bottom > byId('actions').getBoundingClientRect().top;
+      });
+      expect(under.map((stop) => stop.textContent)).toEqual([]);
+    },
+  );
+});
