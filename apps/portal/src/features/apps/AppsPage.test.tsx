@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../api/client.ts';
 import { app } from '../../lib/mediaLibrary.test-support.ts';
 import { SQUARE_A_TO_G } from './directoryFixtures.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -86,6 +87,36 @@ describe('AppsPage', () => {
     await expect.element(dialog).not.toBeVisible();
     await expect.element(actions).toHaveFocus();
     expect(deleteApp).not.toHaveBeenCalled();
+  });
+
+  it('clears the refusal when reopening Delete for the same app', async () => {
+    deleteApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        fromApi: true,
+        code: 'app_in_use',
+        message: 'A playlist holds this app.',
+      }),
+    );
+    const screen = await renderPage([ONE]);
+    const dialog = screen.getByTestId('apps-delete-dialog');
+    const refusal = dialog.getByRole('alert');
+    const openDelete = async () => {
+      await screen.getByRole('button', { name: 'Actions for Clock 1' }).click();
+      await screen.getByRole('menuitem', { name: 'Delete' }).click();
+      await expect.element(dialog).toBeVisible();
+    };
+
+    await openDelete();
+    await screen.getByTestId('apps-delete-dialog-confirm').click();
+    await expect.element(refusal.getByText('app_in_use')).toBeVisible();
+    await screen.getByTestId('apps-delete-dialog-cancel').click();
+    await expect.element(dialog).not.toBeVisible();
+
+    await openDelete();
+    expect(refusal.query()).toBeNull();
+    await screen.getByTestId('apps-delete-dialog-confirm').click();
+    await expect.element(refusal.getByText('app_in_use')).toBeVisible();
   });
 
   const renderSwitched = (directory: boolean, items: AppDto[]) => {
