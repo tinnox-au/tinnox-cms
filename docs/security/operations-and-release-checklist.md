@@ -615,7 +615,7 @@ If Michael agrees to give a new 30 days, grant a short licence for the parked sc
 
 ### 7.5 Manifest version 8: switching an environment on or off
 
-CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **Neither feature is built yet: until the first is, the switch changes nothing but the session's `features.manifestV8`.** The release that brings a feature adds here what the switch gates.
+CMS-199 (`docs/portal-v2/schedule-event-dates.md` section 6, decided by Michael on 2026-12-26). Two features need manifest version 8: the first and last day of a schedule event (CMS-199) and the text app's new settings (CMS-200). A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V8_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds both back. It is a release switch, not a security control. **What it gates so far:** the dates. While it is off, the portal offers no dates on a schedule that has none, the API refuses to save a schedule's first date, and a push of a schedule whose dates need version 8 is refused and names each event that has one. CMS-200 adds here what it gates of the text app.
 
 **Before a switch-on**, every line, in this order:
 
@@ -629,8 +629,9 @@ A device paired later must run a player that reads version 8 before a dated sche
 
 **Switch-off:**
 
-1. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment".
-2. Screens keep what they show. The API must still read version 8 while any screen holds a publication of it, so never release an older commit that does not.
+1. Know what stops: from then on every push to a screen whose schedule has an event with a date is refused, an urgent change too, until that event is removed (unless the schedule only ever plays its default playlist). Taking away only its dates makes it play every week again. So have those events removed first, or tell the customers.
+2. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment".
+3. Screens keep what they show. The API must still read version 8 while any screen holds a publication of it, so never release an older commit that does not.
 
 ## 8. Migrating and starting the services
 
@@ -705,3 +706,12 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **Reload open portal tabs once.** The session gains `features.manifestV8`, which the portal reads strictly.
 - **Reload the browser screens once**, at any time after the release: from then on they read version 8. Until then they play as before. "Build" says 0.12.0 before and after, so it does not show whether a screen was reloaded.
 - **The switch** `MANIFEST_V8_ENABLED` stays off (section 7.5).
+
+### 8.7 Next release — first and last day of a schedule event
+
+`docs/portal-v2/schedule-event-dates.md`, step 2. It needs the release of section 8.6 and may be the same one. With the switch off, nobody sees a difference.
+
+- **Migration 0037 first.** It adds two empty columns and two checks to `schedule_event` and changes no row. It holds `ACCESS EXCLUSIVE` on that table until it commits, while it reads each event once, so the schedule pages and pushes wait for it.
+- **Reload open portal tabs once.** The answers about schedules have two new fields, which the portal reads strictly, and the API refuses a schedule with events saved by a tab from before the release.
+- **No older commit after it.** The migration runner refuses a release without file 0037. Do not go around it: an API that does not know the dates pushes a dated event as one that plays every week, and saving its schedule deletes the dates.
+- **The switch.** In production it stays off until version 8 is complete and every line of section 7.5 is done. On the test site it may go on with this release, once the browser screens were reloaded.
