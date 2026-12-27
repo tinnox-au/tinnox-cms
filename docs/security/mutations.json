@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "3a35b75284fc4b41b1804ccc6af0d6dd98b40754eb7e6ff99dfa6f06fae05431"
+      "failedOn": "2026-12-27",
+      "digest": "5838e5c58adcdc8f4a15b1cf3c72cabe2f2d4296f0d027a4f48f986c381990e3"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "07088fc798ceec16f5279b295c78e313520c26086d0da10752c101b7b841e039"
+      "failedOn": "2026-12-27",
+      "digest": "488b3fe96c58eaa05df8b82a530e855922b279fd0beb5f170d589b63c89290e5"
     },
     {
       "id": "editor-triggers-emergency",
@@ -5414,8 +5414,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "4677f1ef4a40c68984937f7b7d888d5dcb48211fb9b5326d23bb7d228f2fe21d"
+      "failedOn": "2026-12-27",
+      "digest": "1cbcf8fa9eb2a89eab7d0e3d68fb5ece15224c8c85fa567edf41adc896a773bc"
     },
     {
       "id": "claim-ignores-the-licence-state",
