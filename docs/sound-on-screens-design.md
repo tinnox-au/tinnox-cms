@@ -1,10 +1,10 @@
 # Sound on screens (CMS-242)
 
-Status: **PROPOSAL**, 27 December 2026. Nothing here is decided or built. Section 12 has the questions for Michael. If Michael agrees, a new decision replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
+Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12. Nothing here is built yet. The first pull request of section 13 brings the decision that replaces part A of DEC-43 (`docs/decisions-2026-11.md`), which put audio off until a customer needs it.
 
 Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
-**The proposal.** Each screen gets one mute state and one volume. Every screen is silent until somebody turns its sound on. The setting travels in the heartbeat reply, as emergency messages do, so a mute works within about 17 seconds on a screen that is reporting, also in the middle of a video, with no push. One zone of a layout is heard. An emergency message silences the video. The portal shows what the player reports, never that anybody hears it.
+**The design.** Each screen gets one mute state and one volume. Every screen is silent until somebody turns its sound on. The setting travels in the heartbeat reply, as emergency messages do, so a mute works within about 17 seconds on a screen that is reporting, also in the middle of a video, with no push. One zone of a layout is heard. An emergency message silences the video. The portal shows what the player reports, never that anybody hears it.
 
 ## 1. The setting
 
@@ -134,7 +134,9 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 - The delay on a real screen and network, and how even the volume steps sound.
 - What accessibility rules and music licences ask of a sign with sound. The research found sources; nobody checked them a second time.
 
-## 12. Questions for Michael
+## 12. Questions for Michael, and the answer
+
+**Answered on 27 December 2026: "Yes, all seven".** Each recommendation below is therefore the decision. Whether the first screens have speakers (question 2) is still to be found out.
 
 1. **Is this the right first round:** on or off, volume and mute per screen, every screen silent until somebody turns sound on, one zone heard? *Recommended: yes.*
 2. **Which screens need sound first:** touch kiosks, other Linux screens, or customers' own Chrome? Do they have speakers? *Recommended: Linux kiosks without web pages in a layout, touch kiosks included: the first image with sound suits them. The wayfinding kiosk design assumes a silent device and would change. For a public kiosk, accessibility rules may ask for a way to stop the sound at the kiosk itself (not checked).*
