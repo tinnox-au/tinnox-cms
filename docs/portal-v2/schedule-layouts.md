@@ -1,10 +1,10 @@
 # Layouts in schedules (CMS-203)
 
-Status: a design for Michael to decide, written on 27 December 2026. Nothing is built. Section 9 lists the decisions. Section 10 says what an independent check changed, and section 11 what nobody has run.
+Status: **decided by Michael on 27 December 2026** ("Yes, go ahead", to a list that carried each decision of section 9 with its recommendation). Section 9 records what that settles. Section 10 says what an independent check changed, section 11 what four judges changed after it, and section 12 what nobody has run. The base (steps 1 to 5) is being built; the switch stays off.
 
 Today an event of a schedule names a playlist, and so does the schedule's default. This lets an event, and later the default, show a **layout** instead: the screen is split into zones for that time, and goes back to what comes next when the event ends. The screen decides by itself, also when it is offline.
 
-**Built on:** branch `claude/schedule-event-dates-editor` at `2e868f96` (pull requests 374 and 375), which brings manifest version 8, migrations 0036 and 0037 and `MANIFEST_V8_ENABLED`. Every path and claim about code below was read there, not on `main`. Nothing was run.
+**Built on:** branch `claude/schedule-event-dates-editor` at `2e868f96` (pull requests 374 and 375), which brings manifest version 8, migrations 0036 and 0037 and `MANIFEST_V8_ENABLED`. Every path and claim about code below was read there, not on `main`. The design was written without running anything; what the build has run since is in each pull request.
 
 **Words.** A _run_ is one playlist's items as they lie in the manifest's flat `assets` list. A _scene_ is what fills the screen at one moment: one playlist, or one layout with its zones.
 
@@ -47,6 +47,9 @@ In the schedule editor each event has a choice, **Playlist** or **Layout**, and 
 - When the old and the new scene are the same layout, or the same playlist on the whole screen, nothing restarts. Two events in a row with the same layout play through.
 - When only the main zone's playlist is the same, it carries on at its next item in its new box. The other zones start at their first item.
 - A playlist that comes on starts at its first item (or a new shuffle), as today. There is no resume.
+- One exception to "the old scene stays whole", for web pages (3.4): when the new scene's first item is a web page and another zone of the old scene holds web pages, the old other zones are removed before that item is prepared. So at most two web pages are alive at any moment, as today.
+
+Two effects a person will see: a video in another zone is cut at the change, and a video in the main zone delays the change by up to its own length.
 
 This is new behaviour in the player, not something it does today (section 10, finding 2).
 
@@ -99,7 +102,7 @@ What the schema checks, on top of version 8's checks:
 - A zone's `playlist` is an index into `playlists`. A zone's `rect` lies inside the content rectangle, and the zones of one layout do not overlap: the checks of version 5, once for each layout. Two zones of one layout may name the same run.
 - With `defaultLayout`, that layout's main zone names run 0. So "run 0 is what the screen falls back to" and "the top-level `transition` and `shuffle` are run 0's" hold as they do today.
 - **Nothing unused.** Every layout is named by an event or by `defaultLayout`. Every run is run 0, or named by an event or a zone. So a screen downloads no file it can never show.
-- Sizes: at most 51 layouts (50 events and the default), at most 204 runs (51 layouts of 4 zones). The item total and the bytes keep their caps (section 5.6).
+- Sizes: at most 51 layouts (50 events and the default), at most 204 runs (51 layouts of 4 zones). So version 9 has an event schema of its own: version 8's caps an event's `playlist` index at 50. The item total and the bytes keep their caps (section 5.6); a run holds at least one item, so the browser route's 200 items also mean at most 200 runs there.
 - No layout id, no layout name, no zone name, no schedule id. A player reads none of them, as today.
 
 A version 9 document still has a `schedule` or top-level `zones`, never both.
@@ -129,19 +132,25 @@ The player side has the same shape of argument. `manifestPlaylists`, `manifestZo
 
 ### 2.5 Version 9 and the weather and RSS apps (CMS-3)
 
-A sister session designs apps that use outside data. It may also need the next version.
+A sister session designs apps that use outside data (weather, feeds). Its two app types also need a new version. One rule, the same in both documents (decision 3):
 
-**What can share version 9:** this design's schedule block and CMS-3's new app types. They touch different parts of the document and do not depend on each other. Shared, they cost one stored-state level and one pair of Linux releases instead of two.
+**The deciding moment** is the cut of the Linux release that reads version 9, which is the merge of the Linux pull request of step 13. That is the only moment that freezes a stored format.
 
-**What sharing needs:**
+**CMS-3 shares version 9 only if** its manifest part is on `main` at that moment: the contract with both app types, version 8's frozen app item, and both apps drawn in the player from fixture data. Its data fetcher is not part of the condition. Otherwise CMS-3 takes version 10, at the cost of one more Linux release under the order of decision 6 (not two). **Layouts in schedules never wait for it.**
 
-- One base. Whichever lands first brings the version 9 schema, the migration that lets a publication be version 9 (section 4.1) and the switch (section 5.3). The other adds its condition to the one function that chooses the version, as CMS-200 does for version 8.
-- **Version 8's app item must be frozen before a new app type exists.** Today version 8 uses the live app item. A new type would reach version 8 and released players would call the document malformed. The first pull request of CMS-3 that adds a type must first give version 8 a frozen copy, as the version 8 base did for 7. That copy can only be made once CMS-200's last part is merged. This design does not need the freeze, because it adds no item.
-- No Linux reading release for version 9 is cut until both parts are on `main`. A release cut between them reads half of it, and the second half then needs version 10 and two more releases. This is the rule that held dates and text styling together.
+**This design owns the base:** the version 9 schema, migration A (4.1, the only file that changes `publication_manifest_shape` for version 9) and the release switch `MANIFEST_V9_ENABLED` (5.3).
 
-**What must not be shared:** refusal codes, the save rules, the conditions in the version choice. Each feature has its own. And CMS-3 makes a screen fetch outside data, which needs a security review of its own; nothing in this document covers it.
+| Shared, if CMS-3 shares | Never shared |
+|---|---|
+| The number 9 | CMS-3's own security switches and its organisation feature |
+| Migration A | CMS-3's own migration, which has no statement on `publication` |
+| The release switch `MANIFEST_V9_ENABLED` | Refusal codes, save rules, the conditions in the version choice |
+| The Linux stored-state level | Security reviews |
 
-**If CMS-3 is not ready** when layouts in schedules are otherwise done, version 9 should not wait for it: CMS-3 then takes version 10. Decision 3.
+- **The release switch is never the only gate for a weather or feed item.** It says "this fleet reads version 9" and nothing more. CMS-3 adds a test that, with version 9 on and its own switch off, such an item is refused at save and at push.
+- **Each feature has its own readable refusal under the switch** (5.3). With the switch off, a push that would need version 9 because of a layout answers this design's refusal; one that would need it because of a weather app answers CMS-3's. The line in `createPublication` is the backstop behind both, never what a person should see.
+- **Version 8's app item must be frozen before a new app type exists.** Today version 8 uses the live app item. A new type would reach version 8 documents, and released players would call them malformed. The pull request of CMS-3 that adds a type first gives version 8 a frozen copy, as the version 8 base did for 7. That copy can only be made once CMS-200's last part is merged. This design adds no item, so it needs no freeze.
+- A yearly repeat (assumption 3) is not part of version 9. If it is ever wanted, it is version 10.
 
 ## 3. The player
 
@@ -169,11 +178,12 @@ The main zone of the scene on air: zone 0, the session's main loop. As today it 
 - The main zone's playlist fails as a whole (every item of a round): **that scene** is passed over for five minutes, and the next event or the default plays. Today the key is the run, and run 0 is never passed over (`time-rules.ts`). With layouts the key is the scene, because an event's layout may have the default playlist as its main zone; only the default scene is never passed over. For a document without layouts the two keys name the same thing.
 - Another zone's playlist fails as a whole: that zone goes empty and the rest of the layout plays on, as in a layout today.
 - The default fails as a whole: the screen is cleared and says so, as today.
+- **A turn with no data to show** (one rule, shared with the CMS-3 design). A weather or feed app whose data is missing or too old hides: its turn is skipped. For the rule above, a skipped turn counts as a failed item. So a scene whose main playlist holds only such apps, all without data, is passed over for five minutes and the next event or the default plays, instead of one colour for the length of the event. The default scene is the last resort and keeps the app's own background colour. In another zone a hidden app leaves that zone's colour, as CMS-3 says. This design builds the scene side (a skipped turn counts); CMS-3 builds the app's side, with a player test of an event that holds only a weather app without data. The portal's warning for such a scene is CMS-3's.
 
 ### 3.4 Video and memory on a Pi
 
 - **Video.** No new rule. A layout may hold video in every zone today; the portal shows a note and the code a `shortcut` (`packages/domain/src/capability.ts`). Several videos at once on a Pi are still untested (stage B question 6, "until DEC-22 test T1"). This design shows at most one layout at a time. At a change-over the old scene stays whole while the main zone prepares one item, so for that moment there is one more decoder than a single layout has.
-- **Web pages.** Per layout, at most one zone may hold web pages, as today. A web page is loaded a short time ahead of its turn. Two rules keep the count down. The main loop does not load ahead across a change of scene. And at a change-over the worst case is three pages alive for the time one item takes to appear: the old band's page, the page that band loaded ahead, and the new main zone's first item if it is a web page. Today's number is two. If a Pi cannot carry three, the fallback is small: when the first item of the new scene is a web page, remove the old zones before preparing it. Not measured (section 11).
+- **Web pages.** Per layout, at most one zone may hold web pages, as today. A web page is loaded a short time ahead of its turn. **At most two web pages are alive at any moment, as today.** Two rules hold that. The main loop does not load ahead across a change of scene. And without a rule a change-over could have three alive for the time one item takes to appear: the old zone's page, the page that zone loaded ahead, and the new main zone's first item if it is a web page. So in exactly that case (the new scene's first item is a web page and another zone of the old scene holds web pages) the old other zones are removed before the item is prepared. If the item then fails and the old scene stays on air, its zones are started again. Three at once may be allowed later, only after a Pi was measured and Michael has seen the figures. Step 4 holds the count with a test.
 - **Frame or second browser.** On the device a web page on the whole screen may use the second browser; in a layout it runs in a frame. With scenes one web item can be both, at different times. The mode is chosen for the scene the item is shown in. Step 4 holds this with a test.
 - **Maps.** Per layout, at most one zone may hold a Wayfinding app, as today.
 
@@ -209,10 +219,12 @@ The check must not get slower for each record. Today the stored `zones` are read
 | Order | Releases for 8 and 9 together | Cost |
 |---|---|---|
 | a. Two for version 8, then two for version 9 | 4 | The plain reading of the rule. Slowest |
-| **b. The release that writes version 8 also reads version 9** (recommended) | 3 | Reads 8 → writes 8 and reads 9 → writes 9. No feature waits for another. Needs version 9 complete on `main` when the second is cut; if it is not, this is order a |
+| **b. The release that writes version 8 also reads version 9** (chosen) | 3 | Reads 8 → writes 8 and reads 9 → writes 9. Each step fits the rule both ways, as releases 0.10.0 and 0.11.0 did (`apps/player-supervisor/src/update/state-level.ts`). Needs version 9 complete on `main` when the second is cut. **So dates on Linux screens wait for version 9 to be complete.** If Michael wants dates there earlier, the second release is cut without reading 9 and the total is four (order a) |
 | c. Wait, and read 8 and 9 in one release | 2 | Dates and text styling do not reach a Linux screen until layouts in schedules (and CMS-3, if it shares) are done |
 
-"Complete" includes the default layout: either its step is merged and tried on the test site, or Michael has said the field stays in version 9 untried. Michael cuts the releases and gives the numbers. This design claims none.
+"Complete" means the three pull requests of section 8, and CMS-3's manifest part if it shares (2.5). **The default (steps 11 and 12) lands before the reading release is cut.** Version 9 carries `defaultLayout` either way, so a release cut earlier would freeze a field no server ever wrote. If the default slips, the only other way is Michael's word in writing that the field ships untried, after a hand-made version 9 document with `defaultLayout` has gone through the browser player's end-to-end test.
+
+The Linux pull requests that raise the level (steps 13 and 14) stay separate and last, so a release can be cut from `main` at any time without freezing anything. The total is four when dates are wanted on Linux before version 9 is complete, or when CMS-3 misses the cut and takes version 10. Michael cuts the releases and gives the numbers. This design claims none.
 
 ## 4. The database
 
@@ -220,7 +232,7 @@ Three small migrations, each with its own pull request. The coordinating session
 
 ### 4.1 Migration A: a publication may be version 9
 
-`publication_manifest_shape` accepts `schemaVersion` 9. DROP and ADD CONSTRAINT, as 0036: ACCESS EXCLUSIVE on `publication` until commit, each row read once, no rewrite, no grant. If CMS-3 shares version 9, this file is shared and comes with whichever base lands first.
+`publication_manifest_shape` accepts `schemaVersion` 9. DROP and ADD CONSTRAINT, as 0036: ACCESS EXCLUSIVE on `publication` until commit, each row read once, no rewrite, no grant. It comes with the base pull request of this design and is the only file that changes that constraint for version 9. If CMS-3 shares version 9 it uses this file and adds none on `publication` (2.5). It must be applied before any API runs with the switch on, which the normal deploy does by itself (migrations before start).
 
 ### 4.2 Migration B: an event names a playlist or a layout
 
@@ -279,12 +291,14 @@ GRANT UPDATE (default_layout_id) ON public.schedule TO tinnox_app;
 
 **Locks.** ACCESS EXCLUSIVE on the altered table until commit; SHARE ROW EXCLUSIVE on `layout` for the new key. The CHECK reads each row once. No rewrite: the new column has no default. The index is built in the same transaction on a small table (`CONCURRENTLY` is not allowed in a migration). Reads and saves of schedules and layouts, the push plan and pushes wait for that moment; a wait past the runner's 30 seconds fails the migration and changes nothing. Run each while the API is idle, and say so on its `-- Locks:` line. B and C are separate files, so no file locks `schedule_event` and then `schedule`: the API takes `schedule` first, and the other order in one transaction could deadlock with a running save.
 
-**Order, and the way back.** Migrate, then start the new API. An older API must never run again once a layout is stored:
+**Order, and the way back.** Migrate, then start the new API. An older API must not run once a layout is stored, because of what it would do:
 
 - After B, with an event that names a layout: the old API reads "no event" from a null `playlist_id` (`loadScheduleDrafts`), so a push sends the schedule without that event. It joins `playlist` to list a schedule's events (`loadScheduleDto`), so the event vanishes from the editor and the next save deletes it.
-- After C, with a default that is a layout: the old API's push plan and overview call a string method on the null id (`loadPlaylistDrafts`, fed by `assessDisplays`) and answer 500 **for the whole organisation**. The schedule itself vanishes from its list, and a screen that has it shows "nothing assigned".
+- After C, with a default that is a layout: the old API's push plan and overview call a string method on the null id (`loadPlaylistDrafts`, fed by `assessDisplays`) and answer 500 for the whole organisation. The schedule itself vanishes from its list, and a screen that has it shows "nothing assigned".
 
-So the way back is the switch and a new commit, never an older one. This is the rule 0037 wrote down for the dates, with a higher price.
+**The normal deploy already refuses an older commit.** `infra/deploy/release.sh` stops the API and runs the migration runner of the release it was given. The runner refuses a database that holds a migration its bundle lacks (`packages/db/src/migrate.ts`, "missing from"; tested in `packages/db/test/migrate.integration.test.ts`), and the API then stays stopped until a newer release succeeds. So releasing an older commit after B or C ends with the API stopped, not with events lost. What is left is a container started by hand outside `release.sh`. The way back is the switch and a new commit, never an older one, as 0037 says for the dates.
+
+The other SQL reader of the two columns, the playlist delete's "used by a schedule" check (`apps/api/src/routes/playlists.ts`), compares ids, so a null matches nothing and it needs no change.
 
 **Lock order in the API.** Every path takes rows in one order: screen, schedule, layout, playlist, media and apps.
 
@@ -314,6 +328,7 @@ No new route. `ROUTE_PERMISSIONS` and the roles do not change.
 - **A layout in an answer** (`LayoutDtoSchema`): one new number, how many schedules use it, so the layouts list and the delete dialog can say so.
 - **The push plan row** keeps its shape.
 - The API's reads of events stop joining `playlist` as a must: `loadScheduleDto` and `loadScheduleDrafts` tell an event from "no event" by its position, not by its playlist.
+- One portal reader breaks with this step, not only with the default's: `features/displays/detail/WebPageOnScreenNote.tsx` reads every event's `playlist.id`. It is changed in step 8: it also reads the zones' playlists of every layout the schedule names, and treats a web page in such a zone as one that runs in a frame on the Linux device (RES-129). Without that the note would say nothing about such a page.
 
 **With migration C (the default).** The default playlist is read as "always there" in more places than the schedule routes. All of these change together, and a test must show that a screen whose schedule defaults to a layout still shows that schedule:
 
@@ -323,7 +338,7 @@ No new route. `ROUTE_PERMISSIONS` and the roles do not change.
 - `apps/api/src/routes/displays.ts`: the screen's row joins the schedule's default playlist, and `toDisplayDto` answers "no schedule assigned" when it is null.
 - `apps/api/src/publishing.ts`: `assessDisplays` (`contentOf`, the list of playlists to load), and the push plan row's `playlist`, which becomes the main zone's playlist of the default layout.
 - The audit detail of `schedule.create` and `schedule.update` (`packages/contracts/src/audit.ts`): `defaultPlaylistId` becomes nullable and `defaultLayoutId` is added. Ids only.
-- Portal readers of a schedule's default playlist: `lib/assignedContent.ts` ("Remove content" would send nothing), `ContentCard.tsx`, `AssignedPreview.tsx`, `useAssignedPlaylist.ts`, `WebPageOnScreenNote.tsx`, `SchedulePickerDialog.tsx`, the schedules list.
+- Portal readers of a schedule's default playlist: `lib/assignedContent.ts` ("Remove content" would send nothing), `ContentCard.tsx`, `AssignedPreview.tsx`, `useAssignedPlaylist.ts`, `WebPageOnScreenNote.tsx` (its default part), `SchedulePickerDialog.tsx`, the schedules list, and `lib/auditView.ts`, which reads `defaultPlaylistId` from the audit detail and must also know `defaultLayoutId`.
 
 Open portal tabs are reloaded once after each release, as for every changed strict answer (residual EAX-10).
 
@@ -343,12 +358,14 @@ None of these is a 403, and none is decided by a lookup that only an existing ro
 
 ### 5.3 The switch
 
-`MANIFEST_V9_ENABLED`, `true` or `false`, off by default (decision 5). It works as `MANIFEST_V8_ENABLED` does, and for the same reason: nobody may send version 9 to a fleet before its players read it. It is a release switch, not a security control. If CMS-3 shares version 9 it shares the switch.
+`MANIFEST_V9_ENABLED`, `true` or `false`, off by default (decision 5). It works as `MANIFEST_V8_ENABLED` does, and for the same reason: nobody may send version 9 to a fleet before its players read it. It is a release switch, not a security control: it says "this fleet reads version 9". It is shared by everything that needs version 9, and it is never a feature's only gate (2.5).
 
 - **It needs the version 8 switch.** Version 9 carries dates and the text settings too. The API refuses to start with version 9 on and version 8 off, and `infra/deploy/release.sh` checks the same. So there are three states, not four.
 - **Off:** the editor offers no layout in a schedule that has none. The save rule is in 5.2. The push plan and the push refuse a schedule whose publication would need version 9, with one reason for each event (or the default) that names a layout, `schedule_layouts_not_enabled`.
 - **The order of the two refusals.** First the layouts (version 9 off), alone. Then the dates (version 8 off), alone, as today. Then the content. Both are asked only when the schedule block would be sent, which is when the schedule has more than one **scene** (today the dates test counts playlists; it must count scenes, or a schedule of one playlist used by a default and by a layout would skip it).
-- **One more line, at the one place a publication is written.** Every publication is inserted by `createPublication` (`apps/api/src/publishing.ts`; it holds the only `INSERT INTO publication` of the product). After it builds the manifest it refuses to store version 9 while the switch is off. That is a programming error, answered 500 with nothing written. The planner's refusal is what a person sees; this line is what makes "by any route" true (section 7, S3).
+- **Each feature has its own readable refusal under the switch.** This design's is `schedule_layouts_not_enabled`. A later feature that needs version 9 adds its own code in its own planner, so a person always reads why. Without one, its push would hit the backstop below and answer 500.
+- **One more line, at the one place a publication is written.** Every publication is inserted by `createPublication` (`apps/api/src/publishing.ts`; it holds the only `INSERT INTO publication` of the product). After it builds the manifest it refuses to store version 9 while the switch is off. That is a programming error, answered 500 with nothing written. The planner's refusal is what a person sees; this line is what makes "by any route" true (section 7, S3). Version 8 has no such line.
+- **A check keeps "the one place" true.** A source scan in CI refuses `INSERT INTO publication` in product code and scripts anywhere but `apps/api/src/publishing.ts`, as `tinnox/no-raw-audit-insert` does for audit rows. Without it a later second writer would skip the line and the size check, and nothing would fail.
 - **On, and off again:** as for version 8. Off again: screens keep what they show; a push of a schedule with a layout is refused until the event is removed or changed to a playlist.
 - The portal learns of it from the session. The end-to-end stack and the cross-organisation test have it on.
 
@@ -363,7 +380,7 @@ None of these is a 403, and none is decided by a lookup that only an existing ro
 - **A layout that is gone between two reads.** The push plan reads without locks, so an edit can land between its reads. A missing default, or a default layout without its main playlist, answers "nothing assigned" for that one answer, as today. A missing layout of an event is one issue at `events[n].layout`, with a new code `layout_missing`, as a missing playlist of an event is an issue today. Inside a push neither can happen: the foreign key and the share lock hold the layout.
 - **The regions a route can show.** `regionCount` (`packages/domain/src/capability.ts`) reads only `draft.zones` today. It must take the most zones of any layout in the schedule. Otherwise a route that shows one region would accept a four-zone layout through a schedule.
 - **The comparison** (`firstDraftManifestDifference`, `packages/domain/src/push.ts`). `sameSchedule` must also compare each layout's zones (rectangle and run), the default layout, and each event's layout. If it did not, an edit to a layout would not show as "changes to push", and the screen would silently keep the old split. A test changes every field the builder writes, one at a time, and expects a difference.
-- **Direct publish** (`POST /api/playlists/:id/publish`) sends one playlist and takes the schedule off the screen. It cannot make version 9.
+- **Direct publish** (`POST /api/playlists/:id/publish`) sends one playlist and takes the schedule off the screen. It cannot carry a schedule, so nothing of this design makes it version 9. If CMS-3 shares the version, a playlist with a weather app published directly is version 9: CMS-3's own refusal in the per-playlist planner covers that route, and the line in `createPublication` is behind it.
 
 ### 5.5 Web pages and maps, across zones and across events
 
@@ -385,7 +402,17 @@ None of these is a 403, and none is decided by a lookup that only an existing ro
 | Items in one publication | the route's limit, 200 on the browser route; 500 on the wire | Counted over the distinct playlists before any is **planned** (`planSources`): over the limit is the one issue and nothing is planned |
 | Bytes of a manifest | 1 MiB as the database measures it | the push plan and `createPublication` (unchanged) |
 
-No new limit is invented. But one cost grows, and it is not held by the item limit: the rows are **loaded** before they are counted. `assessDisplays` reads every item of every playlist a schedule names, then their media and apps, and only then plans. Today one schedule can name 51 playlists, about 10,200 item rows at 200 items each. With layouts it can name 204, about 40,800. The push plan and the overview do this on a read, under the general limit of 600 requests a minute. Two answers: accept it as a residual (decision 8; an organisation with many schedules already costs this much), or count the item rows in SQL first and skip loading a schedule that is over the largest route limit. The second is one more statement and can be added without a new version.
+No new limit is invented. But one cost would grow, and the item limit does not hold it: the rows are **loaded** before they are counted. `assessDisplays` reads every item of every playlist a schedule names, then their media and apps, and only then plans. Today one schedule can name 51 playlists, about 10,200 item rows at 200 items each. With layouts it can name 204, about 40,800. The push plan and the overview do this on a read that every member may make, and every open portal tab polls it.
+
+**So the server counts first and refuses** (step 6; Michael was told so). It applies to every schedule and every layout with more than one playlist, not only to schedules with layouts, so the worst case ends lower than today's.
+
+- `loadPlaylistDrafts` reads the playlists (under the share lock in a push), then **counts** their item rows (`SELECT playlist_id, count(*) ... GROUP BY playlist_id`), and only then reads items.
+- `assessDisplays` sums the counts over the distinct playlists of each schedule and of each layout. Content whose sum is over the item limit of the route of every screen that has it is not loaded: its playlists' items are left out unless other content that fits also uses them. `loadCurrentPublications` leaves out manifests the same way.
+- For such content on a screen, the answer is `too_many_items` at `schedule` or `layout`, given before the planner is called, in the push plan and in the push alike.
+- **The count is rows; the planner counts a document once for each page it plays** (`expandedItemCount`). So the row count is never above the planner's number: count-first refuses only what the planner would refuse, and anything it lets through is still judged by the planner as today. The number in the sentence may be lower than the planner's would have been.
+- **The order of two refusals changes.** Today, when a playlist of a schedule is missing, the planner skips the total and reports the missing playlist. With the count first, a schedule that is also over the limit answers `too_many_items` first. Both are refusals. Tests hold both orders: a missing playlist under the limit keeps today's answer; a schedule over the limit answers `too_many_items` in the push plan and in the push.
+
+What count-first leaves: PostgreSQL still reads the counted rows, because the tenant policy needs `org_id` and the index is on `(playlist_id, position)` only; what is saved is the transfer, the media and app reads and the memory. And the push plan still assesses up to 10,000 screens. Both go to Michael with the statement-count test's result before step 6 is merged (decision 8).
 
 ## 6. The portal
 
@@ -413,7 +440,7 @@ No new limit is invented. But one cost grows, and it is not held by the item lim
 
 - Schedules list: the summary line names the default, a playlist or a layout.
 - Layouts list and the layout's delete dialog: "Used by 2 schedules", and the refusal names them.
-- The layout editor: it works out the least size of a zone from the screens that have the layout assigned. Screens that get it through a schedule are not in that list. The push still refuses a zone that is too small on a screen. This is a limit to accept (decision 8), not a fault to hide.
+- The layout editor: it works out the least size of a zone from the screens that have the layout assigned. Screens that get it through a schedule are not in that list. The push still judges every zone in pixels on each screen and refuses one that is too small. The editor says so from the new count: "Also used by 2 schedules. Sizes on those screens are checked at the push." What is left of this goes to Michael before step 8 is merged (decision 8).
 - Push dialog and the screen's Content card: the new issue paths and the new code get their words in the one mapping that holds the others.
 - The screen page's preview of what is assigned: with a default layout it previews the layout, as it does for a layout assigned directly.
 
@@ -425,11 +452,11 @@ Scale as in AGENTS.md. Nothing here was run: every row is "unverified pending ru
 |---|---|---|---|---|
 | S1 | **Another organisation's layout or playlist is named in an event or as the default.** High if it worked: one organisation would show, or learn of, another's content | Three layers. (1) The save looks the ids up under row-level security with `org_id = app_org_id()`; an id it cannot see answers 400 "not found", the same for an id never issued. (2) The foreign keys are on `(layout_id, org_id)`, so the database refuses a foreign layout even if the API were wrong. (3) The push loads layouts and playlists under row-level security again | `tests/integration/cross-org.test.ts`: POST and PUT with A's layout id in an event and as the default, compared byte for byte (but the request id) with an id never issued; the snapshot of both organisations is unchanged; DELETE of A's layout answers the 404 of an unknown id whether or not a schedule of A uses it. A database test inserts an event with another organisation's layout id as `tinnox_app` and expects the refusal | Nothing known. The 400 is given before any lock is taken on a row the caller cannot see, so timing says nothing. The independent check tried the schedule routes, the layout delete and the push, and found no oracle |
 | S2 | **A signed link reaches a file outside the publication** | Version 9 keeps the flat list. `publication_asset` rows (media, fallback images) and `publication_map_asset` rows (maps) are written only by `createPublication`, one for each file at its position, and their guards (0004, 0025, 0030) check each against the stored manifest. The file routes read those rows. None of this code changes | The existing link tests, run once more against a version 9 publication that holds an image, a web page with a fallback image and a map: a file of the same organisation that is not in the publication, and a file of another screen's publication, are refused. The guards' database tests with a version 9 manifest | Nothing new. RES-33 stays as it is |
-| S3 | **The switch is bypassed** and version 9 reaches screens that cannot read it. Medium: screens keep old content, and later urgent changes do not arrive | The routes, one by one. POST and PUT of a schedule: the save rule. Push plan and push: the planner's refusal. Direct publish: sends one playlist, cannot carry a schedule. Emergency: a layer over the heartbeat, writes no publication. Licence hold: a version 3 document that is never stored. Assigning a schedule to a screen, editing a layout a schedule uses: write no publication; the push is the gate. A repeated push with an old key: returns the publication made then, writes nothing. There is no duplicate route for schedules. Behind all of them: `createPublication`, the only writer, refuses version 9 while the switch is off. The API does not start with version 9 on and version 8 off | One integration test for each route with the switch off, each asserting that no version 9 row exists afterwards. A unit test of the line in `createPublication`. A config test of the two switches | The switch is trusted configuration. A screen paired after it was turned on with an old page still needs a reload; its Overview tab says so. Offline tools (`scripts/seed.ts`) write as `tinnox_migrator` and are not gated; the seed must not create a layout in a schedule |
-| S4 | **Denial of service by a large combination**: 50 events, each another four-zone layout, each zone another playlist of 200 items | The caps of 5.6. The item total is judged before anything is planned. The number of round trips does not grow with events or zones. The manifest's bytes are bounded and measured. The push route keeps 30 a minute | A domain test with the largest schedule the contract allows: it ends with `too_many_items` and plans nothing. A contract test refuses 52 layouts and 205 runs. An API test counts the statements of a push plan for a full schedule | **Loading is four times today's worst case for one schedule** (about 40,800 item rows, 5.6), on a read under the general rate limit. Accept as a residual or count in SQL first (decision 8). Not measured |
+| S3 | **The switch is bypassed** and version 9 reaches screens that cannot read it. Medium: screens keep old content, and later urgent changes do not arrive | The routes, one by one. POST and PUT of a schedule: the save rule. Push plan and push: the planner's refusal. Direct publish: sends one playlist, cannot carry a schedule (a later feature that makes a playlist need version 9 brings its own refusal, 5.3). Emergency: a layer over the heartbeat, writes no publication. Licence hold: a version 3 document that is never stored. Assigning a schedule to a screen, editing a layout a schedule uses: write no publication; the push is the gate. A repeated push with an old key: returns the publication made then, writes nothing. There is no duplicate route for schedules. Behind all of them: `createPublication`, the only writer, refuses version 9 while the switch is off, and a source scan in CI refuses a second `INSERT INTO publication` in product code or scripts. The API does not start with version 9 on and version 8 off | One integration test for each route with the switch off, each asserting that no version 9 row exists afterwards. A unit test of the line in `createPublication`. A config test of the two switches. The scan's own test: a second writer in a fixture fails it | The switch is trusted configuration. A screen paired after it was turned on with an old page still needs a reload; its Overview tab says so. No offline tool writes a publication or a schedule's events today, and the scan covers `scripts/` |
+| S4 | **Denial of service by a large combination**: 50 events, each another four-zone layout, each zone another playlist of 200 items | The caps of 5.6. **The server counts item rows first and does not load content that is over the limit** (5.6), for every schedule and layout. The item total is judged before anything is planned. The number of round trips does not grow with events or zones. The manifest's bytes are bounded and measured. The push route keeps 30 a minute | A domain test with the largest schedule the contract allows: it ends with `too_many_items` and plans nothing. A contract test refuses 52 layouts and 205 runs. An API test counts the statements of a push plan for a full schedule and asserts that no item row of over-limit content is read into the API. Tests of both refusal orders (5.6) | PostgreSQL still reads the rows it counts, and the push plan still assesses up to 10,000 screens. Not accepted here: both go to Michael with the test's figures before step 6 is merged |
 | S5 | **Audit: a change without its row, or content in a row** | No new kind of change. `schedule.create` and `schedule.update` return their row with the change, as today (`changeAsOperator`). The detail is a closed type of ids and a count: with migration C `defaultPlaylistId` becomes nullable and `defaultLayoutId` is added. A refused push writes `publication.create` with the reason codes only. A 400, 409 `stale` or 409 `layout_in_use` writes none, by D3 | The route-audit statement test; `scripts/lib/audit-row-scan.ts` over the integration tests' rows; a test that the detail of a schedule with layouts holds ids and a count and nothing else | The detail does not list each event's layout, as it does not list each event's playlist today |
 | S6 | **A layout is deleted while a schedule that names it is being saved** (or the other way round) | The save takes a share lock on every layout it names and holds it to commit. The delete takes the layout FOR UPDATE and only then reads who uses it. One waits for the other and then sees its result: the save answers "not found", or the delete answers `layout_in_use`. The foreign key is the last line, and it is registered so that it answers 409 and not 500 | An integration test with two connections, both orders, as the playlist tests do it. A second test: a push and a layout save at once; the publication holds the old layout whole or the new one whole | The lock order of 4.4 is an argument on paper |
-| S7 | **A stale save drops data** | The version check (`expectedUpdatedAt`, D24). Both of `playlistId` and `layoutId` must be named, so an old client is refused. An API older than migration B must never run once a layout is stored (4.4) | PUT from an old version answers 409 and changes nothing. PUT without the `layoutId` key answers 400. A save that only renames a schedule keeps every event's layout | RES-58 (two saves in one millisecond). The rule about an older API is held by procedure, not by code, and breaking it after migration C costs a whole organisation its push plan |
+| S7 | **A stale save drops data** | The version check (`expectedUpdatedAt`, D24). Both of `playlistId` and `layoutId` must be named, so an old client is refused. An API older than migration B cannot be released once B is applied (4.4) | PUT from an old version answers 409 and changes nothing. PUT without the `layoutId` key answers 400. A save that only renames a schedule keeps every event's layout | RES-58 (two saves in one millisecond). An older API is held off by the normal deploy (4.4): the runner refuses and the API stays stopped. A container started by hand outside `release.sh` is what is left; it goes to Michael before step 6 is merged |
 | S8 | **A player receives a document it cannot read** | A version it does not know: `manifest_unsupported_version`, content kept, as with every new version. A version 9 document that breaks a rule (an index out of range, overlapping zones, an unused run or layout, a default layout whose main zone is not run 0): the strict schema calls it malformed, content kept. The Linux device stores version 9 only from its writing release on. The switch keeps version 9 from old fleets | `parseManifest` with a highest version of 8 answers unsupported. Contract tests for each new check. A test that a version 9 document with top-level zones gives one view for each zone (2.4). The stored-state fingerprint test pins the new level | A browser page opened before step 4 must be reloaded. A held screen with an old player stays on the holding slate after the hold |
 | S9 | **The route's region limit is passed** through a schedule | `regionCount` takes the most zones of any layout in the draft | A domain test with a route of one region and a schedule with a layout | Every route today shows four regions, so this matters when a second route ships |
 | S10 | **False play records for a zone** (threat T20), or a batch that costs the server more | The server's zone check stays exact: a record is kept only when the stored document places that run in that zone in some scene. The schedule block is read once for each publication of a batch, not once for each record | Unit tests of the check with version 9 documents, both ways. A test that a batch of 100 records reads the block once | RES-123: a play record is the player's own word. A run that is in two zones cannot be told apart by the server |
@@ -442,25 +469,25 @@ Not new, and not changed: the third-party page in a frame on the Linux device (R
 
 ## 8. Build steps
 
-Each step is small enough for one review. A step starts only when the one before it is merged. Fable 5.2 builds what is hard or security-critical, Opus 5.6 ordinary work, Sonnet mechanical work.
+Each step is small enough for one review. A pull request starts only when the one before it is merged. Fable 5.2 builds what is hard or security-critical, Opus 5.6 ordinary work, Sonnet mechanical work, and nobody reviews work of their own model. Every step is built test first. The third pull request lands before the Linux reading release is cut (3.8).
 
 **First pull request: the base. It changes nothing on a screen.**
 
 | Step | What | Model |
 |---|---|---|
-| 1 | Contract: the version 9 schema with its checks; `manifestPlaylists` and `manifestZones` for version 9, top-level zones included; the digest test extended with version 8 (2.4) | Fable 5.2 |
+| 1 | Contract: the version 9 schema with its checks; `manifestPlaylists` and `manifestZones` for version 9, top-level zones included; the digest test extended with version 8 (2.4). Version 8's digest is recorded only after CMS-200's last part is on `main`, because that part still changes version 8 | Fable 5.2 |
 | 2 | Domain: the two shared layout checks; `planSchedulePublication` with layouts, counting scenes; version choice; builder; push comparison; `regionCount`; the tests of 5.4 and 5.6 | Fable 5.2 |
-| 3 | Migration A; the setting `MANIFEST_V9_ENABLED` in the API's config (refused without version 8), the session, `release.sh`; the line in `createPublication` | Opus 5.6 |
-| 4 | Browser player: the scene rule, the main loop's edge, the hand-over in the session, the zone set's change at the reveal, the skip by scene, no loading ahead across scenes, frame or second browser by scene, the diagnostics row | Fable 5.2 |
+| 3 | Migration A; the setting `MANIFEST_V9_ENABLED` in the API's config (refused without version 8), the session, `release.sh`; the line in `createPublication`; the source scan that refuses a second `INSERT INTO publication` (5.3); the decision's row in `docs/decisions-2026-11.md` | Opus 5.6 |
+| 4 | Browser player: the scene rule, the main loop's edge, the hand-over in the session, the zone set's change at the reveal, the skip by scene (a skipped turn counts as failed, 3.3), no loading ahead across scenes, at most two web pages alive (3.4), frame or second browser by scene, the diagnostics row | Fable 5.2 |
 | 5 | Server: the play-record zone check for version 9, read once for each publication | Opus 5.6 |
 
 **Second pull request: events.**
 
 | Step | What | Model |
 |---|---|---|
-| 6 | Migration B and its registers (4.4); the schedule routes (save, read, list), the layout delete with its count and its constraint answers, the loaders and their locks; the cross-organisation, race and switch tests of section 7 | Fable 5.2 |
+| 6 | Count first (5.6), for every schedule and layout, with its tests; migration B and its registers (4.4); the schedule routes (save, read, list), the layout delete with its count and its constraint answers, the loaders and their locks; the cross-organisation, race and switch tests of section 7 | Fable 5.2 |
 | 7 | Portal rules and hook (`lib/schedules.ts`, `useEventContent.ts`); `useNow` moved; the lint rule widened | Opus 5.6 |
-| 8 | Portal display: the event row, lists, dialogs, issue words; the accessibility scans | Opus 5.6 |
+| 8 | Portal display: the event row, lists, dialogs, issue words; `WebPageOnScreenNote.tsx` for events and for layouts a schedule names (5.1); the layout editor's sentence about schedules; the accessibility scans | Opus 5.6 |
 | 9 | An end-to-end test on a browser screen: a schedule that goes from a playlist to a layout and back | Opus 5.6 |
 | 10 | Documents: `player-protocol-v1.md` (manifest v9, when it is written), the threat model's section, the control matrix, the operations checklist for the switch, the manual test plan | Sonnet, read by the builder of step 6 |
 
@@ -469,7 +496,7 @@ Each step is small enough for one review. A step starts only when the one before
 | Step | What | Model |
 |---|---|---|
 | 11 | Migration C with its grant and registers; every reader of the default playlist listed in 5.1, API and contracts; the audit detail; the test that a screen with such a schedule still shows it | Fable 5.2 |
-| 12 | Portal: the default's choice, the readers listed in 5.1, the preview | Opus 5.6 |
+| 12 | Portal: the default's choice, the readers listed in 5.1 (`lib/auditView.ts` among them), the preview | Opus 5.6 |
 
 **Later, small, each its own pull request.**
 
@@ -478,48 +505,42 @@ Each step is small enough for one review. A step starts only when the one before
 | 13 | Linux: the release that reads version 9 (the stored versions, the pins of the new level) | Opus 5.6 |
 | 14 | Linux: the release that writes it, once the reading release was built from `main` | Sonnet |
 
-## 9. Decisions for Michael
+## 9. Decisions, as Michael answered them
 
-1. **May the default of a schedule be a layout too?**
-   - a. Yes, as a third pull request after events work (recommended). The common case is a screen that shows a layout all day and something else at times. Until it is built that needs a dummy default playlist and an all-week event at the bottom.
-   - b. Events only, for now.
-   - Costs with (a): migration C, **one new grant** (`UPDATE (default_layout_id)` on `schedule` for `tinnox_app`), `schedule.default_playlist_id` stops being NOT NULL (a rule from 0009), the screen's and the schedule's answers change shape, the audit detail of a schedule changes, and an older API after it breaks the push plan of a whole organisation (4.4).
-   - To change later: from (b) to (a) costs the same work then, but no new manifest version, because version 9 carries a default layout either way.
+On 27 December 2026 the coordinating session put one list to Michael, with a recommendation on each point, and asked whether to start building. His answer: **"Yes, go ahead"**. The technical points (2, 5, 6, 7) were put to him as settled by the recommendation. What follows is what that answer settles; the options he was shown are kept, so the cost of changing later stays on record.
 
-2. **The shape of version 9: layouts by index in the schedule block (option A of 2.1)?**
-   - Recommended: yes.
-   - To change later: free until the first Linux release that reads version 9 is cut. After that a change is version 10 and two more Linux releases.
+1. **The default of a schedule may be a layout too. Yes, as the third pull request.**
+   - It lands before the Linux release that reads version 9 is cut (3.8).
+   - Costs: migration C, **one new grant** (`UPDATE (default_layout_id)` on `schedule` for `tinnox_app`), `schedule.default_playlist_id` stops being NOT NULL (a rule from 0009), the screen's and the schedule's answers change shape, the audit detail of a schedule changes. An older commit cannot be released after it (4.4).
+   - The other choice was events only. To change later it would have cost the same work, but no new manifest version.
 
-3. **Version 9 together with the weather and RSS apps (CMS-3), or alone?**
-   - a. Shared, if CMS-3's part is on `main` before the Linux reading release for version 9 is cut; otherwise alone and CMS-3 takes version 10 (recommended).
-   - b. Always shared: layouts in schedules wait for CMS-3 on Linux screens.
-   - c. Always apart: two more Linux releases for CMS-3.
+2. **The shape of version 9: layouts by index in the schedule block (option A of 2.1). Settled.**
+   - To change later: free until the Linux release that reads version 9 is cut. After that a change is version 10 and one more Linux release.
+
+3. **Version 9 and the weather and feed apps (CMS-3): the rule of 2.5.** Shared only if CMS-3's manifest part is on `main`, with both apps drawn from fixture data, before the Linux release that reads version 9 is cut. Layouts in schedules never wait. This design owns the version 9 base, migration A and `MANIFEST_V9_ENABLED`.
    - To change later: only before that reading release is cut.
 
-4. **Three small migrations, as outlined in section 4**, and their numbers. A: a publication may be version 9. B: an event names a playlist or a layout. C (with decision 1): the default does, with the grant. No existing data changes. Another migration, another grant, or a change to one of these comes back to you first.
+4. **Migrations A, B and C, as outlined in section 4, and the one grant of C. Yes.** The numbers are the next free ones at each merge. No existing data changes. **Any other migration, grant or permission is a new question for Michael:** the build stops and asks.
 
-5. **One more setting, `MANIFEST_V9_ENABLED`**, off in production until the screens read version 9. It can only be on when `MANIFEST_V8_ENABLED` is on.
-   - a. Yes, as for version 8 (recommended).
-   - b. No setting. Fair only if production opens after its Linux screens run the writing release.
-   - To change later: adding it later is small; taking it out is planned anyway, once every screen reads version 9.
+5. **The setting `MANIFEST_V9_ENABLED`. Settled:** off until the screens read version 9, and it can only be on when `MANIFEST_V8_ENABLED` is on.
+   - To change later: taking it out is planned anyway, once every screen reads version 9.
 
-6. **The order of the Linux releases** (3.8).
-   - a. Four: two for version 8, then two for version 9.
-   - b. Three: the release that writes version 8 also reads version 9 (recommended).
-   - c. Two: version 8 waits for version 9.
+6. **The order of the Linux releases: b, three in all** (3.8). Dates on Linux screens wait for version 9 to be complete; four if Michael wants them earlier.
    - To change later: decided anew each time a release is cut.
 
-7. **The change-over: the main zone decides.** A picture ends on the minute; the screen changes when the main zone's next item is shown; a video in the main zone finishes first; anything in another zone is cut. And outside working hours every zone of a scheduled layout stops on the minute.
-   - Other choices: cut every video on the minute (changes today's rule that a video is never cut), or let every zone finish its item (the screen changes in pieces).
+7. **The change-over: the main zone decides. Settled.** A picture ends on the minute; the screen changes when the main zone's next item is shown; a video in the main zone finishes first; anything in another zone is cut. Outside working hours every zone of a scheduled layout stops on the minute.
    - To change later: player only, no new version, any release.
 
-8. **Limits to accept as residuals, owner Michael, from the day each part is merged.**
-   - The push plan loads up to four times as many item rows for one schedule as today (5.6). The other choice is one more statement that counts first.
-   - The layout editor's least zone size does not look at screens that get the layout through a schedule. The push refuses a zone that is too small.
-   - An older API must not run again once a layout is stored in a schedule. Held by procedure.
-   - At a change-over three web pages can be alive for a moment where two are today (3.4), until a Pi has been measured.
-   - Several videos at once on a Pi stay untested (already open: stage B question 6).
-   - Offline tools are not gated by the switch.
+8. **No residual is accepted here.** Each leftover risk is closed in the build, or goes to Michael with its test result before the part that causes it is merged.
+
+   | What the design had asked to accept | What happens instead |
+   |---|---|
+   | The push plan loads up to four times as many item rows for one schedule | Closed: the server counts first and refuses (5.6, step 6). What count-first leaves (PostgreSQL reads the rows it counts; up to 10,000 screens in one plan) goes to Michael with the test's figures before step 6 is merged |
+   | The layout editor's least zone size ignores screens that get the layout through a schedule | The editor says so in a sentence, and the push judges every zone on every screen. Goes to Michael before step 8 is merged |
+   | An older API must not run again once a layout is stored | Held by the normal deploy, not by procedure (4.4). A container started by hand is what is left; goes to Michael before step 6 is merged |
+   | Three web pages alive for a moment at a change-over | Closed: at most two, as today (3.4, step 4). Three only after a Pi was measured and Michael has seen the figures |
+   | Several videos at once on a Pi are untested | Open already (stage B question 6, DEC-22 test T1). This design adds one decoder for a moment at a change-over; goes to Michael with the browser test's result before the base is merged |
+   | Offline tools are not gated by the switch | Not a residual: no offline tool writes a publication. The source scan of 5.3 keeps it so |
 
 Not asked, because nothing changes: no new dependency, no new route, no new role or permission, no `sec.*` function, no change to an earlier decision other than those named in 1 and 4.
 
@@ -547,14 +568,40 @@ One fresh Opus 5.6 agent that had not seen the design being written was told to 
 | 16 | Observation | S2 left out maps (`publication_map_asset`) | S2 |
 | 17 | Observation | The player's diagnostics row would mislead for layouts | 3.1, step 4 |
 
-## 11. Unverified
+## 11. What the four judges changed
 
-Nothing in this document was run. Marked "unverified pending runtime":
+After Michael's answer, four fresh Fable 5.2 readers judged this design and the CMS-3 design against the code, one of them for how the two fit. Their report is not an instruction: each claim taken below was read again in the code by the author. They found no hole in the tenant rules and no way round the switch.
+
+| # | What they found | What changed |
+|---|---|---|
+| J1 | "An older API must never run again, held by procedure" was wrong: the normal deploy stops the API, the release's own runner refuses a database with a migration it lacks, and the API stays stopped | 4.4, S7, decisions 1 and 8 |
+| J2 | Two readers were misplaced or missing: `WebPageOnScreenNote.tsx` reads every event's playlist, so it breaks with events; `lib/auditView.ts` reads `defaultPlaylistId` | 5.1, steps 8 and 12 |
+| J3 | The two designs did not say the same thing about what version 9 shares, nor when sharing is decided. And the saving is one Linux release under order b, not two | 2.5 rewritten as one rule; 3.8 |
+| J4 | "`createPublication` is the only writer" was true only by reading | The source scan, 5.3, S3, step 3 |
+| J5 | The four-times loading should be closed, not accepted, and for every schedule and layout. The read is open to every member and polled by every tab | 5.6 "counts first and refuses", S4, step 6; the changed order of two refusals is said and tested |
+| J6 | Three web pages at a change-over should be closed now, with the design's own fallback | 3.4, section 1, step 4 |
+| J7 | "No feature waits for another" under release order b was wrong: dates on Linux wait for version 9 | 3.8, decision 6 |
+| J8 | Version 9 could freeze with a default-layout field no server ever wrote | 3.8: the default lands before the reading release is cut |
+| J9 | With a shared version, "a direct publish cannot make version 9" stops being true, and a weather push with the switch off would answer 500 | 5.3 "its own readable refusal", 5.4, S3 |
+| J10 | A scene whose only content is an app without data would hold the screen in one colour: the two designs had different rules | 3.3, one shared rule |
+| J11 | The screen page's web-page note would say nothing for a layout inside a schedule | 5.1, step 8 |
+| J12 | Version 8's event schema caps the playlist index at 50; 204 runs can never be reached on the browser route | 2.2 |
+| J13 | "Offline tools are not gated" was not a real residual; the layout editor's zone size deserves a sentence in the editor | Decision 8, section 6 |
+
+**Where the judges did not agree with each other, or with the code as it will be built:**
+
+- One judge puts count-first in step 2, another in step 6. Step 2 is the pure planner; the count is a statement in `apps/api/src/publishing.ts`. It is in step 6, first in the events pull request, where the larger load would begin.
+- The judges describe the count as a statement inside `loadPlaylistDrafts` and the sum in `assessDisplays`. The sum needs to know which content uses which playlist, which `loadPlaylistDrafts` does not know. The split between the two functions is decided when step 6 is built; the rule of 5.6 holds either way.
+- The judges' order of work puts the copied-players branch before any player or player-route work. The base (steps 4 and 5) is built now on the coordinating session's word; both branches change `apps/player-web/src/app.ts`, so whichever merges second merges the other in.
+
+## 12. Unverified
+
+The design was written without running anything. Marked "unverified pending runtime" until the step that builds it reports otherwise:
 
 - every test named in section 7;
 - that the lock order of 4.4 holds under load without a deadlock; the check found no ring on paper;
 - the change-over on real hardware: a Pi going from a full-screen video to a layout with a video band and back, and its memory while it does;
-- three web pages alive at a change-over on a Pi (3.4);
+- memory on a Pi at a change-over with two web pages alive (3.4);
 - a web page that is on the whole screen in one event and in a zone in the next, on the Linux device;
 - the time and the locks of migrations B and C on a database of real size;
 - the push plan's cost for a schedule with 51 layouts on many screens (5.6);
