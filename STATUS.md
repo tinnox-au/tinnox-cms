@@ -132,7 +132,6 @@ None.
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
-| CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | #375 | 27 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-204 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | Michael 27 Dec | #383 | 27 Dec |
 | CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | #384 | 27 Dec |
@@ -146,6 +145,7 @@ None.
 |---|---|---|---|
 | CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
 | CMS-201 | 27 Dec | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
+| CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
 | CMS-197 | 27 Dec | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
 | CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
@@ -1107,6 +1107,9 @@ Merged on Michael's word after an independent review found no faults, with every
 **Notes**
 - 26 Dec: Version 8 base and the browser player's part built on claude/schedule-event-dates-e154d5 (local, no PR). For Michael, asked in that session: two migrations; what version 8 carries; a setting to hold it back in production; Linux screens learn it last. None of these is written yet.
 - 27 Dec: First of two pull requests open: the base of manifest version 8, https://github.com/tinnox-au/tinnox-cms/pull/374. CMS-200 waits for it on main. The dates themselves follow in a second one, built on it. Agreed: one switch, off in production; layouts in schedules wait for a later version.
+
+**Evidence**
+Merged on Michael's word, both parts (374 the base, 375 the dates), CI green, reviewed; off until MANIFEST_V8_ENABLED is switched on; not deployed, not tried on a real screen, and Linux screens do not read version 8 yet
 
 ### CMS-200
 
