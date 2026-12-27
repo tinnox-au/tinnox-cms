@@ -748,6 +748,9 @@ PR #278 merged to main; schedule save toast now says Nothing changes on a screen
 ### CMS-154
 from: CMS-118
 
+**Notes**
+- 27 Dec: For the panel test, from CMS-197 (PR 369): on a real kiosk, search for a place, choose it, then end the visit by Done, by the idle time and by an interruption. The next visitor must see nothing of it. So far only tests check this.
+
 ### CMS-155
 from: CMS-112
 
