@@ -591,7 +591,7 @@ describe('the data fetcher at the end of a release', () => {
 
   it('says what stopped the self-test from running, in plain characters only', () => {
     const done = end('on', {
-      selfTest: `echo 'Error: a container name "/x" is in use; \$(id) \`id\` <b>' >&2; return 1`,
+      selfTest: `echo 'Error: a container name "/x" is in use; $(id) \`id\` <b>' >&2; return 1`,
     });
     expect(done.status).toBe(1);
     expect(done.said).toContain(
