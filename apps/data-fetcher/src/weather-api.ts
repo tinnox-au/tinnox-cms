@@ -85,9 +85,16 @@ export type AnswerResult =
 
 const DAY_MS = 24 * 3600 * 1000;
 
-/** The date in a place's own time zone, as YYYY-MM-DD. */
-const localDate = (ms: number, tz: string): string =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' }).format(new Date(ms));
+/** The date in a place's own time zone, as YYYY-MM-DD. One formatter a zone, made once. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function localDate(ms: number, tz: string): string {
+  let formatter = formatters.get(tz);
+  if (formatter === undefined) {
+    formatter = new Intl.DateTimeFormat('en-CA', { timeZone: tz, dateStyle: 'short' });
+    formatters.set(tz, formatter);
+  }
+  return formatter.format(new Date(ms));
+}
 
 /** Squared distance in degrees: enough to say which listed place an answer is nearest to. */
 const apart = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number =>

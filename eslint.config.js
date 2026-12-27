@@ -113,7 +113,7 @@ const NO_HTML_SINK_CALLS = [
 // API, the media worker, the data fetcher and the server packages the API bundles
 // (OUTBOUND_SOURCES).
 const OUTBOUND_MESSAGE =
-  'Outbound calls need a data-location review (DEC-13, DEC-15). The approved clients are auth/oidc.ts (identity provider, through IdentityProvider) and mail.ts (SMTP through createMailer, DEC-37) in the API, and the data fetcher\'s one transport file (apps/data-fetcher/src/transport.ts, DEC-57); a new destination is reviewed first and then gets its own override in eslint.config.js.';
+  "Outbound calls need a data-location review (DEC-13, DEC-15). The approved clients are auth/oidc.ts (identity provider, through IdentityProvider) and mail.ts (SMTP through createMailer, DEC-37) in the API, and the data fetcher's one transport file (apps/data-fetcher/src/transport.ts, DEC-57); a new destination is reviewed first and then gets its own override in eslint.config.js.";
 const OUTBOUND_GLOBAL_NAMES = ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'];
 const NO_OUTBOUND_GLOBALS = {
   globals: OUTBOUND_GLOBAL_NAMES.map((name) => ({ name, message: OUTBOUND_MESSAGE })),
