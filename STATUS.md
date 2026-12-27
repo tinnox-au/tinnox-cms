@@ -245,6 +245,7 @@ None.
 - 27 Dec: RSS starts with sites TINNOX staff approved. One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
 - 27 Dec: 27 Dec: pull request 379 is open for review, nothing merged or deployed: the data fetcher's box for weather (built against stand-ins, no request to the provider) and the design corrected to Michael's answers. The manifest part, migration, API, player and portal wait for the version 9 base.
 - 27 Dec: 27 Dec: pull request 379 (the data fetcher's box) was merged. Pull request 392 is open with the fixes from its independent review: only a unit of the server starts the data fetcher, after its proof. Nothing switched on or deployed.
+- 28 Dec: Before weather goes on at the test server: the small points of the last check of PR 392 (two timing gaps of the two-minute job, a log line, a health check test, runbook sentences).
 
 ### CMS-6
 from: CMS-1
