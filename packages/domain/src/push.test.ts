@@ -777,7 +777,16 @@ describe('draftMatchesManifest with a layout', () => {
       ...laidOut(),
       schedule: {
         playlists: [{ count: 4, transition: 'cut', shuffle: false }],
-        events: [{ playlist: 0, days: EVERY_DAY, start: '09:00', end: '17:00' }],
+        events: [
+          {
+            playlist: 0,
+            days: EVERY_DAY,
+            start: '09:00',
+            end: '17:00',
+            startDate: null,
+            endDate: null,
+          },
+        ],
       },
     };
     expect(() => published(draft)).toThrow('a draft has a schedule or zones, not both');

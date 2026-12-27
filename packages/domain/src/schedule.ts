@@ -71,6 +71,8 @@ export function planSchedulePublication(input: SchedulePlanInput): PlanPublicati
         days: [...event.days],
         start: event.start,
         end: event.end,
+        startDate: null,
+        endDate: null,
       })),
     },
   };

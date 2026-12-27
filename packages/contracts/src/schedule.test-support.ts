@@ -6,7 +6,7 @@
 // any minute, and schedule.property.test.ts checks that each one parses with ScheduleRuleSchema.
 // A counterexample whose input fails that self-check is a generator bug, not a product bug.
 import fc from 'fast-check';
-import type { ScheduleRule } from './schedule.ts';
+import type { ScheduleRule, WallClock } from './schedule.ts';
 
 const MINUTES_PER_DAY = 24 * 60;
 
@@ -41,3 +41,22 @@ export const scheduleRuleArb: fc.Arbitrary<ScheduleRule> = fc
     start: hhmm(start),
     end: hhmm(end === start ? end + 1 : end),
   }));
+
+/** The wall clock at `time` on the local day `date` (YYYY-MM-DD), with that day's weekday. */
+export function wallAt(date: string, time: string): WallClock {
+  const day = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return { stamp: `${date}T${time}`, day, time };
+}
+
+/** A rule with a first day, a last day, both in order, or neither, up to 20 days from `base`. */
+export const datedRuleArb = (
+  base: number,
+): fc.Arbitrary<ScheduleRule & { startDate: string | null; endDate: string | null }> => {
+  const offset = fc.option(fc.integer({ min: -20, max: 20 }));
+  const date = (days: number | null): string | null =>
+    days === null ? null : new Date(base + days * 86_400_000).toISOString().slice(0, 10);
+  return fc.tuple(scheduleRuleArb, offset, offset).map(([rule, a, b]) => {
+    const [from, to] = a !== null && b !== null && b < a ? [b, a] : [a, b];
+    return { ...rule, startDate: date(from), endDate: date(to) };
+  });
+};

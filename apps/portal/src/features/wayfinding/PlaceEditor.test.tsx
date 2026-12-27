@@ -100,7 +100,7 @@ async function open(on = true, licence = ACTIVE_LICENCE) {
   const page = (wayfinding: boolean, held = licence) => (
     <AuthenticatedProvider
       session={sessionFor('editor', {
-        features: { webPages: false, wayfinding, directory: true },
+        features: { webPages: false, wayfinding, directory: true, manifestV8: true },
         licence: held,
       })}
     >

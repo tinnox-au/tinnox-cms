@@ -18,6 +18,7 @@ import {
   makeManifestV2,
   makeManifestV3,
   makeManifestV4,
+  makeManifestV8,
   type TestPlaylist,
 } from './fakes.test-support.ts';
 import {
@@ -813,6 +814,35 @@ describe('PlaybackLoop', () => {
       // The event's item is held for its own time while the event is on.
       await vi.advanceTimersByTimeAsync(5_000);
       expect(started()).toEqual([0, 1, 1]);
+    });
+
+    it('crosses the first and the last day of a dated event with nothing but its clock (version 8)', async () => {
+      // One still an hour long in each playlist. The loop has no network: what it plays comes
+      // from the stored manifest, as on a screen that is offline over both midnights.
+      vi.setSystemTime(monday('23:59:58'));
+      const hour = { durationMs: 3_600_000 };
+      const { assets } = await scheduledOf([[hour], [hour]], []);
+      const [usual, special] = assets.map((asset) => ({
+        items: isMediaItem(asset) ? [asset] : [],
+      }));
+      active = makeManifestV8(
+        [usual!, special!],
+        [{ ...event(1, '00:00', '24:00'), startDate: '2026-11-17', endDate: '2026-11-17' }],
+      );
+      const s = stage();
+      loop(s).start();
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(started()).toEqual([0]);
+      // Tuesday 00:00:00, two seconds into an hour's still: the event's only day begins.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(started()).toEqual([0, 1]);
+      await vi.advanceTimersByTimeAsync(24 * 3_600_000 - 1);
+      expect(new Set(started().slice(1))).toEqual(new Set([1]));
+      // Wednesday 00:00:00: its last day is over.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(started().at(-1)).toBe(0);
+      expect(count('version_adopted')).toBe(1);
+      expect(count('item_failed')).toBe(0);
     });
 
     it('cuts a still at a working-hours edge too', async () => {

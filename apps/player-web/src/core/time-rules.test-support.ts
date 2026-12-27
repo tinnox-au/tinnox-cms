@@ -17,7 +17,12 @@
 // event edges are its own local minute plus or minus 0 or 1 minute; createdAt is sometimes drawn
 // at the five-minute trust limit to the millisecond.
 import fc from 'fast-check';
-import type { ManifestItemV3, ManifestV4, WorkingHours } from '@tinnox/contracts';
+import type {
+  ManifestItemV3,
+  ManifestScheduleV8,
+  ManifestV4,
+  WorkingHours,
+} from '@tinnox/contracts';
 import { DISPLAY_ID } from './fakes.test-support.ts';
 
 const MINUTES_PER_DAY = 24 * 60;
@@ -268,3 +273,60 @@ export const momentArb = (
       epochMs,
       skip: new Set(skip),
     }));
+
+/** A version 4 manifest's body as version 8: a first and a last day on every event (CMS-199). */
+export type DatedManifest = Omit<ManifestV4, 'schemaVersion' | 'schedule'> & {
+  readonly schemaVersion: 8;
+  readonly schedule: ManifestScheduleV8;
+};
+
+const DAY_MINUTES = 1440;
+const dateOf = (day: number) => new Date(day * DAY_MINUTES * MINUTE_MS).toISOString().slice(0, 10);
+
+/** Both dates of an event, either or both open, the last not before the first. */
+const datesArb = (near: Near | null) => {
+  const today = near === null ? null : Math.floor(near.stampMinute / DAY_MINUTES);
+  // Half of the days are the instant's own, the day before or the day after: the edges.
+  const dayArb = fc.option(
+    minuteArb(
+      today,
+      Date.UTC(2025, 0, 1) / MINUTE_MS / DAY_MINUTES,
+      Date.UTC(2037, 0, 1) / MINUTE_MS / DAY_MINUTES,
+    ),
+    { nil: null },
+  );
+  return fc.tuple(dayArb, dayArb).map(([a, b]) => {
+    const [first, last] = a !== null && b !== null && a > b ? [b, a] : [a, b];
+    return {
+      startDate: first === null ? null : dateOf(first),
+      endDate: last === null ? null : dateOf(last),
+    };
+  });
+};
+
+/** `momentArb` with dates on the events, drawn around the instant's own day. */
+export const datedMomentArb = (
+  zone: fc.Arbitrary<string>,
+): fc.Arbitrary<{ manifest: DatedManifest; epochMs: number; skip: Set<number> }> =>
+  momentArb(zone).chain(({ manifest, epochMs, skip }) =>
+    fc
+      .array(datesArb(nearOf(epochMs, manifest.timeZone)), {
+        minLength: manifest.schedule.events.length,
+        maxLength: manifest.schedule.events.length,
+      })
+      .map((dates) => ({
+        manifest: {
+          ...manifest,
+          schemaVersion: 8 as const,
+          schedule: {
+            ...manifest.schedule,
+            events: manifest.schedule.events.map((event, n) => ({
+              ...event,
+              ...(dates[n] ?? { startDate: null, endDate: null }),
+            })),
+          },
+        },
+        epochMs,
+        skip,
+      })),
+  );

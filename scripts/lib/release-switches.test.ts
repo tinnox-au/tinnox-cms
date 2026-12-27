@@ -13,9 +13,9 @@ function functionOf(name: string): string {
   return body;
 }
 
-/** Runs release.sh's own check of the holds switch over a settings file with `lines`. */
-function checkHolds(lines: string) {
-  const body = functionOf('check_licence_holds_switch');
+/** Runs release.sh's own check `name` of one switch over a settings file with `lines`. */
+function runCheck(name: string, lines: string) {
+  const body = functionOf(name);
   const dir = mkdtempSync(join(tmpdir(), 'release-switches-'));
   try {
     const file = join(dir, 'api.env');
@@ -23,7 +23,7 @@ function checkHolds(lines: string) {
     const script = `set -Eeuo pipefail
 log() { echo "log: $1"; }
 fail() { echo "fail: $1"; exit 1; }
-${body}check_licence_holds_switch
+${body}${name}
 `;
     const run = spawnSync('bash', ['-c', script], {
       encoding: 'utf8',
@@ -34,6 +34,9 @@ ${body}check_licence_holds_switch
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+const checkHolds = (lines: string) => runCheck('check_licence_holds_switch', lines);
+const checkVersion8 = (lines: string) => runCheck('check_manifest_v8_switch', lines);
 
 describe('the release refuses a holds switch the API would not start with', () => {
   it.each(['True', '1', 'on'])('refuses LICENCE_HOLDS_OFF=%s and names the parameter', (value) => {
@@ -83,6 +86,33 @@ ${functionOf('write_api_settings')}write_api_settings
   it('checks it before it stops the API', () => {
     const calls = RELEASE.split('\n');
     const check = calls.indexOf('check_licence_holds_switch');
+    expect(check).toBeGreaterThan(calls.indexOf('write_api_settings'));
+    expect(check).toBeLessThan(calls.indexOf('stop_api'));
+  });
+});
+
+describe('the release refuses a version 8 switch the API would not start with (CMS-199)', () => {
+  it.each(['True', '1', 'on'])(
+    'refuses MANIFEST_V8_ENABLED=%s and names the parameter',
+    (value) => {
+      expect(checkVersion8(`NODE_ENV=production\nMANIFEST_V8_ENABLED=${value}\n`)).toEqual({
+        status: 1,
+        said: 'fail: parameter /tinnox-cms/test/api/MANIFEST_V8_ENABLED must be true or false',
+      });
+    },
+  );
+
+  it.each([
+    ['MANIFEST_V8_ENABLED=true\n', 'log: manifest version 8 is switched on for this environment'],
+    ['MANIFEST_V8_ENABLED=false\n', 'log: manifest version 8 is switched off for this environment'],
+    ['NODE_ENV=production\n', 'log: manifest version 8 is switched off for this environment'],
+  ])('goes on with %j and logs which way it is', (lines, said) => {
+    expect(checkVersion8(lines)).toEqual({ status: 0, said });
+  });
+
+  it('checks it before it stops the API', () => {
+    const calls = RELEASE.split('\n');
+    const check = calls.indexOf('check_manifest_v8_switch');
     expect(check).toBeGreaterThan(calls.indexOf('write_api_settings'));
     expect(check).toBeLessThan(calls.indexOf('stop_api'));
   });

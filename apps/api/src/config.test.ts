@@ -510,6 +510,27 @@ describe('DIRECTORY_APPS_ENABLED (CMS-142)', () => {
   });
 });
 
+describe('MANIFEST_V8_ENABLED (CMS-199)', () => {
+  it('is off unless set to exactly "true", and read by the API', () => {
+    expect(loadConfig(development).manifestV8Enabled).toBe(false);
+    for (const [value, on] of [
+      ['false', false],
+      ['true', true],
+    ] as const) {
+      expect(loadConfig({ ...development, MANIFEST_V8_ENABLED: value }).manifestV8Enabled).toBe(on);
+    }
+    expect(RUNTIME_ENV_NAMES).toContain('MANIFEST_V8_ENABLED');
+  });
+
+  it('stops the API on any other value rather than guessing', () => {
+    for (const value of ['TRUE', 'yes', '1', 'on', 'enabled']) {
+      expect(problems({ ...development, MANIFEST_V8_ENABLED: value }).join(' ')).toContain(
+        'MANIFEST_V8_ENABLED',
+      );
+    }
+  });
+});
+
 describe('WEB_PAGES_ENABLED and the address rules (CMS-18)', () => {
   it('is off unless set to exactly "true", and read by the API', () => {
     expect(loadConfig(development).webPages.enabled).toBe(false);

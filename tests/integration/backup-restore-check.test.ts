@@ -611,7 +611,7 @@ async function publishedMap(c: pg.Client, org: Org): Promise<ResolvedItem> {
 
 /**
  * One case per manifest schemaVersion of the contracts (CU-01). The image sits after an app and,
- * in versions 4 and 5, in the second playlist or zone, so the script must read the whole flat
+ * in versions 4, 5 and 8, in the second playlist or zone, so the script must read the whole flat
  * list of `assets` and tell apps from media there. In version 6 it is also a web item's fallback,
  * which the script must check as a file of its own. In version 7 a map sits between them: it has
  * no file, and the script holds its size and hash to the restored map document.
@@ -639,7 +639,16 @@ const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
             { count: 1, ...CUT },
             { count: 1, ...CUT },
           ],
-          events: [{ playlist: 1, days: EVERY_DAY, start: '09:00', end: '17:00' }],
+          events: [
+            {
+              playlist: 1,
+              days: EVERY_DAY,
+              start: '09:00',
+              end: '17:00',
+              startDate: null,
+              endDate: null,
+            },
+          ],
         },
       },
     }),
@@ -689,6 +698,30 @@ const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
     draft: async (c, org, image) => ({
       items: [await clock(c, org), await publishedMap(c, org), image],
       shape: {},
+    }),
+  },
+  8: {
+    what: 'a schedule whose dated event plays the second playlist, which holds the image',
+    draft: async (c, org, image) => ({
+      items: [await clock(c, org), image],
+      shape: {
+        schedule: {
+          playlists: [
+            { count: 1, ...CUT },
+            { count: 1, ...CUT },
+          ],
+          events: [
+            {
+              playlist: 1,
+              days: EVERY_DAY,
+              start: '09:00',
+              end: '17:00',
+              startDate: '2026-12-01',
+              endDate: '2026-12-24',
+            },
+          ],
+        },
+      },
     }),
   },
 };
