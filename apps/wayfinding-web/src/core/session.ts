@@ -1706,7 +1706,10 @@ export function viewSession(state: SessionState, now: number): SessionView {
     shownLevelRef: shown?.ref ?? null,
     shownLevelLabel: shown?.label ?? null,
     levelNotes: route === null || shown === null ? [] : routeNotes(route.route, shown.ref, labelOf),
-    steps: route === null ? [] : stepViews(route.steps, state.selectedStep, labelOf),
+    steps:
+      route === null
+        ? []
+        : stepViews(route.steps, state.selectedStep, labelOf, route.route.changes),
     drawing:
       route === null || shown === null
         ? NO_DRAWING
