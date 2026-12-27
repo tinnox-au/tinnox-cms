@@ -369,14 +369,23 @@ const ROLE = (role: LiveFeature['properties']['role']) => ['==', ['get', 'role']
 /** The name of the arrow image src/ui/map-view.ts adds to the map, drawn along the route. */
 export const ROUTE_ARROW_IMAGE = 'route-arrow';
 
-/** The colours src/ui/map-view.ts gives what it draws itself: the arrow, the pin and the ring. */
+/** The same for the arrows along the chosen step, whose line has another colour. */
+export const STEP_ARROW_IMAGE = 'step-arrow';
+
+/** The colours src/ui/map-view.ts gives what it draws itself: the arrows, the pin and the ring. */
 export function routeColours(palette: Palette): {
   readonly route: string;
   readonly casing: string;
+  readonly stepArrow: string;
   readonly destination: string;
 } {
   const c = COLOURS[palette];
-  return { route: c.route, casing: c.routeCasing, destination: c.destination };
+  return {
+    route: c.route,
+    casing: c.routeCasing,
+    stepArrow: c.stepCasing,
+    destination: c.destination,
+  };
 }
 
 /**
@@ -471,6 +480,7 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
     },
     'step-casing': { 'line-color': c.stepCasing, 'line-width': width(LINE_WIDTHS.stepCasing) },
     'step-line': { 'line-color': c.step, 'line-width': width(LINE_WIDTHS.step) },
+    'step-arrows': { 'icon-opacity': 1 },
     'step-point': {
       'circle-color': c.step,
       'circle-radius': 12,
@@ -487,6 +497,16 @@ export function layerPaint(palette: Palette): Record<string, Record<string, unkn
 }
 
 const ROUND = { 'line-cap': 'round', 'line-join': 'round' } as const;
+
+const arrowsAlong = (image: string) => ({
+  'symbol-placement': 'line',
+  'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 16, 60, 20, 90],
+  'icon-image': image,
+  'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 19, 1],
+  'icon-rotation-alignment': 'map',
+  'icon-allow-overlap': true,
+  'icon-ignore-placement': true,
+});
 
 /** The whole style, with every source empty: `levelFeatures` fills them for the level on screen. */
 export function wayfindingStyle(palette: Palette): Record<string, unknown> {
@@ -535,17 +555,10 @@ export function wayfindingStyle(palette: Palette): Record<string, unknown> {
       live('accuracy-outline', 'line', 'accuracy'),
       live('route-casing', 'line', 'route', ROUND),
       live('route-line', 'line', 'route', ROUND),
+      live('route-arrows', 'symbol', 'route', arrowsAlong(ROUTE_ARROW_IMAGE)),
       live('step-casing', 'line', 'step-line', ROUND),
       live('step-line', 'line', 'step-line', ROUND),
-      live('route-arrows', 'symbol', 'route', {
-        'symbol-placement': 'line',
-        'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 16, 60, 20, 90],
-        'icon-image': ROUTE_ARROW_IMAGE,
-        'icon-size': ['interpolate', ['linear'], ['zoom'], 14, 0.4, 19, 1],
-        'icon-rotation-alignment': 'map',
-        'icon-allow-overlap': true,
-        'icon-ignore-placement': true,
-      }),
+      live('step-arrows', 'symbol', 'step-line', arrowsAlong(STEP_ARROW_IMAGE)),
       live('trail-line', 'line', 'trail', ROUND),
       live('route-start', 'circle', 'start'),
       live('change-circle', 'circle', 'change'),

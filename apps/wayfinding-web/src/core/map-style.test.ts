@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORY_COLOURS } from './categories.ts';
+import { contrast } from './contrast.test-support.ts';
 import {
   destinationArea,
   EMPTY_COLLECTION,
@@ -11,6 +12,7 @@ import {
   liveFeatures,
   ROUTE_ARROW_IMAGE,
   routeColours,
+  STEP_ARROW_IMAGE,
   wayfindingStyle,
 } from './map-style.ts';
 import { INITIAL_SESSION, reduceSession, viewSession, type SessionEvent } from './session.ts';
@@ -402,6 +404,28 @@ describe('the look: the route', () => {
     expect(ids.indexOf('route-line')).toBeLessThan(ids.indexOf('route-arrows'));
     expect(ids.indexOf('area-outline')).toBeLessThan(ids.indexOf('destination-outline'));
     expect(ids.indexOf('destination-outline')).toBeLessThan(ids.indexOf('path-casing'));
+  });
+
+  it('draws the arrows of the chosen step over it, and those of the route under it', () => {
+    const layers = wayfindingStyle('dark').layers as {
+      id: string;
+      type: string;
+      layout?: Record<string, unknown>;
+    }[];
+    const ids = layers.map((layer) => layer.id);
+    expect(ids.indexOf('route-arrows')).toBeLessThan(ids.indexOf('step-casing'));
+    expect(ids.indexOf('step-line')).toBeLessThan(ids.indexOf('step-arrows'));
+    const [route, step] = ['route-arrows', 'step-arrows'].map(
+      (id) => layers.find((layer) => layer.id === id)?.layout,
+    );
+    expect(step).toEqual({ ...route, 'icon-image': STEP_ARROW_IMAGE });
+  });
+
+  it.each(['light', 'dark'] as const)('%s: draws arrows that stand out from their line', (p) => {
+    const colours = routeColours(p);
+    expect(contrast(colours.casing, colours.route)).toBeGreaterThanOrEqual(3);
+    const step = layerPaint(p)['step-line']?.['line-color'] as string;
+    expect(contrast(colours.stepArrow, step)).toBeGreaterThanOrEqual(3);
   });
 
   it('draws the route in blue in a white casing, in both palettes', () => {

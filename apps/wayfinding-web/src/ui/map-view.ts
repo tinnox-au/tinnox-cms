@@ -40,6 +40,7 @@ import {
   NOT_A_SHOP,
   ROUTE_ARROW_IMAGE,
   routeColours,
+  STEP_ARROW_IMAGE,
   SHOP_DOOR_M,
   wayfindingStyle,
   type Palette,
@@ -213,17 +214,21 @@ export function createMapView(
     if (!drawn) onFailed?.();
   });
   view.addControl(zoomControl(), 'bottom-right');
-  // The arrow along the route, drawn in code: the style names no sprite, so nothing is fetched.
-  const addArrow = () => {
-    if (!view.hasImage(ROUTE_ARROW_IMAGE)) {
-      view.addImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing), {
-        pixelRatio: 2,
-      });
+  // The arrows along the route and the chosen step, drawn in code: the style names no sprite, so
+  // nothing is fetched.
+  const arrowImages = () => {
+    const { casing, stepArrow } = routeColours(palette());
+    return [
+      [ROUTE_ARROW_IMAGE, drawRouteArrow(casing)],
+      [STEP_ARROW_IMAGE, drawRouteArrow(stepArrow)],
+    ] as const;
+  };
+  const addArrows = () => {
+    for (const [id, image] of arrowImages()) {
+      if (!view.hasImage(id)) view.addImage(id, image, { pixelRatio: 2 });
     }
   };
-  view.on('styleimagemissing', (event: { id: string }) => {
-    if (event.id === ROUTE_ARROW_IMAGE) addArrow();
-  });
+  view.on('styleimagemissing', addArrows);
 
   // Every place has a marker (a shop's badge and name, or an amenity's symbol), its text set with
   // textContent, needing no glyphs; only those of the level on screen are shown, by the size of
@@ -677,7 +682,7 @@ export function createMapView(
     else if (autoFitted && latest !== null) fit(latest);
   }).observe(container);
 
-  /** The layers and the arrow in the colours of the scheme as it is; nothing with no style. */
+  /** The layers and the arrows in the colours of the scheme as it is; nothing with no style. */
   const repaint = () => {
     if (!styleReady) return;
     for (const [layer, paint] of Object.entries(layerPaint(palette()))) {
@@ -686,14 +691,14 @@ export function createMapView(
         view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
       }
     }
-    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
-      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
+    for (const [id, image] of arrowImages()) {
+      if (view.hasImage(id)) view.updateImage(id, image);
     }
   };
   /** The style is there: what was asked of the map meanwhile is drawn. */
   const onStyleReady = () => {
     styleReady = true;
-    addArrow();
+    addArrows();
     repaint();
     if (latest !== null) {
       draw(latest);
