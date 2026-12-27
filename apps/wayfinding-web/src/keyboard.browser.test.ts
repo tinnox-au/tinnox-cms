@@ -53,7 +53,10 @@ function shownPart(stop: HTMLElement): DOMRect {
 function inSight(stop: HTMLElement): boolean {
   const { left, top, width, height } = shownPart(stop);
   if (width === 0 || height < Math.min(44, stop.getBoundingClientRect().height - 1)) return false;
+  // A place on the map lets a finger through to the map: here it is asked what is drawn on top.
+  stop.style.setProperty('pointer-events', 'auto');
   const over = document.elementFromPoint(left + width / 2, top + height / 2);
+  stop.style.removeProperty('pointer-events');
   return over !== null && (stop.contains(over) || over.contains(stop));
 }
 

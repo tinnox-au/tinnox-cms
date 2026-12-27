@@ -77,11 +77,21 @@ interface PlaceFields {
 }
 
 /**
+ * A few letters that are a picture of the place, as a logo or a symbol is: the stylesheet draws
+ * them, so they are no words of the button, whose name is the place's (WCAG 2.5.3).
+ */
+function letters(text: string): HTMLElement {
+  const node = el('span', { className: 'map-letters' });
+  node.dataset.letters = text;
+  return node;
+}
+
+/**
  * The badge's content: the initials at once, swapped for the logo once it has loaded, so a badge
  * is never a blank circle while its image is on the way. A logo that fails leaves the initials.
  */
 function badgeContent(name: string, logo: string | undefined): HTMLElement {
-  const initials = el('span', { className: 'map-shop__initials', text: initialsOf(name) });
+  const initials = letters(initialsOf(name));
   if (logo === undefined) return initials;
   const image = el('img', { className: 'map-shop__logo' });
   image.alt = '';
@@ -109,7 +119,7 @@ export function placeMarker(place: PlaceFields): PlaceMarker {
     const symbol = el('span', { className: 'map-amenity__symbol' });
     symbol.setAttribute('aria-hidden', 'true');
     if (amenity.glyph !== null) symbol.append(glyph(amenity.glyph));
-    else symbol.textContent = amenity.text;
+    else symbol.append(letters(amenity.text ?? ''));
     symbol.classList.toggle('is-long', (amenity.text ?? '').length > 2);
     root = el('button', { className: `map-amenity map-amenity--${place.kind}` }, [symbol, name]);
     root.classList.toggle('is-emergency', isWayfindingEmergencyKind(place.kind));

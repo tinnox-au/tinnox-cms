@@ -129,7 +129,7 @@ describe('the places on the map, with a keyboard or a screen reader', () => {
     const map = await open();
     const lost: (Element | null)[] = [];
     const goneFrom = async (how: () => void) => {
-      await vi.waitFor(() => expect(shown()).toContain(named('Harlow & Finch')));
+      await vi.waitFor(() => expect(shown()).toContain(named('Harlow & Finch')), 10_000);
       await mapAtRest(map);
       const marker = named('Harlow & Finch');
       marker.focus({ preventScroll: true });

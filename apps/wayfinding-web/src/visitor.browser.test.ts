@@ -197,7 +197,7 @@ describe('the logos a map names', { timeout: 30_000 }, () => {
     }, 10_000);
     expect(logos()).toEqual([]);
     // Each shop has its initials, as one with no logo has.
-    expect(document.querySelectorAll('.map-shop__initials').length).toBe(
+    expect(document.querySelectorAll('.map-shop .map-letters').length).toBe(
       document.querySelectorAll('.map-shop').length,
     );
   });
