@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 212
+next_id: 242
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -52,6 +52,35 @@ None.
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
+| CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | proposed | - | 27 Dec |
+| CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
+| CMS-214 | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | proposed | - | 27 Dec |
+| CMS-215 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | proposed | - | 27 Dec |
+| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
+| CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
+| CMS-218 | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | proposed | - | 27 Dec |
+| CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
+| CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
+| CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
+| CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec |
+| CMS-223 | Wayfinding gap 4c: open or closed now, and dated offers and events on a place, on the phone (after 4a) | proposed | - | 27 Dec |
+| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | proposed | - | 27 Dec |
+| CMS-225 | Wayfinding gap 5b: import a CAD floor plan (DXF) to trace and turn into rooms (after 2d and 2e) | proposed | - | 27 Dec |
+| CMS-226 | Wayfinding gap 6: opening hours and logos on screens and kiosks, in one player release (after 4a and 4b) | proposed | - | 27 Dec |
+| CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec |
+| CMS-228 | Wayfinding gap 7b: place names, and the touch kiosk, in a second language (after 7a) | proposed | - | 27 Dec |
+| CMS-229 | Wayfinding gap 8a: the map inside a customer's website (changes the page's framing rule) | proposed | - | 27 Dec |
+| CMS-230 | Wayfinding gap 8b: read the directions aloud on the phone, with voices on the phone only | proposed | - | 27 Dec |
+| CMS-231 | Wayfinding gap 8c: keep the map on the phone for a second visit with no internet (changes 'the page keeps nothing') | proposed | - | 27 Dec |
+| CMS-232 | Wayfinding gap 8d: staff-only maps behind sign-in | proposed | - | 27 Dec |
+| CMS-233 | Wayfinding gap 8e: a public read-only API for a customer's developers (needs service tokens) | proposed | - | 27 Dec |
+| CMS-234 | Wayfinding gap 8f: an evacuation view on kiosks and screens (after 3b; reverses text-only emergency messages) | proposed | - | 27 Dec |
+| CMS-235 | Wayfinding gap 9a: reports of the places visitors ask for (only when a customer asks, after a privacy review; W8) | proposed | - | 27 Dec |
+| CMS-236 | Wayfinding gap 9b: live room booking and calendar connections (first customer's system only) | proposed | - | 27 Dec |
+| CMS-237 | Wayfinding gap 9c: a kiosk on a customer's own Windows PC (after the touch screen test; W15) | proposed | - | 27 Dec |
+| CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec |
+| CMS-239 | Wayfinding gap 9e: a live position indoors, as a paid pilot (W6; needs an app and equipment on each floor) | proposed | - | 27 Dec |
+| CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
 
 ## To do
 
@@ -65,7 +94,6 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
-| CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | - | 27 Dec |
 | CMS-209 | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | Michael 27 Dec | - | 27 Dec |
 
 ## In progress
@@ -87,16 +115,13 @@ None.
 | CMS-118 | Wayfinding phase 4: the touch kiosk | Michael 22 Dec | - | 22 Dec |
 | CMS-154 | Touch kiosk image: lockdown checks, touch feature and the test image for the panel test (kiosk note K4) | Michael 23 Dec | - | 23 Dec |
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
-| CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
 | CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
-| CMS-204 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | Michael 27 Dec | - | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
-| CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | - | 27 Dec |
-| CMS-210 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | Michael 27 Dec | - | 27 Dec |
 | CMS-211 | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | Michael 27 Dec | - | 27 Dec |
+| CMS-208 | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -108,8 +133,12 @@ None.
 | CMS-148 | Triage the SAST discovery alerts (password hash, property injection, clear-text logging, file races): fix, dismiss with a reason, or promote | Michael 22 Dec | #269 | 22 Dec |
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
-| CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | #375 | 27 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
+| CMS-204 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | Michael 27 Dec | #383 | 27 Dec |
+| CMS-207 | Wayfinding gap 1a: a Share this route button on the phone page | Michael 27 Dec | #384 | 27 Dec |
+| CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | #385 | 27 Dec |
+| CMS-210 | Wayfinding gap 1d: a link and QR code that lead to one room or shop, for calendar invitations and signs | Michael 27 Dec | #386 | 27 Dec |
+| CMS-240 | Player: a push no longer cuts the first picture of its own playlist short | Michael 27 Dec | #387 | 27 Dec |
 
 ## Done, last 14 days
 
@@ -117,6 +146,7 @@ None.
 |---|---|---|---|
 | CMS-202 | 27 Dec | The create dialog offers eight starting shapes, each with a drawing; merged to main, not deployed by this change | #371 |
 | CMS-201 | 27 Dec | Merged on Michael's word, CI green, reviewed; not tried in Safari, Firefox, a real screen reader or on a touch screen | #373 |
+| CMS-199 | 27 Dec | Schedules: optional start and end dates on an event (manifest version 8 with its base) | #375 |
 | CMS-197 | 27 Dec | Wayfinding: fix three review findings: kiosk keeps a visitor's choice, closure check runs out of memory, layer order can choose the route | #369 |
 | CMS-198 | 26 Dec | Layout editor: fill a zone with media or an app without leaving the editor | #372 |
 | CMS-190 | 26 Dec | Wayfinding: 43 route questions with answers as plain JSON, so another route engine can be held to them; the interface stays as it is | #362 |
@@ -1079,6 +1109,9 @@ Merged on Michael's word after an independent review found no faults, with every
 - 26 Dec: Version 8 base and the browser player's part built on claude/schedule-event-dates-e154d5 (local, no PR). For Michael, asked in that session: two migrations; what version 8 carries; a setting to hold it back in production; Linux screens learn it last. None of these is written yet.
 - 27 Dec: First of two pull requests open: the base of manifest version 8, https://github.com/tinnox-au/tinnox-cms/pull/374. CMS-200 waits for it on main. The dates themselves follow in a second one, built on it. Agreed: one switch, off in production; layouts in schedules wait for a later version.
 
+**Evidence**
+Merged on Michael's word, both parts (374 the base, 375 the dates), CI green, reviewed; off until MANIFEST_V8_ENABLED is switched on; not deployed, not tried on a real screen, and Linux screens do not read version 8 yet
+
 ### CMS-200
 
 **Notes**
@@ -1098,8 +1131,21 @@ from: CMS-112
 ### CMS-205
 from: CMS-189
 
+**Notes**
+- 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
+
 ### CMS-206
 from: CMS-112
+
+**Goal.** Close the gaps with Mappedin found on 27 December, easy and not security critical first.
+**Order.** Stage 1 easy: 1a to 1e. Stage 2 larger, not critical: 2a to 2g.
+Stage 3 safety and a report: CMS-168 (closures on kiosks), 3a, 3b.
+Stage 4 more about each place: 4a, 4b, 4c. Stage 5 customers draw maps: 5a, 5b, CMS-180 (IMDF import).
+Stage 6 one player release: hours and logos on screens. Stage 7 languages: 7a, 7b.
+Stage 8 needs Michael's decision first, each loosens a rule kept on purpose: 8a to 8f.
+Stage 9 only when a customer asks or pays: 9a to 9e.
+**Rule.** Phone page work goes one piece at a time (same files), map editor work too; the two can run side by side.
+**Every piece.** Tests first, an independent review, CI green, then merge.
 
 ### CMS-207
 from: CMS-206
@@ -1115,3 +1161,90 @@ from: CMS-206
 
 ### CMS-211
 from: CMS-206
+
+### CMS-212
+from: CMS-206
+
+### CMS-213
+from: CMS-206
+
+### CMS-214
+from: CMS-206
+
+### CMS-215
+from: CMS-206
+
+### CMS-216
+from: CMS-206
+
+### CMS-217
+from: CMS-206
+
+### CMS-218
+from: CMS-206
+
+### CMS-219
+from: CMS-206
+
+### CMS-220
+from: CMS-206
+
+### CMS-221
+from: CMS-206
+
+### CMS-222
+from: CMS-206
+
+### CMS-223
+from: CMS-206
+
+### CMS-224
+from: CMS-206
+
+### CMS-225
+from: CMS-206
+
+### CMS-226
+from: CMS-206
+
+### CMS-227
+from: CMS-206
+
+### CMS-228
+from: CMS-206
+
+### CMS-229
+from: CMS-206
+
+### CMS-230
+from: CMS-206
+
+### CMS-231
+from: CMS-206
+
+### CMS-232
+from: CMS-206
+
+### CMS-233
+from: CMS-206
+
+### CMS-234
+from: CMS-206
+
+### CMS-235
+from: CMS-206
+
+### CMS-236
+from: CMS-206
+
+### CMS-237
+from: CMS-206
+
+### CMS-238
+from: CMS-206
+
+### CMS-239
+from: CMS-206
+
+### CMS-241
+from: CMS-199

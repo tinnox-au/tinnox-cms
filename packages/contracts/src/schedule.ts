@@ -179,11 +179,18 @@ export function withinWorkingHours(hours: Hours, wall: WallClock): boolean {
   return today !== null && today !== undefined && today.start <= wall.time && wall.time < today.end;
 }
 
-/** One weekly event of a schedule in a request body. */
+/**
+ * One weekly event of a schedule in a request body. Both dates are named, null for none: the
+ * whole schedule is replaced, so a client that does not know them is refused instead of clearing
+ * them.
+ */
 export const ScheduleEventInputSchema = z
-  .object({ playlistId: PlaylistIdSchema, ...scheduleRuleShape })
+  .object({ playlistId: PlaylistIdSchema, ...scheduleRuleShape, ...scheduleDatesShape })
   .strict()
-  .superRefine(checkScheduleRule);
+  .superRefine((event, ctx) => {
+    checkScheduleRule(event, ctx);
+    checkScheduleDates(event, ctx);
+  });
 export type ScheduleEventInput = z.infer<typeof ScheduleEventInputSchema>;
 
 /** The fields of a whole schedule, without the version of `PUT /api/schedules/:id`. */
@@ -206,7 +213,7 @@ const scheduleInputShape = {
  *
  * A refusal of this body names its fields with dots, as the API joins zod paths: `name`,
  * `description`, `defaultPlaylistId`, `events.3.playlistId`, `events.3.days`, `events.3.start`,
- * `events.3.end` (the event index counts from 0). The API's own playlist check and the portal's
+ * `events.3.end`, `events.3.startDate`, `events.3.endDate` (the event index counts from 0). The API's own playlist check and the portal's
  * mapping use the same strings. The bracket form (`events[n].playlist`) belongs to push issues
  * only (`PushIssueSchema`).
  */
@@ -224,7 +231,7 @@ export const ScheduleReplaceSchema = z
 export type ScheduleReplace = z.infer<typeof ScheduleReplaceSchema>;
 
 export const ScheduleEventDtoSchema = z
-  .object({ playlist: PlaylistRefSchema, ...scheduleRuleShape })
+  .object({ playlist: PlaylistRefSchema, ...scheduleRuleShape, ...scheduleDatesShape })
   .strict();
 export type ScheduleEventDto = z.infer<typeof ScheduleEventDtoSchema>;
 
