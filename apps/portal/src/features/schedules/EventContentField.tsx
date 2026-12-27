@@ -21,7 +21,7 @@ export interface EventContentFieldProps {
 function PlaylistField({ content, testId }: EventContentFieldProps) {
   const { playlist, disabled } = content;
   return (
-    <Field label="Playlist" error={playlist.error}>
+    <Field label={playlist.label} error={playlist.error}>
       {(control) => (
         <PlaylistSelect
           control={control}
@@ -41,7 +41,7 @@ function PlaylistField({ content, testId }: EventContentFieldProps) {
 function LayoutField({ content, testId }: EventContentFieldProps) {
   const { layout, disabled } = content;
   return (
-    <Field label="Layout" hint={layout.note} error={layout.error}>
+    <Field label={layout.label} hint={layout.note} error={layout.error}>
       {(control) => (
         <div className="tx-playlist-select">
           <Button
@@ -51,8 +51,7 @@ function LayoutField({ content, testId }: EventContentFieldProps) {
             aria-haspopup="dialog"
             aria-disabled={disabled || undefined}
             aria-describedby={control['aria-describedby']}
-            // The field's label alone would be the name, and hide which layout is chosen.
-            aria-label={`Layout: ${layout.text}`}
+            aria-label={layout.name}
             data-testid={`${testId}-layout`}
             onClick={layout.openPicker}
           >
@@ -68,8 +67,8 @@ function LayoutField({ content, testId }: EventContentFieldProps) {
               rel="noopener noreferrer"
               data-testid={`${testId}-open-layout`}
             >
-              Open layout
-              <VisuallyHidden>, in a new tab</VisuallyHidden>
+              {layout.open.text}
+              <VisuallyHidden>{layout.open.newTab}</VisuallyHidden>
             </ButtonLink>
           )}
         </div>
@@ -95,6 +94,7 @@ export function EventContentField({ content, testId }: EventContentFieldProps) {
           value={content.kind}
           disabled={content.disabled}
           onChange={content.chooseKind}
+          testId={`${testId}-shows`}
         />
       </FieldGroup>
       <div className="tx-schedule-event__pickers">

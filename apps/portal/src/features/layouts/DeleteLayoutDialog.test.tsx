@@ -126,6 +126,31 @@ describe('DeleteLayoutDialog', () => {
     expect(dialog.getByText('Used by 2 schedules').query()).toBeNull();
   });
 
+  it.each([
+    [6, 'and 1 more'],
+    [12, 'and 7 more'],
+  ])('counts the schedules that the refusal does not name, of %i', async (count, line) => {
+    const names = ['Shop week', 'Weekend', 'Holidays', 'Evenings', 'Sale'];
+    deleteLayout.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'layout_in_use',
+        message: IN_SCHEDULE.message,
+        details: names.map((message) => ({ path: 'schedule', message })),
+        fromApi: true,
+      }),
+    );
+    const { screen, dialog } = await openDialog(0, [], undefined, count);
+    await screen.getByTestId('layouts-delete-dialog-confirm').click();
+    const refusal = dialog.getByRole('alert');
+    await expect.element(refusal.getByText('Shop week')).toBeVisible();
+    const lines = refusal
+      .getByRole('listitem')
+      .elements()
+      .map((item) => item.textContent);
+    expect(lines).toEqual([...names, line]);
+  });
+
   it('shows the refusal in place of the warning, and says it once', async () => {
     deleteLayout.mockRejectedValue(IN_USE);
     const { screen, dialog } = await openDialog(1, [LOBBY]);

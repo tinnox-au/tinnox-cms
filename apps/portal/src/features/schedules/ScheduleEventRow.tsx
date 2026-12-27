@@ -1,5 +1,5 @@
 import type { PlaylistSummaryDto } from '@tinnox/contracts';
-import { guidanceText, SCHEDULE_EVENT_BELOW, SCHEDULE_EVENT_ENDED } from '../../lib/guidance.ts';
+import { guidanceText, SCHEDULE_EVENT_BELOW } from '../../lib/guidance.ts';
 import { WEEKDAYS } from '../../lib/screenDetail.ts';
 import {
   endsNextDay,
@@ -76,7 +76,7 @@ export function ScheduleEventRow({
   const nextDay = endsNextDay(event);
   const timeInvalid = errors?.time !== undefined || undefined;
   const lastRunId = `${testId}-${event.key}-last-run`;
-  const dates = useEventDates({ event, index, errors, disabled, onChange });
+  const dates = useEventDates({ event, index, errors, disabled, readOnly, onChange });
   const { notes } = dates;
   const content = useEventContent({
     event,
@@ -260,9 +260,9 @@ export function ScheduleEventRow({
             {notes.lastRun}
           </p>
         )}
-        {notes.ended && (
+        {dates.endedNote !== null && (
           <p className="tx-field__hint" data-testid={`${testId}-ended`}>
-            {guidanceText(SCHEDULE_EVENT_ENDED[content.kind], !readOnly)}
+            {dates.endedNote}
           </p>
         )}
         {notes.belowOthers && (

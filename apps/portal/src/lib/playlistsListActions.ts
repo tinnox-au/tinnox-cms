@@ -75,6 +75,14 @@ export function refusalNames(
 }
 
 /**
+ * The line under the names of an in-use refusal when the count last shown is larger: "and 7 more".
+ * Null when every one is named, and when none is.
+ */
+export function moreNamesLine(named: number, count: number): string | null {
+  return named > 0 && count > named ? `and ${String(count - named)} more` : null;
+}
+
+/**
  * Why a playlist was not deleted. The `playlist_in_use` refusal names up to five of the
  * schedules or the layouts that use the playlist, or of the screens that have it assigned
  * (in `details`); `assignedDisplayCount` is the count the list last showed, used only to say

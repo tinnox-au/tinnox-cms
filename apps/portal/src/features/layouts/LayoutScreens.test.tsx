@@ -119,11 +119,29 @@ describe('LayoutEditor: the screens that use the layout', () => {
   );
 
   it.each([
-    [1, 'Also used by 1 schedule. Sizes on those screens are checked at the push.'],
-    [2, 'Also used by 2 schedules. Sizes on those screens are checked at the push.'],
-  ])('says beside them that %i schedule(s) use the layout too', async (count, text) => {
-    listDisplays.mockResolvedValue(screens(1));
-    const screen = await renderLayoutEditor({ initial: { ...on(1), scheduleCount: count } });
+    [
+      0,
+      1,
+      'Used by 1 schedule. Its screens are not listed here; zone sizes on them are checked at the push.',
+    ],
+    [
+      0,
+      3,
+      'Used by 3 schedules. Their screens are not listed here; zone sizes on them are checked at the push.',
+    ],
+    [
+      1,
+      1,
+      'Also used by 1 schedule. Its screens are not listed here; zone sizes on them are checked at the push.',
+    ],
+    [
+      1,
+      2,
+      'Also used by 2 schedules. Their screens are not listed here; zone sizes on them are checked at the push.',
+    ],
+  ])('says beside %i screen(s) that %i schedule(s) use the layout', async (used, count, text) => {
+    listDisplays.mockResolvedValue(screens(used));
+    const screen = await renderLayoutEditor({ initial: { ...on(used), scheduleCount: count } });
     await expect.element(screen.getByTestId('layout-schedule-note')).toHaveTextContent(text);
   });
 

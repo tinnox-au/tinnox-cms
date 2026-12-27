@@ -23,6 +23,7 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import {
+  firstEventControl,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
   newEventDraft,
@@ -219,8 +220,9 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
 
   const addEvent = () => {
     if (full || locked) return;
-    focusRequest.current = `schedule-event-${String(draft.events.length)}-playlist`;
-    form.edit({ ...draft, events: [...draft.events, newEventDraft(crypto.randomUUID())] });
+    const added = newEventDraft(crypto.randomUUID());
+    focusRequest.current = firstEventControl(added, draft.events.length, withLayouts);
+    form.edit({ ...draft, events: [...draft.events, added] });
   };
 
   const moveEventBy = (index: number, delta: -1 | 1) => {

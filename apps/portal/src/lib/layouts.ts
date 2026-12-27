@@ -962,12 +962,17 @@ export function usedBySchedulesLabel(scheduleCount: number): string | null {
 
 /**
  * Beside the screens whose sizes the editor works with, which are those that have the layout
- * assigned: a screen that gets it through a schedule is not among them. Null for no schedule.
+ * assigned (`assignedDisplayCount`): a screen that gets it through a schedule is not among them.
+ * Null for no schedule.
  */
-export function layoutScheduleNote(scheduleCount: number): string | null {
-  return scheduleCount <= 0
-    ? null
-    : `Also used by ${countLabel(scheduleCount, 'schedule')}. Sizes on those screens are checked at the push.`;
+export function layoutScheduleNote(
+  scheduleCount: number,
+  assignedDisplayCount: number,
+): string | null {
+  if (scheduleCount <= 0) return null;
+  const used = assignedDisplayCount > 0 ? 'Also used by' : 'Used by';
+  const whose = scheduleCount === 1 ? 'Its' : 'Their';
+  return `${used} ${countLabel(scheduleCount, 'schedule')}. ${whose} screens are not listed here; zone sizes on them are checked at the push.`;
 }
 
 export const LAYOUT_SORT_ACCESSORS: SortAccessors<LayoutDto> = {

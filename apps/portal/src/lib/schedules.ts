@@ -145,13 +145,19 @@ export function isWholeDay(event: Pick<ScheduleEventDraft, 'start' | 'end'>): bo
 // ---------------------------------------------------------------------------
 // What an event shows (docs/portal-v2/schedule-layouts.md, section 6)
 
+/** What an event can show, by name: the two options of the choice, and the label of each picker. */
+export const EVENT_CONTENT_LABELS: Readonly<Record<EventContentKind, string>> = {
+  playlist: 'Playlist',
+  layout: 'Layout',
+};
+
 /** The choice of what an event shows, in its order. */
 export const EVENT_CONTENT_CHOICES: readonly {
   readonly value: EventContentKind;
   readonly label: string;
 }[] = [
-  { value: 'playlist', label: 'Playlist' },
-  { value: 'layout', label: 'Layout' },
+  { value: 'playlist', label: EVENT_CONTENT_LABELS.playlist },
+  { value: 'layout', label: EVENT_CONTENT_LABELS.layout },
 ];
 
 /** The name of that choice. */
@@ -165,9 +171,29 @@ export function layoutButtonText(layout: LayoutRef | null): string {
   return layout?.name ?? 'Choose a layout';
 }
 
+/** The name of that control: its label alone would hide which layout is chosen. */
+export function layoutButtonName(layout: LayoutRef | null): string {
+  return `${EVENT_CONTENT_LABELS.layout}: ${layoutButtonText(layout)}`;
+}
+
+/** The link to the chosen layout: what is seen, then what only a screen reader adds. */
+export const OPEN_LAYOUT = { text: 'Open layout', newTab: ', in a new tab' } as const;
+
 /** Where "Open layout" leads; null while there is none to open. */
 export function layoutHref(layout: LayoutRef | null): string | null {
   return layout === null ? null : `/layouts/${layout.id}`;
+}
+
+/**
+ * The test id of an event's first control, which has the focus once the event is added: the
+ * chosen option of what it shows where that choice is offered, otherwise the playlist.
+ */
+export function firstEventControl(
+  event: Pick<ScheduleEventDraft, 'kind'>,
+  index: number,
+  offersLayouts: boolean,
+): string {
+  return `schedule-event-${String(index)}-${offersLayouts ? `shows-${event.kind}` : 'playlist'}`;
 }
 
 /** The id that is sent for the event; '' while nothing of its kind is chosen. */

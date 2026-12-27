@@ -18,6 +18,7 @@ import {
   eventDateNotes,
   eventHasEnded,
   filterScheduleList,
+  firstEventControl,
   lastRunText,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
@@ -313,6 +314,15 @@ describe('what an event shows', () => {
       ID(21),
       NIGHT,
     ]);
+  });
+
+  it('begins with the choice of kind where there is one, otherwise with the playlist', () => {
+    const added = newEventDraft('n');
+    expect(firstEventControl(added, 2, true)).toBe('schedule-event-2-shows-playlist');
+    expect(firstEventControl({ ...added, kind: 'layout' }, 0, true)).toBe(
+      'schedule-event-0-shows-layout',
+    );
+    expect(firstEventControl(added, 2, false)).toBe('schedule-event-2-playlist');
   });
 
   it('is put in words', () => {

@@ -6,7 +6,7 @@ import { api } from '../../api/index.ts';
 import { guidanceText, LAYOUT_IN_SCHEDULE, LAYOUT_IN_USE } from '../../lib/guidance.ts';
 import { usedBySchedulesLabel } from '../../lib/layouts.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
-import { refusalNames, screenWording } from '../../lib/playlistsListActions.ts';
+import { moreNamesLine, refusalNames, screenWording } from '../../lib/playlistsListActions.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { CalendarDays, Monitor } from '../../ui/icons.ts';
@@ -168,7 +168,7 @@ export function DeleteLayoutDialog({
             'layout',
             rowFocus === 'opener' ? 'The layout' : 'The list',
           )}
-          renderRefusal={(error) => inUseRefusal(error, known)}
+          renderRefusal={(error) => inUseRefusal(error, known, shown?.scheduleCount ?? 0)}
         />
       </div>
     </ConfirmDialog>
@@ -177,9 +177,10 @@ export function DeleteLayoutDialog({
 
 /**
  * The server refused because a screen has the layout assigned or a schedule shows it: its own
- * sentence, then the screens or schedules it names. It sends no ids, so a name is a link only where the page knows one screen of that name.
+ * sentence, then the screens or schedules it names, and how many more of the `scheduleCount`
+ * schedules last read there are. It sends no ids, so a name is a link only where the page knows one screen of that name.
  */
-function inUseRefusal(error: unknown, known: readonly DisplayRef[]) {
+function inUseRefusal(error: unknown, known: readonly DisplayRef[], scheduleCount: number) {
   if (!isApiRequestError(error) || error.code !== 'layout_in_use') return null;
   const linked = (name: string): ReactNode => {
     const [screen, ...others] = known.filter((each) => each.name === name);
@@ -190,6 +191,8 @@ function inUseRefusal(error: unknown, known: readonly DisplayRef[]) {
       </Link>
     );
   };
+  const schedules = refusalNames(error.details, 'schedule');
+  const more = moreNamesLine(schedules.length, scheduleCount);
   return (
     <Banner tone="danger" live="assertive" title="The layout was not deleted">
       <p>
@@ -200,7 +203,7 @@ function inUseRefusal(error: unknown, known: readonly DisplayRef[]) {
         testId="layouts-delete-screens"
       />
       <InUseList
-        names={refusalNames(error.details, 'schedule')}
+        names={more === null ? schedules : [...schedules, more]}
         testId="layouts-delete-schedules"
       />
       <InUseLicenceNote />

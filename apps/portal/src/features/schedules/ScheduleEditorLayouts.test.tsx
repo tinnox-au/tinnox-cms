@@ -243,6 +243,17 @@ describe('what a schedule event shows', () => {
     expect(sentContent()).toEqual([[null, MENU.id]]);
   });
 
+  it('has the focus when an event is added, before the pickers', async () => {
+    const { screen, radio, playlistSelect } = await open(scheduleOf(ON_LAYOUT));
+    await screen.getByTestId('schedule-add-event').click();
+    await expect.element(radio('Playlist', 1)).toHaveFocus();
+    await expect.element(radio('Playlist', 1)).toBeChecked();
+    expect(
+      radio('Playlist', 1).element().compareDocumentPosition(playlistSelect(1).element()) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('is asked for at its field and in the summary, until the choice changes', async () => {
     const { screen, radio, layoutButton, save } = await open(scheduleOf(ON_PLAYLIST));
     await radio('Layout').click();
@@ -294,6 +305,12 @@ describe('what a schedule event shows', () => {
     expect(screen.getByRole('group', { name: 'Shows' }).query()).toBeNull();
     expect(screen.getByTestId('schedule-event-0-layout').query()).toBeNull();
     await expect.element(screen.getByTestId('schedule-editor')).not.toMatchTextContent(/layout/i);
+  });
+
+  it('leaves the focus on the playlist of an added event where there is no choice', async () => {
+    const { screen, playlistSelect } = await open(scheduleOf(ON_PLAYLIST), { layoutsOn: false });
+    await screen.getByTestId('schedule-add-event').click();
+    await expect.element(playlistSelect(1)).toHaveFocus();
   });
 
   it('can be cleared while layouts are switched off, in a schedule that has one', async () => {

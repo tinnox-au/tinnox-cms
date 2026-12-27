@@ -164,7 +164,7 @@ test('a schedule is created through the dialog by keyboard', async () => {
 test('an event with no playlist is refused, and the summary leads to its field', async () => {
   const page = operator.page;
   await page.getByTestId('schedule-add-event').click();
-  await expect(eventControl(0, 'playlist')).toBeFocused();
+  await expect(eventControl(0, 'shows-playlist')).toBeFocused();
   // Every control of the event is named by its group.
   await expect(page.getByRole('group', { name: 'Event 1' })).toBeVisible();
   await expect(eventControl(0, 'open')).toHaveCount(0);
@@ -193,7 +193,7 @@ test('events are filled in, reordered and removed, with focus kept in the list',
 
   // A second event; the first moves under it and back, and the pressed button keeps focus.
   await page.getByTestId('schedule-add-event').click();
-  await expect(eventControl(1, 'playlist')).toBeFocused();
+  await expect(eventControl(1, 'shows-playlist')).toBeFocused();
   await expect(eventControl(0, 'up')).toHaveAttribute('aria-disabled', 'true');
   await expect(eventControl(1, 'down')).toHaveAttribute('aria-disabled', 'true');
   await eventControl(0, 'down').click();

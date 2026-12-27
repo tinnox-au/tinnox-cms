@@ -309,7 +309,10 @@ export function LayoutEditor({
                     count={saved.assignedDisplayCount}
                     screens={editor.screens}
                   />
-                  <LayoutScheduleNote count={saved.scheduleCount} />
+                  <LayoutScheduleNote
+                    count={saved.scheduleCount}
+                    assignedDisplayCount={saved.assignedDisplayCount}
+                  />
                 </Fact>
                 <Fact label="Created" time={saved.createdAt} />
                 <Fact label="Updated" time={saved.updatedAt} />

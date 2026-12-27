@@ -1,5 +1,6 @@
 import { localWallClock } from '@tinnox/contracts';
 import type { SyntheticEvent } from 'react';
+import { guidanceText, SCHEDULE_EVENT_ENDED } from '../../lib/guidance.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import {
   eventDateNotes,
@@ -15,6 +16,8 @@ export interface EventDatesOptions {
   readonly index: number;
   readonly errors: ScheduleEventErrors | undefined;
   readonly disabled: boolean;
+  /** The role may not change schedules: a note then gives no instruction. */
+  readonly readOnly: boolean;
   readonly onChange: (change: Partial<ScheduleEventDraft>, slot: 'startDate' | 'endDate') => void;
 }
 
@@ -30,6 +33,8 @@ export interface EventDateField {
 
 export interface EventDates {
   readonly notes: EventDateNotes;
+  /** What to say of an event whose last run is over; null while it is not. */
+  readonly endedNote: string | null;
   readonly startDate: EventDateField;
   readonly endDate: EventDateField;
 }
@@ -40,6 +45,7 @@ export function useEventDates({
   index,
   errors,
   disabled,
+  readOnly,
   onChange,
 }: EventDatesOptions): EventDates {
   // Drawn again with the clock, so the mark appears while the page is open.
@@ -59,8 +65,10 @@ export function useEventDates({
     return { error, input: { value, onChange: read, onBlur: read } };
   };
 
+  const notes = eventDateNotes(event, index, localWallClock(Date.now(), zone));
   return {
-    notes: eventDateNotes(event, index, localWallClock(Date.now(), zone)),
+    notes,
+    endedNote: notes.ended ? guidanceText(SCHEDULE_EVENT_ENDED[event.kind], !readOnly) : null,
     startDate: field('startDate', errors?.startDate),
     // What is wrong with the two together is said at the last day, as in the error summary.
     endDate: field('endDate', errors?.endDate ?? errors?.dates),

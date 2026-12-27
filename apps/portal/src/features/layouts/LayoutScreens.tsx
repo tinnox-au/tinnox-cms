@@ -18,9 +18,16 @@ export function LayoutScheduleUse({ count }: { readonly count: number }) {
   return label !== null && <div className="tx-muted">{label}</div>;
 }
 
+export interface LayoutScheduleNoteProps {
+  /** How many schedules show the layout. */
+  readonly count: number;
+  /** How many screens have it assigned directly. */
+  readonly assignedDisplayCount: number;
+}
+
 /** Under the editor's screens: that schedules show the layout on others; nothing for none. */
-export function LayoutScheduleNote({ count }: { readonly count: number }) {
-  const note = layoutScheduleNote(count);
+export function LayoutScheduleNote({ count, assignedDisplayCount }: LayoutScheduleNoteProps) {
+  const note = layoutScheduleNote(count, assignedDisplayCount);
   return (
     note !== null && (
       <p className="tx-layout-screens__schedules" data-testid="layout-schedule-note">

@@ -26,6 +26,8 @@ export interface SegmentedProps<T extends string> {
   /** Disables every option at once, for a form that is saving or read-only. */
   readonly disabled?: boolean;
   readonly className?: string;
+  /** Each option's radio button gets `<testId>-<value>` as its `data-testid`. */
+  readonly testId?: string;
 }
 
 /**
@@ -41,6 +43,7 @@ export function Segmented<T extends string>({
   size = 'md',
   disabled = false,
   className,
+  testId,
 }: SegmentedProps<T>) {
   const name = useId();
   const index = options.findIndex((option) => option.value === value);
@@ -71,6 +74,7 @@ export function Segmented<T extends string>({
               checked={option.value === value}
               disabled={disabled || option.disabled === true}
               aria-label={iconOnly ? option.label : undefined}
+              data-testid={testId === undefined ? undefined : `${testId}-${option.value}`}
               onChange={() => {
                 onChange(option.value);
               }}
