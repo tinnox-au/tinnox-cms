@@ -397,6 +397,7 @@ describe('the release as a whole', () => {
       'run_migrations\n',
       'wait_until_ready\n',
       'tidy\n',
+      'check_media_worker\n',
       'start_data_fetcher\n',
       'check_data_fetcher\n',
     ].map((call) => RELEASE.lastIndexOf(`\n${call}`));
