@@ -3272,7 +3272,13 @@ export default tseslint.config(
     files: ['**/*.ts', '**/*.tsx'],
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+        // Let the project service share source files across projects. The CLI's single-run
+        // optimization builds a separate copy per tsconfig (CMS-169).
+        disallowAutomaticSingleRunInference: true,
+      },
     },
     rules: {
       // Unhandled promises are the commonest source of silent failures in server and player code.

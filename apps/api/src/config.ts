@@ -210,8 +210,8 @@ const EnvSchema = z.object({
    * Whatever only manifest version 8 carries (CMS-199; docs/portal-v2/schedule-event-dates.md
    * section 6, decided 2026-12-26): "true" lets it be saved and pushed; "false" (default) holds it
    * back until the environment's players read version 8. The dates of schedule events (CMS-199;
-   * the schedule routes and the push ask it) and the text app's new settings (CMS-200) share it.
-   * Any other value stops the API at start-up.
+   * the schedule routes and the push ask it) and the look of a text app (CMS-200; the app routes
+   * and the publishing rule ask it) share it. Any other value stops the API at start-up.
    */
   MANIFEST_V8_ENABLED: z
     .enum(['true', 'false'])

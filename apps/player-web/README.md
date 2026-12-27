@@ -427,6 +427,12 @@ counter and nothing else.
 - Videos are `muted` and `playsInline`, play once, and advance on `ended`. A watchdog of
   `durationMs × 1.25 + 5 s` skips a video that has not ended by then and reports
   `playback_error`.
+- Sound (CMS-242): `core/sound.ts` can give a video its sound once it is on screen, and never
+  before. The setting is a constant, muted, so no video is heard yet. One zone would be: the
+  main one, or the first with a video when the main one has none; in a layout that a schedule
+  names, only the main one so far. None is under an emergency message.
+  `src/sound.process.test.ts` tries it in Chromium, where sound is refused and where it is
+  allowed.
 - A one-item playlist repeats.
 - Shuffle (v2): each round plays every item once in a new Fisher-Yates order; a new round
   never starts with the item that just ended when another item can play.
@@ -878,7 +884,8 @@ fakes for the state store, the asset store, the API and the presenter, plus
   two zones; the device of the first level 3 release refusing version 7. `makeMap`,
   `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
   (`core/maps.test-support.ts`);
-- manifest v2 to v9 accepted in sync, version 10 refused, version 8 refused by the device
+- manifest v2 to v9 accepted in sync, version 8 with the dates of an event and with the look of a
+  text app (CMS-200), version 10 refused, version 8 refused by the device
   (its platform takes version 7 from 0.11.0, `platform/local-transport.test.ts`), and version 6
   refused by a player whose platform stores versions 1 to 5 (the device in 0.8.0); a refused
   manifest's publication is remembered, so a heartbeat hint for it does not wake the loop; a
@@ -1000,7 +1007,8 @@ These are properties of running in a browser. None of them is solved here.
   screen saver; configure the operating system for that.
 - **Autoplay policy.** Videos are muted and inline, which browsers normally allow to
   start without a user gesture. If a browser blocks it anyway, the item is skipped and
-  reported as `playback_error`. Audio is out of scope.
+  reported as `playback_error`. A video whose sound the browser refuses plays on without it
+  (`core/sound.ts`).
 - **Full screen.** The page fills the window. Entering browser full-screen or kiosk mode
   is done by whoever sets up the machine (for example `F11`, or starting the browser
   with its kiosk option); the page cannot do it without a user gesture.

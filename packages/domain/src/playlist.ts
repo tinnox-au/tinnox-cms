@@ -7,6 +7,7 @@ import {
   type ManifestWebFallback,
 } from '@tinnox/contracts';
 import {
+  hasTextLookRecord,
   isAppDraftItem,
   isDirectoryRecord,
   isDocumentDraftItem,
@@ -52,6 +53,12 @@ export interface ValidatePlaylistOptions {
    * needs. Absent or false: every directory item is refused (`directory_not_enabled`).
    */
   readonly directoryEnabled?: boolean;
+  /**
+   * 'publish' only: whether what needs manifest version 8 is switched on for this environment
+   * (MANIFEST_V8_ENABLED, CMS-200). Absent or false: every text app with a size, weight or side
+   * of its own is refused (`text_look_not_enabled`).
+   */
+  readonly textLookEnabled?: boolean;
 }
 
 /**
@@ -394,6 +401,16 @@ export function validatePlaylist(
           code: 'directory_not_enabled',
           message: `Item ${n} is a directory, and directories are not switched on yet: screens cannot show one until their player is updated.`,
         });
+      } else if (
+        options.mode === 'publish' &&
+        hasTextLookRecord(app) &&
+        options.textLookEnabled !== true
+      ) {
+        issues.push({
+          index,
+          code: 'text_look_not_enabled',
+          message: `Item ${n} is a text app with a size, weight or alignment of its own, and those are not switched on yet: screens cannot show them until their player is updated. Set the app back to Auto, Bold and Centre.`,
+        });
       }
       return;
     }
@@ -477,12 +494,14 @@ export function buildPublicationDraft(
   playback: PlaybackOptions,
   webPages: { readonly enabled: boolean } = { enabled: false },
   directoryEnabled = false,
+  textLookEnabled = false,
 ): DraftResult {
   const issues = validatePlaylist(items, mediaById, appsById, limits, {
     mode: 'publish',
     shuffle: playback.shuffle,
     webPagesEnabled: webPages.enabled,
     directoryEnabled,
+    textLookEnabled,
   });
   if (issues.length > 0) return { ok: false, issues };
 

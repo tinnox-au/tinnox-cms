@@ -1,14 +1,18 @@
 import {
+  WAYFINDING_NEW_PLACE_KINDS,
+  WAYFINDING_V2_CATEGORIES,
   WAYFINDING_V2_LIMITS,
   WAYFINDING_V2_PLACE_KINDS,
   type WayfindingAudience,
   type WayfindingCoordinate,
+  type WayfindingPlaceAdd,
   type WayfindingPlaceEdit,
-  type WayfindingPlaceEditKind,
+  type WayfindingPlaceThing,
 } from '@tinnox/contracts';
 import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { parseStepperValue } from '../../lib/stepper.ts';
+import { CATEGORY_LABELS } from '../../lib/wayfindingApps.ts';
 import { AUDIENCE_LABELS, PLACE_KIND_LABELS, type PlaceRow } from '../../lib/wayfindingPlaces.ts';
 import { Field, FieldGroup, Segmented, Select, Stepper, TextInput } from '../../ui/index.ts';
 import './places.css';
@@ -27,13 +31,16 @@ const AUDIENCES: readonly { readonly value: WayfindingAudience; readonly label: 
 
 export interface PlaceFieldsProps {
   readonly map: CheckedWayfindingMap['map'];
-  /** The place as the version opened has it: where its moves are counted from. */
+  /** The place as the version opened has it, or where a new one was put down: moves count from it. */
   readonly saved: PlaceRow;
   /** The place as the draft leaves it. */
   readonly row: PlaceRow;
   readonly locked: boolean;
   /** What the checker says against the draft's value of each thing of this place. */
-  readonly errors: ReadonlyMap<WayfindingPlaceEditKind, string>;
+  readonly errors: ReadonlyMap<WayfindingPlaceThing, string>;
+  /** The edit that adds the place, when no version holds it yet. */
+  readonly add: WayfindingPlaceAdd | null;
+  readonly nameRef?: Ref<HTMLInputElement>;
   readonly onEdit: (edit: WayfindingPlaceEdit) => void;
 }
 
@@ -43,7 +50,18 @@ export interface PlaceFieldsProps {
  * stepped here it is the keyboard form of dragging the place on the picture. Mounted afresh for
  * each place (`key`).
  */
-export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFieldsProps) {
+export function PlaceFields({
+  map,
+  saved,
+  row,
+  locked,
+  errors,
+  add,
+  nameRef,
+  onEdit,
+}: PlaceFieldsProps) {
+  const kinds: typeof WAYFINDING_V2_PLACE_KINDS | typeof WAYFINDING_NEW_PLACE_KINDS =
+    add === null ? WAYFINDING_V2_PLACE_KINDS : WAYFINDING_NEW_PLACE_KINDS;
   const { ref } = saved;
   const metres = wayfindingMapMetres(map);
   const [from, now] = [metres.pointOf(saved.position), metres.pointOf(row.position)];
@@ -79,6 +97,7 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
         {(control) => (
           <TextInput
             {...control}
+            ref={nameRef}
             value={row.name}
             maxLength={WAYFINDING_V2_LIMITS.maxNameLength}
             autoComplete="off"
@@ -91,7 +110,15 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
         )}
       </Field>
       <div className="tx-places__pair">
-        <Field label="Kind" error={errors.get('kind')}>
+        <Field
+          label="Kind"
+          hint={
+            add === null
+              ? undefined
+              : 'A defibrillator, a first aid room or an assembly point cannot be added here: in the wrong spot, one could cost a life. They come with the map file.'
+          }
+          error={errors.get('kind')}
+        >
           {(control) => (
             <Select
               {...control}
@@ -99,11 +126,11 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
               disabled={locked}
               data-testid="place-kind"
               onChange={(event) => {
-                const kind = WAYFINDING_V2_PLACE_KINDS.find((one) => one === event.target.value);
+                const kind = kinds.find((one) => one === event.target.value);
                 if (kind !== undefined) onEdit({ edit: 'kind', ref, to: kind });
               }}
             >
-              {WAYFINDING_V2_PLACE_KINDS.map((kind) => (
+              {kinds.map((kind) => (
                 <option key={kind} value={kind}>
                   {PLACE_KIND_LABELS[kind]}
                 </option>
@@ -129,6 +156,36 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
           )}
         </Field>
       </div>
+      {add !== null && (
+        <Field
+          label="Category"
+          optional
+          hint="What the place is listed under in the directory on a screen."
+          error={errors.get('category')}
+        >
+          {(control) => (
+            <Select
+              {...control}
+              width="md"
+              value={add.to.category ?? ''}
+              disabled={locked}
+              data-testid="place-category"
+              onChange={(event) => {
+                const { value } = event.target;
+                const category = WAYFINDING_V2_CATEGORIES.find((one) => one === value) ?? null;
+                onEdit({ ...add, to: { ...add.to, category } });
+              }}
+            >
+              <option value="">None</option>
+              {WAYFINDING_V2_CATEGORIES.map((category) => (
+                <option key={category} value={category}>
+                  {CATEGORY_LABELS[category]}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
       <Field
         label="Opening hours"
         optional
@@ -151,7 +208,11 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
       </Field>
       <FieldGroup
         legend="Who sees it"
-        hint="Visitors do not get a hidden place: not in the list, the search or a route. Its room on the map is hidden with it, unless another public place is in the room. “Before you save” names the room."
+        hint={
+          add === null
+            ? 'Visitors do not get a hidden place: not in the list, the search or a route. Its room on the map is hidden with it, unless another public place is in the room. “Before you save” names the room.'
+            : 'A new place starts hidden. Choose Visitors to show it, once this version is published, to everyone who opens the map.'
+        }
         error={errors.get('audience')}
       >
         <Segmented
@@ -166,7 +227,7 @@ export function PlaceFields({ map, saved, row, locked, errors, onEdit }: PlaceFi
       </FieldGroup>
       <FieldGroup
         legend="Position"
-        hint="Metres from where this version has it. A minus sign means west or south. You can also drag the place on the picture."
+        hint={`Metres from where ${add === null ? 'this version has it' : 'you put it down'}. A minus sign means west or south. You can also drag the place on the picture.`}
         error={errors.get('position')}
       >
         <div className="tx-places__pair">

@@ -134,7 +134,6 @@ describe('the app item of manifest versions 3 to 6', () => {
   });
 
   it('has text settings of its own, so a setting the text app gains does not reach it', () => {
-    // By identity, as above: the two are equal until `TextSettingsSchema` gains a setting.
     const text = ManifestAppContentV3Schema.options.find((arm) => arm.shape.type.value === 'text');
     expect(text).toBeDefined();
     expect(text?.shape.settings).not.toBe(TextSettingsSchema);
@@ -525,6 +524,33 @@ describe('the app item of manifest versions 3 to 6', () => {
   it.each([3, 4, 5])('a stored record of level 1, version %i, refuses a directory', (version) => {
     expect(ManifestBeforeV6Schema.safeParse(manifest(version, CLOCK)).success).toBe(true);
     expect(ManifestBeforeV6Schema.safeParse(manifest(version, DIRECTORY)).success).toBe(false);
+  });
+});
+
+/** A text app as versions 3 to 7 were released with it, and the choices it gained since (CMS-200). */
+const TEXT = { type: 'text', settings: { heading: 'Welcome', body: 'Please sign in', ...STYLE } };
+const CHOICES: Record<string, string>[] = [
+  { textSize: 'large' },
+  { textWeight: 'normal' },
+  { textAlign: 'left' },
+];
+const styled = (choice: Record<string, string>): unknown => ({
+  ...TEXT,
+  settings: { ...TEXT.settings, ...choice },
+});
+
+describe('a text app with a size, weight or side (CMS-200)', () => {
+  it.each([3, 4, 5, 6, 7])('is refused by version %i, which takes one without', (version) => {
+    expect(ManifestSchema.safeParse(manifest(version, TEXT)).success).toBe(true);
+    expect(StoredManifestSchema.safeParse(manifest(version, TEXT)).success).toBe(true);
+    for (const choice of CHOICES) {
+      expect(AppContentSchema.safeParse(styled(choice)).success, JSON.stringify(choice)).toBe(true);
+      expect(
+        parseManifest(manifest(version, styled(choice))),
+        JSON.stringify(choice),
+      ).toMatchObject({ ok: false, reason: 'malformed' });
+      expect(StoredManifestSchema.safeParse(manifest(version, styled(choice))).success).toBe(false);
+    }
   });
 });
 

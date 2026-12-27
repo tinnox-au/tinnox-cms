@@ -21,9 +21,14 @@ import type { AppRecord, DraftItem, PublicationDraft, ResolvedWayfindingItem } f
 // of what the code gave before version 8 (commit 98c51af1), over drafts of every version from 1
 // to 7. A change here is a change for every screen; if it is meant, record the digests again
 // from the code before it.
+//
+// Version 8 is final since its last part, the look of a text app (CMS-200): its own digests are
+// recorded below from the code that completed it, and hold from then on in the same way.
 
 const TEXT_ID = '55555555-5555-4555-8555-000000000041';
 const DIRECTORY_ID = '55555555-5555-4555-8555-000000000042';
+const STYLED_ID = '55555555-5555-4555-8555-000000000043';
+const LEFT_ID = '55555555-5555-4555-8555-000000000044';
 const text: AppContent = {
   type: 'text',
   settings: {
@@ -56,6 +61,20 @@ const appsById = new Map<string, AppRecord>([
   ...appsWithWeb(),
   [TEXT_ID, { id: TEXT_ID, content: text }],
   [DIRECTORY_ID, { id: DIRECTORY_ID, content: directory }],
+  [
+    STYLED_ID,
+    {
+      id: STYLED_ID,
+      content: {
+        type: 'text',
+        settings: { ...text.settings, textSize: 'large', textWeight: 'normal', textAlign: 'right' },
+      },
+    },
+  ],
+  [
+    LEFT_ID,
+    { id: LEFT_ID, content: { type: 'text', settings: { ...text.settings, textAlign: 'left' } } },
+  ],
 ]);
 const MAP: ResolvedWayfindingItem = {
   kind: 'wayfinding',
@@ -80,6 +99,7 @@ const options = {
   appsById,
   webPagesEnabled: true,
   directoryEnabled: true,
+  textLookEnabled: true,
 };
 const lists = (...items: readonly DraftItem[][]): Record<string, FixturePlaylist> => {
   const ids = [ID.listDefault, ID.listLunch, ID.listEvening];
@@ -124,6 +144,18 @@ const withMap = (draft: PublicationDraft): PublicationDraft => ({
   items: [...draft.items, MAP],
 });
 
+/** The three events of `scheduled` with both dates, only the first and only the last. */
+const dated = (draft: PublicationDraft): PublicationDraft => {
+  if (draft.schedule === null) throw new Error('the draft has no schedule');
+  const dates = [
+    { startDate: '2026-12-01', endDate: '2027-01-31' },
+    { startDate: '2026-12-31', endDate: null },
+    { startDate: null, endDate: '2026-12-24' },
+  ];
+  const events = draft.schedule.events.map((event, n) => ({ ...event, ...dates[n] }));
+  return { ...draft, schedule: { ...draft.schedule, events } };
+};
+
 const written = (draft: PublicationDraft) => {
   const manifest = buildManifest(draft, {
     publicationId: ID.pubA,
@@ -165,6 +197,38 @@ describe('content without dates', () => {
         "a web page": "6 1502 71ca22b735bd0fea",
         "an image and a video with options and hours": "2 1139 3ed72bd0ef444946",
         "an image, every option at its default": "1 487 0cab717f962bc085",
+      }
+    `);
+  });
+});
+
+describe('content that needs version 8', () => {
+  it('is written in the bytes it had when version 8 was completed', () => {
+    expect({
+      'a styled text app': written(flat([image, app(STYLED_ID), app(LEFT_ID)])),
+      'a styled text app with a web page, a directory and a map': written(
+        withMap(flat([app(ID.web), app(DIRECTORY_ID), app(STYLED_ID)])),
+      ),
+      'a schedule with a styled text app and no dates': written(
+        scheduled([image, video], [app(STYLED_ID)], [app(TEXT_ID)]),
+      ),
+      'a layout with a styled text app': written(zoned([image, video], [app(STYLED_ID)])),
+      'a layout with a styled text app and a web page': written(
+        zoned([app(ID.otherWeb), app(DIRECTORY_ID)], [app(LEFT_ID)]),
+      ),
+      'a schedule with dates': written(dated(scheduled([image, video], [app(TEXT_ID)], [image]))),
+      'a schedule with dates, a styled text app, a web page and a directory': written(
+        dated(scheduled([image], [app(ID.web), app(STYLED_ID)], [app(DIRECTORY_ID)])),
+      ),
+    }).toMatchInlineSnapshot(`
+      {
+        "a layout with a styled text app": "8 1621 ddfe041d4b1550bd",
+        "a layout with a styled text app and a web page": "8 1713 dad550dc0e9318dc",
+        "a schedule with a styled text app and no dates": "8 2188 e699609935aa5515",
+        "a schedule with dates": "8 2224 089b8ceb7c7e7a48",
+        "a schedule with dates, a styled text app, a web page and a directory": "8 2640 b05e156044876da4",
+        "a styled text app": "8 1374 e7dfed2e958a74e7",
+        "a styled text app with a web page, a directory and a map": "8 2084 fb8dc9e070de9f2d",
       }
     `);
   });

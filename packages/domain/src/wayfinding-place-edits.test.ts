@@ -1,4 +1,9 @@
-import type { WayfindingMapV2, WayfindingPlaceEdit } from '@tinnox/contracts';
+import {
+  WAYFINDING_V2_LIMITS,
+  type WayfindingMapV2,
+  type WayfindingPlaceAdd,
+  type WayfindingPlaceEdit,
+} from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { checkWayfindingMapV2 } from './wayfinding-check-v2.ts';
 import type { CheckedWayfindingMap } from './wayfinding-checked.ts';
@@ -328,5 +333,173 @@ describe('edits that cannot be done', () => {
     expect(found).toHaveLength(101);
     expect(found.filter(({ code }) => code === 'far_from_path')).toHaveLength(100);
     expect(found.at(-1)).toMatchObject({ index: null, code: 'map_refused' });
+  });
+});
+
+describe('a place that is added', () => {
+  const add = (
+    where: Metres,
+    to: Partial<WayfindingPlaceAdd['to']> = {},
+    ref = 'new-1',
+  ): WayfindingPlaceAdd => ({
+    edit: 'add',
+    ref,
+    to: {
+      level: 'g',
+      position: at(...where),
+      kind: 'shop',
+      name: 'Koto Sushi',
+      code: null,
+      hours: null,
+      audience: 'public',
+      category: null,
+      ...to,
+    },
+  });
+
+  it('stands in the map with what was said of it, and nothing else changes', () => {
+    const { checked, rooms } = accepted([
+      add([12, 2], { name: ' Koto Sushi ', code: 'G.12', hours: 'Daily', category: 'food' }),
+      add([14, 2], { name: 'Store', audience: 'hidden' }, 'new-2'),
+    ]);
+    const expected = wayfindingV2Fixture();
+    expected.places.features.push(
+      placeV2('new-1', 'g', 'shop', 'Koto Sushi', [12, 2], {
+        code: 'G.12',
+        hours: 'Daily',
+        category: 'food',
+      }),
+      placeV2('new-2', 'g', 'shop', 'Store', [14, 2], { audience: 'hidden' }),
+    );
+    expect(checked.map).toEqual(checkedMap(expected).map);
+    expect(rooms).toEqual([]);
+    const shown = deriveWayfindingPublicMap(checked).places.features;
+    expect(shown.map(({ properties }) => properties.ref)).toContain('new-1');
+    expect(shown.map(({ properties }) => properties.ref)).not.toContain('new-2');
+  });
+
+  it('never takes a reference the map has, whatever its capitals, nor one place twice', () => {
+    const taken = add([12, 2], {}, PLACE_V2.reception.toUpperCase());
+    expect(refusals([taken, add([12, 2]), add([13, 2], {}, 'NEW-1')])).toMatchObject([
+      { index: 0, code: 'place_exists' },
+      { index: 2, code: 'place_exists' },
+    ]);
+  });
+
+  it('is set whole: no other edit of it, so its kind cannot become an emergency one', () => {
+    const found = refusals([add([12, 2]), { edit: 'kind', ref: 'new-1', to: 'aed' }]);
+    expect(found).toMatchObject([{ index: 1, code: 'edited_twice' }]);
+    const aed = { ...add([12, 2]), to: { ...add([12, 2]).to, kind: 'aed' } };
+    expect(refusals([aed as unknown as WayfindingPlaceEdit])).toMatchObject([
+      { index: 0, code: 'value_refused', thing: 'kind' },
+    ]);
+  });
+
+  it('is on a level of the map, inside it and within reach of a path, by the checker’s distance', () => {
+    expect(refusals([add([12, 2], { level: 'l9' })])).toMatchObject([
+      { index: 0, code: 'level_unknown', thing: 'level' },
+    ]);
+    expect(refusals([add([10, 27])])).toMatchObject([
+      { index: 0, code: 'outside_level', thing: 'position' },
+    ]);
+    // 15 m indoors: the hall's path runs along north 0 as far as east 40.
+    expect(accepted([add([38, -14.9])]).ok).toBe(true);
+    const [far] = refusals([add([38, -15.1], { audience: 'hidden' })]);
+    expect(far).toMatchObject({ index: 0, ref: 'new-1', code: 'far_from_path', thing: 'position' });
+    expect(far?.message).toBe(
+      '“Koto Sushi” would be more than 15 m from every path of Ground Floor, so no route could reach it. Move it nearer to a path.',
+    );
+  });
+
+  it('is not shown on a hidden level, nor beside a hidden path', () => {
+    expect(refusals([add([21, -15])])).toMatchObject([
+      { index: 0, code: 'door_hidden', thing: 'position' },
+    ]);
+    expect(accepted([add([21, -15], { audience: 'hidden' })]).ok).toBe(true);
+
+    const map = wayfindingV2Fixture();
+    for (const layer of [map.levels, map.areas, map.places, map.paths]) {
+      for (const { properties } of layer.features) {
+        const level = 'level' in properties ? properties.level : properties.ref;
+        if (level === 'l1') properties.audience = 'hidden';
+      }
+    }
+    expect(refusals([add([2, 3], { level: 'l1' })], checkedMap(map))).toMatchObject([
+      { index: 0, code: 'level_hidden', thing: 'audience' },
+    ]);
+  });
+
+  it('is judged where it stands also while it has no name', () => {
+    const found = refusals([add([10, 27], { name: ' ' })]);
+    expect(found.map(({ code, thing }) => [code, thing])).toEqual([
+      ['value_refused', 'name'],
+      ['outside_level', 'position'],
+    ]);
+    expect(found[0]?.message).toBe('A new place on Ground Floor has no name.');
+    expect(found[1]?.message).toMatch(/^“New place” would be outside Ground Floor/);
+  });
+
+  it('is told apart by its level from another one with no name', () => {
+    const nameless = [
+      add([12, 2], { name: '' }),
+      add([12, 2], { name: ' ', level: 'l1' }, 'new-2'),
+      // A level this version has not: nothing to name it by.
+      add([12, 2], { name: '', level: 'gone' }, 'new-3'),
+      add([12, 2], { name: 'a\u0000b' }, 'new-4'),
+    ];
+    const said = refusals(nameless).filter(({ thing }) => thing === 'name');
+    expect(said.map(({ message }) => message)).toEqual([
+      'A new place on Ground Floor has no name.',
+      'A new place on Level 1 has no name.',
+      'A new place has no name.',
+      'Place name must not contain control characters.',
+    ]);
+  });
+
+  it('T24: publishes no hidden room it stands in, and says so', () => {
+    // The plant room's shape is hidden; this map has a public path into it.
+    const map = wayfindingV2Fixture();
+    for (const { geometry, properties } of map.paths.features) {
+      if (properties.level === 'g' && geometry.coordinates.length === 2) {
+        properties.audience = 'public';
+      }
+    }
+    const from = checkedMap(map);
+    const { rooms, checked } = accepted([add([22, -17])], from);
+    expect(rooms).toMatchObject([
+      { does: 'left', why: 'place_added', room: { properties: { ref: 'plant' } } },
+    ]);
+    expect(checked.map.areas).toEqual(from.map.areas);
+    // A hidden one shows nothing, so there is nothing to say.
+    expect(accepted([add([22, -17], { audience: 'hidden' })], from).rooms).toEqual([]);
+  });
+
+  it('T24: keeps the room it stands in on the visitors’ map when that room’s place is hidden', () => {
+    const hide: WayfindingPlaceEdit = { edit: 'audience', ref: PLACE_V2.room, to: 'hidden' };
+    const { rooms } = accepted([add([2, 7], { level: 'l1' }), hide]);
+    expect(rooms).toMatchObject([
+      { does: 'left', why: 'holds', other: { properties: { ref: 'new-1' } } },
+    ]);
+  });
+
+  it('is refused by a map that is full', () => {
+    const { maxFeatures } = WAYFINDING_V2_LIMITS;
+    const full = checkedMap(
+      mapV2({
+        levels: [levelV2('g', 0, box(-5, -5, 70, 70))],
+        places: Array.from({ length: maxFeatures - 2 }, (_, n) =>
+          placeV2(`p${String(n)}`, 'g', 'room', 'Room', [n / 400, 1]),
+        ),
+        paths: [
+          pathV2('g', [
+            [0, 0],
+            [60, 0],
+          ]),
+        ],
+      }),
+    );
+    const found = refusals([add([12, 2])], full);
+    expect(found).toMatchObject([{ index: null, code: 'map_refused' }]);
+    expect(found[0]?.message).toContain('20');
   });
 });

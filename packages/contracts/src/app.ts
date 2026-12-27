@@ -102,11 +102,30 @@ export const QrSettingsSchema = z
   .strict();
 export type QrSettings = z.infer<typeof QrSettingsSchema>;
 
+export const TEXT_SIZES = ['small', 'medium', 'large'] as const;
+/** How a text app's heading and message look together (CMS-200). */
+const textLook = {
+  /** A share of the zone (app-render); without it, as large as fits. */
+  textSize: z.exactOptional(z.enum(TEXT_SIZES)),
+  /** Without it, bold. */
+  textWeight: z.exactOptional(z.literal('normal')),
+  /** Without it, centred. */
+  textAlign: z.exactOptional(z.enum(['left', 'right'])),
+};
+/**
+ * The choices manifest versions 3 to 7 cannot carry. Each is left out, never written as a value
+ * of its own, when the text looks as it did before them: so an app saved before reads back as it
+ * was written, one look has one form to compare, and only a text app with one of these keys needs
+ * a newer manifest version. (A directory's `textSize: 'auto'` is written out: it came with it.)
+ */
+export const TEXT_LOOK_KEYS = ['textSize', 'textWeight', 'textAlign'] as const;
+
 export const TextSettingsSchema = z
   .object({
     heading: appTextSchema(APP_TEXT_LIMITS.heading, 'heading'),
     body: appTextSchema(APP_TEXT_LIMITS.body, 'message', { multiLine: true }),
     ...style,
+    ...textLook,
   })
   .strict()
   .refine((s) => s.heading !== '' || s.body !== '', {
@@ -115,7 +134,10 @@ export const TextSettingsSchema = z
   });
 export type TextSettings = z.infer<typeof TextSettingsSchema>;
 
-/** What an app shows. Every field is required; there are no defaults. */
+/**
+ * What an app shows. Every field is required and none has a default, but for a text app's look
+ * (`TEXT_LOOK_KEYS`), where a key left out has a meaning of its own.
+ */
 export const AppContentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('clock'), settings: ClockSettingsSchema }).strict(),
   z.object({ type: z.literal('date'), settings: DateSettingsSchema }).strict(),
@@ -126,6 +148,13 @@ export const AppContentSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('directory'), settings: DirectorySettingsSchema }).strict(),
 ]);
 export type AppContent = z.infer<typeof AppContentSchema>;
+
+/** True for a text app with a size, weight or side of its own, which needs manifest version 8. */
+export function hasTextLook(content: AppContent): boolean {
+  return (
+    content.type === 'text' && TEXT_LOOK_KEYS.some((key) => content.settings[key] !== undefined)
+  );
+}
 
 export const AppDtoSchema = z
   .object({

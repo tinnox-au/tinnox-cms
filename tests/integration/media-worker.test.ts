@@ -132,50 +132,55 @@ describe('upload validation by the isolated worker', () => {
   });
 
   it('accepts an H.264 MP4 whatever ordinary sound, subtitles and cover picture it carries', async () => {
-    // ffprobe gives up on a file when it may not open the decoder of any one track.
+    // ffprobe has no decoder for those tracks: it names them and goes on.
     for (const file of ['h264-every-track.mp4', 'h264-old-sounds.mp4']) {
       const verdict = await verdictFor(file);
       expect(verdict, file).toMatchObject({ status: 'ready', kind: 'video', codec: 'h264' });
     }
   });
 
-  it('opens no video decoder but H.264: an HEVC track beside it is refused for its codec', async () => {
-    const verdict = await verdictFor('h264-then-hevc.mp4');
-    expect(verdict).toMatchObject({ status: 'failed', errorCode: 'unsupported_codec' });
-    const media = (await (await operator.fetch(`/api/media/${verdict.id}`)).json()) as {
-      errorDetail: string | null;
-    };
-    expect(media.errorDetail).toBe('a track uses codec hevc');
+  it('refuses a video whose sound has a part outside the file, and accepts a healthy one', async () => {
+    // On a screen the picture would stand still from there on. ffmpeg's AC-3 parser hides the
+    // damage in Dolby sound, so the image's ffprobe is built without it (Michael, 2026-12-27,
+    // CMS-205). In MP3 sound only the second count finds it (inspect.ts).
+    for (const file of ['h264-dolby', 'h264-mp3']) {
+      const healthy = await verdictFor(`${file}.mp4`);
+      expect(healthy, file).toMatchObject({ status: 'ready', codec: 'h264' });
+      const damaged = await verdictFor(`${file}-damaged.mp4`);
+      expect(damaged, file).toMatchObject({ status: 'failed', errorCode: 'corrupt' });
+    }
   });
 
-  it('keeps no video decoder among the sounds ffprobe may open, by its own word', () => {
-    // inspect.test.ts takes SOUND_DECODERS at its name; this asks the image's ffprobe about the
-    // image's own list. " A....D aac   AAC (Advanced Audio Coding)": the first letter is the kind.
-    const script = `
-      import { execFileSync } from 'node:child_process';
-      import { SOUND_DECODERS } from './apps/media-worker/src/video.ts';
-      const listed = execFileSync('ffprobe', ['-v', 'error', '-decoders'], { encoding: 'utf8' });
-      const sounds = new Set([...listed.matchAll(/^ A\\S{5} (\\S+)/gm)].map((row) => row[1]));
-      const others = SOUND_DECODERS.filter((name) => !sounds.has(name));
-      console.log(JSON.stringify({ known: SOUND_DECODERS.length > 0 && sounds.has('aac'), others }));
-    `;
-    const said = execFileSync(
-      'docker',
-      ['run', '--rm', '--network', 'none', '--entrypoint', 'node', WORKER_IMAGE].concat([
-        '--disable-warning=ExperimentalWarning',
-        '--input-type=module',
-        '--eval',
-        script,
-      ]),
-      { encoding: 'utf8' },
-    );
-    expect(JSON.parse(said)).toEqual({ known: true, others: [] });
+  it('has an ffprobe with one decoder, one reader and local files only, by its own word', async () => {
+    // apps/media-worker/Dockerfile builds it. Each list names an entry after its flags:
+    // " VFS..D h264    H.264 / AVC ...", " D   mov,mp4,... QuickTime / MOV", "  file".
+    const ffprobe = (...args: string[]): string =>
+      execFileSync(
+        'docker',
+        [
+          ...['run', '--rm', '--network', 'none', '--entrypoint', '/usr/bin/ffprobe'],
+          ...[WORKER_IMAGE, '-v', 'error', ...args],
+        ],
+        { encoding: 'utf8' },
+      );
+    const names = (list: string, row: RegExp): string[] =>
+      [...list.matchAll(row)].map((entry) => entry[1] ?? '');
+    expect(names(ffprobe('-decoders'), /^ [VAS]\S{5} (?!=)(\S+)/gm)).toEqual(['h264']);
+    expect(names(ffprobe('-demuxers'), /^ D\S? +(?!=)(\S+)/gm)).toEqual([
+      'mov,mp4,m4a,3gp,3g2,mj2',
+    ]);
+    expect(names(ffprobe('-protocols'), /^ {2}(\S+)$/gm)).toEqual(['file', 'file']);
+    // So an HEVC track beside the H.264 one is a second video track, not one it may not open.
+    const verdict = await verdictFor('h264-then-hevc.mp4');
+    expect(verdict).toMatchObject({ status: 'failed', errorCode: 'unsupported_type' });
   });
 
   it('rejects unsupported codecs and disguised or damaged files with a specific reason', async () => {
     const cases: [string, RegExp][] = [
       ['hevc.mp4', /^unsupported_codec$/],
       ['vp9.mp4', /^unsupported_codec$/],
+      // Not the H.264 track beside it, which is what the file passes itself off as.
+      ['vp9-as-chapters.mp4', /^unsupported_type$/],
       ['av1.mp4', /^unsupported_codec$/],
       ['h264-yuv444.mp4', /^unsupported_pixel_format$/],
       ['jpeg-signature-then-garbage.jpg', /corrupt|decode|invalid|unreadable|inspection/],

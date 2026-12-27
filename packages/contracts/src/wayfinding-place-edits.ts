@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { WAYFINDING_EMERGENCY_KINDS } from './wayfinding-emergency.ts';
 import { WayfindingCoordinateSchema } from './wayfinding.ts';
 import {
   WayfindingAudienceSchema,
+  WayfindingCategoryV2Schema,
   WayfindingPlaceCodeV2Schema,
   WayfindingPlaceHoursV2Schema,
   WayfindingPlaceKindV2Schema,
@@ -14,15 +16,25 @@ import {
  * data: what the portal's place editor and the place list (step 5.6) both say, and what
  * `applyWayfindingPlaceEdits` of @tinnox/domain turns into a new document.
  *
- * - Each edit sets ONE thing of ONE place, `to` its new value whole, so an edit is undone by
- *   leaving it out and may be applied to a later version of the map as it stands.
+ * - Each edit sets ONE thing of ONE place, `to` its new value whole, or adds one place whole, so an
+ *   edit is undone by leaving it out and may be applied to a later version of the map as it stands.
  * - A place is named by its reference, compared by `wayfindingRefKey`. No edit changes a
- *   reference, a level, a category or a logo, and none adds or removes a place: links, kiosks and
- *   closures name places by reference, so a place that closes is hidden, never removed.
- * - `code` and `hours` take null (or a blank text) for none.
+ *   reference, or the level, category or logo of a place that is there, and none removes a place:
+ *   links, kiosks and closures name places by reference, so a place that closes is hidden, never
+ *   removed.
+ * - `add` (CMS-211) takes a reference that no version of the map ever used: whoever makes the edit
+ *   makes it at random, since a map file may have dropped a place that a link still names.
+ * - `code`, `hours` and `category` take null (or a blank text) for none.
  */
 const edit = <Kind extends string, To extends z.ZodType>(kind: Kind, to: To) =>
   z.object({ edit: z.literal(kind), ref: WayfindingRefSchema, to }).strict();
+
+/**
+ * What a place may be added as: every kind but the emergency ones. A defibrillator, a first aid
+ * room or an assembly point in the wrong spot could cost a life: adding one needs its own review.
+ */
+const NewPlaceKindSchema = WayfindingPlaceKindV2Schema.exclude(WAYFINDING_EMERGENCY_KINDS);
+export const WAYFINDING_NEW_PLACE_KINDS = NewPlaceKindSchema.options;
 
 export const WayfindingPlaceEditSchema = z.discriminatedUnion('edit', [
   edit('name', WayfindingPlaceNameV2Schema),
@@ -32,6 +44,25 @@ export const WayfindingPlaceEditSchema = z.discriminatedUnion('edit', [
   edit('audience', WayfindingAudienceSchema),
   /** Longitude then latitude, on the level the place is on. */
   edit('position', WayfindingCoordinateSchema),
+  edit(
+    'add',
+    z
+      .object({
+        level: WayfindingRefSchema,
+        position: WayfindingCoordinateSchema,
+        kind: NewPlaceKindSchema,
+        name: WayfindingPlaceNameV2Schema,
+        code: WayfindingPlaceCodeV2Schema,
+        hours: WayfindingPlaceHoursV2Schema,
+        audience: WayfindingAudienceSchema,
+        category: WayfindingCategoryV2Schema.nullable(),
+      })
+      .strict(),
+  ),
 ]);
 export type WayfindingPlaceEdit = z.infer<typeof WayfindingPlaceEditSchema>;
 export type WayfindingPlaceEditKind = WayfindingPlaceEdit['edit'];
+/** The edit that adds a place. */
+export type WayfindingPlaceAdd = Extract<WayfindingPlaceEdit, { edit: 'add' }>;
+/** One thing of a place, as an edit sets it or a place is added with it. */
+export type WayfindingPlaceThing = keyof WayfindingPlaceAdd['to'];

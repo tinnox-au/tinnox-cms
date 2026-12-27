@@ -34,6 +34,7 @@ import { MemoryPlayQueue } from './core/play-queue.ts';
 import { PlayRecorder } from './core/play-recorder.ts';
 import { PlaySender } from './core/play-sender.ts';
 import { PlaybackSession } from './core/session.ts';
+import { ScreenSound } from './core/sound.ts';
 import { WebGate, WebWindowTurns } from './core/web.ts';
 import { SyncLoop } from './core/sync.ts';
 import { schedulePick } from './core/time-rules.ts';
@@ -660,6 +661,7 @@ export class PlayerApp {
       timers: { sleep, now: () => this.#environment.monotonicClock.now() },
     };
     const kiosks = new KioskSessions();
+    const sound = new ScreenSound();
     const { monotonicClock: steady } = this.#environment;
     const kiosk: PresenterKiosk = {
       clock: {
@@ -700,6 +702,8 @@ export class PlayerApp {
         // (docs/wayfinding-kiosk-design.md 8.7), and none begins until it is gone.
         if (shown !== null) kiosks.hold();
         else kiosks.release();
+        // Videos play on under a message, without their sound (CMS-242).
+        if (shown !== null) sound.hold();
         // A message stops every web item first (CMS-18, section 3.3): the device's web window
         // is told to hide, then every frame leaves the page, and none is prepared or shown
         // until the message is gone. Whether the message can be drawn changes nothing of that.
@@ -711,6 +715,8 @@ export class PlayerApp {
         this.#updateObscured();
         // Report what is drawn now, after the minimum gap (section 6).
         this.#session?.heartbeat.notifyChange();
+        // A session that has ended keeps its silence: a video may play on behind the next screen.
+        if (shown === null && this.#session?.emergency === emergency) sound.release();
       },
     });
     /** The message covers the active manifest's content rectangle (section 1.2). */
@@ -759,9 +765,9 @@ export class PlayerApp {
     const maps = new MapScreens(assets);
     const playback: PlaybackSession = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
-      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web, maps, kiosk),
+      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web, maps, kiosk, sound),
       createPresenter: (zone) =>
-        new DomPresenter(stage, zone, openUrl, clock.now, web, maps, kiosk),
+        new DomPresenter(stage, zone, openUrl, clock.now, web, maps, kiosk, sound),
       clock,
       sleep,
       random: Math.random,
@@ -774,6 +780,7 @@ export class PlayerApp {
         if (event.type === 'item_failed') this.#report(event.error);
       },
       plays: playRecorder,
+      sound,
     });
 
     const sync = new SyncLoop(

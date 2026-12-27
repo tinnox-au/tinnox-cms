@@ -14,6 +14,7 @@ import { countLabel } from '../../lib/listView.ts';
 import {
   findingsFromApi,
   hiddenLines,
+  emergencyMark,
   placeLabel,
   placeNames,
   placesByLevel,
@@ -510,7 +511,10 @@ export function PublishMapDialog({
               {added.length > 0 && (
                 <ul data-testid="wayfinding-publish-added">
                   {added.map((place) => (
-                    <li key={place.ref}>{placeLabel(place)}</li>
+                    <li key={place.ref}>
+                      {placeLabel(place)}
+                      {emergencyMark(place.kind)}
+                    </li>
                   ))}
                 </ul>
               )}
@@ -658,6 +662,7 @@ export function PublishMapDialog({
                             <span className="tx-code">{place.code}</span>
                           </>
                         )}
+                        {emergencyMark(place.kind)}
                       </li>
                     ))}
                   </ul>

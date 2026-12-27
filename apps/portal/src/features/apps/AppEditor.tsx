@@ -1,4 +1,4 @@
-import type { DirectoryFit } from '@tinnox/app-render';
+import type { DirectoryFit, TextSizeFit } from '@tinnox/app-render';
 import {
   ABSOLUTE,
   APP_TEXT_LIMITS,
@@ -31,11 +31,18 @@ import {
   dateFormatLabel,
   headerField,
   isTimeBased,
+  offersTextLook,
+  previewPixels,
+  previewShapes,
   previewZoneNote,
   NO_APP_ERRORS,
-  previewShapes,
+  sizeFitGuidance,
+  TEXT_LOOK,
+  textLookOf,
+  textPreviewShapes,
   usedInLabel,
   validateAppDraft,
+  withTextLook,
   type AppDraft,
   type AppErrors,
 } from '../../lib/apps.ts';
@@ -44,7 +51,7 @@ import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { sendChanges } from '../../lib/patchOf.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
-import { useCan, useCanOnceGiven } from '../../session/AuthenticatedSession.tsx';
+import { useCan, useCanOnceGiven, useSession } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import {
   ChevronLeft,
@@ -125,6 +132,7 @@ export function AppEditor({ initial }: AppEditorProps) {
   const shapeId = useId();
   const readOnly = !useCanOnceGiven('content.write');
   const canDelete = useCan('content.delete');
+  const lookOn = useSession().features.manifestV8;
 
   const [saved, setSaved] = useState(initial);
   const [errors, setErrors] = useState<AppErrors>(NO_APP_ERRORS);
@@ -170,9 +178,16 @@ export function AppEditor({ initial }: AppEditorProps) {
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
+  const withLook = offersTextLook(lookOn, saved.content, draft.content);
   /** Counts the versions loaded after a 409 `stale`: the table's Undo goes with the draft. */
   const [loads, setLoads] = useState(0);
   const [overflow, setOverflow] = useState(false);
+  // With what it was measured for, so that the note never speaks of the settings before.
+  const [sizeFit, setSizeFit] = useState<{
+    readonly content: AppContent;
+    readonly shape: string;
+    readonly fit: TextSizeFit;
+  } | null>(null);
   const [shapeValue, setShapeValue] = useState('landscape');
   const [deleting, setDeleting] = useState<AppDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -186,8 +201,14 @@ export function AppEditor({ initial }: AppEditorProps) {
   }
 
   const displays = useLoad(loadDisplays);
-  const shapes = previewShapes(displays.state.status === 'ready' ? displays.state.data : []);
+  const screens = displays.state.status === 'ready' ? displays.state.data : [];
+  const shapes = withLook ? textPreviewShapes(screens) : previewShapes(screens);
   const shape = shapes.find((option) => option.value === shapeValue) ?? shapes[0];
+  // The overflow warning says more, so it stands alone.
+  const sizeNote =
+    overflow || sizeFit?.content !== shown || sizeFit.shape !== shape?.value
+      ? null
+      : sizeFitGuidance(shown, sizeFit.fit);
 
   // A directory's pages and long names on the shape shown, as the preview last laid them out:
   // kept by value, since each new view of the preview reports afresh.
@@ -243,7 +264,8 @@ export function AppEditor({ initial }: AppEditorProps) {
           ? `[data-testid="directory-column-${row}-header"]`
           : field === 'rows' || field.startsWith('rows.')
             ? `[data-testid="directory-row-${row}-cell-${cell}"]`
-            : `.tx-app-field--${field} :is(input, textarea, select)`;
+            : // Of a group of options, the one chosen.
+              `.tx-app-field--${field} :is(input:not([type='radio']), input:checked, textarea, select)`;
     formRef.current?.querySelector<HTMLElement>(selector)?.focus();
   };
 
@@ -777,7 +799,11 @@ export function AppEditor({ initial }: AppEditorProps) {
                   // A view of its own for each shape, so a directory's layout is reported afresh.
                   key={shape.value}
                   content={shown}
+                  pixels={previewPixels(shown, shape.shape)}
                   onOverflow={onOverflow}
+                  onSizeFit={(fit) => {
+                    setSizeFit({ content: shown, shape: shape.value, fit });
+                  }}
                   onDirectoryLayout={onDirectoryLayout}
                   page={shown.type === 'directory' ? shownPage : undefined}
                 />
@@ -855,6 +881,13 @@ export function AppEditor({ initial }: AppEditorProps) {
               <div data-testid="app-editor-overflow">
                 <Banner tone="warn" live="polite">
                   {guidanceText(APP_OVERFLOW, !readOnly)}
+                </Banner>
+              </div>
+            )}
+            {sizeNote !== null && (
+              <div data-testid="app-editor-size-fit">
+                <Banner tone="info" live="polite">
+                  {guidanceText(sizeNote, !readOnly)}
                 </Banner>
               </div>
             )}
@@ -958,6 +991,37 @@ export function AppEditor({ initial }: AppEditorProps) {
               </FormSection>
 
               <FormSection title="Style" layout="rows">
+                {content.type === 'text' &&
+                  withLook &&
+                  TEXT_LOOK.map((choice) => {
+                    const label = appFieldLabel(choice.key);
+                    return (
+                      <Field
+                        key={choice.key}
+                        className={fieldClass(choice.key)}
+                        label={label}
+                        hint={choice.hint}
+                        error={errors[choice.key]}
+                      >
+                        {(control) => (
+                          <div id={control.id}>
+                            <Segmented
+                              label={label}
+                              aria-describedby={control['aria-describedby']}
+                              aria-invalid={control['aria-invalid']}
+                              disabled={locked}
+                              value={textLookOf(content.settings, choice)}
+                              options={choice.options}
+                              onChange={(value) => {
+                                const settings = withTextLook(content.settings, choice, value);
+                                if (!locked) setContent(choice.key, { type: 'text', settings });
+                              }}
+                            />
+                          </div>
+                        )}
+                      </Field>
+                    );
+                  })}
                 {colour('textColour', 'Text colour', content.settings.textColour)}
                 {colour('backgroundColour', 'Background colour', content.settings.backgroundColour)}
                 {contrastNote('app-editor-contrast', contrast)}

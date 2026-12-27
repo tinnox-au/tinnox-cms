@@ -315,10 +315,6 @@ const declaredComposeFile = (file: string): boolean =>
       file.endsWith(`/${declared}`) ||
       (file.startsWith('$') && file.endsWith(`/${basename(declared)}`)),
   );
-// Runs only another program of the image (the fixture generator's ffmpeg), not the worker: in
-// an argument array, or on a shell line.
-const OTHER_PROGRAM = /['"]--entrypoint['"]\s*,\s*['"](?:ffmpeg|ffprobe)['"]/;
-const SHELL_OTHER_PROGRAM = /--entrypoint[\s=]+['"]?(?:ffmpeg|ffprobe)\b/;
 // The options from the compose file, through this file: a call of workerRunArgs (or of the
 // tests' workerContainerArgs), or, outside scripts/ and tests/ (which alone may import it), the
 // output of the command that prints them.
@@ -649,7 +645,7 @@ function workerRuns(path: string, text: string): { underived: boolean; problems:
     else problems.push(...added.map((what) => `adds ${what}. ${ADDED}`));
   };
   for (const line of code.matchAll(SHELL_RUN)) {
-    if (!SHELL_OTHER_PROGRAM.test(line[0])) judge(shellRunArgs(line[0]));
+    judge(shellRunArgs(line[0]));
   }
   for (const line of code.matchAll(SHELL_COMPOSE)) {
     // One command: the line up to the next one it chains.
@@ -670,7 +666,7 @@ function workerRuns(path: string, text: string): { underived: boolean; problems:
       continue;
     }
     const runArgs = runArgsOf(args);
-    if (runArgs !== null && !OTHER_PROGRAM.test(array)) judge(runArgs);
+    if (runArgs !== null) judge(runArgs);
   }
   // Arguments built by concat or push in the call itself: no one array holds them to be judged.
   for (const call of code.matchAll(ENGINE_CALL)) {
@@ -688,9 +684,8 @@ function workerRuns(path: string, text: string): { underived: boolean; problems:
  * the worker image, or a container run of its image from a shell line or an argument array
  * (see the header of this part for the forms). A run whose own options come from `workerRunArgs`
  * (directly, through the tests' workerContainerArgs, or through scripts/worker-run-args.ts) is
- * not one, nor is a run of another program of the image, but each option such a run adds beyond
- * RUN_EXTRAS is a problem of its own, as is a Docker Compose run of the worker outside the
- * declared files. Pure.
+ * not one, but each option such a run adds beyond RUN_EXTRAS is a problem of its own, as is a
+ * Docker Compose run of the worker outside the declared files. Pure.
  */
 export function undeclaredWorkerDefinitions(
   files: readonly { readonly path: string; readonly text: string }[],

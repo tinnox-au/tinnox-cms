@@ -5,6 +5,7 @@ import {
   LAYOUT_UNITS,
   ManifestSchema,
   ROTATIONS,
+  type AppContent,
   type LayoutBox,
   type Manifest,
   type ManifestScheduleEventV8,
@@ -48,6 +49,17 @@ import type { PublicationDraft } from './types.ts';
 const IDENTITY = { publicationId: ID.pubA, createdAt: new Date('2026-11-25T00:00:00.000Z') };
 const WEEK: WorkingHours = [1, 2, 3, 4, 5, 6, 7].map(() => ({ start: '08:00', end: '18:00' }));
 
+const lookContent: AppContent = {
+  type: 'text',
+  settings: {
+    heading: 'Welcome',
+    body: '',
+    textColour: '#ffffff',
+    backgroundColour: '#000000',
+    textAlign: 'left',
+  },
+};
+
 /** A version 1 draft of two images, from the planner, to switch features on in. */
 function baseDraft(): PublicationDraft {
   const plan = planSchedule(
@@ -78,6 +90,7 @@ const FEATURES = [
   'web',
   'directory',
   'dates',
+  'look',
 ] as const;
 type Feature = (typeof FEATURES)[number];
 
@@ -96,6 +109,8 @@ const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8>> = {
   directory: 7,
   // A first or a last day on an event of the schedule (CMS-199).
   dates: 8,
+  // A text app with a size, weight or side of its own (CMS-200).
+  look: 8,
 };
 
 function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
@@ -111,6 +126,9 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
     ...(on.has('web') ? [webItem] : []),
     ...(on.has('directory')
       ? [{ kind: 'app' as const, appId: ID.ticker, durationMs: 5000, content: directoryContent }]
+      : []),
+    ...(on.has('look')
+      ? [{ kind: 'app' as const, appId: ID.ticker, durationMs: 5000, content: lookContent }]
       : []),
   ];
   const transition = on.has('fade') ? ('fade' as const) : ('cut' as const);
@@ -149,7 +167,7 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
 }
 
 describe('manifestVersionFor: the whole feature lattice (property 7, exhaustive)', () => {
-  // 2^11 combinations, no randomness: a finite lattice is checked whole, less the half of dates
+  // 2^12 combinations, no randomness: a finite lattice is checked whole, less the half of dates
   // without a schedule: a date is an event's.
   const combinations = Array.from({ length: 2 ** FEATURES.length }, (_, mask) =>
     FEATURES.filter((_, bit) => (mask & (1 << bit)) !== 0),
