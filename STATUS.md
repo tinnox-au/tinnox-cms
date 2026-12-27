@@ -849,6 +849,7 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 24 Dec: Michael, 24 Dec, on nine questions for the deferred findings and the resolv.conf fix: "Follow your recommendations for all". Each answer is in the build ledger (out/shrink-notes/LEDGER.md); the guard-check list in test-guards.sh is accepted by him.
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
 - 28 Dec: PR 404 open, part 1 (main line S01-S19, kiosk and tools lanes); all checks passed on GitHub. Contents lane done. Main line (removals), web and setup lanes still run locally; part 2 follows.
+- 28 Dec: Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan. Resume order is in the build ledger.
 
 ### CMS-165
 from: CMS-161
@@ -1288,7 +1289,7 @@ from: CMS-17
 - 27 Dec: Michael agreed to all seven recommendations of the design (docs/sound-on-screens-design.md, section 12).
 - 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent. Both belong to the later step that turns sound on.
 - 27 Dec: Merged with all checks green, nothing released: design 394, Linux proposal 396, player groundwork 395 (fixed at muted), sound setting 397 (mute and volume per screen, every screen muted).
-- 28 Dec: Next: send the setting to the players (heartbeat version 4), once copied players is merged. Then the Sound tab and Mute button, the player step, the Linux image.
+- 28 Dec: Copied players is merged (405). Being built now: sending the setting to the players (heartbeat version 4). Then the Sound tab and Mute button, the player step, the Linux image.
 - 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: pull request 402, waits for Michael's yes.
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
 
@@ -1300,3 +1301,6 @@ from: CMS-218
 
 ### CMS-244
 from: CMS-243
+
+**Notes**
+- 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.

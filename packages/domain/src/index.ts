@@ -47,3 +47,4 @@ export {
   type WayfindingScreenSettingsV2,
 } from './wayfinding-screen-v2.ts';
 export * from './wayfinding-kiosk.ts';
+export * from './copy-detection.ts';

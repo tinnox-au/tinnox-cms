@@ -31,7 +31,8 @@ interface AuditRow {
  * category (the part of the action before the first dot) and one result.
  * Events without an organisation are not exposed here. Without `audit.read` (Editors and
  * Viewers) only the activity categories are returned (stage-c.md 1.5): content and screen
- * events, never sign-ins, security refusals, invites or membership changes.
+ * events, never sign-ins, security refusals, invites or membership changes. Nobody is shown the
+ * row of a copied player (org.licence_copies_seen).
  */
 export function registerAuditRoutes(app: FastifyInstance, ctx: AppContext): void {
   app.get(ROUTES.audit, async (request): Promise<AuditListResponse> => {
@@ -55,7 +56,12 @@ export function registerAuditRoutes(app: FastifyInstance, ctx: AppContext): void
     // used as an index condition. Only fixed text and parameter numbers are put
     // into the statement; every value from the request is a parameter.
     const values: unknown[] = [query.limit + 1];
-    const conditions: SqlFragment[] = [sql`org_id = app_org_id()`];
+    const conditions: SqlFragment[] = [
+      sql`org_id = app_org_id()`,
+      // Copied players are shown to TINNOX staff only (licence-list) until step 2 of
+      // docs/licence-copied-players-design.md (section 6.4), whoever asks and whatever the filter.
+      sql`action <> 'org.licence_copies_seen'`,
+    ];
     const parameter = (value: unknown): SqlFragment => sqlParameter(values.push(value));
     if (query.before !== undefined) conditions.push(sql`id < ${parameter(query.before)}::bigint`);
     if (query.category !== undefined) {

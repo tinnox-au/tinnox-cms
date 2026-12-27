@@ -101,6 +101,7 @@ export const AUDIT_ACTIONS = [
   'org.licence_contact_confirm',
   'org.licence_contact_confirm_issued',
   'org.licence_notice',
+  'org.licence_copies_seen',
   'security.csrf_rejected',
   'security.permission_denied',
   'wayfinding.link_rejected',
@@ -1038,6 +1039,17 @@ export interface AuditEventShapes {
     readonly actorType: 'system';
     readonly objectType: 'organization';
     readonly detail: LicenceNoticeAuditDetail;
+  };
+  /**
+   * Copies of one player reported in turn (docs/licence-copied-players-design.md section 6.4),
+   * written by the copy_episodes job, once an episode, in the transaction of its claim. `staff` is
+   * how many TINNOX staff addresses are mailed, 0 without a mail server. The customer's activity log
+   * leaves the row out until step 2 of the design (apps/api/src/routes/audit.ts).
+   */
+  'org.licence_copies_seen': {
+    readonly actorType: 'system';
+    readonly objectType: 'display';
+    readonly detail: { readonly staff: number };
   };
   'security.csrf_rejected': {
     readonly actorType: 'operator';
