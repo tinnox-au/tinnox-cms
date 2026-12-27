@@ -150,6 +150,34 @@ check 'the database' silent tcp 10.20.1.9 5432
 wanted 'the provider set holds the one address, with a time limit' \
   "$(nft list set inet tinnox_data_fetcher provider)" '93\.184\.216\.34 timeout 1d'
 
+echo '6. loaded-rules.sh: are the rules in the kernel those of the file?'
+loaded() { # what, wanted exit status
+  status=0
+  "$UNIT/loaded-rules.sh" "$UNIT/firewall.nft" >/dev/null 2>&1 || status=$?
+  wanted "$1" "$status" "^$2\$"
+}
+loaded 'yes, as loaded from the file' 0
+nft add rule inet tinnox_data_fetcher from_fetcher tcp dport 443 accept
+loaded 'no: a rule was added by hand after the final drop' 1
+nft -f "$UNIT/firewall.nft"
+nft insert rule inet tinnox_data_fetcher from_fetcher tcp dport 443 accept
+loaded 'no: a rule was put in front' 1
+nft -f "$UNIT/firewall.nft"
+nft flush chain inet tinnox_data_fetcher input
+loaded 'no: the path to the server itself was emptied' 1
+nft -f "$UNIT/firewall.nft"
+nft add element inet tinnox_data_fetcher inside '{ 8.8.4.4 }' 2>/dev/null || true
+nft delete element inet tinnox_data_fetcher inside '{ 10.0.0.0/8 }'
+loaded 'no: an inside range was taken out' 1
+nft delete table inet tinnox_data_fetcher
+loaded 'no: the table is gone' 1
+nft -f "$UNIT/firewall.nft"
+"$UNIT/addresses.sh"
+loaded 'yes again after a reload, whatever the address sets hold' 0
+wanted 'the scratch table is gone afterwards' "$(nft list tables)" '^table inet tinnox_data_fetcher$'
+check 'the weather provider, still' connected tcp 93.184.216.34 443
+check 'the database, still' silent tcp 10.20.1.9 5432
+
 if [ "$failures" -eq 0 ]; then
   echo 'firewall check passed'
 else
