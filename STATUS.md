@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 222
+next_id: 223
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -62,6 +62,7 @@ None.
 | CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
 | CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
 | CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
+| CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec |
 
 ## To do
 
@@ -1154,4 +1155,7 @@ from: CMS-206
 from: CMS-206
 
 ### CMS-221
+from: CMS-206
+
+### CMS-222
 from: CMS-206
