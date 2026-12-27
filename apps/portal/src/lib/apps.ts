@@ -455,11 +455,14 @@ export function sizeFitGuidance(content: AppContent, fit: TextSizeFit): Guided |
   const size = content.type === 'text' ? content.settings.textSize : undefined;
   if (size === undefined || fit === 'fits') return null;
   const label = TEXT_LOOK[0]?.options.find((option) => option.value === size)?.label ?? size;
+  const split = `A word does not fit on one line at ${label} on this screen shape, so it is split`;
+  const facts = {
+    smaller: `The text does not fit at ${label} on this screen shape, so it is shown smaller.`,
+    split: `${split}.`,
+    'split-smaller': `${split} and the text is shown smaller.`,
+  };
   return {
-    fact:
-      fit === 'smaller'
-        ? `The text does not fit at ${label} on this screen shape, so it is shown smaller.`
-        : `A word does not fit on one line at ${label} on this screen shape, so it is split.`,
+    fact: facts[fit],
     action:
       size === 'small'
         ? 'Shorten the text or preview another shape.'

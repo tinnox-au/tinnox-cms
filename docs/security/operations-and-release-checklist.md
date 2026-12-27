@@ -711,6 +711,6 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 
 CMS-200. It needs the release of section 8.6 and may be the same one. No migration, and no stored row changes. With the switch off nobody sees a difference: every text app is drawn as before.
 
-- **Reload every browser screen and every open portal tab once, after this release and before the switch goes on**, also when they were reloaded for section 8.6. A page from before this release refuses a text app with a look as malformed: a screen keeps its old content, and the portal cannot read that app.
+- **Reload every browser screen and every open portal tab once, after this release and before the switch goes on**, also when they were reloaded for section 8.6. A page from before this release refuses a text app with a look as malformed: a screen keeps its old content, and the portal cannot read that app, nor a push plan that names the new reason.
 - **No older commit once a text app has a look.** An API from before this release cannot read such an app, nor a publication that holds one.
 - **The switch.** In production it stays off until every line of section 7.5 is done.

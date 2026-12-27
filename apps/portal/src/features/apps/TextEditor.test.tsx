@@ -223,6 +223,27 @@ describe('the look of a Text app in the app editor', () => {
       .toMatchTextContent(/^A word does not fit on one line at Large on this screen shape/);
   });
 
+  it('marks a choice the server refuses as invalid, with its reason', async () => {
+    const screen = await open({ ...BEFORE, textSize: 'large' });
+    patchApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'validation_failed',
+        message: 'The request is not valid.',
+        fromApi: true,
+        details: [{ path: 'content.settings.textSize', message: 'not switched on yet' }],
+      }),
+    );
+    await option(screen, 'Text size', 'Small').click();
+    await screen.getByTestId('app-editor-save').click();
+    const size = screen.getByRole('radiogroup', { name: 'Text size' });
+    await expect.element(size).toHaveAttribute('aria-invalid', 'true');
+    await expect.element(size).toHaveAccessibleDescription(/not switched on yet/);
+    await expect
+      .element(screen.getByRole('radiogroup', { name: 'Weight' }))
+      .not.toHaveAttribute('aria-invalid');
+  });
+
   it('speaks of the size chosen now only', async () => {
     const screen = await open({ ...BEFORE, body: 'Accommodation', textSize: 'large' });
     await screen.getByTestId('app-editor-preview-shape').selectOptions('portrait');

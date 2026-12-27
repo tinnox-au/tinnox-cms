@@ -660,7 +660,7 @@ WP3 adds `"@tinnox/app-render": "*"` to `apps/player-web/package.json` and `apps
     - `Select` "Preview on": "Landscape 1920 × 1080" (default), "Portrait 1080 × 1920", then each screen "{name} · W × H" with its content rectangle.
     - For time-based types: "Times in this preview use this computer's time zone ({zone}). Each screen uses its site's time zone."
     - On overflow: `Banner` warn "The text does not fit this screen shape at a readable size, so it is shown smaller. Shorten the text or preview another shape."
-    - A Text app with a size of its own that does not fit (CMS-200), when the warning above does not apply: `Banner` info "The text does not fit at Large on this screen shape, so it is shown smaller." or "A word does not fit on one line at Large on this screen shape, so it is split.", then "Choose a smaller size, shorten the text or preview another shape." (without "Choose a smaller size" for Small).
+    - A Text app with a size of its own that does not fit (CMS-200), when the warning above does not apply: `Banner` info "The text does not fit at Large on this screen shape, so it is shown smaller." or "A word does not fit on one line at Large on this screen shape, so it is split." (ending "so it is split and the text is shown smaller." when both are so), then "Choose a smaller size, shorten the text or preview another shape." (without "Choose a smaller size" for Small).
     - Facts: Type, Used in, Created, Updated.
   - **Settings card:**
     - section "Details": Name, Description;

@@ -257,6 +257,15 @@ describe('text too long for the size chosen', () => {
     },
   );
 
+  it('says that a word is split and the text smaller when both are so', async () => {
+    const body = `Visit https://example.com/${'a'.repeat(40)}. ${'Use the main entrance. '.repeat(8)}`;
+    const settings: TextSettings = { ...PLAIN, heading: '', body: body.trim(), textSize: 'large' };
+    const drawing = await draw(settings, [1080, 1920]);
+    expect(drawing.messageSize).toBeLessThan(Math.sqrt(993.6 * 1833.6) / 9 - 1);
+    expect([drawing.fit, drawing.overflowing]).toEqual(['split-smaller', false]);
+    expect(outside(drawing)).toEqual([]);
+  });
+
   it('says it fits once the zone has room', async () => {
     const said: TextSizeFit[] = [];
     const settings: TextSettings = { ...PLAIN, heading: 'Hello', body: '', textSize: 'large' };

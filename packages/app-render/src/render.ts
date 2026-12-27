@@ -37,8 +37,8 @@ export interface AppEnv {
   onDirectoryLayout?(layout: DirectoryFit): void;
 }
 
-/** Whole at the size chosen, drawn smaller than it, or with a word split over two lines. */
-export type TextSizeFit = 'fits' | 'smaller' | 'split';
+/** Whole at the size chosen, drawn smaller than it, with a word split over two lines, or both. */
+export type TextSizeFit = 'fits' | 'smaller' | 'split' | 'split-smaller';
 
 /** What a directory's layout tells the portal preview (`AppEnv.onDirectoryLayout`). */
 export interface DirectoryFit {
@@ -256,15 +256,11 @@ function textBlock(
           min: Math.min(b.min, chosen),
           last: b.last,
         });
-        const px = parseFloat(block.style.getPropertyValue('font-size'));
-        env?.onSizeFit?.(
-          block.style.getPropertyValue('overflow-wrap') === 'anywhere' && !overflowing
-            ? 'split'
-            : // A tenth of a pixel for the rounding of a size written to CSS and read back.
-              px < chosen - 0.1
-              ? 'smaller'
-              : 'fits',
-        );
+        // A tenth of a pixel for the rounding of a size written to CSS and read back.
+        const smaller = parseFloat(block.style.getPropertyValue('font-size')) < chosen - 0.1;
+        if (block.style.getPropertyValue('overflow-wrap') === 'anywhere' && !overflowing) {
+          env?.onSizeFit?.(smaller ? 'split-smaller' : 'split');
+        } else env?.onSizeFit?.(smaller ? 'smaller' : 'fits');
         return overflowing;
       },
     };

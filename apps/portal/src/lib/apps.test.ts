@@ -471,7 +471,11 @@ describe('style and preview', () => {
         ...(textSize === undefined ? {} : { textSize }),
       },
     });
-    const said = (content: AppContent, fit: 'fits' | 'smaller' | 'split', canEdit = true) => {
+    const said = (
+      content: AppContent,
+      fit: Parameters<typeof sizeFitGuidance>[1],
+      canEdit = true,
+    ) => {
       const guided = sizeFitGuidance(content, fit);
       return guided === null ? null : guidanceText(guided, canEdit);
     };
@@ -480,6 +484,9 @@ describe('style and preview', () => {
     );
     expect(said(sized('medium'), 'split')).toBe(
       'A word does not fit on one line at Medium on this screen shape, so it is split. Choose a smaller size, shorten the text or preview another shape.',
+    );
+    expect(said(sized('large'), 'split-smaller')).toBe(
+      'A word does not fit on one line at Large on this screen shape, so it is split and the text is shown smaller. Choose a smaller size, shorten the text or preview another shape.',
     );
     expect(said(sized('small'), 'smaller')).toBe(
       'The text does not fit at Small on this screen shape, so it is shown smaller. Shorten the text or preview another shape.',

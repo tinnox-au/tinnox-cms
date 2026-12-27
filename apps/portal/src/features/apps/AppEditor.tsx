@@ -1003,6 +1003,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                             <Segmented
                               label={label}
                               aria-describedby={control['aria-describedby']}
+                              aria-invalid={control['aria-invalid']}
                               disabled={locked}
                               value={textLookOf(content.settings, choice)}
                               options={choice.options}
