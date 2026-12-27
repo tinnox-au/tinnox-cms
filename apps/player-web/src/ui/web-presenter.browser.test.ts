@@ -421,6 +421,36 @@ describe('loading, the ready rule and the fallback image', () => {
     expect(p.iframes()).toEqual([]);
   });
 
+  it('drops the page loaded ahead when its zone is held, and keeps the page on screen (CMS-203)', async () => {
+    const p = page({ fakeFrames: true });
+    const item = makeWebItem();
+    const manifest = makeManifestV6([item]);
+    const first = p.show(item, manifest);
+    await vi.waitFor(() => expect(p.frames).toHaveLength(1));
+    p.frames[0]?.load();
+    await first;
+    const showing = p.iframes()[0];
+    p.presenter.prepare(item, manifest);
+    await vi.waitFor(() => expect(p.frames).toHaveLength(2));
+    expect(p.iframes()).toHaveLength(2);
+
+    p.presenter.dropAhead();
+    // One page alive again: the one on screen, untouched.
+    expect(p.iframes()).toEqual([showing]);
+    expect(p.active()?.contains(showing!)).toBe(true);
+    expect(getComputedStyle(p.active()!).visibility).toBe('visible');
+    // Nothing was loaded ahead any more, so a second call changes nothing, and the next turn
+    // loads its page afresh.
+    p.presenter.dropAhead();
+    expect(p.iframes()).toEqual([showing]);
+    const next = p.show(item, manifest);
+    await vi.waitFor(() => expect(p.frames).toHaveLength(3));
+    p.frames[2]?.load();
+    await next;
+    expect(p.iframes()).toHaveLength(1);
+    expect(p.iframes()[0]).not.toBe(showing);
+  });
+
   it('shows the fallback image for the item’s time when the page is not ready in the limit', async () => {
     const p = page({ fakeFrames: true, readyLimitMs: 120 });
     const app = makeAppItem();

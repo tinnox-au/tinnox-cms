@@ -34,7 +34,13 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
     csrfToken,
     expiresAt: '2026-11-14T10:00:00.000Z',
     limits: DEFAULT_LIMITS,
-    features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
+    features: {
+      webPages: false,
+      wayfinding: false,
+      directory: true,
+      manifestV8: true,
+      manifestV9: false,
+    },
     licence: {
       state: 'active',
       screens: { limit: 10, inUse: 0, drop: null },

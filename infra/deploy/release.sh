@@ -9,9 +9,10 @@
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
 #      for PDF documents from it for the media worker (see export_documents_switch), and
-#      reads the switches for web pages, directories, manifest version 8 and licence holds,
-#      which the API takes from that same file (see check_web_pages_switch,
-#      check_directory_switch, check_manifest_v8_switch and check_licence_holds_switch);
+#      reads the switches for web pages, directories, manifest versions 8 and 9 and licence
+#      holds, which the API takes from that same file (see check_web_pages_switch,
+#      check_directory_switch, check_manifest_v8_switch, check_manifest_v9_switch and
+#      check_licence_holds_switch);
 #      and removes the data fetcher's container if there is one (CMS-3): every release makes
 #      it anew or leaves none, so none runs unproved while a release is under way or after one
 #      that failed; and, where weather is switched on, checks that the rules loaded in the
@@ -237,6 +238,25 @@ check_manifest_v8_switch() {
     true) log 'manifest version 8 is switched on for this environment' ;;
     '' | false) log 'manifest version 8 is switched off for this environment' ;;
     *) fail "parameter $PARAMETERS/api/MANIFEST_V8_ENABLED must be true or false" ;;
+  esac
+}
+
+# What only manifest version 9 carries (CMS-203: a layout in a schedule) is switched on the same
+# way by MANIFEST_V9_ENABLED=true, once the environment's players read version 9
+# (docs/portal-v2/schedule-layouts.md section 5.3). It needs version 8: the API does not start with
+# version 9 on and version 8 off, so this refuses that too before anything stops.
+check_manifest_v9_switch() {
+  local value version8
+  value=$(sed -n 's/^MANIFEST_V9_ENABLED=//p' "$API_ENV_FILE")
+  version8=$(sed -n 's/^MANIFEST_V8_ENABLED=//p' "$API_ENV_FILE")
+  case "$value" in
+    true)
+      [ "$version8" = true ] ||
+        fail "parameter $PARAMETERS/api/MANIFEST_V9_ENABLED is true, so $PARAMETERS/api/MANIFEST_V8_ENABLED must be true too"
+      log 'manifest version 9 is switched on for this environment'
+      ;;
+    '' | false) log 'manifest version 9 is switched off for this environment' ;;
+    *) fail "parameter $PARAMETERS/api/MANIFEST_V9_ENABLED must be true or false" ;;
   esac
 }
 
@@ -578,6 +598,7 @@ export_documents_switch
 check_web_pages_switch
 check_directory_switch
 check_manifest_v8_switch
+check_manifest_v9_switch
 check_licence_holds_switch
 check_weather_switch
 remove_data_fetcher

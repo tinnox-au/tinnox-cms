@@ -7,11 +7,18 @@ import {
   ROTATIONS,
   manifestZones,
   type EmergencyHeartbeatMessage,
+  type Manifest,
   type Rotation,
 } from '@tinnox/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { page as frame } from 'vitest/browser';
-import { makeAppItem, makeManifestV3, makeManifestV5 } from '../core/fakes.test-support.ts';
+import {
+  EVERY_DAY,
+  makeAppItem,
+  makeManifestV3,
+  makeManifestV5,
+  makeManifestV9,
+} from '../core/fakes.test-support.ts';
 import type { StagePlacement } from '../core/layout-boxes.ts';
 import { ZoneSet } from '../core/zones.ts';
 import { EmergencyLayer } from './emergency-layer.ts';
@@ -127,6 +134,85 @@ describe('DomStage: a content rectangle that fits is drawn at scale 1 from 0,0 (
     layer.setFrame(manifest);
     layer.show(MESSAGE);
     expect(rectOf(document.querySelector('.emergency-box')!)).toEqual(display);
+  });
+
+  it('the zones of a layout that a schedule names are placed the same way, and the screen is whole again after it (CMS-203)', async () => {
+    const main = { x: 32, y: 16, width: 96, height: 48 };
+    const band = { x: 32, y: 64, width: 96, height: 16 };
+    const display = { x: 32, y: 16, width: 96, height: 64 };
+    const rule = { days: EVERY_DAY, start: '09:00', end: '10:00', startDate: null, endDate: null };
+    const manifest = makeManifestV9(
+      [{ items: [makeAppItem()] }, { items: [makeAppItem()] }, { items: [makeAppItem()] }],
+      [
+        [
+          { rect: main, playlist: 1 },
+          { rect: band, playlist: 2 },
+        ],
+      ],
+      [{ layout: 0, ...rule }],
+      { canvas: WALL, contentRect: display },
+    );
+    const { stage, layer, placements } = page();
+    const session = new AbortController();
+    /** The view each other zone's loop was given, by zone. */
+    const views = new Map<number, Manifest | null>();
+    const zones = new ZoneSet({
+      createPresenter: (zone) => {
+        stage.box(zone);
+        return {
+          show: () => Promise.reject(new Error('not used')),
+          clear: () => undefined,
+          inUse: () => new Set<string>(),
+          remove: () => {
+            stage.remove(zone);
+          },
+        };
+      },
+      createLoop: (zone, _presenter, loadActive) => ({
+        start: () => {
+          void loadActive().then((view) => views.set(zone, view));
+        },
+        wake: () => undefined,
+      }),
+      signal: session.signal,
+    });
+    cleanup.push(() => {
+      session.abort();
+      stage.dispose();
+      layer.dispose();
+    });
+    const whole = zones.adopt(manifest);
+    if (whole === null) throw new Error('no manifest');
+    const mainBox = stage.box(0);
+
+    // The default: one playlist on the whole of the screen's rectangle.
+    const fallback = { id: 0, layout: null, run: 0 };
+    stage.place(0, zones.mainView(whole, fallback));
+    zones.show(fallback);
+    expect(rectOf(mainBox)).toEqual(display);
+    expect(document.querySelector('[data-testid="zone-1"]')).toBeNull();
+
+    // The event's layout: the main zone takes its box, then the band gets its own.
+    const scene = { id: -1, layout: 0, run: 1 };
+    stage.place(0, zones.mainView(whole, scene));
+    zones.show(scene);
+    await Promise.resolve();
+    const bandView = views.get(1);
+    if (bandView === null || bandView === undefined) throw new Error('no band view');
+    stage.place(1, bandView);
+    expect(placements.at(-1)).toEqual({ kind: 'one-to-one', area: display });
+    expect(rectOf(mainBox)).toEqual(main);
+    expect(rectOf(document.querySelector('[data-testid="zone-1"]')!)).toEqual(band);
+    // An emergency message covers the screen's rectangle, whatever scene is under it.
+    layer.setFrame(manifest);
+    layer.show(MESSAGE);
+    expect(rectOf(document.querySelector('.emergency-box')!)).toEqual(display);
+
+    // The event is over: the band's box is gone and the main zone has the screen again.
+    stage.place(0, zones.mainView(whole, fallback));
+    zones.show(fallback);
+    expect(rectOf(mainBox)).toEqual(display);
+    expect(document.querySelector('[data-testid="zone-1"]')).toBeNull();
   });
 });
 
