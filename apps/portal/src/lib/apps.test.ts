@@ -16,7 +16,7 @@ import {
   appErrorsFromApi,
   appFieldLabel,
   appIsDirty,
-  appPreviewShapes,
+  textPreviewShapes,
   contrastGuidance,
   contrastWarning,
   countdownPassed,
@@ -26,6 +26,7 @@ import {
   inUsePlaylistNames,
   isTimeBased,
   offersTextLook,
+  previewPixels,
   previewShapes,
   previewZoneNote,
   sameOnceTidied,
@@ -349,6 +350,9 @@ describe("a text app's size, weight and alignment (CMS-200)", () => {
     expect(offersTextLook(false, plain, plain)).toBe(false);
     expect(offersTextLook(false, large, plain)).toBe(true);
     expect(offersTextLook(false, plain, large)).toBe(true);
+    const clock = app(1).content;
+    expect(clock.type).not.toBe('text');
+    expect(offersTextLook(true, clock, clock)).toBe(false);
   });
 
   it('sends a choice, and nothing once the choice is put back', () => {
@@ -445,8 +449,8 @@ describe('style and preview', () => {
     expect(shapes[3]?.shape.contentRect).toEqual({ x: 0, y: 0, width: 1920, height: 480 });
   });
 
-  it('offers an app two strips as well, before the screens (CMS-200)', () => {
-    const shapes = appPreviewShapes([
+  it('offers a text app two strips as well, before the screens (CMS-200)', () => {
+    const shapes = textPreviewShapes([
       { id: ID(3), name: 'Foyer', canvas: { width: 3840, height: 480 }, contentRect: null },
     ]);
     expect(shapes.map((shape) => shape.label)).toEqual([
@@ -458,6 +462,25 @@ describe('style and preview', () => {
       'Foyer · 3840 × 480',
     ]);
     expect(shapes[3]?.shape.canvas).toEqual({ width: 1920, height: 162 });
+  });
+
+  it('lays a text app with a size out in the pixels of its content area (CMS-200)', () => {
+    const settings = {
+      heading: 'Hi',
+      body: '',
+      textColour: '#ffffff',
+      backgroundColour: '#000000',
+    };
+    const plain = { type: 'text', settings } as const;
+    const sized = { type: 'text', settings: { ...settings, textSize: 'large' } } as const;
+    const canvas = { width: 3840, height: 480 };
+    const contentRect = { x: 0, y: 0, width: 1920, height: 480 };
+    const shape = { canvas, contentRect: null, contentRectOutOfBounds: false };
+    expect(previewPixels(sized, shape)).toEqual(canvas);
+    expect(previewPixels(sized, { ...shape, contentRect })).toEqual(contentRect);
+    // Every other app is laid out in the frame itself, as before.
+    expect(previewPixels(plain, shape)).toBeUndefined();
+    expect(previewPixels(app(1).content, shape)).toBeUndefined();
   });
 
   it('names the size that does not fit, and a smaller one only where there is one (CMS-200)', () => {

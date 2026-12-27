@@ -217,6 +217,22 @@ const localDateTimeArb = fc
 export const messageArb = textArb(APP_TEXT_LIMITS.body, { lines: APP_TEXT_LIMITS.body });
 
 /**
+ * The look of a Text app (CMS-200): none in half of the cases, as every app saved before it has and
+ * the only kind while MANIFEST_V8_ENABLED is off; otherwise any of its three settings.
+ */
+export const textLookArb = fc.oneof(
+  fc.constant({}),
+  fc.record(
+    {
+      textSize: fc.constantFrom(...TEXT_SIZES),
+      textWeight: fc.constant('normal' as const),
+      textAlign: fc.constantFrom('left' as const, 'right' as const),
+    },
+    { requiredKeys: [] },
+  ),
+);
+
+/**
  * Each built-in app with settings its schema accepts. The Text app's message may have as many
  * line feeds as its length holds (the field sets no other limit).
  */
@@ -256,17 +272,11 @@ export function appContentArb(): fc.Arbitrary<AppContent> {
       })
       .map((settings) => ({ type: 'qr' as const, settings })),
     fc
-      .record(
-        {
-          heading: textArb(APP_TEXT_LIMITS.heading),
-          body: messageArb,
-          ...style,
-          textSize: fc.constantFrom(...TEXT_SIZES),
-          textWeight: fc.constant('normal' as const),
-          textAlign: fc.constantFrom('left' as const, 'right' as const),
-        },
-        { requiredKeys: ['heading', 'body', 'textColour', 'backgroundColour'] },
+      .tuple(
+        fc.record({ heading: textArb(APP_TEXT_LIMITS.heading), body: messageArb, ...style }),
+        textLookArb,
       )
+      .map(([text, look]) => ({ ...text, ...look }))
       .filter((s) => s.heading !== '' || s.body !== '')
       .map((settings) => ({ type: 'text' as const, settings })),
   );

@@ -10,6 +10,7 @@ import {
   CountdownSettingsSchema,
   DateSettingsSchema,
   QrSettingsSchema,
+  TEXT_LOOK_KEYS,
   TextSettingsSchema,
   TickerSettingsSchema,
   ManifestV3Schema,
@@ -457,6 +458,14 @@ describe('built-in apps', () => {
     }
     // The other types take none of them.
     expect(ok(ClockSettingsSchema, { ...SETTINGS.clock, textAlign: 'left' })).toBe(false);
+  });
+
+  it('counts every setting a Text app gained since version 3 as its look (TEXT_LOOK_KEYS)', () => {
+    // One left out would be saved with the switch off, and then refused by every push: only a look
+    // asks for manifest version 8.
+    expect(Object.keys(TextSettingsSchema.shape).sort()).toEqual(
+      ['heading', 'body', 'textColour', 'backgroundColour', ...TEXT_LOOK_KEYS].sort(),
+    );
   });
 
   it('tells a Text app with a look of its own from every other app (hasTextLook)', () => {

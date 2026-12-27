@@ -242,6 +242,34 @@ describe('text too long for the size chosen', () => {
     expect(drawing.messageSize).toBeGreaterThanOrEqual(1080 / 12 - 0.1);
   });
 
+  // Alone, the heading is what must stay readable: not a message size at which nothing is drawn.
+  it.each([
+    [1080, 1080],
+    [1080, 1920],
+    [480, 1080],
+  ] as const)(
+    'keeps the words of a heading alone whole down to a 12th of the short side in %i x %i',
+    async (...shape) => {
+      for (const heading of [
+        'WARNING MAINTENANCE WORK IN PROGRESS ON LEVELS TWO AND THREE',
+        'Congratulations',
+        'ACCOMMODATION',
+      ]) {
+        for (const textSize of SIZES) {
+          const drawing = await draw({ ...PLAIN, heading, body: '', textSize }, shape);
+          const what = `${textSize} ${heading}`;
+          expect(['fits', 'smaller'], what).toContain(drawing.fit);
+          expect(drawing.overflowing, what).toBe(false);
+          // Or at the size chosen, where that is under a 12th: Small on a square.
+          if (drawing.fit === 'smaller') {
+            expect(drawing.headingSize, what).toBeGreaterThanOrEqual(Math.min(...shape) / 12 - 0.1);
+          }
+          expect(outside(drawing), what).toEqual([]);
+        }
+      }
+    },
+  );
+
   // Whole, a longer word would have to shrink out of reading size and take the rest with it.
   it.each([20, 30, 40, 50, 60])(
     'splits an address of %i more characters at the size chosen, as automatic does, and says so',

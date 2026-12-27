@@ -2,10 +2,17 @@ import type { AppContent } from '@tinnox/contracts';
 import { renderApp, type AppView, type DirectoryFit, type TextSizeFit } from '@tinnox/app-render';
 import { useEffect, useRef } from 'react';
 import { useMediaQuery } from '../../shell/useMediaQuery.ts';
+import { cssVars, cx } from '../../ui/index.ts';
 import './apps.css';
 
 export interface AppPreviewProps {
   readonly content: AppContent;
+  /**
+   * Lays the app out in this many pixels and scales the drawing to the parent, so that text breaks
+   * and shrinks exactly where it does on a screen of that size: in a small frame, whole pixels cost
+   * a line its last word. Left out, the app is laid out in the parent's own pixels.
+   */
+  readonly pixels?: { readonly width: number; readonly height: number } | undefined;
   /** Told when the text starts or stops overflowing the box. */
   readonly onOverflow?: (overflowing: boolean) => void;
   /** Told after each layout of a text app with a size of its own how it fits at that size. */
@@ -25,6 +32,7 @@ export interface AppPreviewProps {
  */
 export function AppPreview({
   content,
+  pixels,
   onOverflow,
   onSizeFit,
   onDirectoryLayout,
@@ -65,10 +73,32 @@ export function AppPreview({
     if (page !== undefined) viewRef.current?.setPage(page);
   }, [page]);
 
+  const pixelsWide = pixels?.width;
+  useEffect(() => {
+    const box = boxRef.current;
+    const frame = box?.parentElement;
+    if (!box || !frame || pixelsWide === undefined) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry === undefined) return;
+      box.style.setProperty('--tx-app-scale', String(entry.contentRect.width / pixelsWide));
+    });
+    observer.observe(frame);
+    return () => {
+      observer.disconnect();
+    };
+  }, [pixelsWide]);
+
   return (
     <div
       ref={boxRef}
-      className="tx-app-preview"
+      className={cx('tx-app-preview', pixels !== undefined && 'tx-app-preview--pixels')}
+      style={
+        pixels &&
+        cssVars({
+          '--tx-app-width': `${String(pixels.width)}px`,
+          '--tx-app-height': `${String(pixels.height)}px`,
+        })
+      }
       aria-hidden="true"
       data-testid="app-preview"
       data-app-type={content.type}

@@ -72,6 +72,11 @@ const chosen = (screen: RenderResult) =>
         .element()
         .querySelector<HTMLInputElement>('input:checked')?.value,
   );
+/** The "Preview on" choices. */
+const previewed = (screen: RenderResult) =>
+  [...screen.getByTestId('app-editor-preview-shape').element().querySelectorAll('option')].map(
+    (shape) => shape.value,
+  );
 const drawn = (screen: RenderResult) => {
   const root = screen.getByTestId('app-preview').element().firstElementChild;
   if (root === null) throw new Error('no preview');
@@ -86,6 +91,13 @@ describe('the look of a Text app in the app editor', () => {
   it('shows an app saved before the choices as Auto, Bold and Centre, with nothing to save', async () => {
     const screen = await open(BEFORE);
     expect(chosen(screen)).toEqual(['auto', 'bold', 'centre']);
+    expect(previewed(screen)).toEqual([
+      'landscape',
+      'portrait',
+      'square',
+      'wide-strip',
+      'tall-strip',
+    ]);
     await expect.element(screen.getByTestId('app-editor-save')).toHaveAttribute('aria-disabled');
     expect([drawn(screen).fontWeight, drawn(screen).textAlign]).toEqual(['700', 'center']);
   });
@@ -143,6 +155,8 @@ describe('the look of a Text app in the app editor', () => {
     const screen = await open(BEFORE, 'editor', false);
     await expect.element(screen.getByTestId('app-editor-heading')).toBeVisible();
     expect(screen.getByRole('radiogroup').elements()).toEqual([]);
+    // Nor the two strips, which came with them.
+    expect(previewed(screen)).toEqual(['landscape', 'portrait', 'square']);
     await screen.getByTestId('app-editor-heading').fill('Lift open');
     await screen.getByTestId('app-editor-save').click();
     await expect.poll(() => patchApp.mock.calls.length).toBe(1);
@@ -215,6 +229,23 @@ describe('the look of a Text app in the app editor', () => {
     await expect.element(reduced).not.toBeInTheDocument();
   });
 
+  it('fills the frame of each shape at the size chosen, as without one', async () => {
+    const screen = await open({ ...BEFORE, textSize: 'medium' });
+    const preview = screen.getByTestId('app-preview');
+    const frame = screen.getByTestId('app-editor-preview-content');
+    const apart = () => {
+      const [a, b] = [preview, frame].map((el) => el.element().getBoundingClientRect());
+      if (a === undefined || b === undefined || b.width === 0) return Infinity;
+      return Math.max(
+        ...(['left', 'top', 'right', 'bottom'] as const).map((side) => Math.abs(a[side] - b[side])),
+      );
+    };
+    for (const shape of ['wide-strip', 'tall-strip', 'landscape', 'portrait']) {
+      await screen.getByTestId('app-editor-preview-shape').selectOptions(shape);
+      await expect.poll(apart, { message: shape }).toBeLessThan(0.5);
+    }
+  });
+
   it('says when a word is split', async () => {
     const body = `https://example.com/${'a'.repeat(40)}`;
     const screen = await open({ ...BEFORE, heading: '', body, textSize: 'large' });
@@ -242,6 +273,26 @@ describe('the look of a Text app in the app editor', () => {
     await expect
       .element(screen.getByRole('radiogroup', { name: 'Weight' }))
       .not.toHaveAttribute('aria-invalid');
+  });
+
+  it('leads from a refused choice to the option chosen, not to the first', async () => {
+    const screen = await open(BEFORE);
+    patchApp.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'validation_failed',
+        message: 'The request is not valid.',
+        fromApi: true,
+        details: [{ path: 'content.settings.textAlign', message: 'not switched on yet' }],
+      }),
+    );
+    await option(screen, 'Alignment', 'Right').click();
+    await screen.getByTestId('app-editor-save').click();
+    await screen
+      .getByTestId('app-editor-error-summary')
+      .getByRole('link', { name: 'Alignment' })
+      .click();
+    await expect.element(option(screen, 'Alignment', 'Right')).toHaveFocus();
   });
 
   it('speaks of the size chosen now only', async () => {
@@ -292,6 +343,7 @@ describe('the look of a Text app in the app editor', () => {
       </WithSession>,
     );
     await expect.element(screen.getByRole('radiogroup', { name: 'Speed' })).toBeVisible();
+    expect(previewed(screen)).toEqual(['landscape', 'portrait', 'square']);
     for (const group of GROUPS) {
       await expect.element(screen.getByRole('radiogroup', { name: group })).not.toBeInTheDocument();
     }

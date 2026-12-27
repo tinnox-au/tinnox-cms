@@ -70,7 +70,7 @@ export const FONT =
 const TICKER_FACTOR: Record<TickerSettings['speed'], number> = { slow: 2, medium: 3, fast: 4.5 };
 /**
  * A text app's message at each size is the square root of its box's area divided by this, its
- * heading 1.6 times that. By area, because a size then holds about as much text in a landscape
+ * heading `HEADING_RATIO` times that. By area, because a size then holds about as much text in a landscape
  * zone as in a portrait one: small nearly the longest text the app takes, medium a heading and
  * about 100 characters, large a short sentence. A thin band holds less (measured, CMS-200).
  */
@@ -79,6 +79,9 @@ const TEXT_SIZE_DIVISORS: Record<NonNullable<TextSettings['textSize']>, number> 
   medium: 12.5,
   large: 9,
 };
+
+/** A text app's heading is this many times its message. */
+const HEADING_RATIO = 1.6;
 
 /** The root's content box (inside its padding) and the sizes derived from its short side. */
 export interface Box {
@@ -229,7 +232,7 @@ function countdown(root: HTMLElement, s: CountdownSettings, ctx: Ctx): Drawn {
  *
  * With a size chosen, the text is drawn at it, a long heading wrapped, and shrinks only when it
  * does not fit, as any text does (`fitBreakingWords`). The readability floor is the size chosen
- * where that is smaller.
+ * where that is smaller. It is held by the message, or by the heading when there is no message.
  */
 function textBlock(
   root: HTMLElement,
@@ -240,9 +243,11 @@ function textBlock(
   const block = div({ width: '100%' });
   const head = div({}, heading);
   if (heading !== '') {
-    // The heading is at most 1.6 times the body size; at a size chosen, with or without a body.
-    if (body !== '' || textSize !== undefined) head.style.setProperty('font-size', '1.6em');
-    if (body !== '') head.style.setProperty('margin-bottom', '0.15em');
+    if (body !== '') {
+      // The heading is at most 1.6 times the body size.
+      head.style.setProperty('font-size', `${String(HEADING_RATIO)}em`);
+      head.style.setProperty('margin-bottom', '0.15em');
+    }
     block.append(head);
   }
   if (body !== '') block.append(div({ 'white-space': 'pre-line' }, body));
@@ -250,7 +255,10 @@ function textBlock(
   if (textSize !== undefined) {
     return {
       layout(b) {
-        const chosen = Math.sqrt(b.width * b.height) / TEXT_SIZE_DIVISORS[textSize];
+        // A heading alone has the size it has over a message.
+        const chosen =
+          (Math.sqrt(b.width * b.height) / TEXT_SIZE_DIVISORS[textSize]) *
+          (body === '' ? HEADING_RATIO : 1);
         const overflowing = fitBreakingWords(block, box, {
           max: chosen,
           min: Math.min(b.min, chosen),

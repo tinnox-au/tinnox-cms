@@ -141,6 +141,24 @@ describe('the environment switch (MANIFEST_V8_ENABLED)', () => {
     expect(result.issues[0]?.message).toContain('Auto, Bold and Centre');
   });
 
+  it('names the dates of a schedule first, and the text app once they are gone', () => {
+    const planned = (endDate: string | null) =>
+      planSchedule(
+        lists,
+        {
+          defaultPlaylistId: ID.listDefault,
+          events: [
+            { playlistId: ID.listBand, days: WEEKDAYS, start: '09:00', end: '17:00', endDate },
+          ],
+        },
+        { appsById: appsWith(LARGE), textLookEnabled: false, datesEnabled: false },
+      );
+    const reasons = (result: PlanPublicationResult) =>
+      result.ok ? [] : result.issues.map((issue) => [issue.path, issue.code]);
+    expect(reasons(planned('2026-12-24'))).toEqual([['events[0]', 'schedule_dates_not_enabled']]);
+    expect(reasons(planned(null))).toEqual([['events[0].items[1]', 'text_look_not_enabled']]);
+  });
+
   it('lets a text app without a look through while it is off', () => {
     expect(plan([image, text], {}, false).ok).toBe(true);
   });

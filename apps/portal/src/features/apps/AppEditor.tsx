@@ -26,18 +26,20 @@ import {
   appErrorsFromApi,
   appFieldLabel,
   appIsDirty,
-  appPreviewShapes,
   contrastWarning,
   countdownPassed,
   dateFormatLabel,
   headerField,
   isTimeBased,
   offersTextLook,
+  previewPixels,
+  previewShapes,
   previewZoneNote,
   NO_APP_ERRORS,
   sizeFitGuidance,
   TEXT_LOOK,
   textLookOf,
+  textPreviewShapes,
   usedInLabel,
   validateAppDraft,
   withTextLook,
@@ -199,7 +201,8 @@ export function AppEditor({ initial }: AppEditorProps) {
   }
 
   const displays = useLoad(loadDisplays);
-  const shapes = appPreviewShapes(displays.state.status === 'ready' ? displays.state.data : []);
+  const screens = displays.state.status === 'ready' ? displays.state.data : [];
+  const shapes = withLook ? textPreviewShapes(screens) : previewShapes(screens);
   const shape = shapes.find((option) => option.value === shapeValue) ?? shapes[0];
   // The overflow warning says more, so it stands alone.
   const sizeNote =
@@ -261,7 +264,8 @@ export function AppEditor({ initial }: AppEditorProps) {
           ? `[data-testid="directory-column-${row}-header"]`
           : field === 'rows' || field.startsWith('rows.')
             ? `[data-testid="directory-row-${row}-cell-${cell}"]`
-            : `.tx-app-field--${field} :is(input, textarea, select)`;
+            : // Of a group of options, the one chosen.
+              `.tx-app-field--${field} :is(input:not([type='radio']), input:checked, textarea, select)`;
     formRef.current?.querySelector<HTMLElement>(selector)?.focus();
   };
 
@@ -795,6 +799,7 @@ export function AppEditor({ initial }: AppEditorProps) {
                   // A view of its own for each shape, so a directory's layout is reported afresh.
                   key={shape.value}
                   content={shown}
+                  pixels={previewPixels(shown, shape.shape)}
                   onOverflow={onOverflow}
                   onSizeFit={(fit) => {
                     setSizeFit({ content: shown, shape: shape.value, fit });

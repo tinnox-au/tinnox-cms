@@ -428,11 +428,12 @@ export const TEXT_LOOK: readonly TextLookChoice[] = [
 ];
 
 /**
- * The editor shows the choices while they are switched on (`features.manifestV8` of the session,
- * CMS-199), and otherwise while the saved app or the form has one, so that it can be taken away.
+ * The editor of a text app shows the choices while they are switched on (`features.manifestV8` of
+ * the session, CMS-199), and otherwise while the saved app or the form has one, so that it can be
+ * taken away.
  */
 export function offersTextLook(switchedOn: boolean, saved: AppContent, draft: AppContent): boolean {
-  return switchedOn || hasTextLook(saved) || hasTextLook(draft);
+  return draft.type === 'text' && (switchedOn || hasTextLook(saved) || hasTextLook(draft));
 }
 
 /** The option a text app has for a choice. */
@@ -547,10 +548,11 @@ export function previewShapes(
 }
 
 /**
- * The app editor's "Preview on" choices: those of `previewShapes` with a wide and a tall strip,
- * as a layout's thin zones are, in which less text fits (CMS-200).
+ * The "Preview on" choices of a text app that is offered a size (`offersTextLook`): those of
+ * `previewShapes` with a wide and a tall strip, as a layout's thin zones are, in which less text
+ * fits (CMS-200).
  */
-export function appPreviewShapes(
+export function textPreviewShapes(
   displays: Parameters<typeof previewShapes>[0],
 ): readonly PreviewShapeOption[] {
   const shapes = previewShapes(displays);
@@ -561,6 +563,19 @@ export function appPreviewShapes(
     { value: 'tall-strip', label: 'Tall strip 480 × 1080', shape: whole(480, 1080) },
     ...shapes.slice(screens),
   ];
+}
+
+/**
+ * The pixels to lay the preview out in, when it must break and shrink the text exactly where the
+ * screen does: for a text app with a size of its own, because the editor says how it fits (CMS-200).
+ * Undefined for every other app, which is laid out in the frame itself.
+ */
+export function previewPixels(
+  content: AppContent,
+  { canvas, contentRect }: CanvasPreviewShape,
+): { readonly width: number; readonly height: number } | undefined {
+  if (content.type !== 'text' || content.settings.textSize === undefined) return undefined;
+  return contentRect ?? canvas;
 }
 
 /** "Used in 2 playlists", "Not used". */
