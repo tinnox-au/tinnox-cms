@@ -1293,3 +1293,6 @@ from: CMS-17
 
 ### CMS-243
 from: CMS-218
+
+**Notes**
+- 28 Dec: Also from the last review of pull request 390, all Low: correct plan 14.62 (a destination's name can lie partly under the no-internet line on a wide screen); a test at 1366x768 with 150 % text; the pin under the level buttons on 2 routes.
