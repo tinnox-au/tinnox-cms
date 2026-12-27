@@ -45,8 +45,18 @@
   align-items: center;
   gap: 0.125rem;
   max-width: 6.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
   pointer-events: none;
   text-align: center;
+}
+
+/* The page's own ring, with a second colour inside it: the map under it can be of any colour. */
+.map-shop:focus-visible,
+.map-amenity:focus-visible {
+  border-radius: 0.25rem;
+  box-shadow: 0 0 0 3px var(--bg);
 }
 
 /* A shop's label is no wider than its shop (map-view.ts sets the room for the zoom). */

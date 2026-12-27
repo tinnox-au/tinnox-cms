@@ -236,6 +236,13 @@ export function startApp(deps: AppDependencies): void {
     host.addEventListener('focusin', () => document.body.classList.add('is-in-picker'));
   }
 
+  /** The places a press on the map can choose: any as the start, no kiosk as the destination. */
+  const tellChoosable = () => {
+    const ends = new Set(state.site?.destinations.map(({ ref }) => ref));
+    const start = pickerShown(opened, state) === 'start';
+    mapView?.setChoosable((ref) => start || ends.has(ref));
+  };
+
   let pickerBefore: Picking | null = null;
   /** The sheet: a picker, or the route's summary and steps. */
   const renderSheet = (view: SessionView) => {
@@ -248,7 +255,10 @@ export function startApp(deps: AppDependencies): void {
     destinationPicker?.setClosable(destinationAsked(state));
     document.body.classList.toggle('is-choosing', shown !== null);
     // Another picker, or none: nobody has been in it yet.
-    if (shown !== pickerBefore) document.body.classList.remove('is-in-picker');
+    if (shown !== pickerBefore) {
+      document.body.classList.remove('is-in-picker');
+      tellChoosable();
+    }
     pickerBefore = shown;
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
     const summary = view.summary;
@@ -678,6 +688,7 @@ export function startApp(deps: AppDependencies): void {
       mapView = null;
     }
     if (mapView === null) withoutMap();
+    tellChoosable();
     render();
   };
 

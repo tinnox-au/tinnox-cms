@@ -10,11 +10,18 @@ import { checkSite } from './core/site.ts';
 import type { LinkLoad } from './platform/page-source.ts';
 import { createMapView } from './ui/map-view.ts';
 
-export const checked = (() => {
-  const result = checkSite({ kind: 'v2', document: JSON.parse(demoText) as unknown });
+/** The centre checked, as it is or with places of other kinds. */
+export function centreWith(kinds: Readonly<Record<string, string>> = {}) {
+  const document = JSON.parse(demoText) as {
+    places: { features: { properties: { name: string; kind: string } }[] };
+  };
+  for (const { properties } of document.places.features)
+    properties.kind = kinds[properties.name] ?? properties.kind;
+  const result = checkSite({ kind: 'v2', document });
   if (!result.ok) throw new Error('dev-map-v2/shopping-centre.json no longer passes the checker');
   return result.checked;
-})();
+}
+export const checked = centreWith();
 
 export const placeCalled = (name: string) => {
   const found = checked.map.places.features.find(({ properties }) => properties.name === name);
@@ -43,10 +50,11 @@ export const byId = (id: string): HTMLElement => {
 export async function openCentre(
   values = '',
   overrides: Partial<AppDependencies> = {},
+  load: LinkLoad = LINK,
 ): Promise<MapLibreMap> {
   const link = parseFragment(`#t=${'A'.repeat(43)}${values}`);
   const made = vi.spyOn(MapLibreMap.prototype, 'addControl');
-  startWhole(LINK, { link, createMapView, ...overrides });
+  startWhole(load, { link, createMapView, ...overrides });
   await vi.waitFor(() => {
     expect((made.mock.contexts[0] as MapLibreMap | undefined)?.loaded()).toBe(true);
   }, 15_000);

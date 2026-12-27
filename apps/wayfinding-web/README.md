@@ -151,8 +151,9 @@ keyboard, or a screen reader.
   come and go; it goes to the first step's level only when the start, the destination or the
   way of travelling changes. North is always up; names appear on the map when zoomed in,
   and a start and destination always. A tap on a place's marker, or inside a shop, chooses it:
-  as the start while the start's picker is open, else as the destination. The lists remain the
-  way to choose by keyboard or screen reader: a marker takes no focus.
+  as the start while the start's picker is open, else as the destination. The markers are
+  buttons too: one stop of the Tab key, the arrow keys between those in sight, Enter or a screen
+  reader's press to choose. A finger or a mouse on one is the map's (it pans from there too).
 - **Directions**: the route's steps as an ordered list, each rendered from the directions'
   `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
   never reads as an instruction; never HTML), with the level it is on. Choosing a step shows its

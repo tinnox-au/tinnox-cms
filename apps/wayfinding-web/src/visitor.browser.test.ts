@@ -239,7 +239,7 @@ describe('a map that cannot be drawn', () => {
 
   it('is a page without a map when the map’s own file does not arrive after the page', async () => {
     let failed: () => void = () => undefined;
-    const view = { show: vi.fn(), recentre: vi.fn(), focusStep: vi.fn() };
+    const view = { show: vi.fn(), recentre: vi.fn(), focusStep: vi.fn(), setChoosable: vi.fn() };
     startWhole(centre(), {
       createMapView: (_container, _map, _tapped, { onFailed }) => {
         failed = onFailed;

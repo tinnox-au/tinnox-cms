@@ -116,6 +116,8 @@ export interface MapView {
   recentre(view: SessionView): void;
   /** Fits the map to the chosen step's line, when it is on the level on screen. */
   focusStep(view: SessionView): void;
+  /** Which places a press can choose now: the buttons of the others say that they cannot be. */
+  setChoosable(choosable: (ref: string) => boolean): void;
 }
 
 /** Room kept between a shop's label and its walls, in pixels. */
@@ -286,6 +288,13 @@ export function createMapView(
       shown: null,
     });
     onMap.addTo(view);
+    // Enter, Space or a screen reader: a finger or a mouse presses the map (below), which must not
+    // take this for a press on what is drawn at its corner.
+    marker.element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onPlaceTapped(place.properties.ref);
+    });
+    marker.element.addEventListener('keydown', (event) => goAlong(event, marker.element));
   }
   const placesOnLevel = new Map<string, number>();
   for (const label of labels.values()) {
@@ -383,9 +392,12 @@ export function createMapView(
     if (zoom === undefined) return inset;
     const [[west, south], [east, north]] = bounds;
     const perDegree = (512 * 2 ** zoom) / 360;
-    setLabels(target, zoom);
-    const { offsetWidth: wide, offsetHeight: high } = start.marker.element;
-    setLabels(target);
+    let [wide, high] = [0, 0];
+    keepFocus(false, () => {
+      setLabels(target, zoom);
+      ({ offsetWidth: wide, offsetHeight: high } = start.marker.element);
+      setLabels(target);
+    });
     // Where the start is once the map is fitted, from the map's top left.
     const [lon, lat] = start.anchor;
     const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
@@ -506,10 +518,11 @@ export function createMapView(
   };
 
   /**
-   * What the zoom buttons, the level pills and the sheet cover, in pixels of the map, for the
-   * symbols, whose middles are SIGN_MIDDLE_PX under the places they are reckoned by.
+   * What the zoom buttons, the level pills and the sheet cover, in pixels of the map, `up` from
+   * where it is: for the symbols, whose middles are SIGN_MIDDLE_PX under the places they are
+   * reckoned by.
    */
-  const coveredForSigns = (): LabelBox[] => {
+  const covered = (up: number): LabelBox[] => {
     const from = container.getBoundingClientRect();
     return [
       container.querySelector('.map-zoom'),
@@ -520,9 +533,9 @@ export function createMapView(
       const { left, top, right, bottom } = node.getBoundingClientRect();
       return {
         left: left - from.left,
-        top: top - from.top - SIGN_MIDDLE_PX,
+        top: top - from.top - up,
         right: right - from.left,
-        bottom: bottom - from.top - SIGN_MIDDLE_PX,
+        bottom: bottom - from.top - up,
       };
     });
   };
@@ -584,7 +597,7 @@ export function createMapView(
     const placed = placeSigns(
       signs,
       spots.filter(({ rank }) => rank < 0),
-      signs.length === 0 ? [] : coveredForSigns(),
+      signs.length === 0 ? [] : covered(SIGN_MIDDLE_PX),
     );
     const placedById = new Map(placed.map((spot) => [spot.id, spot]));
     for (const { id, x, y } of signs) {
@@ -623,6 +636,86 @@ export function createMapView(
     }
   };
 
+  /** Where a label that is shown is drawn, in pixels of the map: its badge, or its symbol. */
+  const spotOf = (label: Label): { readonly x: number; readonly y: number } => {
+    const point = view.project(label.anchor);
+    const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
+    return { x: point.x + label.moved[0], y: point.y + label.moved[1] + down };
+  };
+
+  // The places on the map with a keyboard: one of those in sight is the stop of the Tab key, and
+  // the arrow keys go to the next to that side.
+  let tabStop: HTMLElement | null = null;
+  const setTabStop = (element: HTMLElement | null) => {
+    if (tabStop !== null) tabStop.tabIndex = -1;
+    tabStop = element;
+    if (tabStop !== null) tabStop.tabIndex = 0;
+  };
+  const inSight = () => {
+    const over = covered(0);
+    return [...labels.values()].flatMap((label) => {
+      if (label.shown === null || label.shown === 'none') return [];
+      const spot = spotOf(label);
+      const { x } = spot;
+      // Any other symbol hangs from its place as well, and is tapped there (below).
+      const hangs = label.widthM === null && !isWayfindingEmergencyKind(label.kind);
+      const y = spot.y + (hangs ? SIGN_MIDDLE_PX : 0);
+      const seen =
+        x >= 0 &&
+        x <= container.clientWidth &&
+        y >= 0 &&
+        y <= container.clientHeight &&
+        !over.some((box) => x > box.left && x < box.right && y > box.top && y < box.bottom);
+      return seen ? [{ element: label.marker.element, x, y }] : [];
+    });
+  };
+  const goAlong = (event: KeyboardEvent, from: HTMLElement) => {
+    const [axis, step] =
+      event.key === 'ArrowRight'
+        ? (['x', 1] as const)
+        : event.key === 'ArrowLeft'
+          ? (['x', -1] as const)
+          : event.key === 'ArrowDown'
+            ? (['y', 1] as const)
+            : event.key === 'ArrowUp'
+              ? (['y', -1] as const)
+              : [null, 0];
+    if (axis === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // The map would pan.
+    event.preventDefault();
+    event.stopPropagation();
+    const other = axis === 'x' ? 'y' : 'x';
+    const order = inSight().sort((a, b) => a[axis] - b[axis] || a[other] - b[other]);
+    const next = order[order.findIndex(({ element }) => element === from) + step]?.element;
+    if (next === undefined) return;
+    setTabStop(next);
+    next.focus({ preventScroll: true });
+    container.scrollIntoView({ block: 'nearest' });
+  };
+  /**
+   * Sets labels, and keeps the focus of one of them. Who had it is read first: a browser takes it
+   * from a hidden element as soon as the page is laid out. A place that is gone gives it to the
+   * map; with the map at rest, one that is out of sight does as well, and one in sight is the stop
+   * of the Tab key.
+   */
+  const keepFocus = (atRest: boolean, set: () => void) => {
+    const held = [...labels.values()].find(
+      ({ marker }) => marker.element === document.activeElement,
+    )?.marker.element;
+    set();
+    const seen = atRest ? inSight().map(({ element }) => element) : [];
+    if (held !== undefined) {
+      const gone = held.hidden || (atRest && !seen.includes(held));
+      const holder = gone ? view.getCanvas() : held;
+      if (document.activeElement !== holder) holder.focus({ preventScroll: true });
+    }
+    if (!atRest) return;
+    const stop = held ?? tabStop;
+    setTabStop(seen.find((element) => element === stop) ?? seen[0] ?? null);
+  };
+  const relabel = (target: SessionView, atRest: boolean) =>
+    keepFocus(atRest, () => setLabels(target));
+
   const draw = (target: SessionView) => {
     const live = view.getSource<GeoJSONSource>(LIVE_SOURCE);
     if (live === undefined) return;
@@ -648,10 +741,7 @@ export function createMapView(
     for (const [id, label] of labels) {
       if (label.shown === null || label.shown === 'none') continue;
       if (onLine && !isWayfindingEmergencyKind(label.kind)) continue;
-      const point = view.project(label.anchor);
-      const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
-      const [x, y] = [point.x + label.moved[0], point.y + label.moved[1] + down];
-      spots.push({ id, x, y, rank: 0 });
+      spots.push({ id, ...spotOf(label), rank: 0 });
     }
     const tapped = spotAt(spots, event.point.x, event.point.y);
     const marker = tapped === null ? undefined : labels.get(tapped);
@@ -702,7 +792,7 @@ export function createMapView(
     repaint();
     if (latest !== null) {
       draw(latest);
-      setLabels(latest);
+      relabel(latest, true);
     }
     runPendingFit();
   };
@@ -721,19 +811,21 @@ export function createMapView(
     if (labelFrame !== 0) return;
     labelFrame = requestAnimationFrame(() => {
       labelFrame = 0;
-      if (latest !== null) setLabels(latest);
+      if (latest === null) return;
+      relabel(latest, false);
     });
   });
 
   // And once the map has come to rest, for the emergency symbols that something then covers.
   view.on('moveend', () => {
-    if (latest !== null) setLabels(latest);
+    if (latest === null) return;
+    relabel(latest, true);
   });
 
   // A name is measured to be fitted in its shop, so what was measured before the stylesheet came
   // is measured again: else names lie on one another until the visitor zooms.
   stylesheet.addEventListener('load', () => {
-    if (latest !== null) setLabels(latest);
+    if (latest !== null) relabel(latest, !view.isMoving());
   });
 
   darkQuery.addEventListener('change', repaint);
@@ -759,7 +851,7 @@ export function createMapView(
       latest = next;
       if (styleReady) draw(next);
       showDot(next.marker);
-      setLabels(next);
+      relabel(next, !view.isMoving());
     },
     recentre(next) {
       fit(next);
@@ -773,6 +865,12 @@ export function createMapView(
         fitTo(bounds, ROUTE_MAX_ZOOM);
         autoFitted = false;
       });
+    },
+    setChoosable(choosable) {
+      for (const { marker, ref } of labels.values()) {
+        if (choosable(ref)) marker.element.removeAttribute('aria-disabled');
+        else marker.element.setAttribute('aria-disabled', 'true');
+      }
     },
   };
 }
