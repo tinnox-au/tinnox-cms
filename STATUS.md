@@ -205,6 +205,7 @@ None.
 - 27 Dec: Phase 1 written on branch claude/outside-data-apps-f284b6, not pushed: design and P2-06 review in docs/portal-v2/stage-c-outside-data-apps.md, checked by a separate Opus pass. Nothing decided or built; ten decisions wait for Michael (its section 10).
 - 27 Dec: Michael's answers: a separate data fetcher may fetch, on the test server only until its firewall is proven there. WeatherAPI.com's free plan now, the paid plan after the first confirmed customer.
 - 27 Dec: RSS starts with sites TINNOX staff approved. One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
+- 27 Dec: 27 Dec: pull request 379 is open for review, nothing merged or deployed: the data fetcher's box for weather (built against stand-ins, no request to the provider) and the design corrected to Michael's answers. The manifest part, migration, API, player and portal wait for the version 9 base.
 
 ### CMS-6
 from: CMS-1
