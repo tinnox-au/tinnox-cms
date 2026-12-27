@@ -26,6 +26,7 @@ import {
   nearestOnSegment,
   roundCoordinate,
   toMetres,
+  type LocalFrame,
 } from './wayfinding-metres.ts';
 import { wayfindingRoomsFollowing, type WayfindingRoomFollows } from './wayfinding-rooms.ts';
 
@@ -96,6 +97,26 @@ const VALUE_NAMES: Record<WayfindingPlaceThing, string> = {
   level: 'The level',
   category: 'The category',
 };
+
+type Level = CheckedWayfindingMap['map']['levels']['features'][number];
+
+/** Inside the level's outline, or on it: a door stands in the wall. */
+function insideLevel(
+  frame: LocalFrame,
+  { geometry, properties }: Level,
+  to: DeepReadonly<WayfindingCoordinate>,
+): boolean {
+  if (inPolygon(to, geometry.coordinates)) return true;
+  const p = toMetres(frame, to[0], to[1]);
+  const { snapM } = WAYFINDING_V2_CHECKS[properties.outdoor ? 'outdoor' : 'indoor'];
+  return geometry.coordinates.some((ring) =>
+    ring.some((corner, n) => {
+      const [a, b] = [corner, item(ring, n === 0 ? ring.length - 1 : n - 1)];
+      const [from, until] = [toMetres(frame, a[0], a[1]), toMetres(frame, b[0], b[1])];
+      return nearestOnSegment(p, from, until).distance <= snapM;
+    }),
+  );
+}
 
 /** What a place with no name yet is called in a refusal. */
 const NEW_PLACE = 'New place';
@@ -202,19 +223,17 @@ export function applyWayfindingPlaceEdits(
   /** For each place, the edit that set each thing of it. */
   const setBy = new Map<number, Map<WayfindingPlaceEditKind, number>>();
 
-  /** Inside the level's outline, or on it: a door stands in the wall. */
-  const onLevel = (place: Place, to: WayfindingCoordinate): boolean => {
-    const { geometry, properties } = levelOf(place);
-    if (inPolygon(to, geometry.coordinates)) return true;
-    const p = toMetres(frame, to[0], to[1]);
-    const { snapM } = WAYFINDING_V2_CHECKS[properties.outdoor ? 'outdoor' : 'indoor'];
-    return geometry.coordinates.some((ring) =>
-      ring.some((corner, n) => {
-        const [a, b] = [corner, item(ring, n === 0 ? ring.length - 1 : n - 1)];
-        const [from, until] = [toMetres(frame, a[0], a[1]), toMetres(frame, b[0], b[1])];
-        return nearestOnSegment(p, from, until).distance <= snapM;
-      }),
-    );
+  const onLevel = (place: Place, to: WayfindingCoordinate): boolean =>
+    insideLevel(frame, levelOf(place), to);
+
+  /** What is wrong with a value of a place that is added: a blank name, by where the place is. */
+  const addMessage = (given: unknown, issue: EditIssue | undefined): string => {
+    const { name, level } = membersOf(membersOf(given)['to']);
+    if (thingOf(given, issue) !== 'name' || typeof name !== 'string' || name.trim() !== '') {
+      return valueMessage(given, issue);
+    }
+    const on = typeof level === 'string' ? levels.get(level)?.properties.name : undefined;
+    return `A new place${on === undefined ? '' : ` on ${on}`} has no name.`;
   };
 
   const addPlace = (edit: WayfindingPlaceAdd, index: number) => {
@@ -258,7 +277,7 @@ export function applyWayfindingPlaceEdits(
         index,
         ref: typeof ref === 'string' ? ref : null,
         code: 'value_refused',
-        message: valueMessage(given, issue),
+        message: addMessage(given, issue),
         ...(thing === undefined ? {} : { thing }),
       });
       if (thing !== 'name') return;
@@ -388,6 +407,16 @@ export function applyWayfindingPlaceEdits(
     ok: false,
     refusals: refusals.toSorted((a, b) => (a.index ?? last) - (b.index ?? last)),
   };
+}
+
+/** Whether a place may stand at a coordinate of this level, by its outline, as the edits judge it. */
+export function wayfindingOnLevel(
+  map: CheckedWayfindingMap['map'],
+  levelRef: string,
+): (to: DeepReadonly<WayfindingCoordinate>) => boolean {
+  const frame = localFrame(wayfindingMapCentre(map));
+  const level = map.levels.features.find(({ properties }) => properties.ref === levelRef);
+  return (to) => level !== undefined && insideLevel(frame, level, to);
 }
 
 /** Metres east and north of a map's centre: what a picture of the map draws in. */

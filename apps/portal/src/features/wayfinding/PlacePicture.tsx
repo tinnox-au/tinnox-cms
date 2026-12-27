@@ -1,6 +1,6 @@
 import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
 import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
-import { useCallback, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
 import type { PlaceRow } from '../../lib/wayfindingPlaces.ts';
 import { Button, cx, IconButton } from '../../ui/index.ts';
 import { Minus, Plus } from '../../ui/icons.ts';
@@ -50,7 +50,6 @@ interface Press {
   /** The press moves the place, or the picture; a touch elsewhere only taps. */
   readonly drags: boolean;
   readonly client: Point;
-  readonly at: Point;
   readonly centre: Point;
   moved: boolean;
 }
@@ -199,6 +198,8 @@ export function PlacePicture({
   const { size, measure } = useSize();
   const { width } = size;
   const press = useRef<Press | null>(null);
+  /** The last press moved the picture or a place: the click after it is none. */
+  const dragged = useRef(false);
   const svg = useRef<SVGSVGElement | null>(null);
   const setSvg = useCallback(
     (element: SVGSVGElement | null) => {
@@ -218,7 +219,7 @@ export function PlacePicture({
   /** Metres in one CSS px. */
   const px = view.width / width;
 
-  const pointAt = (event: PointerEvent<SVGSVGElement>): Point => {
+  const pointAt = (event: MouseEvent<SVGSVGElement>): Point => {
     const box = event.currentTarget.getBoundingClientRect();
     return {
       x: centre.x + ((event.clientX - box.left) / box.width - 0.5) * view.width,
@@ -240,16 +241,15 @@ export function PlacePicture({
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;
-    const at = pointAt(event);
-    const place = placing ? null : placeAt(at);
+    const place = placing ? null : placeAt(pointAt(event));
     const touch = event.pointerType === 'touch';
     const drags = place === null ? !touch : !locked && (!touch || place === selected);
+    dragged.current = false;
     press.current = {
       pointerId: event.pointerId,
       place,
       drags,
       client: { x: event.clientX, y: event.clientY },
-      at,
       centre,
       moved: false,
     };
@@ -285,6 +285,7 @@ export function PlacePicture({
     if (!current.moved && Math.hypot(dx, dy) < THRESHOLD_PX) return;
     if (!current.moved && current.place !== null) select(current.place, current);
     current.moved = true;
+    dragged.current = true;
     if (current.place === null) {
       setPanned({ x: current.centre.x - dx * px, y: current.centre.y - dy * px });
     } else {
@@ -297,9 +298,6 @@ export function PlacePicture({
     if (current === null) return;
     press.current = null;
     setDragging(null);
-    if (kept && placing && !current.moved && !locked) {
-      onPlace(metres.coordinateOf({ eastM: current.at.x, northM: -current.at.y }));
-    }
     if (!kept || current.place === null) return;
     if (!current.moved) {
       select(current.place, current);
@@ -307,6 +305,14 @@ export function PlacePicture({
       const { x, y } = draggedTo(current, current.place, event);
       onMove(current.place.ref, metres.coordinateOf({ eastM: x, northM: -y }));
     }
+  };
+
+  // On the click, not when the pointer is let go: after a tap the browser still sends a mouse press,
+  // which would take the focus from the new place's name again.
+  const onClick = (event: MouseEvent<SVGSVGElement>) => {
+    if (!placing || locked || dragged.current) return;
+    const { x, y } = pointAt(event);
+    onPlace(metres.coordinateOf({ eastM: x, northM: -y }));
   };
 
   const zoomTo = (next: number) => {
@@ -353,6 +359,7 @@ export function PlacePicture({
         data-testid="places-picture"
         data-dragging={dragging === null ? undefined : ''}
         data-placing={placing ? '' : undefined}
+        onClick={onClick}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => {
@@ -386,7 +393,7 @@ export function PlacePicture({
                 transform={`translate(${String(x)} ${String(y)}) scale(${String(px)})`}
                 data-ref={row.ref}
                 data-audience={row.audience}
-                data-movable={isSelected && !locked ? '' : undefined}
+                data-movable={isSelected && !locked && !placing ? '' : undefined}
               >
                 <circle className="tx-places-picture__hit" r={HIT_PX} />
                 {changed.has(wayfindingRefKey(row.ref)) && (

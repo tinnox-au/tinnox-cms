@@ -435,8 +435,25 @@ describe('a place that is added', () => {
       ['value_refused', 'name'],
       ['outside_level', 'position'],
     ]);
-    expect(found[0]?.message).toBe('Place name is required.');
+    expect(found[0]?.message).toBe('A new place on Ground Floor has no name.');
     expect(found[1]?.message).toMatch(/^“New place” would be outside Ground Floor/);
+  });
+
+  it('is told apart by its level from another one with no name', () => {
+    const nameless = [
+      add([12, 2], { name: '' }),
+      add([12, 2], { name: ' ', level: 'l1' }, 'new-2'),
+      // A level this version has not: nothing to name it by.
+      add([12, 2], { name: '', level: 'gone' }, 'new-3'),
+      add([12, 2], { name: 'a\u0000b' }, 'new-4'),
+    ];
+    const said = refusals(nameless).filter(({ thing }) => thing === 'name');
+    expect(said.map(({ message }) => message)).toEqual([
+      'A new place on Ground Floor has no name.',
+      'A new place on Level 1 has no name.',
+      'A new place has no name.',
+      'Place name must not contain control characters.',
+    ]);
   });
 
   it('T24: publishes no hidden room it stands in, and says so', () => {

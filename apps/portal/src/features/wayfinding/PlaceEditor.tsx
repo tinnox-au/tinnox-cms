@@ -25,8 +25,8 @@ import {
   editKey,
   findPlaces,
   newPlaceEdit,
+  newPlaceStart,
   openVersion,
-  pathStart,
   pendingEdits,
   placeRows,
   positionRefusal,
@@ -307,10 +307,10 @@ export function PlaceEditor({
     setPlacing(false);
     nameNext.current = true;
   };
-  /** Where the panel's button puts it: at the place chosen on this level, else on a path. */
-  const beside = selected?.levelRef === levelRef ? selected : null;
-  const onPath = useMemo(() => pathStart(document, levelRef), [document, levelRef]);
-  const start = beside?.position ?? onPath;
+  const start = useMemo(
+    () => (placing ? newPlaceStart(document, levelRef, selected) : null),
+    [placing, document, levelRef, selected],
+  );
 
   const addRef = useRef<HTMLButtonElement>(null);
   const addingRef = useRef<HTMLDivElement>(null);
@@ -525,10 +525,8 @@ export function PlaceEditor({
                 {placing && (
                   <AddPlacePanel
                     panelRef={addingRef}
-                    at={beside ?? (onPath === null ? null : 'path')}
-                    onPut={() => {
-                      if (start !== null) put(start);
-                    }}
+                    start={start}
+                    onPut={put}
                     onCancel={() => {
                       setMoveRefused(null);
                       setPlacing(false);

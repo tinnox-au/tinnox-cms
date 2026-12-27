@@ -14,6 +14,7 @@
  */
 import {
   isWayfindingEmergencyKind,
+  WAYFINDING_EMERGENCY_NAMES,
   wayfindingRefKey,
   type WayfindingAppDto,
   type WayfindingAudience,
@@ -31,6 +32,7 @@ import {
   applyWayfindingPlaceEdits,
   WAYFINDING_SCREEN_KIND_ORDER,
   wayfindingMapMetres,
+  wayfindingOnLevel,
   type CheckedWayfindingMap,
   type WayfindingCheckProfile,
   type WayfindingPlaceEditRefusal,
@@ -38,6 +40,7 @@ import {
 import { formatTimestamp } from './format.ts';
 import {
   checkForEditing,
+  emergencyMark,
   mapWarnings,
   roomsFollowing,
   type EditingCheck,
@@ -282,15 +285,37 @@ export const newPlaceEdit = (
   },
 });
 
-/** Where a place can start without a pointer: on a path of the level, one visitors use first. */
-export function pathStart(
+/** Where the button puts a new place: at a place of the level, or on one of its paths. */
+export interface NewPlaceStart {
+  readonly at: PlaceRow | 'path';
+  readonly position: WayfindingCoordinate;
+}
+
+/**
+ * Where a place can start without a pointer: where the `chosen` one stands, else on a path of the
+ * level, one visitors use first. A path may leave the outline of its level, and a place may not:
+ * `picture` when no point of a path is inside it. Null for a level with no path, where no place
+ * can stand.
+ */
+export function newPlaceStart(
   map: CheckedWayfindingMap['map'],
   levelRef: string,
-): WayfindingCoordinate | null {
-  const here = map.paths.features.filter(({ properties }) => properties.level === levelRef);
-  const path = here.find(({ properties }) => properties.audience === 'public') ?? here[0];
-  const [lon, lat] = path?.geometry.coordinates[0] ?? [];
-  return lon === undefined || lat === undefined ? null : [lon, lat];
+  chosen: PlaceRow | null,
+): NewPlaceStart | 'picture' | null {
+  const paths = map.paths.features.filter(({ properties }) => properties.level === levelRef);
+  if (paths.length === 0) return null;
+  const onLevel = wayfindingOnLevel(map, levelRef);
+  if (chosen?.levelRef === levelRef && onLevel(chosen.position)) {
+    return { at: chosen, position: chosen.position };
+  }
+  for (const audience of ['public', 'hidden'] as const) {
+    for (const { geometry, properties } of paths) {
+      const point =
+        properties.audience === audience ? geometry.coordinates.find(onLevel) : undefined;
+      if (point !== undefined) return { at: 'path', position: [point[0], point[1]] };
+    }
+  }
+  return 'picture';
 }
 
 /** The draft's edit that adds this place, when the place is not saved yet. */
@@ -303,7 +328,8 @@ export const addOf = (edits: Edits, ref: string | null): WayfindingPlaceAdd | nu
 /**
  * `edits` with `edit` in place of the one that set the same thing. An edit back to what the map
  * holds, letter for letter, is no edit: a space typed at the end of a name still is one. A place
- * that is not saved yet is added with the value instead, so that it stays one change.
+ * that is not saved yet is added with the value instead, so that it stays one change. One that the
+ * map holds as it was added (saved, and the answer lost) is a place like any other from then on.
  */
 export function withEdit(
   rows: readonly PlaceRow[],
@@ -311,6 +337,13 @@ export function withEdit(
   edit: WayfindingPlaceEdit,
 ): Edits {
   const add = addOf(edits, edit.ref);
+  if (add !== null && isHeld(rowOf(rows, add.ref), add)) {
+    return withEdit(
+      rows,
+      edits.filter((other) => other !== add),
+      edit,
+    );
+  }
   if (add !== null || edit.edit === 'add') {
     // A kind no place is added with is the checker's to refuse, like every other value.
     const next = (
@@ -476,8 +509,11 @@ export function replacedElsewhere(
 /** What an edit does to something else, in a sentence. */
 export interface Effect {
   readonly key: string;
-  /** `public`: visitors will see more. `warning`: something else stops working. */
-  readonly tone: 'public' | 'warning';
+  /**
+   * `public`: visitors will see more. `emergency`: a place that is changed is one a person looks
+   * for in an emergency. `warning`: something else stops working.
+   */
+  readonly tone: 'public' | 'emergency' | 'warning';
   readonly message: string;
 }
 
@@ -557,13 +593,25 @@ export function checkDraft(
     row?.audience === 'public' && levels.has(row.levelRef);
   const now = new Map(after.map((row) => [wayfindingRefKey(row.ref), row]));
   const was = new Map(before.map((row) => [wayfindingRefKey(row.ref), row]));
+  const edited = new Set(pending.map(({ ref }) => wayfindingRefKey(ref)));
 
   for (const [key, row] of now) {
     if (shown(row) && !shown(was.get(key))) {
+      const kind = emergencyMark(row.kind);
       effects.push({
         key: `public:${key}`,
         tone: 'public',
-        message: `Visitors will see ${named(row)} once this version is published. They do not see it in the version you started from.`,
+        message: `Visitors will see ${named(row)}${kind === '' ? '' : `${kind},`} once this version is published. They do not see it in the version you started from.`,
+      });
+    } else if (edited.has(key) && isWayfindingEmergencyKind(row.kind)) {
+      effects.push({
+        key: `emergency:${key}`,
+        tone: 'emergency',
+        message: `${named(row)}: ${WAYFINDING_EMERGENCY_NAMES[row.kind]}. ${
+          shown(row)
+            ? 'Visitors will see it so once this version is published.'
+            : 'It is hidden from visitors.'
+        }`,
       });
     }
   }

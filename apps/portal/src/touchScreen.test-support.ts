@@ -25,3 +25,27 @@ export async function withTouch(test: () => Promise<void>): Promise<void> {
     await emulateTouch(false);
   }
 }
+
+/**
+ * A finger on the screen, through the browser's own input: it lands on the first point, passes the
+ * others and lifts on the last one. Unlike events a test dispatches, the browser then decides as on
+ * a phone whether the page scrolls, and sends the mouse events and the click of a tap after it.
+ * Points are the test frame's own, in CSS px, as `getBoundingClientRect` gives them.
+ */
+export async function touch(...points: readonly (readonly [x: number, y: number])[]) {
+  // The protocol counts from the corner of the page that holds the test's frame, drawn to scale.
+  const frame = window.frameElement?.getBoundingClientRect();
+  const scale = (frame?.width ?? window.innerWidth) / window.innerWidth;
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: readonly [number, number]) =>
+    cdp().send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints:
+        at === undefined
+          ? []
+          : [{ x: (frame?.left ?? 0) + at[0] * scale, y: (frame?.top ?? 0) + at[1] * scale }],
+    });
+  const [first, ...rest] = points;
+  await send('touchStart', first);
+  for (const point of rest) await send('touchMove', point);
+  await send('touchEnd');
+}

@@ -174,8 +174,12 @@
   font-weight: 700;
 }
 
-/* A finger moves the selected place; anywhere else on the picture it scrolls the page. */
+/*
+ * A finger moves the selected place; anywhere else on the picture it scrolls the page. A block,
+ * since touch-action has no effect on an inline element, which a <g> is otherwise.
+ */
 .tx-places-picture__place[data-movable] {
+  display: block;
   cursor: move;
   touch-action: none;
 }

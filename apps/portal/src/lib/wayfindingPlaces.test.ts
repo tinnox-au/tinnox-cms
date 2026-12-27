@@ -15,9 +15,9 @@ import {
   editedRows,
   findPlaces,
   newPlaceEdit,
+  newPlaceStart,
   openVersion,
   pendingEdits,
-  pathStart,
   placeRows,
   positionRefusal,
   replacedElsewhere,
@@ -25,6 +25,7 @@ import {
   versionLabel,
   withEdit,
   type DraftCheck,
+  type PlaceRow,
 } from './wayfindingPlaces.ts';
 
 // The seam is this module: a stored document and edits in, what the editor shows out. The yard is
@@ -252,7 +253,9 @@ describe('the checks before a save', () => {
     expect(said([{ edit: 'kind', ref: 'kiosk', to: 'office' }])).toEqual([]);
     // An emergency place is listed first of all, so it leaves nothing.
     for (const to of ['first_aid', 'aed', 'assembly_point'] as const) {
-      expect(said([{ edit: 'kind', ref: 'kiosk', to }])).toEqual([]);
+      expect(said([{ edit: 'kind', ref: 'kiosk', to }])).toEqual([
+        expect.stringMatching(/^“Visitor kiosk” \(Ground\): .*Visitors will see it so/),
+      ]);
     }
     // A place with a category is listed under it, whatever its kind.
     const document = inventedMap() as unknown as {
@@ -474,13 +477,34 @@ describe('a place that is added', () => {
     const saved = passed(checkDraft(opened, [add], NO_USES)).checked.map;
     expect(pendingEdits(rows, [add])).toEqual([add]);
     expect(pendingEdits(placeRows(saved), [add])).toEqual([]);
-    // Saved, the answer lost, and then changed here: said, and not dropped without a word.
+    // Saved, the answer lost, and then changed here: from now on it is a place like any other.
     const since = withEdit(placeRows(saved), [add], { edit: 'name', ref: add.ref, to: 'Koto' });
-    expect(pendingEdits(placeRows(saved), since)).toEqual(since);
-    const again = checkDraft(openVersion(wayfindingVersion(2), 2, saved), since, NO_USES);
-    expect(again).toMatchObject({ ok: false, refusals: [{ index: 0, code: 'place_exists' }] });
-    // It replaces nothing of somebody else's.
-    expect(replacedElsewhere(rows, placeRows(saved), since)).toEqual(new Set());
+    expect(since).toEqual([rename(add.ref, 'Koto')]);
+    const reopened = openVersion(wayfindingVersion(2), 2, saved);
+    const { checked } = passed(checkDraft(reopened, since, NO_USES));
+    expect(names(placeRows(checked.map))).toContain('Koto');
+    // Back to what was saved: nothing is left to undo.
+    expect(withEdit(placeRows(saved), since, rename(add.ref, 'Koto Sushi'))).toEqual([]);
+  });
+
+  it('is refused, not dropped without a word, when the version holds it otherwise', () => {
+    const add = made();
+    const saved = passed(checkDraft(opened, [add], NO_USES)).checked.map;
+    // Changed here before the lost answer was read, or by somebody else since.
+    const other: WayfindingPlaceAdd = { ...add, to: { ...add.to, name: 'Koto' } };
+    const reopened = openVersion(wayfindingVersion(2), 2, saved);
+    for (const edits of [
+      [other],
+      withEdit(placeRows(saved), [other], { edit: 'code', ref: add.ref, to: 'G.12' }),
+    ]) {
+      expect(pendingEdits(placeRows(saved), edits)).toEqual(edits);
+      expect(checkDraft(reopened, edits, NO_USES)).toMatchObject({
+        ok: false,
+        refusals: [{ index: 0, code: 'place_exists' }],
+      });
+      // It replaces nothing of somebody else's.
+      expect(replacedElsewhere(rows, placeRows(saved), edits)).toEqual(new Set());
+    }
   });
 
   it('says at once that it cannot stand somewhere, also while it has no name', () => {
@@ -495,9 +519,62 @@ describe('a place that is added', () => {
     );
   });
 
-  it('can start on a path of its level: a public one first, and none where the level has none', () => {
-    expect(pathStart(map, 'ground')).toEqual([135, -30]);
-    expect(pathStart(map, 'roof')).toBeNull();
+  describe('where it can start without a pointer', () => {
+    /** The yard with its paths as given: from and to by longitude, and who may use each. */
+    const start = (
+      lines: readonly (readonly [from: number, to: number, audience: string])[],
+      chosen: PlaceRow | null = null,
+    ) => {
+      const document = inventedMap() as unknown as {
+        paths: { features: { geometry: unknown; properties: Record<string, unknown> }[] };
+      };
+      const [path] = document.paths.features;
+      document.paths.features = lines.map(([from, to, audience]) => ({
+        ...path,
+        geometry: {
+          type: 'LineString',
+          coordinates: [
+            [from, -30],
+            [to, -30],
+          ],
+        },
+        properties: { ...path?.properties, audience },
+      }));
+      const yard = openVersion(wayfindingVersion(1), 1, document);
+      const found = newPlaceStart(yard.check.checked.map, 'ground', chosen);
+      if (found !== null && found !== 'picture') {
+        const add = newPlaceEdit('ground', found.position);
+        expect(positionRefusal(yard, [add], add.ref)).toBeNull();
+      }
+      return found;
+    };
+
+    it('is a path of its level, one visitors use before a hidden one', () => {
+      expect(
+        start([
+          [135.0006, 135.0003, 'hidden'],
+          [135.0003, 135, 'public'],
+        ]),
+      ).toEqual({ at: 'path', position: [135.0003, -30] });
+    });
+
+    it('is a point of the path inside the level’s outline, which a path may leave', () => {
+      const hidden = [135.0003, 135.0006, 'hidden'] as const;
+      expect(start([[134.999, 135.0003, 'public'], hidden])).toEqual({
+        at: 'path',
+        position: [135.0003, -30],
+      });
+      // Both ends outside: there is a path, and the picture or the list says where.
+      expect(start([[134.999, 135.0015, 'public']])).toBe('picture');
+    });
+
+    it('is the place chosen when it stands on this level, and nowhere on a level with no path', () => {
+      const kiosk = rows.find(({ ref }) => ref === 'kiosk') ?? null;
+      expect(newPlaceStart(map, 'ground', kiosk)).toMatchObject({ at: { ref: 'kiosk' } });
+      const outside = kiosk && { ...kiosk, position: [135.01, -30] as [number, number] };
+      expect(newPlaceStart(map, 'ground', outside)).toEqual({ at: 'path', position: [135, -30] });
+      expect(newPlaceStart(map, 'roof', kiosk)).toBeNull();
+    });
   });
 
   it('T24: is named as newly public before the save and at the publish, and only when it is shown', () => {
@@ -550,5 +627,61 @@ describe('a place that is added', () => {
       ),
     );
     expect(effects.filter(({ key }) => key.startsWith('category:'))).toEqual([]);
+  });
+});
+
+describe('T24: a place of an emergency kind', () => {
+  const become = (ref: string, to: 'aed' | 'first_aid'): WayfindingPlaceEdit => ({
+    edit: 'kind',
+    ref,
+    to,
+  });
+  const said = (edits: readonly WayfindingPlaceEdit[], from = opened) =>
+    passed(checkDraft(from, edits, NO_USES)).effects.map(({ tone, message }) => [tone, message]);
+
+  it('is named with its kind before the save when visitors will see it', () => {
+    expect(said([become('plant', 'aed')])).toEqual([
+      ['emergency', '“Plant room” (Ground): Defibrillator (AED). It is hidden from visitors.'],
+    ]);
+    expect(said([become('kiosk', 'first_aid')])).toEqual([
+      [
+        'emergency',
+        '“Visitor kiosk” (Ground): First aid. Visitors will see it so once this version is published.',
+      ],
+    ]);
+  });
+
+  it('is named with its kind when it becomes public, once, and at the publish', () => {
+    // A room added, saved, and only then made a defibrillator and shown.
+    const add = newPlaceEdit('ground', [135.0002, -30.00001]);
+    const saved = passed(
+      checkDraft(opened, [{ ...add, to: { ...add.to, name: 'North foyer' } }], NO_USES),
+    ).checked.map;
+    const edits: WayfindingPlaceEdit[] = [
+      become(add.ref, 'aed'),
+      { edit: 'audience', ref: add.ref, to: 'public' },
+    ];
+    const reopened = openVersion(wayfindingVersion(2), 2, saved);
+    expect(said(edits, reopened)).toEqual([
+      [
+        'public',
+        'Visitors will see “North foyer” (Ground), Defibrillator (AED), once this version is published. They do not see it in the version you started from.',
+      ],
+    ]);
+  });
+
+  it('is named with its kind whatever else of it changes, and not when nothing does', () => {
+    const document = inventedMap() as unknown as {
+      places: { features: { properties: Record<string, unknown> }[] };
+    };
+    Object.assign(document.places.features[1]?.properties ?? {}, { kind: 'aed' });
+    const yard = openVersion(wayfindingVersion(1), 1, document);
+    expect(said([rename('front-gate', 'North gate')], yard)).toEqual([]);
+    expect(said([rename('kiosk', 'Foyer')], yard)).toEqual([
+      [
+        'emergency',
+        '“Foyer” (Ground): Defibrillator (AED). Visitors will see it so once this version is published.',
+      ],
+    ]);
   });
 });

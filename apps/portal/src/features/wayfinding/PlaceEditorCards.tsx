@@ -1,4 +1,8 @@
-import { wayfindingRefKey, type WayfindingVersionDto } from '@tinnox/contracts';
+import {
+  wayfindingRefKey,
+  type WayfindingCoordinate,
+  type WayfindingVersionDto,
+} from '@tinnox/contracts';
 import type { Ref } from 'react';
 import {
   PLACE_KIND_LABELS,
@@ -6,6 +10,8 @@ import {
   versionLabel,
   type changeLines,
   type DraftCheck,
+  type Effect,
+  type newPlaceStart,
   type PlaceRow,
 } from '../../lib/wayfindingPlaces.ts';
 import { Undo2 } from '../../ui/icons.ts';
@@ -145,15 +151,15 @@ export function PlacesCard({
  */
 export function AddPlacePanel({
   panelRef,
-  at,
+  start,
   onPut,
   onCancel,
 }: {
   /** Takes the focus when the panel opens. */
   readonly panelRef: Ref<HTMLDivElement>;
-  /** The place chosen on this level, `path` with none, or null for a level with no path. */
-  readonly at: PlaceRow | 'path' | null;
-  readonly onPut: () => void;
+  /** Where the button puts it, by `newPlaceStart`. */
+  readonly start: ReturnType<typeof newPlaceStart>;
+  readonly onPut: (to: WayfindingCoordinate) => void;
   readonly onCancel: () => void;
 }) {
   return (
@@ -166,16 +172,22 @@ export function AddPlacePanel({
       data-testid="places-adding"
     >
       <p>
-        {at === null
+        {start === null
           ? 'This level has no path, so no route could reach a place on it. Choose another level.'
-          : 'Click on the picture where the new place stands. Without a mouse: put it down with the button, then move it by metres under “Position”.'}
+          : `Click on the picture where the new place stands. Without a mouse: ${start === 'picture' ? 'choose a place of this level in the list first, and a button here puts the new one where that one stands.' : 'put it down with the button, then move it by metres under “Position”.'}`}
       </p>
       <div className="tx-places-adding__actions">
-        {at !== null && (
-          <Button size="sm" onClick={onPut} data-testid="places-put">
-            {at === 'path'
+        {start !== null && start !== 'picture' && (
+          <Button
+            size="sm"
+            onClick={() => {
+              onPut(start.position);
+            }}
+            data-testid="places-put"
+          >
+            {start.at === 'path'
               ? 'Put it on a path of this level'
-              : `Put it at “${placeTitle(at.name)}”`}
+              : `Put it at “${placeTitle(start.at.name)}”`}
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={onCancel}>
@@ -283,6 +295,12 @@ export function ChangesCard({
   );
 }
 
+const EFFECT_TITLES: { readonly [T in Effect['tone']]: string } = {
+  public: 'Visitors will see more than before',
+  emergency: 'Check these emergency places',
+  warning: 'This changes something else',
+};
+
 /** "Before you save": what the checker says of the draft, and what the draft does to others. */
 export function ChecksCard({
   baseId,
@@ -305,19 +323,11 @@ export function ChecksCard({
           </Banner>
         )}
         {check.ok &&
-          (['public', 'warning'] as const).map((tone) => {
+          (['public', 'emergency', 'warning'] as const).map((tone) => {
             const effects = check.effects.filter((effect) => effect.tone === tone);
             return (
               effects.length > 0 && (
-                <Banner
-                  key={tone}
-                  tone="warn"
-                  title={
-                    tone === 'public'
-                      ? 'Visitors will see more than before'
-                      : 'This changes something else'
-                  }
-                >
+                <Banner key={tone} tone="warn" title={EFFECT_TITLES[tone]}>
                   <ul className="tx-places-notes" data-testid={`places-${tone}`}>
                     {effects.map((effect) => (
                       <li key={effect.key}>{effect.message}</li>
