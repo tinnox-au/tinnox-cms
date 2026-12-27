@@ -12,7 +12,10 @@ const DRAWINGS: Readonly<Record<StepIcon | 'swap' | 'search' | 'close', readonly
   left: ['M17 20v-7a3 3 0 0 0-3-3H6', 'M10 6l-4 4 4 4'],
   right: ['M7 20v-7a3 3 0 0 1 3-3h8', 'M14 6l4 4-4 4'],
   around: ['M9 20V9a4 4 0 0 1 8 0v4', 'M13 10l4 4 4-4'],
-  level: ['M4 19h4v-4h4v-4h4V7h4', 'M15 4h5v5'],
+  // A car with its two ways; steps; and a slope for an escalator, a ramp or a travelator.
+  lift: ['M5 3h14v18H5z', 'M9 10l3-3 3 3', 'M9 14l3 3 3-3'],
+  stairs: ['M4 19h4v-4h4v-4h4V7h4', 'M15 4h5v5'],
+  slope: ['M3 18h4.5L16 8h5', 'M17.5 4.5L21 8l-3.5 3.5'],
   arrive: [
     'M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10z',
     'M12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
