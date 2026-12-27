@@ -87,6 +87,29 @@ export function fitInsets(
   return { top: fitTop, right: fitRight, bottom: fitBottom, left: fitLeft };
 }
 
+/** Room left between a name and a line that lies over the map. */
+export const LINE_ROOM = 8;
+
+/**
+ * How far down (up, when less than 0) a fit is shifted, in pixels, so that `name` is not under one
+ * of `lines`, a line of words over the map's top or its foot. The boxes are from the map's top
+ * left. fitInsets alone cannot promise it: it scales what it keeps clear when the map is small, and
+ * a name can be taller than the shop it stands in.
+ */
+export function shiftClear(name: Box, lines: readonly Box[], height: number): number {
+  const line = lines.find(
+    ({ left, top, right, bottom }) =>
+      name.left < right + LINE_ROOM &&
+      left < name.right + LINE_ROOM &&
+      name.top < bottom + LINE_ROOM &&
+      top < name.bottom + LINE_ROOM,
+  );
+  if (line === undefined) return 0;
+  return line.top + line.bottom < height
+    ? line.bottom + LINE_ROOM - name.top
+    : line.top - LINE_ROOM - name.bottom;
+}
+
 /** The most a route is zoomed in to: a short route still shows the shops around it. */
 export const ROUTE_MAX_ZOOM = 19.5;
 

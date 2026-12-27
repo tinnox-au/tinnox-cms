@@ -76,8 +76,10 @@ async function open(shortName?: string): Promise<void> {
   await vi.waitFor(() => expect(document.querySelector(drawn)).not.toBeNull(), 15_000);
 }
 
+let letters: HTMLStyleElement | null = null;
 stopPagesAfterEach();
 afterEach(async () => {
+  letters?.remove();
   await network(false);
   document.documentElement.removeAttribute('style');
 });
@@ -248,6 +250,15 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     },
   );
 
+  /** The page and the map's names in these letters; in their own with none. */
+  const lettersOf = (font: string) => {
+    if (font === '') return;
+    const sheet = document.createElement('style');
+    sheet.textContent = `body, #map { font-family: ${font} !important; }`;
+    document.head.append(sheet);
+    letters = sheet;
+  };
+
   /** A press, a move of so many pixels to the right, and the end of it, where the page takes it. */
   const drag = (x: number, y: number, by: number) => {
     const on = document.elementFromPoint(x, y);
@@ -339,35 +350,59 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
   });
 
   // The starts that were under it, at one size or another, before the fit kept clear of it.
-  const WIDE = ['Bright Pharmacy', 'Information Desk', 'Bean Theory', 'Wren'];
+  const WIDE = ['Bright Pharmacy', 'Information Desk', 'Bean Theory', 'Wren', 'Main Entrance'];
   const PHONE = ['Volt', 'Orbit', 'Harlow', 'Ironwood', 'Tidal'];
-  it.each([
-    [1180, 820, WIDE],
-    [1024, 768, WIDE],
-    [390, 844, PHONE],
-    [320, 568, PHONE],
-  ])('hides no start of a route fitted after it came, at %i by %i', async (w, h, starts) => {
-    await page.viewport(w, h);
-    await open();
-    const line = await said();
-    choose('destination', 'Tansy');
-    for (const start of starts) {
-      if (byId('start-picker').hidden) byId('start-field').click();
-      choose('start', start);
-      const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
-      let [last, since] = ['', performance.now()];
-      await vi.waitFor(() => {
-        const now = label()?.style.transform ?? '';
-        if (now !== last) [last, since] = [now, performance.now()];
-        expect(label()?.textContent).toContain(start);
-        expect(performance.now() - since).toBeGreaterThan(500);
-      }, 10_000);
-      expect(
-        meet((label() as HTMLElement).getBoundingClientRect(), line.getBoundingClientRect()),
-        start,
-      ).toBe(false);
-    }
-  });
+  // The letters are the phone's own, and their width decides how many lines the top of the page
+  // takes, and so how much of the map is in sight: wide ones (DejaVu Sans is Verdana's on Linux).
+  const LETTERS = [
+    ['its own', ''],
+    ['wide', "Verdana, 'DejaVu Sans', sans-serif"],
+  ] as const;
+  it.each(
+    (
+      [
+        [1180, 820, WIDE],
+        [1024, 768, WIDE],
+        [390, 844, PHONE],
+        [320, 568, PHONE],
+      ] as const
+    ).flatMap(([w, h, starts]) =>
+      LETTERS.map(([name, font]) => [w, h, name, font, starts] as const),
+    ),
+  )(
+    'hides no start of a route fitted after it came, at %i by %i in %s letters',
+    async (w, h, _name, font, starts) => {
+      await page.viewport(w, h);
+      lettersOf(font);
+      await open();
+      const line = await said();
+      choose('destination', 'Tansy');
+      for (const start of starts) {
+        if (byId('start-picker').hidden) byId('start-field').click();
+        choose('start', start);
+        const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
+        // At rest: not moved for half a second in which the page was drawn.
+        let [last, since, frames] = ['', performance.now(), 0];
+        let frame = requestAnimationFrame(function drawn() {
+          frames += 1;
+          frame = requestAnimationFrame(drawn);
+        });
+        await vi
+          .waitFor(() => {
+            const now = label()?.style.transform ?? '';
+            if (now !== last) [last, since, frames] = [now, performance.now(), 0];
+            expect(label()?.textContent).toContain(start);
+            expect(performance.now() - since).toBeGreaterThan(500);
+            expect(frames).toBeGreaterThan(5);
+          }, 10_000)
+          .finally(() => cancelAnimationFrame(frame));
+        expect(
+          meet((label() as HTMLElement).getBoundingClientRect(), line.getBoundingClientRect()),
+          start,
+        ).toBe(false);
+      }
+    },
+  );
 
   it('does not move the map when it comes', async () => {
     await page.viewport(1180, 820);

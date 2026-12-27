@@ -50,6 +50,7 @@ import {
   LEVEL_MAX_ZOOM,
   ROUTE_MAX_ZOOM,
   ROUTE_SIDE_ROOM,
+  shiftClear,
   type Box,
 } from '../core/map-fit.ts';
 import {
@@ -332,14 +333,62 @@ export function createMapView(
     const screen = document.documentElement;
     return fitInsets(mapBox, covers, { width: screen.clientWidth, height: screen.clientHeight });
   };
-  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0) => {
+  const fitTo = (bounds: Bounds, maxZoom: number, sideRoom = 0, down = 0) => {
     const inset = padding();
     view.fitBounds(asLngLatBounds(bounds), {
-      padding: { ...inset, left: inset.left + sideRoom, right: inset.right + sideRoom },
+      padding: {
+        top: inset.top + down,
+        right: inset.right + sideRoom,
+        bottom: inset.bottom - down,
+        left: inset.left + sideRoom,
+      },
       bearing: 0,
       maxZoom,
       animate: !prefersReducedMotion(),
     });
+  };
+  /**
+   * How far down a route's fit is to be shifted so that its start's name is not under a line for no
+   * internet. The name is taken as it will be drawn: as large as the phone's letters make it at the
+   * zoom of the fit. Not the destination's: on the smallest phones that would push the start's
+   * under the buttons at the foot.
+   */
+  const downFromLine = (target: SessionView, bounds: Bounds): number => {
+    const from = container.getBoundingClientRect();
+    const lines = offlineLines()
+      .filter((line) => boxesMeet(line, from))
+      .map(({ left, top, right, bottom }) => ({
+        left: left - from.left,
+        top: top - from.top,
+        right: right - from.left,
+        bottom: bottom - from.top,
+      }));
+    const start =
+      target.startRef === null ? undefined : labels.get(wayfindingRefKey(target.startRef));
+    if (lines.length === 0 || start === undefined || target.shownLevelRef === null) return 0;
+    if (start.levelKey !== wayfindingRefKey(target.shownLevelRef)) return 0;
+    const inset = padding();
+    const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
+    const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
+      padding: { ...inset, left, right },
+      bearing: 0,
+      maxZoom: ROUTE_MAX_ZOOM,
+    })?.zoom;
+    if (zoom === undefined) return 0;
+    const [[west, south], [east, north]] = bounds;
+    const perDegree = (512 * 2 ** zoom) / 360;
+    setLabels(target, zoom);
+    const { offsetWidth: wide, offsetHeight: high } = start.marker.element;
+    setLabels(target);
+    // Where the start is once the map is fitted, from the map's top left.
+    const [lon, lat] = start.anchor;
+    const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
+    const y =
+      (inset.top + from.height - inset.bottom) / 2 -
+      ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
+    const up = start.widthM === null ? y : y - high / 2;
+    const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
+    return shiftClear(name, lines, from.height);
   };
   // True while the view is the page's own fit, not one the visitor panned or zoomed: then a
   // change of the map's size fits again.
@@ -392,7 +441,7 @@ export function createMapView(
     const bounds = recentreBounds(route.length === 0 ? null : route, dotAt, level ?? whole, whole);
     if (bounds === null) return;
     if (route.length === 0) fitTo(bounds, LEVEL_MAX_ZOOM);
-    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM);
+    else fitTo(bounds, ROUTE_MAX_ZOOM, ROUTE_SIDE_ROOM, downFromLine(target, bounds));
     autoFitted = true;
   };
   /**
@@ -472,8 +521,8 @@ export function createMapView(
     });
   };
 
-  const setLabels = (target: SessionView) => {
-    const zoom = view.getZoom();
+  /** The labels as they are at the map's zoom, or as they would be at another. */
+  const setLabels = (target: SessionView, zoom = view.getZoom()) => {
     const shown = target.shownLevelRef === null ? null : wayfindingRefKey(target.shownLevelRef);
     const destination =
       target.destinationRef === null ? null : wayfindingRefKey(target.destinationRef);
