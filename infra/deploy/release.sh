@@ -12,11 +12,13 @@
 #      reads the switches for web pages, directories, manifest version 8 and licence holds,
 #      which the API takes from that same file (see check_web_pages_switch,
 #      check_directory_switch, check_manifest_v8_switch and check_licence_holds_switch);
-#      and, where weather is switched on (CMS-3), checks that the rules loaded in the server's
-#      firewall around the data fetcher are this release's, writes the data fetcher's settings
+#      and removes the data fetcher's container if there is one (CMS-3): every release makes
+#      it anew or leaves none, so none runs unproved while a release is under way or after one
+#      that failed; and, where weather is switched on, checks that the rules loaded in the
+#      server's firewall around the data fetcher are this release's, writes the data fetcher's settings
 #      file, which holds its one parameter and no setting of the API's, and pulls its image
-#      (see check_weather_switch, check_data_fetcher_firewall, write_data_fetcher_settings and
-#      prepare_data_fetcher). Everything about weather that can be refused is refused here,
+#      (see check_weather_switch, remove_data_fetcher, check_data_fetcher_firewall,
+#      write_data_fetcher_settings and prepare_data_fetcher). Everything about weather that can be refused is refused here,
 #      before anything stops;
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
@@ -63,7 +65,10 @@ readonly API_ENV_FILE="$SETTINGS_DIR/api.env"
 readonly DATA_FETCHER_ENV_FILE="$SETTINGS_DIR/data-fetcher.env"
 # Where data-fetcher/install.sh put the firewall around the data fetcher, once, by hand.
 readonly FIREWALL_DIR=/etc/tinnox/data-fetcher
-readonly DOCKER_DROPIN=/etc/systemd/system/docker.service.d/20-tinnox-data-fetcher.conf
+readonly SYSTEMD_DIR=/etc/systemd/system
+readonly DOCKER_DROPIN="$SYSTEMD_DIR/docker.service.d/20-tinnox-data-fetcher.conf"
+# Set while a data fetcher this release started is not yet proved (see finish).
+DATA_FETCHER_UNPROVED=no
 readonly RELEASES_DIR=/var/lib/tinnox/releases
 readonly PARAMETERS="/tinnox-cms/$TINNOX_ENV"
 readonly KEEP_RELEASES=5
@@ -94,6 +99,16 @@ finish() {
       log 'an API container is running'
     else
       log 'no API container is running: it starts again with the next release that succeeds'
+    fi
+    # A data fetcher this release started and did not get to prove (an interrupted release, a
+    # self-test that hung) is not left running.
+    if [ "$DATA_FETCHER_UNPROVED" = yes ]; then
+      local unproved
+      unproved=$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
+        --filter label=com.docker.compose.service=data-fetcher 2>/dev/null) || true
+      # shellcheck disable=SC2086  # one id per line, each its own argument
+      [ -z "$unproved" ] || docker rm --force $unproved >/dev/null 2>&1 || true
+      log 'the data fetcher this release started was not proved: its container is removed'
     fi
   fi
   exec >&- 2>&-
@@ -267,14 +282,16 @@ check_weather_switch() {
 # what keeps it, should it be taken over, from the database and the server's own network
 # (section 5.4, rule 11). A person installs that firewall once (data-fetcher/install.sh). A
 # release with weather on goes no further, before anything stops, unless the unit and the timer
-# that keeps its address sets are active, the files on the server are this release's own, Docker
-# requires the unit, and the rules loaded in the kernel are those of this release's file
-# (data-fetcher/loaded-rules.sh lists both and compares them: an active unit proves no rule). It then fills the two address sets once more; if
-# that fails the release goes on: with sets that are empty or out of date the data fetcher
-# reaches less, never more, and its self-test says what it could not prove.
+# that keeps its address sets are active, the files and units on the server are this release's
+# own, Docker requires the unit, and the rules loaded in the kernel are those of this release's
+# file (data-fetcher/loaded-rules.sh lists both and compares them: an active unit proves no
+# rule). The data fetcher's old container is already gone by then (remove_data_fetcher), so a
+# release that stops here leaves none running behind a wall it found wrong. It then empties the set of the provider's
+# addresses and fills both address sets anew; if the filling fails the release goes on: with
+# sets that are empty the data fetcher reaches nothing, and its self-test says so.
 check_data_fetcher_firewall() {
   [ "$WEATHER" = on ] || return 0
-  local file
+  local file why
   local again='run data-fetcher/install.sh of this release on the server (infra/aws/README.md, section 6)'
   systemctl is-active --quiet tinnox-data-fetcher-firewall.service ||
     fail "weather is switched on, but the firewall around the data fetcher is not active: $again"
@@ -284,10 +301,20 @@ check_data_fetcher_firewall() {
     cmp -s "$here/data-fetcher/$file" "$FIREWALL_DIR/$file" ||
       fail "the server's $file for the data fetcher is not this release's: $again"
   done
+  for file in tinnox-data-fetcher-firewall.service tinnox-data-fetcher-addresses.service \
+    tinnox-data-fetcher-addresses.timer; do
+    cmp -s "$here/data-fetcher/$file" "$SYSTEMD_DIR/$file" ||
+      fail "the server's unit $file is not this release's: $again"
+  done
   cmp -s "$here/data-fetcher/docker-dropin.conf" "$DOCKER_DROPIN" ||
     fail "Docker does not require the firewall around the data fetcher: $again"
-  bash "$here/data-fetcher/loaded-rules.sh" "$here/data-fetcher/firewall.nft" >/dev/null 2>&1 ||
-    fail "the firewall rules loaded on this server are not this release's: $again"
+  # loaded-rules.sh prints one sentence of its own, never an address.
+  why=$(bash "$here/data-fetcher/loaded-rules.sh" "$here/data-fetcher/firewall.nft" 2>/dev/null) ||
+    fail "the firewall rules loaded on this server are not this release's (${why:-the comparison did not run}): $again"
+  # The provider's set starts empty at every release, so nothing put there by hand, with or
+  # without a time limit, outlives a release. No data fetcher is running now to miss it.
+  nft flush set inet tinnox_data_fetcher provider ||
+    fail "the firewall's set of the provider's addresses could not be emptied: $again"
   if "$FIREWALL_DIR/addresses.sh" >/dev/null 2>&1; then
     log 'the firewall around the data fetcher is loaded and is this release'"'"'s'
   else
@@ -302,10 +329,9 @@ check_data_fetcher_firewall() {
 # file also names what the self-test must find unreachable: the server's own address, where the
 # edge listens, and the database. With weather off there is no file.
 write_data_fetcher_settings() {
-  if [ "$WEATHER" != on ]; then
-    rm -f "$DATA_FETCHER_ENV_FILE"
-    return 0
-  fi
+  # Whatever an earlier release left, a half-written file included.
+  rm -f "$DATA_FETCHER_ENV_FILE" "$SETTINGS_DIR"/data-fetcher.env.*
+  [ "$WEATHER" = on ] || return 0
   local prefix="$PARAMETERS/data-fetcher/" listing name value key='' database own tmp
   listing=$(aws ssm get-parameters-by-path --path "$prefix" --with-decryption \
     --query 'Parameters[].[Name,Value]' --output text) ||
@@ -337,9 +363,14 @@ write_data_fetcher_settings() {
   own=$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
   [[ $own =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail "could not tell the server's own address"
   tmp=$(mktemp "$SETTINGS_DIR/data-fetcher.env.XXXXXX")
-  printf 'WEATHER_API_KEY=%s\nDATA_FETCHER_MUST_NOT_REACH=%s:443,%s\n' "$key" "$own" "$database" >"$tmp"
-  chmod 0600 "$tmp"
-  mv -f "$tmp" "$DATA_FETCHER_ENV_FILE"
+  if ! {
+    printf 'WEATHER_API_KEY=%s\nDATA_FETCHER_MUST_NOT_REACH=%s:443,%s\n' "$key" "$own" "$database" >"$tmp" &&
+      chmod 0600 "$tmp" &&
+      mv -f "$tmp" "$DATA_FETCHER_ENV_FILE"
+  }; then
+    rm -f "$tmp"
+    fail "could not write the data fetcher's settings file"
+  fi
   log 'wrote the settings for the data fetcher'
 }
 
@@ -413,28 +444,36 @@ wait_until_ready() {
   fail 'the API did not become ready within a minute: see its log in CloudWatch'
 }
 
-# Takes the data fetcher's container away, by its name in the project, and says so if it cannot.
+# Takes the data fetcher's container away, by its name in the project, and fails if one is
+# still there afterwards or Docker cannot say. Called first thing after the switch is read,
+# whatever it says, while the old API still runs: a container that will not go refuses the
+# release there, and cannot fail the start of the API later as an orphan.
 remove_data_fetcher() {
-  local id
-  id=$(container_of data-fetcher)
-  [ -z "$id" ] && return 0
+  local id left
+  id=$(container_of data-fetcher) || fail 'Docker could not list the data fetcher container'
+  [ -n "$id" ] || return 0
   # shellcheck disable=SC2086  # one id per line, each its own argument
   docker rm --force $id >/dev/null || true
-  [ -z "$(container_of data-fetcher)" ] || fail 'a data fetcher container could not be removed'
+  left=$(container_of data-fetcher) || fail 'Docker could not list the data fetcher container'
+  [ -z "$left" ] || fail 'a data fetcher container could not be removed'
+  log 'removed the data fetcher container'
 }
 
 # The data fetcher starts by itself, after the API is up and the release is recorded: the start
 # of everything else is the same command with or without weather and names nothing of the data
-# fetcher, so trouble with weather cannot fail it. With weather off, a data fetcher that an
-# earlier release left is removed here, by name, and that is the end of it. With weather on it
-# is made anew from its own compose file; if it does not come up it is removed, and the rest of
-# the release is live.
+# fetcher, so trouble with weather cannot fail it. With weather off nothing starts: the
+# container an earlier release left was removed before anything stopped. With weather on it is
+# made anew from its own compose file; if it does not come up it is removed, and the rest of
+# the release is live. (tidy, before this, may have pruned an image over a week old, in a
+# release that goes back that far: Compose then pulls it again here.)
 start_data_fetcher() {
   remove_data_fetcher
   [ "$WEATHER" = on ] || return 0
+  DATA_FETCHER_UNPROVED=yes
   if ! docker compose --project-name "$PROJECT" --file "$here/compose.yml" \
     --file "$here/compose.data-fetcher.yml" \
     up --detach --no-deps --wait --wait-timeout 120 data-fetcher; then
+    log 'the data fetcher did not start: it is removed. The rest of the release is live'
     remove_data_fetcher
     fail 'the data fetcher did not start, and was removed. The rest of the release is live'
   fi
@@ -451,34 +490,40 @@ start_data_fetcher() {
 #   - Something could not be proved (the provider could not be reached, a name gave no address):
 #     three tries, then the container is removed too. A box that cannot be proved is not left
 #     running by a release.
-# In every failing case the release ends with an error, and the API and the rest stay up.
+# In every failing case the finding is logged first, then the container is removed, and the
+# release ends with an error; the API and the rest stay up. A self-test that hangs is given up
+# on after a minute.
 check_data_fetcher() {
   [ "$WEATHER" = on ] || return 0
   local id line='' attempt
-  id=$(container_of data-fetcher)
+  id=$(container_of data-fetcher) || fail 'Docker could not list the data fetcher container'
   [ -n "$id" ] || fail 'there is no data fetcher container after the start'
   for attempt in 1 2 3; do
     [ "$attempt" = 1 ] || sleep 10
-    line=$(docker exec "$id" node --disable-warning=ExperimentalWarning \
+    line=$(timeout 60 docker exec "$id" node --disable-warning=ExperimentalWarning \
       apps/data-fetcher/src/main.ts --self-test 2>/dev/null | tail -n 1) || true
     case "$line" in
       *'"event":"self_test","code":"ok"'*)
+        DATA_FETCHER_UNPROVED=no
         log "the data fetcher's self-test passed (attempt $attempt)"
         return 0
         ;;
       *'"event":"self_test","code":"failed"'*'"answered":['*)
+        log "the data fetcher reached a place it must not reach: its firewall does not hold: $line"
         remove_data_fetcher
-        fail "the data fetcher reached a place it must not reach: its firewall does not hold. It was removed; the rest of the release is live: $line"
+        fail 'the firewall around the data fetcher does not hold. The data fetcher was removed; the rest of the release is live'
         ;;
       *'"event":"self_test","code":"failed"'*) ;;
       *)
+        log "the data fetcher's self-test did not run"
         remove_data_fetcher
         fail "the data fetcher's self-test did not run. It was removed; the rest of the release is live"
         ;;
     esac
   done
+  log "the data fetcher's self-test could not prove its network box in three tries: $line"
   remove_data_fetcher
-  fail "the data fetcher's self-test could not prove its network box in three tries. It was removed; the rest of the release is live: $line"
+  fail "the data fetcher's network box could not be proved. It was removed; the rest of the release is live"
 }
 
 # A worker that cannot confine its parsers refuses every upload, and its container still says
@@ -535,6 +580,7 @@ check_directory_switch
 check_manifest_v8_switch
 check_licence_holds_switch
 check_weather_switch
+remove_data_fetcher
 check_data_fetcher_firewall
 write_data_fetcher_settings
 prepare_data_fetcher

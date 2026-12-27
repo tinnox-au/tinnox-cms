@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -40,6 +41,8 @@ function run(names: string[], stubs: string, call: string, apiEnv = API_ENV, env
 log() { echo "log: $1"; }
 fail() { echo "fail: $1"; exit 1; }
 WEATHER=off
+DATA_FETCHER_UNPROVED=no
+timeout() { shift; "$@"; }
 WEATHER_ENVIRONMENTS=' test '
 TINNOX_ENV=${environment}
 ${stubs}
@@ -55,6 +58,7 @@ ${names.map(functionOf).join('')}${call}
       DATA_FETCHER_ENV_FILE: join(dir, 'data-fetcher.env'),
       FIREWALL_DIR: join(dir, 'installed'),
       DOCKER_DROPIN: join(dir, 'installed', 'dropin.conf'),
+      SYSTEMD_DIR: join(dir, 'installed'),
       here: join(dir, 'release'),
       PROJECT: 'tinnox-cms-deploy',
     },
@@ -203,7 +207,21 @@ ip() { echo '1.1.1.1 via 10.20.1.1 dev ens5 src 10.20.1.7 uid 0'; }`;
     expect(lost.said).toBe("fail: could not tell the server's own address");
   });
 
+  it('leaves no half-written file with the key when the write fails', () => {
+    const done = run(
+      ['write_data_fetcher_settings'],
+      `${parameters({ WEATHER_API_KEY: KEY })}\nmv() { return 1; }`,
+      'WEATHER=on; write_data_fetcher_settings',
+    );
+    expect(done).toMatchObject({
+      status: 1,
+      said: "fail: could not write the data fetcher's settings file",
+    });
+    expect(readdirSync(dir).filter((name) => name.startsWith('data-fetcher.env'))).toEqual([]);
+  });
+
   it('removes the file, and asks Parameter Store nothing, when weather is off', () => {
+    writeFileSync(join(dir, 'data-fetcher.env.Ab12Cd'), `WEATHER_API_KEY=${KEY}\n`);
     writeFileSync(join(dir, 'data-fetcher.env'), `WEATHER_API_KEY=${KEY}\n`);
     const done = run(
       ['write_data_fetcher_settings'],
@@ -211,13 +229,21 @@ ip() { echo '1.1.1.1 via 10.20.1.1 dev ens5 src 10.20.1.7 uid 0'; }`;
       'WEATHER=off; write_data_fetcher_settings',
     );
     expect(done).toMatchObject({ status: 0, said: '' });
-    expect(existsSync(join(dir, 'data-fetcher.env'))).toBe(false);
+    expect(readdirSync(dir).filter((name) => name.startsWith('data-fetcher.env'))).toEqual([]);
   });
 });
 
+const UNITS = [
+  'tinnox-data-fetcher-firewall.service',
+  'tinnox-data-fetcher-addresses.service',
+  'tinnox-data-fetcher-addresses.timer',
+];
+
 describe('the firewall check, before anything stops', () => {
   /** A server on which install.sh was run with this release's files, unless `changed` says not. */
-  function server(changed: { active?: boolean; timer?: boolean; loaded?: boolean } = {}): string {
+  function server(
+    changed: { active?: boolean; timer?: boolean; loaded?: boolean; flush?: boolean } = {},
+  ): string {
     for (const where of ['release/data-fetcher', 'installed']) {
       mkdirSync(join(dir, where), { recursive: true });
     }
@@ -227,8 +253,12 @@ describe('the firewall check, before anything stops', () => {
     // The comparison of the kernel's rules with the release's file, stood in for.
     writeFileSync(
       join(dir, 'release/data-fetcher/loaded-rules.sh'),
-      `[ "$1" = "${join(dir, 'release/data-fetcher/firewall.nft')}" ] || exit 9\nexit ${changed.loaded === false ? 1 : 0}\n`,
+      `[ "$1" = "${join(dir, 'release/data-fetcher/firewall.nft')}" ] || exit 9\n${changed.loaded === false ? "echo 'the rules loaded on this server are not those of the file'; exit 1" : 'exit 0'}\n`,
     );
+    for (const unit of UNITS) {
+      writeFileSync(join(dir, 'release/data-fetcher', unit), `this release's ${unit}\n`);
+      writeFileSync(join(dir, 'installed', unit), `this release's ${unit}\n`);
+    }
     writeFileSync(join(dir, 'installed/firewall.nft'), "this release's firewall.nft\n");
     writeFileSync(join(dir, 'installed/dropin.conf'), "this release's docker-dropin.conf\n");
     writeFileSync(join(dir, 'installed/addresses.sh'), "this release's addresses.sh\n", {
@@ -240,7 +270,8 @@ describe('the firewall check, before anything stops', () => {
     tinnox-data-fetcher-addresses.timer) ${changed.timer === false ? 'return 3' : 'return 0'} ;;
     *) echo "fail: asked about $3"; exit 1 ;;
   esac
-}`;
+}
+nft() { echo "$*" >> "$SETTINGS_DIR/nft.calls"; ${changed.flush === false ? 'return 1' : 'return 0'}; }`;
   }
   const check = (stubs: string, weather = 'on') =>
     run(['check_data_fetcher_firewall'], stubs, `WEATHER=${weather}; check_data_fetcher_firewall`);
@@ -291,7 +322,29 @@ describe('the firewall check, before anything stops', () => {
   it('refuses a server whose unit is active and whose files are right, but whose loaded rules are not', () => {
     const done = check(server({ loaded: false }));
     expect(done.status).toBe(1);
-    expect(done.said).toContain("the firewall rules loaded on this server are not this release's");
+    expect(done.said).toContain(
+      "the firewall rules loaded on this server are not this release's (the rules loaded on this server are not those of the file)",
+    );
+  });
+
+  it.each(UNITS)("refuses a server whose unit %s is not this release's", (unit) => {
+    const stubs = server();
+    writeFileSync(join(dir, 'installed', unit), 'an older release\n');
+    const done = check(stubs);
+    expect(done.status).toBe(1);
+    expect(done.said).toContain(`the server's unit ${unit} is not this release's`);
+  });
+
+  it("empties the set of the provider's addresses before it is filled anew, and fails if it cannot", () => {
+    expect(check(server()).status).toBe(0);
+    expect(readFileSync(join(dir, 'nft.calls'), 'utf8')).toBe(
+      'flush set inet tinnox_data_fetcher provider\n',
+    );
+    const done = check(server({ flush: false }));
+    expect(done.status).toBe(1);
+    expect(done.said).toContain(
+      "the firewall's set of the provider's addresses could not be emptied",
+    );
   });
 
   it('goes on when everything is in place, and warns when the address sets cannot be filled', () => {
@@ -389,7 +442,10 @@ describe('the start of the data fetcher, after everything else', () => {
   const calls = (): string => readFileSync(join(dir, 'docker.calls'), 'utf8');
 
   it('with weather off, removes a container an earlier release left, by name, and starts nothing', () => {
-    expect(start('off', true)).toMatchObject({ status: 0, said: '' });
+    expect(start('off', true)).toMatchObject({
+      status: 0,
+      said: 'log: removed the data fetcher container',
+    });
     expect(existsSync(join(dir, 'container'))).toBe(false);
     expect(calls()).toContain('label=com.docker.compose.service=data-fetcher');
     expect(calls()).toContain('rm --force abc123\n');
@@ -415,9 +471,26 @@ describe('the start of the data fetcher, after everything else', () => {
     });
   });
 
+  it('fails when Docker cannot say whether a container is there: silence is not "gone"', () => {
+    const mute = docker().replace(
+      'ps) [ ! -e "$SETTINGS_DIR/container" ] || echo abc123 ;;',
+      'ps) return 1 ;;',
+    );
+    const done = run(
+      ['container_of', 'remove_data_fetcher', 'start_data_fetcher'],
+      mute,
+      'WEATHER=off; start_data_fetcher',
+    );
+    expect(done.status).toBe(1);
+    expect(done.said).toContain('Docker could not list the data fetcher container');
+  });
+
   it('with weather on, makes that one service anew from both files and waits for it', () => {
     const done = start('on', true);
-    expect(done).toMatchObject({ status: 0, said: 'log: started the data fetcher' });
+    expect(done.status).toBe(0);
+    expect(done.said).toBe(
+      'log: removed the data fetcher container\nlog: started the data fetcher',
+    );
     expect(calls()).toMatch(
       /rm --force abc123\nps [^\n]*\ncompose --project-name tinnox-cms-deploy --file \S+\/compose\.yml --file \S+\/compose\.data-fetcher\.yml up --detach --no-deps --wait --wait-timeout 120 data-fetcher\n/,
     );
@@ -428,7 +501,7 @@ describe('the start of the data fetcher, after everything else', () => {
     // The container is made, but never becomes healthy.
     const done = start('on', false, { up: ': > "$SETTINGS_DIR/container"; return 1' });
     expect(done.status).toBe(1);
-    expect(done.said).toBe(
+    expect(done.said).toContain(
       'fail: the data fetcher did not start, and was removed. The rest of the release is live',
     );
     expect(existsSync(join(dir, 'container'))).toBe(false);
@@ -474,8 +547,9 @@ describe('the self-test after the start', () => {
       const done = check('on', true, line(rest));
       expect(done.status).toBe(1);
       expect(removed()).toBe(true);
-      expect(done.said).toContain(
-        'its firewall does not hold. It was removed; the rest of the release is live',
+      // The finding is said first, so it is in the log even if the removal fails.
+      expect(done.said).toMatch(
+        /^log: the data fetcher reached a place it must not reach: its firewall does not hold: \{.*\}\nlog: removed the data fetcher container\nfail: the firewall around the data fetcher does not hold\. The data fetcher was removed; the rest of the release is live$/,
       );
       // No second try.
       expect(readFileSync(join(dir, 'docker.calls'), 'utf8').match(/^exec /gm)).toHaveLength(1);
@@ -501,8 +575,9 @@ describe('the self-test after the start', () => {
       expect(done.status).toBe(1);
       expect(removed()).toBe(true);
       expect(readFileSync(join(dir, 'docker.calls'), 'utf8').match(/^exec /gm)).toHaveLength(3);
+      expect(done.said).toContain('could not prove its network box in three tries: {');
       expect(done.said).toContain(
-        'could not prove its network box in three tries. It was removed; the rest of the release is live',
+        "fail: the data fetcher's network box could not be proved. It was removed; the rest of the release is live",
       );
     },
   );
@@ -525,6 +600,7 @@ describe('the release as a whole', () => {
   it('starts everything else exactly as before, and the data fetcher last, by itself', () => {
     const order = [
       'check_weather_switch\n',
+      'remove_data_fetcher\n',
       'check_data_fetcher_firewall\n',
       'write_data_fetcher_settings\n',
       'prepare_data_fetcher\n',
@@ -545,5 +621,69 @@ describe('the release as a whole', () => {
     );
     // The key is in no command line: the data fetcher's compose file takes the settings file.
     expect(RELEASE).not.toMatch(/WEATHER_API_KEY=\$|--env[ =]WEATHER|-e WEATHER/);
+  });
+
+  it('removes an old data fetcher before anything else about weather, while the old API still runs', () => {
+    const calls = RELEASE.slice(RELEASE.lastIndexOf('\nwrite_api_settings\n'));
+    expect(calls).toMatch(
+      /\ncheck_weather_switch\nremove_data_fetcher\ncheck_data_fetcher_firewall\n/,
+    );
+  });
+
+  it('never traces its commands, keeps new files to root, and judges the environment name', () => {
+    // set -x would write the key into the release log.
+    expect(RELEASE).not.toMatch(/set -[a-zA-Z]*x|xtrace|PS4/);
+    expect(RELEASE).toMatch(/^umask 077$/m);
+    expect(RELEASE).toContain('[[ $TINNOX_ENV =~ ^[a-z][a-z0-9]{1,11}$ ]] || fail');
+    expect(RELEASE.indexOf('[[ $TINNOX_ENV =~')).toBeLessThan(
+      RELEASE.lastIndexOf('\ncheck_weather_switch\n'),
+    );
+    // A container is found by the project's name and the service's, never by the service alone.
+    expect(RELEASE).toMatch(
+      /container_of\(\) \{\n  docker ps -aq --filter "label=com\.docker\.compose\.project=\$PROJECT" \\\n    --filter "label=com\.docker\.compose\.service=\$1"\n\}/,
+    );
+    // After the one start of everything else, nothing stops or removes a container but the
+    // data fetcher's own steps.
+    const tail = RELEASE.slice(RELEASE.lastIndexOf("log 'started the containers'"));
+    expect(tail).not.toMatch(/docker (stop|rm|kill|compose)/);
+  });
+});
+
+describe('a release that ends early', () => {
+  /** release.sh's own exit trap, run with a data fetcher this release started. */
+  const end = (unproved: string, status: number) => {
+    writeFileSync(join(dir, 'container'), '');
+    return run(
+      ['finish'],
+      `${docker()}\nTINNOX_TAG=abc\ntee_pid=$$\nwait() { :; }`,
+      `DATA_FETCHER_UNPROVED=${unproved}; trap finish EXIT; exit ${status}`,
+    );
+  };
+
+  it('removes a data fetcher it started and did not get to prove', () => {
+    const done = end('yes', 3);
+    expect(done.status).toBe(3);
+    expect(existsSync(join(dir, 'container'))).toBe(false);
+    expect(done.said).toContain(
+      'the data fetcher this release started was not proved: its container is removed',
+    );
+  });
+
+  it('leaves a proved one alone, and does nothing of the kind on success', () => {
+    expect(end('no', 3).status).toBe(3);
+    expect(existsSync(join(dir, 'container'))).toBe(true);
+    expect(end('yes', 0).status).toBe(0);
+    expect(existsSync(join(dir, 'container'))).toBe(true);
+  });
+
+  it('is told so by the start, and told otherwise only by a passed self-test', () => {
+    const start = RELEASE.slice(
+      RELEASE.indexOf('\nstart_data_fetcher() {'),
+      RELEASE.indexOf('\ncheck_data_fetcher() {'),
+    );
+    expect(start).toMatch(/DATA_FETCHER_UNPROVED=yes\n  if ! docker compose/);
+    const check = RELEASE.slice(RELEASE.indexOf('\ncheck_data_fetcher() {'));
+    expect(check.match(/DATA_FETCHER_UNPROVED=no/g)).toHaveLength(1);
+    expect(check).toMatch(/"code":"ok"'\*\)\n        DATA_FETCHER_UNPROVED=no\n/);
   });
 });

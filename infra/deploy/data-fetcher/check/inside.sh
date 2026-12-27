@@ -169,6 +169,18 @@ nft -f "$UNIT/firewall.nft"
 nft add element inet tinnox_data_fetcher inside '{ 8.8.4.4 }' 2>/dev/null || true
 nft delete element inet tinnox_data_fetcher inside '{ 10.0.0.0/8 }'
 loaded 'no: an inside range was taken out' 1
+nft -f "$UNIT/firewall.nft"
+nft add table inet tinnox_data_fetcher '{ flags dormant; }'
+loaded 'no: the table was put to sleep (no rule of it is in force)' 1
+nft -f "$UNIT/firewall.nft"
+nft add chain inet tinnox_data_fetcher extra
+loaded 'no: a chain was added' 1
+nft -f "$UNIT/firewall.nft"
+nft delete rule inet tinnox_data_fetcher from_fetcher handle "$(nft -a list chain inet tinnox_data_fetcher from_fetcher | sed -n 's/.*@provider tcp dport 443 accept # handle \([0-9]*\)/\1/p')"
+nft delete set inet tinnox_data_fetcher provider
+nft add set inet tinnox_data_fetcher provider '{ type ipv4_addr; flags interval, timeout; }'
+nft add rule inet tinnox_data_fetcher from_fetcher ip daddr @provider tcp dport 443 accept
+loaded 'no: the provider set was remade to take whole ranges' 1
 nft delete table inet tinnox_data_fetcher
 loaded 'no: the table is gone' 1
 nft -f "$UNIT/firewall.nft"

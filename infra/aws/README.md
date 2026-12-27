@@ -649,7 +649,8 @@ carries that text, or the page names a link Cognito does not show yet.
      parameter and never goes under `.../api/`.
   4. Set `WEATHER_APP_ENABLED=true` under `.../api/` and release. The release refuses to go on,
      before anything stops, if the environment is not `test`, or if the rules loaded in the
-     server's firewall are not this release's. It starts the data fetcher by itself after
+     server's firewall are not this release's. Every release first removes the data fetcher's
+     old container, so weather pauses for the length of a release. It starts the data fetcher by itself after
      everything else is up, and runs the data fetcher's own self-test. If that fails, the data
      fetcher's container is removed and the release ends with an error; the API and the rest
      stay up.

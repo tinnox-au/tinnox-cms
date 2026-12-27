@@ -93,6 +93,11 @@ if reader '(echo x > /exchange/other) 2>/dev/null'; then fail 'the read-only rea
 [ "$(docker exec "$NAME-fetcher" id -u)" = 10004 ] || fail 'the data fetcher does not run as its own user'
 if docker exec "$NAME-fetcher" sh -c 'echo x > /app/x' 2>/dev/null; then fail 'the root is writable'; fi
 
+# As a release does it: a second process inside the same container, within its memory limit.
+docker exec "$NAME-fetcher" node --disable-warning=ExperimentalWarning \
+  apps/data-fetcher/src/main.ts --self-test | grep -q '"event":"self_test","code":"ok"' ||
+  fail 'the self-test, run inside the running container, did not pass'
+
 echo '3. production mode refuses fixture mode'
 status=0
 out=$(docker run --rm --network "$NAME" "${hardened[@]}" --env "WEATHER_API_KEY=$KEY" \
