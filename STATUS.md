@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 205
+next_id: 206
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -90,6 +90,7 @@ None.
 | CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
 | CMS-204 | Wayfinding phone page: four faults found on the iPhone and iPad (results under the bar, autocorrect, names over each other, a lift shown as stairs) | Michael 27 Dec | - | 27 Dec |
+| CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | - | 27 Dec |
 
 ## In review
 
@@ -1087,3 +1088,6 @@ Merged on Michael's word after an independent review found no faults, with every
 
 ### CMS-204
 from: CMS-112
+
+### CMS-205
+from: CMS-189
