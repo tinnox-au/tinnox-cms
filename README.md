@@ -129,7 +129,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 
 | Step | Read | Why | Time |
 |---|---|---|---|
-| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 55 numbered decisions (DEC-01 to DEC-56), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
+| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 56 numbered decisions (DEC-01 to DEC-56), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
 | 2 | [`docs/open-questions.md`](docs/open-questions.md), sections 2.1 and 6 | **What TINNOX still has to answer (Q13 to Q26), and what happens next.** Q13 (which vendor gave API access) and Q14 (which controller each product package uses) block the controller adapter work and the Huidu hardware order. Platform work can start without them. | 15 min |
 | 3 | [`docs/tinnox-mvp-spec.md`](docs/tinnox-mvp-spec.md), sections 1 to 4 | **What release 1 does and does not include**: purpose, the eight product principles, personas and scenarios, and the in-scope and out-of-scope tables. Sections 5 to 20 are detail you can skim. | 30 min |
 | 4 | [`docs/implementation-backlog.md`](docs/implementation-backlog.md), sections 0, 2 and 3 | **How it gets built, and in what order.** It covers the first milestone ("one display, one site, honest states"), a 5-phase plan of about 22 weeks for two to three engineers, and the main risks. Section 1 lists the epics (A to N) in detail. | 20 min |
@@ -144,7 +144,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 - **DECIDED versus PROPOSED.** Rows marked DECIDED came from TINNOX's answers to Q1 to Q12. Rows marked PROPOSED are recommendations. These are where your judgement matters most.
 - **Commercial assumptions:** pricing tiers (DEC-25), plan retention (DEC-19), and "a lapse locks publishing at once, and playback only after a warning" (DEC-26).
 - **Support access (DEC-17, "B+").** Should TINNOX staff see customer content only when the customer grants access?
-- **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne.
+- **Hosting (DEC-13).** All customer data stays in Australia, on AWS Sydney with disaster recovery in Melbourne. Sign-in traffic passes through AWS's worldwide network (DEC-55 D).
 - **Hardware (DEC-20, DEC-21)**: Raspberry Pi CM5 boxes for LED walls, RK3588 Android boxes for kiosks, and Huidu cards driven directly for simple signs.
 - Anything in the docs that contradicts what you know about TINNOX's products, customers or installed base.
 

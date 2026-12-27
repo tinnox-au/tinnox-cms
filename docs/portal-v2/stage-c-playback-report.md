@@ -269,13 +269,13 @@ Even with the stored flag and the covering index, the largest request takes more
 - The two-connection bound covers the report's own statements, not the short session and permission lookups that run before a slot is taken.
 - A site zone given as an abbreviation (`AEST`) or in POSIX form (`UTC+10`) is not a zone name PostgreSQL lists, so that screen's days are counted in UTC and the report says so.
 - The summary file reads its screens one after another, so it is not one point in time: a record stored while it streams may count for a screen read later. Record ids are given at insert, not at commit, so no bound by id would make it one. The detail file keeps the highest id of its bounded count, which only this organisation's rows decide, as a bound for its pages.
-- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise. Settled by CMS-78: totals in quarter hours of UTC, and the promise stands (section 5.7).
+- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise. Settled by CMS-78: totals in quarter hours of UTC, and the promise stands (section 5.7); for days older than 93 days DEC-55 G narrows it (7.5).
 
 ### 5.5 Retention (decision C)
 
 Two sources disagree. Y4 records what Yodeck does: "data kept for up to 3 months". The spec's plan table says 31 days, 13 months and 25 months by plan (`docs/tinnox-mvp-spec.md:442`), and G6 says "retention per plan (N3)". Plans and entitlements are not built (N3).
 
-Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first (built since: 5.7).
+Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first (built since: 5.7). Changed on 2026-12-26 (DEC-55 G): play totals are to be kept 25 months for every organisation, one per screen, item and day on the screen's own clock; the records and the totals of 5.7 stay at 93 days (CMS-194, not built).
 
 Batch rows are purged with their records. A replay of a batch older than that is refused by the 8-day rule of 3.2, so the unique key does not need to outlive the rows.
 
@@ -325,7 +325,7 @@ Batch rows are purged with their records. A replay of a batch older than that is
 
 **Kept in step by the database.** A trigger on `play_record` (`sec.play_totals_add`) adds what a statement stored to the totals in that same statement, so a record and its totals commit together, whatever code stored it, and a repeated batch adds nothing. `tinnox_app` can read the totals and cannot write them. Two batches of one screen in flight together wait for each other where they meet the same total, in one order, so they cannot deadlock.
 
-**Retention.** The same 93 days, by the block's own time and with one day more, because a UTC day starts before the records in it (`sec.play_total_purge`, run hourly after the records' purge). Two edges, both for days more than 93 days ago, which the report does not promise: a record that arrived late leaves the summary up to 8 days before it leaves the detail file, and a total can outlive its records by a day. A day's row leaves `play_day` up to a day before its last quarters leave `play_quarter`, so for that one day `groupBy=day` can show what the other groupings no longer do. Keeping totals for 13 or 25 months (5.5) needs only a longer figure here, and a decision; it is not made by this card. Totals cannot be rebuilt once their records are gone, and a false record found later (RES-123) can be told apart by its registration only while the record is kept.
+**Retention.** The same 93 days, by the block's own time and with one day more, because a UTC day starts before the records in it (`sec.play_total_purge`, run hourly after the records' purge). Two edges, both for days more than 93 days ago, which the report does not promise: a record that arrived late leaves the summary up to 8 days before it leaves the detail file, and a total can outlive its records by a day. A day's row leaves `play_day` up to a day before its last quarters leave `play_quarter`, so for that one day `groupBy=day` can show what the other groupings no longer do. Keeping totals for 13 or 25 months (5.5) is not made by this card. It needs more than a longer figure: the one setting also governs the records and stops at 366 days, and the report accepts a period of any age, so it must refuse or mark what is no longer kept in full (DEC-55 G, CMS-194). Totals cannot be rebuilt once their records are gone, and a false record found later (RES-123) can be told apart by its registration only while the record is kept.
 
 ## 6. Trust
 
@@ -426,7 +426,7 @@ One difference from Y4 to note: Yodeck's "Media Duration" is the media's length.
 - **A date range means days on each screen's own clock.** "1 to 30 November" for a screen in Perth and one in Sydney covers each sign's own November. The summary's days are local days too.
 - The CSV carries both the UTC and the local time, and the zone's name, so nothing depends on the reader's spreadsheet.
 - A day with a daylight-saving change is 23 or 25 hours long; totals for that day are what they are.
-- If a site's zone is changed, past records are shown in the new zone (the totals are kept in UTC, 5.7). The UTC columns do not move.
+- If a site's zone is changed, past records are shown in the new zone (the totals are kept in UTC, 5.7). The UTC columns do not move. Once CMS-194 is built, a day older than 93 days keeps the zone it was counted in (DEC-55 G, 2026-12-27).
 
 ## 8. The portal
 
@@ -494,7 +494,7 @@ Models: Sonnet for routine, Opus for ordinary, Fable for hard or security-critic
 | 6 | Portal: the page, filters, downloads, states of 8.2, navigation, the route manifest, a11y scans | 1; 4 to integrate | No | No | Opus / Opus (frontend round), Sonnet for wording and fixtures |
 | 7 | End to end: MON-06 on the simulator (counts within 1 %, upload after an outage), E2E-03 (a month's CSV with per-item counts), zones, an emergency overlay, an old player, the adversarial cases; the measured latency; the points marked unverified pending runtime (the `404` and CORS, the last batch on `pagehide`, timers on a hidden page); the acceptance-test rows, with MON-06 reworded (2.1) | 3 to 6 | Runs it | Yes (it is the proof) | Opus / Fable |
 | 8 | A durable queue on the device | The Linux team's answer to question 2 | **Yes**, and their files | No | With that team |
-| 9 | Running totals (`play_quarter`, `play_day`): built as CMS-78, section 5.7. Longer retention waits for N3 | The gate of 5.4, or N3 | No | Yes (migration) | CMS-78 |
+| 9 | Running totals (`play_quarter`, `play_day`): built as CMS-78, section 5.7. Longer retention: DEC-55 G, CMS-194 | The gate of 5.4, or N3 | No | Yes (migration) | CMS-78 |
 
 In parallel: after 1, steps 2 and 5 start together; after 2, steps 3 and 4 run side by side (different route files) with 6 against mocked contracts; 7 is last. Steps 5 and 8 are the only ones that touch a player; step 5 reaches Linux devices in their next signed release, with no work by that team.
 
