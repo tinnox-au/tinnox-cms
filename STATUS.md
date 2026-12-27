@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 238
+next_id: 239
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -78,6 +78,7 @@ None.
 | CMS-235 | Wayfinding gap 9a: reports of the places visitors ask for (only when a customer asks, after a privacy review; W8) | proposed | - | 27 Dec |
 | CMS-236 | Wayfinding gap 9b: live room booking and calendar connections (first customer's system only) | proposed | - | 27 Dec |
 | CMS-237 | Wayfinding gap 9c: a kiosk on a customer's own Windows PC (after the touch screen test; W15) | proposed | - | 27 Dec |
+| CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec |
 
 ## To do
 
@@ -1218,4 +1219,7 @@ from: CMS-206
 from: CMS-206
 
 ### CMS-237
+from: CMS-206
+
+### CMS-238
 from: CMS-206
