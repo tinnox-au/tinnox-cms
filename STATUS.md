@@ -1149,12 +1149,11 @@ Merged with green checks and an independent review; three of the four seen in Sa
 from: CMS-189
 
 **Notes**
-- 27 Dec: Built and compared, not merged. Smaller image, but one unplanned difference: damaged files with AC-3 sound that pass today would be refused. Work has stopped there until Michael decides. The player test, the weekly check and the reviews are not done.
-- 27 Dec: 27 Dec: Michael, on damaged videos with Dolby sound (AC-3, E-AC-3) that pass today but freeze in Chrome: "refuse them". Work goes on without the AC-3 parser. Still for Michael: the two costs in the note, and the merge.
-- 27 Dec: Reviewed twice, fixes in. A crafted file could hide an unchecked video: closed. Still for Michael: who updates our ffmpeg, the newly accepted files, one older gap with hidden H.264 video, and the merge.
-- 27 Dec: Michael: "Yes, build it". The worker now counts the sound pieces again, so damaged files that would freeze a screen are refused as today. Reviewed; pull request updated. Still for Michael: who updates our ffmpeg, the newly accepted files, hidden H.264 video, the merge.
-- 27 Dec: Michael, 27 Dec, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos that use a second H.264 video as chapters are refused. Still for Michael: the newly accepted damaged files, and the merge.
-- 27 Dec: Michael, 27 Dec, "Merge when green": the 28 newly accepted files are fine, and pull request 391 is merged once its checks are green.
+- 27 Dec: Pull request 391 merged, all checks green. Not released yet: it goes live with the next release of the media worker.
+- 27 Dec: Michael decided: "refuse them" (damaged Dolby videos that freeze); "Yes, build it" (count the sound pieces, so damaged files that would freeze a screen are refused as today).
+- 27 Dec: Michael, "Yes to all": Michael updates our ffprobe when the weekly check goes red; videos with a second H.264 video as chapters are refused. "Merge when green": the newly accepted files are fine.
+- 27 Dec: Not tested: a real Raspberry Pi, recordings straight from a phone, real DV, QDesign or AMR sound.
+- 27 Dec: Before screens play sound (CMS-242), add the AAC decoder back: without it a damaged AAC header goes unnoticed.
 
 ### CMS-206
 from: CMS-112
