@@ -612,11 +612,10 @@ export type ManifestItemV8 = z.infer<typeof ManifestItemV8Schema>;
 
 /**
  * Manifest version 8 (CMS-199, docs/portal-v2/schedule-event-dates.md section 3): version 7 with
- * a first and a last day on every event of `schedule`, and with the app settings of today, the
- * place for what the text app gains (CMS-200). The browser player reads it; no Linux release does
- * yet, and none may before CMS-200's part is in. Until then it may still gain a field, optional
- * and absent when not used; after that an addition is version 9. A player that does not read it
- * reports `manifest_unsupported_version` and keeps its last content.
+ * a first and a last day on every event of `schedule`, and with the size, weight and side a text
+ * app may have (`TEXT_LOOK_KEYS`, CMS-200), each absent when not chosen. With both it is complete:
+ * an addition is version 9. The browser player reads it; no Linux release does yet. A player that
+ * does not read it reports `manifest_unsupported_version` and keeps its last content.
  */
 export const ManifestV8Schema = manifestV2Object
   .extend({
@@ -867,8 +866,11 @@ export const ManifestV9Schema = manifestV2Object
   .superRefine(checkManifestV9Body);
 export type ManifestV9 = z.infer<typeof ManifestV9Schema>;
 
+/** An app item of any version. The older items are listed: the newest one takes more than they do. */
+type AnyAppItem = ManifestAppItemV3 | ManifestAppItemV7 | ManifestAppItem;
+
 export type ManifestItem =
-  ManifestAssetV1 | ManifestAssetV2 | ManifestAppItem | ManifestWebItem | ManifestWayfindingItem;
+  ManifestAssetV1 | ManifestAssetV2 | AnyAppItem | ManifestWebItem | ManifestWayfindingItem;
 
 /**
  * True for an image or video item, false for an app or a web item. A positive test, so an item
@@ -879,7 +881,7 @@ export function isMediaItem(item: ManifestItem): item is ManifestAssetV1 | Manif
 }
 
 /** True for a built-in app item. */
-export function isAppItem(item: ManifestItem): item is ManifestAppItem {
+export function isAppItem(item: ManifestItem): item is AnyAppItem {
   return item.kind === 'app';
 }
 

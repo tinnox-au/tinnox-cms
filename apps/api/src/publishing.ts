@@ -22,6 +22,7 @@ import {
   DocumentPageExceptionsSchema,
   HEADERS,
   IdempotencyKeySchema,
+  MANIFEST_SCHEMA_VERSION_V8,
   MANIFEST_SCHEMA_VERSION_V9,
   ManifestSchema,
   MediaMimeTypeSchema,
@@ -870,6 +871,7 @@ export function planDraft(
     route: ctx.delivery.get(display.route),
     webPagesEnabled,
     directoryEnabled: ctx.config.directoryAppsEnabled,
+    textLookEnabled: ctx.config.manifestV8Enabled,
   });
 }
 
@@ -1358,7 +1360,8 @@ export type CreatedPublication =
  * row, so the caller returns it as the audit of its change and it commits with the publication.
  * A built manifest over the database's cap writes nothing: it is refused with
  * `manifest_too_large` and its failed `publication.create` event instead (CMS-142).
- * A manifest of version 9 while MANIFEST_V9_ENABLED is off is a programming error: it throws.
+ * A manifest of a version whose switch is off (MANIFEST_V8_ENABLED, MANIFEST_V9_ENABLED) is a
+ * programming error: it throws.
  * The caller holds the publish key lock and the display (see above).
  */
 export async function createPublication(
@@ -1371,10 +1374,19 @@ export async function createPublication(
   const createdAt = ctx.now();
   const manifest = buildManifest(input.draft, { publicationId, createdAt });
   // A person reads the planner's refusal. This holds for every route to here, because no other
-  // code writes a publication (scripts/lib/publication-writer-check.ts; CMS-203).
-  if (manifest.schemaVersion >= MANIFEST_SCHEMA_VERSION_V9 && !ctx.config.manifestV9Enabled) {
+  // code writes a publication (scripts/lib/publication-writer-check.ts; CMS-203). Version 9 needs
+  // both switches.
+  const version = manifest.schemaVersion;
+  const { manifestV8Enabled, manifestV9Enabled } = ctx.config;
+  const off =
+    version >= MANIFEST_SCHEMA_VERSION_V8 && !manifestV8Enabled
+      ? 'MANIFEST_V8_ENABLED'
+      : version >= MANIFEST_SCHEMA_VERSION_V9 && !manifestV9Enabled
+        ? 'MANIFEST_V9_ENABLED'
+        : null;
+  if (off !== null) {
     throw new Error(
-      `a manifest of version ${String(manifest.schemaVersion)} may not be stored while MANIFEST_V9_ENABLED is off`,
+      `a manifest of version ${String(version)} may not be stored while ${off} is off`,
     );
   }
   const document = JSON.stringify(manifest);

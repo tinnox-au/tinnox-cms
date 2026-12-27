@@ -321,6 +321,7 @@ export function display(n: number, change: Partial<DisplayDto> = {}): DisplayDto
     workingHours: null,
     alertOfflineMinutes: 30,
     alertBackOnline: true,
+    sound: { muted: true, volume: 50 },
     route: 'browser',
     player: null,
     tagIds: [],
@@ -2001,9 +2002,39 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'wayfinding link code dialog',
         element: () => (
           <Host>
-            <LinkCodeDialog link={wayfindingLink(1)} publicTitle="Campus 1" onClose={noop} />
+            <LinkCodeDialog
+              link={wayfindingLink(1)}
+              publicTitle="Campus 1"
+              published={{ status: 'ready', data: inventedPreview() }}
+              onClose={noop}
+            />
           </Host>
         ),
+      },
+      {
+        dialog: 'LinkCodeDialog',
+        name: 'wayfinding link code dialog, a search over many places',
+        element: () => {
+          const checked = inventedPreview();
+          const [gate] = checked.preview.places;
+          const places = Array.from({ length: 12 }, (_, n) => ({
+            ...gate!,
+            ref: `gate-${String(n)}`,
+          }));
+          return (
+            <Host>
+              <LinkCodeDialog
+                link={wayfindingLink(1, { startRef: 'gate-3' })}
+                publicTitle="Campus 1"
+                published={{
+                  status: 'ready',
+                  data: { ...checked, preview: { ...checked.preview, places } },
+                }}
+                onClose={noop}
+              />
+            </Host>
+          );
+        },
       },
       {
         dialog: 'LinkCodeDialog',
@@ -2013,6 +2044,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             <LinkCodeDialog
               link={wayfindingLink(1, { address: null })}
               publicTitle="Campus 1"
+              published={{ status: 'ready', data: inventedPreview() }}
               onClose={noop}
             />
           </Host>

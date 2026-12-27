@@ -7,7 +7,7 @@
     "04-portal-details.spec.ts": 5,
     "05-hardening.spec.ts": 3,
     "06-stage-b.spec.ts": 12,
-    "07-apps-player.spec.ts": 6,
+    "07-apps-player.spec.ts": 7,
     "08-apps-portal.spec.ts": 7,
     "09-review-round-2.spec.ts": 23,
     "09-schedules-portal.spec.ts": 9,
@@ -28,7 +28,7 @@
     "24-web-pages-player.spec.ts": 8,
     "25-licence-journey.spec.ts": 3,
     "26-wayfinding-portal.spec.ts": 5,
-    "27-wayfinding-journey.spec.ts": 8,
+    "27-wayfinding-journey.spec.ts": 9,
     "28-wayfinding-screen.spec.ts": 5,
     "29-wayfinding-kiosk.spec.ts": 4,
     "30-licence-hold.spec.ts": 7,
@@ -39,9 +39,9 @@
     "17-rendering-properties.spec.ts": 10
   },
   "vitest": {
-    "unit": 14134,
+    "unit": 14161,
     "process": 90,
-    "component (chromium)": 3671,
+    "component (chromium)": 3686,
     "integration": 2521,
     "api-integration": 1058
   }

@@ -1,6 +1,6 @@
 # A Rust trial for the media worker: is it worth doing?
 
-Date: 2026-12-27. Card: CMS-189. Status: **PROPOSAL**, for Michael to decide. Nothing here is built, and nothing in this page is approved by merging it.
+Date: 2026-12-27. Card: CMS-189. Status: **ANSWERED** on 27 December 2026: Michael chose to try option B (CMS-205). Section 7 has what it gave, and corrects sections 2, 3 and 5 where the trial showed something else; they are kept as written before it. The Rust trial is not approved.
 
 The idea: a small program in Rust that reads the headers of an uploaded MP4, run beside `ffprobe` until both give the same verdicts, and perhaps instead of it later. Rust rules out the memory errors behind many of ffmpeg's flaws.
 
@@ -128,3 +128,44 @@ If building any of them needs an exception to our security rules (a residual, a 
 - The 291 flaws: the scan's own tool (`scripts/image-scan.sh`), asked for Debian's data on ffmpeg 8.1.4 on 27 December 2026. That most are fixed: Debian lists 226 of them as fixed in ffmpeg 9, and two reviews of pull request 367 found at least 215 of those already fixed in 8.1.4.
 - The count of changes: ffmpeg's own Changelog of 8.1.1 to 8.1.4, by the name of the part that each entry starts with.
 - Versions and dates of Rust, its tools and packages: rust-lang.org, crates.io and npm on 27 December 2026.
+
+## 7. What option B gave (CMS-205)
+
+`apps/media-worker/Dockerfile` now builds `ffprobe` from ffmpeg's signed release 8.1.4, with the MP4 reader, the H.264 decoder and its parser, a compressed index and local files. ffmpeg's reader of IAMF sound comes with the MP4 reader; it stays, because without it the verdicts of 20 damaged files change. Measured on arm64 on 27 December 2026:
+
+| | Before | After |
+|---|---|---|
+| Alpine packages in the image | 130 | 34 |
+| Shared libraries `ffprobe` loads | 115 | 2 |
+| Decoders in the image | 528 | 1 |
+| Size of the image | 510 MB | 362 MB |
+
+**Verdicts.** Both images judged the same 4,403 files: 290 samples, 513 with the end cut off or one sound position moved, and 3,600 damaged copies. No file that both accept got another size, length or answer on sound. These differ:
+
+| Files | Before | After |
+|---|---|---|
+| 27 whose sound has a damaged or missing header, or a label `ffprobe` could not follow | refused | accepted |
+| 1 damaged copy with a cover picture | refused | accepted |
+| 11 with AC-3 or E-AC-3 (Dolby) sound, a part of it outside the file | accepted | refused as incomplete |
+| 19 | refused | refused for another reason |
+
+Unusual chapter pictures, which section 3 expected to be accepted, are still refused. `ffprobe` calls every track a picture that another track names as its chapters, so a VP9 or AV1 video of any size and length could pass behind a small H.264 one, and Chrome played it. Both reviews found this. `judgeProbe` (`apps/media-worker/src/video.ts`) now passes over such a track only when it is JPEG, PNG or BMP.
+
+About 160 more files, made to look for differences, showed these:
+
+- **Damaged Dolby sound** is refused when a part in the middle lies outside the file, by as little as 10 bytes. ffmpeg's AC-3 parser hid that; screens show the picture up to there and then stand still. Clips of two seconds with this damage are accepted before and after. Michael accepted this on 27 December 2026.
+- **Some damaged MP3 files** are accepted before and refused after, for the same reason: every sound part starts in the wrong place and one lies outside the file, or one part of two pieces lies partly outside it.
+- **A subtitle track with a part outside the file**, beside MP3 sound, is refused before and accepted after, and plays normally.
+- **Real WMA sound**, versions 1 and 2, is refused before and accepted after, and plays to the end.
+
+**A second count.** Without sound decoders, `ffprobe` alone would also accept a file that is refused today: one with MP2 or MP3 sound or a cover picture, and one sound part outside the file. It reads on for some seconds to learn more about the track, and takes the error there for the end. On most of these files the picture stands still from that part on, and the player reports no error. So when a sound track was not read whole, the worker counts once more with hardly any look-ahead (`stopsInSound` in `apps/media-worker/src/video.ts`), and refuses the file when that count stops in the middle. Judged on all files above and about 1,110 new ones, this gives today's answer for each such file, and no healthy file is refused. PCM sound and trimmed clips are counted twice too, because their first count is short although nothing is missing. A short look-ahead for every file would refuse healthy videos whose picture starts later than their sound, and `-read_intervals 0%` every trimmed clip.
+
+**H.264 as chapters.** An older gap is closed too: a file whose first track is H.264 of any size and length, named as the chapters of a second, small one, was accepted, and Chrome plays the first track in some of them. `judgeProbe` now counts such a track as a second video. That also refuses a healthy video with H.264 chapters, which was accepted before. None of the files above is one; all 4 made to try it are refused, and those with JPEG or PNG chapters, the usual kind, still pass. Michael chose this on 27 December 2026.
+
+**The player.** Section 3 says that a damaged sound header "should do no harm" because screens play without sound. That is wrong for some files. Of the 28 newly accepted files in the table, Chrome played 23 to the end (one of them held its last picture for some seconds). It did not play 5: 4 with a damaged or missing sound header, and the damaged copy with a cover picture. A screen refuses the 4, keeps what it was playing and reports the error (`docs/player-protocol-v1.md`); the last one stopped after 0.7 seconds with an error. This is not new in kind: of 167 samples that were accepted before, Chrome does not play 16.
+
+**If screens ever play sound** (CMS-242), add ffmpeg's AAC decoder back. Without it a damaged AAC header goes unnoticed. In a trial build it refused the 4 samples with one again, and changed no other verdict of the 290 samples.
+
+**The reminder.** Section 5 says that nothing reminds us of a new version. Now the weekly scan (`scripts/image-scan.sh`) is red when ffmpeg has released a later 8.1.x. Michael reads its Changelog and makes the update, and looks now and then whether ffmpeg still maintains 8.1 (`docs/security/operations-and-release-checklist.md`, section 6).
+
+**Not tested:** a real Raspberry Pi; the comparison on x86, where only CI builds the image and runs its tests; and real files with DV, QDesign or speech sound such as AMR (DV and QDesign samples were other files with the label changed); and recordings straight from a phone (55 files were made with Apple's own tool).

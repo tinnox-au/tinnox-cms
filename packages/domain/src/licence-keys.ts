@@ -39,8 +39,8 @@ export const KEY_LICENCE: { readonly [K in PermissionKey]: KeyLicence } =
     'push.publish': 'active',
     'screen.details': 'active',
     'screen.hours': 'active',
-    // Add a screen, change its canvas, create or change a tag: active. Delete a screen or a tag:
-    // always.
+    // Add a screen, change its canvas or its sound, create or change a tag: active. Delete a
+    // screen or a tag, mute a screen: always.
     'screen.setup': 'mixed',
     // Pair a player (the claim): refused while not active. Revoke a player: always.
     'screen.pair': 'mixed',
@@ -72,8 +72,14 @@ export const KEY_LICENCE: { readonly [K in PermissionKey]: KeyLicence } =
 export const MIXED_KEY_REMOVALS: {
   readonly [K in PermissionKey]?: readonly string[];
 } = /* @__PURE__ */ Object.freeze({
-  // ScreensList and SummaryCard (delete a screen), TagsPage (delete a tag).
-  'screen.setup': ['DELETE /api/displays/:id', 'DELETE /api/tags/:id'],
+  // ScreensList and SummaryCard (delete a screen), TagsPage (delete a tag). Muting a screen is no
+  // removal, but is never refused for a licence either: staff must be able to stop the noise
+  // (docs/sound-on-screens-design.md section 7). The portal has no control for it yet.
+  'screen.setup': [
+    'DELETE /api/displays/:id',
+    'DELETE /api/tags/:id',
+    'POST /api/displays/:id/mute',
+  ],
   // ScreensList, ScreenDetail and its PairingTab (revoke a player).
   'screen.pair': ['POST /api/displays/:id/revoke-player'],
   // UsersPage and InvitesCard (remove a member, sign a member out, cancel an invitation).
@@ -100,7 +106,7 @@ export const MIXED_KEY_REMOVALS: {
  * How a control uses its key, for the read-only rule:
  * - `change`: it adds or changes something (the default of the portal's `useCan`).
  * - `remove`: it removes something, or sends one of the few writes that are allowed like a
- *   removal (MIXED_KEY_REMOVALS: adding a closure): allowed while read-only by a key whose
+ *   removal (MIXED_KEY_REMOVALS: adding a closure, muting a screen): allowed while read-only by a key whose
  *   removals are (`always` and `mixed` keys).
  * - `look`: it opens a page or reads; never refused for a licence. Only the role decides.
  */

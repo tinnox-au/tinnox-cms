@@ -3,7 +3,7 @@
 #   docker compose --env-file .env -f infra/docker-compose.yml --profile worker up -d --build media-worker
 #
 # The image contains only the worker source, the shared contract schemas, its three
-# runtime dependencies, ffmpeg (for ffprobe), poppler (pdfinfo and pdftoppm, CMS-17) with the
+# runtime dependencies, ffprobe, poppler (pdfinfo and pdftoppm, CMS-17) with the
 # fonts a PDF may not embed, and tinnox-confine, the helper that confines each job's parsers
 # (apps/media-worker/confine/confine.c). It contains no application secret and is run with no
 # network, a read-only root filesystem and all capabilities dropped.
@@ -70,14 +70,36 @@ RUN tar -xJf /src/poppler.tar.xz -C /src --strip-components=1 \
  && cmake --build /build --target pdfinfo pdftoppm \
  && strip /build/utils/pdfinfo /build/utils/pdftoppm
 
+# ffprobe, built from the release ffmpeg signed, with only what reading an uploaded MP4 needs
+# (CMS-205): the MP4 reader (its reader of IAMF sound comes with it), the H.264 decoder and its
+# parser, a compressed index (zlib) and local files. No other decoder, no network, no assembly, no
+# threads. ffprobe names a track it has no decoder for and goes on, so no file is refused for want
+# of a sound decoder. Screens play no sound; if they ever do, add the AAC decoder back: without it
+# a damaged AAC header goes unnoticed. The checksum was compared with the
+# release's signature (key FCF986EA 15E6E293 A5644F10 B4322F04 D67658D8) when it was written here.
+# Hardened as poppler above, and for the same reasons. Dependabot does not see this version: the
+# weekly scan (scripts/image-scan.sh) fails when ffmpeg releases a newer one of the same line. To
+# update it, read ffmpeg's Changelog, change the version and the checksum, and re-run the worker's
+# integration tests.
+FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS ffprobe
+ARG FFMPEG_VERSION=8.1.4
+ARG FFMPEG_SHA256=8155bdaf6640bfcec206d543a152832d1737a225eb64edf7d9e4f912f0f04bac
+RUN apk add --no-cache 'gcc=15.2.0-r5' 'musl-dev=1.2.6-r3' fortify-headers make zlib-dev
+ADD --checksum=sha256:${FFMPEG_SHA256} \
+    https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz /src/ffmpeg.tar.xz
+RUN tar -xJf /src/ffmpeg.tar.xz -C /src --strip-components=1 \
+ && cd /src \
+ && ./configure --prefix=/usr --disable-everything --disable-autodetect --disable-iconv \
+      --disable-network --disable-pthreads --disable-doc --disable-debug --disable-asm \
+      --optflags=-O2 \
+      --extra-cflags=-fstack-clash-protection \
+      --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample \
+      --disable-programs --enable-ffprobe --enable-zlib --enable-protocol=file \
+      --enable-demuxer=mov --enable-decoder=h264 --enable-parser=h264 \
+ && make -j"$(nproc)" ffprobe
+
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS runtime
-# ffprobe ships in Alpine's ffmpeg package. Pinned to the exact build: ffprobe parses
-# untrusted uploads, so a rebuild must not silently pick up another parser version.
-# Alpine drops superseded package builds from its mirrors, so this line fails to build
-# once 8.1.4-r0 is replaced: update it deliberately (security fixes) and re-run the
-# worker integration tests.
-#
-# poppler's programs come from the stage above; here are the libraries they load, and
+# ffprobe and poppler's programs come from the stages above; here are the libraries they load, and
 # poppler-data (the character maps of CJK PDFs). A PDF that does not embed a font is drawn
 # with a substitute from the two font packages: Liberation (Latin, Greek and Cyrillic, with the
 # metrics of Helvetica, Times and Courier) and WenQuanYi Zen Hei (Chinese, Japanese and Korean).
@@ -87,7 +109,7 @@ FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81
 # The base image's own packages (OpenSSL, zlib, BusyBox) are brought up to Alpine's fixes first:
 # the pinned digest keeps them as old as the day the image was made. The pins below still hold.
 RUN apk upgrade --no-cache \
- && apk add --no-cache 'ffmpeg=8.1.4-r0' \
+ && apk add --no-cache \
       fontconfig freetype lcms2 libjpeg-turbo libpng libstdc++ openjpeg zlib \
       'poppler-data=0.4.12-r0' \
       'font-liberation=2.1.5-r2' 'font-wqy-zenhei=0.9.46-r0' \
@@ -99,6 +121,7 @@ RUN apk upgrade --no-cache \
            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* \
            /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=confine /tinnox-confine /usr/local/bin/tinnox-confine
+COPY --from=ffprobe /src/ffprobe /usr/bin/
 COPY --from=poppler /build/utils/pdfinfo /build/utils/pdftoppm /usr/bin/
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

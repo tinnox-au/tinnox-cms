@@ -904,7 +904,7 @@
         }
       ],
       "failedOn": "2026-12-27",
-      "digest": "cb1c8118014442cd26895a45fa72cbb6fa4c222d170b90c2389ab8a12bfc833a"
+      "digest": "d72076718610923dfb3455c2e93187837c4d6a54bcef2057cb9cec4ad2566e2a"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "21bb618c97de0b79748a1c2a89064b18547c9fac8dba81b524409b56d608f202"
+      "failedOn": "2026-12-27",
+      "digest": "b39661c4a733b9fdc768ccfabbe9d5b1d20b818e608d8f64af8b280cb862fcd2"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1456,7 +1456,7 @@
         }
       ],
       "failedOn": "2026-12-27",
-      "digest": "6ae0248f96c74f7823302fc26fd559590d2efc572292e690bb88e670f0ee67c4"
+      "digest": "babc05de80a9d0ed4cbf4352eb27450467d0afc44a5c8acfec754728c5aadb72"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "3a35b75284fc4b41b1804ccc6af0d6dd98b40754eb7e6ff99dfa6f06fae05431"
+      "failedOn": "2026-12-27",
+      "digest": "5838e5c58adcdc8f4a15b1cf3c72cabe2f2d4296f0d027a4f48f986c381990e3"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "07088fc798ceec16f5279b295c78e313520c26086d0da10752c101b7b841e039"
+      "failedOn": "2026-12-27",
+      "digest": "488b3fe96c58eaa05df8b82a530e855922b279fd0beb5f170d589b63c89290e5"
     },
     {
       "id": "editor-triggers-emergency",
@@ -4367,46 +4367,27 @@
       "digest": "8965a4d4f3fe682492efb75ee6ff291c77e45927363502e4be8748e26d0004bf"
     },
     {
-      "id": "refused-decoder-read-as-damage",
-      "change": "A file ffprobe gives up on because it may not open a track's decoder is called damaged, so a person with an HEVC or AV1 video is told the wrong thing",
-      "edits": [
-        {
-          "file": "apps/media-worker/src/video.ts",
-          "find": "  if (decoder === undefined) return reject('corrupt');",
-          "replace": "  if (decoder !== '') return reject('corrupt');"
-        }
-      ],
-      "tests": [
-        {
-          "file": "apps/media-worker/src/video.test.ts",
-          "title": "[B8] calls a %s stream an unsupported codec, not a damaged file"
-        }
-      ],
-      "failedOn": "2026-12-26",
-      "digest": "f752bc495163af271e97c523ce32da00fddae8d38638aab82537a5abe035fe37"
-    },
-    {
       "id": "ffprobe-opens-any-decoder",
-      "change": "ffprobe is not told which decoders it may open, so an upload reaches every video decoder ffmpeg has",
+      "change": "ffprobe is not told which decoder it may open, so a decoder added to its build reads uploads without a change here",
       "edits": [
         {
           "file": "apps/media-worker/src/inspect.ts",
-          "find": "      '-codec_whitelist',\n      PROBE_DECODERS.join(','),\n",
+          "find": "      '-codec_whitelist',\n      'h264',\n",
           "replace": ""
         }
       ],
       "tests": [
         {
           "file": "apps/media-worker/src/inspect.test.ts",
-          "title": "[B8] may use the MP4 reader only, and no video decoder but H.264"
+          "title": "[B8] may use the MP4 reader only, and no decoder but H.264"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "2963091fdbc459fb6556dd67d2193e5d552b7e6faee5639849bc58d1a6227c91"
+      "failedOn": "2026-12-27",
+      "digest": "ba6c68b40d2177dbef4c92c1dff403812e6329e8f4be3f71556a26606a1751ca"
     },
     {
       "id": "ffprobe-tries-any-format",
-      "change": "ffprobe is not told which reader to use, so an upload reaches every format reader ffmpeg has",
+      "change": "ffprobe is not told which reader to use, so a format reader added to its build reads uploads without a change here",
       "edits": [
         {
           "file": "apps/media-worker/src/inspect.ts",
@@ -4417,11 +4398,11 @@
       "tests": [
         {
           "file": "apps/media-worker/src/inspect.test.ts",
-          "title": "[B8] may use the MP4 reader only, and no video decoder but H.264"
+          "title": "[B8] may use the MP4 reader only, and no decoder but H.264"
         }
       ],
-      "failedOn": "2026-12-26",
-      "digest": "867a2ea24fd37f1b557a29f93895859bd7c63ab74e2f382e443897d12520669d"
+      "failedOn": "2026-12-27",
+      "digest": "b15b6b1c4bc8ba294a27e2ba4b19fc23c76dd431421f18ebb62bd1835520c82f"
     },
     {
       "id": "web-frame-top-navigation-allowed",
@@ -5414,8 +5395,8 @@
           "title": "[B26.1] refuses every `active` write of a %s organisation with 409 licence_required and writes no audit row"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "4677f1ef4a40c68984937f7b7d888d5dcb48211fb9b5326d23bb7d228f2fe21d"
+      "failedOn": "2026-12-27",
+      "digest": "1cbcf8fa9eb2a89eab7d0e3d68fb5ece15224c8c85fa567edf41adc896a773bc"
     },
     {
       "id": "claim-ignores-the-licence-state",
@@ -7772,7 +7753,7 @@
       "edits": [
         {
           "file": "packages/domain/src/wayfinding-kiosk.ts",
-          "find": "  if (![from, to].every((ref) => WayfindingRefSchema.safeParse(ref).success)) return null;\n",
+          "find": "  if (!fits(from) || !fits(to)) return null;\n",
           "replace": ""
         }
       ],
@@ -7782,8 +7763,8 @@
           "title": "[B29.5] is null for %s"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "4f2a9b08b92a64a998440e5e386252ae845c9a96164eb567668ade1f1b0b0243"
+      "failedOn": "2026-12-27",
+      "digest": "b10f7f7ce32779888f936ae61ccebaafa6e2be21c9d95394fca68f1fe8dda631"
     },
     {
       "id": "kiosk-code-link-unjudged",

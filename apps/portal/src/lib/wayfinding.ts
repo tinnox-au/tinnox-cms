@@ -16,6 +16,8 @@
  * memory only.
  */
 import {
+  isWayfindingEmergencyKind,
+  WAYFINDING_EMERGENCY_NAMES,
   WAYFINDING_LINK_LABEL_MAX_LENGTH,
   WAYFINDING_MAP_NAME_MAX_LENGTH,
   WAYFINDING_PUBLIC_TITLE_MAX_LENGTH,
@@ -174,7 +176,7 @@ export function findingsFromApi(details: readonly ApiErrorDetail[]): MapFinding[
 
 // ------------------------------------------------------------------------------ the preview
 
-/** A place visitors can see: what a link may start at. */
+/** A place visitors can see: what a link may start at, or lead to. */
 export interface PublicPlace {
   readonly ref: string;
   readonly name: string;
@@ -183,6 +185,8 @@ export interface PublicPlace {
   /** The level's reference: two buildings may each have a "Ground". */
   readonly levelRef: string;
   readonly code: string | null;
+  /** A `kiosk` is a start only: the phone page takes none as a destination. */
+  readonly kind: WayfindingPlaceKindV2;
 }
 
 /** A level of the public part with the places visitors see on it. */
@@ -300,7 +304,7 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
     ]),
   );
   const areas = areaLabels(next.part);
-  // Use and position are not in a `PublicPlace`: both are read from the public parts.
+  // The position is not in a `PublicPlace`: it is read from the public parts, and the use with it.
   const seenFeatures = new Map(
     (now?.part.places.features ?? []).map((place) => [
       wayfindingRefKey(place.properties.ref),
@@ -318,6 +322,7 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       {
         ref: shown.ref,
         label: placeLabel(shown),
+        mark: emergencyMark(shown.kind),
         from: was.properties.kind,
         to: place.properties.kind,
         metres: Math.hypot(to.eastM - from.eastM, to.northM - from.northM),
@@ -338,13 +343,15 @@ export function publicChange(next: PublicPreview, now: PublicPreview | null): Pu
       const was = seenPlaces.get(wayfindingRefKey(place.ref));
       if (was === undefined) return [];
       const [from, to] = [placeLabel(was), placeLabel(place)];
-      return from === to && was.levelRef === place.levelRef ? [] : [{ ref: place.ref, from, to }];
+      return from === to && was.levelRef === place.levelRef
+        ? []
+        : [{ ref: place.ref, from, to: `${to}${emergencyMark(place.kind)}` }];
     }),
     reused: kept.flatMap(({ ref, label, from, to }) =>
       from === to ? [] : [{ ref, label, from, to }],
     ),
-    moved: kept.flatMap(({ ref, label, metres }) =>
-      metres < PLACE_MOVED_M ? [] : [{ ref, label: `${label}: ${metres.toFixed(0)} m` }],
+    moved: kept.flatMap(({ ref, label, mark, metres }) =>
+      metres < PLACE_MOVED_M ? [] : [{ ref, label: `${label}${mark}: ${metres.toFixed(0)} m` }],
     ),
     areas: areas.filter(({ ref }) => !seenAreas.has(wayfindingRefKey(ref))),
     renamedAreas: areas.flatMap(({ ref, label }) => {
@@ -496,6 +503,8 @@ export function roomsFollowing(
           return `${here} stays hidden: another place called “${one.other.properties.name}” is still hidden, and the room would show its name.`;
         case 'other_name':
           return leftPublic('renamed', name, level, its, 'stays');
+        case 'place_added':
+          return `${here} stays hidden: adding “${its}” does not show the room it stands in.`;
         case 'hidden_before':
           return `${leftPublic('hidden', name, level, its, 'stays')} The place was hidden before, so its room is not changed now.`;
       }
@@ -575,6 +584,7 @@ export function publicPreview(
       level: levelName.get(place.properties.level) ?? place.properties.level,
       levelRef: place.properties.level,
       code: place.properties.code ?? null,
+      kind: place.properties.kind,
     }))
     .sort(
       (a, b) => a.level.localeCompare(b.level, 'en-AU') || a.name.localeCompare(b.name, 'en-AU'),
@@ -607,6 +617,31 @@ export function reachLine(reach: PublicReach): string {
 /** "Room 1.01 (Level 1)": a place with its level, since names repeat across levels. */
 export const placeLabel = (place: PublicPlace): string =>
   `${place.name}${place.code === null ? '' : ` ${place.code}`} (${place.level})`;
+
+/**
+ * ", Defibrillator (AED)" after a place that a person looks for in an emergency, or nothing. Also
+ * where its name says the same: whoever saves or publishes it checks that it is really there.
+ */
+export const emergencyMark = (kind: WayfindingPlaceKindV2): string =>
+  isWayfindingEmergencyKind(kind) ? `, ${WAYFINDING_EMERGENCY_NAMES[kind]}` : '';
+
+/** `placeLabel`, with the reference too where another of `places` would read the same. */
+export function placeLabeller(places: readonly PublicPlace[]): (place: PublicPlace) => string {
+  const count = new Map<string, number>();
+  for (const label of places.map(placeLabel)) count.set(label, (count.get(label) ?? 0) + 1);
+  return (place) => {
+    const label = placeLabel(place);
+    return (count.get(label) ?? 0) > 1 ? `${label}, ${place.ref}` : label;
+  };
+}
+
+/** What a link with no starting place does: the phone page starts at the map's one kiosk, or asks. */
+export function noStartLabel(places: readonly PublicPlace[]): string {
+  const [kiosk, another] = places.filter((place) => place.kind === 'kiosk');
+  return kiosk === undefined || another !== undefined
+    ? 'None: visitors choose where they are'
+    : `None: visitors start at the kiosk, ${placeLabel(kiosk)}`;
+}
 
 /** A version's public part: the document a screen is given, and the places a member may name. */
 export interface PublicPart {

@@ -16,7 +16,9 @@
  *    and the newest draft then holds both changes.
  * 7. The Editor closes Lift A (step 5.2): the phone that opens the link is routed by Lift B and
  *    told that something is closed, and by Lift A again after "End now", with no publish.
- * 8. The link is revoked, and the same address shows the fixed sentence for a link that does not
+ * 8. An Editor adds a place in the place editor (CMS-211), an Admin sees it named as newly public
+ *    and publishes it, and the phone finds it by search and gets a route to it.
+ * 9. The link is revoked, and the same address shows the fixed sentence for a link that does not
  *    open a map.
  *
  * The map is INVENTED (made-up names around longitude 135, latitude -30): no real map enters the
@@ -332,6 +334,53 @@ test('an Editor closes a lift: a phone is routed by the other one, and back afte
   await expect(row).toContainText('Ended by hand');
   expect(await stepFreeSteps()).toEqual(before);
   expect(await cspViolations(page)).toEqual([]);
+});
+
+test('an Editor adds a place, an Admin publishes it, and a phone finds it and is led to it', async () => {
+  const { page } = editor;
+  await page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}/places`);
+  await page.getByTestId('places-search').fill('night owl');
+  await page.getByTestId('places-list').getByRole('button', { name: 'Night Owl' }).click();
+  // By the keyboard's way: put down where the chosen shop stands.
+  await page.getByTestId('places-add').click();
+  await page.getByTestId('places-put').click();
+  await expect(page.getByTestId('place-name')).toBeFocused();
+  await page.getByTestId('place-name').fill('Harbour Tea Room');
+  await page.getByTestId('place-kind').selectOption('cafe');
+  await page.getByTestId('place-category').selectOption('food');
+  await page.getByRole('radio', { name: 'Visitors' }).check();
+  await expect(page.getByTestId('places-changes').getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByTestId('places-public')).toContainText(
+    'Visitors will see “Harbour Tea Room” (Ground) once this version is published.',
+  );
+  await page.getByTestId('places-save').click();
+  await expect(page.getByTestId('wayfinding-draft-waiting')).toBeVisible();
+  expect(await cspViolations(page)).toEqual([]);
+
+  await admin.page.goto(`${PORTAL_URL}/apps/wayfinding/${mapId}`);
+  await admin.page.getByTestId('wayfinding-version-publish').first().click();
+  const dialog = admin.page.getByTestId('wayfinding-publish-dialog');
+  await expect(
+    dialog.getByText('1 place becomes public that visitors do not see now'),
+  ).toBeVisible();
+  await expect(dialog.getByText('Harbour Tea Room').first()).toBeVisible();
+  await dialog.getByText(CONFIRMATION).click();
+  await dialog.getByTestId('wayfinding-publish-submit').click();
+  await expect(dialog).toBeHidden();
+
+  const visitor = await phonePage();
+  await visitor.goto(address);
+  await visitor.locator('#destination-search').fill('Harbour Tea');
+  await visitor
+    .locator('#destination-picker button.place[data-ref^="place-"]')
+    .filter({ hasText: 'Harbour Tea Room' })
+    .click();
+  await expect(visitor.locator('#destination-name')).toHaveText('Harbour Tea Room');
+  await expect(visitor.locator('#steps-panel')).toBeVisible();
+  await expect(visitor.locator('#summary-distance')).toHaveText(/\d/);
+  expect(await visitor.locator('#steps > li').count()).toBeGreaterThan(1);
+  expect(await cspViolations(visitor)).toEqual([]);
+  await visitor.close();
 });
 
 test('once the link is revoked, the same address shows the sentence for a link that does not open', async () => {

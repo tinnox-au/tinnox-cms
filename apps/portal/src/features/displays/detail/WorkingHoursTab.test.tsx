@@ -36,6 +36,7 @@ const DISPLAY: DisplayDto = {
   workingHours: WEEK,
   alertOfflineMinutes: 30,
   alertBackOnline: true,
+  sound: { muted: true, volume: 50 },
   route: 'browser',
   player: null,
   tagIds: [],

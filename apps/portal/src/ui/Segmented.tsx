@@ -16,6 +16,9 @@ export interface SegmentedOption<T extends string> {
 export interface SegmentedProps<T extends string> {
   /** Accessible name of the group: "View", "Media kind". */
   readonly label: string;
+  /** As the `Field` around it gives them: the ids of its hint and error, and whether it has one. */
+  readonly 'aria-describedby'?: string | undefined;
+  readonly 'aria-invalid'?: true | undefined;
   /** Two to four options. */
   readonly options: readonly SegmentedOption<T>[];
   readonly value: T;
@@ -36,6 +39,8 @@ export interface SegmentedProps<T extends string> {
  */
 export function Segmented<T extends string>({
   label,
+  'aria-describedby': describedBy,
+  'aria-invalid': invalid,
   options,
   value,
   onChange,
@@ -57,6 +62,8 @@ export function Segmented<T extends string>({
       )}
       role="radiogroup"
       aria-label={label}
+      aria-describedby={describedBy}
+      aria-invalid={invalid}
       data-empty={index === -1 ? '' : undefined}
       // A four-way choice is laid out as two rows of two on the narrowest phones (controls.css).
       data-count={options.length}

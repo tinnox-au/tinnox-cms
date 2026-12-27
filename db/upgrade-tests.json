@@ -175,6 +175,11 @@
       "reason": "It changes no existing row, column or grant: it replaces publication_manifest_shape with the same check that also takes manifest version 9. The test upgrades a database at 0037 seeded by every level (publications of versions 1, 7 and 8 with their asset and map rows), shows that the level refuses version 9, checks that no publication, asset or map row changed, that the table was not rewritten and that the check differs by the version alone, with every other constraint, policy, trigger and grant as it was, then judges as the runtime role that versions 1 to 9 are stored and that every other value, and a version 9 that fails another part of the check, is refused."
     },
     {
+      "file": "0039_display_sound.sql",
+      "test": "packages/db/test/migration-0039.integration.test.ts",
+      "reason": "It adds two columns to display, sound_muted and sound_volume, with constant defaults, one check and UPDATE of both for tinnox_app, and changes no value a screen already had. The test upgrades a database at 0038 seeded by every level (paired, published, deleted and never paired screens in several organisations), checks that every screen is as it was, muted at a volume of 50, that the table was not rewritten and that no other constraint, policy, trigger or grant of it changed, then judges as the runtime role which volumes are stored and which are refused, and that another organisation changes none."
+    },
+    {
       "file": "0040_schedule_event_layouts.sql",
       "test": "packages/db/test/migration-0040.integration.test.ts",
       "reason": "It changes no existing value and no grant: schedule_event.playlist_id may be NULL, and a nullable layout_id comes with a check that exactly one of the two is set, a foreign key to a layout of the same organisation and an index. The test upgrades a database at 0038 seeded by every level (0009 and 0037 leave a schedule with two events), checks that each event keeps its playlist and has no layout, that the table was not rewritten and that nothing else of it changed, then judges as the runtime role that both and neither are refused, that another organisation's layout is refused with the very error of an id never issued, from either organisation, that a layout an event names cannot be deleted, and that the delete of a playlist is judged as before."

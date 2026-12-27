@@ -51,6 +51,7 @@ describe('the import check in the browser (plan 6.2)', () => {
       level: 'Ground',
       levelRef: 'ground',
       code: null,
+      kind: 'information',
     });
     // The reachability of the public part, one line per profile that serves a place.
     expect(check.preview.reach.map(reachLine)).toContain('On foot: all 2 places reach each other');
@@ -349,6 +350,30 @@ describe('what a publish changes for visitors: the public part next against the 
     expect([change.places, change.renamed, change.reused]).toEqual([[], [], []]);
   });
 
+  it('says of an emergency place that is new, renamed or moved what kind it is', () => {
+    const aed = set('places', 1, { kind: 'aed' });
+    const move = (map: Loose) => {
+      const point = map.places.features[1]?.geometry as { coordinates: number[] };
+      point.coordinates[0] = 135.00019;
+    };
+    const next = yard(both(aed, set('places', 1, { name: 'North foyer' }), move));
+    const change = publicChange(next, yard(aed));
+    expect(change.renamed).toEqual([
+      {
+        ref: 'kiosk',
+        from: 'Visitor kiosk (Ground)',
+        to: 'North foyer (Ground), Defibrillator (AED)',
+      },
+    ]);
+    expect(change.moved).toEqual([
+      { ref: 'kiosk', label: 'North foyer (Ground), Defibrillator (AED): 10 m' },
+    ]);
+    const hidden = yard(both(aed, set('places', 1, { audience: 'hidden' })));
+    expect(publicChange(yard(aed), hidden).places).toMatchObject([{ ref: 'kiosk', kind: 'aed' }]);
+    // The kind alone is not another name: that is the list of another use.
+    expect(publicChange(yard(aed), yard()).renamed).toEqual([]);
+  });
+
   it('names a level that becomes public with no place or room on it', () => {
     const roof = (audience: 'public' | 'hidden') => (map: Loose) => {
       const [ground] = map.levels.features;
@@ -631,6 +656,7 @@ describe('the public places under their levels (the publish preview)', () => {
     level,
     levelRef,
     code: null,
+    kind: 'room' as const,
   });
 
   it('keeps two levels of one name apart, each with its own places in the order they came', () => {
@@ -658,8 +684,16 @@ describe('the public places under their levels (the publish preview)', () => {
             level: 'Ground',
             levelRef: 'ground',
             code: null,
+            kind: 'gate',
           },
-          { ref: 'kiosk', name: 'Visitor kiosk', level: 'Ground', levelRef: 'ground', code: null },
+          {
+            ref: 'kiosk',
+            name: 'Visitor kiosk',
+            level: 'Ground',
+            levelRef: 'ground',
+            code: null,
+            kind: 'information',
+          },
         ],
       },
     ]);

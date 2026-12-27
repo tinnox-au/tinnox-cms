@@ -123,7 +123,10 @@ async function app(
 }
 
 /** Publishes a playlist to the paired screen and waits until the player has adopted it. */
-async function pushAndAdopt(playlistId: string): Promise<StoredManifest['manifest']> {
+async function pushAndAdopt(
+  playlistId: string,
+  schemaVersion = 3,
+): Promise<StoredManifest['manifest']> {
   const { publicationId } = await operator.api.publish(playlistId, displayId);
   await expect
     .poll(
@@ -134,7 +137,7 @@ async function pushAndAdopt(playlistId: string): Promise<StoredManifest['manifes
     .toBe(publicationId);
   const stored = await readRecord<StoredManifest>(player, 'activeVersion');
   if (stored === null) throw new Error('the player holds no active version');
-  expect(stored.manifest.schemaVersion).toBe(3);
+  expect(stored.manifest.schemaVersion).toBe(schemaVersion);
   return stored.manifest;
 }
 
@@ -388,6 +391,47 @@ test('on a 1376x774 canvas the Text app fits without overflow', async () => {
     expect(line.right).toBeLessThanOrEqual(fit.box.right + 1);
     expect(line.bottom).toBeLessThanOrEqual(fit.box.bottom + 1);
   }
+});
+
+test('a Text app is drawn in the size, weight and side chosen for it, from manifest version 8', async () => {
+  // Viewport 1280x720: the canvas is drawn at two thirds.
+  await setCanvas({ width: 1920, height: 1080 }, null);
+  const text = await app('text', {
+    heading: 'Lift closed',
+    body: 'Use lift 3',
+    textSize: 'small',
+    textWeight: 'normal',
+    textAlign: 'right',
+  });
+  const playlistId = await playlistOf('text look', [{ appId: text.id, durationMs: 10_000 }]);
+  await pushAndAdopt(playlistId, 8);
+  const layer = appLayer('text');
+  await expect(layer).toContainText('Use lift 3', { timeout: 60_000 });
+
+  const drawn = await layer.evaluate((holder) => {
+    const line = [...holder.querySelectorAll<HTMLElement>('div')].find(
+      (el) => el.childElementCount === 0 && el.textContent === 'Use lift 3',
+    );
+    if (line === undefined) return null;
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    const { fontWeight, textAlign, fontSize } = getComputedStyle(line);
+    const box = holder.getBoundingClientRect();
+    return {
+      fontWeight,
+      textAlign,
+      // Of the short side, so the measure does not depend on the scale the canvas is drawn at.
+      size: Number.parseFloat(fontSize) / (holder as HTMLElement).offsetHeight,
+      fromRight: (box.right - range.getBoundingClientRect().right) / box.width,
+      fromLeft: (range.getBoundingClientRect().left - box.left) / box.width,
+    };
+  });
+  expect(drawn).toMatchObject({ fontWeight: '400', textAlign: 'right' });
+  // Small on 16:9 is about 7 % of the height; automatic would fill the screen.
+  expect(drawn!.size).toBeGreaterThan(0.05);
+  expect(drawn!.size).toBeLessThan(0.08);
+  expect(drawn!.fromRight).toBeLessThan(0.1);
+  expect(drawn!.fromLeft).toBeGreaterThan(0.5);
 });
 
 test('on a screen rotated 90 degrees the ticker travels one whole copy at its speed', async () => {

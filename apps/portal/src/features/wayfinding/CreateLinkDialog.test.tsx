@@ -19,6 +19,7 @@ const place = (ref: string, name: string): PublicPlace => ({
   level: 'Ground',
   levelRef: 'ground',
   code: null,
+  kind: 'information',
 });
 const GATE = place('front-gate', 'Front gate');
 const KIOSK = place('kiosk', 'Visitor kiosk');
@@ -64,6 +65,25 @@ describe('a starting place that the published version no longer has', () => {
   });
 });
 
+describe('a link with no starting place', () => {
+  const none = async (places: readonly PublicPlace[]) => {
+    const screen = await render(dialogWith(places));
+    const start = screen.getByTestId('wayfinding-link-start').element() as HTMLSelectElement;
+    return start.options[0]?.text;
+  };
+
+  it('starts at the map’s one kiosk, which is named', async () => {
+    const stand = { ...place('stand', 'Lobby map stand'), kind: 'kiosk' as const };
+    expect(await none([GATE, stand])).toBe(
+      'None: visitors start at the kiosk, Lobby map stand (Ground)',
+    );
+  });
+
+  it('asks the visitor on a map with no kiosk', async () => {
+    expect(await none([GATE, KIOSK])).toBe('None: visitors choose where they are');
+  });
+});
+
 describe('a starting place chosen before the map was withdrawn under the dialog', () => {
   async function chosenThenWithdrawn() {
     api.createWayfindingLink.mockResolvedValue(wayfindingLink(1));
@@ -93,6 +113,18 @@ describe('a starting place chosen before the map was withdrawn under the dialog'
       label: 'Gate 3 screen',
       startRef: 'kiosk',
     });
+  });
+
+  it('is no kiosk that a link without a place would start at, when it is one', async () => {
+    const stand = { ...place('stand', 'Lobby map stand'), kind: 'kiosk' as const };
+    const screen = await render(dialogWith([GATE, stand]));
+    const start = screen.getByTestId('wayfinding-link-start');
+    await start.selectOptions('stand');
+    await screen.rerender(dialogWith(null));
+    await expect.element(start).toHaveValue('stand');
+    expect((start.element() as HTMLSelectElement).options[0]?.text).toBe(
+      'None: visitors choose where they are',
+    );
   });
 
   it('can still be taken off: the picker stays usable, and keeps focus when “None” is chosen', async () => {
