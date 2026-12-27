@@ -300,16 +300,39 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     expect(byId('destination-name').textContent).not.toBe('Choose where you are going');
   });
 
+  /** The label of a place, once it has not moved for half a second in which the page was drawn. */
+  const atRest = async (label: () => HTMLElement | null, name: string): Promise<HTMLElement> => {
+    let [last, since, frames] = ['', performance.now(), 0];
+    let frame = requestAnimationFrame(function drawn() {
+      frames += 1;
+      frame = requestAnimationFrame(drawn);
+    });
+    await vi
+      .waitFor(() => {
+        const now = label()?.style.transform ?? '';
+        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
+        expect(label()?.textContent).toContain(name);
+        expect(performance.now() - since).toBeGreaterThan(500);
+        expect(frames).toBeGreaterThan(5);
+      }, 10_000)
+      .finally(() => cancelAnimationFrame(frame));
+    return label() as HTMLElement;
+  };
+
   it.each([
     [320, 568],
     [1180, 820],
   ])('leaves an emergency symbol that lies over it to be pressed, at %i by %i', async (w, h) => {
     await page.viewport(w, h);
     await open();
-    const sign = [...document.querySelectorAll<HTMLElement>('.map-amenity.is-emergency')].find(
-      (one) => !one.hidden && one.textContent.includes('First Aid'),
+    // Before the map's first fit the defibrillator is near enough to take the press beside it.
+    const sign = await atRest(
+      () =>
+        [...document.querySelectorAll<HTMLElement>('.map-amenity.is-emergency')].find(
+          (one) => !one.hidden && one.textContent.includes('First Aid'),
+        ) ?? null,
+      'First Aid',
     );
-    if (sign === undefined) throw new Error('no First Aid symbol on the map');
     const line = await said();
     const [x, y] = middle(sign.firstElementChild as HTMLElement);
     const at = line.getBoundingClientRect();
@@ -359,25 +382,9 @@ describe('a page whose phone loses the internet', { timeout: 60_000 }, () => {
     ['its own', ''],
     ['wide', "Verdana, 'DejaVu Sans', sans-serif"],
   ] as const;
-  /** The start's label, once it has not moved for half a second in which the page was drawn. */
-  const startAtRest = async (start: string): Promise<HTMLElement> => {
-    const label = () => document.querySelector<HTMLElement>('.is-start:not([hidden])');
-    let [last, since, frames] = ['', performance.now(), 0];
-    let frame = requestAnimationFrame(function drawn() {
-      frames += 1;
-      frame = requestAnimationFrame(drawn);
-    });
-    await vi
-      .waitFor(() => {
-        const now = label()?.style.transform ?? '';
-        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
-        expect(label()?.textContent).toContain(start);
-        expect(performance.now() - since).toBeGreaterThan(500);
-        expect(frames).toBeGreaterThan(5);
-      }, 10_000)
-      .finally(() => cancelAnimationFrame(frame));
-    return label() as HTMLElement;
-  };
+  /** The start's label, once it is at rest. */
+  const startAtRest = (start: string) =>
+    atRest(() => document.querySelector<HTMLElement>('.is-start:not([hidden])'), start);
 
   // Where the map has the room for it. On smaller phones the destination comes first (below).
   it.each(
