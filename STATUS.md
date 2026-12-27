@@ -1268,9 +1268,8 @@ from: CMS-199
 from: CMS-17
 
 **Notes**
-- 27 Dec: Design note open as a proposal, pull request 394: seven questions for Michael in section 12. Nothing is built; the server and portal part waits for the answers.
-- 27 Dec: Player groundwork open as a draft, pull request 395: the player can give a video its sound, with the setting fixed at muted, so no screen changes. Independent review and CI still running. Not tried on a Raspberry Pi.
-- 27 Dec: Linux side: proposal open for review, pull request 396. In a container the image's Chromium plays videos with sound; framed web pages would be heard too unless blocked. Not tried on a Pi: a 15-minute listening test waits for Michael.
-- 27 Dec: Player groundwork, pull request 395: reviewed, fixes in, ready for Michael's review, CI queued. Still fixed at muted. To decide before sound goes on: silence a second zone's video while the full-screen fault slate covers it (recommended: yes).
-- 27 Dec: Michael agreed to all seven sound recommendations. Design: pull request 394. The stored setting with its two routes and migration: pull request 397, reviewed and tested, on top of 394. Next: heartbeat version 4, once copied players is merged.
-- 27 Dec: Pull request 395: main merged in again after pull request 387; the player's tests pass on the result, checks run again. The one red check was a portal test that also fails by chance on other branches.
+- 27 Dec: Michael agreed to all seven recommendations of the design (pull request 394, section 12).
+- 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent; merge 394, 395 and 396 when green, then 397 once it has its new migration number.
+- 27 Dec: Sound setting, pull request 397: stored setting, two routes, migration; reviewed twice. Takes the next free number after 378. Next: heartbeat version 4, once copied players is merged.
+- 27 Dec: Player groundwork, pull request 395: reviewed, fixed at muted, so no screen changes. The two rules above belong to the later step that turns sound on.
+- 27 Dec: Linux proposal, pull request 396. On the bench Pi videos play with sound to HDMI without a click. A 5.1 and a stereo video close together leave one silent. Nobody has listened yet: needs a television with speakers or wired earphones. Framed web pages would be heard unless blocked.
