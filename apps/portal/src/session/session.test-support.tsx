@@ -262,7 +262,13 @@ export function sessionFor(
     // Far away: the notice before the session's end stays off (SessionEndNotice).
     expiresAt: '2099-01-01T00:00:00.000Z',
     limits: DEFAULT_LIMITS,
-    features: { webPages: false, wayfinding: false, directory: true, manifestV8: true },
+    features: {
+      webPages: false,
+      wayfinding: false,
+      directory: true,
+      manifestV8: true,
+      manifestV9: false,
+    },
     licence: ACTIVE_LICENCE,
     ...overrides,
   };

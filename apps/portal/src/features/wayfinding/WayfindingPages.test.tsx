@@ -135,7 +135,13 @@ function frame(role: Role, on: boolean, element: ReactNode, at: string) {
   return (
     <AuthenticatedProvider
       session={sessionFor(role, {
-        features: { webPages: false, wayfinding: on, directory: true, manifestV8: true },
+        features: {
+          webPages: false,
+          wayfinding: on,
+          directory: true,
+          manifestV8: true,
+          manifestV9: false,
+        },
       })}
     >
       <ToastProvider>

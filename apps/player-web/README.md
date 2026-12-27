@@ -257,7 +257,8 @@ without backoff.
 The renderer reads `activeVersion` at every item boundary. A video is never cut short
 by an activation. A still image's hold is ended early when a new version is activated,
 so a long image duration does not delay the switch; the switch is still a clean cut from
-one whole item to another.
+one whole item to another. A still that already belongs to the new version keeps its time: the
+renderer can read that version before it is told of the activation.
 
 **Garbage collection** deletes a cached asset only when it is referenced by neither the
 active version nor the staging version and is not on screen or being prepared. It runs
@@ -766,7 +767,7 @@ sections 6.5 and 14.22), and a Directory app is a built-in app that no version b
 (CMS-142).
 
 **Which build shows them.** The Chrome-tab player reads version 7 since 0.10.0
-(`PLAYER_MANIFEST_VERSION`, now 8), the device player since 0.11.0, whose supervisor writes stored-state
+(`PLAYER_MANIFEST_VERSION`, now 9), the device player since 0.11.0, whose supervisor writes stored-state
 level 3 (`DEVICE_STORED_MANIFEST_VERSION` is 7). The device player of 0.10.0 took version 6: its
 supervisor read level 3 and still wrote level 2, so version 7 was reported as
 `manifest_unsupported_version`. A device takes 0.11.0 only after it has run 0.10.0.
@@ -877,7 +878,7 @@ fakes for the state store, the asset store, the API and the presenter, plus
   two zones; the device of the first level 3 release refusing version 7. `makeMap`,
   `makeWayfindingItem`, `makeDirectoryItem` and `makeManifestV7` build the test data
   (`core/maps.test-support.ts`);
-- manifest v2 to v8 accepted in sync, version 9 refused, version 8 refused by the device
+- manifest v2 to v9 accepted in sync, version 10 refused, version 8 refused by the device
   (its platform takes version 7 from 0.11.0, `platform/local-transport.test.ts`), and version 6
   refused by a player whose platform stores versions 1 to 5 (the device in 0.8.0); a refused
   manifest's publication is remembered, so a heartbeat hint for it does not wake the loop; a

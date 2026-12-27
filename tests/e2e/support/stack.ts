@@ -141,6 +141,8 @@ function fixedApiSettings(): Record<string, string> {
     DIRECTORY_APPS_ENABLED: 'true',
     // What only manifest version 8 carries (CMS-199): on for the whole run.
     MANIFEST_V8_ENABLED: 'true',
+    // What only manifest version 9 carries (CMS-203): on for the whole run.
+    MANIFEST_V9_ENABLED: 'true',
     // Wayfinding maps (CMS-116): the origin a map link's address is built on (support/urls.ts).
     // The first organisation's switch is set by the staff tool in global set-up.
     MAP_ORIGIN: MAP_URL,

@@ -22,6 +22,7 @@ import {
   DocumentPageExceptionsSchema,
   HEADERS,
   IdempotencyKeySchema,
+  MANIFEST_SCHEMA_VERSION_V9,
   ManifestSchema,
   MediaMimeTypeSchema,
   WebPageSettingsSchema,
@@ -1081,6 +1082,7 @@ export async function assessDisplays<T extends OrgReadTx>(
               defaultPlaylistId: schedule.defaultPlaylistId,
               events: schedule.events,
               datesEnabled: ctx.config.manifestV8Enabled,
+              layoutsEnabled: ctx.config.manifestV9Enabled,
               planPlaylist,
               route,
             })
@@ -1214,6 +1216,7 @@ export type CreatedPublication =
  * row, so the caller returns it as the audit of its change and it commits with the publication.
  * A built manifest over the database's cap writes nothing: it is refused with
  * `manifest_too_large` and its failed `publication.create` event instead (CMS-142).
+ * A manifest of version 9 while MANIFEST_V9_ENABLED is off is a programming error: it throws.
  * The caller holds the publish key lock and the display (see above).
  */
 export async function createPublication(
@@ -1225,6 +1228,13 @@ export async function createPublication(
   const publicationId = randomUUID();
   const createdAt = ctx.now();
   const manifest = buildManifest(input.draft, { publicationId, createdAt });
+  // A person reads the planner's refusal. This holds for every route to here, because no other
+  // code writes a publication (scripts/lib/publication-writer-check.ts; CMS-203).
+  if (manifest.schemaVersion >= MANIFEST_SCHEMA_VERSION_V9 && !ctx.config.manifestV9Enabled) {
+    throw new Error(
+      `a manifest of version ${String(manifest.schemaVersion)} may not be stored while MANIFEST_V9_ENABLED is off`,
+    );
+  }
   const document = JSON.stringify(manifest);
   // The database measures the same text cast to jsonb that publication_manifest_shape measures in
   // the insert below, so a manifest accepted here is never refused there.

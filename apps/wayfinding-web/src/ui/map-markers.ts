@@ -141,7 +141,8 @@ export function placeMarker(place: PlaceFields): PlaceMarker {
     measure() {
       return {
         scrollWidth: name.scrollWidth,
-        clientWidth: name.clientWidth,
+        // Its label's: the name's own box is never narrower than its longest word.
+        clientWidth: root.clientWidth,
         height: root.offsetHeight,
       };
     },

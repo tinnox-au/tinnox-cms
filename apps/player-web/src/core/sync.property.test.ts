@@ -106,7 +106,7 @@ describe('syncCycle: properties (property 14, FCX-02)', () => {
         const missing = c.picks.some((n) => c.evicted.includes(n));
         expect(result).toEqual(
           missing
-            ? { kind: 'activated', publicationId: manifest.publicationId }
+            ? { kind: 'activated', publicationId: manifest.publicationId, repair: true }
             : { kind: 'up_to_date' },
         );
         // Asked without If-None-Match exactly when a file is missing, so a 304 cannot hide it.

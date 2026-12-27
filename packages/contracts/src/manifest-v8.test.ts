@@ -112,8 +112,7 @@ describe('manifest v8: version 7 with dates on the events', () => {
     expect(issuesOf(v8({ zones: ZONES }))).toEqual(['zones']);
   });
 
-  it('is the newest version, and unsupported to a player that reads up to 7', () => {
-    expect(MANIFEST_VERSIONS.at(-1)).toBe(8);
+  it('is unsupported to a player that reads up to 7', () => {
     expect(parseManifest(v8(), 7)).toEqual({
       ok: false,
       reason: 'unsupported_version',

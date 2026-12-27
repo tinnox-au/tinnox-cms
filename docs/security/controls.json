@@ -1939,7 +1939,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:545",
+      "source": "apps/api/src/routes/auth.ts:546",
       "controls": [
         "S24",
         "B2.2"
@@ -2517,7 +2517,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/viewerTexts.test.tsx:203",
+      "source": "apps/portal/src/viewerTexts.test.tsx:209",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2781,7 +2781,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:564",
+      "source": "apps/portal/src/pageScans.test-support.tsx:594",
       "reviewBy": "2027-02-19"
     },
     {

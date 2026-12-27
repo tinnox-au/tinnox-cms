@@ -1541,4 +1541,33 @@ describe('PlayerApp holding screen', () => {
     expect(state.active?.manifest).toEqual(s.manifest);
     expect(seen).toEqual([HELD_WORDS]);
   }, 30_000);
+
+  // Not about the hold: it is here for this block's server and pictures.
+  it('shows the first item of a new publication for its whole time when an idle look reads it before the update has cleaned up', async () => {
+    const [first, second] = [await picture('#cc0000'), await picture('#00cc00')];
+    server(
+      makeManifestV3([
+        { ...first.asset, durationMs: 4_000 },
+        { ...second.asset, durationMs: 4_000 },
+      ]),
+    );
+    const assets = new MemoryAssetStore();
+    assets.seed(first);
+    assets.seed(second);
+    // The clean-up after the activation, and with it the wake, waits until the idle look (after
+    // 5 s) has the first picture on screen.
+    const list = assets.list.bind(assets);
+    let from: number | null = null;
+    assets.list = async () => {
+      if (from === null) {
+        await vi.waitFor(() => expect(drawn()).toBe(first.asset.assetId), { timeout: 10_000 });
+        from = performance.now();
+      }
+      return list();
+    };
+    await boot(new MemoryStateStore(), assets);
+    const seen = watch();
+    await vi.waitFor(() => expect(seen).toContain(second.asset.assetId), { timeout: 20_000 });
+    expect(performance.now() - from!).toBeGreaterThan(3_000);
+  }, 30_000);
 });
