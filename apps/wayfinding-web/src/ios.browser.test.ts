@@ -8,6 +8,7 @@ import { startWhole } from './app.test-support.ts';
 import type { AppDependencies } from './app.ts';
 import { checkSite } from './core/site.ts';
 import './styles.css';
+import mapStylesheet from './ui/map-view.css?url';
 import { createMapView } from './ui/map-view.ts';
 
 /** The demo centre as a link opens it, once its pickers are there. */
@@ -131,17 +132,34 @@ describe('the names of the shops on the map', { timeout: 60_000 }, () => {
         )
         .map((other) => `${one.getAttribute('title')} on ${other.getAttribute('title')}`);
     });
-  /** Waits until no marker has moved, come or gone for half a second. */
+  /** The map's own stylesheet, which the page asks for with the first map and then keeps. */
+  const sheet = () => document.querySelector<HTMLLinkElement>('link[data-map-stylesheet]');
+  /**
+   * Waits for the map's first fit, which comes only once MapLibre's worker has answered: until then
+   * the markers stand still, too far out for any name, and would pass for a map at rest.
+   */
+  const fitted = () =>
+    vi.waitFor(() => {
+      expect(document.querySelector('.map-shop.is-full:not([hidden])')).not.toBeNull();
+    }, 30_000);
+  /** Waits until no marker has moved, come or gone for half a second in which the page was drawn. */
   const atRest = async () => {
-    let [last, since] = ['', performance.now()];
-    await vi.waitFor(() => {
-      const now = [...document.querySelectorAll<HTMLElement>('.map-shop')]
-        .map((marker) => `${marker.className} ${marker.hidden} ${marker.style.transform}`)
-        .join();
-      if (now !== last) [last, since] = [now, performance.now()];
-      expect(shops().length).toBeGreaterThan(0);
-      expect(performance.now() - since).toBeGreaterThan(500);
-    }, 15_000);
+    let [last, since, frames] = ['', performance.now(), 0];
+    let frame = requestAnimationFrame(function drawn() {
+      frames += 1;
+      frame = requestAnimationFrame(drawn);
+    });
+    await vi
+      .waitFor(() => {
+        const now = [...document.querySelectorAll<HTMLElement>('.map-shop')]
+          .map((marker) => `${marker.className} ${marker.hidden} ${marker.style.transform}`)
+          .join();
+        if (now !== last) [last, since, frames] = [now, performance.now(), 0];
+        expect(shops().length).toBeGreaterThan(0);
+        expect(performance.now() - since).toBeGreaterThan(500);
+        expect(frames).toBeGreaterThan(5);
+      }, 15_000)
+      .finally(() => cancelAnimationFrame(frame));
   };
 
   it.each([
@@ -151,7 +169,8 @@ describe('the names of the shops on the map', { timeout: 60_000 }, () => {
   ])('lie on no other shop’s, on %s', async (_name, width, height) => {
     await page.viewport(width, height);
     await open({ createMapView });
-    await vi.waitFor(() => expect(shops().length).toBeGreaterThan(0), 15_000);
+    await fitted();
+    await vi.waitFor(() => expect(sheet()?.sheet).toBeTruthy(), 15_000);
     let named = 0;
     for (const level of ['Level 2', 'Level 1', 'Ground']) {
       [...document.querySelectorAll<HTMLElement>('.level')]
@@ -163,5 +182,22 @@ describe('the names of the shops on the map', { timeout: 60_000 }, () => {
     }
     // Not by having none: the wide shops keep theirs.
     expect(named).toBeGreaterThan(3);
+  });
+
+  it('lie on no other shop’s when the map’s stylesheet comes after the map', async () => {
+    sheet()?.remove();
+    const late = document.createElement('link');
+    late.rel = 'stylesheet';
+    late.dataset.mapStylesheet = '';
+    document.head.append(late);
+    await page.viewport(834, 1130);
+    await open({ createMapView });
+    await fitted();
+    await atRest();
+    late.href = mapStylesheet;
+    await vi.waitFor(() => expect(late.sheet).toBeTruthy(), 15_000);
+    await atRest();
+    expect(clashes()).toEqual([]);
+    expect(shops().filter((shop) => nameOf(shop) !== null).length).toBeGreaterThan(3);
   });
 });

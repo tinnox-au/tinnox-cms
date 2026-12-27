@@ -2452,6 +2452,67 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut or d
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
 
+### 14.61 "Share this route" on the phone page (CMS-207, 27 December 2026)
+
+**Asked for.** Michael, 27 December: close the gap to Mappedin, "start with easy ones and non security critical ones" (CMS-206). This is the first of three steps on the phone page. Built by Opus 5.6, the tests first.
+
+- **What it does.** A walking or step-free route on a page opened through a link has a button "Share this route" beside its length and time. A tap gives the phone's own share sheet the link's address with `from`, `to` and `step-free`. Where the browser has no share sheet, or it does not open, the page copies the address and says so; where neither works, it says that. Closing the share sheet says nothing.
+- **What was already there.** `wayfindingRouteAddress` (`packages/domain`) makes the address, as for a kiosk's code; it now takes a start of null and leaves it out. The page that opens the address needed no change. `routeToShare` (`src/core/deep-link.ts`) says when there is something to share, and `src/platform/share.ts` passes it on.
+- **No position in an address.** A route that starts at the phone's position is shared with its destination alone; the page that opens it starts at the link's own starting place, else the map's one kiosk when it has exactly one, else it asks. The visitor is told after the tap that the address holds the destination and not where they are.
+- **Not offered** for a vehicle, as an address has no key for it or for its height; nor in the files mode, which has no link.
+- **Not offered for the nearest defibrillator or first aid** (independent review, 27 December): the address would name one fixed place, perhaps not the nearest to whoever opens it, and with a start at the phone's position it would tell roughly where the visitor is.
+- **One press at a time** (the same review): a browser refuses a second share while its sheet is open, and the page took that for having no sheet and copied over the clipboard. A press is now ignored until the first is answered.
+- **The texts.** "About this map" and its twin in `docs/wayfinding-privacy-draft.md` say what a shared address holds, and that the rest stays on the phone unless a route is shared. The rule in `docs/wayfinding-deep-links.md` that an address carries nothing about a visitor now says: nothing but the route they chose to pass on, and never a position.
+
+**Still owed: a lawyer's read** of those sentences, with the rest of that draft, before the first external customer (section 4 of the draft).
+
+**Not verified:** a real phone's share sheet, in Safari or Chrome. The tests stand in for it; the copy was looked at in Chromium.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency or change of the content policy.
+
+### 14.62 The phone page with no internet (CMS-208, 27 December 2026)
+
+**Asked for.** The second of the three steps of CMS-206 on the phone page. Built by Opus 5.6, the tests first.
+
+- **The page already went on without a network** once its map was drawn: the map, the search and the routes are all in the page. Nothing held it. `src/offline.browser.test.ts` now does: it cuts the network after the map is drawn, then searches, picks a place, gets a route and shows another level, and fails if the page asks for anything. It was seen to fail with one request added.
+- **One line while the phone reports no network:** "Your phone has no internet connection. This page still works, but do not reload it. Paths closed since you opened it may not be shown." It is read out when it comes, goes when the network is back, and is shown only when there is a map. It says "this page", not "the map", so that it is true for a browser that cannot draw the map as well.
+- **Where it stands** (independent review, 27 December). It first stood above the places and the steps, so its coming and going moved them about 119 px under a finger, and it pushed "Nearest defibrillator" under the buttons at the foot. Now nothing that can be pressed moves. On a phone the sentence is the last thing on the page, and "No internet. Do not reload." lies over the top of the map, beside the level buttons however wide they are (a short name has up to 8 characters), where the buttons held at the foot of a short screen do not cover it; those few words are left out where there is no map, or where the text is so large that the map has no room. On a wide screen the whole sentence lies over the foot of the map. The emergency symbols are drawn over both. One thing still moves: a visitor who has scrolled to the very end to read the sentence sees the page settle when it goes. And on a phone held sideways (844 by 390) a route opened from a link leaves about 25 px of the map above the buttons, so the few words are in sight only after a scroll.
+- **The map under it** (second review, the same day). A drag on the line moves the map; a tap on it chooses nothing, as people tap a message to put it away and the shop it hid became the destination. An emergency symbol that lies over the line is pressed as ever. The map does not move when the line comes. The next fit of a route keeps clear of the line, on a phone as on a wide screen, and takes in the start's shop as well as the destination's.
+- **Room for the start's name when a route is fitted** (CI, 27 December: a start was under the line on Linux, where wider letters leave less of a small phone's map in sight). The fit counted on the shop's area, and a name can be taller than its shop. It now takes the name as drawn, and makes room for it on the line's own side, so that the map zooms out a little. **The destination comes first**, as the trip's card names the start: nothing is taken from the other side, and the route keeps its share of the map (`MIN_SHARE`). A first version moved the whole route instead, and could push the destination and its pin off the map (last review). A step's fit makes no such room.
+- **Where a name can still be under it:** on a phone whose map is low, so that the route has no more than its share already. Of 52 routes at each size, the start's name was partly under the line in 11 at 390 by 664 with text at 125 %, and in 4 at 320 by 568, 7 with wide letters; the destination's in 7, 6 and 8. None was at 390 by 844, nor on a wide screen (1024 by 768 and 1180 by 820, and 1180 by 820 and 1366 by 768 with text at 150 %). On those low maps a name can also be partly under the foot's buttons, as with internet.
+- **Larger text on a wide screen.** What lies along the map's edge is now judged by the size of the text: at 150 % the sentence, a rem from the edge, was not counted as a cover at all.
+- **What it cannot know.** A phone that is on a Wi-Fi with no internet behind it reports a network, and the line is not shown.
+
+Nothing is stored and there is no service worker: a page reloaded with no network is lost, which is what the line says.
+
+**How the test cuts it.** It blocks every request of the page, and sets what the browser reports. The browser's own offline mode also cuts the socket the test runs through. That mode was tried by hand, on the development server, at phone and iPad size: the same steps worked, with no request.
+
+**Not verified:** a real phone in a car park or a lift.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, storage or change of the content policy.
+
+### 14.63 The phone page's accessibility scan (CMS-209, 27 December 2026)
+
+**Asked for.** The last of the three steps of CMS-206 on the phone page. Built by Opus 5.6.
+
+- **The scan.** `src/a11y.browser.test.ts` runs axe on seven states: loading (with the line for a slow one), choosing a place, a route (its address copied, "About this map" open), a route with no internet, the nearest defibrillator, no route with paths closed, and a link that does not open. Each is scanned with its map, where it has one (the first and the last have none), in light and dark, 390 px wide, with text as it is and twice as large: 28 scans. The rule set (WCAG 2.2 A and AA, and the landmarks) and the allow-list are the ones of every other scan. No state presses the link to 000.
+- **axe found nothing to fix** in the page. It was seen to find a fault: with the muted text made paler, in light and in dark, with the swap button's name or the markers' names taken away, and with no main part, scans failed.
+- **One fault that axe cannot see, fixed.** The two buttons held at the foot of the screen could cover what a keyboard had moved to: at 390 by 844 "Share this route" was wholly under them, at 820 by 1180 "About this map" was, and steps were in part (WCAG 2.2, 2.4.11, AA). The page now tells the browser to stop scrolling clear of them (`scroll-padding-bottom`), and a test goes through the route's stops at both sizes. The first value, 4.5rem, was less than the bar where the words of its buttons take two lines (independent review, 27 December): it is now 5.75rem, which clears that bar and the focus's outline, and the test also goes through 320 px, and 390 px with text at 125 %.
+
+- **One older fault the scan led to, fixed.** A browser may drop the map's drawing (a phone put away) and give it back later. If the phone changed between light and dark meanwhile, the page's script failed, and the map came back in the colours of before. The map is now brought up to date when its drawing is back: the colours, the level and the route. `src/map-context.browser.test.ts` loses the drawing on purpose and was seen to fail first.
+- **Two more, from the third review, fixed.** Names lay on one another when the map's stylesheet came after its first fit, so they are measured again when it comes (`src/ios.browser.test.ts`, which also no longer takes a map not yet fitted for one at rest). And a fit asked for while the drawing was lost (the phone turned, a step on another level) was lost with it; the last one asked for is now made when the drawing is back.
+- **A long list of levels**, from the fourth: the whole names in the level buttons, which only a screen reader reads, scroll with them, so that 30 levels add no blank strip to the page's end (`src/many-levels.browser.test.ts`).
+
+**What the scan does not judge.**
+
+- It is made at the page's end, where the foot's buttons lie in their own place. Anywhere else axe takes a button partly under them, which scrolls clear, for one that is too small.
+- axe cannot decide the contrast of the names drawn over the map's canvas; it prints them, as in every other scan. Their colours were chosen for contrast on their shops (`src/core/categories.ts`).
+- What the canvas itself draws. The search, the steps and the levels say the same in text.
+
+**Not verified:** a screen reader (VoiceOver, TalkBack), a keyboard with Safari, and a person who uses either.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency or change of the content policy.
+
 ### 14.64 A link and a code that lead to one room (CMS-210, 27 December 2026)
 
 **Asked for.** Michael, 27 December 2026: "can we close the gap between TINNOX and Mappedin?", with the easy items that are not critical to security first. This is one of them: an address of one room, for a calendar invitation, a booking system or an e-mail. Built by Opus 5.6.

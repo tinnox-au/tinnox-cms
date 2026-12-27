@@ -102,15 +102,21 @@
 
       <section id="map-panel" class="map-panel" aria-labelledby="map-heading">
         <h2 id="map-heading" class="visually-hidden">Map</h2>
-        <div
-          id="level-picker"
-          class="level-picker"
-          role="group"
-          aria-labelledby="level-heading"
-          hidden
-        >
-          <h3 id="level-heading" class="visually-hidden">Level</h3>
-          <div id="level-buttons" class="level-buttons"></div>
+        <div class="map-head">
+          <div
+            id="level-picker"
+            class="level-picker"
+            role="group"
+            aria-labelledby="level-heading"
+            hidden
+          >
+            <h3 id="level-heading" class="visually-hidden">Level</h3>
+            <div id="level-buttons" class="level-buttons"></div>
+          </div>
+          <!-- Over the top of a phone's map; the whole sentence is #offline-note, at the page's end. -->
+          <p id="offline-tag" class="offline-tag" hidden>
+            <span>No internet.</span> <span>Do not reload.</span>
+          </p>
         </div>
         <p id="level-shown" class="visually-hidden" aria-live="polite" hidden></p>
         <div id="map" class="map"></div>
@@ -171,10 +177,14 @@
         <section id="steps-panel" class="steps-panel" aria-labelledby="steps-heading" hidden>
           <h2 id="steps-heading" class="visually-hidden">Directions</h2>
           <!-- Not live: the length changes with almost every fix. -->
-          <p id="route-summary" class="route-summary" hidden>
-            <span id="summary-distance" class="summary-distance"></span>
-            <span id="summary-detail" class="summary-detail"></span>
-          </p>
+          <div class="summary-row">
+            <p id="route-summary" class="route-summary" hidden>
+              <span id="summary-distance" class="summary-distance"></span>
+              <span id="summary-detail" class="summary-detail"></span>
+            </p>
+            <button id="share" class="share" type="button" hidden>Share this route</button>
+          </div>
+          <p id="share-note" class="share-note" aria-live="polite" hidden></p>
           <p id="summary-with-steps" class="summary-with-steps" hidden></p>
           <p id="summary-pace" class="summary-pace" hidden></p>
           <div id="level-notes" class="level-notes"></div>
@@ -204,7 +214,10 @@
               This page keeps nothing on your phone. It sets no cookie, uses no storage and has no
               analytics. Your browser’s history may keep the address you opened, as it does for any
               page; delete that entry if other people use your phone. What you search for, where you
-              start and where you are going stay on your phone.
+              start and where you are going stay on your phone, unless you share a route. If you tap
+              “Share this route”, the address you share holds your destination, whether you asked to
+              avoid steps and your starting place, unless that is your phone’s position, so anyone
+              who gets it can see them; it never holds your phone’s position.
             </p>
             <p>
               Your location is used only after you tap “Show my position” or “Use my position
@@ -226,6 +239,12 @@
         <button id="locate" type="button" class="action action--primary">Show my position</button>
         <button id="recentre" type="button" class="action">Recentre</button>
       </nav>
+
+      <!--
+        After everything that can be pressed: it comes and goes by itself, and must move nothing
+        under a finger. On a wide screen it lies over the foot of the map.
+      -->
+      <p id="offline-note" class="offline-note" aria-live="polite" hidden></p>
     </main>
     <noscript>Wayfinding needs JavaScript.</noscript>
     <script type="module" src="/src/index.ts"></script>
