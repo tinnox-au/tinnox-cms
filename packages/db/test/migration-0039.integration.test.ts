@@ -1,11 +1,11 @@
 /**
- * Migration 0038: the sound setting of a screen (CMS-242; section 1 of
+ * Migration 0039: the sound setting of a screen (CMS-242; section 1 of
  * docs/sound-on-screens-design.md). It adds display.sound_muted and display.sound_volume with
  * constant defaults, one CHECK and the UPDATE of both for tinnox_app, and changes nothing else.
  *
- * Builds a database at the level before 0038 with the seeders of the migrate-forward chain
+ * Builds a database at the level before 0039 with the seeders of the migrate-forward chain
  * (levels.ts, atLevel), which leave screens of several organisations, paired, never paired and
- * deleted. It applies 0038 with the real runner and checks that every screen is as it was, muted
+ * deleted. It applies 0039 with the real runner and checks that every screen is as it was, muted
  * at the first volume; that the table was not rewritten; that the grants, the policies, the
  * triggers and every other constraint did not change; and, as the runtime role, which volumes are
  * stored and which are refused, and that no other organisation changes one.
@@ -21,7 +21,7 @@ import { atLevel, currentLevels, type LevelDatabase } from './levels.ts';
 import { A, B } from './levels/seed-0004.ts';
 import { PG, appPool, pgCode, pgViolation, testOrgId } from './support.ts';
 
-const TARGET = '0038_display_sound.sql';
+const TARGET = '0039_display_sound.sql';
 const CHECK = 'display_sound_volume_range';
 const orgA = testOrgId(A.org);
 const orgB = testOrgId(B.org);
@@ -93,7 +93,7 @@ beforeAll(async () => {
   previous = prior.file;
   level = await atLevel(prior.level, { seed: true });
   admin = await level.administrator();
-  pool = appPool('sets the sound of screens as the runtime role after 0038', 2, level.appUrl);
+  pool = appPool('sets the sound of screens as the runtime role after 0039', 2, level.appUrl);
   before = await facts(admin);
   upgrade = await level.upgrade();
   after = await facts(admin);
@@ -105,7 +105,7 @@ afterAll(async () => {
   await level?.drop();
 });
 
-describe('migration 0038 on a database that already holds screens', () => {
+describe('migration 0039 on a database that already holds screens', () => {
   it('is applied on top of the level before it', () => {
     expect(upgrade.alreadyApplied.at(-1)).toBe(previous);
     expect(upgrade.applied[0]).toBe(TARGET);
@@ -136,7 +136,7 @@ describe('migration 0038 on a database that already holds screens', () => {
   });
 });
 
-describe('a screen’s sound after 0038, as the runtime role', () => {
+describe('a screen’s sound after 0039, as the runtime role', () => {
   it('takes 0 to 100 and refuses one past each end and no value', async () => {
     for (const volume of [0, 1, 100]) {
       expect((await setSound(volume)).rowCount, String(volume)).toBe(1);

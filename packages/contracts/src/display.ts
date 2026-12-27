@@ -64,7 +64,7 @@ export const AlertOfflineMinutesSchema = z
   .max(2880)
   .refine((m) => m % 30 === 0, { message: 'must be a whole number of half hours' });
 
-/** Per cent of a file's own level: 100 plays it as it is. Twin of display_sound_volume_range (0038). */
+/** Per cent of a file's own level: 100 plays it as it is. Twin of display_sound_volume_range (0039). */
 export const SoundVolumeSchema = z.number().int().min(0).max(100);
 
 /**

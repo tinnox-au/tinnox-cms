@@ -371,7 +371,7 @@ async function untouched(): Promise<Record<string, unknown[]>> {
   for (const table of ['play_batch', 'play_record', 'organization']) {
     found[table] = await asAdministrator(`SELECT * FROM ${table} ORDER BY id`);
   }
-  // Without the two columns 0038 adds, which this test's upgrade applies too.
+  // Without the two columns 0039 adds, which this test's upgrade applies too.
   found['display'] = await asAdministrator(
     "SELECT to_jsonb(t) - '{sound_muted,sound_volume}'::text[] AS row FROM display t ORDER BY t.id",
   );

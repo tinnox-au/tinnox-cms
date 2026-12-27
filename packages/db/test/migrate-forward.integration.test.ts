@@ -61,7 +61,7 @@ import { WAYFINDING_SCREEN } from './levels/seed-0030.ts';
 import { DIRECTORY } from './levels/seed-0031.ts';
 import { PLAYS } from './levels/seed-0032.ts';
 import { DATED_PUBLICATION, datedManifest } from './levels/seed-0036.ts';
-import { SOUND_DISPLAY } from './levels/seed-0038.ts';
+import { SOUND_DISPLAY } from './levels/seed-0039.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,

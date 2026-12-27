@@ -1,4 +1,4 @@
--- 0038: each screen's sound setting (CMS-242; section 1 of docs/sound-on-screens-design.md).
+-- 0039: each screen's sound setting (CMS-242; section 1 of docs/sound-on-screens-design.md).
 -- Michael agreed to these columns and this grant on 27 December 2026. Every earlier file is
 -- unchanged.
 --
@@ -14,7 +14,7 @@
 --
 -- Locks: ACCESS EXCLUSIVE on display until commit, while the check reads each screen once. No
 -- rewrite: both defaults are constants. Reads and heartbeats of screens wait for that moment. An
--- API from before 0038 names its columns, so it keeps working; migrate, then start the new API.
+-- API from before 0039 names its columns, so it keeps working; migrate, then start the new API.
 
 ALTER TABLE public.display
   ADD COLUMN sound_muted  boolean  NOT NULL DEFAULT true,

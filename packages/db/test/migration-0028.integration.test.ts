@@ -42,7 +42,7 @@ let before: Record<string, unknown[]>;
 
 const UNTOUCHED = {
   organization: 'SELECT to_jsonb(t) AS row FROM organization t ORDER BY t.id',
-  // Without the two columns 0038 adds, which this test's upgrade applies too.
+  // Without the two columns 0039 adds, which this test's upgrade applies too.
   display:
     "SELECT to_jsonb(t) - '{sound_muted,sound_volume}'::text[] AS row FROM display t ORDER BY t.id",
   player_registration: 'SELECT to_jsonb(t) AS row FROM player_registration t ORDER BY t.id',

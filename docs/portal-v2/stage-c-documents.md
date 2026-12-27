@@ -23,7 +23,7 @@ Sources: `docs/decisions-2026-11.md` DEC-24 (PDF converted to images, release 1)
 
 ## 2. Audio (decision A)
 
-**Replaced for the sound of videos by DEC-58** (27 December 2026, `../sound-on-screens-design.md`). Audio files and background audio stay as decided here.
+**Replaced for the sound of videos by DEC-59** (27 December 2026, `../sound-on-screens-design.md`). Audio files and background audio stay as decided here.
 
 Recommended: **not now.** Keep Audio marked Planned and open a card when a customer asks for sound.
 
