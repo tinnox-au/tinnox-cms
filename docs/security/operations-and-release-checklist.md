@@ -716,3 +716,11 @@ Written 2026-11-23, after step 12 of the poteto pyramid plan (`docs/coding_guide
 - **Reload open portal tabs once.** The answers about schedules have two new fields, which the portal reads strictly, and the API refuses a schedule with events saved by a tab from before the release.
 - **No older commit after it.** The migration runner refuses a release without file 0037. Do not go around it: an API that does not know the dates pushes a dated event as one that plays every week, and saving its schedule deletes the dates.
 - **The switch.** In production it stays off until version 8 is complete and every line of section 7.5 is done. On the test site it may go on with this release, once the browser screens were reloaded.
+
+### 8.8 Next release — the sound of each screen
+
+`docs/sound-on-screens-design.md`, pull request 1. No player receives the setting, so nothing on a screen changes, and the portal has no control for it yet.
+
+- **Migration 0038 first.** It adds two columns with constant defaults and one check to `display`: every screen starts muted at 50. No row is rewritten. It holds `ACCESS EXCLUSIVE` on that table until it commits, while it reads each screen once, so heartbeats and the screen pages wait for it. An API from before 0038 names its columns and keeps working, so migrate, then start the new API.
+- **Reload open portal tabs once.** Every answer about a screen has a new field, which the portal reads strictly: in a tab from before the release the screen pages fail until it is reloaded.
+- **No older commit after it.** The migration runner refuses a release without file 0038. The way back is a new commit that keeps the file.

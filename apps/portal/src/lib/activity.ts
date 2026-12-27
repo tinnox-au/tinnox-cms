@@ -767,10 +767,13 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
       if (detailValue(event, 'hasStart') === true) done += ' with a starting place';
       break;
     case 'display.sound': {
-      // The setting after the change, not what the screen plays.
+      // Both values as they are after the change. The row does not say which of them changed, so
+      // the text must not say that this member muted the screen.
+      const muted = detailValue(event, 'muted');
       const volume = countOf(detailValue(event, 'volume'));
-      if (detailValue(event, 'muted') === true) done = 'Sound of screen set to muted';
-      else if (volume !== null) done = `Sound of screen set to ${String(volume)}%`;
+      if (typeof muted === 'boolean' && volume !== null) {
+        done += `: now ${muted ? 'muted' : 'on'}, volume ${String(volume)}%`;
+      }
       break;
     }
     // Their wording needs nothing from the detail. Listed by name, not as a default, so a new

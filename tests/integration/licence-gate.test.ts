@@ -546,6 +546,12 @@ async function insertLicence(
 async function arrangeWorld(org: TestOrg, owner: Operator): Promise<World> {
   const display = await createDisplay(owner, org, 'Gate screen');
   await pairPlayer(t, owner, display.id);
+  // With sound, so that muting it after the licence has lapsed changes something.
+  const loud = await owner.fetch(`/api/displays/${display.id}/sound`, {
+    method: 'PATCH',
+    json: { muted: false, volume: 70 },
+  });
+  expect(loud.status, await loud.text()).toBe(200);
   const spare = await createDisplay(owner, org, 'Gate spare screen');
   const shown = await readyImage(t, owner);
   const publishedPlaylistId = await createPlaylist(owner, 'Gate published', [imageItem(shown.id)]);
@@ -910,12 +916,18 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     }
   });
 
-  it('still lets a try-out and a locked organisation remove things, close part of a map, and send and clear an emergency message', async () => {
+  it('still lets a try-out and a locked organisation remove things, close part of a map, mute a screen, and send and clear an emergency message', async () => {
     for (const { owner, state, world } of filled) {
       for (const [route, status, send] of ALWAYS) {
         const answer = await send(owner, world);
         expect(answer.status, `${state} ${route}: ${await answer.text()}`).toBe(status);
       }
+      // The mute was stored and has its row, the volume kept: not only "not refused".
+      const sound = (await auditEvents(owner))
+        .filter((row) => row.action === 'display.sound' && row.objectId === world.displayId)
+        .map((row) => row.detail);
+      expect(sound, `${state} sound rows`).toHaveLength(2);
+      expect(sound, `${state} sound rows`).toContainEqual({ muted: true, volume: 70 });
     }
   });
 

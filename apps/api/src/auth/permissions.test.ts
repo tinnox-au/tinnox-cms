@@ -263,7 +263,7 @@ describe('the licence rule of every write (licence spec 6.1)', () => {
     expect(rows.filter(([key]) => !key.startsWith('GET '))).toHaveLength(56);
   });
 
-  it('never refuses exactly the removals, the clearing of an emergency message, the wayfinding withdrawal, and the end and the add of a closure', () => {
+  it('never refuses exactly the removals, the clearing of an emergency message, the wayfinding withdrawal, the end and the add of a closure, and muting a screen', () => {
     expect(withRule('always')).toEqual([...ALWAYS].sort());
     // Every DELETE is a removal.
     for (const [key] of rows.filter(([key]) => key.startsWith('DELETE '))) {

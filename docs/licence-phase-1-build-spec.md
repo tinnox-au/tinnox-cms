@@ -215,7 +215,7 @@ Every operator write runs through `changeAsOperator` and its write permit (`apps
 | `licence` | Meaning | Rows |
 |---|---|---|
 | `'active'` | Refused with `licence_required` unless the organisation is active. Decided in the permit's re-check, inside the write's own transaction, before the route looks anything up | Every write not named below |
-| `'always'` | Never refused for a licence | Revoke a player; delete a screen; every content `DELETE` (media, apps, web pages, schedules, layouts, tags, folders, playlists); remove a member; sign a member out; cancel an invitation; delete an alert address; clear an emergency message |
+| `'always'` | Never refused for a licence | Revoke a player; delete a screen; every content `DELETE` (media, apps, web pages, schedules, layouts, tags, folders, playlists); remove a member; sign a member out; cancel an invitation; delete an alert address; clear an emergency message; mute a screen (DEC-58). The wayfinding rows are in `apps/api/src/auth/permissions.ts` |
 | `'route'` | The route decides itself, because its refusal must commit an audit row | Pairing claim; upload; publish; push; send an emergency message (since parked screens were built: `licence-parked-screens-design.md` section 3.12, DEC-51) |
 
 - A change of a member's role or name (`PATCH /api/members/:id`) is `'active'`: in a try-out or locked organisation an Owner may sign a member out or remove them, but not change their role or name. Michael chose this on 2026-12-17: "No, keep it read-only".

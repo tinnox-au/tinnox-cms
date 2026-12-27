@@ -32,9 +32,9 @@ export function useSession(): AuthenticatedSession {
  * locked it is read-only, "look and remove" (docs/licence-phase-1-build-spec.md sections 6.1 and
  * 7): a key whose every write the API then refuses allows nothing, and a key that covers both an
  * add and a removal (the `mixed` keys of KEY_LICENCE in @tinnox/domain) allows only what
- * MIXED_KEY_REMOVALS lists for it: its removals, and closing part of a wayfinding map. A control
- * that sends one of these says `'remove'`, and names that entry. A page guard says
- * `'look'`: reading is never refused.
+ * MIXED_KEY_REMOVALS lists for it: its removals, closing part of a wayfinding map, and muting a
+ * screen. A control that sends one of these says `'remove'`, and names that entry. A page guard
+ * says `'look'`: reading is never refused.
  */
 export function canUse(
   session: AuthenticatedSession,
