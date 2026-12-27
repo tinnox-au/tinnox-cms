@@ -5,14 +5,15 @@
 #
 # Everything happens on a Docker network that has no way out (--internal), so nothing here can
 # reach the real provider. It checks that
-#   1. the image starts with the hardening of infra/deploy/compose.yml (its own user, read-only
+#   1. the image starts with the hardening of infra/deploy/compose.data-fetcher.yml (its own user, read-only
 #      root, no capability) and, in fixture mode, fetches a reading from the stand-in and writes
 #      the weather table;
 #   2. another user, the API's, can read the table from the shared memory-backed volume and
 #      cannot write there when it mounts the volume read-only (5.8 item 10);
 #   3. the image refuses fixture mode in production mode, which is its default;
 #   4. in production mode on a network with no firewall, the self-test FAILS: it names the
-#      gateway, which answered, and the provider, which it could not reach;
+#      place it was told it must not reach, which answered, and the provider, which a network
+#      with no way out cannot reach;
 #   5. the key appears nowhere in the data fetcher's output;
 # and prints the memory the data fetcher holds.
 #
@@ -51,7 +52,7 @@ chmod 0644 "$work/key.pem" "$work/cert.pem"
 cp apps/data-fetcher/scripts/fixture-provider.mjs "$work/"
 
 docker network create --internal --subnet "$SUBNET" "$NAME" >/dev/null
-# The volume of infra/deploy/compose.yml: memory-backed, a fixed size, the data fetcher's own.
+# The volume of infra/deploy/compose.data-fetcher.yml: memory-backed, a fixed size, the data fetcher's own.
 docker volume create --driver local --opt type=tmpfs --opt device=tmpfs \
   --opt o=size=1m,uid=10004,gid=10004,mode=0755,noexec,nosuid,nodev "$NAME-exchange" >/dev/null
 

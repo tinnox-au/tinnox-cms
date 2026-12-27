@@ -3,6 +3,7 @@
 // the same network, and a mode no settings file can change.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { NODE_OPTIONS } from './config.ts';
 import { NOT_PUBLIC } from './public-address.ts';
 import { WEATHER_HOST } from './weather-api.ts';
 
@@ -94,6 +95,8 @@ describe('the deploy compose files', () => {
 
   it('fix production mode after the settings file, so the file cannot bring fixture mode', () => {
     expect(fetcher).toMatch(/environment:\n(?: {6}#.*\n)* {6}NODE_ENV: production\n/);
+    expect(fetcher).toContain(`\n      NODE_OPTIONS: ${NODE_OPTIONS}\n`);
+    expect(file('apps/data-fetcher/Dockerfile')).toContain(`NODE_OPTIONS=${NODE_OPTIONS}\n`);
     expect(fetcher).not.toContain('DATA_FETCHER_TEST_FIXTURE');
   });
 

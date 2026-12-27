@@ -5,7 +5,7 @@
 # database.
 #
 # It judges only traffic that comes from the data fetcher's network, matched by that network's
-# bridge (infra/deploy/compose.yml names it) and again by its address range. Everything else on
+# bridge (infra/deploy/compose.data-fetcher.yml names it) and again by its address range. Everything else on
 # the server passes untouched. In Part 1 (weather only) the data fetcher may reach two things:
 #
 #   the DNS resolvers of the server, on port 53       set "resolvers"

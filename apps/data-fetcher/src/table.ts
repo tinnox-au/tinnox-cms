@@ -33,11 +33,12 @@ export interface TableFile {
    * its own place: a table that held it could never be written.
    */
   set(reading: WeatherReading): boolean;
-  /** Forgets every reading: the network box is not proved (fetcher.ts). */
-  clear(): void;
   /** How many readings are held. */
   size(): number;
-  /** Writes the table as it should be read now. */
+  /**
+   * Writes the table as it should be read now. With a failed self-test it carries no reading,
+   * and every reading held is forgotten: the network box is not proved (fetcher.ts).
+   */
   write(nowMs: number, selfTest: 'ok' | 'failed'): Promise<void>;
 }
 
@@ -51,7 +52,6 @@ export function createTableFile(dir: string): TableFile {
       if (checked.success) readings.set(checked.data.place, checked.data);
       return checked.success;
     },
-    clear: () => readings.clear(),
     size: () => readings.size,
     async write(nowMs, selfTest) {
       for (const [place, reading] of readings) {

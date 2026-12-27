@@ -87,13 +87,11 @@ describe('the weather table file', () => {
     expect(onDisk().readings.map((r) => r.place)).toEqual(['wa-perth']);
   });
 
-  it('forgets everything when told to, and drops a reading dated after now', async () => {
+  it('drops a reading dated after now', async () => {
     const table = createTableFile(dir);
     table.set(reading('wa-perth', NOW + 3 * 60 * MINUTE)); // the clock was set back since
     table.set(reading('nsw-sydney', NOW - MINUTE));
     await table.write(NOW, 'ok');
     expect(onDisk().readings.map((r) => r.place)).toEqual(['nsw-sydney']);
-    table.clear();
-    expect(table.size()).toBe(0);
   });
 });

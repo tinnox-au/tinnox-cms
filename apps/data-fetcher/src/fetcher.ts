@@ -107,7 +107,6 @@ export async function runFetcher(deps: FetcherDeps): Promise<FetcherEnd> {
       changed = wall !== wallProved;
       wallProved = wall;
       providerReached = result.ok;
-      if (!wallProved) table.clear();
       nextSelfTest = clock.elapsed() + (result.ok ? SELF_TEST_EVERY_MS : SELF_TEST_RETRY_MS);
       log('self_test', result.ok ? { code: 'ok' } : { code: 'failed', failed: result.failed });
     }

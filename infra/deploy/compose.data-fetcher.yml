@@ -35,6 +35,8 @@ services:
       # Fixed here, after the settings file, so the file cannot change it: fixture mode, the one
       # test-only setting, is taken only when this is "test" (apps/data-fetcher/src/config.ts).
       NODE_ENV: production
+      # The image's own value, fixed for the same reason: the data fetcher refuses any other.
+      NODE_OPTIONS: --max-old-space-size=64
       DATA_FETCHER_EXCHANGE_DIR: /exchange
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=8m

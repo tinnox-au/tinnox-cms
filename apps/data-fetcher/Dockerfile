@@ -7,7 +7,7 @@
 # runtime dependency (zod). No HTTP client package, no parser, no shell tool that fetches: Node's
 # own https, with Node's own certificate list. It holds no secret. It is run with a read-only
 # root, all capabilities dropped and its own user, on a network of its own behind the server's
-# firewall (infra/deploy/compose.yml, infra/deploy/data-fetcher/).
+# firewall (infra/deploy/compose.data-fetcher.yml, infra/deploy/data-fetcher/).
 # Base: Node.js 24 (LTS) on Alpine 3.24, pinned by tag and digest, as the media worker's.
 
 FROM node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0 AS deps
@@ -54,8 +54,9 @@ COPY apps/data-fetcher/src ./apps/data-fetcher/src
 RUN mkdir -p node_modules/@tinnox \
  && rm -rf node_modules/@tinnox/contracts \
  && ln -s ../../packages/contracts node_modules/@tinnox/contracts
-# NODE_ENV is "production" here and again in the deploy compose file: fixture mode needs
-# exactly "test" (apps/data-fetcher/src/config.ts).
+# NODE_ENV is "production" here and again in the data fetcher's compose file: fixture mode needs
+# exactly "test". NODE_OPTIONS is the one value the data fetcher starts with
+# (apps/data-fetcher/src/config.ts).
 ENV NODE_ENV=production \
     HOME=/tmp \
     NODE_OPTIONS=--max-old-space-size=64
