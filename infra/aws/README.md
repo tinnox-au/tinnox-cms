@@ -165,8 +165,8 @@ no token (`docs/linux-player-update-design.md`, U4 and section 9). The host name
 into every signed release (`--file-host`) and into the image (`TINNOX_FILE_HOST`,
 `infra/player-image/README.md` 19.1), so it is chosen once per environment and never moved.
 One stack per environment; for the test site, as below. The stack creates no upload role:
-uploads are made with a person's own AWS session. A role for the signing workflow comes
-with U1 (board card CMS-68).
+uploads are made with a person's own AWS session. The signing workflow's role (board card
+CMS-68) only signs and cannot upload.
 
 **How it answers.** HTTPS only (an `http://` request gets 403, never a redirect, which the
 device would refuse anyway), TLS 1.2 at least, GET and HEAD only, nothing forwarded but the
@@ -269,8 +269,8 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    curl -sS -o /dev/null -D - -H 'Range: bytes=0-99' "$h/$p/$n/<sha256>"
    curl -sSI "http://player-releases.test.tinnox-one.com.au/$p/$n/release.json"
    curl -sSI "https://$b.s3.ap-southeast-2.amazonaws.com/$p/$n/release.json"
-   for path in "/$p/999999/release.json" / // /%2F '/?list-type=2' /. /.. "/$p/.." "/$p/$n/.."; do
-     curl -sS --path-as-is -o /dev/null -w "%{http_code} $path\n" "$h$path"
+   for u in "/$p/999999/release.json" / // /%2F '/?list-type=2' /. /.. "/$p/.." "/$p/$n/.."; do
+     curl -sS --path-as-is -o /dev/null -w "%{http_code} $u\n" "$h$u"
    done
    ```
 
@@ -288,6 +288,42 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    the GitHub deployment environment `player-image-release`, which a tag's image build
    reads (`infra/player-image/README.md` 19.1).
 
+**For production** (board card CMS-79) the host is `player-releases.tinnox-one.com.au` and the
+stack `tinnox-cms-production-release-files`. The steps are the ones above, run from the
+checkout on a Mac after `aws login --profile tinnox`: the CLI runs the stack as you, as
+CloudShell does, and the template is small enough to go with the call. The certificate:
+
+```bash
+export AWS_PROFILE=tinnox; h=player-releases.tinnox-one.com.au
+cert=$(aws acm request-certificate --region us-east-1 --domain-name "$h" --validation-method DNS --key-algorithm EC_prime256v1 --tags Key=project,Value=tinnox-cms Key=environment,Value=production --query CertificateArn --output text)
+aws acm describe-certificate --region us-east-1 --certificate-arn "$cert" --query 'Certificate.DomainValidationOptions[0].ResourceRecord'
+```
+
+If the last line prints `null`, run that line again, not the request. Add the CNAME it
+prints at the DNS provider; GoDaddy takes the name without the domain
+(`_….player-releases`). Then the stack. The first wait gives up after about 5 minutes and
+stops the rest: run the block again until the certificate is issued.
+
+```bash
+s=tinnox-cms-production-release-files
+aws acm wait certificate-validated --region us-east-1 --certificate-arn "$cert" &&
+aws cloudformation create-stack --region ap-southeast-2 --stack-name "$s" --template-body file://infra/aws/release-files.yml --tags Key=project,Value=tinnox-cms Key=environment,Value=production --parameters ParameterKey=EnvironmentName,ParameterValue=production ParameterKey=HostName,ParameterValue="$h" ParameterKey=CertificateArn,ParameterValue="$cert" &&
+aws cloudformation wait stack-create-complete --region ap-southeast-2 --stack-name "$s" &&
+aws cloudformation update-termination-protection --region ap-southeast-2 --stack-name "$s" --enable-termination-protection &&
+aws cloudformation describe-stacks --region ap-southeast-2 --stack-name "$s" --query 'Stacks[0].{Role:RoleARN,Outputs:Outputs[].[OutputKey,OutputValue]}'
+```
+
+`Role` must be `null`. Add the CNAME from the host name (`player-releases` at GoDaddy) to
+`DistributionDomainName`, and publish the committed key set, with `BucketName`:
+
+```bash
+b=<BucketName>; p=player-device-linux; v=1; d=$(mktemp -d)
+aws s3 cp "s3://$b/$p/" "$d/$p/" --recursive --exclude '*' --include "keyset-$v" --region ap-southeast-2
+npm run player-release -- publish --base "$d" --keyset infra/player-image/trust/keyset.json
+aws s3 cp "$d/$p/keyset-$v" "s3://$b/$p/keyset-$v" --no-overwrite --region ap-southeast-2
+aws s3 cp "s3://$b/$p/keyset-$v" - --region ap-southeast-2 | cmp - infra/player-image/trust/keyset.json
+```
+
 ### The production release key (`release-signing.yml`)
 
 Written on 9 December 2026 (board card CMS-68). **Created the same day** from CloudShell as
@@ -295,9 +331,10 @@ Written on 9 December 2026 (board card CMS-68). **Created the same day** from Cl
 attached to the stack, and termination protection on (what it showed is below the steps).
 The GitHub environment `player-release-signing` was created the same day with `gh api`, as
 step 1 says (main only; the owner as required reviewer, who may approve his own run;
-administrators may not bypass), with its two variables of step 3. Not done yet: the
-repository's two variables of step 3 (production has no API origin or file host yet), the
-production key set (step 4) and the first signing run (step 5). The production releases of
+administrators may not bypass), with its two variables of step 3. The repository's two
+variables of step 3 were set on 26 December 2026, and the same day the production file host
+was created, key set 1 published there and the first signing run made, as a rehearsal
+(what it showed is below the steps). The production releases of
 the Linux device player are signed with an Ed25519 key that never leaves KMS
 (`docs/linux-player-update-design.md` section 16), by the job of
 `.github/workflows/player-release.yml` and nothing else. The test site's release key stays
@@ -329,9 +366,9 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
 3. **The variables.** Of the environment `player-release-signing`:
    `PLAYER_RELEASE_KMS_KEY` (`ReleaseKeyArn`) and `PLAYER_RELEASE_SIGNING_ROLE`
    (`SigningRoleArn`). Of the repository, because the build job names no environment:
-   `PLAYER_RELEASE_API_ORIGIN` (the production API's origin) and `PLAYER_RELEASE_FILE_HOST`
-   (the production file host, a stack of `release-files.yml` for production, not created
-   either). None is a secret.
+   `PLAYER_RELEASE_API_ORIGIN` (`https://app.tinnox-one.com.au`) and
+   `PLAYER_RELEASE_FILE_HOST` (`https://player-releases.tinnox-one.com.au`, the production
+   file host above). None is a secret.
 4. **The key set.** From the checkout, with an AWS session that may read the key (an
    administrator of the account): `npm run player-release -- kms-key --kms-key
    <ReleaseKeyAliasArn>` prints the public key and key id. Put that public key in a key
@@ -347,10 +384,15 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
 5. **The first signing run.** Actions, Player release, Run workflow on `main`, with the
    sequence, the oldest sequence devices may go back to, and the key set's version. The
    run refuses a commit whose code has not passed CI, builds with no credential, then waits
-   for your approval at the environment; approve it, and it signs through KMS and keeps the
+   for your approval at the environment. Approve it within a day: the unsigned tree is kept no
+   longer, and a later approval fails before anything is signed (start a new run, with the
+   same sequence). It then signs through KMS and keeps the
    signed tree as the artifact `player-release-signed` for 7 days. Publish it as step 4 of the file host
-   above. The run is the first time anything here meets AWS: a refusal of the tool prints
-   the AWS error code only.
+   above. A refusal of the tool prints the AWS error code only. The rehearsal (CMS-79) was
+   this same run with sequence 1000000, its signed tree checked and not published. The
+   workflow takes only the committed roots and the key set on the production file host, so
+   what it signed is a real production release: its sequence is spent, and the first
+   published release takes a higher one.
 
 **Seen on 9 December 2026**, from CloudShell as the account's administrator, after the
 stack completed: the stack's `RoleARN` is empty and termination protection is on; the key
@@ -359,8 +401,19 @@ is `ECC_NIST_EDWARDS25519` for `SIGN_VERIFY` with `ED25519_SHA_512` (and
 id is `5c8ef53280076e70`, the same by the CLI and by the device's `keyIdOf`; and
 `aws kms sign` with `ED25519_SHA_512` over a `RAW` message, as that administrator, was
 refused with `AccessDeniedException`, so the key's Deny holds for an administrator who has
-not changed the policy. Not seen yet: a signature by the role, which needs the GitHub
-environment and a run of the workflow.
+not changed the policy.
+
+**Seen on 26 December 2026** (board card CMS-79). The production file host: the stack's
+`RoleARN` is empty and termination protection is on; `keyset-1` is served byte for byte as
+committed; `http://` and the bucket's own address answer 403; and the listing paths and a
+key set that is not there answer 404 (`/..` answers 400). The rehearsal, sequence 1000000
+from `main` at `3191a191`: the run waited for the approval, took the role, and KMS signed.
+Read from the artifact on a Mac: the signature is plain Ed25519 (64 bytes) and verifies
+with the public key KMS gives, by Node's own crypto; the device's own check
+(`checkReleaseTree`), under the committed roots and the key set the host serves, accepts
+the tree, and refuses it unsigned, with a file or the manifest changed, or for another
+environment. Nothing was published. Not seen: a device installing a release this key
+signed, and AWS refusing the role another algorithm or message type.
 
 What holds, and what does not:
 
