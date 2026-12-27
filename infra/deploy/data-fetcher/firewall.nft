@@ -1,0 +1,76 @@
+#!/usr/sbin/nft -f
+# The server's firewall around the data fetcher (CMS-3; docs/portal-v2/stage-c-outside-data-apps.md
+# section 5.4, rule 11). It is the one control a taken-over data fetcher cannot ignore: its
+# container's traffic leaves the server as the server's own, and the server may reach the
+# database.
+#
+# It judges only traffic that comes from the data fetcher's network, matched by that network's
+# bridge (infra/deploy/compose.yml names it) and again by its address range. Everything else on
+# the server passes untouched. In Part 1 (weather only) the data fetcher may reach two things:
+#
+#   the DNS resolvers of the server, on port 53       set "resolvers"
+#   the weather provider's addresses, on TCP port 443  set "provider"
+#
+# and nothing else: no address inside (set "inside", the same ranges as the data fetcher's own
+# rule in apps/data-fetcher/src/public-address.ts), no other public address, no other port, no
+# IPv6, and nothing on the server itself. Dropped means no answer at all: the data fetcher's
+# self-test counts on silence, because a refusal would prove that its packet arrived.
+#
+# Order matters in "from_fetcher". The resolvers come first, because a cloud's resolver has an
+# inside address. Then every inside address is dropped BEFORE the provider's set is consulted,
+# so a false DNS answer that puts an inside address into that set opens nothing.
+#
+# The two sets that follow the network are filled by addresses.sh (a timer); this file leaves
+# them empty, which is safe: with empty sets the data fetcher reaches nothing. Both chains run
+# before Docker's own rules (priority -10), and a drop here is final whatever Docker accepts.
+# Loading the file again replaces the table in one step.
+#
+# Tried in a sandbox of network namespaces by firewall-check.sh. Not yet run on a server.
+table inet tinnox_data_fetcher
+delete table inet tinnox_data_fetcher
+
+table inet tinnox_data_fetcher {
+	set inside {
+		type ipv4_addr
+		flags interval
+		elements = {
+			0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16,
+			172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16,
+			198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/4, 240.0.0.0/4
+		}
+	}
+
+	set resolvers {
+		type ipv4_addr
+	}
+
+	set provider {
+		type ipv4_addr
+		flags timeout
+	}
+
+	chain from_fetcher {
+		meta nfproto ipv6 drop
+		ip daddr @resolvers udp dport 53 accept
+		ip daddr @resolvers tcp dport 53 accept
+		ip daddr @inside drop
+		ip daddr @provider tcp dport 443 accept
+		drop
+	}
+
+	# What the server forwards for the container: to the internet, the database, other networks,
+	# and to a published port of another container (already rewritten to that container's address).
+	chain forward {
+		type filter hook forward priority -10; policy accept;
+		iifname "br-tnx-fetch" jump from_fetcher
+		ip saddr 172.30.8.0/29 jump from_fetcher
+	}
+
+	# What is addressed to the server itself: its gateway address on the bridge, its own
+	# addresses, every port. Docker's hook for extra rules never sees this path.
+	chain input {
+		type filter hook input priority -10; policy accept;
+		iifname "br-tnx-fetch" drop
+		ip saddr 172.30.8.0/29 drop
+	}
+}

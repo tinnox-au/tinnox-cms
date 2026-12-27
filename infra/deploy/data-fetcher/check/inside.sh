@@ -1,0 +1,158 @@
+#!/bin/sh
+# The inside of firewall-check.sh: run as root in a throwaway container that has no network of
+# its own. See that file for what is built and checked.
+set -eu
+UNIT=/unit
+TRY="node $UNIT/check/try.mjs"
+LISTEN="node $UNIT/check/listen.mjs"
+MAIN=/app/apps/data-fetcher/src/main.ts
+failures=0
+
+# --- the sandbox -------------------------------------------------------------------------------
+# "Here" plays the server. F is the data fetcher's container on its bridge, A the API's container
+# on the edge bridge, W the world beyond the server's own interface.
+ip link add br-tnx-fetch type bridge
+ip addr add 172.30.8.1/29 dev br-tnx-fetch
+ip -6 addr add fd00:8::1/64 dev br-tnx-fetch nodad
+ip link set br-tnx-fetch up
+ip netns add F
+ip link add fetch0 type veth peer name eth0 netns F
+ip link set fetch0 master br-tnx-fetch
+ip link set fetch0 up
+ip -n F link set lo up
+ip -n F addr add 172.30.8.2/29 dev eth0
+ip -n F -6 addr add fd00:8::2/64 dev eth0 nodad
+ip -n F link set eth0 up
+ip -n F route add default via 172.30.8.1
+ip -n F -6 route add default via fd00:8::1
+
+ip link add br-edge type bridge
+ip addr add 172.30.0.1/29 dev br-edge
+ip link set br-edge up
+ip netns add A
+ip link add edge0 type veth peer name eth0 netns A
+ip link set edge0 master br-edge
+ip link set edge0 up
+ip -n A link set lo up
+ip -n A addr add 172.30.0.3/29 dev eth0
+ip -n A link set eth0 up
+ip -n A route add default via 172.30.0.1
+
+ip netns add W
+ip link add up0 type veth peer name w0 netns W
+ip addr add 10.20.1.7/24 dev up0
+ip -6 addr add fd00:1::7/64 dev up0 nodad
+ip link set up0 up
+ip -n W link set lo up
+ip -n W link set w0 up
+# The router, the database, the resolver and one more inside host.
+for address in 10.20.1.254 10.20.1.9 10.20.1.2 10.20.1.3; do ip -n W addr add "$address/24" dev w0; done
+ip -n W -6 addr add fd00:1::254/64 dev w0 nodad
+# The metadata service, the weather provider, another public host, a public IPv6 host.
+for address in 169.254.169.254 93.184.216.34 8.8.4.4; do ip -n W addr add "$address/32" dev lo; done
+ip -n W -6 addr add 2001:db8:99::1/128 dev lo nodad
+ip -n W route add 172.30.0.0/16 via 10.20.1.7
+ip -n W -6 route add fd00:8::/64 via fd00:1::7
+ip route add default via 10.20.1.254
+ip -6 route add default via fd00:1::254
+
+# The edge's published port on every address of the server, and its SSH port.
+$LISTEN tcp:443 tcp6:443 tcp:22 &
+ip netns exec A $LISTEN tcp:4000 &
+ip netns exec W $LISTEN tcp:443 tcp6:443 tcp:80 tcp:5432 tcp:53 udp:53 &
+sleep 1
+
+# --- helpers -----------------------------------------------------------------------------------
+check() { # what, wanted, kind, host, port
+  got=$(ip netns exec F $TRY "$3" "$4" "$5")
+  if [ "$got" = "$2" ]; then
+    printf '   ok    %-46s %s\n' "$1" "$got"
+  else
+    printf '   WRONG %-46s %s, wanted %s\n' "$1" "$got" "$2"
+    failures=$((failures + 1))
+  fi
+}
+self_test() { # prints the data fetcher's own self-test line, run in F as a deployment runs it
+  ip netns exec F env NODE_ENV=production WEATHER_API_KEY=SANDBOXkey0123456789 \
+    DATA_FETCHER_MUST_NOT_REACH=10.20.1.7:443,10.20.1.9:5432 \
+    node --disable-warning=ExperimentalWarning "$MAIN" --self-test || true
+}
+wanted() { # what, text, pattern that must match
+  if printf '%s' "$2" | grep -Eq "$3"; then
+    printf '   ok    %s\n' "$1"
+  else
+    printf '   WRONG %s: %s\n' "$1" "$2"
+    failures=$((failures + 1))
+  fi
+}
+
+echo '1. no firewall: everything the data fetcher must not reach, it reaches'
+check 'its gateway (the edge port)' connected tcp 172.30.8.1 443
+check 'the server'"'"'s own address' connected tcp 10.20.1.7 443
+check 'the server'"'"'s SSH port' connected tcp 10.20.1.7 22
+check 'the database' connected tcp 10.20.1.9 5432
+check 'the metadata service' connected tcp 169.254.169.254 80
+check 'the API on the edge network' connected tcp 172.30.0.3 4000
+check 'another public host' connected tcp 8.8.4.4 443
+check 'the weather provider' connected tcp 93.184.216.34 443
+check 'the resolver, UDP' answered udp 10.20.1.2 53
+check 'the gateway over IPv6' connected tcp fd00:8::1 443
+check 'a public host over IPv6' connected tcp 2001:db8:99::1 443
+line=$(self_test)
+wanted 'the self-test fails and names gateway, metadata and both named places' "$line" \
+  '"failed":\[.*"gateway".*"metadata".*"named_0".*"named_1"'
+
+echo '2. the firewall loaded, its sets still empty: nothing is reached'
+nft -f "$UNIT/firewall.nft"
+check 'the weather provider' silent tcp 93.184.216.34 443
+check 'the resolver, UDP' silent udp 10.20.1.2 53
+check 'the database' silent tcp 10.20.1.9 5432
+check 'its gateway' silent tcp 172.30.8.1 443
+
+echo '3. the sets filled by addresses.sh: the provider and the resolver, and nothing else'
+"$UNIT/addresses.sh"
+check 'the weather provider, port 443' connected tcp 93.184.216.34 443
+check 'the resolver, UDP 53' answered udp 10.20.1.2 53
+check 'the resolver, TCP 53' connected tcp 10.20.1.2 53
+check 'the weather provider, port 80' silent tcp 93.184.216.34 80
+check 'the resolver, port 443' silent tcp 10.20.1.2 443
+check 'another inside host, UDP 53' silent udp 10.20.1.3 53
+check 'its gateway (the edge port)' silent tcp 172.30.8.1 443
+check 'the server'"'"'s own address' silent tcp 10.20.1.7 443
+check 'the server'"'"'s SSH port' silent tcp 10.20.1.7 22
+check 'the database' silent tcp 10.20.1.9 5432
+check 'the metadata service' silent tcp 169.254.169.254 80
+check 'the API on the edge network' silent tcp 172.30.0.3 4000
+check 'another public host' silent tcp 8.8.4.4 443
+check 'the gateway over IPv6' silent tcp fd00:8::1 443
+check 'a public host over IPv6' silent tcp 2001:db8:99::1 443
+line=$(self_test)
+# The provider cannot be proved here: the sandbox has no real resolver or certificate.
+wanted 'the self-test finds every place silent (only "provider" is left)' "$line" '"failed":\["provider"\]'
+# The rest of the server is untouched: the API's container still reaches out.
+got=$(ip netns exec A $TRY tcp 8.8.4.4 443)
+wanted 'another container is not judged by these rules' "$got" '^connected$'
+
+echo '4. a false DNS answer puts inside addresses into the provider set: still nothing inside'
+nft add element inet tinnox_data_fetcher provider '{ 10.20.1.9 timeout 1d, 169.254.169.254 timeout 1d, 172.30.0.3 timeout 1d }'
+check 'the database, port 443' silent tcp 10.20.1.9 443
+check 'the database, port 5432' silent tcp 10.20.1.9 5432
+check 'the metadata service, port 443' silent tcp 169.254.169.254 443
+check 'the API on the edge network' silent tcp 172.30.0.3 4000
+
+echo '5. loaded again (a restart): the sets are empty until addresses.sh has run, twice over'
+nft -f "$UNIT/firewall.nft"
+check 'the weather provider' silent tcp 93.184.216.34 443
+"$UNIT/addresses.sh"
+"$UNIT/addresses.sh"
+check 'the weather provider' connected tcp 93.184.216.34 443
+check 'the database' silent tcp 10.20.1.9 5432
+wanted 'the provider set holds the one address, with a time limit' \
+  "$(nft list set inet tinnox_data_fetcher provider)" '93\.184\.216\.34 timeout 1d'
+
+if [ "$failures" -eq 0 ]; then
+  echo 'firewall check passed'
+else
+  echo "firewall check FAILED: $failures wrong"
+  exit 1
+fi
