@@ -36,6 +36,7 @@ import {
   replaceDocument,
   settleStrayMediaJobs,
   signIn,
+  sqlTextOf,
   startTestApp,
   statementHolds,
   uploadBytes,
@@ -618,9 +619,10 @@ describe('upload limits and validation results', () => {
           new Proxy(real, {
             get(target, key) {
               if (key === 'query') {
-                return async (text: string, values?: unknown[]) => {
-                  const result = await target.query(text, values);
-                  if (text.includes('sec.media_processing_jobs') && afterPendingRead !== null) {
+                return async (sent: string, values?: unknown[]) => {
+                  const result = await target.query(sent, values);
+                  const reads = sqlTextOf(sent)?.includes('sec.media_processing_jobs') === true;
+                  if (reads && afterPendingRead !== null) {
                     const hook = afterPendingRead;
                     afterPendingRead = null;
                     await hook();
@@ -634,13 +636,13 @@ describe('upload limits and validation results', () => {
                 return new Proxy(client, {
                   get(realClient, name) {
                     if (name !== 'query') return bound(realClient, name);
-                    return async (text: string, values?: unknown[]) => {
-                      if (!held && text.includes('INSERT INTO media AS m')) {
+                    return async (sent: string, values?: unknown[]) => {
+                      if (!held && sqlTextOf(sent)?.includes('INSERT INTO media AS m') === true) {
                         held = true;
                         reachedInsert();
                         await insertReleased;
                       }
-                      return realClient.query(text, values);
+                      return realClient.query(sent, values);
                     };
                   },
                 });

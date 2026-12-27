@@ -19,6 +19,7 @@ import {
   TagFilter,
   TagPicker,
   TagsDialog,
+  useDuplicate,
   useFolders,
   useNow,
   useTags,
@@ -413,7 +414,7 @@ Since stage B slice 4 a screen has at most one of a playlist, a schedule or a la
 
 ## PlaylistSelect, LibraryPickerDialog and LayoutPickerDialog
 
-`PlaylistSelect` (moved here from the schedule editor) is a native select of playlists with an "Open playlist" link beside it; the schedule editor and the layout editor use it. The link opens a new tab; both editor pages read the playlists again when their window gets the focus back (`useFreshPlaylists`). `LibraryPickerDialog<T>` is the body that `SchedulePickerDialog` and `LayoutPickerDialog` share: it takes `load`, `meta`, `searchTexts`, `icon` and a `noun`, and builds its texts from the noun. `LayoutPickerDialog` has the props of `SchedulePickerDialog` with `onConfirm(layout: LayoutDto)`; defaults "Choose a layout", "Choose layout", `shared-layout-picker`; rows show the name and "Main zone: {playlist} · Band 15%".
+`PlaylistSelect` (moved here from the schedule editor) is a native select of playlists with an "Open playlist" link beside it; the schedule editor and the layout editor use it. The link opens a new tab; both editor pages read the playlists again when their window gets the focus back (`useFreshPlaylists`, whose `reread` the layout editor also calls once a save has made playlists). With `unsaved` there is no link: the chosen one is media or apps that no playlist has been made of yet (the layout editor). `LibraryPickerDialog<T>` is the body that `SchedulePickerDialog` and `LayoutPickerDialog` share: it takes `load`, `meta`, `searchTexts`, `icon` and a `noun`, and builds its texts from the noun. `LayoutPickerDialog` has the props of `SchedulePickerDialog` with `onConfirm(layout: LayoutDto)`; defaults "Choose a layout", "Choose layout", `shared-layout-picker`; rows show the name and "Main zone: {playlist} · Band 15%".
 
 ## SchedulePickerDialog
 
@@ -615,6 +616,19 @@ function elementByTestId(testId: string): () => HTMLElement | null;
 ```
 
 For delete dialogs (media, playlists, tags, layouts, schedules, apps, folders, alert addresses, members, invites). The order is read when the dialog opens. When the control that opened it has gone, focus goes to the "Actions for …" button of the row after the deleted one, else the row before, else `primary()`; after a bulk delete to the first remaining row's actions button, else the select-all checkbox, else `primary()`. The choice of neighbour is `rowFocusCandidates` in `lib/rowFocus.ts` (unit-tested).
+
+## useDuplicate
+
+```tsx
+const duplication = useDuplicate<LayoutDto>({
+  read: (layout) => api.getLayout(layout.id), // only when the page itself puts the copy together
+  copy: (layout) => api.duplicateLayout(layout),
+  editorOf: (id) => `/layouts/${id}`,
+  reread: reload,
+});
+```
+
+"Duplicate" in the row menu of the playlists and the layouts list: one copy at a time of each item (`isDuplicating` disables its menu item), the toast with "Open copy", and `failed` for a `WriteErrorNotice` with `duplicatedWords(failed.name)`. A lost answer reads the list again, since there may be a copy; a `read` that fails is a refusal, since nothing was sent.
 
 ## InUseList
 

@@ -252,6 +252,9 @@ Second month:
 - The job hand-off between API and worker redesigned so it does not need a shared folder.
 - Rate limits shared between API copies, or the per-copy limits accepted in writing.
 - The alert check moved off the in-process timer, or its lock proven with the chosen pooler.
+- A pooler, if one is chosen, carries prepared statements between server connections
+  (PgBouncer from 1.21 with `max_prepared_statements` above 0; `packages/db/src/prepared.ts`)
+  and the start-up settings of `createPool`.
 - Two API copies in two zones behind a load balancer; database with automatic failover.
 - Releases without a stop (expand-then-contract migrations), if daytime releases are needed.
 

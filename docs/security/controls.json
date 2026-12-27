@@ -1478,7 +1478,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:619",
+      "source": "packages/db/src/sec.ts:622",
       "threats": [
         "T1"
       ],
@@ -1495,7 +1495,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/tx.ts:296",
+      "source": "packages/db/src/tx.ts:322",
       "controls": [
         "B4"
       ],
@@ -1642,7 +1642,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2945",
+      "source": "eslint.config.js:2961",
       "controls": [
         "B4"
       ],
@@ -1894,7 +1894,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:731",
+      "source": "apps/api/src/routes/player.ts:735",
       "controls": [
         "B4",
         "B7"
@@ -2135,7 +2135,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2831",
+      "source": "eslint.config.js:2847",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2292,7 +2292,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/lib/writeFailure.ts:194",
+      "source": "apps/portal/src/lib/writeFailure.ts:207",
       "reviewBy": "2027-02-19"
     },
     {
@@ -2808,7 +2808,7 @@
         "R6-3",
         "RES-105"
       ],
-      "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work. Judged again on 2026-12-13 for web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md section 5.4): the second browser of window mode may not send to loopback or bind the supervisor's port (its unit's own filters, and the firewall a second time), so it does not reach this while either holds; frame mode leans on it (RES-129), so its fix joins the gate for switching web pages on at a site nobody visits (card CMS-95).",
+      "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work. Judged again on 2026-12-13 for web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md section 5.4): the second browser of window mode may not send to loopback or bind the supervisor's port (its unit's own filters, and the firewall a second time), so it does not reach this while either holds; frame mode leans on it (RES-129), so its fix joins the gate for switching web pages on at a site nobody visits (card CMS-196, which took over CMS-95).",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
@@ -3029,7 +3029,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-09 chat, asked to accept or refuse RES-121 as worded in pull request 133: \"accept\"",
       "acceptedOn": "2026-12-09",
-      "source": "infra/aws/README.md:372",
+      "source": "infra/aws/README.md:425",
       "controls": [
         "B19.10"
       ],
@@ -3139,7 +3139,7 @@
       "findings": [
         "RES-128"
       ],
-      "reason": "The Linux device's Chromium and kernel are as old as its image, and with web pages on screens (CMS-18, DEC-49 decision E) the browser loads third-party pages: a fault in either that is public can be used by a hostile or taken-over page until a new image is flashed, because the image never updates by itself and updates without a visit cover the supervisor and the player, not the browser or the kernel. Bounded by policy, not code: web pages are switched on only for supervised pilot devices that TINNOX can reflash by hand, staff check the image's age before a switch-on, and no organisation with a site nobody visits is switched on until the browser can update without a visit (card CMS-95).",
+      "reason": "The Linux device's Chromium and kernel are as old as its image, and with web pages on screens (CMS-18, DEC-49 decision E) the browser loads third-party pages: a fault in either that is public can be used by a hostile or taken-over page until a new image is flashed, because the image never updates by itself and updates without a visit cover the supervisor and the player, not the browser or the kernel. Bounded by policy, not code: web pages are switched on only for supervised pilot devices that TINNOX can reflash by hand, staff check the image's age before a switch-on, and no organisation with a site nobody visits is switched on until the browser can update without a visit (card CMS-196, which took over CMS-95).",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",

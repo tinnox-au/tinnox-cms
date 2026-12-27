@@ -1,19 +1,24 @@
-import type { LayoutDto } from '@tinnox/contracts';
+import type { LayoutDto, Role } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../api/client.ts';
 import { ID } from '../../lib/mediaLibrary.test-support.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
 import { LayoutsPage } from './LayoutsPage.tsx';
 
-const { listLayouts, deleteLayout } = vi.hoisted(() => ({
+const { listLayouts, getLayout, duplicateLayout, deleteLayout } = vi.hoisted(() => ({
   listLayouts: vi.fn<() => Promise<LayoutDto[]>>(),
+  getLayout: vi.fn<(id: string) => Promise<LayoutDto>>(),
+  duplicateLayout: vi.fn<(layout: LayoutDto) => Promise<LayoutDto>>(),
   deleteLayout: vi.fn<(id: string) => Promise<void>>(),
 }));
-vi.mock('../../api/index.ts', () => ({ api: { listLayouts, deleteLayout } }));
+vi.mock('../../api/index.ts', () => ({
+  api: { listLayouts, getLayout, duplicateLayout, deleteLayout },
+}));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
   Page: ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
@@ -59,13 +64,18 @@ const ONE = layout(1);
 const TWO = layout(2);
 const THREE = layout(3);
 
-async function renderPage(items: LayoutDto[]) {
+function Address() {
+  return <output aria-label="Address">{useLocation().pathname}</output>;
+}
+
+async function renderPage(items: LayoutDto[], role: Role = 'admin') {
   listLayouts.mockResolvedValue(items);
   return render(
-    <WithSession role="admin">
+    <WithSession role={role}>
       <ToastProvider>
         <MemoryRouter initialEntries={['/layouts']}>
           <LayoutsPage />
+          <Address />
         </MemoryRouter>
       </ToastProvider>
     </WithSession>,
@@ -129,5 +139,130 @@ describe('LayoutsPage', () => {
     await expect.element(screen.getByTestId(`layouts-row-${ONE.id}`)).toBeVisible();
     await expect.element(search).toHaveValue('');
     await expect.element(search).toHaveFocus();
+  });
+});
+
+describe('LayoutsPage: duplicating a layout (CMS-188)', () => {
+  const COPY: LayoutDto = { ...layout(4), name: 'Copy of Layout 1' };
+  const lost = () =>
+    new ApiRequestError({
+      status: 0,
+      code: 'network_error',
+      message: 'The server could not be reached.',
+      fromApi: false,
+    });
+
+  type Screen = Awaited<ReturnType<typeof renderPage>>;
+  async function openMenu(screen: Screen) {
+    await screen.getByRole('button', { name: 'Actions for Layout 1' }).click();
+  }
+  async function pressDuplicate(screen: Screen) {
+    await openMenu(screen);
+    await screen.getByRole('menuitem', { name: 'Duplicate' }).click();
+  }
+
+  it('copies the layout as it is stored now, lists the copy and offers to open it', async () => {
+    const screen = await renderPage([ONE]);
+    // Saved elsewhere since the list was read.
+    const stored: LayoutDto = { ...ONE, zones: [...ONE.zones].reverse() };
+    getLayout.mockResolvedValue(stored);
+    duplicateLayout.mockImplementation(() => {
+      listLayouts.mockResolvedValue([ONE, COPY]);
+      return Promise.resolve(COPY);
+    });
+    await pressDuplicate(screen);
+    await expect.element(screen.getByText('Duplicated as “Copy of Layout 1”')).toBeVisible();
+    expect(getLayout).toHaveBeenCalledExactlyOnceWith(ONE.id);
+    expect(duplicateLayout).toHaveBeenCalledExactlyOnceWith(stored);
+    await expect.element(screen.getByTestId(`layouts-row-${COPY.id}`)).toBeVisible();
+    await screen.getByRole('button', { name: 'Open copy' }).click();
+    await expect.element(screen.getByLabelText('Address')).toHaveTextContent(`/layouts/${COPY.id}`);
+  });
+
+  it('makes one copy however often it is pressed before the answer', async () => {
+    const screen = await renderPage([ONE]);
+    let answer: (copy: LayoutDto) => void = () => undefined;
+    getLayout.mockResolvedValue(ONE);
+    duplicateLayout.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await openMenu(screen);
+    await screen.getByRole('menuitem', { name: 'Duplicate' }).dblClick();
+    await openMenu(screen);
+    const item = screen.getByRole('menuitem', { name: 'Duplicate' });
+    await expect.element(item).toHaveAttribute('aria-disabled', 'true');
+    await item.click({ force: true });
+    expect(getLayout).toHaveBeenCalledOnce();
+    expect(duplicateLayout).toHaveBeenCalledOnce();
+    answer(COPY);
+    await expect.element(screen.getByText('Duplicated as “Copy of Layout 1”')).toBeVisible();
+  });
+
+  it('says why a refused copy was not made, until the next press, which makes one', async () => {
+    const screen = await renderPage([ONE]);
+    getLayout.mockResolvedValue(ONE);
+    duplicateLayout.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        fromApi: true,
+        code: 'validation_failed',
+        message: 'A playlist in this layout does not exist or was deleted.',
+      }),
+    );
+    await pressDuplicate(screen);
+    const notice = screen.getByRole('alert').filter({ hasText: '“Layout 1” was not duplicated' });
+    await expect
+      .element(notice.getByText(/A playlist in this layout does not exist/))
+      .toBeVisible();
+    duplicateLayout.mockResolvedValue(COPY);
+    await pressDuplicate(screen);
+    await expect.element(screen.getByText('Duplicated as “Copy of Layout 1”')).toBeVisible();
+    await expect.element(notice).not.toBeInTheDocument();
+  });
+
+  it('says a copy may exist when the answer is lost, and reads the list again', async () => {
+    const screen = await renderPage([ONE]);
+    getLayout.mockResolvedValue(ONE);
+    duplicateLayout.mockImplementation(() => {
+      listLayouts.mockResolvedValue([ONE, COPY]);
+      return Promise.reject(lost());
+    });
+    await pressDuplicate(screen);
+    await expect
+      .element(screen.getByText('Duplicating “Layout 1” could not be confirmed'))
+      .toBeVisible();
+    await expect.element(screen.getByText(/look for the copy there/)).toBeVisible();
+    await expect.element(screen.getByTestId(`layouts-row-${COPY.id}`)).toBeVisible();
+  });
+
+  it('says no copy was made when the layout could not be read', async () => {
+    const screen = await renderPage([ONE]);
+    getLayout.mockRejectedValue(lost());
+    await pressDuplicate(screen);
+    const title = screen.getByText('“Layout 1” was not duplicated');
+    await expect.element(title).toBeVisible();
+    expect(duplicateLayout).not.toHaveBeenCalled();
+    await screen.getByRole('button', { name: 'Dismiss' }).click();
+    await expect.element(title).not.toBeInTheDocument();
+  });
+
+  it('is offered to an editor between Edit and Delete, and a Viewer has no menu', async () => {
+    const editor = await renderPage([ONE], 'editor');
+    await openMenu(editor);
+    await expect
+      .poll(() =>
+        editor
+          .getByRole('menuitem')
+          .elements()
+          .map((item) => item.textContent),
+      )
+      .toEqual(['Edit', 'Duplicate', 'Delete']);
+    await editor.unmount();
+
+    const viewer = await renderPage([ONE], 'viewer');
+    await expect.element(viewer.getByTestId(`layouts-row-${ONE.id}`)).toBeVisible();
+    expect(viewer.getByTestId('layouts-row-menu').query()).toBeNull();
   });
 });

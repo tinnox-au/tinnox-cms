@@ -836,6 +836,19 @@ describe('endpoints: changes', () => {
       ],
       ['POST', ROUTES.layouts, layoutInput, layout, (api) => api.createLayout(layoutInput), layout],
       [
+        'POST',
+        ROUTES.layouts,
+        // The whole copy, never the original's id, version or screens.
+        {
+          name: 'Copy of Menu with band',
+          description: null,
+          zones: layoutInput.zones.map((zone) => ({ ...zone, name: null })),
+        },
+        { ...layout, name: 'Copy of Menu with band', assignedDisplayCount: 0 },
+        (api) => api.duplicateLayout(layout),
+        { ...layout, name: 'Copy of Menu with band', assignedDisplayCount: 0 },
+      ],
+      [
         'PUT',
         ROUTES.layout(LAYOUT),
         { ...layoutInput, description: null, expectedUpdatedAt: AT },

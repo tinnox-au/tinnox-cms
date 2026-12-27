@@ -9,7 +9,6 @@ import {
   bandPercentOf,
   bandPercentValue,
   bandZones,
-  besideZones,
   DEFAULT_LAYOUT_SORT,
   defaultShapeValue,
   draftInputZones,
@@ -39,6 +38,7 @@ import {
   withPresetDerived,
   withZoneEdit,
   withZoneName,
+  zoneActionHints,
   zoneAnnouncement,
   zoneDraftOf,
   zoneEditOf,
@@ -125,13 +125,6 @@ describe('the preset', () => {
       expect(bandPercentOf(zones), String(percent)).toBe(percent);
       expect(LayoutInputSchema.safeParse({ name: 'Band', zones }).success).toBe(true);
     }
-  });
-
-  it('builds two zones beside a main zone, which fill the area and are not the preset', () => {
-    const zones = besideZones(MAIN, BAND, MAIN);
-    expect(LayoutInputSchema.safeParse({ name: 'Beside', zones }).success).toBe(true);
-    expect(zones.reduce((sum, zone) => sum + zone.width * zone.height, 0)).toBe(10_000 ** 2);
-    expect(bandPercentOf(zones)).toBeNull();
   });
 
   it('reads no band height from zones that are not the preset', () => {
@@ -286,6 +279,33 @@ describe('the draft', () => {
     if (four === null) return;
     expect(splitZone(four, 0, 'columns', MIN)).toBeNull();
     expect(splitZone(withEdge(draft, 0, 'top', ''), 0, 'columns', MIN)).toBeNull();
+  });
+
+  it('says why an action of a zone cannot run', () => {
+    const least = { min: MIN, by: { x: 'Lobby', y: 'LED wall' } };
+    const noGap = { width: 'No gap on either side', height: 'No gap above or below' };
+    const none = { columns: undefined, rows: undefined, other: undefined };
+    expect(zoneActionHints(draft, 0, least)).toEqual({ ...none, ...noGap });
+    expect(zoneActionHints(withEdge(draft, 0, 'right', '50'), 0, least)).toEqual({
+      ...none,
+      ...noGap,
+      width: undefined,
+    });
+    const high = { ...least, min: { x: 100, y: 1000 } };
+    expect(zoneActionHints(draft, 1, high).rows).toBe('Too small on LED wall');
+    const wide = { ...least, min: { x: 6000, y: 100 } };
+    expect(zoneActionHints(draft, 1, wide).columns).toBe('Too small on Lobby');
+    const unread = 'Edges do not read';
+    expect(zoneActionHints(withEdge(draft, 0, 'top', ''), 1, least)).toEqual({
+      columns: unread,
+      rows: unread,
+      width: unread,
+      height: unread,
+      other: unread,
+    });
+    const four = splitZone(custom, 2, 'columns', MIN);
+    expect(four).not.toBeNull();
+    if (four !== null) expect(zoneActionHints(four, 0, least).columns).toBe('Up to 4 zones');
   });
 
   it('removes a zone into the zones beside it, but never below two', () => {

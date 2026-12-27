@@ -328,7 +328,7 @@ export type PlaylistDuplicateResponse = z.infer<typeof PlaylistDuplicateResponse
 
 const COPY_PREFIX = 'Copy of ';
 
-/** Name of a duplicated playlist: "Copy of X", cut to the name limit, never mid-character. */
+/** Name of a duplicated playlist or layout: "Copy of X", cut to the name limit, never mid-character. */
 export function duplicatePlaylistName(name: string): string {
   let result = COPY_PREFIX;
   for (const character of name.trim()) {

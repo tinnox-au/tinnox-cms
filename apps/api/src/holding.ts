@@ -125,6 +125,7 @@ export async function readHeldDisplay(
      WHERE org_id = app_org_id() AND sent_at IS NOT NULL
        AND (kind = 'ended' OR (kind = 'parked' AND display_id = $1 AND closed_at IS NULL))`,
     [displayId],
+    { prepared: true },
   );
   const licences = rows.filter(isLicence);
   const notices = rows.flatMap((row): NoticeRecord[] =>

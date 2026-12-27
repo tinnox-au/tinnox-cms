@@ -1,13 +1,18 @@
-import { ABSOLUTE, type LayoutInput } from '@tinnox/contracts';
+import { ABSOLUTE, LAYOUT_UNITS, type LayoutInput } from '@tinnox/contracts';
 import { useEffect, useId, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
-import { BAND_PERCENT, bandZones, besideZones } from '../../lib/layouts.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
+import {
+  STARTING_SHAPE_HINT,
+  STARTING_SHAPES,
+  startingZones,
+  type StartingShape,
+} from '../../lib/startingShapes.ts';
 import { useReportUnsavedWork } from '../../shell/UnsavedWork.ts';
 import { ListVideo } from '../../ui/icons.ts';
 import {
@@ -42,92 +47,63 @@ export interface CreateLayoutDialogProps {
 
 const loadPlaylists = (signal: AbortSignal) => api.listPlaylists(signal);
 
-type ZoneField = 'main' | 'band' | 'second' | 'third';
-type StartingShape = 'band' | 'beside';
-type Chosen = Readonly<Record<ZoneField, string>>;
+/**
+ * The playlist fields, by the zone's place in the layout: every shape uses the first two to four, so
+ * a playlist stays with its zone's number when the shape changes. The names are for the test ids.
+ */
+const SLOTS = ['main', 'second', 'third', 'fourth'] as const;
 
-interface ZoneChoice {
-  readonly field: ZoneField;
-  readonly label: string;
-  readonly hint?: string;
-  readonly missing: string;
-}
-
-const MAIN: ZoneChoice = {
-  field: 'main',
-  label: 'Main zone playlist',
-  missing: 'Choose a playlist for the main zone.',
-};
-
-/** What a layout can start as: the zones asked for after the main zone, and what is sent. */
-const STARTING_SHAPES: Readonly<
-  Record<
-    StartingShape,
-    {
-      readonly label: string;
-      readonly others: readonly ZoneChoice[];
-      readonly zones: (chosen: Chosen) => LayoutInput['zones'];
-    }
-  >
-> = {
-  band: {
-    label: 'Main zone and a band along the bottom',
-    others: [
-      {
-        field: 'band',
-        label: 'Band playlist',
-        hint: 'Put a Ticker or Text app in this playlist; its text is sized to the band.',
-        missing: 'Choose a playlist for the band.',
-      },
-    ],
-    zones: ({ main, band }) => bandZones(BAND_PERCENT.initial, main, band),
-  },
-  beside: {
-    label: 'Main zone and two zones beside it',
-    others: [
-      {
-        field: 'second',
-        label: 'Top right zone playlist',
-        missing: 'Choose a playlist for the top right zone.',
-      },
-      {
-        field: 'third',
-        label: 'Bottom right zone playlist',
-        missing: 'Choose a playlist for the bottom right zone.',
-      },
-    ],
-    zones: ({ main, second, third }) => besideZones(main, second, third),
-  },
-};
-const SHAPE_ORDER: readonly StartingShape[] = ['band', 'beside'];
+/** The words of a slot that holds its room only: they are not seen. */
+const NO_ZONE = '\u00A0';
 
 /** The name, the shape and the playlists as chosen, with what the form's own checks said. */
 interface NewLayoutDraft {
   readonly name: string;
   readonly shape: StartingShape;
-  readonly chosen: Chosen;
+  /** By slot; '' where none is chosen. */
+  readonly chosen: readonly string[];
   readonly nameError: string | undefined;
-  readonly zoneErrors: Partial<Record<ZoneField, string>>;
+  /** The slots found empty. */
+  readonly missing: ReadonlySet<number>;
 }
 
 // Nothing is stored before the layout is created: every opening starts empty.
 const EMPTY: NewLayoutDraft = {
   name: '',
-  shape: 'band',
-  chosen: { main: '', band: '', second: '', third: '' },
+  shape: STARTING_SHAPES[0],
+  chosen: SLOTS.map(() => ''),
   nameError: undefined,
-  zoneErrors: {},
+  missing: new Set(),
 };
 const emptyDraft = (): NewLayoutDraft => EMPTY;
 const filledIn = (draft: NewLayoutDraft) =>
-  draft.name.trim() !== '' || Object.values(draft.chosen).some((id) => id !== '');
+  draft.name.trim() !== '' || draft.chosen.some((id) => id !== '');
 
 const CREATE_WORDS = createdWords('The layout was not created', 'layout', 'The list of layouts');
 
 /**
- * Asks for the name of a new layout, the shape it starts with (a band along the bottom, or two
- * zones beside the main zone) and a playlist for each of its zones, creates it and opens its
- * editor, where the zones are sized. Every zone needs a playlist, so with no playlist yet the
+ * A shape as its layout will be, from the same boxes, on a landscape screen; the main zone is filled.
+ * Decoration: the shape's name says it all.
+ */
+function ShapeDrawing({ zones }: Pick<StartingShape, 'zones'>) {
+  return (
+    <svg
+      className="tx-layout-create__drawing"
+      viewBox={`0 0 ${String(LAYOUT_UNITS)} ${String(LAYOUT_UNITS)}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {zones.map(({ box }) => (
+        <rect key={`${String(box.x)} ${String(box.y)}`} {...box} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Asks for the name of a new layout, the shape it starts with (lib/startingShapes.ts) and a
+ * playlist for each of its zones, creates it and opens its editor, where the zones are sized. Every zone needs a playlist, so with no playlist yet the
  * dialog sends the operator to create one first. The same playlist may be chosen for every zone.
  */
 export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDialogProps) {
@@ -154,7 +130,7 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
   const { draft } = form;
   // The sign-in screen says that it was lost, if the session ends meanwhile.
   useReportUnsavedWork(open && filledIn(draft));
-  const { chosen, shape, zoneErrors } = draft;
+  const { chosen, shape, missing } = draft;
   const busy = form.pending;
 
   const playlists = state.status === 'ready' ? playlistsByName(state.data) : [];
@@ -171,60 +147,24 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
     event.preventDefault();
     if (form.locked || !canCreate) return;
     const invalidName = nameProblem(draft.name);
-    const missing = [MAIN, ...STARTING_SHAPES[shape].others].filter(
-      ({ field }) => chosen[field] === '',
-    );
-    form.edit({
-      ...draft,
-      nameError: invalidName ?? undefined,
-      zoneErrors: Object.fromEntries(missing.map((zone) => [zone.field, zone.missing])),
-    });
-    const firstInvalid = invalidName !== null ? 'name' : (missing[0]?.field ?? null);
-    if (firstInvalid !== null) {
+    const empty = shape.zones.flatMap((_, slot) => (chosen[slot] === '' ? [slot] : []));
+    form.edit({ ...draft, nameError: invalidName ?? undefined, missing: new Set(empty) });
+    const firstInvalid = invalidName !== null ? 'name' : SLOTS[empty[0] ?? -1];
+    if (firstInvalid !== undefined) {
       // The first field that needs a change takes the focus; its message is tied to it.
       bodyRef.current
         ?.querySelector<HTMLElement>(`[data-testid="layouts-create-${firstInvalid}"]`)
         ?.focus();
       return;
     }
-    form.submit({
-      name: draft.name.trim(),
-      zones: STARTING_SHAPES[shape].zones(chosen),
-    });
+    form.submit({ name: draft.name.trim(), zones: startingZones(shape, chosen) });
   };
-
-  const zoneSelect = ({ field, label, hint }: ZoneChoice) => (
-    <Field key={field} label={label} hint={hint} error={zoneErrors[field]} required>
-      {(control) => (
-        <Select
-          {...control}
-          value={chosen[field]}
-          disabled={form.locked}
-          data-testid={`layouts-create-${field}`}
-          onChange={(event) => {
-            form.edit({
-              ...draft,
-              chosen: { ...chosen, [field]: event.target.value },
-              zoneErrors: { ...zoneErrors, [field]: undefined },
-            });
-          }}
-        >
-          <option value="">Choose a playlist</option>
-          {playlists.map((playlist) => (
-            <option key={playlist.id} value={playlist.id}>
-              {playlist.itemCount === 0 ? `${playlist.name} (no items)` : playlist.name}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
-  );
 
   return (
     <Dialog
       open={open}
       onClose={onClose}
-      size="md"
+      size="lg"
       title="Create layout"
       description="You size the zones next, in the editor."
       drafts={[form]}
@@ -298,31 +238,70 @@ export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDial
                 />
               )}
             </Field>
-            <FieldGroup legend="Starting shape" className="tx-layout-create__shapes">
-              {SHAPE_ORDER.map((option) => (
+            <FieldGroup
+              legend="Starting shape"
+              hint={STARTING_SHAPE_HINT}
+              className="tx-layout-create__shapes"
+            >
+              {STARTING_SHAPES.map((option) => (
                 <PickRow
-                  key={option}
+                  key={option.id}
                   type="radio"
                   name={`${formId}-shape`}
-                  title={STARTING_SHAPES[option].label}
-                  checked={shape === option}
+                  media={<ShapeDrawing zones={option.zones} />}
+                  title={option.name}
+                  meta={option.suits ?? null}
+                  checked={shape.id === option.id}
                   disabled={form.locked}
-                  testId={`layouts-create-shape-${option}`}
+                  testId={`layouts-create-shape-${option.id}`}
                   onChange={() => {
                     form.edit({ ...draft, shape: option });
                   }}
                 />
               ))}
             </FieldGroup>
-            {zoneSelect(MAIN)}
-            {/* Every shape's fields hold their room, the others' unseen: the dialog keeps its height,
+            {/* A slot this shape has no zone for holds its room unseen: the dialog keeps its height,
             so choosing a shape moves nothing under the press. */}
             <div className="tx-layout-create__zones">
-              {SHAPE_ORDER.map((option) => (
-                <div key={option} data-current={shape === option || undefined}>
-                  {STARTING_SHAPES[option].others.map(zoneSelect)}
-                </div>
-              ))}
+              {SLOTS.map((slot, index) => {
+                const zone = shape.zones[index];
+                return (
+                  <Field
+                    key={slot}
+                    className={zone === undefined ? 'tx-layout-create__held' : undefined}
+                    label={zone?.label ?? NO_ZONE}
+                    error={missing.has(index) ? (zone?.missing ?? NO_ZONE) : undefined}
+                    required
+                  >
+                    {(control) => (
+                      <Select
+                        {...control}
+                        value={chosen[index]}
+                        disabled={form.locked}
+                        data-testid={`layouts-create-${slot}`}
+                        onChange={(event) => {
+                          form.edit({
+                            ...draft,
+                            chosen: chosen.map((id, at) =>
+                              at === index ? event.target.value : id,
+                            ),
+                            missing: new Set([...missing].filter((at) => at !== index)),
+                          });
+                        }}
+                      >
+                        <option value="">Choose a playlist</option>
+                        {playlists.map((playlist) => (
+                          <option key={playlist.id} value={playlist.id}>
+                            {playlist.itemCount === 0
+                              ? `${playlist.name} (no items)`
+                              : playlist.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                );
+              })}
             </div>
           </form>
         )}

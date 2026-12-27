@@ -48,7 +48,9 @@ export function fakePool(knownDevice = true): {
     return Promise.resolve({ rows: [] });
   };
   const pool = {
-    query: (text: string, values?: readonly unknown[]) => answer(unscoped, text, values),
+    // The device lookup is a prepared statement: { name, text } where the others are text.
+    query: (sent: string | { readonly text: string }, values?: readonly unknown[]) =>
+      answer(unscoped, typeof sent === 'string' ? sent : sent.text, values),
     connect: () => {
       const statements: string[] = [];
       transactions.push(statements);

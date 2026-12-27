@@ -1,0 +1,416 @@
+{
+  "about": "Two floors, each with a corridor east for walkers and vehicles, in three paths that meet at 20 m and at 40 m: f0-a, f0-b, f0-c below and f1-a, f1-b, f1-c above. An escalator at 20 m goes up only, and is wrongly marked step-free. A lift at 40 m has a step, and is marked not step-free. A ramp for walkers and vehicles, 2.2 m high, leads from 100 m below to 88 m above, where the corridor above ends. The Door is at the west end below, the Shop at the west end above.",
+  "map": {
+    "format": 2,
+    "levels": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "f0",
+            "ordinal": 0,
+            "name": "Level 0",
+            "short_name": "L0",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [134.9997923, -30.0001799],
+                [135.0012461, -30.0001799],
+                [135.0012461, -29.9998201],
+                [134.9997923, -29.9998201],
+                [134.9997923, -30.0001799]
+              ]
+            ]
+          },
+          "properties": {
+            "ref": "f1",
+            "ordinal": 1,
+            "name": "Level 1",
+            "short_name": "L1",
+            "building": null,
+            "outdoor": false,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "buildings": { "type": "FeatureCollection", "features": [] },
+    "areas": { "type": "FeatureCollection", "features": [] },
+    "places": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -30] },
+          "properties": {
+            "ref": "door",
+            "level": "f0",
+            "kind": "entrance",
+            "name": "Door",
+            "code": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": { "type": "Point", "coordinates": [135, -30] },
+          "properties": {
+            "ref": "shop",
+            "level": "f1",
+            "kind": "shop",
+            "name": "Shop",
+            "code": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "paths": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0002077, -30]
+            ]
+          },
+          "properties": {
+            "ref": "f0-a",
+            "level": "f0",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0002077, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "f0-b",
+            "level": "f0",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0010384, -30]
+            ]
+          },
+          "properties": {
+            "ref": "f0-c",
+            "level": "f0",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135, -30],
+              [135.0002077, -30]
+            ]
+          },
+          "properties": {
+            "ref": "f1-a",
+            "level": "f1",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0002077, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "f1-b",
+            "level": "f1",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "LineString",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0009138, -30]
+            ]
+          },
+          "properties": {
+            "ref": "f1-c",
+            "level": "f1",
+            "name": null,
+            "modes": "both",
+            "step_free": true,
+            "oneway": "no",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        }
+      ]
+    },
+    "connectors": {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0002077, -30],
+              [135.0002077, -30]
+            ]
+          },
+          "properties": {
+            "ref": "escalator",
+            "kind": "escalator",
+            "name": null,
+            "levels": ["f0", "f1"],
+            "modes": "walk",
+            "step_free": true,
+            "direction": "forward",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0004154, -30],
+              [135.0004154, -30]
+            ]
+          },
+          "properties": {
+            "ref": "lift",
+            "kind": "lift",
+            "name": null,
+            "levels": ["f0", "f1"],
+            "modes": "walk",
+            "step_free": false,
+            "direction": "both",
+            "max_height_m": null,
+            "audience": "public"
+          }
+        },
+        {
+          "type": "Feature",
+          "geometry": {
+            "type": "MultiPoint",
+            "coordinates": [
+              [135.0010384, -30],
+              [135.0009138, -30]
+            ]
+          },
+          "properties": {
+            "ref": "ramp",
+            "kind": "ramp",
+            "name": null,
+            "levels": ["f0", "f1"],
+            "modes": "both",
+            "step_free": true,
+            "direction": "both",
+            "max_height_m": 2.2,
+            "audience": "public"
+          }
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "name": "up by the escalator",
+      "question": {
+        "from": { "kind": "place", "ref": "door" },
+        "to": { "kind": "place", "ref": "shop" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["f0-a", "f1-a"],
+        "rides": ["escalator"],
+        "lengthM": 40,
+        "timeS": 53.33,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0002077, -30]
+          ],
+          [
+            [135.0002077, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "never down it",
+      "question": {
+        "from": { "kind": "place", "ref": "shop" },
+        "to": { "kind": "place", "ref": "door" },
+        "profile": { "kind": "walk" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["f1-a", "f1-b", "f0-b", "f0-a"],
+        "rides": ["lift"],
+        "lengthM": 80,
+        "timeS": 102.67,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0002077, -30],
+            [135.0004154, -30]
+          ],
+          [
+            [135.0004154, -30],
+            [135.0002077, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "step-free by neither the escalator nor the lift with a step",
+      "question": {
+        "from": { "kind": "place", "ref": "door" },
+        "to": { "kind": "place", "ref": "shop" },
+        "profile": { "kind": "step_free" }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["f0-a", "f0-b", "f0-c", "f1-c", "f1-b", "f1-a"],
+        "rides": ["ramp"],
+        "lengthM": 200,
+        "timeS": 196.67,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": null,
+        "lines": [
+          [
+            [135, -30],
+            [135.0002077, -30],
+            [135.0004154, -30],
+            [135.0010384, -30]
+          ],
+          [
+            [135.0009138, -30],
+            [135.0004154, -30],
+            [135.0002077, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "a vehicle by the ramp alone",
+      "question": {
+        "from": { "kind": "place", "ref": "door" },
+        "to": { "kind": "place", "ref": "shop" },
+        "profile": { "kind": "vehicle", "heightM": 2.1 }
+      },
+      "answer": {
+        "kind": "route",
+        "paths": ["f0-a", "f0-b", "f0-c", "f1-c", "f1-b", "f1-a"],
+        "rides": ["ramp"],
+        "lengthM": 200,
+        "timeS": 63,
+        "startOffPathM": 0,
+        "endOffPathM": 0,
+        "lowestClearanceM": 2.2,
+        "lines": [
+          [
+            [135, -30],
+            [135.0002077, -30],
+            [135.0004154, -30],
+            [135.0010384, -30]
+          ],
+          [
+            [135.0009138, -30],
+            [135.0004154, -30],
+            [135.0002077, -30],
+            [135, -30]
+          ]
+        ]
+      }
+    },
+    {
+      "name": "and not when it is as high as the ramp",
+      "question": {
+        "from": { "kind": "place", "ref": "door" },
+        "to": { "kind": "place", "ref": "shop" },
+        "profile": { "kind": "vehicle", "heightM": 2.2 }
+      },
+      "answer": { "kind": "none", "reason": "no_route", "end": null, "nearestPathM": null }
+    }
+  ]
+}

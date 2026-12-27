@@ -170,9 +170,11 @@ describe('a place is put on the path at its door, whoever asks', () => {
   });
 
   it('settles ties at the 3 m by every path of the level, not only by those within it', () => {
-    // Four step-free paths under a micrometre apart, 3 m further than the stepped one at the door.
-    // Paths that near each other are as near, and their references decide, one after another: b,
-    // then a, then c, and c is too far. Were a, the furthest, left out, d would be chosen.
+    // Four step-free paths, each under a micrometre from the next, 3 m further than the stepped
+    // one at the door. As near as d, the nearest of the four, is only c, by 0.8 micrometres, and
+    // the reference decides: c before d. So c is chosen, and is too far. Were c, which is further
+    // than the 3 m, left out, d would be chosen; were a tie measured from one path to the next
+    // and not from the nearest, a would be.
     const perLat = localFrame({ lon: 135, lat: -30 }).metresPerLat;
     const north = (metres: number, path: WayfindingPathV2): WayfindingPathV2 => {
       for (const coordinate of path.geometry.coordinates) coordinate[1] = -30 + metres / perLat;

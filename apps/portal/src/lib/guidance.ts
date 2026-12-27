@@ -308,14 +308,14 @@ export const LAYOUT_ZONE_TOO_SMALL: Guided = {
 export const LAYOUT_CANVAS_HINT: Guided = {
   fact: '',
   action:
-    'Drag an edge to resize the selected zone, or a zone with no room to move onto another to swap them. Or use the Zones card.',
+    'Drag an edge, or click or Tab to it and use the arrow keys. Drag a zone with no room to move onto another to swap them. Or use the Zones card.',
 };
 
 /** In place of `LAYOUT_CANVAS_HINT` while a zone has no box to drag. */
 export const LAYOUT_CANVAS_PAUSED: Guided = {
   fact: '',
   action:
-    'Dragging is paused until every edge has a number, with Right after Left and Bottom after Top.',
+    'Dragging and the arrow keys on the preview are paused until every edge has a number, with Right after Left and Bottom after Top.',
 };
 
 /** The first words of a layout's Zones card. */
@@ -328,6 +328,9 @@ export const LAYOUT_ZONES_INTRO: Guided = {
 export const LAYOUT_EMPTY_PLAYLIST: Guided = {
   fact: 'This playlist has no items, so this layout cannot be pushed.',
 };
+
+/** In the same place, for media or apps chosen for the zone: the playlist does not exist yet. */
+export const LAYOUT_NEW_PLAYLIST = 'New. Saving the layout makes this playlist.';
 
 /** The link to Screens beside "Not assigned" in the layout editor; a Viewer reads the fact alone. */
 export const LAYOUT_NOT_ASSIGNED: Guided = {

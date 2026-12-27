@@ -2057,7 +2057,7 @@ In pull request 301, told to its session and to the directing one, not fixed her
 - Medium: `wayfinding-closure-effect.ts` asks about one vehicle, 1.5 m high. A closure that cuts taller vehicles off is then called harmless: with a road of no clearance and a road under a 2 m roof between a gate and a dock, closing the first leaves a 3 m truck no route, the effect says nothing is lost, and no confirmation is asked. In 890 random maps the effect was silent for a taller vehicle 41 times, and asked for no confirmation 3 times. The truck is told "no route", never sent under the roof.
 - Low: `wayfindingReachV2` reads a profile of an unknown kind as a walker, where the route finder answers `invalid_profile`. Only an untyped caller can do it.
 
-Not faults, recorded: `nearer` of the route finder treats distances within a micrometre as equal, which is not transitive, so three paths whose distances from an end step by 0.9 µm could be chosen by the order of the paths layer; a coordinate is kept to 1 cm, so no map meets it. The step-free rule and `modesAdmit` are written twice, in the route finder and in the directions' guard; if one changes alone, the directions refuse a good route, which fails safe.
+Recorded here as no fault, and wrong: `nearer` of the route finder treated distances within a micrometre as equal, which is not transitive, so of three paths whose distances from an end step by under a micrometre the order of the paths layer could choose. This note said that no map meets it, because a coordinate is kept to 1 cm. A valid map does: the distances between such coordinates come as close as one likes. Corrected in section 14.59. Not a fault, recorded: the step-free rule and `modesAdmit` are written twice, in the route finder and in the directions' guard; if one changes alone, the directions refuse a good route, which fails safe.
 
 **The tools, and what each showed.**
 
@@ -2401,3 +2401,36 @@ No migration, grant, route, residual, allow-list entry, shortcut, dependency, ma
 **Not verified:** a drag by hand in Safari, Firefox or on Windows. Chromium was given real files through its own drag input: over the window, beside it, on the file button, and with no window open.
 
 No migration, grant, route, residual, allow-list entry, shortcut, dependency or manifest field.
+
+### 14.58 The route engine's interface, and cases another engine could run (26 December 2026)
+
+**Asked for.** A review of whether Rust would make the CMS faster found no reason to move the route engine, and advised keeping a later move cheap, in case TINNOX ever builds native phone apps (Michael: "okay, can you organize subsessions for achieving these items?").
+
+**The interface is narrow already, so nothing was built for it.** The phone page, the portal and the API open a map with `checkWayfindingMapV2` and `buildWayfindingGraphV2`, then ask `findWayfindingRouteV2`, `describeWayfindingRouteV2`, `nearestWayfindingEmergency` or `wayfindingClosureEffect`. The player, and the portal's preview, give the document to `prepareWayfindingScreenV2` or `prepareWayfindingKioskV2`. The portal and the API also derive the public part of a map (`deriveWayfindingPublicMap`, the phone page too) and compare two maps (`wayfindingSameWays`). Questions and answers are plain data. The apps hold the graph and hand it back; the only thing one asks of it itself is whether the map has a path or a connector of a reference (`edgeIndex` and `connectorIndex`, in the phone page's closure note). One more function in front of these would only pass calls on. No check holds this: an app that read more of the graph would make a move dearer.
+
+**Built** (Opus 5.6): `packages/domain/test/wayfinding-cases/`, six small invented maps with 62 questions and their answers as JSON, and a README with the rules for whoever runs them. They cover step-free routes, closures, one-way paths and height limits, connectors, ties, hidden places, and the line drawn. The answers are worked out by hand from section 5.4 and `WAYFINDING_V2_COSTS`. Each is asked twice, the second time with every layer listed in reverse. Of 51 faults planted in the route finder one at a time, the cases caught 50; the other, a tie that only rounding breaks, is held by the engine's own tests.
+
+**Corrected in the route finder**, from a review of pull request 356, which made screens faster to prepare. No route changes.
+
+- The box round a path is found with a loop. A path of 99,000 points overflowed a stack of 600 KB, where the code before that change answered; Node's own 984 KB was enough. A test runs such a path with 600 KB.
+- The paths kept for a place's door reach 0.25 m past the 3 m, not 1 m. On a map with 1,500 places within a few metres of one path of 8,000 points, which the checker accepts, the check of a closure kept 651 MB, and 444 MB before that change; now 494 MB. Its worker may use 768 MB.
+
+**Not covered by the cases:** directions in words, the nearest emergency place, a closure's effect, a moving start. The property tests and the judge (section 14.47) stay the wider check of this engine.
+
+No change to a route, and no migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
+
+### 14.59 The findings on the route finder's ends (26 December 2026)
+
+**Asked for.** Michael's reviews of pull requests 356 and 362: three findings of medium weight. Each was made to fail in a test first. Built by Opus 5.6.
+
+- **A kiosk kept the places visitors chose.** Since 356 a graph kept the paths beside each place asked about, and a kiosk's graph outlives a visit: a place found by its letters stayed after "Done", the idle time and an interruption (B29.2). Now a question keeps nothing. A graph keeps one box round each path, which is of the map alone. A test records everything the engine's stores are given from its first line on, and fails when a visit adds to one that was there before it.
+- **The check of a closure ran out of memory on a valid map.** One object was kept for each segment beside each place. The code before 356 did so too: with 6,000 places among 2,081 points of one path both it and main failed. Now one point is kept for each path beside a place, found once for a check and dropped with it (`wayfindingDoorsV2`). That map gets its exact answer. A map that would need more than 60,000,000 points measured or 1,000,000 paths kept gets "cannot say", which the member may confirm.
+- **The order of the paths layer could choose the route.** As near as the nearest is now what is no more than a micrometre further than the nearest of all, and of those the first by reference. The route finder, the reach of a closure and the checker choose alike.
+
+**What the review of this change found.** An Opus 5.6 agent read it in a fresh context, with Michael's findings and none of the author's conclusions, and found two faults, both put right with a failing test first. A path was compared by the first of its points as near, not by its nearest, so a path with two near points could lose to one that was not as near: 303 m or no route where the way is 23 m (`near-ties-one-path.json`). And the check of a closure did not count the paths it looks through for each height of vehicle: a valid map of 2,000 places, 7,320 paths and 200 clearances ran past the worker's 20 seconds, on main too; it gets "cannot say" now.
+
+**Routes that change.** Only where three or more near points, of one path or of several, lie from an end at distances that step by under a micrometre and together span more. On 55,000 accepted maps made that way, main's answer to 89,000 of 1,070,000 questions depended on the order of the layer, and none does now. 65,000 answers differ from main's; in all but 6 of them main contradicted itself with the layer reversed. Of 17,000 such questions held against the written rule, none is answered wrongly, and 315 were on main. On 15,000 random maps with 375,000 questions, of which 131,000 have a route, every way is main's; how far an end is from its path differs by less than a micrometre in some. The 62 cases keep their answers, and four are added. On Michael's map (`near-ties.json`), with every path open, the way from the Gate was 298 m or 12 m by the order of the layer, and is 191 m by path b; with path d closed it was no route or 12 m, and is no route.
+
+**Speed.** Processor time for the 120 routes of a screen, before 356, on main and now: one level of 19,404 paths 1,437, 293 and 341 ms; the same with every door on a path with steps 923, 382 and 164 ms; four levels 619, 206 and 215 ms. Eight reaches of a closure on the first map: 262, 205 and 240 ms. The time on a Pi 5 is still to be measured.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut or dependency.
