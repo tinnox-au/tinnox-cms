@@ -230,7 +230,7 @@ describe('schedules', () => {
         description: 'Front of house',
         defaultPlaylist: { id: lunchLoop, name: 'Lunch loop' },
       });
-      expect(after.events.map((e) => [e.playlist.id, e.start, e.end, e.days])).toEqual([
+      expect(after.events.map((e) => [e.playlist?.id, e.start, e.end, e.days])).toEqual([
         [dayLoop, '22:00', '02:00', EVERY_DAY],
         [lunchLoop, '18:00', '24:00', late.days],
         [lunchLoop, '11:30', '14:00', WEEKDAYS],
@@ -274,7 +274,7 @@ describe('schedules', () => {
         scheduleEvent(dayLoop, '00:00', '24:00'),
         scheduleEvent(lunchLoop, '09:00', '17:00'),
       ]);
-      expect(schedule.events.map((e) => e.playlist.id)).toEqual([lunchLoop, dayLoop, lunchLoop]);
+      expect(schedule.events.map((e) => e.playlist?.id)).toEqual([lunchLoop, dayLoop, lunchLoop]);
     });
 
     it('accepts ids in upper case and answers and records them in lower case', async () => {
@@ -289,7 +289,7 @@ describe('schedules', () => {
       expect(created.status, await created.clone().text()).toBe(201);
       const dto = ScheduleDtoSchema.parse(await created.json());
       expect(dto.defaultPlaylist.id).toBe(dayLoop);
-      expect(dto.events.map((e) => e.playlist.id)).toEqual([lunchLoop]);
+      expect(dto.events.map((e) => e.playlist?.id)).toEqual([lunchLoop]);
 
       const replaced = await putSchedule(alice, upper(dto.id), {
         name: 'Upper',
@@ -300,7 +300,7 @@ describe('schedules', () => {
       const after = ScheduleDtoSchema.parse(await replaced.json());
       expect(after.id).toBe(dto.id);
       expect(after.defaultPlaylist.id).toBe(lunchLoop);
-      expect(after.events.map((e) => e.playlist.id)).toEqual([dayLoop, lunchLoop]);
+      expect(after.events.map((e) => e.playlist?.id)).toEqual([dayLoop, lunchLoop]);
 
       const events = (await auditEvents(alice, '&category=schedule')).filter(
         (e) => e.objectId === dto.id,
@@ -749,7 +749,7 @@ describe('schedules', () => {
       });
       expect(onDefault.status).toBe(200);
       expect(
-        ScheduleDtoSchema.parse(await onDefault.json()).events.map((e) => e.playlist.id),
+        ScheduleDtoSchema.parse(await onDefault.json()).events.map((e) => e.playlist?.id),
       ).toEqual([fallback]);
       expect(await planRow(alice, display.id)).toMatchObject({ state: 'up_to_date' });
       expect((await pushed(alice, [display.id]))[0]?.outcome).toBe('unchanged');

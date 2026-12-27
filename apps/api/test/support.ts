@@ -1410,7 +1410,26 @@ export function scheduleEvent(
   days: readonly boolean[] = [true, true, true, true, true, true, true],
   dates: Partial<Pick<ScheduleEventInput, 'startDate' | 'endDate'>> = {},
 ): ScheduleEventInput {
-  return { playlistId, days: [...days], start, end, startDate: null, endDate: null, ...dates };
+  return {
+    playlistId,
+    layoutId: null,
+    days: [...days],
+    start,
+    end,
+    startDate: null,
+    endDate: null,
+    ...dates,
+  };
+}
+
+/** One event that shows a layout (CMS-203, which needs MANIFEST_V9_ENABLED): as `scheduleEvent`. */
+export function layoutEvent(
+  layoutId: string,
+  start = '09:00',
+  end = '17:00',
+  days: readonly boolean[] = [true, true, true, true, true, true, true],
+): ScheduleEventInput {
+  return { ...scheduleEvent('', start, end, days), playlistId: null, layoutId };
 }
 
 /** Creates a schedule through the API and returns it. `events` are in priority order. */

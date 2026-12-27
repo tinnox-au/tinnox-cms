@@ -141,13 +141,17 @@ export interface PlaylistDraft {
   readonly items: readonly DraftItem[];
 }
 
-/** A schedule as publishing sees it: its default playlist and its events in priority order. */
+/**
+ * A schedule as publishing sees it: its default playlist and its events in priority order. An
+ * event shows a playlist or a layout, exactly one (schedule_event_one_content).
+ */
 export interface ScheduleDraft {
   readonly id: string;
   readonly name: string;
   readonly defaultPlaylistId: string;
   readonly events: readonly {
-    readonly playlistId: string;
+    readonly playlistId: string | null;
+    readonly layoutId: string | null;
     readonly days: boolean[];
     readonly start: string;
     readonly end: string;
@@ -510,13 +514,15 @@ export async function loadScheduleDrafts<T extends OrgReadTx>(
     name: string;
     default_playlist_id: string;
     playlist_id: string | null;
+    layout_id: string | null;
     days: boolean[] | null;
     start_time: string | null;
     end_time: string | null;
     start_date: string | null;
     end_date: string | null;
   }>(
-    `SELECT s.id, s.name, s.default_playlist_id, e.playlist_id, e.days, e.start_time, e.end_time,
+    `SELECT s.id, s.name, s.default_playlist_id, e.playlist_id, e.layout_id, e.days,
+            e.start_time, e.end_time,
             to_char(e.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(e.end_date, 'YYYY-MM-DD') AS end_date
      FROM schedule s
@@ -539,15 +545,12 @@ export async function loadScheduleDrafts<T extends OrgReadTx>(
       });
     }
     // A schedule without events is one row whose event columns are all null. An event's dates
-    // may be null, so they do not tell the two apart.
-    if (
-      row.playlist_id !== null &&
-      row.days !== null &&
-      row.start_time !== null &&
-      row.end_time !== null
-    ) {
+    // may be null, and so may its playlist (it then shows a layout, CMS-203), so they do not tell
+    // the two apart: its days and times do.
+    if (row.days !== null && row.start_time !== null && row.end_time !== null) {
       events.push({
         playlistId: row.playlist_id,
+        layoutId: row.layout_id,
         days: row.days,
         start: row.start_time,
         end: row.end_time,
@@ -998,11 +1001,28 @@ export async function assessDisplays<T extends OrgReadTx>(
     displays.flatMap((d) => (d.assigned_schedule_id === null ? [] : [d.assigned_schedule_id])),
     options.lock,
   );
+  // The layouts the screens have assigned, and those the loaded schedules name in an event
+  // (CMS-203): in a push all of them are held with a share lock, so that the publication holds
+  // each layout as it was before an edit or as it is after, never half of one.
   const layouts = await loadLayoutDrafts(
     tx,
-    displays.flatMap((d) => (d.assigned_layout_id === null ? [] : [d.assigned_layout_id])),
+    [
+      ...displays.flatMap((d) => (d.assigned_layout_id === null ? [] : [d.assigned_layout_id])),
+      ...[...schedules.values()].flatMap((schedule) =>
+        schedule.events.flatMap((event) => event.layoutId ?? []),
+      ),
+    ],
     options.lock,
   );
+  /** Every playlist a schedule can show: its default's, its events', and their layouts' zones. */
+  const playlistsOf = (schedule: ScheduleDraft): string[] => [
+    schedule.defaultPlaylistId,
+    ...schedule.events.flatMap((event) =>
+      event.layoutId === null
+        ? (event.playlistId ?? [])
+        : (layouts.get(event.layoutId)?.zones.map((zone) => zone.playlistId) ?? []),
+    ),
+  ];
   /**
    * The playlists whose items the planner will total for the display's content, as it totals
    * them: a layout's zone by zone (a playlist in two zones counts twice), a schedule's each once.
@@ -1015,10 +1035,7 @@ export async function assessDisplays<T extends OrgReadTx>(
     if (display.assigned_schedule_id !== null) {
       const schedule = schedules.get(display.assigned_schedule_id);
       if (schedule === undefined) return null;
-      const ids = new Set([
-        schedule.defaultPlaylistId,
-        ...schedule.events.map((event) => event.playlistId),
-      ]);
+      const ids = new Set(playlistsOf(schedule));
       return ids.size > 1 ? [...ids] : null;
     }
     return null;
@@ -1034,10 +1051,7 @@ export async function assessDisplays<T extends OrgReadTx>(
     tx,
     [
       ...displays.flatMap((d) => (d.assigned_playlist_id === null ? [] : [d.assigned_playlist_id])),
-      ...[...schedules.values()].flatMap((schedule) => [
-        schedule.defaultPlaylistId,
-        ...schedule.events.map((event) => event.playlistId),
-      ]),
+      ...[...schedules.values()].flatMap((schedule) => playlistsOf(schedule)),
       ...[...layouts.values()].flatMap((layout) => layout.zones.map((zone) => zone.playlistId)),
     ],
     options.lock,
@@ -1167,6 +1181,13 @@ export async function assessDisplays<T extends OrgReadTx>(
                 events: schedule.events,
                 datesEnabled: ctx.config.manifestV8Enabled,
                 layoutsEnabled: ctx.config.manifestV9Enabled,
+                // The layouts were loaded above for every schedule that names one. One that is
+                // not there was deleted between two reads of a push plan (`layout_missing`).
+                layouts: {
+                  canvas: { width: display.canvas_width, height: display.canvas_height },
+                  contentRect: contentRectOf(display),
+                  zonesOf: (layoutId) => layouts.get(layoutId)?.zones,
+                },
                 planPlaylist,
                 route,
               })

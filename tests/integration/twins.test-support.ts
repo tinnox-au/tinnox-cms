@@ -177,7 +177,11 @@ const eventDatesArb = windowArb.map(({ from, until }) => ({
   endDate: until?.split('T')[0] ?? null,
 }));
 
+/** What an event names: exactly one is right (schedule_event_one_content, 0039). */
+export type Shows = 'playlist' | 'layout' | 'both' | 'neither';
+
 export interface Rule {
+  readonly shows: Shows;
   readonly days: Day[];
   readonly start: string;
   readonly end: string;
@@ -186,6 +190,7 @@ export interface Rule {
 }
 export const ruleArb: fc.Arbitrary<Rule> = fc
   .record({
+    shows: pick<Shows>(['playlist', 'layout']),
     days: daysArb,
     start: timeArb,
     end: timeArb,
@@ -195,7 +200,8 @@ export const ruleArb: fc.Arbitrary<Rule> = fc
       { weight: 1, arbitrary: eventDatesArb },
     ),
   })
-  .map(({ days, start, end, same, dates }) => ({
+  .map(({ shows, days, start, end, same, dates }) => ({
+    shows,
     days,
     start,
     end: same && start !== '' ? start : end,
@@ -203,6 +209,7 @@ export const ruleArb: fc.Arbitrary<Rule> = fc
   }));
 
 export const VALID_RULE: Rule = {
+  shows: 'playlist',
   days: [true, true, true, true, true, false, false],
   start: '09:00',
   end: '17:00',
@@ -211,7 +218,8 @@ export const VALID_RULE: Rule = {
 };
 /**
  * Zero to three rules, 49, 50 or 51 copies of a valid one (the 50-event limit), a valid rule that
- * ends at 24:00, or a valid rule with dates, in and out of order and range. Random rules reach the last two so rarely that the
+ * ends at 24:00, a valid rule with dates, in and out of order and range, or a valid rule that names
+ * a playlist, a layout, both or neither. Random rules reach 24:00 and the dates so rarely that the
  * self-check missed one in some runs (24:00 in about 3%); the direct arms make each a common draw.
  */
 export const eventsArb: fc.Arbitrary<Rule[]> = fc.oneof(
@@ -222,6 +230,12 @@ export const eventsArb: fc.Arbitrary<Rule[]> = fc.oneof(
   },
   { weight: 1, arbitrary: fc.constant<Rule[]>([{ ...VALID_RULE, start: '00:00', end: '24:00' }]) },
   { weight: 1, arbitrary: eventDatesArb.map((dates) => [{ ...VALID_RULE, ...dates }]) },
+  {
+    weight: 1,
+    arbitrary: pick<Shows>(['playlist', 'layout', 'both', 'neither']).map((shows) => [
+      { ...VALID_RULE, shows },
+    ]),
+  },
 );
 
 export interface Box {

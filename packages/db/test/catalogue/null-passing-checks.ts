@@ -465,6 +465,11 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     ['start_date', 'end_date'],
     'Either day may be absent (no limit on that side); the other is still judged, because NULL AND false is false.',
   ),
+  'public.schedule_event.schedule_event_one_content': total(
+    'CHECK ((num_nonnulls(playlist_id, layout_id) = 1))',
+    ['layout_id', 'playlist_id'],
+    'num_nonnulls() is never NULL.',
+  ),
   'public.session.session_id_token_check': optional(
     'CHECK ((char_length(id_token) <= 8192))',
     ['id_token'],

@@ -133,6 +133,8 @@ export const LayoutDtoSchema = z
     zones: z.array(LayoutZoneDtoSchema).min(2).max(ABSOLUTE.maxLayoutZones),
     /** How many displays have this layout assigned. */
     assignedDisplayCount: z.number().int().nonnegative(),
+    /** How many schedules name this layout, in an event (CMS-203). */
+    scheduleCount: z.number().int().nonnegative(),
     createdAt: UtcTimestampSchema,
     updatedAt: UtcTimestampSchema,
   })

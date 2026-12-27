@@ -233,7 +233,7 @@ describe('the chain from 0004 to the newest migration', () => {
       publication_asset: 7,
       publication_map_asset: 1,
       schedule: 1,
-      schedule_event: 2,
+      schedule_event: 3,
       session: 3,
       site: 7,
       tag: 2,
@@ -463,13 +463,14 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        `SELECT schedule_id, playlist_id, days, start_time, end_time, start_date::text, end_date::text
+        `SELECT schedule_id, playlist_id, layout_id, days, start_time, end_time, start_date::text, end_date::text
          FROM schedule_event ORDER BY position`,
       ),
     ).toEqual([
       {
         schedule_id: A9.schedule,
         playlist_id: A4.playlist2,
+        layout_id: null,
         days: WEEKDAYS,
         start_time: '09:00',
         end_time: '17:00',
@@ -480,11 +481,23 @@ describe('what each migration did to the seeded rows', () => {
       {
         schedule_id: A9.schedule,
         playlist_id: A4.playlist2,
+        layout_id: null,
         days: WEEKDAYS,
         start_time: '18:00',
         end_time: '21:00',
         start_date: '2026-12-01',
         end_date: '2026-12-24',
+      },
+      // 0039's own, which shows the layout.
+      {
+        schedule_id: A9.schedule,
+        playlist_id: null,
+        layout_id: LAYOUT,
+        days: WEEKDAYS,
+        start_time: '21:00',
+        end_time: '23:00',
+        start_date: null,
+        end_date: null,
       },
     ]);
     expect(

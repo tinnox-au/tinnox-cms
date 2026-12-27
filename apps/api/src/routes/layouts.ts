@@ -31,6 +31,7 @@ interface LayoutZoneRow {
   created_at: Date;
   updated_at: Date;
   assigned_display_count: string;
+  schedule_count: string;
   playlist_id: string;
   playlist_name: string;
   zone_name: string | null;
@@ -51,14 +52,16 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
     `WITH l AS (
        SELECT l.id, l.name, l.description, l.created_at, l.updated_at,
               (SELECT count(*) FROM display d
-               WHERE d.assigned_layout_id = l.id AND d.org_id = l.org_id) AS assigned_display_count
+               WHERE d.assigned_layout_id = l.id AND d.org_id = l.org_id) AS assigned_display_count,
+              (SELECT count(DISTINCT e.schedule_id) FROM schedule_event e
+               WHERE e.layout_id = l.id AND e.org_id = l.org_id) AS schedule_count
        FROM layout l
        WHERE l.org_id = app_org_id() AND ($2::uuid IS NULL OR l.id = $2::uuid)
        ORDER BY lower(l.name), l.id
        LIMIT $1
      )
      SELECT l.id, l.name, l.description, l.created_at, l.updated_at, l.assigned_display_count,
-            p.id AS playlist_id, p.name AS playlist_name, z.name AS zone_name,
+            l.schedule_count, p.id AS playlist_id, p.name AS playlist_name, z.name AS zone_name,
             z.x_bp, z.y_bp, z.width_bp, z.height_bp
      FROM l
      JOIN layout_zone z ON z.layout_id = l.id AND z.org_id = app_org_id()
@@ -86,6 +89,7 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
         description: row.description,
         zones: [zone],
         assignedDisplayCount: bigintToNumber(row.assigned_display_count),
+        scheduleCount: bigintToNumber(row.schedule_count),
         createdAt: iso(row.created_at),
         updatedAt: iso(row.updated_at),
       });
@@ -223,6 +227,11 @@ const layoutInUse = (message: string, details?: { path: string; message: string 
 const ASSIGNED_MEANWHILE = {
   display_assigned_layout_fk: () =>
     layoutInUse('This layout has just been assigned to a screen. Try again.'),
+  // A schedule took the layout in an event between the check of the delete and the DELETE
+  // (CMS-203). The save's share lock on the layout makes one wait for the other, so this is the
+  // last line; without it the foreign key would answer 500.
+  schedule_event_layout_fk: () =>
+    layoutInUse('This layout has just been added to a schedule. Try again.'),
 } as const satisfies ConstraintAnswers;
 
 export function registerLayoutRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -292,6 +301,23 @@ export function registerLayoutRoutes(app: FastifyInstance, ctx: AppContext): voi
           throw layoutInUse(
             'This layout is assigned to a screen. Assign other content to the screen first.',
             assigned.rows.map((r) => ({ path: 'display', message: r.name })),
+          );
+        }
+        // A layout that an event of a schedule names stays (CMS-203): the schedule is changed
+        // first. Read after the lock, which a save of such a schedule waits for (it takes the
+        // layout FOR SHARE), so each of the two sees the other's result.
+        const scheduled = await tx.query<{ name: string }>(
+          `SELECT s.name FROM schedule s
+           WHERE s.org_id = app_org_id()
+             AND EXISTS (SELECT 1 FROM schedule_event e
+                         WHERE e.schedule_id = s.id AND e.org_id = s.org_id AND e.layout_id = $1)
+           ORDER BY lower(s.name), s.id LIMIT 5`,
+          [id],
+        );
+        if (scheduled.rows.length > 0) {
+          throw layoutInUse(
+            'This layout is used by a schedule. Change the schedule first.',
+            scheduled.rows.map((r) => ({ path: 'schedule', message: r.name })),
           );
         }
         // Counted after the lock: a count read in the locking statement would be the one

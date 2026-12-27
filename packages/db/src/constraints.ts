@@ -181,6 +181,12 @@ export const CONSTRAINTS = {
     table: 'public.schedule',
     means: "The schedule's default playlist is deleted.",
   },
+  schedule_event_layout_fk: {
+    sqlstate: '23503',
+    table: 'public.schedule_event',
+    means:
+      'On an event, the layout does not exist in this organisation; on a layout, a delete was attempted while an event of a schedule shows it.',
+  },
   schedule_event_playlist_fk: {
     sqlstate: '23503',
     table: 'public.schedule_event',

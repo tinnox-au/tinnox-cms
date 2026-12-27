@@ -1111,8 +1111,12 @@ describe('push to displays', () => {
 
 describe('schedules', () => {
   const playlist = { id: U(40), name: 'Reception loop' };
+  /** An event of a request without the two ids an answer gives as references. */
+  const inAnswer = (input: Record<string, unknown>) =>
+    without(without(input, 'playlistId'), 'layoutId');
   const event = (o: Record<string, unknown> = {}) => ({
     playlistId: U(41),
+    layoutId: null,
     days: [true, true, true, true, true, false, false],
     start: '11:30',
     end: '14:00',
@@ -1139,7 +1143,7 @@ describe('schedules', () => {
   });
   const dto = (o: Record<string, unknown> = {}) => ({
     ...without(summary(), 'eventCount'),
-    events: [{ playlist: { id: U(41), name: 'Lunch' }, ...without(event(), 'playlistId') }],
+    events: [{ playlist: { id: U(41), name: 'Lunch' }, layout: null, ...inAnswer(event()) }],
     ...o,
   });
 
@@ -1218,7 +1222,7 @@ describe('schedules', () => {
 
   it('describes a schedule and its list row strictly', () => {
     expect(ok(ScheduleDtoSchema, dto())).toBe(true);
-    const stored = { playlist: { id: U(41), name: 'Lunch' }, ...without(event(), 'playlistId') };
+    const stored = { playlist: { id: U(41), name: 'Lunch' }, layout: null, ...inAnswer(event()) };
     expect(ok(ScheduleDtoSchema, dto({ events: [{ ...stored, endDate: '2026-12-31' }] }))).toBe(
       true,
     );
@@ -1279,6 +1283,7 @@ describe('layouts', () => {
       { playlist: band, name: 'Ticker', ...box(8500, 1500) },
     ],
     assignedDisplayCount: 0,
+    scheduleCount: 0,
     createdAt: NOW,
     updatedAt: NOW,
     ...o,
