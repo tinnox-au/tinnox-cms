@@ -2439,12 +2439,14 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut or d
 
 **Asked for.** The page had run in Chromium only. On 27 December it was tried in Safari on the iPhone 17 and iPad Pro 11-inch simulators (iOS 27.0): the map, search, routes, zoom and turning the iPad work. Four faults were found (Michael: "Yes, fix them"). Built by Opus 5.6, the tests first.
 
-- **The results were under the foot's buttons.** With the keyboard open, "Show my position" and "Recentre" stood on it and covered the results. Once someone has been in an open picker, the two buttons are not held at the foot of the screen until it closes; they stay at the end of the page. A first form of this followed the focus and was wrong, as the simulator showed and Chromium could not: in Safari a press on a result takes the focus from the box and gives it to nothing, so the buttons came back under the finger and took the press.
+- **The results were under the foot's buttons.** With the keyboard open, "Show my position" and "Recentre" stood on it and covered the results. Once someone has been in an open picker, the two buttons are not held at the foot of the screen until that picker closes; they stay at the end of the page. A first form of this followed the focus and was wrong, as the simulator showed and Chromium could not: in Safari a press on a result takes the focus from the box and gives it to nothing, so the buttons came back under the finger and took the press.
 - **The iPhone could change a word** typed in the search box. `autocorrect` is off there.
 - **Names ran into each other** on an iPad held upright, in Chromium too. A name was held against its own box, which is never narrower than its longest word, so one too wide always counted as fitting. It is held against its label's width, the shop's. One that does not fit is set smaller or left out, its badge kept, as was meant from the start.
 - **A lift's step showed stairs.** Every change of level had one picture. A lift has its own, stairs have the steps, and an escalator, a ramp or a travelator a slope.
 
-**What it costs.** Fewer names on a map seen small: on level 1 of the invented centre, at an iPad's upright size, the narrow shops whose longest word does not fit show their badge alone until the map is zoomed.
+**What it costs.** Fewer names on a map seen small: at an iPad's upright size the invented centre's three floors of shops show 20 names where they showed 34 (level 2: 7 of 12, level 1: 5 of 11, ground: 8 of 11). The others, too narrow for their longest word, show their badge alone until the map is zoomed.
+
+**What the review found.** An Opus 5.6 agent read it in a fresh context. The buttons stayed away when one picker closed and left the other, which nobody had been in; put right with a failing test first. The tests of the names depended on time: the page of an earlier test went on running, and on a processor slowed six times "an iPad upright" failed each time. Each page's clock is stopped after its test now. A test that passed without the fix was taken out.
 
 **Not verified:** a real iPhone, iPad or Android phone; GPS; a published link.
 
