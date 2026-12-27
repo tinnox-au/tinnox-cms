@@ -3,15 +3,18 @@
  * sections 2.4, 3.3 and 5.4 rule 13). It takes nothing from the API: it proves its network box,
  * works through the rota, and keeps the weather table file up to date.
  *
- * The self-test says two different things, and the loop treats them differently:
- *   - A place that must be silent answered: the server's firewall is not proved. Nothing is
+ * The self-test has three outcomes, and the loop treats them differently:
+ *   - A place that must be silent ANSWERED: the server's firewall does not hold. Nothing is
  *     fetched, every reading is forgotten, and the table says the self-test failed. An honest
  *     process must not stand in the open with a hostile answer on its way, and what it hands
  *     out must come from a proved box.
- *   - Only the provider could not be reached: nothing is fetched until it can be, but the
- *     readings already held were fetched inside a proved box and stay until they are too old.
- *     A provider that is slow for a moment does not blank weather everywhere.
- * A passed test is repeated every five minutes, a failed one every minute.
+ *   - Something could not be proved: the provider could not be reached, or a name gave no
+ *     address (a resolver that is down for a moment). Nothing is fetched until a test passes,
+ *     but the readings already held were fetched inside a proved box and stay until they are
+ *     too old. A slow provider or resolver does not blank weather everywhere.
+ *   - It passed: the box is proved, and fetching goes on.
+ * Until the first test has passed nothing is proved, and the table says so. A passed test is
+ * repeated every five minutes, any other every minute.
  *
  * At most one request in a rota slot, never a second try (rota.ts). The table is written after
  * every change and at least once a minute, so a reader can tell a data fetcher that has stopped
@@ -25,7 +28,7 @@
  */
 import { WEATHER_PLACES } from '@tinnox/contracts';
 import type { Config } from './config.ts';
-import type { Log } from './log.ts';
+import type { Log, LogFields } from './log.ts';
 import { createRota } from './rota.ts';
 import { selfTest, type SelfTestResult } from './self-test.ts';
 import { createTableFile } from './table.ts';
@@ -75,6 +78,16 @@ export function runSelfTest(
   });
 }
 
+/** What a self-test's log line says: labels only. `main.ts --self-test` prints the same. */
+export function selfTestFields(result: SelfTestResult): LogFields {
+  if (result.ok) return { code: 'ok' };
+  return {
+    code: 'failed',
+    failed: result.failed,
+    ...(result.answered.length === 0 ? {} : { answered: result.answered }),
+  };
+}
+
 /** Why the loop ended. After 'clock_went_back' the process must exit, to be started again. */
 export type FetcherEnd = 'stopped' | 'clock_went_back';
 
@@ -85,7 +98,7 @@ export async function runFetcher(deps: FetcherDeps): Promise<FetcherEnd> {
   const rota = createRota(WEATHER_PLACES, clock.now());
   // Nothing is proved until the first self-test has passed.
   let wallProved = false;
-  let providerReached = false;
+  let lastTestPassed = false;
   let nextSelfTest = clock.elapsed();
   let nextTable = clock.elapsed();
   let latest = clock.now();
@@ -103,15 +116,16 @@ export async function runFetcher(deps: FetcherDeps): Promise<FetcherEnd> {
     let changed = false;
     if (clock.elapsed() >= nextSelfTest) {
       const result = await runSelfTest(deps);
-      const wall = result.failed.every((label) => label === 'provider');
+      // Proved by a pass, lost by an answer; a test that proved nothing leaves it as it was.
+      const wall: boolean = result.ok || (wallProved && result.answered.length === 0);
       changed = wall !== wallProved;
       wallProved = wall;
-      providerReached = result.ok;
+      lastTestPassed = result.ok;
       nextSelfTest = clock.elapsed() + (result.ok ? SELF_TEST_EVERY_MS : SELF_TEST_RETRY_MS);
-      log('self_test', result.ok ? { code: 'ok' } : { code: 'failed', failed: result.failed });
+      log('self_test', selfTestFields(result));
     }
 
-    const place = wallProved && providerReached ? rota.due(clock.now()) : null;
+    const place = wallProved && lastTestPassed ? rota.due(clock.now()) : null;
     if (place !== null) {
       const started = clock.elapsed();
       const fetched = await transport.get(

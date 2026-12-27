@@ -30,6 +30,8 @@ export interface LogFields {
   readonly places?: number;
   /** The probes that went wrong, by label, never by address. */
   readonly failed?: readonly ProbeLabel[];
+  /** Those of them that answered: places that must be silent. release.sh reads this field. */
+  readonly answered?: readonly ProbeLabel[];
 }
 
 export type Log = (event: LogEvent, fields?: LogFields) => void;

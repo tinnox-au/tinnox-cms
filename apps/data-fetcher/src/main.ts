@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ConfigError, readSettings, type Config } from './config.ts';
-import { runFetcher, runSelfTest, type Clock } from './fetcher.ts';
+import { runFetcher, runSelfTest, selfTestFields, type Clock } from './fetcher.ts';
 import { createLog } from './log.ts';
 import { gatewayOf } from './self-test.ts';
 import { createTransport } from './transport.ts';
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
 
   if (process.argv.includes('--self-test')) {
     const result = await runSelfTest({ config, transport, gateway });
-    log('self_test', result.ok ? { code: 'ok' } : { code: 'failed', failed: result.failed });
+    log('self_test', selfTestFields(result));
     process.exit(result.ok ? 0 : 1);
   }
 

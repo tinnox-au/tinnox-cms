@@ -43,7 +43,7 @@ interface Script {
   jumps?: readonly { atMinute: number; byMs: number }[];
 }
 
-async function run(minutes: number, script: Script = {}) {
+async function run(minutes: number, script: Script = {}, exchangeDir?: string) {
   let ticks = 0; // running time, in seconds: it only goes forward
   let offset = 0; // what the wall clock is ahead of running time
   const stop = new AbortController();
@@ -53,9 +53,9 @@ async function run(minutes: number, script: Script = {}) {
     wait: (ms) => {
       ticks += ms / 1000;
       for (const jump of script.jumps ?? []) {
-        if (ticks === jump.atMinute * 60) offset += jump.byMs;
+        if (ticks === Math.round(jump.atMinute * 60)) offset += jump.byMs;
       }
-      if (ticks >= minutes * 60) stop.abort();
+      if (ticks >= Math.round(minutes * 60)) stop.abort();
       return Promise.resolve();
     },
   };
@@ -86,7 +86,7 @@ async function run(minutes: number, script: Script = {}) {
   };
   const lines: string[] = [];
   const end: FetcherEnd = await runFetcher({
-    config: { ...config, exchangeDir: dir },
+    config: { ...config, exchangeDir: exchangeDir ?? dir },
     transport,
     log: createLog((line) => lines.push(line), clock.now),
     clock,
@@ -137,6 +137,38 @@ describe("the data fetcher with a deployment's settings", () => {
     expect(lines.join('')).toContain('"failed":["named_1"]');
   });
 
+  it('says so in the table within seconds of the answer, not at the next minute', async () => {
+    const opened = START + 10 * MINUTE;
+    const { table } = await run(10.1, {
+      probe: (target, now) => (target.port === 5432 && now >= opened ? 'answered' : 'silent'),
+    });
+    expect(table()).toMatchObject({ selfTest: 'failed', readings: [] });
+  });
+
+  it('keeps what it holds while a name gives no address, and asks for nothing until a test passes', async () => {
+    const from = START + 10 * MINUTE;
+    const to = START + 13 * MINUTE;
+    const { gets, table, lines } = await run(16, {
+      probe: (target, now) =>
+        target.port === 5432 && now >= from && now < to ? 'unresolved' : 'silent',
+      handshake: (now) => (now >= from && now < to ? 'not_resolved' : null),
+    });
+    expect(gets.filter((get) => get.at >= from + 1000 && get.at < to)).toEqual([]);
+    expect(gets.filter((get) => get.at >= to).length).toBeGreaterThan(0);
+    expect(table().selfTest).toBe('ok');
+    expect(table().readings.length).toBeGreaterThanOrEqual(24);
+    expect(lines.join('')).toContain('"failed":["provider","named_1"]}');
+    expect(lines.join('')).not.toContain('"answered"');
+  });
+
+  it('is not proved by a first test that proves nothing', async () => {
+    const { gets, table } = await run(4, {
+      probe: (target) => (target.port === 5432 ? 'unresolved' : 'silent'),
+    });
+    expect(gets).toEqual([]);
+    expect(table()).toMatchObject({ selfTest: 'failed', readings: [] });
+  });
+
   it('fetches nothing before the first self-test has passed', async () => {
     const { gets, table } = await run(4, { probe: () => 'answered' });
     expect(gets).toEqual([]);
@@ -166,6 +198,25 @@ describe("the data fetcher with a deployment's settings", () => {
     expect(end).toBe('clock_went_back');
     expect(lines.at(-1)).toContain('"event":"clock_went_back"');
     expect(Math.max(...gets.map((get) => get.at))).toBeLessThanOrEqual(START + 12 * MINUTE);
+  });
+
+  it('ends for a step back of two minutes, and for small steps back that add up; not for half a minute', async () => {
+    expect((await run(10, { jumps: [{ atMinute: 4, byMs: -2 * MINUTE }] })).end).toBe(
+      'clock_went_back',
+    );
+    // Forty seconds back, every fifteen seconds: no single step is over the minute.
+    const small = [3, 3.25, 3.5].map((atMinute) => ({ atMinute, byMs: -40_000 }));
+    expect((await run(10, { jumps: small })).end).toBe('clock_went_back');
+    expect((await run(10, { jumps: [{ atMinute: 4, byMs: -30_000 }] })).end).toBe('stopped');
+  });
+
+  it('goes on when the table cannot be written, and says so without a word of why', async () => {
+    const { end, lines, gets } = await run(3, {}, join(dir, 'no-such-folder'));
+    expect(end).toBe('stopped');
+    expect(gets.length).toBeGreaterThan(0);
+    const said = lines.filter((line) => line.includes('"event":"table_not_written"'));
+    expect(said.length).toBeGreaterThanOrEqual(3);
+    expect(lines.join('')).not.toMatch(/ENOENT|no-such-folder/);
   });
 
   it('goes on through a wall clock set forward: self-tests and the table keep their pace', async () => {

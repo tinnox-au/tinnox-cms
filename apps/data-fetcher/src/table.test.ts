@@ -44,6 +44,16 @@ describe('the weather table file', () => {
     expect(readdirSync(dir)).toEqual([WEATHER_TABLE_FILE]);
   });
 
+  it('is readable by everybody whatever the umask says', async () => {
+    const before = process.umask(0o077);
+    try {
+      await createTableFile(dir).write(NOW, 'ok');
+    } finally {
+      process.umask(before);
+    }
+    expect(statSync(join(dir, WEATHER_TABLE_FILE)).mode & 0o777).toBe(0o644);
+  });
+
   it('replaces the file whole, whatever was there', async () => {
     writeFileSync(join(dir, WEATHER_TABLE_FILE), 'x'.repeat(100_000));
     const table = createTableFile(dir);
@@ -60,10 +70,10 @@ describe('the weather table file', () => {
     expect(onDisk().readings[0]?.tempC).toBe(30);
   });
 
-  it('drops a reading sixty minutes after it was fetched', async () => {
+  it('drops a reading two minutes short of the hour after it was fetched', async () => {
     const table = createTableFile(dir);
-    table.set(reading('nsw-sydney', NOW - 59 * MINUTE - 59_000));
-    table.set(reading('wa-perth', NOW - 60 * MINUTE));
+    table.set(reading('nsw-sydney', NOW - 57 * MINUTE - 59_000));
+    table.set(reading('wa-perth', NOW - 58 * MINUTE));
     await table.write(NOW, 'ok');
     expect(onDisk().readings.map((r) => r.place)).toEqual(['nsw-sydney']);
     expect(table.size()).toBe(1);

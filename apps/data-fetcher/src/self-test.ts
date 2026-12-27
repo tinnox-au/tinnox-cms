@@ -23,8 +23,16 @@ const GATEWAY_PORT = 443;
 export type ProbeLabel = 'gateway' | 'metadata' | 'provider' | `named_${number}`;
 
 export interface SelfTestResult {
+  /** Every place that must be silent was silent, and the provider was reached. */
   readonly ok: boolean;
+  /** Everything that was not as it must be. */
   readonly failed: readonly ProbeLabel[];
+  /**
+   * The places that must be silent and ANSWERED: the firewall does not hold. A place whose name
+   * gave no address is in `failed` but not here: nothing was proved either way (a resolver that
+   * is down for a moment is not an open wall).
+   */
+  readonly answered: readonly ProbeLabel[];
 }
 
 /**
@@ -61,16 +69,22 @@ export async function selfTest(input: {
   readonly fixtureMode: boolean;
 }): Promise<SelfTestResult> {
   const { transport } = input;
-  const checks: Promise<ProbeLabel | null>[] = [
+  type Check = readonly [label: ProbeLabel, outcome: 'fine' | 'not_proved' | 'answered'];
+  const checks: Promise<Check>[] = [
     transport
       .handshake(input.providerHost)
-      .then((failure) => (failure === null ? null : 'provider')),
+      .then((failure): Check => ['provider', failure === null ? 'fine' : 'not_proved']),
   ];
   if (!input.fixtureMode) {
-    const silent = (label: ProbeLabel, target: ProbeTarget | null): Promise<ProbeLabel | null> =>
-      target === null
-        ? Promise.resolve(label)
-        : transport.probe(target).then((outcome) => (outcome === 'silent' ? null : label));
+    const silent = async (label: ProbeLabel, target: ProbeTarget | null): Promise<Check> => {
+      // Its own gateway unknown: nothing to probe, so nothing proved.
+      if (target === null) return [label, 'not_proved'];
+      const outcome = await transport.probe(target);
+      return [
+        label,
+        outcome === 'silent' ? 'fine' : outcome === 'answered' ? 'answered' : 'not_proved',
+      ];
+    };
     checks.push(
       silent(
         'gateway',
@@ -80,6 +94,8 @@ export async function selfTest(input: {
       ...input.mustNotReach.map((target, index) => silent(`named_${index}`, target)),
     );
   }
-  const failed = (await Promise.all(checks)).filter((label) => label !== null);
-  return { ok: failed.length === 0, failed };
+  const done = await Promise.all(checks);
+  const failed = done.filter(([, outcome]) => outcome !== 'fine').map(([label]) => label);
+  const answered = done.filter(([, outcome]) => outcome === 'answered').map(([label]) => label);
+  return { ok: failed.length === 0, failed, answered };
 }

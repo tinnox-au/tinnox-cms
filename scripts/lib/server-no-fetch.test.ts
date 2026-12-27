@@ -291,6 +291,32 @@ describe('the source of the API and the media worker (design 4.3)', { timeout: 3
     ]) {
       expect(outboundFindings(other, line), line).not.toEqual([]);
     }
+    // What the transport hands on is pinned: its own functions and types, never a function of
+    // Node's network modules under its own or another name (neither reading follows a re-export
+    // through this file).
+    const text = read(at);
+    expect(text).not.toMatch(/^export\s*(\{|\*)/m);
+    const exported = [
+      ...text.matchAll(/^export (?:async )?(?:function|const|type|interface) ([A-Za-z0-9_]+)/gm),
+    ]
+      .map((match) => match[1])
+      .sort();
+    expect(exported).toEqual([
+      'Fetched',
+      'Fixture',
+      'LIMITS',
+      'Limits',
+      'Located',
+      'ProbeOutcome',
+      'ProbeTarget',
+      'Transport',
+      'TransportFailure',
+      'TransportOptions',
+      'createLocator',
+      'createTransport',
+      'isHostName',
+      'probeOutcomeOf',
+    ]);
     for (const path of files.filter(
       (file) => file.startsWith('apps/data-fetcher/') && file !== at,
     )) {

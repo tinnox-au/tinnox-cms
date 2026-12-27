@@ -18,8 +18,11 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 [ "$(id -u)" -eq 0 ] || { echo 'run as root' >&2; exit 1; }
 command -v nft >/dev/null || dnf -y install nftables
-# Before anything is installed: does this server's nft take the rules at all?
+# Before anything is installed: does this server's nft take the rules, and does its kernel
+# load them? They are loaded from here first, so the files on the server never say more than
+# the kernel holds.
 nft -c -f "$here/firewall.nft"
+nft -f "$here/firewall.nft"
 
 install -d -m 0755 /etc/tinnox/data-fetcher /etc/systemd/system/docker.service.d
 install -m 0644 "$here/firewall.nft" /etc/tinnox/data-fetcher/firewall.nft

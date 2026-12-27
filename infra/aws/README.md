@@ -591,9 +591,11 @@ carries that text, or the page names a link Cognito does not show yet.
   3. Store the provider's key as the SecureString parameter
      `/tinnox-cms/<environment>/data-fetcher/WEATHER_API_KEY`. It is the data fetcher's only
      parameter and never goes under `.../api/`.
-  4. Set `WEATHER_APP_ENABLED=true` under `.../api/` and release. The release refuses to go on
-     if the firewall is not loaded or is not this release's, and runs the data fetcher's own
-     self-test after the start.
+  4. Set `WEATHER_APP_ENABLED=true` under `.../api/` and release. The release refuses to go on,
+     before anything stops, if the firewall is not loaded or is not this release's. It starts
+     the data fetcher by itself after everything else is up, and runs the data fetcher's own
+     self-test: a place that answers stops the data fetcher and fails the release, with the
+     rest of the release live.
   The test server is the only environment where this is done until the firewall is proven
   there and Michael has seen the result.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,

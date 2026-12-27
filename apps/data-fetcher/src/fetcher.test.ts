@@ -226,20 +226,20 @@ describe('the data fetcher', () => {
       minutes: 3,
       wrap: (real) => ({ ...real, handshake: () => Promise.resolve('not_reachable') }),
     });
-    // The wall is not in question (fixture mode makes no such probe), so the table is in order.
-    expect(table()).toMatchObject({ selfTest: 'ok', readings: [] });
+    // No test has passed yet, so nothing is proved and the table says so.
+    expect(table()).toMatchObject({ selfTest: 'failed', readings: [] });
     expect(provider.requests).toHaveLength(0);
   });
 
-  it('keeps writing the table when the provider gives nothing, so a reader sees it is alive', async () => {
+  it('keeps writing the table every minute when the provider gives nothing, so a reader sees it is alive', async () => {
     const { table } = await run({
-      minutes: 5,
+      minutes: 3.5,
       handler: () => (_req, res) => {
         res.writeHead(500);
         res.end();
       },
     });
     expect(table().readings).toEqual([]);
-    expect(Date.parse(table().writtenAt)).toBeGreaterThanOrEqual(START + 4 * MINUTE);
+    expect(Date.parse(table().writtenAt)).toBeGreaterThanOrEqual(START + 3 * MINUTE);
   });
 });

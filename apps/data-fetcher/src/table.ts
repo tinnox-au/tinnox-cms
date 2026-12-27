@@ -8,7 +8,7 @@
  * reader is another user (the API's) and writeFile's mode is cut by the umask.
  *
  * A reading the contract refuses is never kept, so one odd answer cannot stop the table for
- * every place. A reading is dropped an hour after it was fetched: the provider's terms let current
+ * every place. A reading is dropped just under an hour after it was fetched: the provider's terms let current
  * conditions be kept no longer, here or anywhere after here (section 4.7).
  */
 import { chmod, rename, writeFile } from 'node:fs/promises';
@@ -23,7 +23,11 @@ import {
   type WeatherTable,
 } from '@tinnox/contracts';
 
-const MAX_AGE_MS = WEATHER_CURRENT_MAX_AGE_MINUTES * 60 * 1000;
+/**
+ * Two minutes short of the hour: the table is written about once a minute and read about once
+ * a minute, and what is on its way must not be older than the hour when it arrives.
+ */
+const MAX_AGE_MS = (WEATHER_CURRENT_MAX_AGE_MINUTES - 2) * 60 * 1000;
 /** The data fetcher writes, everybody who mounts the folder reads. */
 const FILE_MODE = 0o644;
 

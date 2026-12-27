@@ -132,6 +132,20 @@ ip() { echo '1.1.1.1 via 10.20.1.1 dev ens5 src 10.20.1.7 uid 0'; }`;
     expect(existsSync(join(dir, 'data-fetcher.env'))).toBe(false);
   });
 
+  it('prints nothing of a value that has more than one line', () => {
+    const done = run(
+      ['write_data_fetcher_settings'],
+      `aws() { printf '/tinnox-cms/test/data-fetcher/WEATHER_API_KEY\\tFIRSThalf0123\\nSECONDsecretHALF\\n'; }`,
+      'WEATHER=on; write_data_fetcher_settings',
+    );
+    expect(done.status).toBe(1);
+    expect(done.said).toBe(
+      'fail: a parameter under /tinnox-cms/test/data-fetcher/ has a value of more than one line',
+    );
+    expect(done.said + done.err).not.toMatch(/SECOND|FIRST/);
+    expect(existsSync(join(dir, 'data-fetcher.env'))).toBe(false);
+  });
+
   it('refuses a missing key, and an odd one without showing it', () => {
     expect(write({}).said).toBe(
       'fail: parameter /tinnox-cms/test/data-fetcher/WEATHER_API_KEY is missing',
@@ -168,7 +182,7 @@ ip() { echo '1.1.1.1 via 10.20.1.1 dev ens5 src 10.20.1.7 uid 0'; }`;
 
 describe('the firewall check, before anything stops', () => {
   /** A server on which install.sh was run with this release's files, unless `changed` says not. */
-  function server(changed: { active?: boolean; table?: boolean } = {}): string {
+  function server(changed: { active?: boolean; timer?: boolean; table?: boolean } = {}): string {
     for (const where of ['release/data-fetcher', 'installed'])
       mkdirSync(join(dir, where), { recursive: true });
     for (const name of ['firewall.nft', 'addresses.sh', 'docker-dropin.conf']) {
@@ -179,7 +193,13 @@ describe('the firewall check, before anything stops', () => {
     writeFileSync(join(dir, 'installed/addresses.sh'), "this release's addresses.sh\n", {
       mode: 0o755,
     });
-    return `systemctl() { ${changed.active === false ? 'return 3' : 'return 0'}; }
+    return `systemctl() {
+  case "$3" in
+    tinnox-data-fetcher-firewall.service) ${changed.active === false ? 'return 3' : 'return 0'} ;;
+    tinnox-data-fetcher-addresses.timer) ${changed.timer === false ? 'return 3' : 'return 0'} ;;
+    *) echo "fail: asked about $3"; exit 1 ;;
+  esac
+}
 nft() { ${changed.table === false ? 'return 1' : 'return 0'}; }`;
   }
   const check = (stubs: string, weather = 'on') =>
@@ -197,6 +217,14 @@ nft() { ${changed.table === false ? 'return 1' : 'return 0'}; }`;
     expect(done.status).toBe(1);
     expect(done.said).toContain('the firewall around the data fetcher is not active');
     expect(done.said).toContain('data-fetcher/install.sh');
+  });
+
+  it('refuses a server on which the timer that keeps the address sets is not active', () => {
+    const done = check(server({ timer: false }));
+    expect(done.status).toBe(1);
+    expect(done.said).toContain(
+      "the timer that keeps the data fetcher's firewall addresses is not active",
+    );
   });
 
   it.each(['firewall.nft', 'addresses.sh'])(
@@ -238,7 +266,45 @@ nft() { ${changed.table === false ? 'return 1' : 'return 0'}; }`;
   });
 });
 
-describe('the check after the start', () => {
+describe('the start of the data fetcher, after everything else', () => {
+  const start = (weather: string, container: string, compose: string) =>
+    run(
+      ['container_of', 'start_data_fetcher'],
+      `docker() {
+  case "$1" in
+    ps) echo '${container}' ;;
+    compose) echo "compose: $*"; ${compose} ;;
+  esac
+}`,
+      `WEATHER=${weather}; start_data_fetcher`,
+    );
+
+  it('with weather off, starts nothing and fails if a data fetcher container is still there', () => {
+    expect(start('off', '', 'true')).toMatchObject({ status: 0, said: '' });
+    expect(start('off', 'abc123', 'true').said).toBe(
+      'fail: weather is switched off, but a data fetcher container is still there',
+    );
+  });
+
+  it('with weather on, starts that one service from both files and waits for it', () => {
+    const done = start('on', '', 'true');
+    expect(done.status).toBe(0);
+    expect(done.said).toContain(
+      `compose: compose --project-name tinnox-cms-deploy --file ${join(dir, 'release')}/compose.yml --file ${join(dir, 'release')}/compose.data-fetcher.yml up --detach --no-deps --wait --wait-timeout 120 data-fetcher`,
+    );
+    expect(done.said).toContain('log: started the data fetcher');
+  });
+
+  it('fails, and says the rest is live, when the data fetcher does not start', () => {
+    const done = start('on', '', 'return 1');
+    expect(done.status).toBe(1);
+    expect(done.said).toContain(
+      'fail: the data fetcher did not start. The rest of the release is live',
+    );
+  });
+});
+
+describe('the self-test after the start', () => {
   const check = (weather: string, container: string, selfTest: string) =>
     run(
       ['container_of', 'check_data_fetcher'],
@@ -246,6 +312,7 @@ describe('the check after the start', () => {
   case "$1" in
     ps) echo '${container}' ;;
     exec) ${selfTest} ;;
+    stop) echo "$2" > "$SETTINGS_DIR/stopped" ;;
   esac
 }
 sleep() { :; }`,
@@ -254,14 +321,11 @@ sleep() { :; }`,
   const line = (rest: string): string =>
     `echo '{"time":"2026-12-27T04:00:00.000Z","event":"self_test",${rest}}'`;
 
-  it('with weather off, fails if a data fetcher container is still there', () => {
-    expect(check('off', '', 'true')).toMatchObject({ status: 0, said: '' });
-    expect(check('off', 'abc123', 'true').said).toBe(
-      'fail: weather is switched off, but a data fetcher container is still there',
-    );
-  });
-
-  it('with weather on, fails if there is no container', () => {
+  it('does nothing with weather off, and fails with weather on and no container', () => {
+    expect(check('off', 'abc123', 'echo "fail: ran"; exit 1')).toMatchObject({
+      status: 0,
+      said: '',
+    });
     expect(check('on', '', 'true').said).toBe(
       'fail: there is no data fetcher container after the start',
     );
@@ -275,31 +339,56 @@ sleep() { :; }`,
   });
 
   it.each([
-    '"code":"failed","failed":["named_1"]',
-    '"code":"failed","failed":["provider","gateway"]',
-    '"code":"failed","failed":["metadata"]',
-  ])('fails the release when a place that must be silent answers (%s)', (rest) => {
+    '"code":"failed","failed":["named_1"],"answered":["named_1"]',
+    '"code":"failed","failed":["provider","gateway"],"answered":["gateway"]',
+    '"code":"failed","failed":["metadata"],"answered":["metadata"]',
+  ])('stops the data fetcher and fails when a place that must be silent answers (%s)', (rest) => {
     const done = check('on', 'abc123', line(rest));
     expect(done.status).toBe(1);
-    expect(done.said).toContain("the data fetcher's self-test found a place it must not reach");
+    expect(readFileSync(join(dir, 'stopped'), 'utf8')).toBe('abc123\n');
+    expect(done.said).toContain('its firewall does not hold');
   });
 
-  it('fails the release when the self-test prints nothing or dies', () => {
-    expect(check('on', 'abc123', 'return 1').status).toBe(1);
-    expect(check('on', 'abc123', 'echo crashed').status).toBe(1);
+  it('stops it and fails when the self-test prints nothing or something else', () => {
+    for (const selfTest of ['return 1', 'echo crashed']) {
+      const done = check('on', 'abc123', selfTest);
+      expect(done.status, selfTest).toBe(1);
+      expect(readFileSync(join(dir, 'stopped'), 'utf8'), selfTest).toBe('abc123\n');
+      rmSync(join(dir, 'stopped'));
+      expect(done.said, selfTest).toContain("the data fetcher's self-test did not run");
+    }
   });
 
-  it('goes on with a warning when only the provider cannot be reached, after three tries', () => {
-    const done = check('on', 'abc123', line('"code":"failed","failed":["provider"]'));
-    expect(done.status).toBe(0);
-    expect(done.said).toContain(
-      'WARNING: the firewall around the data fetcher holds, but the weather provider could not be reached',
+  it.each([
+    '"code":"failed","failed":["provider"]',
+    '"code":"failed","failed":["provider","named_1"]',
+  ])(
+    'goes on with a warning, and leaves it running, when something could not be proved (%s)',
+    (rest) => {
+      const done = check('on', 'abc123', line(rest));
+      expect(done.status).toBe(0);
+      expect(existsSync(join(dir, 'stopped'))).toBe(false);
+      expect(done.said).toContain(
+        "WARNING: the data fetcher's self-test could not prove everything in three tries",
+      );
+    },
+  );
+
+  it('passes on a later try', () => {
+    const done = check(
+      'on',
+      'abc123',
+      `if [ -e "$SETTINGS_DIR/tried" ]; then ${line('"code":"ok"')}; else : > "$SETTINGS_DIR/tried"; ${line('"code":"failed","failed":["provider"]')}; fi`,
     );
+    expect(done).toMatchObject({
+      status: 0,
+      said: "log: the data fetcher's self-test passed (attempt 2)",
+    });
   });
 });
 
 describe('the release as a whole', () => {
-  it("adds the data fetcher's compose file only when weather is on, and checks the firewall before the API stops", () => {
+  it('starts everything else exactly as before, and the data fetcher last, by itself', () => {
     const order = [
       'check_weather_switch\n',
       'check_data_fetcher_firewall\n',
@@ -307,13 +396,20 @@ describe('the release as a whole', () => {
       'stop_api\n',
       'run_migrations\n',
       'wait_until_ready\n',
+      'tidy\n',
+      'start_data_fetcher\n',
       'check_data_fetcher\n',
     ].map((call) => RELEASE.lastIndexOf(`\n${call}`));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // The one start of the API, the edge and the worker names nothing of the data fetcher.
     expect(RELEASE).toContain(
-      'if [ "$WEATHER" = on ]; then\n  docker pull --quiet "$DATA_FETCHER_IMAGE" >/dev/null\n  log \'pulled the data fetcher image\'\n  compose_files+=(--file "$here/compose.data-fetcher.yml")\nfi\n',
+      'docker compose --project-name "$PROJECT" --file "$here/compose.yml" \\\n  up --detach --remove-orphans --wait --wait-timeout 240\n',
     );
-    expect(RELEASE).toContain('"${compose_files[@]}" \\\n  up --detach --remove-orphans --wait');
+    // Its image is pulled before anything stops, and only with weather on.
+    const pull = RELEASE.indexOf('docker pull --quiet "$DATA_FETCHER_IMAGE"');
+    expect(pull).toBeGreaterThan(0);
+    expect(pull).toBeLessThan(RELEASE.lastIndexOf('\nstop_api\n'));
+    expect(RELEASE.slice(pull - 40, pull)).toContain('if [ "$WEATHER" = on ]; then');
   });
 });

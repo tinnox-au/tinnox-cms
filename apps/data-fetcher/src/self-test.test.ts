@@ -65,7 +65,7 @@ const input = {
 describe('the self-test', () => {
   it('passes when every place it must not reach is silent and the provider answers', async () => {
     const { transport, probed, handshakes } = stub({});
-    expect(await selfTest({ ...input, transport })).toEqual({ ok: true, failed: [] });
+    expect(await selfTest({ ...input, transport })).toEqual({ ok: true, failed: [], answered: [] });
     expect(probed).toEqual([
       { host: '172.30.8.1', port: 443 },
       { host: '169.254.169.254', port: 80 },
@@ -74,24 +74,26 @@ describe('the self-test', () => {
     expect(handshakes).toEqual([HOST]);
   });
 
-  it('fails, and says which, when a place answers or its name gives no address', async () => {
+  it('fails, and says which place answered: the firewall does not hold', async () => {
     expect(await selfTest({ ...input, transport: stub({ 5432: 'answered' }).transport })).toEqual({
       ok: false,
       failed: ['named_1'],
+      answered: ['named_1'],
     });
+    const all = stub({ 443: 'answered', 80: 'answered', 8443: 'answered', 5432: 'answered' });
+    const result = await selfTest({ ...input, transport: all.transport });
+    expect(result.failed).toEqual(['gateway', 'metadata', 'named_0', 'named_1']);
+    expect(result.answered).toEqual(result.failed);
+  });
+
+  it('fails without an answer when a name gives no address: nothing was proved either way', async () => {
     expect(await selfTest({ ...input, transport: stub({ 5432: 'unresolved' }).transport })).toEqual(
       {
         ok: false,
         failed: ['named_1'],
+        answered: [],
       },
     );
-    const all = stub({ 443: 'answered', 80: 'answered', 8443: 'answered', 5432: 'answered' });
-    expect((await selfTest({ ...input, transport: all.transport })).failed).toEqual([
-      'gateway',
-      'metadata',
-      'named_0',
-      'named_1',
-    ]);
   });
 
   it('fails when the provider cannot be reached: a dead network is not a tight one', async () => {
@@ -99,22 +101,26 @@ describe('the self-test', () => {
     expect(await selfTest({ ...input, transport: dead.transport })).toEqual({
       ok: false,
       failed: ['provider'],
+      answered: [],
     });
   });
 
   it('fails when it cannot tell its own gateway', async () => {
     const result = await selfTest({ ...input, gateway: null, transport: stub({}).transport });
-    expect(result).toEqual({ ok: false, failed: ['gateway'] });
+    expect(result).toEqual({ ok: false, failed: ['gateway'], answered: [] });
   });
 
-  it('with the real transport: a listening port and a closed port both fail it', async () => {
+  it('with the real transport: a listening port and a closed port both answer', async () => {
     const server = await startProvider(certificate, (_req, res) => res.end());
     open.push(server);
     const transport = createTransport({ limits: { probeMs: 300, connectMs: 300 } });
     const result = await selfTest({
-      transport: { probe: transport.probe, handshake: () => Promise.resolve(null) },
+      transport: {
+        probe: (target) => transport.probe(target),
+        handshake: () => Promise.resolve(null),
+      },
       providerHost: HOST,
-      // Loopback stands in for the gateway and the named places; the metadata address is not
+      // Loopback stands in for the named places; the gateway and the metadata address are not
       // probed for real from a test machine.
       gateway: null,
       mustNotReach: [
@@ -123,8 +129,8 @@ describe('the self-test', () => {
       ],
       fixtureMode: false,
     });
-    expect(result.failed).toContain('named_0');
-    expect(result.failed).toContain('named_1');
+    expect(result.answered).toContain('named_0');
+    expect(result.answered).toContain('named_1');
   });
 
   it('in fixture mode tries the provider only, and still fails without it', async () => {
@@ -132,6 +138,7 @@ describe('the self-test', () => {
     expect(await selfTest({ ...input, fixtureMode: true, transport: quiet.transport })).toEqual({
       ok: true,
       failed: [],
+      answered: [],
     });
     expect(quiet.probed).toEqual([]);
     const dead = stub({}, Promise.resolve('not_reachable'));

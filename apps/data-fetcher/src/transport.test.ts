@@ -1,6 +1,7 @@
 // The transport against hostile hosts (section 5.4 rules 1 to 9; threats O1 to O4, O7 to O9, O11,
 // O21). A local HTTPS server and a local DNS server play the outside world; nothing leaves the
 // machine, because a transport with a fixture connects only to the fixture's address.
+import { createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -171,6 +172,47 @@ describe('a request', () => {
       setTimeout(() => res.destroy(), 20);
     });
     expect(await transport(cut.port).get(HOST, '/', MAX)).toEqual({
+      ok: false,
+      code: 'not_reachable',
+    });
+  });
+
+  it('holds each time limit by itself: to connect, to the headers, and for a handshake', async () => {
+    // A server that takes the TCP connection and never speaks TLS.
+    const held: Socket[] = [];
+    const mute = createTcpServer((socket) => held.push(socket));
+    await new Promise<void>((resolve) => mute.listen(0, '127.0.0.1', resolve));
+    open.push({
+      close: () =>
+        new Promise<void>((resolve) => {
+          for (const socket of held) socket.destroy();
+          mute.close(() => resolve());
+        }),
+    });
+    const { port } = mute.address() as AddressInfo;
+    const long = { connectMs: 30_000, headersMs: 30_000, totalMs: 30_000 };
+    const within = async (ms: number, attempt: Promise<unknown>): Promise<unknown> => {
+      const started = Date.now();
+      const result = await attempt;
+      expect(Date.now() - started).toBeLessThan(ms);
+      return result;
+    };
+    const connect = createTransport({
+      fixture: fixture(port),
+      limits: { ...long, connectMs: 300 },
+    });
+    expect(await within(3000, connect.get(HOST, '/', MAX))).toEqual({
+      ok: false,
+      code: 'not_reachable',
+    });
+    expect(await within(3000, connect.handshake(HOST))).toBe('not_reachable');
+
+    const silent = await provider(() => undefined);
+    const headers = createTransport({
+      fixture: fixture(silent.port),
+      limits: { ...long, headersMs: 300 },
+    });
+    expect(await within(3000, headers.get(HOST, '/', MAX))).toEqual({
       ok: false,
       code: 'not_reachable',
     });
