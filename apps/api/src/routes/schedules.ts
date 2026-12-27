@@ -169,8 +169,7 @@ async function assertLayoutsAllowed(
       : [
           {
             path: `events.${n}.layoutId`,
-            message:
-              'An event cannot show a layout yet: layouts in schedules are not switched on.',
+            message: 'An event cannot show a layout yet: layouts in schedules are not switched on.',
           },
         ],
   );
@@ -368,7 +367,10 @@ const playlistDeletedMeanwhile = (): HttpError =>
  * conflict instead of a 500.
  */
 const layoutDeletedMeanwhile = (): HttpError =>
-  new HttpError('conflict', 'A layout in this schedule was deleted meanwhile. Reload and try again.');
+  new HttpError(
+    'conflict',
+    'A layout in this schedule was deleted meanwhile. Reload and try again.',
+  );
 const CONTENT_GONE = {
   schedule_default_playlist_fk: playlistDeletedMeanwhile,
   schedule_default_playlist_guard: playlistDeletedMeanwhile,
