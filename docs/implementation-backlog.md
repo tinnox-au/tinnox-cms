@@ -84,7 +84,7 @@ Note, 2026-12-01: the current plan for the Linux player is `linux-player-build-p
 | F3 | Renderer: layouts in Chromium, video zones in mpv with HEVC hardware decode, canvas, content window and orientation handling, HDMI mode from the display's EDID or, where the EDID lacks the mode needed, a setup-file key (DEC-46) | L | 14.7 | PL-01, PL-04, PRV-05, PRV-06 |
 | F4 | Local schedule evaluation using the shared engine; time-sync gating; last-known-good time | M | 11.7 | OFF-05, OFF-06 |
 | F5 | Screenshot and diagnostics bundle on command; restart and reboot commands | S | 13 | MON-02, MON-03, MON-05 |
-| F6 | Application update with signature verification, maintenance window, health check and rollback; OS A/B image update (RAUC or Mender) | L | 14.5 | UPD-01 to UPD-06 |
+| F6 | Application update with signature verification, maintenance window, health check and rollback; OS A/B image update (the Pi firmware's `tryboot` with our own installer, DEC-56) | L | 14.5 | UPD-01 to UPD-06 |
 | F7 | Player simulator: the supervisor and renderer running in a container with mocked clock and network for CI | M | validation split | all SIM tests |
 
 ### Epic G: Monitoring, alerts, reports (P0 to P1)

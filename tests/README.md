@@ -36,7 +36,9 @@ to `e2e/12-layouts-portal.spec.ts`: zones sized by their edge fields, split, mad
 removed and brought back with Undo, and stored to the basis point. Its slice 2 added another:
 a band resized by dragging the edge it shares with the main zone, both zones following, and the
 stored basis points following the drag. Its question 7 added a third: a zone named and an edge
-typed in pixels, both stored, the edges in per cent again after a reload.
+typed in pixels, both stored, the edges in per cent again after a reload. CMS-198 added a fourth:
+apps chosen for a zone, no playlist before Save and one after it, the playlist the zone had as it
+was.
 
 Stage B slice 3 (schedules) added `e2e/09-schedules-portal.spec.ts` (creating a schedule
 through the dialog by keyboard; an event with no playlist refused, with the error summary
@@ -199,9 +201,10 @@ refuses a worker container started without it. Locally, put `MEDIA_DOCUMENTS_ENA
 root `.env` and run `npm run infra:up`: `npm run dev` and `npm run start:built` run `infra:up` too,
 and they start the worker again from the `.env`, so a switch given only on the command line
 (`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`) lasts until the next of them. Compose's default
-stays off. The End-to-end workflow sets it for every job. With
-documents on, a worker whose confinement self-test fails refuses every job, so global set-up also
-requires the worker's `selftest_passed` log line and names the self-test's failure otherwise.
+stays off. The End-to-end workflow sets it for every job. A worker whose confinement self-test
+fails refuses every job, documents on or off, so global set-up also requires the worker's
+`selftest_passed` log line and names the self-test's failure otherwise. On Docker Desktop it always
+fails with the compose file's worker, whose job folder is shared from the host.
 
 Web pages on screens (CMS-18, step 8; `docs/portal-v2/stage-c-web-pages.md` section 9.8) added
 `e2e/23-web-pages-portal.spec.ts` (an Editor adds a web page with a fallback image on Media > Web
@@ -415,6 +418,8 @@ failing case: replay the seed printed above the finding before you call it flaky
 `npm run check:shortcuts` fails when a `// shortcut:` comment (at the start of a line, after code, or in a JSX or HTML comment) in any tracked file outside `docs/` whose comment syntax the check knows (code, SQL, scripts, styles, workflows, pages, Dockerfiles, the Caddyfile, root configs, TypeScript configs; TypeScript, JavaScript and CSS are read as their parsers read them, so a marker inside a string is none and one after a regular expression or a `url()` is seen) has no entry in `docs/shortcuts.json` (what the limit is, why it is acceptable, who accepted it, what would remove it), and when an entry has lost its comment. The check treats a merged migration like any other file: its marker is registered, and cannot go stale, because a merged migration is never edited.
 
 `npm run check:controls` fails when a control proven by a CI step (`"ci-step"` in `docs/security/controls.json`) names a command no step of `ci.yml` runs on every pull request: the step is gone or renamed, or it, or its job, has an `if:` or `continue-on-error`. The tie is the command, so a step's name can change freely; a name that carries a control id (`[B1.1]`) must run that control's command.
+
+`.github/workflows/worker-scan.yml` runs on a change to the media worker and every week, and is required by nothing: `scripts/image-scan.sh` (grype) looks for known flaws in the worker's image, and CodeQL reads `apps/media-worker/confine/confine.c`. The scan first requires that it still finds the known flaws of two old versions of poppler.
 
 `scripts/lib/playwright-configs.test.ts` fails when a Playwright config is run by no step that runs on every pull request: a step or job under an `if:`, a workflow dispatched by hand or only scheduled, and a `--list` run do not count (CHK-8).
 

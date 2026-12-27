@@ -19,8 +19,8 @@
  * 3. The canaries. The real child inspects a small image and a one-page PDF of the worker's
  *    own under the same confinement, which shows the parsers work with nothing writable.
  *
- * `confined` is 1, 2 and the image canary; `documents` adds the PDF canary. main.ts decides
- * from them what the worker does (no mixed mode).
+ * `confined` is 1, 2 and the image canary; `documents` adds the PDF canary. modeFor decides
+ * from them what the worker does: confine every job, or refuse every job.
  */
 import { constants as fsConstants } from 'node:fs';
 import { lstat, open, rm } from 'node:fs/promises';
@@ -42,17 +42,20 @@ export interface SelfTest {
 }
 
 /**
- * What the self-test decides for every job of a run: start each child confined; start it plain
- * (documents are off and this host cannot confine); or refuse every job (documents are on and
- * this host cannot confine, or cannot render a PDF confined). No mixed mode: with documents on,
- * nothing ever runs unconfined.
+ * What the self-test decides for every job of a run: start each child confined, or refuse every
+ * job (this host cannot confine, or documents are on and it cannot render a PDF confined). No
+ * mixed mode, and no setting that changes it: nothing ever runs unconfined.
  */
-export type Mode = 'confined' | 'unconfined' | 'refusing';
+export type Mode = 'confined' | 'refusing';
 
 export function modeFor(documents: boolean, test: Pick<SelfTest, 'confined' | 'documents'>): Mode {
-  if (documents) return test.confined && test.documents ? 'confined' : 'refusing';
-  return test.confined ? 'confined' : 'unconfined';
+  if (!test.confined) return 'refusing';
+  return documents && !test.documents ? 'refusing' : 'confined';
 }
+
+/** Said beside the probe's own words when a confined child cannot read where the jobs are. */
+export const JOB_FOLDER_UNREADABLE =
+  'a confined child cannot read a file in the job folder: Landlock cannot allow its file system (a folder that Docker Desktop shares from the host, for example), so the job folder must be on a Docker volume';
 
 const EPERM = 1;
 const EACCES = 13;
@@ -124,7 +127,7 @@ export function probeFailures(
   return failures;
 }
 
-async function isDirectory(path: string): Promise<boolean> {
+export async function isDirectory(path: string): Promise<boolean> {
   try {
     return (await lstat(path)).isDirectory();
   } catch {
@@ -209,19 +212,27 @@ export async function selfTest(options: SelfTestOptions): Promise<SelfTest> {
     return failed();
   }
 
+  const haveInbox = await isDirectory(options.inbox);
+  const haveOutbox = await isDirectory(options.outbox);
+  // By process, so that a self-test run by hand in the worker's container (docker exec) does not
+  // meet the worker's own files. The worker has the same process number at each start.
+  const outboxFile = (name: string): string =>
+    join(options.outbox, `.selftest-${process.pid}-${name}`);
   const scratch = await makeScratchDir('tinnox-selftest-');
+  // "input" stands for the job's own file, so it is where the jobs are: a file system can refuse
+  // a confined child there what it allows under /tmp (Docker Desktop's shared folders do).
+  const input = haveOutbox ? outboxFile('input') : join(scratch, 'input');
   try {
-    // "input" stands for the job's own file, "other" for another job's file in the inbox, and
-    // "out" for the outbox: all the worker's own, so only confinement can refuse them.
-    const input = join(scratch, 'input');
+    // What a self-test that was killed left behind.
+    for (const name of ['input', 'control', 'confined'])
+      await rm(outboxFile(name), { force: true });
+    // "other" stands for another job's file in the inbox, and "out" for the outbox: all the
+    // worker's own, so only confinement can refuse them.
     const other = join(scratch, 'other');
     const doomed = join(scratch, 'doomed');
     const out = join(scratch, 'out');
     for (const path of [input, other, doomed]) await writeScratchFile(path, 'tinnox');
     await makeScratchSubdir(out);
-    const haveInbox = await isDirectory(options.inbox);
-    const haveOutbox = await isDirectory(options.outbox);
-    const outboxFile = (name: string): string => join(options.outbox, `.selftest-${name}`);
 
     // What a parser taken over would try on files, with the worker's own rights: all granted.
     const onFiles = (run: string, verdict: number): [string, number][] => [
@@ -326,9 +337,13 @@ export async function selfTest(options: SelfTestOptions): Promise<SelfTest> {
         probe,
       );
       await rm(outboxFile('confined'), { force: true });
-      const landlockAbi = (run === null ? null : parseProbe(run.stdout))?.get('landlock-abi');
+      const answers = run === null ? null : parseProbe(run.stdout);
+      const landlockAbi = answers?.get('landlock-abi');
       if (landlockAbi !== undefined) refused.set('landlock-abi', landlockAbi);
       failures.push(...probeFailures('confined', refused, run));
+      if (haveOutbox && answers?.get(`read:${input}`) === EACCES) {
+        failures.push(JOB_FOLDER_UNREADABLE);
+      }
       if (landlockAbi === undefined || landlockAbi < 1) {
         failures.push('confined: Landlock is not available');
       }
@@ -353,6 +368,7 @@ export async function selfTest(options: SelfTestOptions): Promise<SelfTest> {
       await stdin.close();
     }
   } finally {
+    await rm(input, { force: true });
     await rm(scratch, { recursive: true, force: true });
   }
 }

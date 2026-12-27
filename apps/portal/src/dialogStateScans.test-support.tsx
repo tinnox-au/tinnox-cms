@@ -225,7 +225,7 @@ const WRITES: readonly Write[] = [
       fill(NAME, 'Menu and ticker'),
       async (screen) => {
         await screen.getByTestId('layouts-create-main').selectOptions(ID(8));
-        await screen.getByTestId('layouts-create-band').selectOptions(ID(9));
+        await screen.getByTestId('layouts-create-second').selectOptions(ID(9));
       },
       click('Create layout'),
     ),
@@ -557,6 +557,8 @@ export const DIALOG_STATE_SCAN_NAMES: readonly string[] = DIALOG_STATE_SCANS.fla
  * yet (card CMS-47 lists them as still unscanned).
  */
 export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
+  'media or apps for a zone dialog':
+    'Sends nothing: the choice goes into the draft of the layout, whose own Save makes the playlist.',
   'wayfinding map details dialog, public title read-only':
     'The details dialog for a reader who may not change the public title: the same write, scanned in its states as "wayfinding map details dialog".',
   'close part of a wayfinding map dialog':
