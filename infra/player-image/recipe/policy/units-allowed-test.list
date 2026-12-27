@@ -1,0 +1,61 @@
+# Everything that may be enabled, added to (`<unit>.d/`) or masked in /etc/systemd on the test build
+# and its touch images; `user/` is /etc/systemd/user, <kiosk> the number of the user kiosk. Read at
+# every build by recipe/hooks/postbuild50-check-contents, which refuses anything else. A name here
+# need not be on the image: units-required.list says what must be. The field build's own list is in
+# postbuild10-check-variant.
+#
+# As read from the test and touch bench images of 24 December 2026; accepted by: open, Michael.
+#
+# Units of this recipe: units-required.list says what they are for, and which of them a switch can leave
+# out; the web window's request path is not on a touch image
+data.mount.wants/tinnox-grow-data.service
+graphical.target.wants/tinnox-compositor.service
+multi-user.target.wants/tinnox-fetcher.service
+multi-user.target.wants/tinnox-firewall-sets.service
+multi-user.target.wants/tinnox-supervisor.service
+multi-user.target.wants/tinnox-wifi-backstop.service
+paths.target.wants/tinnox-watchdog-browser.path
+paths.target.wants/tinnox-watchdog-reboot.path
+paths.target.wants/tinnox-web-request.path
+sysinit.target.wants/tinnox-journal-trim.service
+sysinit.target.wants/tinnox-setup.service
+timers.target.wants/tinnox-browser-nightly.timer
+# The test build's way in: SSH with its host keys on /data, and mDNS. Debian's and rpi-image-gen's
+# own units for host keys come with the packages; Debian's is masked
+multi-user.target.wants/ssh.service
+multi-user.target.wants/tinnox-ssh-hostkeys.service
+multi-user.target.wants/ssh-hostkeys-generate.service
+ssh.service.wants/sshd-keygen.service
+ssh.socket.wants/sshd-keygen.service
+sshd.service.wants/sshd-keygen.service
+sshd@.service.wants/sshd-keygen.service
+sshd-keygen.service
+multi-user.target.wants/avahi-daemon.service
+sockets.target.wants/avahi-daemon.socket
+# A person's SSH agent, started when their session asks for it
+user/sockets.target.wants/ssh-agent.socket
+# What Debian's packages enable, as on the field build: the network, the clock, the firewall, the
+# console's font and keys, file system upkeep, and the kernel's crash records
+multi-user.target.wants/NetworkManager.service
+multi-user.target.wants/wpa_supplicant.service
+network-online.target.wants/NetworkManager-wait-online.service
+sysinit.target.wants/systemd-timesyncd.service
+sysinit.target.wants/nftables.service
+multi-user.target.wants/console-setup.service
+sysinit.target.wants/keyboard-setup.service
+multi-user.target.wants/remote-fs.target
+multi-user.target.wants/e2scrub_reap.service
+timers.target.wants/e2scrub_all.timer
+timers.target.wants/fstrim.timer
+sysinit.target.wants/systemd-pstore.service
+# Drop-ins of Debian's console-setup and of rpi-image-gen's login prompt
+console-setup.service.d/readonly.conf
+getty@tty1.service.d/noclear.conf
+# Masks: apt's and dpkg's timers, Ctrl+Alt+Del, the bootloader updater, and the kiosk user's service
+# manager
+apt-daily.timer
+apt-daily-upgrade.timer
+dpkg-db-backup.timer
+ctrl-alt-del.target
+rpi-eeprom-update.service
+user@<kiosk>.service

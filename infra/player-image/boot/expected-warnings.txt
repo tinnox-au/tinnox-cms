@@ -1,0 +1,33 @@
+# The warnings and errors a boot in QEMU may log (journalctl -b -p warning), each message once,
+# digits written as N. test-boot.sh fails when a boot logs one that is not here; one that is
+# here and did not appear is no fault. A new line needs its reason, as these have.
+#
+# Seeded on 24 December 2026 from boots of the field, test and touch bench images of commit
+# f6e2148f.
+
+# QEMU's "virt" machine and its speed, not the image: a power key that this kernel cannot
+# reach, and a timer interrupt that took long under emulation (it comes and goes).
+platform gpio-keys: deferred probe pending: gpio-keys: failed to get gpio
+hrtimer: interrupt took N ns
+
+# No display in QEMU: labwc ends, and systemd starts it again, for ever (Restart=always).
+tinnox-compositor.service: Failed with result 'exit-code'.
+
+# systemd's fstab generator asks for a check of the overlay's lower root, which is a mount
+# and no device. It comes from the image's own files, so a Pi should log it too; not seen
+# there by this work.
+Checking was requested for "/media/root-ro/", but it is not a device.
+
+# NetworkManager hands its DNS settings to systemd-resolved as well (dns-mgr: init:
+# dns=default,systemd-resolved), which the image does not have, and on a slow boot its wait
+# for that plugin ends on its own time limit, about seven seconds after it started. Seen in
+# QEMU on the slow boots only (a busy host, a container held to one or two CPUs); not known
+# on a Pi.
+<warn>  [N.N] dns-mgr: update-pending changed: DNS plugin did not become ready again. Assume something is wrong
+
+# The test build only. systemd's SSH generator asks for a VSOCK address, which the machine
+# here does not have (not known on a Pi); and avahi says that the image resolves no .local
+# name itself.
+/usr/lib/systemd/system-generators/systemd-ssh-generator failed with exit status N.
+Failed to query local AF_VSOCK CID: Cannot assign requested address
+WARNING: No NSS support for mDNS detected, consider installing nss-mdns!

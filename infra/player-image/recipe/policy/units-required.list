@@ -1,0 +1,23 @@
+# The links in /etc/systemd/system that every player image has, one a line: what must start. Read at
+# every build by recipe/hooks/postbuild50-check-contents. What a switch of the recipe can leave out is
+# not here but in postbuild20-check-supervisor, which holds each link to its switch: the web window's
+# tinnox-web-request.path (web_window), tinnox-watchdog-browser.path and tinnox-watchdog-reboot.path
+# (watchdog_actions), and tinnox-browser-nightly.timer (browser_nightly_restart).
+#
+# The network and the clock
+multi-user.target.wants/NetworkManager.service
+multi-user.target.wants/wpa_supplicant.service
+multi-user.target.wants/tinnox-wifi-backstop.service
+sysinit.target.wants/systemd-timesyncd.service
+# The firewall
+sysinit.target.wants/nftables.service
+multi-user.target.wants/tinnox-firewall-sets.service
+# The card: /data grown at the first boot, unused blocks given back, the journal kept small
+data.mount.wants/tinnox-grow-data.service
+timers.target.wants/fstrim.timer
+sysinit.target.wants/tinnox-journal-trim.service
+# The setup file, the kiosk, the supervisor and its updates
+sysinit.target.wants/tinnox-setup.service
+graphical.target.wants/tinnox-compositor.service
+multi-user.target.wants/tinnox-supervisor.service
+multi-user.target.wants/tinnox-fetcher.service

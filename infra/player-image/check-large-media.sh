@@ -54,7 +54,9 @@ if [ $# -ge 3 ]; then
 fi
 
 builder=tinnox-player-image-builder
-docker build --quiet --tag "$builder" - < "$here/Dockerfile" > /dev/null
+# The id that `docker build` prints is run, not the name, which another checkout can give to its
+# own builder at any moment (build.sh says more).
+builder=$(BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build --quiet --tag "$builder" - < "$here/Dockerfile")
 docker run --rm --privileged --network none \
   --volume "$here/out/$variant:/img:ro" --volume "$here/large-media:/check:ro" \
   ${override[@]+"${override[@]}"} \

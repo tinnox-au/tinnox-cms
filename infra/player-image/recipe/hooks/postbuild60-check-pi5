@@ -1,0 +1,9 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when a Raspberry Pi 5 could not start with what is installed, or would lack its
+# hardware: the kernel, the initramfs, the device trees and the overlays on the boot partition, one
+# kernel with all its modules, and the Wi-Fi firmware (../policy/runtime-needs.list). cmdline.txt and
+# config.txt do not exist yet: tinnox-base's hooks/late/preimage90 and preimage91 check them.
+set -euo pipefail
+
+exec python3 -I lib/contents.py check "$IGconf_tinnox_variant" ../policy "$1" --only boot,modules,firmware

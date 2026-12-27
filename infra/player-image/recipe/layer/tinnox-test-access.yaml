@@ -44,6 +44,14 @@ mmdebstrap:
     - grim
     - wlr-randr
     - iw
+    # vcgencmd, which rpi-eeprom-update runs on a Pi 5 (README.md section 13).
+    - raspi-utils-core
+    # With flashrom, rpi-eeprom-update writes a Pi 5's EEPROM at once (README.md section 13).
+    - flashrom
+    # rpi-eeprom-config --edit's editor (README.md section 13), for a person on the bench.
+    - nano
+    # A person's ping.
+    - iputils-ping
   customize-hooks:
     # SSH host keys on /data (README.md section 16.2), made at the first boot.
     - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-ssh-hostkeys

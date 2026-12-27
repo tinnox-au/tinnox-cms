@@ -132,7 +132,7 @@ These need a person at the device for about two days elapsed. An agent's part is
 - **An apostrophe inside the quoted in-container script of `build.sh` breaks it**, and shellcheck does not see it. It has happened three times.
 - **The build guard** (`infra/player-image/recipe/layer/tinnox-base.d/hooks/postbuild10-check-variant` and its neighbours) fails a build that loses a protection. When you change what the image holds, change the guard, the inspection in `build.sh` and the expected lines in `ci.sh` in the same change, and plant a fault to see the new check fail.
 - **Before a pull request:** `infra/player-image/ci.sh check`, `npm run check:docs`, `npm run check:controls`, `npm run lint`, `npm run format:check`.
-- A QEMU boot of the built image catches boot ordering faults without the Pi. It uses a stand-in kernel and has no display, so it proves nothing about the kiosk, the Pi's watchdog or Wi-Fi.
+- A QEMU boot of the built image catches boot ordering faults without the Pi: `infra/player-image/test-boot.sh field` (and `test`) boots the image's own Pi 5 kernel and initramfs in QEMU's `virt` machine and holds the read-only root, the units, the firewall and the sandboxes to expected lines. It has no display and none of the Pi's hardware, so it proves nothing about the kiosk, the firmware, the Pi's watchdog or Wi-Fi.
 
 ## 5. Repository rules that apply
 

@@ -1,0 +1,23 @@
+# How big a player image may be, in MiB: judged by check-size.sh, for every image ci.sh builds.
+# Package versions are not pinned, so an image grows by itself: past `warn` ci.sh says so in the
+# notes and goes on; past `fail` the image is too big. A `_max` is a ceiling, a `_min` a floor.
+# To raise a limit, change its number here in a commit that says what grew.
+#
+# root_content_mib_max   what the files on the root partition take
+# root_free_mib_min      what is free there, root's reserve included: it needs no more than what
+#                        packages may grow between two builds, and on the test build what an upgrade
+#                        of Chromium on the device takes (estimated at 585)
+# boot_content_mib_max   the files on the boot partition
+# download_mib_max       the compressed image
+#
+# The touch builds are judged by the lines of their variant.
+#
+# build  measure               warn   fail   # measured on 24 December 2026; ceilings: 5 and 10 % more
+field    root_content_mib_max  1511   1583   # 1439.3
+field    root_free_mib_min      160     96   # 1511.5
+field    boot_content_mib_max    51     54   # 49.0
+field    download_mib_max       626    656   # 596.2
+test     root_content_mib_max  1523   1595   # 1450.4
+test     root_free_mib_min      681    617   # 1500.4
+test     boot_content_mib_max    51     54   # 49.0
+test     download_mib_max       630    660   # 600.3
