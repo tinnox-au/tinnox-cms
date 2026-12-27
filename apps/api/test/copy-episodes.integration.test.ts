@@ -103,6 +103,21 @@ describe('the copy_episodes job', () => {
     expect((await claim()).value).toEqual([]);
   });
 
+  it('takes an episode that began before the recorded one, by a clock set back', async () => {
+    const id = await copied('Clock set back');
+    expect((await claim()).value.map((e) => e.displayId)).toEqual([id]);
+    const earlier = new Date(FIRST.getTime() - 48 * 60 * 60_000);
+    await withOrg(pool(), org.orgId, (tx) =>
+      tx.query(
+        `UPDATE display_delivery SET copies_first_seen_at = $2, copies_last_seen_at = $2
+         WHERE display_id = $1`,
+        [id, earlier],
+      ),
+    );
+    expect((await claim()).value).toMatchObject([{ displayId: id, firstSeenAt: earlier }]);
+    expect((await claim()).value).toEqual([]);
+  });
+
   it('takes one episode for one of two claims that run at once', async () => {
     const id = await copied('Claimed twice');
     const both = await Promise.all([claim(), claim()]);

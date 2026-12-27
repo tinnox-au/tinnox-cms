@@ -503,6 +503,13 @@ describe('copied players in the heartbeat (RES-137)', () => {
     const run = randomUUID();
     const told = HeartbeatResponseV2Schema.parse(await beat(s.player, report(s.id, 1, run)));
     expect(told.emergency?.id).toBe(id);
+    // The same for a report ignored as stale; in version 1 it is answered without the field.
+    expect(
+      HeartbeatResponseV2Schema.parse(await beat(s.player, report(s.id, 1, run))),
+    ).toMatchObject({ accepted: false, emergency: { id } });
+    expect(
+      HeartbeatResponseV1Schema.parse(await beat(s.player, report(s.id, 1, null))).accepted,
+    ).toBe(false);
     await beat(s.player, report(s.id, 2, run, { emergency: { id } }));
     const { rows } = await withOrg(reading(), org.orgId, (tx) =>
       tx.query(

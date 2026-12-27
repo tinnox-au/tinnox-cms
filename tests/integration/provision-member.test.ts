@@ -3530,7 +3530,7 @@ describe('provision-member licences', () => {
     const lobby = await copied(org, owner, 'Lobby "A"', '2026-12-02T03:04:05.678Z');
     const old = await record(org, lobby);
     await age(old.id, 31);
-    const earlier = await record(org, lobby);
+    const earlier = { at: await age((await record(org, lobby)).id, 29) };
     const latest = await record(org, lobby);
     const again = await copied(org, owner, 'Paired again', null);
     const gone = await record(org, again);
