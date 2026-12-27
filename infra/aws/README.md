@@ -634,6 +634,30 @@ carries that text, or the page names a link Cognito does not show yet.
 - **Compose** is pinned to 2.40.3 in the server set-up, with its checksum. To change it
   later, install the new file by hand on the server; changing the template alone does not
   rerun the set-up.
+- **Before weather is switched on in an environment** (CMS-3;
+  `docs/portal-v2/stage-c-outside-data-apps.md` sections 5.4 and 6), once per server and again
+  after the server is replaced:
+  1. Update the delivery stack (`delivery.yml`), which adds the `tinnox-cms/data-fetcher`
+     repository; the next Deploy run then pushes the image.
+  2. On the server, as root, run `data-fetcher/install.sh` from the newest release directory
+     under `/var/lib/tinnox/releases/`. It installs nftables, loads the firewall around the data
+     fetcher and makes Docker require it from Docker's next start. If that unit ever fails at
+     a boot, no container starts, the API included, until it is repaired:
+     `systemctl status tinnox-data-fetcher-firewall`.
+  3. Store the provider's key as the SecureString parameter
+     `/tinnox-cms/<environment>/data-fetcher/WEATHER_API_KEY`. It is the data fetcher's only
+     parameter and never goes under `.../api/`.
+  4. Set `WEATHER_APP_ENABLED=true` under `.../api/` and release. The release refuses to go on,
+     before anything stops, if the environment is not `test`, or if the rules loaded in the
+     server's firewall are not this release's. Every release first removes the data fetcher's
+     old container, so weather pauses for the length of a release. It starts the data fetcher by itself after
+     everything else is up, and runs the data fetcher's own self-test. If that fails, the data
+     fetcher's container is removed and the release ends with an error; the API and the rest
+     stay up.
+  The test server is the only environment where this is done until the firewall is proven
+  there and Michael has seen the result: `release.sh` refuses the switch anywhere else
+  (`WEATHER_ENVIRONMENTS`). To switch weather off, set the parameter to `false` or delete it
+  and release: the data fetcher's container is removed.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
   release or an image names it.
@@ -846,6 +870,14 @@ What stays behind on purpose, and keeps costing until removed by hand:
 
 ## 9. Unverified pending runtime
 
+- The data fetcher's firewall (CMS-3) has run in a sandbox of network namespaces on a
+  developer's machine (`infra/deploy/data-fetcher/firewall-check.sh`), never on a server.
+  Open until the test server: that Amazon Linux 2023 has `nftables` to install and loads
+  these rules; that they stand beside Docker's own rules as in the sandbox; that the unit
+  loads before Docker at a boot and Docker does not start without it; from which address
+  Docker's resolver sends a container's DNS questions on; how many addresses the weather
+  provider's name answers with and how often they change; and the memory the four
+  containers really use together on a 2 GiB server.
 - The CI guard of Deploy (CMS-66) has run against the real API from a developer's
   machine (a green commit with board commits on top passed; a red commit and another ref
   were refused), not yet inside a Deploy run: the job's token with `actions: read`, and

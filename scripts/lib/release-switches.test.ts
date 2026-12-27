@@ -274,13 +274,17 @@ describe('the release fails when the media worker would refuse every upload', ()
     });
   });
 
-  it('is checked last: the release is live by then, so it is recorded and tidied first', () => {
-    const steps = RELEASE.trimEnd().split('\n').slice(-5);
+  // The data fetcher's two steps (CMS-3) come after it: they too run on a release that is live,
+  // and a worker that refuses every upload is the graver fault, so it is found first.
+  it('is checked after the release is recorded and tidied: the release is live by then', () => {
+    const steps = RELEASE.trimEnd().split('\n').slice(-7);
     expect(steps).toEqual([
       'wait_until_ready',
       expect.stringMatching(/>"\$RELEASES_DIR\/current"$/),
       'tidy',
       'check_media_worker',
+      'start_data_fetcher',
+      'check_data_fetcher',
       expect.stringMatching(/^log "release of .* finished"$/),
     ]);
   });

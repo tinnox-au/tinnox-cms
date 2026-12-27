@@ -48,3 +48,17 @@ regexes = [
   '''^b7Qm2xLk9PzR4vTn$''',
   '''^Zc8Wd3HyK6JfN1sA$''',
 ]
+
+# Two made-up weather provider keys of the data fetcher's first tests (CMS-3):
+# apps/data-fetcher/src/config.test.ts, fetcher.test.ts and main.process.test.ts used them to
+# check that a key is never logged, shown in an error or accepted in an odd form. Neither is a
+# key of any provider: no account existed when they were written, and the tests reach a
+# stand-in on loopback only. The tests now use values the rule does not take for a key; these
+# stay listed for the history scan. The default rule generic-api-key matches a constant named KEY.
+[[allowlists]]
+description = "made-up provider keys of the data fetcher's first tests"
+regexTarget = "secret"
+regexes = [
+  '''^S3CRETkey0123456789abcdef$''',
+  '''^abcdef0123456789abcdef0123456789$''',
+]
