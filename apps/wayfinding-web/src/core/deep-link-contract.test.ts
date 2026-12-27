@@ -145,6 +145,9 @@ describe('docs/wayfinding-deep-links.md and the parser', () => {
     const making = section('Making an address');
     expect(making).toMatch(/the visitor pressed "Share this route"/);
     expect(making).toMatch(/never a position or any coordinate/);
+    expect(making).toMatch(
+      /the link's own starting place, else the map's one kiosk when it has exactly one, else it asks/,
+    );
   });
 
   it('reads the address the operator side makes: a link address has the token in its fragment', () => {

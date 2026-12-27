@@ -73,12 +73,20 @@ const TICK_MS = 1000;
 const OFFLINE =
   'Your phone has no internet connection. This page still works, but do not reload it. Paths closed since you opened it may not be shown.';
 
-/** What the page says after "Share this route"; nothing where the phone's share sheet opened. */
+/** What the page says after "Share this route"; the phone's own share sheet says the rest. */
 const SHARE_NOTES: Readonly<Record<ShareResult, string | null>> = {
-  offered: null,
+  shared: null,
+  closed: null,
   copied: 'The address of this route is copied. Paste it into a message to share the route.',
   failed:
     'This browser could not share or copy the route. Open the map in your phone’s main browser and try again.',
+};
+
+/** The same where the route starts at the phone's position, which no address holds. */
+const SHARE_NOTES_NO_START: typeof SHARE_NOTES = {
+  ...SHARE_NOTES,
+  shared: 'The address you shared holds your destination, not where you are.',
+  copied: 'The address is copied. It holds your destination, not where you are.',
 };
 
 function findingList(lines: readonly string[]): HTMLOListElement {
@@ -177,6 +185,8 @@ export function startApp(deps: AppDependencies): void {
   let noteSignature = '';
   /** What came of sharing, and the address it was of: another route takes the sentence away. */
   let shared: { readonly address: string; readonly result: ShareResult } | null = null;
+  /** True from a press on "Share this route" until the browser has answered it. */
+  let sharing = false;
   let levelSignature = '';
   /** The server's clock less the phone's, once a link is open: closures end at the server's time. */
   let clockOffsetMs = 0;
@@ -225,6 +235,7 @@ export function startApp(deps: AppDependencies): void {
     host.addEventListener('focusin', () => document.body.classList.add('is-in-picker'));
   }
 
+  let pickerBefore: Picking | null = null;
   /** The sheet: a picker, or the route's summary and steps. */
   const renderSheet = (view: SessionView) => {
     const shown = state.site === null ? null : pickerShown(opened, state);
@@ -235,7 +246,9 @@ export function startApp(deps: AppDependencies): void {
     startPicker?.setClosable(true);
     destinationPicker?.setClosable(destinationAsked(state));
     document.body.classList.toggle('is-choosing', shown !== null);
-    if (shown === null) document.body.classList.remove('is-in-picker');
+    // Another picker, or none: nobody has been in it yet.
+    if (shown !== pickerBefore) document.body.classList.remove('is-in-picker');
+    pickerBefore = shown;
     stepsPanel.hidden = shown !== null || view.steps.length === 0;
     const summary = view.summary;
     routeSummary.hidden = summary === null;
@@ -243,9 +256,10 @@ export function startApp(deps: AppDependencies): void {
     setLine(summaryWithSteps, view.withSteps);
     const address = routeToShare(linkAddress, state);
     share.hidden = address === null;
+    const shareNotes = state.start?.kind === 'gps' ? SHARE_NOTES_NO_START : SHARE_NOTES;
     setLine(
       shareNote,
-      shared !== null && shared.address === address ? SHARE_NOTES[shared.result] : null,
+      shared !== null && shared.address === address ? shareNotes[shared.result] : null,
     );
     if (summary !== null) {
       if (summaryDistance.textContent !== summary.distance) {
@@ -404,11 +418,14 @@ export function startApp(deps: AppDependencies): void {
 
   share.addEventListener('click', () => {
     const address = routeToShare(linkAddress, state);
-    if (address === null) return;
+    // A browser refuses a second share while its sheet is open, which would be taken for no sheet.
+    if (address === null || sharing) return;
+    sharing = true;
     // The sentence goes first, so that the same one is announced again.
     shared = null;
     render();
     void deps.share(address).then((result) => {
+      sharing = false;
       shared = { address, result };
       render();
     });

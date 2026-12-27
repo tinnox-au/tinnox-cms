@@ -36,8 +36,9 @@ export type StepIcon =
 
 /**
  * The step's picture, from its kind and its turn: for a change of level, the lift, the stairs or
- * the slope (an escalator, a ramp) it is `by`; the arrival; otherwise the way the step turns (a start says which way to turn on reaching
- * the path), straight on when it turns neither way. A door is gone through straight on.
+ * the slope (an escalator, a ramp) it is `by`; the arrival; otherwise the way the step turns (a
+ * start says which way to turn on reaching the path), straight on when it turns neither way. A
+ * door is gone through straight on.
  */
 export function stepIcon(
   step: Pick<WayfindingStepV2, 'kind' | 'turn'>,
