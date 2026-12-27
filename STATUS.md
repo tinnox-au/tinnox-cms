@@ -87,7 +87,6 @@ None.
 | CMS-164 | Linux player image: review, fix and shrink (smaller download, flashed image and root), with a boot test and guards first; bench Pi checks before any release | Michael 24 Dec | - | 24 Dec |
 | CMS-200 | Text app: font size, weight and alignment (joins manifest version 8) | Michael 26 Dec | - | 26 Dec |
 | CMS-102 | Open sign-up phase 3: card payment through Stripe for organisations staff created (Checkout, webhook, one sync path, Customer Portal, Billing page) | Michael 26 Dec | - | 26 Dec |
-| CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | - | 27 Dec |
 | CMS-3 | Apps that use outside data (weather and similar); needs the P2-06 threat review first | Michael 27 Dec | - | 27 Dec |
 | CMS-189 | Media worker hardening: refuse uploads if the sandbox fails, limit ffprobe, fix the PDF library, scan image and C helper; then plan a Rust trial | Michael 27 Dec | - | 27 Dec |
 
@@ -102,6 +101,7 @@ None.
 | CMS-185 | Wayfinding on screens: prepare a large map about three times faster, same routes; its time on the Pi 5 still to measure | Michael 26 Dec | #356 | 26 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-199 | Schedules: optional start and end dates on an event (manifest version 8 with its base) | Michael 26 Dec | #375 | 27 Dec |
+| CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 
 ## Done, last 14 days
 
@@ -205,6 +205,7 @@ None.
 - 27 Dec: Phase 1 written on branch claude/outside-data-apps-f284b6, not pushed: design and P2-06 review in docs/portal-v2/stage-c-outside-data-apps.md, checked by a separate Opus pass. Nothing decided or built; ten decisions wait for Michael (its section 10).
 - 27 Dec: Michael's answers: a separate data fetcher may fetch, on the test server only until its firewall is proven there. WeatherAPI.com's free plan now, the paid plan after the first confirmed customer.
 - 27 Dec: RSS starts with sites TINNOX staff approved. One migration; refreshes are not audited. Only pause, resume and a feed's address go live without a push. No sandboxed frame: these apps draw plain text and numbers only.
+- 27 Dec: 27 Dec: pull request 379 is open for review, nothing merged or deployed: the data fetcher's box for weather (built against stand-ins, no request to the provider) and the design corrected to Michael's answers. The manifest part, migration, API, player and portal wait for the version 9 base.
 
 ### CMS-6
 from: CMS-1
