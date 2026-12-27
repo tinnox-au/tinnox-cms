@@ -15,6 +15,10 @@
 #      place it was told it must not reach, which answered, and the provider, which a network
 #      with no way out cannot reach;
 #   5. the key appears nowhere in the data fetcher's output;
+#   6. Compose, with the real compose files, does what a release counts on: the container is made
+#      and not started, with restart "no"; a one-off container of the same service then runs
+#      beside it under a name of its own, with the same address and settings, and is gone
+#      afterwards; and nothing has started the made container;
 # and prints the memory the data fetcher holds.
 #
 # It does not check the server's firewall: infra/deploy/data-fetcher/firewall-check.sh does.
@@ -32,7 +36,16 @@ readonly PROVIDER_ADDRESS=172.31.249.2
 cd "$(dirname "$0")/.."
 
 work=$(mktemp -d)
+# The real compose files, as a release reads them, under a project of this run's own. The main
+# file's services are never started here; its variables only have to be there.
+compose() {
+  PORTAL_HOST=a PLAYER_HOST=b MAP_HOST=c WEB_IMAGE=none API_IMAGE=none WORKER_IMAGE=none \
+    API_ENV_FILE=/dev/null DATA_FETCHER_IMAGE="$IMAGE" DATA_FETCHER_ENV_FILE="$work/data-fetcher.env" \
+    docker compose --project-name "$NAME" --file infra/deploy/compose.yml \
+    --file infra/deploy/compose.data-fetcher.yml "$@"
+}
 cleanup() {
+  compose down --volumes >/dev/null 2>&1 || true
   docker rm -f "$NAME-provider" "$NAME-fetcher" >/dev/null 2>&1 || true
   docker volume rm -f "$NAME-exchange" >/dev/null 2>&1 || true
   docker network rm "$NAME" >/dev/null 2>&1 || true
@@ -140,5 +153,25 @@ requests=$(docker logs "$NAME-provider" 2>&1 | grep -c '^GET /v1/forecast.json k
 [ "$requests" -ge 1 ] || fail 'the stand-in saw no request'
 [ "$requests" -le 4 ] || fail "the stand-in saw $requests requests in under two minutes: more than one a slot"
 
-echo "memory: $(docker stats --no-stream --format '{{.MemUsage}}' "$NAME-fetcher")"
+memory=$(docker stats --no-stream --format '{{.MemUsage}}' "$NAME-fetcher")
+
+echo '6. Compose: made and not started; a one-off beside it; nothing starts the made one'
+docker rm -f "$NAME-fetcher" >/dev/null
+printf 'WEATHER_API_KEY=%s\nDATA_FETCHER_MUST_NOT_REACH=10.20.1.7:443\n' "$KEY" >"$work/data-fetcher.env"
+compose up --no-start --no-deps data-fetcher >/dev/null 2>&1 || fail 'Compose could not make the container'
+made=$(docker inspect --format '{{.State.Status}} {{.HostConfig.RestartPolicy.Name}}' tinnox-cms-data-fetcher)
+[ "$made" = 'created no' ] || fail "the made container is \"$made\", not \"created no\""
+# The one-off runs a harmless command in place of the self-test, which in production mode would
+# try the real provider: what is proved here is Compose, not the network box.
+said=$(compose run --rm --no-deps -T --entrypoint node data-fetcher -e \
+  "console.log(require('os').networkInterfaces().eth0[0].address, process.env.NODE_ENV, process.env.NODE_OPTIONS)" 2>/dev/null | tail -n 1)
+[ "$said" = '172.30.8.2 production --max-old-space-size=64' ] ||
+  fail "the one-off container said \"$said\": not the service's address and fixed settings"
+left=$(docker ps -a --filter "label=com.docker.compose.project=$NAME" \
+  --filter label=com.docker.compose.service=data-fetcher --format '{{.Names}} {{.State}}')
+[ "$left" = 'tinnox-cms-data-fetcher created' ] ||
+  fail "after the one-off there is \"$left\": only the made container, still not started, was wanted"
+compose down --volumes >/dev/null 2>&1
+
+echo "memory: $memory"
 echo 'data fetcher image check passed'
