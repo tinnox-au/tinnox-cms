@@ -36,7 +36,8 @@ export const DEFAULT_SYNC_TIMINGS: SyncTimings = {
 export type CycleResult =
   /** The server confirmed the player already has the desired publication, or nothing is published. */
   | { readonly kind: 'up_to_date' }
-  | { readonly kind: 'activated'; readonly publicationId: string }
+  /** `repair`: the publication was active before too, with files gone from the cache. */
+  | { readonly kind: 'activated'; readonly publicationId: string; readonly repair?: true }
   /** The server could not be reached or answered with an error. Nothing changed. */
   | {
       readonly kind: 'unreachable';
@@ -135,7 +136,9 @@ export async function syncCycle(deps: SyncDeps): Promise<CycleResult> {
 
     deps.onAttempt?.(manifest.publicationId);
     const outcome = await stagePublication(manifest, deps);
-    if (outcome.kind === 'activated') return outcome;
+    if (outcome.kind === 'activated') {
+      return manifest.publicationId === activeId ? { ...outcome, repair: true } : outcome;
+    }
     if (outcome.kind === 'failed') {
       deps.report(outcome.error);
       return {
@@ -220,7 +223,7 @@ export class SyncLoop {
   readonly #deps: SyncDeps;
   readonly #timings: SyncTimings;
   readonly #onRevoked: () => void;
-  readonly #onActivated: (publicationId: string) => void;
+  readonly #onActivated: (publicationId: string, repair: boolean) => void;
   readonly #onSettled: (result: CycleResult) => void;
   #wake: AbortController | null = null;
   #wakeRequested = false;
@@ -238,7 +241,8 @@ export class SyncLoop {
     deps: SyncDeps,
     handlers: {
       onRevoked(): void;
-      onActivated(publicationId: string): void;
+      /** `repair`: the publication was active before too (CycleResult). */
+      onActivated(publicationId: string, repair: boolean): void;
       /** Every finished cycle, after onActivated. */
       onSettled?(result: CycleResult): void;
     },
@@ -255,8 +259,8 @@ export class SyncLoop {
     this.#onRevoked = () => {
       handlers.onRevoked();
     };
-    this.#onActivated = (publicationId) => {
-      handlers.onActivated(publicationId);
+    this.#onActivated = (publicationId, repair) => {
+      handlers.onActivated(publicationId, repair);
     };
     this.#onSettled = (result) => {
       handlers.onSettled?.(result);
@@ -336,7 +340,9 @@ export class SyncLoop {
         this.#deps.report(error);
         result = { kind: 'update_failed', error, publicationId: null };
       }
-      if (result.kind === 'activated') this.#onActivated(result.publicationId);
+      if (result.kind === 'activated') {
+        this.#onActivated(result.publicationId, result.repair === true);
+      }
       this.#onSettled(result);
 
       counters = nextCounters(counters, result);
