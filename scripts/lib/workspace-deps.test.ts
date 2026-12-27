@@ -48,6 +48,7 @@ const UNIT_KIND: Readonly<Record<string, 'node' | 'browser' | 'development'>> = 
   '.': 'development',
   tests: 'development',
   'apps/api': 'node',
+  'apps/data-fetcher': 'node',
   'apps/media-worker': 'node',
   'apps/player-supervisor': 'node',
   'apps/player-web': 'browser',

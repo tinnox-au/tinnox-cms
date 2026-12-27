@@ -125,6 +125,15 @@ jobs:
           build release
           build media-worker
           build web
+          # The data fetcher (CMS-3) has a repository only once the delivery stack was updated
+          # (infra/aws/delivery.yml). Until then it is not built, and a release cannot switch
+          # weather on: release.sh pulls this image only where weather is on, and fails there.
+          if aws ecr describe-images --repository-name tinnox-cms/data-fetcher --max-items 1 \
+            >/dev/null 2>&1; then
+            build data-fetcher
+          else
+            echo 'no repository tinnox-cms/data-fetcher that this role can read: the data fetcher image is not pushed'
+          fi
 
       - name: Release on the server
         run: |
