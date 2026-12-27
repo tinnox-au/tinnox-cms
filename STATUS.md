@@ -1261,3 +1261,4 @@ from: CMS-17
 - 27 Dec: Design note open as a proposal, pull request 394: seven questions for Michael in section 12. Nothing is built; the server and portal part waits for the answers.
 - 27 Dec: Player groundwork open as a draft, pull request 395: the player can give a video its sound, with the setting fixed at muted, so no screen changes. Independent review and CI still running. Not tried on a Raspberry Pi.
 - 27 Dec: Linux side: proposal open for review, pull request 396. In a container the image's Chromium plays videos with sound; framed web pages would be heard too unless blocked. Not tried on a Pi: a 15-minute listening test waits for Michael.
+- 27 Dec: Player groundwork, pull request 395: reviewed, fixes in, ready for Michael's review, CI queued. Still fixed at muted. To decide before sound goes on: silence a second zone's video while the full-screen fault slate covers it (recommended: yes).
