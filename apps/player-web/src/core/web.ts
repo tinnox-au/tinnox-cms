@@ -37,6 +37,11 @@ export interface WebFeatures {
    * has no such test, so true. Null while the device has not answered, which is never a yes.
    */
   readonly touch: boolean | null;
+  /**
+   * Sound may be played (CMS-242): the device's image has `sound-1`. A Chrome tab is asked by
+   * trying, so true. Null while the device has not answered, which is never a yes.
+   */
+  readonly sound: boolean | null;
 }
 
 /** Where a web item is to play. */

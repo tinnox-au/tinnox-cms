@@ -34,7 +34,7 @@ import { MemoryPlayQueue } from './core/play-queue.ts';
 import { PlayRecorder } from './core/play-recorder.ts';
 import { PlaySender } from './core/play-sender.ts';
 import { PlaybackSession } from './core/session.ts';
-import { ScreenSound } from './core/sound.ts';
+import { ScreenSound, SILENT } from './core/sound.ts';
 import { WebGate, WebWindowTurns } from './core/web.ts';
 import { SyncLoop } from './core/sync.ts';
 import { schedulePick } from './core/time-rules.ts';
@@ -58,6 +58,7 @@ import type {
   StorageLoss,
 } from './platform/platform.ts';
 import { selectedPlatform } from './platform/selected.ts';
+import { openSoundOutput } from './platform/sound-output.ts';
 import { Diagnostics, type DiagnosticsModel } from './ui/diagnostics.ts';
 import { EmergencyLayer } from './ui/emergency-layer.ts';
 import { DomPresenter, FADE_MS, type PresenterKiosk, type PresenterWeb } from './ui/presenter.ts';
@@ -117,6 +118,8 @@ interface Session {
   readonly emergency: EmergencyState;
   /** Visitors' touch sessions (CMS-118), in memory only, for what ends them all at once. */
   readonly kiosks: KioskSessions;
+  /** What of the videos is heard (CMS-242): the last setting is in memory only. */
+  readonly sound: ScreenSound;
   /**
    * Play records (CMS-16, stage-c-playback-report.md): the recorder of every zone, the queue in
    * memory (decision E) and the sender. Dropped with the session: a revoke, a reset or a new
@@ -178,7 +181,7 @@ export class PlayerApp {
   #persisted: boolean | null = null;
   #leadership: LeadershipMode | 'waiting' = 'waiting';
   /**
-   * This page's run, drawn once leadership is won and sent in every heartbeat of version 3: two
+   * This page's run, drawn once leadership is won and sent in every heartbeat from version 3 on: two
    * pages that send one credential in turn show as runs that return (copied players,
    * docs/licence-copied-players-design.md section 6.2). Memory only: never stored, logged, shown
    * or sent on another route, so a reload draws a new one.
@@ -624,7 +627,20 @@ export class PlayerApp {
     // A screen with a content rectangle that cannot be drawn at scale 1 is fitted, and says so in
     // the errors list (CMS-87): unattributed, so it is reported while it lasts (led-fit.ts).
     const misfit = new MisfitReporter();
-    const stage = new DomStage(this.#stage, (placement, window) => {
+    const { monotonicClock: steady } = this.#environment;
+    const every = (ms: number, run: () => void): (() => void) => {
+      const timer = setInterval(run, ms);
+      return () => {
+        clearInterval(timer);
+      };
+    };
+    const sound = new ScreenSound({ open: openSoundOutput, now: () => steady.now(), every });
+    // A video may play on behind the screen that follows the session.
+    signal.addEventListener('abort', () => {
+      sound.end();
+    });
+    const stage = new DomStage(this.#stage, (placement, window, hidden) => {
+      sound.hide(hidden);
       const message = misfit.note(placement, window, this.#environment.monotonicClock.now());
       if (message === null) return;
       this.#report(
@@ -661,17 +677,10 @@ export class PlayerApp {
       timers: { sleep, now: () => this.#environment.monotonicClock.now() },
     };
     const kiosks = new KioskSessions();
-    const sound = new ScreenSound();
-    const { monotonicClock: steady } = this.#environment;
     const kiosk: PresenterKiosk = {
       clock: {
         now: () => steady.now(),
-        every: (ms, run) => {
-          const timer = setInterval(run, ms);
-          return () => {
-            clearInterval(timer);
-          };
-        },
+        every,
       },
       sessions: kiosks,
       // The one thing a session may leave behind (section 8.8): a fixed sentence, which waits for
@@ -703,7 +712,8 @@ export class PlayerApp {
         if (shown !== null) kiosks.hold();
         else kiosks.release();
         // Videos play on under a message, without their sound (CMS-242).
-        if (shown !== null) sound.hold();
+        if (shown !== null) sound.hold('message');
+        else sound.release('message');
         // A message stops every web item first (CMS-18, section 3.3): the device's web window
         // is told to hide, then every frame leaves the page, and none is prepared or shown
         // until the message is gone. Whether the message can be drawn changes nothing of that.
@@ -715,8 +725,6 @@ export class PlayerApp {
         this.#updateObscured();
         // Report what is drawn now, after the minimum gap (section 6).
         this.#session?.heartbeat.notifyChange();
-        // A session that has ended keeps its silence: a video may play on behind the next screen.
-        if (shown === null && this.#session?.emergency === emergency) sound.release();
       },
     });
     /** The message covers the active manifest's content rectangle (section 1.2). */
@@ -861,7 +869,19 @@ export class PlayerApp {
         // there would read as a delivery fault on every screen until the API has version 2.
         console.warn(`player: ${error.message}`);
       },
+      onVersion: (version) => {
+        // Below version 4 no reply could mute the screen, so it is silent.
+        if (version < 4) sound.set(SILENT);
+      },
       onResponse: (response, sent) => {
+        if ('sound' in response) {
+          sound.set(response.sound);
+          // The image does not change while it runs, and the platform keeps its answer.
+          if (!response.sound.muted)
+            void this.#platform.web.features().then((features) => {
+              sound.allow(features.sound === true);
+            });
+        }
         // Only a reply to version 2 or later speaks of messages. A version 1 reply (after a server
         // refused version 2) names none and clears none: the message is left to its countdown.
         if (sent.version >= 2 && 'emergency' in response) {
@@ -911,6 +931,7 @@ export class PlayerApp {
       stage,
       emergency,
       kiosks,
+      sound,
       plays: { recorder: playRecorder, queue: playQueue, sender: playSender },
       release: () => deviceApi.releaseRegistration(RELEASE_TIMEOUT_MS),
       staging: null,
@@ -946,6 +967,7 @@ export class PlayerApp {
         session.nothingDue = false;
         this.#machine.dispatch({ type: 'ITEM_STARTED' });
         this.#screens.hide();
+        session.sound.release('fault');
         if (publicationChanged) {
           session.heartbeat.notifyChange();
           // The first item of the new version is now on screen and the presenter has
@@ -975,6 +997,8 @@ export class PlayerApp {
         session.nothingDue = false;
         this.#machine.dispatch({ type: 'PLAYBACK_FAILED' });
         this.#screens.slate(displayName, FAULT_TEXT);
+        // Another zone may play on behind it.
+        session.sound.hold('fault');
         session.heartbeat.notifyChange();
         break;
       case 'no_content':
@@ -987,6 +1011,7 @@ export class PlayerApp {
         // Outside working hours or windows the stage stays black: this is planned, not waiting.
         if (event.reason === 'not_now') this.#screens.hide();
         else this.#screens.slate(displayName, WAITING_TEXT);
+        session.sound.release('fault');
         break;
     }
   }
@@ -1052,6 +1077,7 @@ export class PlayerApp {
       online: navigator.onLine,
       // What is drawn, not what was named: a message that could not be drawn is not reported.
       emergencyId: this.#emergencyLayer.shownId,
+      sound: session.sound.state,
     };
   }
 
@@ -1265,11 +1291,12 @@ export class PlayerApp {
           ['Last heartbeat accepted', hb.lastAcceptedAt ?? 'not yet'],
           [
             'Heartbeat version',
-            session.heartbeat.version === 3
-              ? '3'
-              : session.heartbeat.version === 2
-                ? '2 (the server refused version 3; version 3 is tried again every hour)'
-                : '1 (the server refused version 2; emergency messages are off; version 3 is tried again every hour)',
+            {
+              4: '4',
+              3: '3 (the server refused version 4; videos play without sound; version 4 is tried again every hour)',
+              2: '2 (the server refused version 3; videos play without sound; version 4 is tried again every hour)',
+              1: '1 (the server refused version 2; videos play without sound and emergency messages are off; version 4 is tried again every hour)',
+            }[session.heartbeat.version],
           ],
           ['Heartbeat sequence', hb.lastSeq === null ? '—' : String(hb.lastSeq)],
           ['Heartbeat problem', hb.lastFailure ?? 'none'],

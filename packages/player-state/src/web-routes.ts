@@ -1,7 +1,7 @@
 // The web window's interface (CMS-18; docs/portal-v2/stage-c-web-pages.md, section 3.2): the
 // device player asks the supervisor to prepare, show and hide one web page in a second browser
 // under its own user (window mode), and reads which of the two web features the device's image
-// has (section 3.5), and whether it is a touch image (CMS-118). Every route is behind every refusal of the supervisor's guard (the local
+// has (section 3.5), whether it is a touch image (CMS-118), and whether it can play sound (CMS-242). Every route is behind every refusal of the supervisor's guard (the local
 // header, the Host, Origin and Sec-Fetch-Site checks, no preflight), so a page in a frame cannot
 // call them. The supervisor builds its routes from this table and the device player its client,
 // as for the state interface. The handlers, the lease and the request file are the supervisor's
@@ -40,6 +40,13 @@ export type WebImageFeature = (typeof WEB_IMAGE_FEATURES)[number];
  * says true; no answer means no touch.
  */
 export const TOUCH_IMAGE_FEATURE = 'touch-1';
+
+/**
+ * The image feature of sound (CMS-242; docs/sound-on-screens-design.md, section 3): the image's
+ * browser may play it. A page cannot see that an older image mutes its browser, so it goes by this
+ * name alone. Like those above it is never in a release's `imageFeatures`. No image lists it yet.
+ */
+export const SOUND_IMAGE_FEATURE = 'sound-1';
 
 /**
  * The web window's state, as root's service writes it from the unit's state (one word in a
@@ -83,6 +90,8 @@ export const WebStatusResponseSchema = z
         'web-frame-1': z.boolean(),
         /** Absent from a supervisor older than the page: no touch, and the web features still count. */
         [TOUCH_IMAGE_FEATURE]: z.boolean().optional(),
+        /** Absent as touch may be: no sound, and the other features still count. */
+        [SOUND_IMAGE_FEATURE]: z.boolean().optional(),
       })
       .strict(),
   })
