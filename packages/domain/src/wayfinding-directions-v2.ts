@@ -1593,9 +1593,17 @@ const NOT_FOR_ALL = new RegExp(
 /** The words of a place that is a way out, whatever kind of place it is. */
 const WAY_OUT = /\b(exits?|way out)\b/;
 
-/** Whether a person told `name` could take `other` for it: the same words, or among others. */
+/** The words two names are compared by: "The Terrace" and "Terrace" are one name to a person. */
+const wordsOf = (name: string): string => normaliseWayfindingSearch(name).replace(/^the /, '');
+
+/**
+ * Whether a person told `name` could take `other` for it: the same words, or among others. "The
+ * exit" could be any way out.
+ */
 function couldMean(name: string, other: string): boolean {
-  return ` ${normaliseWayfindingSearch(other)} `.includes(` ${normaliseWayfindingSearch(name)} `);
+  const words = wordsOf(name);
+  const others = normaliseWayfindingSearch(other);
+  return ` ${others} `.includes(` ${words} `) || (words === 'exit' && WAY_OUT.test(others));
 }
 
 /** A thing near where a person sets off, before its side is judged. */
@@ -1697,7 +1705,7 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
       (route.vehicleHeightM === null || maxHeightM === null || maxHeightM > route.vehicleHeightM);
     const anotherDoor = places.some(
       (place) =>
-        (place.kind === 'entrance' || WAY_OUT.test(normaliseWayfindingSearch(place.name))) &&
+        (place.kind === 'entrance' || couldMean('exit', place.name)) &&
         distanceM(place.xy, door.xy) > d.landmarkAtM,
     );
     if (leads && leaves && forAll && fits && !anotherDoor) {
@@ -1728,16 +1736,18 @@ interface Said extends WayfindingStepNameV2 {
 /**
  * Whether directions that say all of `said` may set a person off by `thing` too. Not when its name
  * could be taken for another thing's that they name, or that one's for it: they would not know
- * which is meant. The same thing may be named again in another step, but not as what the cue's own
- * sentence leads to ("with the exit on your left and walk about 4 metres to the exit").
+ * which is meant. A path, a level or a building is taken for it only by the very same name: "with
+ * the exit behind you and walk along West Exit" sends nobody wrong. The same thing may be named
+ * again in another step, but not as what the cue's own sentence leads to ("with the exit on your
+ * left and walk about 4 metres to the exit").
  */
 function maySay(ctx: Context, thing: CueThing, said: readonly Said[]): boolean {
   const { graph, route } = ctx;
-  const words = normaliseWayfindingSearch(thing.place?.name ?? 'exit');
+  const cue = thing.place?.name ?? 'exit';
   return said.every(({ role, ref, name, here }) => {
-    const other = normaliseWayfindingSearch(name).replace(/^the /, '');
-    if (role === 'path' || role === 'level' || role === 'building') return other !== words;
-    if (!couldMean(words, other) && !couldMean(other, words)) return true;
+    if (role === 'path' || role === 'level' || role === 'building')
+      return wordsOf(name) !== wordsOf(cue);
+    if (!couldMean(cue, name) && !couldMean(name, cue)) return true;
     if (role === 'connector') return ref === thing.connector && !here;
     const place = item(graph.places, graph.placeIndex(ref ?? '') ?? -1);
     const same =
