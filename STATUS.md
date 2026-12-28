@@ -1221,6 +1221,9 @@ Merged 28 Dec 2026 with all required checks green; the picture stays in the brow
 ### CMS-216
 from: CMS-206
 
+**Notes**
+- 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
+
 ### CMS-217
 from: CMS-206
 
