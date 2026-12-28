@@ -40,6 +40,20 @@ Put the more important event above any other event that runs at the same time.
 
 ![Event 1 runs from 10 pm on Friday to 2 am the next day. It has priority over Event 2 from 10 pm to 11 pm. Arrows on the right change the order.](images/overnight.png)
 
+## Check the week in the calendar
+
+See which event has priority at each time. **Week calendar** is at the top of the schedule and includes changes you haven’t saved. You can’t edit events in it.
+
+1. Find the day and time you want to check. On a phone, select a day to see it. The calendar uses the 24-hour clock, so 10 pm is 22:00.
+2. Read the name in the block. In the gaps between blocks, the default playlist plays.
+3. Look for a note such as **Hides event 2**. That event runs at the same time but is lower in the list.
+4. Select a block to go to its event under **Events**. Change the event there, then select **Save**.
+5. Use **Previous week** and **Next week** to check other dates. Select **This week** to come back.
+
+The calendar leaves out unfinished events and lists their numbers. It assumes that all content is available and that the screen is within its [working hours](screens.md#set-working-hours).
+
+If an event says **Events above this one cover all its times**, it plays only when they have nothing to show. Move it up or change its times if you want it to play.
+
 ## Send the schedule to a screen
 
 Make the whole timetable the screen’s assigned content.
