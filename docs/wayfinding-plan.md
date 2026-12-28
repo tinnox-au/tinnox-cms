@@ -2790,3 +2790,14 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **Tests.** Isolation between organisations, the roles, the limits of days and rows, a revoked link, a label that a spreadsheet would read as a formula, and the page in its states in light and dark.
 
 **Not tested:** a real phone, a screen reader, the file in a spreadsheet program, and load, also across several API processes.
+
+### 14.71 Places of one name told apart on the phone (CMS-181, phone half, 28 December 2026)
+
+When 2 to 20 public places of one level would be listed alike (the same name and the same line under it), the phone page adds "near" and a landmark to that line, in the lists and on the trip card: "Ground · near Bean Theory".
+
+- The landmark is the nearest public place within 50 m, in a straight line, whose name no other place of the level has. It is a shop, food, a café, a library, an information desk, a room, an office, an entrance, a gate, a dock or a weighbridge. "Near" does not say that there is a way through.
+- Names are compared as they look: capitals, runs of spaces, invisible characters and the way an accent is stored make no difference.
+- Places of a group with the same nearest landmark get no words, nor does a place with none in range. An emergency place never gets them and is never the landmark. A hidden place has no effect.
+- The map, its search, its routes and shared addresses are unchanged.
+
+**Limits.** A map made for it, with thousands of landmarks in a ring around thousands of places of shared names, took about 2 seconds to list on a desktop computer; a dense grid of the same size took 54 ms. Not measured on a phone. The touch kiosk's list still shows the name and level only: that half of the card is open and needs a player release.
