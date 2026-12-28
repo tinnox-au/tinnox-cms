@@ -2669,7 +2669,7 @@ The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk,
 | Later directions | 2.7 to 3.3 ms | 2.1 to 2.2 ms |
 | Memory kept after the first | 2.1 MB | 1.0 MB |
 
-**Tests.** Examples for a long front, a shop round a corner, one on both sides of a path, a shape with a hole, a set-off point inside a shape, a wall another way goes in through, an unsure room and a hidden room. The judge of 14.67 now draws rooms too, and reads their walls every 25 cm: 360,000 drawings passed on the final code, and 180,000 turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners. Each rule was taken out in turn and a test failed.
+**Tests.** Examples for a long front, a shop round a corner, one on both sides of a path, a shape with a hole, a set-off point inside a shape, a wall another way goes in through, an unsure room and a hidden room. The judge of 14.67 now draws rooms too, and reads their walls every 25 cm: 360,000 drawings passed on the final code, and 180,000 turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners. The judge itself was too strict in two ways, about once in 90,000 drawings, and is corrected: it read a direction where a walk turns back on itself, and it drew paths that cross underfoot with no junction. The map checker refuses all three maps it failed on. Each rule was taken out in turn and a test failed.
 
 **Known limits.**
 

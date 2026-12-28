@@ -1486,11 +1486,14 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
                 expect(isSo(said, stand, minus(p, from), part, -CLEAR)).toBe(false);
           }
           // ...nor does it come to be as they walk on, facing half a metre ahead.
+          // Where they turn back on themselves at a junction, half a metre on is where they are.
           if (said === 'on your left' || said === 'on your right') {
             for (let n = 0; n + 5 < walk.length; n += 1) {
               const at = walk[n] ?? from;
+              const facing = minus(walk[n + 5] ?? at, at);
+              if (size(facing) < 0.15) continue;
               for (const part of [thing, ...walls])
-                expect(isSo(said, at, minus(walk[n + 5] ?? at, at), part)).toBe(false);
+                expect(isSo(said, at, facing, part)).toBe(false);
             }
           }
         }
