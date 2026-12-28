@@ -111,7 +111,6 @@ None.
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
-| CMS-244 | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | Michael 28 Dec | - | 28 Dec |
 | CMS-248 | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | Michael 28 Dec | - | 28 Dec |
 
 ## In review
@@ -136,6 +135,7 @@ None.
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
 | CMS-245 | 28 Dec | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
+| CMS-244 | 28 Dec | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | #408 |
 | CMS-219 | 28 Dec | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | #418 |
 | CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
@@ -1344,6 +1344,9 @@ from: CMS-243
 - 28 Dec: 28 Dec: pull request 406 is merged (directions say which way to set off). The second part, 408 (a shop's shape), is in independent review. The card stays open until both are in; both go in before the next player release.
 - 28 Dec: Review of 408: nothing wrong is new, but two ways to draw a shop are still said wrongly (two rooms of one name; its point in another area) and an extreme map could hang the page. Being fixed in 408 before it is merged.
 - 28 Dec: Last review of 408 agrees to the merge: no false sentence in 19,965 on random maps, both centres equal. It is merged when its checks pass. Four missing tests are noted on CMS-213.
+
+**Evidence**
+406 and 408 are on main; the last independent review of 408 found no false sentence on random maps and both demo centres unchanged; all checks passed. Not deployed yet; kiosks get it with the next player release.
 
 ### CMS-245
 
