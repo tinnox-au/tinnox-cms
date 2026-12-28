@@ -2772,3 +2772,21 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **Tests.** The matching as a function of its own, and the editor in Chromium with invented plans: the controls by keyboard, touch as the browser emulates it, and accessibility scans in light and dark. One test holds that choosing, moving and turning a picture sends nothing, stores nothing and changes nothing, and that a save after it holds only the place that was moved; it failed with each of four faults put in on purpose.
 
 **Not tested:** a real phone, a screen reader, Safari, Firefox, and a picture of the full 8192 by 8192 pixels.
+
+### 14.70 How often a map's links are opened, by day (CMS-219, 28 December 2026)
+
+**What a member does.** "Opens by day", from Links on a map: the opens of each link for each day, most recent day first, for a range the member chooses, and the same as a CSV file. It starts with today and the 29 days before it. Only days with opens are listed. A revoked link keeps the opens it had. Pull request 418.
+
+**Nothing new is collected.** It reads the daily counts there were (W8 b, section 6.3), a day being the site's day, or UTC for a map without a site. No link's token, no address, and nothing about who opened it. Reading writes no audit row.
+
+**Who.** Every signed-in member who may see the list of links, Viewers too, also when editing Wayfinding is switched off. Another organisation's map gives the same 404 as a map that was never there.
+
+| Limit | Value |
+|---|---|
+| Range | 92 days, both dates included |
+| Rows | 5,000; past it the report is refused whole, so that a file is always complete |
+| Requests, for each member and each of the two addresses | 30 a minute, and two at the same time in one API process |
+
+**Tests.** Isolation between organisations, the roles, the limits of days and rows, a revoked link, a label that a spreadsheet would read as a formula, and the page in its states in light and dark.
+
+**Not tested:** a real phone, a screen reader, the file in a spreadsheet program, and load, also across several API processes.
