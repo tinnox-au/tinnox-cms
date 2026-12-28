@@ -2599,7 +2599,7 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field, storage or change of the content policy.
 
-### 14.68 A floor plan picture behind "Edit places" (CMS-215, 28 December 2026)
+### 14.69 A floor plan picture behind "Edit places" (CMS-215, 28 December 2026)
 
 **What a member does.** In "Edit places", one PNG or JPEG for each level, drawn under its rooms, paths and places, to see where a place belongs. It starts in the middle of the level's outline, as large as fits, at half opacity and in its own proportions. It is lined up by two points: a point of the picture and the same point of the map, twice, which scales, turns and moves it without bending it. Or by numbers, with the keyboard alone: how far its middle is from the level's and its width, in metres, and its clockwise turn, in degrees. It can be faded, hidden, fitted again, replaced or removed. Another level has its own.
 
