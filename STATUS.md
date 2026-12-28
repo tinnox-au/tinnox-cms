@@ -1302,6 +1302,7 @@ from: CMS-218
 
 **Notes**
 - 28 Dec: Also from the last review of pull request 390, all Low: correct plan 14.62 (a destination's name can lie partly under the no-internet line on a wide screen); a test at 1366x768 with 150 % text; the pin under the level buttons on 2 routes.
+- 28 Dec: 28 Dec: pull request 407 is merged. Its second review found one Medium (on a narrow screen with no internet, the arrow keys scroll the page away from the place they reach) and three Low: a small follow-up pull request is in work.
 
 ### CMS-244
 from: CMS-243
