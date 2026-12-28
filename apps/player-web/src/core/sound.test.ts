@@ -148,6 +148,8 @@ function screen(setting: DisplaySound | null = ON, views = zones([VIDEO])) {
     sound,
     show,
     ticks: () => tick !== null,
+    /** A look right after the last one: a busy page runs a late timer and the next one together. */
+    look: () => tick?.(),
     pass: (ms: number) => {
       for (let left = ms; left > 0; left -= SOUND_TICK_MS) {
         nowMs += SOUND_TICK_MS;
@@ -397,6 +399,30 @@ describe('a screen that may not play sound', () => {
   });
 });
 
+describe('a busy device', () => {
+  it('does not take an output for broken because two looks at it came at once', () => {
+    const at = heard();
+    at.look();
+    at.look();
+    at.pass(SOUND_TICK_MS);
+    at.look();
+    expect(at.outputs).toHaveLength(1);
+    expect(at.shown.video.muting).toEqual([false]);
+  });
+
+  it('waits for an output that is slow to start, and plays the picture on meanwhile', () => {
+    const at = screen();
+    at.outputs[0]!.dead = true;
+    const { video } = at.show();
+    at.pass(5_000);
+    expect(video).toMatchObject({ muting: [], currentTime: 5 });
+    at.outputs[0]!.dead = false;
+    at.pass(SOUND_TICK_MS);
+    expect(video.muted).toBe(false);
+    expect(at.outputs).toHaveLength(1);
+  });
+});
+
 describe('an output that breaks', () => {
   it('that says so: the video is muted at once, plays on, and is heard again from a new element', () => {
     const at = heard();
@@ -404,7 +430,10 @@ describe('an output that breaks', () => {
     at.outputs[0]!.running = false;
     at.outputs[0]!.onChange();
     expect(video.muted).toBe(true);
-    at.pass(SOUND_RETRY_MS);
+    // More than the 5 seconds for which a browser keeps a broken output.
+    at.pass(6_000);
+    expect(at.outputs).toHaveLength(1);
+    at.pass(SOUND_RETRY_MS - 6_000);
     expect(at.shown).toMatchObject({ video, replaced: 0 });
     expect(at.sound.state).toBe('on');
     at.pass(2 * SOUND_TICK_MS);
@@ -413,12 +442,12 @@ describe('an output that breaks', () => {
     expect(at.shown.video.currentTime).toBeGreaterThan(SOUND_RETRY_MS / 1000);
   });
 
-  it('that says nothing: seen within a second, and the picture never stands still again while it is dead', () => {
+  it('that says nothing: seen in 1.5 seconds, and the picture never stands still again while it is dead', () => {
     const at = heard();
     const { video } = at.shown;
     at.how.dead = true;
     at.outputs[0]!.dead = true;
-    at.pass(SOUND_TICK_MS);
+    at.pass(1_500);
     expect(video.muted).toBe(true);
     const from = video.currentTime;
     at.pass(120_000);
@@ -430,7 +459,7 @@ describe('an output that breaks', () => {
     expect(at.outputs.length).toBeLessThanOrEqual(1 + 120_000 / SOUND_RETRY_MS);
     expect(at.outputs.slice(0, -1).every(({ closed }) => closed)).toBe(true);
     at.how.dead = false;
-    at.pass(SOUND_RETRY_MS + STILL_MS + SOUND_TICK_MS);
+    at.pass(2 * SOUND_RETRY_MS + SOUND_TICK_MS);
     expect(at.shown).toMatchObject({ replaced: 1, video: { muted: false } });
   });
 

@@ -101,9 +101,9 @@ export class ScreenSound {
   #live = false;
   /** An output ran in this page: one that does not run is then broken, not refused. */
   #ran = false;
-  /** The output's seconds when last looked at, and when it was opened. */
+  /** The output's seconds when last looked at, and since when they have been that. */
   #seconds = 0;
-  #openedAt = 0;
+  #secondsSince = 0;
   /** No output is opened before this. */
   #notBefore = 0;
   #refused = false;
@@ -221,7 +221,7 @@ export class ScreenSound {
 
   #open(): void {
     if (!this.#wanted || this.#output !== null || this.#deps.now() < this.#notBefore) return;
-    this.#openedAt = this.#deps.now();
+    this.#secondsSince = this.#deps.now();
     this.#stopTicking ??= this.#deps.every(SOUND_TICK_MS, () => {
       this.#tick();
     });
@@ -233,7 +233,7 @@ export class ScreenSound {
       this.#seconds = output.currentTime;
     } catch {
       this.#refused = true;
-      this.#notBefore = this.#openedAt + SOUND_RETRY_MS;
+      this.#notBefore = this.#secondsSince + SOUND_RETRY_MS;
     }
   }
 
@@ -259,19 +259,22 @@ export class ScreenSound {
   #lookAtOutput(): void {
     const output = this.#output;
     if (output === null) return;
-    const moved = output.running && output.currentTime > this.#seconds;
-    this.#seconds = output.currentTime;
-    if (moved) {
+    // By the time that has passed, not by the look: a busy page looks twice at once.
+    const now = this.#deps.now();
+    if (output.running && output.currentTime > this.#seconds) {
+      this.#seconds = output.currentTime;
+      this.#secondsSince = now;
       if (this.#live) return;
       this.#live = true;
       this.#ran = true;
       this.#refused = false;
       this.#applyAll();
-    } else if (this.#live) {
-      this.#broke();
     } else if (!output.running && !this.#ran) {
       this.#refused = true;
-    } else if (this.#deps.now() - this.#openedAt >= STILL_MS) {
+    } else if (this.#live && !output.running) {
+      this.#broke();
+    } else if (now - this.#secondsSince >= (this.#live ? STILL_MS : SOUND_RETRY_MS)) {
+      // One that has not run yet is given longer: no video waits for it.
       this.#broke();
     }
   }
@@ -307,7 +310,11 @@ export class ScreenSound {
       !this.#live ||
       output?.running !== true
     ) {
-      if (!video.muted) video.muted = true;
+      if (!video.muted) {
+        video.muted = true;
+        // It may have stood still for its output, and goes on now.
+        turn.since = this.#deps.now();
+      }
       return;
     }
     const volume = volumeOf(this.#setting.volume);

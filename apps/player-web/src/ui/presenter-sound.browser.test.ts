@@ -130,9 +130,19 @@ it('plays on what the sound could have broken, and fails the item for any other 
 it('takes a replacement away with its item, also one that is not ready yet', async () => {
   const p = await shown();
   await p.show();
+  let answer = (): void => undefined;
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        answer = done;
+      }),
+  );
   p.at.again();
+  await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1));
   p.presenter.clear();
-  await new Promise((done) => setTimeout(done, 500));
+  answer();
+  await new Promise((done) => setTimeout(done, 200));
+  play.mockRestore();
   expect(p.videos).toHaveLength(1);
   expect(p.root.querySelector('video')).toBeNull();
   p.stage.dispose();

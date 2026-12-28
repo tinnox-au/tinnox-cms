@@ -203,9 +203,7 @@ export class PlaybackSession {
           // Before adopt, which runs before any woken zone reads: so a zone reads the views of
           // the version just read, and a zone that adopt creates is not woken before its first item.
           if (due) zones.wake(manifest);
-          const view = zones.adopt(manifest);
-          deps.sound?.adopt(zones.onStage);
-          return view;
+          return zones.adopt(manifest);
         },
         presenter,
         clock,
