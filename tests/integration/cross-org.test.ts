@@ -1805,6 +1805,26 @@ describe('organisation isolation through the API', () => {
           NOT_FOUND('The map'),
         ),
       ),
+      'GET /api/wayfinding/maps/:id/link-opens': probes(
+        notFound(
+          (x) =>
+            as(
+              'GET',
+              `/api/wayfinding/maps/${x.wayfindingMapId}/link-opens?from=2026-12-01&to=2026-12-31`,
+            ),
+          NOT_FOUND('The map'),
+        ),
+      ),
+      'GET /api/wayfinding/maps/:id/link-opens/export': probes(
+        notFound(
+          (x) =>
+            as(
+              'GET',
+              `/api/wayfinding/maps/${x.wayfindingMapId}/link-opens/export?from=2026-12-01&to=2026-12-31`,
+            ),
+          NOT_FOUND('The map'),
+        ),
+      ),
       'GET /api/wayfinding/maps/:id/screens': probes(
         notFound(
           (x) => as('GET', `/api/wayfinding/maps/${x.wayfindingMapId}/screens`),

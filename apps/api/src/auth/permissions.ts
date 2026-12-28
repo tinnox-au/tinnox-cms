@@ -375,6 +375,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
     'wayfinding.withdraw',
   ),
   [`GET ${ROUTES.wayfindingMapLinksPattern}`]: read(all('org.read')),
+  [`GET ${ROUTES.wayfindingMapLinkOpensPattern}`]: read(all('org.read')),
+  [`GET ${ROUTES.wayfindingMapLinkOpensExportPattern}`]: read(all('org.read')),
   [`GET ${ROUTES.wayfindingMapScreensPattern}`]: read(all('org.read')),
   [`POST ${ROUTES.wayfindingMapLinksPattern}`]: write(
     all('map.link'),

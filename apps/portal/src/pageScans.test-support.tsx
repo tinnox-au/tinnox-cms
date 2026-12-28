@@ -705,6 +705,51 @@ export const PAGE_SCANS = {
   '/*': { at: '/no-such-page', name: 'page not found', ready: heading('Page not found') },
 } satisfies { readonly [P in PagePath]: PageScan };
 
+const mapScan = PAGE_SCANS['/apps/wayfinding/:id'];
+export const LINK_OPENS_SCANS: readonly (PageScan & { serve: () => void })[] = [
+  {
+    name: 'wayfinding link opens',
+    serve: () =>
+      vi.mocked(api.getWayfindingLinkOpens).mockResolvedValue({
+        rows: [{ day: '2026-12-15', linkId: WID(301), label: 'West entrance', opens: 17 }],
+      }),
+    ready: (screen: PageLocators) => screen.getByText('West entrance'),
+  },
+  {
+    name: 'wayfinding link opens, loading',
+    serve: () =>
+      vi.mocked(api.getWayfindingLinkOpens).mockImplementation(() => new Promise(() => undefined)),
+    ready: (screen: PageLocators) => screen.getByText('Loading opens…'),
+  },
+  {
+    name: 'wayfinding link opens, empty',
+    serve: () => vi.mocked(api.getWayfindingLinkOpens).mockResolvedValue({ rows: [] }),
+    ready: (screen: PageLocators) => screen.getByText('No links were opened on these dates.'),
+  },
+  {
+    name: 'wayfinding link opens, error',
+    serve: () => vi.mocked(api.getWayfindingLinkOpens).mockRejectedValue(new Error('Offline')),
+    ready: (screen: PageLocators) => screen.getByText('The report could not be loaded'),
+  },
+  {
+    name: 'wayfinding link opens, too large',
+    serve: () =>
+      vi.mocked(api.getWayfindingLinkOpens).mockRejectedValue(
+        new ApiRequestError({
+          status: 422,
+          code: 'report_too_large',
+          message: 'Choose a shorter date range.',
+          fromApi: true,
+        }),
+      ),
+    ready: (screen: PageLocators) => screen.getByText('This report is too large'),
+  },
+].map((scan) => ({
+  ...scan,
+  at: `${mapScan.at}?opens=day&from=2026-12-01&to=2026-12-31`,
+  features: mapScan.features,
+}));
+
 const SCHEMES = ['light', 'dark'] as const;
 const scanOf = (path: PagePath): PageScan => PAGE_SCANS[path];
 
@@ -1051,6 +1096,7 @@ export const DIRECTORY_PAGE_SCANS: readonly DirectoryPageScan[] = [
  * MID_WIDTH: what the allow-list check of shellScreens.a11y.test.tsx reads.
  */
 export const PAGE_SCAN_NAMES: readonly string[] = [
+  ...LINK_OPENS_SCANS.flatMap((scan) => SCHEMES.map((scheme) => pageScanName(scan, scheme))),
   ...Object.values<PageScan>(PAGE_SCANS).flatMap((scan) =>
     SCHEMES.map((scheme) => pageScanName(scan, scheme)),
   ),

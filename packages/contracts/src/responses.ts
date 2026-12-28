@@ -79,6 +79,7 @@ import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 import {
   WayfindingLinkDtoSchema,
   WayfindingLinkListResponseSchema,
+  WayfindingLinkOpensResponseSchema,
   WayfindingMapScreensResponseSchema,
   WayfindingMapDtoSchema,
   WayfindingMapListResponseSchema,
@@ -141,7 +142,7 @@ const bytes: ResponseContract = responseContract(null, [200, 206, 304]);
  * manifest's hash names.
  */
 const playerFile: ResponseContract = responseContract(WayfindingMapV2Schema, [200, 206, 304]);
-/** A file the server makes on request and streams: 200 with no JSON (the playback CSV files). */
+/** A CSV file the server makes on request: 200 with no JSON. */
 const file: ResponseContract = responseContract(null, [200]);
 
 /**
@@ -277,6 +278,8 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.wayfindingMapPublishPattern}`]: json(WayfindingMapDtoSchema),
   [`POST ${ROUTES.wayfindingMapWithdrawPattern}`]: json(WayfindingMapDtoSchema),
   [`GET ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkListResponseSchema),
+  [`GET ${ROUTES.wayfindingMapLinkOpensPattern}`]: json(WayfindingLinkOpensResponseSchema),
+  [`GET ${ROUTES.wayfindingMapLinkOpensExportPattern}`]: file,
   [`POST ${ROUTES.wayfindingMapLinksPattern}`]: json(WayfindingLinkDtoSchema),
   [`GET ${ROUTES.wayfindingMapScreensPattern}`]: json(WayfindingMapScreensResponseSchema),
   [`POST ${ROUTES.wayfindingLinkRevokePattern}`]: json(WayfindingLinkDtoSchema),

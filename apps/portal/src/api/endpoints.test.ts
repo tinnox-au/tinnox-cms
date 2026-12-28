@@ -1462,6 +1462,20 @@ describe('endpoints: Wayfinding apps (CMS-117, step 3.4)', () => {
     expect(last().path).toBe(`/api/wayfinding/maps/${made.mapId}/versions`);
   });
 
+  it('requests the same link opens dates for the table and the CSV, refusing extra fields', async () => {
+    const range = { from: '2026-10-01', to: '2026-12-31' };
+    const row = { day: range.to, linkId: ID(2), label: 'West gate', opens: 3 };
+    const { api, last } = await harness({ rows: [row] });
+    const path = `/api/wayfinding/maps/${made.mapId}/link-opens`;
+    const query = '?from=2026-10-01&to=2026-12-31';
+    expect(await api.getWayfindingLinkOpens(made.mapId, range)).toEqual({ rows: [row] });
+    expect(last()).toMatchObject({ method: 'GET', path: path + query });
+    expect(await api.getWayfindingLinkOpensExport(made.mapId, range)).toBeInstanceOf(Blob);
+    expect(last()).toMatchObject({ method: 'GET', path: path + '/export' + query });
+    const extra = await harness({ rows: [{ ...row, token: 'unwanted' }] });
+    await expect(extra.api.getWayfindingLinkOpens(made.mapId, range)).rejects.toThrow();
+  });
+
   it('reads the screens that show a map with GET at /api/wayfinding/maps/:id/screens', async () => {
     const answer = {
       current: 1,
