@@ -31,7 +31,8 @@
  *    certificate authority or a proxy. `Accept-Encoding: identity`, and a compressed answer is
  *    refused, so nothing is ever decompressed.
  * 6. Time limits to resolve, to connect, to the headers and in all; the body is cut off at
- *    `maxBytes`, and a longer `Content-Length` is refused before any of it is read.
+ *    `maxBytes`, and a longer `Content-Length` is refused before any of it is read. The body is
+ *    copied into one buffer of that size as it arrives, so the limit bounds memory too.
  *
  * The fixture (tests, and a container in fixture mode: config.ts) changes two things and only
  * together: one name ending in ".test" is answered without DNS, and EVERY connection goes to
@@ -294,16 +295,28 @@ export function createTransport(options: TransportOptions = {}): Transport {
           done({ ok: false, code: 'too_large' });
           return;
         }
-        const chunks: Buffer[] = [];
+        // One buffer of the limit's size, filled as the body arrives. The limit counts bytes,
+        // and a body may come as a quarter of a million chunks of one byte: kept as they came,
+        // each chunk is an object of its own, and they fill the memory though the bytes are few.
+        const body = Buffer.allocUnsafe(maxBytes);
         let size = 0;
         res.on('data', (chunk: Buffer) => {
+          if (size + chunk.length > maxBytes) {
+            done({ ok: false, code: 'too_large' });
+            return;
+          }
+          chunk.copy(body, size);
           size += chunk.length;
-          if (size > maxBytes) done({ ok: false, code: 'too_large' });
-          else chunks.push(chunk);
         });
         res.on('end', () => {
           if (!res.complete) unreachable();
-          else done({ ok: true, status: res.statusCode ?? 0, body: Buffer.concat(chunks) });
+          else {
+            done({
+              ok: true,
+              status: res.statusCode ?? 0,
+              body: Buffer.from(body.subarray(0, size)),
+            });
+          }
         });
       });
       req.end();

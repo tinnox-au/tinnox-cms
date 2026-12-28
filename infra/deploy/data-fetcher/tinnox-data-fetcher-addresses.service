@@ -1,10 +1,13 @@
 # Fills the firewall's two sets that follow the network (addresses.sh). Started by its timer.
 [Unit]
 Description=TINNOX: the addresses the data fetcher may reach
-Requires=tinnox-data-fetcher-firewall.service
+# Wants, not Requires: when the firewall unit has failed, this job must still run. It loads the
+# rules itself, and stops the data fetcher if it cannot (addresses.sh).
+Wants=tinnox-data-fetcher-firewall.service network-online.target
 After=tinnox-data-fetcher-firewall.service network-online.target
-Wants=network-online.target
 
 [Service]
 Type=oneshot
+# A run that hangs (an nft that never answers) is ended, so the timer can start the next one.
+TimeoutStartSec=90
 ExecStart=/etc/tinnox/data-fetcher/addresses.sh

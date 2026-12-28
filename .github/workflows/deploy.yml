@@ -7,7 +7,7 @@
 # hands out credentials for an hour (infra/aws/delivery.yml). The deployment environment
 # asks a reviewer to approve each run before the job starts.
 #
-# What the job may do in AWS: push images to the four repositories, and start the release
+# What the job may do in AWS: push images to the five repositories, and start the release
 # document of the environment with a commit id. What happens on the server is
 # infra/deploy/release.sh of the commit being released.
 #
