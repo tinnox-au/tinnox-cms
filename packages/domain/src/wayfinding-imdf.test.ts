@@ -1275,9 +1275,7 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
     (level.properties as Record<string, unknown>).building_ids = new Array<string>(100).fill(
       IMDF_ID.building,
     );
-    const { report, draft } = quick(() => imported(imdfArchive(files))) as ReturnType<
-      typeof imported
-    >;
+    const { report, draft } = quick(() => imported(imdfArchive(files)));
     expect(dropped(report, IMDF_DROPPED.extraBuilding)).toBe(0);
     expect(find(draft.levels.features, IMDF_ID.ground).properties.building).toBe(IMDF_ID.building);
     // More different ids in one list than the limit is refused.
@@ -1342,9 +1340,7 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
         anchor_id: uuid(400_000 + n),
       }),
     );
-    const { draft, report } = quick(() => imported(imdfArchive(files))) as ReturnType<
-      typeof imported
-    >;
+    const { draft, report } = quick(() => imported(imdfArchive(files)));
     expect(draft.places.features.filter((p) => p.properties.code !== null)).toEqual([]);
     expect(dropped(report, IMDF_DROPPED.code)).toBe(1_000);
   });
