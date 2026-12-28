@@ -53,7 +53,6 @@ None.
 | CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
 | CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec |
 | CMS-223 | Wayfinding gap 4c: open or closed now, and dated offers and events on a place, on the phone (after 4a) | proposed | - | 27 Dec |
-| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | proposed | - | 27 Dec |
 | CMS-225 | Wayfinding gap 5b: import a CAD floor plan (DXF) to trace and turn into rooms (after 2d and 2e) | proposed | - | 27 Dec |
 | CMS-226 | Wayfinding gap 6: opening hours and logos on screens and kiosks, in one player release (after 4a and 4b) | proposed | - | 27 Dec |
 | CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec |
@@ -86,6 +85,7 @@ None.
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | Michael 28 Dec | - | 28 Dec |
 | CMS-6 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 28 Dec |
+| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
