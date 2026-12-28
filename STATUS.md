@@ -45,7 +45,6 @@ None.
 | CMS-168 | Touch kiosk: ask about closures about once a minute, before any customer gets a touch kiosk; until then touch stays off at real sites | proposed | - | 24 Dec |
 | CMS-170 | A device in the field reports when its read-only root or its firewall is not in force (supervisor and CMS contract; from the image review, hardening-F2) | proposed | - | 24 Dec |
 | CMS-177 | Wayfinding bench check, put off: restart the Pi with no network; the map must come back (run sheet S13) | proposed | - | 25 Dec |
-| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | proposed | - | 25 Dec |
 | CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | proposed | - | 25 Dec |
 | CMS-182 | Wayfinding on screens: the designer's look at the map page (names in narrow shops, unused space, font, long directory) | proposed | - | 26 Dec |
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
@@ -118,6 +117,7 @@ None.
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
 | CMS-244 | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | Michael 28 Dec | - | 28 Dec |
+| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | Michael 28 Dec | - | 28 Dec |
 
 ## In review
 
