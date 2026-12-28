@@ -1309,8 +1309,8 @@ from: CMS-17
 - 27 Dec: Michael agreed to all seven recommendations of the design (docs/sound-on-screens-design.md, section 12).
 - 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent.
 - 28 Dec: Merged, not released: design 394, Linux proposal 396 and 402, player groundwork 395, sound setting 397, the setting sent to the players 414. Every screen is muted.
-- 28 Dec: Portal step (row 3): pull request 420, reviewed, green, waits for Michael's yes.
-- 28 Dec: Player step (row 5): pull request 419, both reviews done, merges after 420. Waits for Michael's yes to the two residuals of DEC-59.
+- 28 Dec: Portal step (row 3), the Sound tab and Mute button: pull request 420, merged with all checks green, not released.
+- 28 Dec: Player step (row 5): pull request 419, both reviews done. Michael agreed to the merge; it is being brought up to date with main. The two residuals of DEC-59 are not recorded yet.
 - 28 Dec: Then the Linux image with sound (row 6a) and the end-to-end test (row 7).
 - 27 Dec: On the bench Pi videos send sound to HDMI, also after a pulled cable (docs/linux-player-sound.md). Nobody has listened yet: needs a television with speakers or wired earphones.
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
