@@ -111,7 +111,6 @@ None.
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
-| CMS-248 | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | Michael 28 Dec | - | 28 Dec |
 
 ## In review
 
@@ -132,6 +131,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-248 | 28 Dec | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | #426 |
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
 | CMS-245 | 28 Dec | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
@@ -1370,6 +1370,9 @@ Customer user guide in docs/user-guide on main: eleven pages with pictures of in
 
 **Notes**
 - 28 Dec: Scope: portal only, the list's row menu, with the existing read and create routes. No new route, permission, audit action or migration. Branch outsource/cms-248-duplicate-schedule.
+
+**Evidence**
+Duplicate in the Schedules row menu makes an unassigned copy; reviewed, tested with today's main and merged; planted faults caught
 
 ### CMS-249
 
