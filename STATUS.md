@@ -50,7 +50,6 @@ None.
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
 | CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | proposed | - | 27 Dec |
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
-| CMS-215 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | proposed | - | 27 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
 | CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
@@ -137,6 +136,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
+| CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
@@ -1205,6 +1205,9 @@ Trial made and looked at: keep 2D, defer 3D, because the tilt hides some shop na
 
 ### CMS-215
 from: CMS-206
+
+**Evidence**
+Merged 28 Dec 2026 with all required checks green; the picture stays in the browser, held by a test that watches every request and store; not yet deployed or tried on a physical phone
 
 ### CMS-216
 from: CMS-206
