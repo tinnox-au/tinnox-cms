@@ -87,6 +87,7 @@ import { DeleteFolderDialog, FolderNameDialog } from './features/media/library/F
 import { LeaveWhileUploadingDialog } from './features/media/library/MediaLibrary.tsx';
 import { DocumentPagesDialog } from './features/playlists/editor/DocumentPagesDialog.tsx';
 import { DiscardChangesDialog } from './features/playlists/editor/PlaylistEditor.tsx';
+import { PlaylistPreviewDialog } from './features/playlists/editor/PlaylistPreviewDialog.tsx';
 import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './features/playlists/list/DeletePlaylistsDialog.tsx';
 import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
@@ -829,6 +830,29 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
           await screen.getByRole('button', { name: 'Assign to 1 screen' }).click();
         },
         ready: (screen) => dialog(screen, 'Playlist assigned'),
+      },
+    ],
+  },
+  'features/playlists/editor/PlaylistPreviewDialog.tsx': {
+    scans: [
+      {
+        dialog: 'PlaylistPreviewDialog',
+        name: 'playlist preview',
+        serve: () => {
+          serveLists();
+          vi.mocked(api.listSites).mockResolvedValue([
+            { id: ID(9), name: 'Lobby', timezone: 'Australia/Melbourne' },
+          ]);
+        },
+        element: () => (
+          <Host>
+            <PlaylistPreviewDialog
+              items={[{ key: 'clock', source: 'app', app: app(1), durationText: '60' }]}
+              onClose={noop}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByRole('button', { name: /Pause|Play/ }),
       },
     ],
   },
