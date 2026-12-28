@@ -1358,3 +1358,8 @@ Merged 28 Dec 2026 with all required checks green; a real picture, video, app an
 
 **Evidence**
 Customer user guide in docs/user-guide on main: eleven pages with pictures of invented data, checked against the portal's code; live first sign-in steps not yet tried with a new account
+
+### CMS-248
+
+**Notes**
+- 28 Dec: Scope: portal only, the list's row menu, with the existing read and create routes. No new route, permission, audit action or migration. Branch outsource/cms-248-duplicate-schedule.
