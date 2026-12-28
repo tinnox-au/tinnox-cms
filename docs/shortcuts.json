@@ -362,16 +362,6 @@
       "removedBy": "Add them when an organisation has over 100 layouts."
     },
     {
-      "id": "SH-38",
-      "path": "apps/portal/src/features/schedules/ScheduleEditor.tsx",
-      "hash": "2e195c0cddb3",
-      "what": "The schedule editor does not warn about an event that can never play because events above it cover its times.",
-      "why": "The event still saves and behaves as ordered; nothing plays wrongly.",
-      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
-      "source": "docs/portal-v2/stage-b.md:1565",
-      "removedBy": "Add a week summary if operators report hidden events."
-    },
-    {
       "id": "SH-39",
       "path": "apps/portal/src/features/schedules/SchedulesPage.tsx",
       "hash": "9f3ea2e41807",
