@@ -105,7 +105,7 @@ let otherOrg: OperatorSession;
 let orgId = '';
 let image: MediaItem;
 let playlistId = '';
-/** P1 to P3: heartbeat version 3 players with content. P4: falls back to version 1. */
+/** P1 to P3: heartbeat version 4 players with content. P4: falls back to version 1. */
 const screens = {} as Record<'p1' | 'p2' | 'p3' | 'p4' | 'other', Screen>;
 /** Every message this file sent in organisation A, to clear what is still up at the end. */
 const sentIds: string[] = [];
@@ -249,8 +249,8 @@ test.beforeAll(async ({ browser }) => {
   for (const label of ['p1', 'p2', 'p3'] as const) {
     screens[label] = await newScreen(browser, label, admin.api);
   }
-  // Refuses versions 3 and 2 as an API without them does (400), from the player's first report; the
-  // player then reports in version 1, which reaches the real API unchanged.
+  // Refuses versions 4, 3 and 2 as an API without them does (400), from the player's first report;
+  // the player then reports in version 1, which reaches the real API unchanged.
   screens.p4 = await newScreen(browser, 'p4', admin.api, async (context) => {
     await context.route(`${API_URL}/player/heartbeat`, async (route) => {
       const body = route.request().postDataJSON() as { schemaVersion?: number } | null;
@@ -630,7 +630,7 @@ test('a heartbeat version 1 player keeps playing, never shows the message, and t
     target: { scope: 'screens', displayIds: [p1.displayId, p4.displayId] },
   });
   sentIds.push(sent.id);
-  // The same message reaches the version 3 player: the positive control.
+  // The same message reaches the version 4 player: the positive control.
   await waitForShown(p1.page, heading, sent.answeredAt - 1_000);
   // Two version 1 reports answered after the trigger, neither naming a message.
   await waitForBeat(
@@ -764,14 +764,14 @@ test('another organisation’s screen answers 404 as an unknown one does, and it
   }
   await waitForBeat(
     other.beats,
-    'two version 3 answers to the other organisation’s player after the trigger',
+    'two version 4 answers to the other organisation’s player after the trigger',
     sent.answeredAt,
     () =>
       other.beats.filter((b) => b.at >= sent.answeredAt && b.status === 200 && b.hasEmergencyKey)
         .length >= 2,
   );
   for (const beat of other.beats.filter((b) => b.at >= sent.answeredAt && b.status === 200)) {
-    expect(beat.version).toBe(3);
+    expect(beat.version).toBe(4);
     expect(beat.hasEmergencyKey).toBe(true);
     expect(beat.emergencyId).toBeNull();
   }

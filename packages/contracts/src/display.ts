@@ -70,8 +70,7 @@ export const SoundVolumeSchema = z.number().int().min(0).max(100);
 /**
  * A screen's sound (docs/sound-on-screens-design.md section 1). `volume` keeps its value while
  * `muted` is true, so turning the sound on again brings the old volume back. It is the setting, not
- * what the screen does. The reply to a version 4 heartbeat carries it (HeartbeatResponseV4Schema);
- * no player sends that version yet.
+ * what the screen does. The reply to a version 4 heartbeat carries it (HeartbeatResponseV4Schema).
  */
 export const DisplaySoundSchema = z
   .object({ muted: z.boolean(), volume: SoundVolumeSchema })

@@ -823,9 +823,11 @@ CMS-200. It needs the release of section 8.6 and may be the same one. No migrati
 
 ### 8.12 Next release — the sound setting in the heartbeat
 
-`docs/sound-on-screens-design.md`, pull request 2. The API takes heartbeat version 4 and answers it with the screen's sound setting. No player sends that version yet, so nothing on a screen changes, and the portal shows nothing new.
+`docs/sound-on-screens-design.md`, pull request 2. The API takes heartbeat version 4 and answers it with the screen's sound setting. Player 0.14.0 (pull request 5) sends that version and follows the setting; every screen is muted until somebody turns its sound on.
 
 - **Migration 0042 with the API stopped.** It adds one nullable column and one check to `display_delivery`, the table every heartbeat writes, and holds `ACCESS EXCLUSIVE` on it until it commits. No row is rewritten. `infra/deploy/release.sh` stops the API before it migrates, which is right for this one.
 - **Reload open portal tabs once**, for the reason and in the order of section 8.9: every status of a screen has a new field, which the portal reads strictly. One reload after this release serves every section that asks for one.
-- **The API first, then any player that sends version 4.** Such a player is not in this release. One that meets an older API falls back to version 3 and is silent, and asks again once an hour.
+- **The API first, then player 0.14.0.** The normal deploy keeps this order by itself for browser players; only the device release is a later step of its own. A player that meets an older API falls back to version 3, keeps emergency messages, is silent, and asks again once an hour.
+- **Bring a screen onto 0.14.0 before its sound is turned on.** Nothing reloads a running browser player: reload the player page once on every browser screen while it is online. An older player stays silent whatever the setting is. On a Linux player the page reports `blocked` until its system image lists `sound-1`, which no image does yet.
+- **Before anybody turns sound on at a customer's screen,** add the AAC decoder back to the media worker's `ffprobe` (`apps/media-worker/Dockerfile`): without it a damaged AAC header goes unnoticed.
 - **No older commit after it.** The migration runner refuses a release without file 0042. The way back is a new commit that keeps the file.

@@ -1,7 +1,9 @@
 import {
   HEARTBEAT_SCHEMA_VERSION_V2,
+  HEARTBEAT_SCHEMA_VERSION_V4,
   HeartbeatResponseSchema,
   HeartbeatResponseV2Schema,
+  HeartbeatResponseV4Schema,
   manifestEtag,
   MediaUrlsRequestSchema,
   MediaUrlsResponseSchema,
@@ -11,8 +13,6 @@ import {
   PLAYER_PREFIX,
   ROUTES,
   type Heartbeat,
-  type HeartbeatResponse,
-  type HeartbeatResponseV2,
   type MediaUrlsResponse,
   type PairingCreateResponse,
   type PairingPollResponse,
@@ -21,6 +21,7 @@ import {
 } from '@tinnox/contracts';
 import { z } from 'zod';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
+import type { HeartbeatReply } from '../core/heartbeat.ts';
 import { parseRetryAfter, RetryAfterGate } from '../core/retry-after.ts';
 import { monotonicClock, sleep as timerSleep, systemClock } from '../core/timing.ts';
 import type { Clock, DeviceApi, ManifestFetchResult, MediaResponse, Sleep } from '../core/types.ts';
@@ -284,10 +285,7 @@ export class PlayerHttpApi {
   /** Player calls bound to one device credential. */
   forDevice(deviceToken: string): DeviceApi & {
     /** Answers in the version of `body`: a version 2 reply carries the emergency message. */
-    heartbeat(
-      body: Heartbeat,
-      signal?: AbortSignal,
-    ): Promise<HeartbeatResponse | HeartbeatResponseV2>;
+    heartbeat(body: Heartbeat, signal?: AbortSignal): Promise<HeartbeatReply>;
     /**
      * `DELETE /player/registration`: the player gives up its own credential (local reset).
      * Best effort; resolves false when the server could not be told.
@@ -475,7 +473,7 @@ export class PlayerHttpApi {
         );
       },
 
-      heartbeat: async (heartbeat, signal): Promise<HeartbeatResponse | HeartbeatResponseV2> => {
+      heartbeat: async (heartbeat, signal): Promise<HeartbeatReply> => {
         const what = 'heartbeat';
         return this.#request(
           what,
@@ -492,12 +490,15 @@ export class PlayerHttpApi {
             if (guarded.status !== 200) return this.#fail(what, response);
             const json = await readJson(guarded, what);
             // The server answers in the version it was asked in, version 3 with the version 2
-            // reply; anything else is a failed send, which leaves an emergency message to its
+            // reply and version 4 with its own; anything else is a failed send, which leaves an emergency message to its
             // countdown (stage-c-emergency.md 4).
-            const parsed =
-              heartbeat.schemaVersion >= HEARTBEAT_SCHEMA_VERSION_V2
-                ? HeartbeatResponseV2Schema.safeParse(json)
-                : HeartbeatResponseSchema.safeParse(json);
+            const schema =
+              heartbeat.schemaVersion >= HEARTBEAT_SCHEMA_VERSION_V4
+                ? HeartbeatResponseV4Schema
+                : heartbeat.schemaVersion >= HEARTBEAT_SCHEMA_VERSION_V2
+                  ? HeartbeatResponseV2Schema
+                  : HeartbeatResponseSchema;
+            const parsed = schema.safeParse(json);
             if (!parsed.success)
               throw new PlayerFault('internal_error', `${what}: unexpected response shape`);
             return parsed.data;

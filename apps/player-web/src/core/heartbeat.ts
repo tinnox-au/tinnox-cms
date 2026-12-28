@@ -2,17 +2,22 @@ import {
   HEARTBEAT_SCHEMA_VERSION,
   HEARTBEAT_SCHEMA_VERSION_V2,
   HEARTBEAT_SCHEMA_VERSION_V3,
+  HEARTBEAT_SCHEMA_VERSION_V4,
   HeartbeatV1Schema,
   HeartbeatV2Schema,
   HeartbeatV3Schema,
+  HeartbeatV4Schema,
   type Heartbeat,
   type HeartbeatResponse,
   type HeartbeatResponseV2,
+  type HeartbeatResponseV4,
   type HeartbeatV1,
   type HeartbeatV2,
   type HeartbeatV3,
+  type HeartbeatV4,
   type PlayerError,
   type PlayerState,
+  type ReportedSound,
 } from '@tinnox/contracts';
 import { backoffDelay, jitteredInterval, type BackoffPolicy } from './backoff.ts';
 import { AbortedError, PlayerFault, RevokedError, toPlayerError } from './errors.ts';
@@ -34,22 +39,36 @@ export interface HeartbeatSnapshot {
   readonly online: boolean;
   /** The emergency message drawn now (version 2 only; CMS-14), or null. */
   readonly emergencyId: string | null;
+  /** What became of the screen's sound setting (version 4 only; core/sound.ts). */
+  readonly sound: ReportedSound;
 }
 
 /**
- * The heartbeat versions this player speaks: 3 (the run; docs/licence-copied-players-design.md
- * section 6), and after a server refused it 2 (emergency messages, CMS-14), then 1.
+ * The heartbeat versions this player speaks: 4 (the sound; docs/sound-on-screens-design.md section
+ * 2), and after a server refused it 3 (the run; docs/licence-copied-players-design.md section 6),
+ * then 2 (emergency messages, CMS-14), then 1.
  */
 export type HeartbeatVersion =
   | typeof HEARTBEAT_SCHEMA_VERSION
   | typeof HEARTBEAT_SCHEMA_VERSION_V2
-  | typeof HEARTBEAT_SCHEMA_VERSION_V3;
+  | typeof HEARTBEAT_SCHEMA_VERSION_V3
+  | typeof HEARTBEAT_SCHEMA_VERSION_V4;
 
-/** A reply in the version it was asked in: version 2 and later carry the emergency message. */
-export type HeartbeatReply = HeartbeatResponse | HeartbeatResponseV2;
+/** The version asked in once a server has refused one. */
+const BELOW = {
+  [HEARTBEAT_SCHEMA_VERSION_V4]: HEARTBEAT_SCHEMA_VERSION_V3,
+  [HEARTBEAT_SCHEMA_VERSION_V3]: HEARTBEAT_SCHEMA_VERSION_V2,
+  [HEARTBEAT_SCHEMA_VERSION_V2]: HEARTBEAT_SCHEMA_VERSION,
+} as const;
 
 /**
- * Builds a schema-valid heartbeat in `version`; only version 3 carries `run`. The player never
+ * A reply in the version it was asked in: version 2 and later carry the emergency message, version
+ * 4 also the screen's sound setting.
+ */
+export type HeartbeatReply = HeartbeatResponse | HeartbeatResponseV2 | HeartbeatResponseV4;
+
+/**
+ * Builds a schema-valid heartbeat in `version`; `run` goes from version 3, `sound` from 4. The player never
  * reports `playing` without something on screen: the state is downgraded to `idle` instead.
  */
 export function buildHeartbeat(
@@ -74,12 +93,21 @@ export function buildHeartbeat(
       emergency,
     } satisfies HeartbeatV2);
   }
-  return HeartbeatV3Schema.parse({
-    schemaVersion: HEARTBEAT_SCHEMA_VERSION_V3,
+  if (version === HEARTBEAT_SCHEMA_VERSION_V3) {
+    return HeartbeatV3Schema.parse({
+      schemaVersion: HEARTBEAT_SCHEMA_VERSION_V3,
+      ...body,
+      emergency,
+      run,
+    } satisfies HeartbeatV3);
+  }
+  return HeartbeatV4Schema.parse({
+    schemaVersion: HEARTBEAT_SCHEMA_VERSION_V4,
     ...body,
     emergency,
     run,
-  } satisfies HeartbeatV3);
+    sound: snapshot.sound,
+  } satisfies HeartbeatV4);
 }
 
 /** The fields every version shares. */
@@ -118,10 +146,13 @@ function heartbeatBody(
 }
 
 /** What a refusal of `version` means for the page, said once (no run, no address). */
-function refusalNote(version: HeartbeatVersion): string {
-  return version === HEARTBEAT_SCHEMA_VERSION_V3
-    ? 'heartbeat: server refused version 3 (HTTP 400); version 2 for now'
-    : 'heartbeat: server refused version 2 (HTTP 400); version 1 for now, emergency messages off';
+function refusalNote(version: keyof typeof BELOW): string {
+  const lost = {
+    [HEARTBEAT_SCHEMA_VERSION_V4]: ', videos without sound, emergency messages go on',
+    [HEARTBEAT_SCHEMA_VERSION_V3]: '',
+    [HEARTBEAT_SCHEMA_VERSION_V2]: ', emergency messages off',
+  }[version];
+  return `heartbeat: server refused version ${String(version)} (HTTP 400); version ${String(BELOW[version])} for now${lost}`;
 }
 
 export interface HeartbeatTimings {
@@ -133,7 +164,7 @@ export interface HeartbeatTimings {
 }
 
 /**
- * After a server refused a heartbeat version (first version 2, CMS-14; now also 3): how long before
+ * After a server refused a heartbeat version (first version 2, CMS-14; now also 3 and 4): how long before
  * asking in the newest again.
  */
 export const V2_RETRY_MS = 60 * 60_000;
@@ -156,7 +187,7 @@ export interface HeartbeatDeps {
   send(heartbeat: Heartbeat, signal?: AbortSignal): Promise<HeartbeatReply>;
   readonly clock: Clock;
   /**
-   * The page's run: drawn once per page start, sent in version 3 only. Kept in memory: never
+   * The page's run: drawn once per page start, sent from version 3 on. Kept in memory: never
    * stored, logged or sent on another route (docs/licence-copied-players-design.md section 6.2).
    */
   readonly run: string;
@@ -165,7 +196,7 @@ export interface HeartbeatDeps {
    * the emergency countdown runs (core/emergency.ts). Defaults to `clock`.
    */
   readonly monotonic?: Clock;
-  /** The version to start in, and the newest asked in again after a refusal; 3 unless a test says otherwise. */
+  /** The version to start in, and the newest asked in again after a refusal; 4 unless a test says otherwise. */
   readonly startVersion?: HeartbeatVersion;
   readonly sleep: Sleep;
   readonly random: () => number;
@@ -180,12 +211,17 @@ export interface HeartbeatDeps {
     sent: { readonly version: HeartbeatVersion; readonly atMs: number },
   ): void;
   /**
-   * The server answered a report in version 3 or 2 with 400: it does not speak that version. The
+   * The server answered a report in version 4, 3 or 2 with 400: it does not speak that version. The
    * loop sends the version below at once, and asks in the newest again every `V2_RETRY_MS`.
-   * Below 3 copies go undetected; below 2 emergency messages are off too. Called for the first
-   * refusal of each version in a page only.
+   * Below 4 there is no sound; below 3 copies go undetected; below 2 emergency messages are off
+   * too. Called for the first refusal of each version in a page only.
    */
   onVersionRefused?(error: PlayerError): void;
+  /**
+   * Reports go in this version from now: at every refusal, before the version below is tried, and
+   * when a newer one is taken again.
+   */
+  onVersion?(version: HeartbeatVersion): void;
   /** Local-only note about a failed report. It is NOT added to the heartbeat error list. */
   onSendFailure?(error: PlayerError): void;
 }
@@ -225,7 +261,7 @@ export class HeartbeatLoop {
   constructor(deps: HeartbeatDeps, timings: HeartbeatTimings = DEFAULT_HEARTBEAT_TIMINGS) {
     this.#deps = deps;
     this.#timings = timings;
-    this.#newest = deps.startVersion ?? HEARTBEAT_SCHEMA_VERSION_V3;
+    this.#newest = deps.startVersion ?? HEARTBEAT_SCHEMA_VERSION_V4;
     this.#version = this.#newest;
   }
 
@@ -268,6 +304,7 @@ export class HeartbeatLoop {
         if (version > was) {
           console.info(`player: the server accepts heartbeat version ${String(version)} again`);
           this.#version = version;
+          this.#deps.onVersion?.(version);
           if (version === this.#newest) this.#retryAtMs = null;
         }
         return next;
@@ -284,11 +321,9 @@ export class HeartbeatLoop {
           throw err;
         }
         const refused = version;
-        version =
-          refused === HEARTBEAT_SCHEMA_VERSION_V3
-            ? HEARTBEAT_SCHEMA_VERSION_V2
-            : HEARTBEAT_SCHEMA_VERSION;
+        version = BELOW[refused];
         this.#version = version;
+        this.#deps.onVersion?.(version);
         this.#retryAtMs = monotonic.now() + V2_RETRY_MS;
         if (!this.#refused.has(refused)) {
           this.#refused.add(refused);

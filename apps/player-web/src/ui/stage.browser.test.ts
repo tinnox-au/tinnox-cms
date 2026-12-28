@@ -42,9 +42,13 @@ function page() {
   screen.id = 'screen';
   document.body.append(root, screen);
   const placements: StagePlacement[] = [];
-  const stage = new DomStage(root, (placement) => placements.push(placement));
+  const hidden: number[][] = [];
+  const stage = new DomStage(root, (placement, _window, zones) => {
+    placements.push(placement);
+    hidden.push([...zones]);
+  });
   const layer = new EmergencyLayer(screen);
-  return { root, stage, layer, placements };
+  return { root, stage, layer, placements, hidden };
 }
 
 const rectOf = (el: Element) => {
@@ -520,19 +524,23 @@ describe('DomStage: where a zone’s box is as its viewer sees it', () => {
       [2, 0],
       [1, 180],
     ] as const) {
-      const { root, stage } = page();
+      const { root, stage, hidden } = page();
       stage.box(0);
       const box = stage.box(1);
       stage.place(0, main);
       stage.place(1, band);
+      expect(hidden.at(-1)).toEqual([]);
       const [mainNow, bandNow] = await zonesOf(by, rotation);
       stage.place(1, bandNow);
       // Not on the page until the main zone follows, and already said as it will be.
       expect(box.hidden).toBe(true);
+      // Told at once, so that a video in it is not heard either (CMS-242).
+      expect(hidden.at(-1)).toEqual([1]);
       const said = stage.boxInView(1);
       expect(said).not.toBeNull();
       stage.place(0, mainNow);
       expect(box.hidden).toBe(false);
+      expect(hidden.at(-1)).toEqual([]);
       expect(stage.boxInView(1)).toEqual(said);
       agrees(stage, root, 1, rotation, `canvas times ${String(by)}, turned ${String(rotation)}`);
       stage.dispose();

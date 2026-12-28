@@ -29,7 +29,7 @@ Allow **about 3 hours** for the whole plan. Sections 1 to 10 are the core journe
 - The **player** pairing screen says "open the display", while the portal says "screen". Known wording mismatch.
 - The README "Walkthrough" section uses old names ("Displays", "Publish to display"). This plan uses the current names.
 - The player shows **no "updating" indicator** while it downloads new content. Progress is visible only in the portal (Overview tab) and in the player's diagnostics overlay.
-- **Screens play video without sound.** The player cannot take a sound setting yet; the screen page's **Sound** tab says so for each screen (T10.6). The preview in Media starts muted by design.
+- **A screen plays video without sound** until somebody turns sound on in the screen page's **Sound** tab (T10.6). Chrome may still refuse it; the tab then says so. The preview in Media starts muted by design.
 - Tabs and settings marked **Planned** (Advanced, Stock, Web page, Document, Audio) do nothing. They are not in scope.
 - In the development mode used here, the player has **no offline reload**: if you reload the player page while its network is off, it will not load. Keep playing without reloading. (Offline reload exists only in the production build, `npm run start:built`.)
 - Status in the portal is what the **player software** reported. It is evidence, not proof of what a physical screen shows. The portal says so in several places on purpose.
@@ -538,18 +538,20 @@ Expected:
 
 ### T10.6 Sound tab and Mute
 
-No player takes the setting yet, so nothing is heard in this test. It checks what the portal says and stores. The player of `Reception TV` must be running.
+The player of `Reception TV` must be running, in version 0.14.0 or later (reload its page once if it was open since before that). The test checks what the portal says and stores, and what the player reports. The portal cannot tell whether anybody hears a video, so the last step is for your ears.
 
 - [ ] Open the **Sound** tab. **Play videos with sound** is off, **Volume** is 50, and there is no **Mute** in the page's header.
-- [ ] Above them: "This player cannot take a sound setting yet", and "Sound turned on here starts by itself after a player update."
-- [ ] Turn **Play videos with sound** on. There is no Save: the toast reads "Sound setting saved: on" and, under it, that this player cannot take a sound setting yet. The notice now says that videos play without sound although sound is on here. The Push state does not change.
-- [ ] A **Mute** button is in the header now, and stays there on every tab. Press it on the **Overview** tab: toast "Sound setting saved: muted", and the button is gone.
+- [ ] Above them: "Muted", and "The player reports that it plays videos without sound."
+- [ ] Turn **Play videos with sound** on. There is no Save: the toast reads "Sound setting saved: on" and, under it, "Waiting for the screen." The Push state does not change.
+- [ ] Within 30 seconds the notice changes by itself. Where Chrome does not allow sound: "The browser on this screen does not allow sound", with three steps to allow it. Where it does, or after a click on the player's page: "The player reports that sound is on". The content on the player plays on either way.
+- [ ] A **Mute** button is in the header now, and stays there on every tab. Press it on the **Overview** tab: toast "Sound setting saved: muted", and the button is gone. Within 30 seconds the Sound tab says "Muted" again.
 - [ ] Drag **Volume** to another value and let go: one toast, "Volume saved: …". Reload the page: the value is kept.
 - [ ] With the keyboard only: Tab to the slider, press the right arrow quickly five times and wait a moment: one toast, not five.
 - [ ] On a phone (or a touch screen), scroll the page with a finger that starts on the slider: the volume does not change.
 - [ ] Turn sound on again and set **Volume** to 0: the header's **Mute** goes, because volume 0 is silent. Set it back to 50 and press **Mute**.
 - [ ] Close the player's window and wait two minutes: the notice reads "This screen is not reporting". Open the player again.
 - [ ] The audit log lists each change of the sound for `Reception TV`.
+- [ ] Only on a computer with speakers: put `h264-with-audio.mp4` in what `Reception TV` plays and push it, allow sound for the player's page as the notice says, and turn sound on. Write down whether you hear the video, whether **Volume** changes it, and whether **Mute** silences it in the middle of the video. Press **Mute** at the end.
 
 ---
 

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 import {
+  SOUND_IMAGE_FEATURE,
   TOUCH_IMAGE_FEATURE,
   WEB_IMAGE_FEATURES,
   WEB_PREPARE_LEASE_MS,
@@ -36,6 +37,7 @@ describe('WEB_ROUTES', () => {
     expect(WEB_WINDOW_STATES).toEqual(['none', 'preparing', 'ready', 'showing', 'failed']);
     expect(WEB_IMAGE_FEATURES).toEqual(['web-window-1', 'web-frame-1']);
     expect(TOUCH_IMAGE_FEATURE).toBe('touch-1');
+    expect(SOUND_IMAGE_FEATURE).toBe('sound-1');
     expect(WEB_ROUTE_ERRORS.every((code) => /^[a-z_]{1,64}$/.test(code))).toBe(true);
   });
 
@@ -53,7 +55,12 @@ describe('WEB_ROUTES', () => {
 });
 
 describe('the bodies', () => {
-  const features = { 'web-window-1': true, 'web-frame-1': false, 'touch-1': false };
+  const features = {
+    'web-window-1': true,
+    'web-frame-1': false,
+    'touch-1': false,
+    'sound-1': false,
+  };
 
   it('status gives a ticket exactly when there is a window', () => {
     expect(valid(WebStatusResponseSchema, { state: 'none', ticket: null, features })).toBe(true);
@@ -68,7 +75,7 @@ describe('the bodies', () => {
         features: { 'web-window-1': true, 'touch-1': false },
       }),
     ).toBe(false);
-    // A supervisor of an older release says nothing of touch: its web features still count.
+    // A supervisor of an older release says nothing of touch or sound: its web features still count.
     expect(
       valid(WebStatusResponseSchema, {
         state: 'none',
