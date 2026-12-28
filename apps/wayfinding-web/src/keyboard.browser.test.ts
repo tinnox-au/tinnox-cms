@@ -67,17 +67,29 @@ describe('a wide screen with larger text', () => {
     }
   });
 
-  it.each([
-    [1024, 768],
-    [1280, 800],
-    [1920, 1080],
-  ])('leaves the page as tall as the screen at %i by %i with text as it is', async (w, h) => {
-    await page.viewport(w, h);
-    await openCentre(`&from=${refOf('Main Gate')}&to=${refOf('Loading Dock')}`);
-    drive('4.2');
-    expect(document.documentElement.scrollHeight).toBe(h);
-    expect(byId('actions').getBoundingClientRect().bottom).toBe(h);
-  });
+  it.each(
+    [
+      ['its own', ''],
+      // As wide as a phone page's letters come: Verdana, and DejaVu Sans, which is its like on Linux.
+      ['wide', "Verdana, 'DejaVu Sans', sans-serif"],
+    ].flatMap(([name = '', font = '']) =>
+      [
+        [1024, 768],
+        [1280, 800],
+        [1920, 1080],
+      ].map(([w = 0, h = 0]) => [w, h, name, font] as const),
+    ),
+  )(
+    'leaves the page as tall as the screen at %i by %i with text as it is, in %s letters',
+    async (w, h, _name, font) => {
+      await page.viewport(w, h);
+      document.body.style.setProperty('font-family', font);
+      await openCentre(`&from=${refOf('Main Gate')}&to=${refOf('Loading Dock')}`);
+      drive('4.2');
+      expect(document.documentElement.scrollHeight).toBe(h);
+      expect(byId('actions').getBoundingClientRect().bottom).toBe(h);
+    },
+  );
 });
 
 describe('the drawing of the map', () => {

@@ -2569,7 +2569,7 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 
 | Finding | What it needed |
 |---|---|
-| F2: with larger text on a wide screen the directions had 5 to 36 px | Their row has a least height of 11rem, and the page grows and scrolls when all does not fit; the two buttons stay after the directions, and the sentence for no internet stays in sight. At 100 % the page is as tall as the screen from 1024 by 768 up, as before; a very low wide window (1024 by 600, a phone on its side) now scrolls |
+| F2: with larger text on a wide screen the directions had 5 to 36 px | Their row has a least height of 8rem, and the page grows and scrolls when all does not fit; the two buttons stay after the directions, and the sentence for no internet stays in sight. At 100 % the page is as tall as the screen from 1024 by 768 up, as before, in the letters of a Mac and in wide ones (Verdana, DejaVu Sans). It scrolls in a very low wide window (1024 by 600, a phone on its side), and at 1024 by 768 and 1280 by 800 while the field says that a height is wrong (F12) |
 | F3: white arrows on the orange of a chosen step, in the dark | The arrows of a chosen step are the colour of its casing: black in the dark, white in the light, 3:1 or more on both |
 | F4: the map's focus ring was cut off | It is drawn inside the map, in two colours, for the keyboard only |
 | F5: Enter on a step scrolled the step away | Only a press with a finger or a mouse brings the map into view |
@@ -2586,6 +2586,8 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **What the scan sees now.** axe also judges every state at 1280 by 800 with text at 200 %, and two new states (no map, a wrong height): 45 scans. A walk with the Tab key through the whole page, at three sizes, checks what axe does not: each stop is in sight with nothing over it, and its ring is drawn, by the pixels, at 3:1. It was seen to fail with F4's ring put back. `src/keyboard.browser.test.ts` holds F2 the same way at six sizes, `src/markers.browser.test.ts` F6, `src/map-look.browser.test.ts` F7 and F11, `src/words.browser.test.ts` F8 to F10 and F12.
 
 **From the last review of pull request 390** (all Low): 14.62 is corrected, and a test holds that a cover is judged by the size of the text (Loading Dock to Main Gate, 1366 by 768, 150 %).
+
+**Wide letters.** The first form, with 11rem, was red in CI: in the letters of its Linux the three ways of travelling take two rows, and the page was 852 px tall on a screen of 768 or 800. On a wide screen they now reach 0.75rem into the panel's margin, which keeps them in one row, and the least height is 8rem. The shorter page showed a fault that main has too: with text at 150 % in wide letters, the name of the destination (Main Gate) was 8 px under the sentence for no internet, for the fit made room only for the start's name. It now makes it for both, the destination first. With wide letters forced on the page, every test file that CMS-243 changes passes but one older case: a level called "WWWWWWWW", at 390 by 844 with text at 125 %, puts the tag for no internet 0.8 px past the map's edge. Left.
 
 **Left, as the audit left them.** O1: moving the map without a drag is by the zoom buttons and the arrow keys; four buttons to pan would say so. O2: on the ground floor at 390 by 844 the end of the defibrillator's name is under "Zoom in"; its symbol is not, and the list has it.
 

@@ -1159,13 +1159,13 @@ button:disabled {
   }
 
   /*
-   * The sheet scrolls in what the rest of the panel leaves it, and that is never less than 11rem:
+   * The sheet scrolls in what the rest of the panel leaves it, and that is never less than 8rem:
    * with large text the panel is then taller than the screen, and the page scrolls, the map with it.
    */
   .app {
     display: grid;
     grid-template-columns: 24rem minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(11rem, 1fr) auto;
+    grid-template-rows: auto auto minmax(8rem, 1fr) auto;
     grid-template-areas:
       'masthead map'
       'trip map'
@@ -1183,6 +1183,11 @@ button:disabled {
     grid-area: trip;
     padding: 1rem 1rem 0;
     background: var(--bg);
+  }
+
+  /* In wide letters the three ways of travelling need a little of the panel's margin for one row. */
+  .chips {
+    margin-right: -0.75rem;
   }
 
   .map-panel {

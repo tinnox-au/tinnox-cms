@@ -364,12 +364,12 @@ export function createMapView(
     });
   };
   /**
-   * The padding for a route, with room for its start's name beside a line for no internet, as far
-   * as the map has it. The name is taken as it will be drawn: as large as the phone's letters make
-   * it at the zoom of the fit. The destination comes first: the trip's card names the start.
+   * The padding for a route, with room for the names of its two ends beside a line for no internet,
+   * as far as the map has it. A name is taken as it will be drawn: as large as the phone's letters
+   * make it at the zoom of the fit. The destination comes first: the trip's card names the start.
    */
   const routePadding = (target: SessionView, bounds: Bounds): Insets => {
-    const inset = padding();
+    let inset = padding();
     const from = container.getBoundingClientRect();
     const lines = offlineLines()
       .filter((line) => boxesMeet(line, from))
@@ -379,34 +379,37 @@ export function createMapView(
         right: right - from.left,
         bottom: bottom - from.top,
       }));
-    const start =
-      target.startRef === null ? undefined : labels.get(wayfindingRefKey(target.startRef));
-    if (lines.length === 0 || start === undefined || target.shownLevelRef === null) return inset;
-    if (start.levelKey !== wayfindingRefKey(target.shownLevelRef)) return inset;
-    const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
-    const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
-      padding: { ...inset, left, right },
-      bearing: 0,
-      maxZoom: ROUTE_MAX_ZOOM,
-    })?.zoom;
-    if (zoom === undefined) return inset;
-    const [[west, south], [east, north]] = bounds;
-    const perDegree = (512 * 2 ** zoom) / 360;
-    let [wide, high] = [0, 0];
-    keepFocus(false, () => {
-      setLabels(target, zoom);
-      ({ offsetWidth: wide, offsetHeight: high } = start.marker.element);
-      setLabels(target);
-    });
-    // Where the start is once the map is fitted, from the map's top left.
-    const [lon, lat] = start.anchor;
-    const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
-    const y =
-      (inset.top + from.height - inset.bottom) / 2 -
-      ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
-    const up = start.widthM === null ? y : y - high / 2;
-    const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
-    return roomBeside(inset, shiftClear(name, lines, from.height), from.height);
+    if (lines.length === 0 || target.shownLevelRef === null) return inset;
+    const shownLevel = wayfindingRefKey(target.shownLevelRef);
+    for (const ref of [target.destinationRef, target.startRef]) {
+      const end = ref === null ? undefined : labels.get(wayfindingRefKey(ref));
+      if (end?.levelKey !== shownLevel) continue;
+      const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
+      const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
+        padding: { ...inset, left, right },
+        bearing: 0,
+        maxZoom: ROUTE_MAX_ZOOM,
+      })?.zoom;
+      if (zoom === undefined) return inset;
+      const [[west, south], [east, north]] = bounds;
+      const perDegree = (512 * 2 ** zoom) / 360;
+      let [wide, high] = [0, 0];
+      keepFocus(false, () => {
+        setLabels(target, zoom);
+        ({ offsetWidth: wide, offsetHeight: high } = end.marker.element);
+        setLabels(target);
+      });
+      // Where this end is once the map is fitted, from the map's top left.
+      const [lon, lat] = end.anchor;
+      const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
+      const y =
+        (inset.top + from.height - inset.bottom) / 2 -
+        ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
+      const up = end.widthM === null ? y : y - high / 2;
+      const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
+      inset = roomBeside(inset, shiftClear(name, lines, from.height), from.height);
+    }
+    return inset;
   };
   // True while the view is the page's own fit, not one the visitor panned or zoomed: then a
   // change of the map's size fits again.
