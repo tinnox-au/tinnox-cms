@@ -36,6 +36,7 @@ See who sent the message and what each player last reported.
    | **Reported showing** | The player said it was showing this message. |
    | **Not reporting** | There’s no recent report. You can’t tell what’s on that screen from here. |
    | **No player** | No player is paired with that screen. |
+   | **Player too old** | This player can’t show emergency messages until it’s updated. Don’t rely on this screen. Contact TINNOX support. |
 
 4. If you need to know what’s visible, check with someone at the site.
 

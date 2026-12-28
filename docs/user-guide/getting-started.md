@@ -2,15 +2,25 @@
 
 Show a single picture on one screen. In this example, **Welcome.png** goes on **Library foyer**.
 
-Have your sign-in details, a JPEG or PNG picture and access to the screen ready. You’ll need an **Editor**, **Admin** or **Owner** account to make changes. A **Viewer** can sign in and check the result.
+Have your sign-in details, your phone, a JPEG or PNG picture and access to the screen ready. You’ll need an **Editor**, **Admin** or **Owner** account to make changes. A **Viewer** can sign in and check the result.
+
+## Sign in for the first time
+
+Choose your own password and connect an authenticator app. The app gives you a new code each time you sign in.
+
+1. Install an authenticator app on your phone before you start.
+2. Find the temporary password TINNOX sent you. It lasts one day. If it has expired, ask an **Owner** or **Admin** in your organisation to contact TINNOX for a new one.
+3. Open the portal address your organisation gave you. Select **Sign in**. Enter your email address and the temporary password.
+4. Choose a new password of at least 12 characters when the page asks for one.
+5. Follow the page to connect your authenticator app. Enter the code the app shows.
 
 ## Sign in
 
-Open your organisation’s dashboard.
+Open your organisation’s dashboard. The sign-in page can look a little different from the rest of the portal.
 
 1. Open the portal address your organisation gave you. Select **Sign in**.
-2. Enter your **Username** and **Password**. Select **Sign in**.
-3. Enter your current **One-time code**. Select **Sign in** again.
+2. Enter your email address and password.
+3. Enter the current code from your authenticator app. If something doesn’t work, [get help signing in](troubleshooting.md#you-cant-sign-in).
 4. On **Dashboard**, select your initials at the top right. Check the organisation and role under your name. Select your initials again to close the menu.
 
 ## Find your starting point

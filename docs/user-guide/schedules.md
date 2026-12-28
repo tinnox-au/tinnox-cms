@@ -45,7 +45,7 @@ Put the more important event above any other event that runs at the same time.
 Make the whole timetable the screen’s assigned content.
 
 1. Open **Screens** and select the screen name.
-2. Under **Content**, select **Assign schedule**. If the screen already has content, select **Change content**, then **Choose a schedule…**.
+2. Under **Content**, select **Assign schedule**. If the screen already has content, select **Change**, then **Choose a schedule…**.
 3. Choose the schedule and select **Assign schedule**. Check the name under **Content**.
 4. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
 5. Check the screen itself at the time of an event. **Assigned content preview** shows the default playlist even when an event is playing.

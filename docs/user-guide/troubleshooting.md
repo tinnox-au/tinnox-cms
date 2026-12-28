@@ -2,6 +2,14 @@
 
 Start with the problem you can see. A **Viewer** can check a screen, its content and its last report. Ask an **Editor**, **Admin** or **Owner** to change content or settings.
 
+## You can't sign in
+
+Get back in after a forgotten password or a change of phone.
+
+1. If you forgot your password, open the portal address and select **Sign in**. Choose **Forgot your password?** on the next page. A code goes to your email address. You still need the code from your authenticator app.
+2. If you lost your authenticator app or have a new phone, ask an **Owner** or **Admin** in your organisation. They ask TINNOX to reset your sign-in. You’ll get an email with a temporary password that lasts one day. Then [sign in as you did the first time](getting-started.md#sign-in-for-the-first-time).
+3. If you’re the only **Owner**, contact TINNOX support.
+
 ## A button is missing
 
 Check that you’re in the right organisation and have the access you need.

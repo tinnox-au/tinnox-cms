@@ -45,7 +45,7 @@ Select **Per cent** to see the same edges as percentages. The layout keeps these
 Replace the screen’s current assignment with the whole layout.
 
 1. Open **Screens** and select the screen name. Find **Content**.
-2. If something is assigned, select **Change content**, then **Choose a layout…**. If you see **Nothing assigned**, select **Assign layout**.
+2. If something is assigned, select **Change**, then **Choose a layout…**. If you see **Nothing assigned**, select **Assign layout**.
 3. Choose the layout and select **Assign layout**. Check the name under **Content**.
 4. Select **Push to this screen**. Check the ticked name, select **Push to 1 screen**, then **Done**.
 5. Check all the zones on the screen itself. **Assigned content preview** on the screen page shows only the main zone. Open **Layouts** to check the full arrangement.
