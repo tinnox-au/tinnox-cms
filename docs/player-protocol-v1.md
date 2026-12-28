@@ -602,7 +602,7 @@ Rules:
 
 ### Heartbeat version 3 (copied players)
 
-Body `HeartbeatV3Schema` (`packages/contracts/src/player.ts`): version 2 with `"schemaVersion": 3` and one more field, `run`, a UUID. The API accepts it from the release with migration 0040, and `player-web/0.13.0` and `player-device/0.13.0`, whose page is the same code, send it. Design: `docs/licence-copied-players-design.md` section 6.
+Body `HeartbeatV3Schema` (`packages/contracts/src/player.ts`): version 2 with `"schemaVersion": 3` and one more field, `run`, a UUID. The API accepts it from the release with migration 0040, and `player-web/0.13.0` and `player-device/0.13.0`, whose page is the same code, send it; later releases send version 4. Design: `docs/licence-copied-players-design.md` section 6.
 
 ```json
 { "schemaVersion": 3, "...": "every field of version 2, with its rules", "run": "uuid" }
@@ -622,7 +622,7 @@ Rules:
 
 ### Heartbeat version 4 (the sound of a screen)
 
-Body `HeartbeatV4Schema` (`packages/contracts/src/player.ts`): version 3 with `"schemaVersion": 4` and one more field, `sound`, what the player says of its own sound. The API accepts it from the release with migration 0042. No player sends it yet. Design: `docs/sound-on-screens-design.md` sections 2 and 3 (CMS-242, DEC-59).
+Body `HeartbeatV4Schema` (`packages/contracts/src/player.ts`): version 3 with `"schemaVersion": 4` and one more field, `sound`, what the player says of its own sound. The API accepts it from the release with migration 0042, and `player-web/0.14.0` and `player-device/0.14.0`, whose page is the same code, send it. Design: `docs/sound-on-screens-design.md` sections 2 and 3 (CMS-242, DEC-59).
 
 ```json
 { "schemaVersion": 4, "...": "every field of version 3, with its rules", "sound": "on | muted | blocked" }
@@ -637,7 +637,7 @@ Response `200` (`HeartbeatResponseV4Schema`): the version 2 reply and `sound`, t
 Rules:
 
 - **The setting.** `muted` and `volume` (0 to 100) are the screen's, as an operator last saved them, whatever is published to it. `volume` keeps its value while `muted` is `true`. 100 is the file's own level.
-- **What the player does with it** (required, not built yet). Its videos follow the latest version 4 reply, also in the middle of a video. Until the first such reply after a start they are silent. The next rule limits this. A heartbeat with no valid reply changes nothing: the last setting stays. A player whose reports are no longer accepted in version 4 goes silent, because it could not be muted.
+- **What the player does with it** (required of the player). Its videos follow the latest version 4 reply, also in the middle of a video. Until the first such reply after a start they are silent. The next rule limits this. A heartbeat with no valid reply changes nothing: the last setting stays. A player whose reports are no longer accepted in version 4 goes silent, because it could not be muted.
 - **Silent whatever `sound` says** (required of the player). Every video is silent while an emergency message is active, whether or not the message can be drawn, and behind the full-screen fault screen. Sound comes back when that ends. The server does not apply this: its reply carries the setting beside the message. Of a layout, one zone is heard: the main zone, or the first zone in order whose list holds a video if the main zone's list holds none (sections 4 and 5 of the design).
 - **The report.** `on`: the setting has sound on, and the browser has not refused it so far. A message or the fault screen does not change the word. `muted`: the setting is muted, or its volume is 0, or no setting has arrived yet. `blocked`: the setting has sound on, and the browser refused the last try, or the device's image cannot play sound. It is the player's word: it does not say that anybody hears the screen. Without `sound`, or with any other value, a version 4 report is `400 validation_failed`.
 - **Ignored reports too.** A reply to a report ignored for a stale `seq` (`accepted: false`) carries the setting all the same. Otherwise a mute would never reach one of two copied players. What such a report says of its sound is not stored.

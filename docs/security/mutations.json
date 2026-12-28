@@ -1958,8 +1958,8 @@
           "title": "[B17] e-mail alerts for screens"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "a03b296cb36a1939d6145fa3497a8e570fe219f599704b610bab1ad6329aff4c"
+      "failedOn": "2026-12-28",
+      "digest": "99e75ab76acda01c1087a35b631e039ee11d78bb6e813e4c77639ddb5eade676"
     },
     {
       "id": "alert-list-unbounded",
@@ -4679,8 +4679,8 @@
           "title": "[B23.5] PlayerApp web pages (CMS-18)"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "516cef7e19e5157b63c3e5b6a52f466ef99afe16bdf3f56b9e2d304b24d6d77f"
+      "failedOn": "2026-12-28",
+      "digest": "c46620418abe0da150ee11364d72e53382e1e09c5c67e150400b4f96a6b1887f"
     },
     {
       "id": "web-standin-recorded",
@@ -4748,8 +4748,8 @@
           "title": "[B23.6] the emergency rule"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "4041020243e3d0aba3093952e18e6d7472b0bb24a0b6b802aaad5085698814b2"
+      "failedOn": "2026-12-28",
+      "digest": "9a84bfabee30e11823bf544bda09dad91c7deda8fe176d6ffce03a39b7f8d8e8"
     },
     {
       "id": "web-emergency-not-wired",
@@ -4813,8 +4813,8 @@
           "title": "[B23.7] on a device whose image has neither feature: the fallback image or the next item, never a frame"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "fe91a184b2f86815897b5c798c6c8f973a12f4e17f0d5f9f26e2b0822f69ca0b"
+      "failedOn": "2026-12-28",
+      "digest": "fc08f27ddcb2e9f2c557be6390dc00b9024dbc98984eb188e7f4f8b66fb4ab34"
     },
     {
       "id": "state-routes-write-above-level",
@@ -7899,8 +7899,8 @@
           "title": "[B29.4] that answers %s takes no touch"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "44c2c09157d0efa5f5e527c5f9f44fc0d835e7ca0a6790fdafa1872bdfc81ada"
+      "failedOn": "2026-12-28",
+      "digest": "87a59ce0b95b905ba9393e4d5cfaea1f464e22d271621d449c4a715841cb7104"
     },
     {
       "id": "touch-beside-other-content",
@@ -7946,8 +7946,8 @@
       "edits": [
         {
           "file": "apps/player-web/src/platform/device-web.ts",
-          "find": "{ window: false, frame: false, touch: null };",
-          "replace": "{ window: false, frame: false, touch: true };"
+          "find": "{ window: false, frame: false, touch: null, sound: null };",
+          "replace": "{ window: false, frame: false, touch: true, sound: null };"
         },
         {
           "file": "apps/player-web/src/platform/device-web.ts",
@@ -7965,8 +7965,8 @@
           "title": "[B29.4] is a no from a supervisor older than the page, which does not name it"
         }
       ],
-      "failedOn": "2026-12-23",
-      "digest": "fbf33d6228928ed0d197a6689553b4412db9ef1e14db85e3d5b28966a85ddde0"
+      "failedOn": "2026-12-28",
+      "digest": "5059d9cef36be2806c64ed7d001c0ae56b88f18a4e51aa910e238e9cc0e056bf"
     },
     {
       "id": "touch-image-list-ignored",

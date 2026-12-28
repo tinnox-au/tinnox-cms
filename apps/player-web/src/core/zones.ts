@@ -137,6 +137,7 @@ export class ZoneSet {
   #scene: string | null = null;
   /** The views of that scene's other zones. */
   #sceneViews: readonly Manifest[] = [];
+  #onStage: readonly Manifest[] = [];
 
   constructor(deps: ZoneSetDeps) {
     this.#deps = deps;
@@ -155,6 +156,7 @@ export class ZoneSet {
       if (this.#views.length === 1) return this.#views[0] ?? null;
       this.#dropScene();
     }
+    this.#onStage = this.#views;
     let from = 0;
     for (const view of this.#views) {
       VIEW_OFFSETS.set(view, from);
@@ -204,11 +206,13 @@ export class ZoneSet {
     if (key === this.#scene) return;
     // Gone zones stop first, so their decoders and pages are released before a new zone starts.
     this.#dropScene();
+    this.#onStage = this.#views;
     const manifest = this.#views[0];
     if (manifest === undefined || scene === null) return;
     this.#scene = key;
     if (scene.layout === null) return;
     const views = sceneViews(manifest, scene.layout);
+    this.#onStage = views;
     this.#sceneViews = views.slice(1);
     for (let n = 1; n < views.length; n += 1) {
       this.#start(n, views[n] ?? null, this.#deps.createPresenter(n));
@@ -294,6 +298,14 @@ export class ZoneSet {
       zone.presenter.remove();
       this.#zones.delete(n);
     }
+  }
+
+  /**
+   * The views of the zones on the stage, the main one first: the adopted publication's, or those of
+   * the layout of its schedule that the main zone shows. The old scene's until `show`.
+   */
+  get onStage(): readonly Manifest[] {
+    return this.#onStage;
   }
 
   /** The adopted publication's id; null before the first and after `stopAll`. */

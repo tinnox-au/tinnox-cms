@@ -318,7 +318,8 @@ describe('the fault harness (step 33)', () => {
           `SELECT current_setting('statement_timeout') AS statement,
                   current_setting('lock_timeout') AS lock,
                   (SELECT count(*)::int FROM pg_locks
-                    WHERE locktype = 'advisory' AND classid BETWEEN $1 AND $2) AS locks`,
+                    WHERE locktype = 'advisory' AND classid BETWEEN $1 AND $2
+                      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) AS locks`,
           [FAULT_LOCK_CLASSES.from, FAULT_LOCK_CLASSES.to],
         );
         return rows[0];
@@ -346,7 +347,8 @@ describe('the fault harness (step 33)', () => {
           `SELECT current_setting('statement_timeout') AS statement,
                   current_setting('lock_timeout') AS lock,
                   (SELECT count(*)::int FROM pg_locks
-                    WHERE locktype = 'advisory' AND classid BETWEEN $1 AND $2) AS locks`,
+                    WHERE locktype = 'advisory' AND classid BETWEEN $1 AND $2
+                      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())) AS locks`,
           [FAULT_LOCK_CLASSES.from, FAULT_LOCK_CLASSES.to],
         );
         expect(rows[0]).toEqual({ statement: '15s', lock: '5s', locks: 0 });

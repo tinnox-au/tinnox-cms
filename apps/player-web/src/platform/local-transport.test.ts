@@ -405,6 +405,12 @@ describe('the device platform', () => {
     expect(browserPlatform.manifestVersion).toBe(9);
   });
 
+  it('a Chrome tab may try to play sound: Chrome itself says no', async () => {
+    Object.assign(globalThis, { __API_ORIGIN__: 'http://127.0.0.1:9' });
+    const { browserPlatform } = await import('./browser-platform.ts');
+    expect(await browserPlatform.web.features()).toMatchObject({ sound: true });
+  });
+
   it('fails its first read when the supervisor is not running, and says to try again', async () => {
     const port = await freePort();
     const platform = createDevicePlatform(new LocalTransport(`http://127.0.0.1:${port}`));
@@ -757,7 +763,7 @@ describe('the alive report', () => {
       window: null,
       features: () => {
         asked += 1;
-        return Promise.resolve({ window: false, frame: false, touch });
+        return Promise.resolve({ window: false, frame: false, touch, sound: false });
       },
     });
     expect(facts()).toBeNull();
@@ -840,7 +846,7 @@ describe('the version string', () => {
     );
   });
 
-  it('keeps the result exactly while the whole string fits: with 0.13.0, 8 and 8 digits, not 8 and 9', () => {
+  it('keeps the result exactly while the whole string fits: with 0.14.0, 8 and 8 digits, not 8 and 9', () => {
     const base = `player-device/${PLAYER_RELEASE}`;
     for (let release = 1; release <= 15; release += 1) {
       for (const result of [release - 1, release, release + 1].filter((d) => d >= 1 && d <= 15)) {
@@ -859,14 +865,14 @@ describe('the version string', () => {
         ).toBe(expected);
       }
     }
-    // The figures for 0.13.0, a release of six characters: the longest sequences the staff
+    // The figures for 0.14.0, a release of six characters: the longest sequences the staff
     // tool records (8 digits each, RES-117) make exactly 40 characters, so a result still fits;
     // one digit more in either and it is left out.
     const failed = (sequence: number) => launcher({ result: 'failed', sequence });
     expect(deviceVersion(99_999_999, failed(99_999_999))).toBe(
-      'player-device/0.13.0 r99999999 f99999999',
+      'player-device/0.14.0 r99999999 f99999999',
     );
-    expect(deviceVersion(99_999_999, failed(999_999_999))).toBe('player-device/0.13.0 r99999999');
+    expect(deviceVersion(99_999_999, failed(999_999_999))).toBe('player-device/0.14.0 r99999999');
   });
 });
 

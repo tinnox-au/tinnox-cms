@@ -174,7 +174,9 @@ function page(
     platform: {
       window: options.control ?? null,
       features: () =>
-        Promise.resolve(options.features ?? { window: false, frame: true, touch: false }),
+        Promise.resolve(
+          options.features ?? { window: false, frame: true, touch: false, sound: false },
+        ),
     },
     turns,
     gate,
@@ -494,7 +496,10 @@ describe('loading, the ready rule and the fallback image', () => {
   });
 
   it('[B23.7] on a device whose image has neither feature: the fallback image or the next item, never a frame', async () => {
-    const p = page({ fakeFrames: true, features: { window: false, frame: false, touch: false } });
+    const p = page({
+      fakeFrames: true,
+      features: { window: false, frame: false, touch: false, sound: false },
+    });
     const withFallback = makeWebItem({ fallback: fallbackOf() });
     const without = makeWebItem();
     const manifest = makeManifestV6([withFallback, without]);
@@ -512,7 +517,7 @@ describe('loading, the ready rule and the fallback image', () => {
 });
 
 describe('window mode, against a stand-in for the supervisor', () => {
-  const full = { window: true, frame: true, touch: false };
+  const full = { window: true, frame: true, touch: false, sound: false };
 
   it('prepares the window, waits until it is ready, shows it over the fallback image, renews, and hides it when the next item is revealed', async () => {
     const f = fakeControl();
@@ -642,7 +647,10 @@ describe('[B23.6] the emergency rule', () => {
 
   it('a window prepared ahead and hidden by a message is prepared afresh at its turn, and no window is shown after a message came', async () => {
     const f = fakeControl();
-    const p = page({ features: { window: true, frame: true, touch: false }, control: f.control });
+    const p = page({
+      features: { window: true, frame: true, touch: false, sound: false },
+      control: f.control,
+    });
     const app = makeAppItem();
     const item = makeWebItem({ fallback: fallbackOf() });
     const manifest = makeManifestV6([app, item]);
@@ -682,7 +690,10 @@ describe('[B23.6] the emergency rule', () => {
 
   it('tells the window to hide before anything else, and stops renewing it', async () => {
     const f = fakeControl();
-    const p = page({ features: { window: true, frame: true, touch: false }, control: f.control });
+    const p = page({
+      features: { window: true, frame: true, touch: false, sound: false },
+      control: f.control,
+    });
     const item = makeWebItem({ fallback: fallbackOf() });
     const manifest = makeManifestV6([item]);
     const showing = p.show(item, manifest);

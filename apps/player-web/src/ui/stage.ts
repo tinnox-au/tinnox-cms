@@ -5,6 +5,16 @@ import { displayRectOf } from '../core/zones.ts';
 import { el } from './dom.ts';
 
 /**
+ * Hears how every layout met the window, so the player can report a misfit, and which zones show
+ * something and are not in the picture, so that they are not heard either.
+ */
+export type PlacementListener = (
+  placement: StagePlacement,
+  window: Size,
+  hidden: ReadonlySet<number>,
+) => void;
+
+/**
  * The publication canvas in the window: `.canvas` (test id `canvas`), turned for the screen's
  * rotation and either scaled to fit and centred or, for a screen with a content rectangle that
  * fits, at scale 1 from the top-left (`layoutBoxes`), with one box per zone. Zone 0's box is `.content` with test
@@ -21,13 +31,12 @@ export class DomStage {
   readonly #views = new Map<number, Manifest>();
   /** What the canvas follows: zone 0's last view, or a secondary zone's while zone 0 shows nothing. */
   #frame: { readonly zone: number; readonly view: Manifest } | null = null;
-  readonly #onPlacement: ((placement: StagePlacement, window: Size) => void) | undefined;
+  readonly #onPlacement: PlacementListener | undefined;
   readonly #onResize = (): void => {
     this.#layout();
   };
 
-  /** `onPlacement` hears how every layout met the window, so the player can report a misfit. */
-  constructor(root: HTMLElement, onPlacement?: (placement: StagePlacement, window: Size) => void) {
+  constructor(root: HTMLElement, onPlacement?: PlacementListener) {
     this.#root = root;
     this.#onPlacement = onPlacement;
     this.#canvasEl = el('div', { className: 'canvas' });
@@ -173,18 +182,22 @@ export class DomStage {
     }
     canvasStyle.width = px(canvas.width);
     canvasStyle.height = px(canvas.height);
+    const hidden = new Set<number>();
     for (const zone of this.#views.keys()) {
       const box = this.#boxes.get(zone);
       if (box === undefined) continue;
       const rect = layout.boxes.get(zone);
       box.hidden = rect === undefined;
-      if (rect === undefined) continue;
+      if (rect === undefined) {
+        hidden.add(zone);
+        continue;
+      }
       box.style.left = px(rect.x);
       box.style.top = px(rect.y);
       box.style.width = px(rect.width);
       box.style.height = px(rect.height);
     }
     this.#canvasEl.dataset.canvas = layout.label;
-    this.#onPlacement?.(layout.placement, window);
+    this.#onPlacement?.(layout.placement, window, hidden);
   }
 }

@@ -38,10 +38,11 @@ import {
 } from '@tinnox/domain';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { scratchDatabase } from '../support/scratch-database.ts';
 import { fixturesDir, repoRoot } from './support.ts';
 
-const SOURCE_DB = 'tinnox_backupcheck_test';
-const RESTORE_DB = 'tinnox_backupcheck_restore_test';
+const SOURCE_DB = scratchDatabase('tinnox_backupcheck_test');
+const RESTORE_DB = scratchDatabase('tinnox_backupcheck_restore_test');
 const SCRIPT = join(repoRoot, 'scripts', 'backup-restore-check.sh');
 const RUN_TIMEOUT_MS = 180_000;
 
