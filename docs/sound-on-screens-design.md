@@ -1,6 +1,6 @@
 # Sound on screens (CMS-242)
 
-Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull requests 1, 2 and 4 of section 13 are built: the setting, heartbeat version 4 on the server, and the player's groundwork, switched off. No player sends version 4 yet, so every screen still plays without sound.
+Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull requests 1, 2, 4 and 5 of section 13 are built: the setting, heartbeat version 4 on the server, and a player that sends it and follows the setting. Every screen is muted until somebody turns its sound on, no Linux image can play sound yet (6a), and nobody has listened to a screen.
 
 Read at `origin/main` `56cd9a16`; the table in section 2 at `933949c6`, with copied players merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
@@ -35,13 +35,13 @@ A heartbeat goes out every 13.5 to 16.5 s. Emergency messages use the same path:
 | `packages/delivery/src/browser/browser-route.ts:44` | A case each for 3 and 2; anything else is read as version 1 | A case for 4, or every version 4 report is refused | Pull request 2, built |
 | `apps/api/src/routes/player.ts:969`, `:1122` | "2 or later" gets the emergency message | `sound` in the reply to version 4 or later only | Pull request 2, built |
 | `packages/contracts/src/responses.ts:298` | Unchanged: the replies of versions 1 and 2; version 3 gets that of 2 | The new reply, or every API test of it fails | Pull request 2, built |
-| `apps/player-web/src/platform/api.ts:498` | "2 or later" reads the version 2 reply | Its own reply schema: the version 2 schema refuses the whole reply because of `sound` | Pull request 5 |
-| `apps/player-web/src/core/heartbeat.ts:44`, `:77`, `:228` | The versions a player speaks are 1 to 3; 3 is what it starts with | 4 in the type, in the report it builds and as the start | Pull request 5 |
-| `apps/player-web/src/core/heartbeat.ts:49` | The reply is that of version 1 or 2 | The version 4 reply too, or `sound` does not reach the app | Pull request 5 |
-| `apps/player-web/src/core/heartbeat.ts:287` | A refused 3 goes to 2, **anything else to 1** | Steps 4, 3, 2, 1. Otherwise a refused 4 falls to 1 and loses emergency messages for an hour | Pull request 5 |
-| `apps/player-web/src/core/heartbeat.ts:121` | The note for a refused version knows 3, and calls anything else 2 | Its own words for 4: sound is off, messages go on | Pull request 5 |
-| `apps/player-web/src/app.ts:867`, `:1268` | "2 or later" follows the message; the diagnostics know 3 and 2, and call anything else 1 | The sound step, and the diagnostics text for 4 | Pull request 5 |
-| `tests/e2e/20-emergency-journey.spec.ts:774` | Expects version 3 of a real player | Expects 4 | Pull request 5 |
+| `apps/player-web/src/platform/api.ts:498` | "2 or later" reads the version 2 reply | Its own reply schema: the version 2 schema refuses the whole reply because of `sound` | Pull request 5, built |
+| `apps/player-web/src/core/heartbeat.ts:44`, `:77`, `:228` | The versions a player speaks are 1 to 3; 3 is what it starts with | 4 in the type, in the report it builds and as the start | Pull request 5, built |
+| `apps/player-web/src/core/heartbeat.ts:49` | The reply is that of version 1 or 2 | The version 4 reply too, or `sound` does not reach the app | Pull request 5, built |
+| `apps/player-web/src/core/heartbeat.ts:287` | A refused 3 goes to 2, **anything else to 1** | Steps 4, 3, 2, 1. Otherwise a refused 4 falls to 1 and loses emergency messages for an hour | Pull request 5, built |
+| `apps/player-web/src/core/heartbeat.ts:121` | The note for a refused version knows 3, and calls anything else 2 | Its own words for 4: sound is off, messages go on | Pull request 5, built |
+| `apps/player-web/src/app.ts:867`, `:1268` | "2 or later" follows the message; the diagnostics know 3 and 2, and call anything else 1 | The sound step, and the diagnostics text for 4 | Pull request 5, built |
+| `tests/e2e/20-emergency-journey.spec.ts:774` | Expects version 3 of a real player | Expects 4 | Pull request 5, built |
 
 Three more places need nothing: the run is read from any report that has one (`packages/domain/src/copy-detection.ts:63`), the emergency message a report names from any but version 1 (`packages/domain/src/delivery-state.ts:164`), and the list of screens an emergency message reached asks only whether the version is below 2 (`apps/api/src/routes/emergency.ts:190`).
 
@@ -162,15 +162,15 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 | 2 | Built: heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
 | 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
 | 4 | Built: player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Merged: pull request 395. A layout that a schedule names (378, merged) needs the one-zone rule too |
-| 5 | Player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
+| 5 | Built: player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
 | 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |
 | 6b | Only when a customer needs it: sound together with web pages in frames (option C); W8 | `infra/player-image`, `docs` | 6a and a yes from Michael |
 | 7 | Proof: an end-to-end test of a mute in the middle of a video | `tests/e2e` | 3 and 5 |
 
-- **For pull request 5, found while 4 and the Linux test were done.** None matters while sound is fixed at muted.
+- **For pull request 5, found while 4 and the Linux test were done.** Built.
   - A sound output that breaks during a video can leave later videos standing still, with no error. A video with sound whose time does not move is played muted, and sound is tried again after more than 5 seconds.
   - A zone hidden by a change of canvas or rotation is silenced at once, not when its video ends.
-  - **All videos go through one Web Audio output** (Michael, 27 December 2026). On the bench Pi the HDMI output can be opened only once at a time, and Chromium keeps one for each form of sound for 5 seconds. So a stereo video and one with 5.1 sound within that time leave one of them silent, with no error (`docs/linux-player-sound.md` section 4). The shared output was tried with a test page on the Pi, not with the player. A new test must show what happens when a browser refuses sound: a refused output may behave differently from a refused video, and the picture must play on.
+  - **All videos go through one Web Audio output** (Michael, 27 December 2026). On the bench Pi the HDMI output can be opened only once at a time, and Chromium keeps one for each form of sound for 5 seconds. So a stereo video and one with 5.1 sound within that time leave one of them silent, with no error (`docs/linux-player-sound.md` section 4). The shared output was tried with a test page on the Pi, not with the player. When a browser refuses sound, the picture plays on (`apps/player-web/src/sound.process.test.ts`).
   - A video behind the full-screen fault screen is silent (section 5).
   - AC-3, E-AC-3 and ALAC sound plays silent on the Linux player, with no error, so the report says `on`.
 - **Release order:** the API with the portal, then the player, then the image on the bench Pi, where a person listens. No release switch is needed: the portal says when a player cannot take the setting yet.

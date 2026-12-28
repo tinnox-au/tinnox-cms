@@ -7946,8 +7946,8 @@
       "edits": [
         {
           "file": "apps/player-web/src/platform/device-web.ts",
-          "find": "{ window: false, frame: false, touch: null };",
-          "replace": "{ window: false, frame: false, touch: true };"
+          "find": "{ window: false, frame: false, touch: null, sound: null };",
+          "replace": "{ window: false, frame: false, touch: true, sound: null };"
         },
         {
           "file": "apps/player-web/src/platform/device-web.ts",

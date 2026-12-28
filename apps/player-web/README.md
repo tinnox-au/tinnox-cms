@@ -427,12 +427,23 @@ counter and nothing else.
 - Videos are `muted` and `playsInline`, play once, and advance on `ended`. A watchdog of
   `durationMs × 1.25 + 5 s` skips a video that has not ended by then and reports
   `playback_error`.
-- Sound (CMS-242): `core/sound.ts` can give a video its sound once it is on screen, and never
-  before. The setting is a constant, muted, so no video is heard yet. One zone would be: the
-  main one, or the first with a video when the main one has none; in a layout that a schedule
-  names, only the main one so far. None is under an emergency message.
-  `src/sound.process.test.ts` tries it in Chromium, where sound is refused and where it is
-  allowed.
+- `play()` is waited for at most 5 s. A video that gives no answer is started once more in a
+  new element; one that gives none then is a failed item.
+- Sound (CMS-242, `docs/sound-on-screens-design.md`, `core/sound.ts`): every video starts muted
+  and is given its sound once it is on screen. The setting is the last version 4 heartbeat
+  reply's, in memory only, and acts at once, also in the middle of a video. No video is heard
+  before the first such reply, when the server no longer takes version 4, under an emergency
+  message, behind the full-screen fault screen, or in a zone that is not in the picture. One
+  zone is heard: the main one, or the first with a video when the main one has none, of the
+  layout on screen, also one that a schedule names.
+- All videos with sound go through one Web Audio output (`platform/sound-output.ts`), opened
+  when sound is first wanted; a muted screen opens none. A video is unmuted only while that
+  output is seen to run, because a video with sound stands still when its output does. A browser
+  that refuses sound is asked again at each new video, and the heartbeat says `blocked`; so does
+  a device whose image does not list `sound-1`. When the output stops, or a video with sound
+  stands still for 1.5 s, the video plays on muted in a new element, and a new output is tried
+  after 10 s. `src/sound.process.test.ts` runs the built player in Chromium, where sound is
+  refused and where it is allowed.
 - A one-item playlist repeats.
 - Shuffle (v2): each round plays every item once in a new Fisher-Yates order; a new round
   never starts with the item that just ended when another item can play.
@@ -483,7 +494,7 @@ Nothing is queued. While the server is unreachable, reports are not sent (backof
 state at that moment. A failed send is shown in diagnostics; it is not added to the
 reported error list.
 
-The heartbeat contract (`HeartbeatV1Schema` to `HeartbeatV3Schema`) is strict and has no field
+The heartbeat contract (`HeartbeatV1Schema` to `HeartbeatV4Schema`) is strict and has no field
 for the storage estimate, so usage and quota are shown in diagnostics only.
 
 Since `player-web/0.6.0` the player sends heartbeat version 2 (CMS-14), which adds the
@@ -509,6 +520,13 @@ supervisor does not change.
 **Release order.** The API with heartbeat version 3 is deployed before 0.13.0 is served or
 released, then the `player-web` release, then a device release. Until then a 0.13.0 player
 reports in version 2 and nothing else changes.
+
+Since `player-web/0.14.0` the player sends heartbeat version 4, version 3 and `sound`: `on`,
+`muted` or `blocked` (`docs/player-protocol-v1.md` section 8). The reply is the version 2 reply
+and the screen's sound setting. A server without version 4 answers it `400`: the player steps
+down one version at a time (3, 2, 1), so emergency messages stay on, plays its videos without
+sound, and asks in version 4 again once an hour. The API with version 4 is deployed before
+0.14.0 is served or released.
 
 ### Emergency messages
 

@@ -28,7 +28,7 @@ export interface PlaybackSessionDeps {
   /** What zone `zone` (1 or more) plays. */
   onZoneEvent(zone: number, event: PlaybackEvent): void;
   readonly timings?: PlaybackTimings;
-  /** Told the publication the main zone reads, which says whose videos are heard (CMS-242). */
+  /** Told the zones on the stage, which say whose videos are heard (CMS-242). */
   readonly sound?: Pick<ScreenSound, 'adopt'>;
   /**
    * Play records (CMS-16): what every zone reveals, ends and clears, with the item's index in the
@@ -200,11 +200,12 @@ export class PlaybackSession {
             if (due) this.#zonesDue = true;
             throw err;
           }
-          deps.sound?.adopt(manifest);
           // Before adopt, which runs before any woken zone reads: so a zone reads the views of
           // the version just read, and a zone that adopt creates is not woken before its first item.
           if (due) zones.wake(manifest);
-          return zones.adopt(manifest);
+          const view = zones.adopt(manifest);
+          deps.sound?.adopt(zones.onStage);
+          return view;
         },
         presenter,
         clock,
@@ -224,6 +225,7 @@ export class PlaybackSession {
               event.type === 'all_failed'
             ) {
               zones.show(main.scene);
+              deps.sound?.adopt(zones.onStage);
             }
             deps.onEvent(event);
           });

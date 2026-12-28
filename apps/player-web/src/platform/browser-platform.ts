@@ -75,7 +75,7 @@ export const browserPlatform: PlayerPlatform = {
   // (docs/portal-v2/stage-c-web-pages.md, section 3).
   web: {
     window: null,
-    features: () => Promise.resolve({ window: false, frame: true, touch: true }),
+    features: () => Promise.resolve({ window: false, frame: true, touch: true, sound: true }),
   },
   device: false,
   start: () => {

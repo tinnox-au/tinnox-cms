@@ -19,6 +19,7 @@ import { randomInt } from 'node:crypto';
 import { checkWebAddress, type WebAddressRules } from '@tinnox/contracts';
 import { ALIVE_INTERVAL_MS } from '@tinnox/player-state/alive-route';
 import {
+  SOUND_IMAGE_FEATURE,
   TOUCH_IMAGE_FEATURE,
   WEB_PREPARE_LEASE_MS,
   WEB_SHOW_LEASE_MS,
@@ -47,6 +48,8 @@ export interface WebFeatures {
   readonly frame: boolean;
   /** `touch-1` in the image's list: the page may take a visitor's touches (CMS-118). */
   readonly touch: boolean;
+  /** `sound-1` in the image's list: its browser may play sound (CMS-242). */
+  readonly sound: boolean;
 }
 
 export interface WebWindowTimers {
@@ -157,6 +160,7 @@ export class WebWindow {
         'web-window-1': this.#options.features.window,
         'web-frame-1': this.#options.features.frame,
         [TOUCH_IMAGE_FEATURE]: this.#options.features.touch,
+        [SOUND_IMAGE_FEATURE]: this.#options.features.sound,
       };
       const current = this.#current;
       if (current === null) return { state: 'none', ticket: null, features };

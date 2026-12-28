@@ -10,10 +10,14 @@
 // Frame mode is the image's `web-frame-1` alone: the frame is the kiosk browser's, and the
 // supervisor only answers that the image has what section 3.5 lists for it. So is touch the image's
 // `touch-1` alone (CMS-118): the touches are the kiosk browser's, and the page asks before it takes
-// one.
+// one. And so is sound its `sound-1` alone (CMS-242).
 import { chmod, mkdir, realpath, stat } from 'node:fs/promises';
 import { sep } from 'node:path';
-import { TOUCH_IMAGE_FEATURE, WEB_IMAGE_FEATURES } from '@tinnox/player-state/web-routes';
+import {
+  SOUND_IMAGE_FEATURE,
+  TOUCH_IMAGE_FEATURE,
+  WEB_IMAGE_FEATURES,
+} from '@tinnox/player-state/web-routes';
 import type { AliveTracker } from '../alive.ts';
 import type { WebConfig } from '../config.ts';
 import type { Log } from '../log.ts';
@@ -101,12 +105,14 @@ export async function assembleWebWindow(parts: WebAssembly): Promise<WebWindow> 
     window: requests !== null,
     frame: listed(FRAME_FEATURE),
     touch: listed(TOUCH_IMAGE_FEATURE) && !touchBesideWeb,
+    sound: listed(SOUND_IMAGE_FEATURE),
   };
   log('web_features', {
     window: features.window,
     frame: features.frame,
     touch: features.touch,
     touchBesideWeb,
+    sound: features.sound,
     // The image lists the window and the supervisor was not given what it needs for it.
     windowNotConfigured: listed(WINDOW_FEATURE) && requests === null,
     testSuffix: config.rules.extraAllowedSuffix !== null,

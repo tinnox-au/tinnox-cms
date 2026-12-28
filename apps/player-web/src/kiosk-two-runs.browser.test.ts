@@ -255,6 +255,7 @@ async function run(kind: Kind, ending: Ending, visitor: boolean, map: TestMap) {
         serverTime: new Date().toISOString(),
         nextHeartbeatInMs: 5_000,
         emergency: server.emergency,
+        sound: { muted: true, volume: 50 },
       });
     }
     return new Response(null, { status: 404 });

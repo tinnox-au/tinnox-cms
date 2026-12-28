@@ -29,7 +29,7 @@ import { AbortedError, PlayerFault, throwIfAborted } from '../core/errors.ts';
 import { KioskDriver, type KioskClock, type KioskSessions } from '../core/kiosk.ts';
 import type { MapScreens } from '../core/maps.ts';
 import type { Presenter, ShownItem } from '../core/playback.ts';
-import type { ScreenSound } from '../core/sound.ts';
+import type { ScreenSound, VideoTurn } from '../core/sound.ts';
 import type { AssetUrl } from '../core/types.ts';
 import {
   awaitWindowReady,
@@ -51,6 +51,11 @@ import { createWebFrame, type WebFrame } from './web-frame.ts';
 
 /** Longest wait for an item to become displayable before it is skipped. */
 const READY_TIMEOUT_MS = 15_000;
+/**
+ * Longest wait for `play()` to answer, once a video can play. It answers in milliseconds, or, when
+ * the sound output is broken, perhaps never (docs/linux-player-sound.md section 5).
+ */
+const PLAY_LIMIT_MS = 5_000;
 
 /**
  * What a presenter needs to show web items (CMS-18; docs/portal-v2/stage-c-web-pages.md, section
@@ -200,6 +205,22 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
       },
     );
   });
+}
+
+/**
+ * A video element that any browser lets start unattended: muted, inline, no controls. Its sound,
+ * if it has any, comes when it is revealed (core/sound.ts).
+ */
+function videoElement(): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.defaultMuted = true;
+  video.playsInline = true;
+  video.controls = false;
+  video.loop = false;
+  video.preload = 'auto';
+  video.disablePictureInPicture = true;
+  return video;
 }
 
 function mapReady(ready: Promise<void>): Promise<void> {
@@ -800,6 +821,11 @@ export class DomPresenter implements Presenter {
     return { layer, ready, finished: null };
   }
 
+  /**
+   * A video, in one element or in several: one whose sound cannot be played, or that does not
+   * start, is played on in a new element, because the old one may never go again
+   * (docs/linux-player-sound.md section 5).
+   */
   #video(
     asset: ManifestAssetV1,
     source: AssetUrl,
@@ -808,100 +834,127 @@ export class DomPresenter implements Presenter {
     ready: Promise<void>;
     finished: Promise<void>;
   } {
-    const video = document.createElement('video');
-    // Muted, inline, no controls: the conditions under which browsers allow unattended autoplay.
-    // Its sound, if it has any, comes when it is revealed (core/sound.ts).
-    video.muted = true;
-    video.defaultMuted = true;
-    video.playsInline = true;
-    video.controls = false;
-    video.loop = false;
-    video.preload = 'auto';
-    video.disablePictureInPicture = true;
+    /** The element in the layer, and the one that is to take its place. */
+    let video = videoElement();
+    let next: HTMLVideoElement | null = null;
     let disposed = false;
-    let leaveSound: (() => void) | undefined;
+    let turn: VideoTurn | undefined;
     const mounted = this.#mountMedia(video, asset, 'video', () => {
       disposed = true;
-      leaveSound?.();
+      turn?.leave();
       releaseVideo(video);
+      if (next !== null) releaseVideo(next);
       source.release();
     });
-    const layer: NewLayer = {
-      ...mounted,
-      reveal: (fade) => {
-        mounted.reveal(fade);
-        leaveSound = this.#sound?.add(this.#zone, video);
-      },
-    };
 
+    let end!: { resolve: () => void; reject: (err: PlayerFault) => void };
     const finished = new Promise<void>((resolve, reject) => {
-      video.addEventListener(
-        'ended',
-        () => {
-          resolve();
-        },
-        { once: true },
-      );
-      video.addEventListener(
-        'error',
-        () => {
-          if (disposed) return;
-          reject(
-            new PlayerFault(
-              'playback_error',
-              `video playback stopped with media error ${video.error?.code ?? 0}`,
-              {
-                assetId: asset.assetId,
-              },
-            ),
-          );
-        },
-        { once: true },
-      );
+      end = { resolve, reject };
     });
     // The loop may not be listening yet (the item is still being prepared).
     finished.catch(() => undefined);
-
-    const canPlay = new Promise<void>((resolve, reject) => {
-      video.addEventListener(
-        'canplay',
-        () => {
-          resolve();
-        },
-        { once: true },
+    const stopped = ({ error }: HTMLVideoElement): PlayerFault =>
+      new PlayerFault(
+        'playback_error',
+        `video playback stopped with media error ${error?.code ?? 0}`,
+        { assetId: asset.assetId },
       );
-      finished.catch((err: unknown) => {
-        reject(err instanceof Error ? err : new Error('video error'));
+    const follow = (element: HTMLVideoElement): void => {
+      element.addEventListener('ended', () => {
+        if (element === video) end.resolve();
       });
-    });
-    video.src = source.url;
-    video.load();
+      element.addEventListener('error', () => {
+        if (disposed || element !== video || next !== null || turn?.failed() === true) return;
+        end.reject(stopped(element));
+      });
+    };
 
-    const ready = withTimeout(
-      canPlay,
-      READY_TIMEOUT_MS,
-      () => new Error('video took too long to start'),
-    )
-      .catch((err: unknown) => {
+    /** Loads `element` and plays it, muted. False when `play()` gave no answer in time. */
+    const start = async (element: HTMLVideoElement, from: number): Promise<boolean> => {
+      const canPlay = new Promise<void>((resolve, reject) => {
+        element.addEventListener('canplay', () => {
+          resolve();
+        });
+        element.addEventListener('error', () => {
+          reject(stopped(element));
+        });
+      });
+      element.src = source.url;
+      element.load();
+      if (from > 0) element.currentTime = from;
+      await withTimeout(
+        canPlay,
+        READY_TIMEOUT_MS,
+        () => new Error('video took too long to start'),
+      ).catch((err: unknown) => {
         throw new PlayerFault('decode_failed', 'video could not be prepared for playback', {
           assetId: asset.assetId,
           cause: err,
         });
-      })
-      .then(async () => {
-        try {
-          await video.play();
-        } catch (err) {
-          const blocked = err instanceof DOMException && err.name === 'NotAllowedError';
-          throw new PlayerFault(
-            'playback_error',
-            blocked
-              ? 'the browser blocked autoplay of the video'
-              : 'the video could not be started',
-            { assetId: asset.assetId, cause: err },
-          );
-        }
       });
+      let late = false;
+      try {
+        await withTimeout(element.play(), PLAY_LIMIT_MS, () => {
+          late = true;
+          return new Error('play() gave no answer');
+        });
+      } catch (err) {
+        if (late) return false;
+        const blocked = err instanceof DOMException && err.name === 'NotAllowedError';
+        throw new PlayerFault(
+          'playback_error',
+          blocked ? 'the browser blocked autoplay of the video' : 'the video could not be started',
+          { assetId: asset.assetId, cause: err },
+        );
+      }
+      return true;
+    };
+    const swap = (element: HTMLVideoElement): void => {
+      element.className = video.className;
+      video.replaceWith(element);
+      releaseVideo(video);
+      video = element;
+    };
+
+    /** Goes on where the video is, in a new element, muted; the old one stays until that plays. */
+    const again = async (): Promise<void> => {
+      const element = videoElement();
+      follow(element);
+      next = element;
+      const started = await start(element, video.currentTime).catch(() => false);
+      next = null;
+      if (disposed) return;
+      if (started && !video.ended) {
+        swap(element);
+        listen();
+        return;
+      }
+      releaseVideo(element);
+      // One that only stands still is the loop's to time out.
+      if (video.error !== null) end.reject(stopped(video));
+    };
+    const listen = (): void => {
+      turn = this.#sound?.add(this.#zone, video, () => void again());
+    };
+    const layer: NewLayer = {
+      ...mounted,
+      reveal: (fade) => {
+        mounted.reveal(fade);
+        listen();
+      },
+    };
+
+    follow(video);
+    const ready = start(video, 0).then(async (started) => {
+      if (started || disposed) return;
+      const element = videoElement();
+      follow(element);
+      swap(element);
+      if (await start(element, 0)) return;
+      throw new PlayerFault('playback_error', 'the video could not be started', {
+        assetId: asset.assetId,
+      });
+    });
     return { layer, ready, finished };
   }
 
