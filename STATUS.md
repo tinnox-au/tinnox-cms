@@ -1296,6 +1296,7 @@ from: CMS-17
 - 28 Dec: Copied players is merged (405). Being built now: sending the setting to the players (heartbeat version 4). Then the Sound tab and Mute button, the player step, the Linux image.
 - 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: docs/linux-player-sound.md (402, merged).
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
+- 28 Dec: Pull request 414: heartbeat version 4 on the server (row 2 of the build plan), migration 0042, checklist 8.12. Reviewed by Opus 5.6 and Opus 5.5 at max effort, nothing above Low. The merge waits for Michael's yes. Next: row 3, the Sound tab and Mute in the portal.
 
 ### CMS-243
 from: CMS-218
