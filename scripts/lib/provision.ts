@@ -1095,7 +1095,7 @@ export async function licenceCustomer(
               ? []
               : [
                   `If ${next} has already paid an invoice of an offer, send its "invoice.paid" message again in Stripe (possible for 15 days): the licence then switches on by itself. After 15 days, grant it by hand with the invoice's number as the reference.`,
-                  `A payment by ${from} no longer switches a licence on. Void its open invoices in Stripe and send new ones to ${next}.`,
+                  `A payment by ${from} no longer switches a licence on. Void its open invoices in Stripe, but not one whose number a licence has, and send new ones to ${next}.`,
                 ]),
             ...(await licenceReport(tx, { id: args.orgId, name: org.name })),
           ],

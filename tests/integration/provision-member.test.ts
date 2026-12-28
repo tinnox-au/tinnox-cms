@@ -5448,7 +5448,7 @@ describe('provision-member licences', () => {
       expect(out.slice(0, 4)).toEqual([
         `Stripe customer of ${called} corrected: ${was} is now ${next}. Licences already paid stay as they are.`,
         `If ${next} has already paid an invoice of an offer, send its "invoice.paid" message again in Stripe (possible for 15 days): the licence then switches on by itself. After 15 days, grant it by hand with the invoice's number as the reference.`,
-        `A payment by ${was} no longer switches a licence on. Void its open invoices in Stripe and send new ones to ${next}.`,
+        `A payment by ${was} no longer switches a licence on. Void its open invoices in Stripe, but not one whose number a licence has, and send new ones to ${next}.`,
         `Organisation ${called} (${org.orgId}): 1 licence.`,
       ]);
       expect(out).toContain(`Stripe customer: ${next}`);
