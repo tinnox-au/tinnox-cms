@@ -68,8 +68,9 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 // |     | in:  `restriction` set: everything imported is hidden, connectors included. Its polygon
 // |     |      (the largest part) becomes an outdoor level "Outside" (ordinal 0, no building,
 // |     |      ref = the venue's id) when no level of the archive is outdoor and outside every
-// |     |      building, so that entrances and outdoor paths have a level. Dropped: category,
-// |     |      name, alt_name, hours, phone, website, display_point, address.
+// |     |      building, so that entrances and outdoor paths have a level. A relationship may
+// |     |      name the venue as that level; a unit or an opening that does is refused.
+// |     |      Dropped: category, name, alt_name, hours, phone, website, display_point, address.
 // |     | out: made from the caller's venue name, category and address; its polygon is the box
 // |     |      around the EXPORTED levels, its display point that box's centre. A public export
 // |     |      of a map with no public level is refused (`IMDF_EXPORT_REFUSED`), not written.
@@ -267,7 +268,9 @@ import { inPolygon, roundCoordinate } from './wayfinding-metres.ts';
 //   draft points to the file and index of the feature whose id it kept (R16), or to the archive
 //   as a whole for a limit across files.
 // - Every name goes through the format's own name rules (`wayfindingLabelSchema`), and the
-//   finished draft through `parseWayfindingMapV2` itself.
+//   finished draft through `parseWayfindingMapV2` itself. A required name (a level's, an
+//   occupant's) that breaks them refuses the archive; an optional one is left out and counted,
+//   as if IMDF had given none.
 // THE BOUND. The work is linear in the input: every feature is read once; a unit's point, an
 // address's code and a level's box are worked out once, whatever names them; a building's box
 // joins the boxes of at most 30 levels; a relationship looks at no more than 34 features. With
@@ -633,6 +636,7 @@ export const IMDF_DROPPED = Object.freeze({
   extension: 'the extensions the manifest lists (R01)',
   multiPolygonPart: 'a part of a MultiPolygon beyond the largest (R04, R05, R06)',
   emptyBuilding: 'a building with no footprint and no level (R04)',
+  optionalName: 'an optional name that breaks the name rules (R04, R06, R09, R10)',
   extraBuilding: 'a second or later building of a level (R05)',
   shortName: 'a level short name missing or over 8 characters, made from the ordinal (R05)',
   amenityCategory: 'an amenity of a category format 2 has no place for (R09)',
@@ -1262,21 +1266,21 @@ function readFeatures(
     }
     return parsed.data;
   };
-  /** An optional name: null for none. Undefined after a problem. */
+  /**
+   * An optional name: null for none, and for one that breaks the name rules, which is counted
+   * and never refuses the archive. Undefined after a problem (it is no label at all).
+   */
   const readOptionalName = (value: unknown, at: Path): string | null | undefined => {
     const label = readLabel(value, at);
     if (label === undefined) return undefined;
     if (label === null) return null;
-    const parsed = optionalName.safeParse(label.text);
-    if (!parsed.success) {
-      const [issue] = parsed.error.issues;
-      problem(
-        at,
-        issue === undefined ? 'a name breaks the name rules' : wayfindingIssueText(issue),
-      );
-      return undefined;
+    // Far too long to be a name: not even parsed, since no limit of problems stops these.
+    if (label.text.length <= 4 * NAME_MAX) {
+      const parsed = optionalName.safeParse(label.text);
+      if (parsed.success) return parsed.data;
     }
-    return parsed.data;
+    drop(IMDF_DROPPED.optionalName);
+    return null;
   };
   const readCategory = (value: unknown, at: Path): string | undefined => {
     if (typeof value !== 'string' || !CATEGORY.test(value) || value.length > 64) {
@@ -1793,6 +1797,23 @@ function assemble(read: Read): ImdfImported | null {
   const publicLevels = (refs: readonly string[]) =>
     refs.filter((ref) => levelOf.get(ref)?.hidden === false).length;
 
+  /**
+   * The level a unit or an opening says it is on, or undefined after a problem. The venue is
+   * not one, though it may stand in as the ground outside (R02): only a relationship may name it.
+   */
+  const levelNamed = (id: string, at: Path) => {
+    const level = id === venue.id ? undefined : levelOf.get(id);
+    if (level === undefined) {
+      problem(
+        at,
+        id === venue.id
+          ? 'this is the id of the venue: name one of the levels of the archive'
+          : 'no level has this id',
+      );
+    }
+    return level;
+  };
+
   // -- Areas (R06). A unit's point is worked out once, whatever names it.
   type Unit = ImdfUnit & { hidden: boolean; point: () => WayfindingCoordinate };
   const unitOf = new Map<string, Unit>();
@@ -1808,11 +1829,8 @@ function assemble(read: Read): ImdfImported | null {
   }
   const areas: WayfindingAreaV2[] = [];
   read.units.forEach((unit, n) => {
-    const level = levelOf.get(unit.levelId);
-    if (level === undefined) {
-      problem(['unit', 'features', n, 'properties', 'level_id'], 'no level has this id');
-      return;
-    }
+    const level = levelNamed(unit.levelId, ['unit', 'features', n, 'properties', 'level_id']);
+    if (level === undefined) return;
     const hidden = level.hidden || unit.restricted || HIDDEN_UNITS.has(unit.category);
     let point: WayfindingCoordinate | null = unit.displayPoint;
     unitOf.set(unit.id, {
@@ -1933,11 +1951,8 @@ function assemble(read: Read): ImdfImported | null {
   type Opening = ImdfOpening & { hidden: boolean; point: WayfindingCoordinate };
   const openingOf = new Map<string, Opening>();
   read.openings.forEach((opening, n) => {
-    const level = levelOf.get(opening.levelId);
-    if (level === undefined) {
-      problem(['opening', 'features', n, 'properties', 'level_id'], 'no level has this id');
-      return;
-    }
+    const level = levelNamed(opening.levelId, ['opening', 'features', n, 'properties', 'level_id']);
+    if (level === undefined) return;
     openingOf.set(opening.id, {
       ...opening,
       hidden: level.hidden || opening.controlled,
