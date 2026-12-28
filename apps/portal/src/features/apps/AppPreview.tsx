@@ -21,14 +21,25 @@ export interface AppPreviewProps {
   readonly onDirectoryLayout?: (fit: DirectoryFit) => void;
   /** A paged directory's page to show (from 0), in place of the clock's. */
   readonly page?: number;
+  /** Playlist playback can supply a site's zone, freeze the view and wait for its first fit. */
+  readonly timeZone?: string | null;
+  readonly paused?: boolean;
+  readonly onReady?: () => void;
+  readonly onError?: () => void;
+}
+
+function pauseAnimations(box: HTMLElement, paused: boolean) {
+  for (const animation of box.getAnimations({ subtree: true })) {
+    if (paused) animation.pause();
+    else animation.play();
+  }
 }
 
 /**
  * An app drawn by the shared renderer (`@tinnox/app-render`), the code the player runs, so
  * the preview is proportionally honest. It fills its parent, which must be positioned and
- * sized (the content area of a `CanvasFrame`). Times use this computer's zone: the portal has
- * no screen's site to take one from. The view is disposed on every change and on unmount; the
- * page is set again on each new view.
+ * sized (the content area of a `CanvasFrame`). Times default to this computer's zone.
+ * The view is disposed on every change and on unmount. Each new view gets the chosen page.
  */
 export function AppPreview({
   content,
@@ -37,37 +48,65 @@ export function AppPreview({
   onSizeFit,
   onDirectoryLayout,
   page,
+  timeZone = null,
+  paused = false,
+  onReady,
+  onError,
 }: AppPreviewProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<AppView | null>(null);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   // Kept in refs, so a new callback or page from the parent does not draw the app again.
-  const latest = useRef({ onOverflow, onSizeFit, onDirectoryLayout, page });
+  const latest = useRef({ onOverflow, onSizeFit, onDirectoryLayout, page, onReady, onError });
   useEffect(() => {
-    latest.current = { onOverflow, onSizeFit, onDirectoryLayout, page };
-  }, [onOverflow, onSizeFit, onDirectoryLayout, page]);
+    latest.current = { onOverflow, onSizeFit, onDirectoryLayout, page, onReady, onError };
+  }, [onOverflow, onSizeFit, onDirectoryLayout, page, onReady, onError]);
+
+  const frozen = useRef<number | null>(null);
+  useEffect(() => {
+    // The renderer schedules its next tick at the next whole second.
+    frozen.current = paused ? Math.floor(Date.now() / 1000) * 1000 : null;
+    if (boxRef.current) pauseAnimations(boxRef.current, paused);
+  }, [paused]);
 
   useEffect(() => {
     const box = boxRef.current;
     if (box === null) return;
-    const view = renderApp(content, {
-      now: Date.now,
-      timeZone: null,
-      reducedMotion,
-      onOverflow: (overflowing) => latest.current.onOverflow?.(overflowing),
-      onSizeFit: (fit) => latest.current.onSizeFit?.(fit),
-      onDirectoryLayout: (fit) => latest.current.onDirectoryLayout?.(fit),
-    });
+    let view: AppView;
+    try {
+      view = renderApp(content, {
+        now: () => frozen.current ?? Date.now(),
+        timeZone,
+        reducedMotion,
+        onOverflow: (overflowing) => latest.current.onOverflow?.(overflowing),
+        onSizeFit: (fit) => latest.current.onSizeFit?.(fit),
+        onDirectoryLayout: (fit) => latest.current.onDirectoryLayout?.(fit),
+      });
+    } catch (error) {
+      if (!latest.current.onError) throw error;
+      latest.current.onError();
+      return;
+    }
     const shown = latest.current.page;
     if (shown !== undefined) view.setPage(shown);
     box.append(view.element);
     viewRef.current = view;
+    void view.ready.then(
+      () => {
+        if (viewRef.current !== view) return;
+        if (frozen.current !== null) pauseAnimations(box, true);
+        latest.current.onReady?.();
+      },
+      () => {
+        if (viewRef.current === view) latest.current.onError?.();
+      },
+    );
     return () => {
       viewRef.current = null;
       view.dispose();
       view.element.remove();
     };
-  }, [content, reducedMotion]);
+  }, [content, reducedMotion, timeZone]);
 
   useEffect(() => {
     if (page !== undefined) viewRef.current?.setPage(page);
@@ -81,6 +120,8 @@ export function AppPreview({
     const observer = new ResizeObserver(([entry]) => {
       if (entry === undefined) return;
       box.style.setProperty('--tx-app-scale', String(entry.contentRect.width / pixelsWide));
+      // A ticker creates a new animation when it is laid out, including while paused.
+      if (frozen.current !== null) pauseAnimations(box, true);
     });
     observer.observe(frame);
     return () => {

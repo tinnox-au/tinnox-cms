@@ -7,7 +7,7 @@ import type {
   WebPageDto,
 } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../../api/client.ts';
 import type { StoredVersion } from '../../../api/endpoints.ts';
@@ -29,7 +29,16 @@ const { listMedia, listApps, listWebPages, listTags, listFolders, replacePlaylis
   }),
 );
 vi.mock('../../../api/index.ts', () => ({
-  api: { listMedia, listApps, listWebPages, listTags, listFolders, replacePlaylist },
+  api: {
+    listMedia,
+    listApps,
+    listWebPages,
+    listTags,
+    listFolders,
+    replacePlaylist,
+    listDisplays: async () => [],
+    listSites: async () => [],
+  },
 }));
 vi.mock('../../../shell/EditorPage.tsx', async () => {
   const { EditorPageFrame } = await import('../../../shell/EditorPage.test-support.tsx');
@@ -94,6 +103,46 @@ async function renderEditor(on: boolean, role: Role = 'editor') {
 
 afterEach(() => {
   vi.resetAllMocks();
+});
+
+describe('PlaylistEditor preview', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('previews the unsaved time, then returns to the same dirty draft without writing', async () => {
+    const screen = await renderEditor(false);
+    const duration = screen.getByTestId('playlist-editor-item-duration');
+    await duration.fill('7.5');
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    await preview.click();
+    const dialog = screen.getByRole('dialog', { name: 'Playlist preview' });
+    await expect.element(dialog.getByText('7.5 s')).toBeVisible();
+    await expect.element(dialog.getByRole('status').getByText('Sales board')).toBeVisible();
+    expect(dialog.element().querySelector('iframe, object, embed, [src], [href]')).toBeNull();
+    expect(dialog.element().textContent).not.toContain(BOARD.url);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect.element(preview).toHaveFocus();
+    await expect.element(duration).toHaveValue('7.5');
+    await expect
+      .element(screen.getByTestId('playlist-editor-save-state'))
+      .toHaveTextContent('Unsaved changes');
+    expect(replacePlaylist).not.toHaveBeenCalled();
+  });
+
+  it('offers the same preview to a Viewer', async () => {
+    const screen = await renderEditor(false, 'viewer');
+    await screen.getByRole('button', { name: 'Preview' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Playlist preview' });
+    await expect.element(dialog.getByRole('status').getByText('Sales board')).toBeVisible();
+    await expect.element(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+    expect(replacePlaylist).not.toHaveBeenCalled();
+  });
 });
 
 describe('PlaylistEditor: a web page item (CMS-18)', () => {
