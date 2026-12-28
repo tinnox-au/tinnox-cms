@@ -161,6 +161,10 @@ function grantsOf(licence: LicenceSummary): LicenceGrant[] {
  * counts, the trial's banner for the whole trial, in place of "ending"; locked after a trial
  * alone, the trial's words (docs/licence-trials-design.md sections 3.7 and 4.6).
  *
+ * With no such licence on file, a customer whose next invoice renews the licence reads to pay it, in
+ * place of asking TINNOX (docs/licence-stripe-design.md section 8.2). The API decides that too, in
+ * the session's `payInvoice`: the portal knows of no offer.
+ *
  * Held or warned follows the session's `held`, which the API decides by its own clock: an open
  * tab moves from warned to held at its next read of the session. While holds are off
  * (LICENCE_HOLDS_OFF), `holdFrom` is null and the locked row shows. `parkingRows` false leaves
@@ -176,8 +180,10 @@ export function licenceBanner(
     ...BANNER_LOOK[kind],
     words,
   });
+  const { payInvoice } = licence;
   if (licence.state === 'tryout') {
-    return view('tryout', licenceBannerWords.tryout(nextLicenceStart(licence, -Infinity)));
+    const starts = nextLicenceStart(licence, -Infinity);
+    return view('tryout', licenceBannerWords.tryout(starts, payInvoice));
   }
   if (licence.state === 'locked') {
     const { trial, held, holdFrom, lockedSince } = licence;
@@ -187,11 +193,11 @@ export function licenceBanner(
     if (holdFrom === null || lockedSince === null || startsInTime) {
       const lastDay = lockedSince === null ? null : lastDayLabel(lockedSince);
       return trial
-        ? view('trial-ended', licenceBannerWords.trialEnded(lastDay, starts))
-        : view('locked', licenceBannerWords.locked(lastDay, starts));
+        ? view('trial-ended', licenceBannerWords.trialEnded(lastDay, starts, payInvoice))
+        : view('locked', licenceBannerWords.locked(lastDay, starts, payInvoice));
     }
     const lastDay = lastDayLabel(lockedSince);
-    if (held) return view('held', licenceBannerWords.held(trial, lastDay, starts));
+    if (held) return view('held', licenceBannerWords.held(trial, lastDay, starts, payInvoice));
     const warned = view(
       'warned',
       licenceBannerWords.warned(
@@ -200,6 +206,7 @@ export function licenceBanner(
         lastDayLabel(new Date(startOfHoldDay(Date.parse(holdFrom))).toISOString()),
         firstDayLabel(holdFrom),
         starts,
+        payInvoice,
       ),
     );
     return trial ? { ...warned, title: BANNER_LOOK['trial-ended'].title } : warned;
@@ -208,7 +215,11 @@ export function licenceBanner(
   if (trialEnd !== null) {
     const trial = view(
       'trial',
-      licenceBannerWords.trial(lastDayLabel(trialEnd), nextLicenceStart(licence, -Infinity)),
+      licenceBannerWords.trial(
+        lastDayLabel(trialEnd),
+        nextLicenceStart(licence, -Infinity),
+        payInvoice,
+      ),
     );
     const ends = Date.parse(trialEnd);
     // A warning on the trial's last 3 days, from the day of its first ending e-mail, information
@@ -227,6 +238,7 @@ export function licenceBanner(
       licenceBannerWords.ending(
         lastDayLabel(new Date(until).toISOString()),
         nextLicenceStart(licence, until),
+        payInvoice,
       ),
     );
   }

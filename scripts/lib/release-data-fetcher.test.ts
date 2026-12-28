@@ -788,6 +788,7 @@ describe('the release as a whole', () => {
   it('starts everything else exactly as before, and the data fetcher last, by itself', () => {
     const order = [
       'check_weather_switch\n',
+      'check_api_settings\n',
       'remove_data_fetcher\n',
       'check_data_fetcher_firewall\n',
       'write_data_fetcher_settings\n',
@@ -814,7 +815,7 @@ describe('the release as a whole', () => {
   it('removes an old data fetcher before anything else about weather, while the old API still runs', () => {
     const tail = RELEASE.slice(RELEASE.lastIndexOf('\nwrite_api_settings\n'));
     expect(tail).toMatch(
-      /\ncheck_weather_switch\nremove_data_fetcher\ncheck_data_fetcher_firewall\n/,
+      /\ncheck_weather_switch\ncheck_api_settings\nremove_data_fetcher\ncheck_data_fetcher_firewall\n/,
     );
   });
 

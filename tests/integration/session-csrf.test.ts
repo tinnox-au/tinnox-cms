@@ -56,6 +56,8 @@ const CLASSES = {
   pairing:
     'the pairing of a player that has no credential yet: creating a session needs nothing, and collecting it needs the polling token in the Authorization header',
   signedUrl: 'authorised by the signature in its query string alone',
+  signedMessage:
+    'authorised by the signature over its body, made with a secret that only Stripe and the API hold; the route reads no cookie (stripe-webhook.test.ts sends it one)',
 } as const;
 type RouteClass = keyof typeof CLASSES;
 
@@ -80,6 +82,10 @@ const NOT_OPERATOR: Readonly<Record<string, { readonly class: RouteClass; readon
     [`POST ${ROUTES.licenceContactConfirm}`]: {
       class: 'public',
       is: "the confirmation link of a licence contact, posted by the address's owner with the token from the e-mail (licence e-mail design section 3.2)",
+    },
+    [`POST ${ROUTES.stripeWebhook}`]: {
+      class: 'signedMessage',
+      is: "Stripe's message about a paid invoice (docs/licence-stripe-design.md section 6)",
     },
     [`POST ${ROUTES.playerPairing}`]: { class: 'pairing', is: 'a player asks for a pairing code' },
     [`GET ${ROUTES.playerPairingPollPattern}`]: {

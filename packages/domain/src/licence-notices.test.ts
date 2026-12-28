@@ -10,6 +10,7 @@ import {
   holdDayOf,
   holdFromOf,
   holdOf,
+  lastEndToldOf,
   parkedRowsOf,
   renewalKindOf,
   type DueNotice,
@@ -78,6 +79,7 @@ const licence = (startsAt: string, endsAt: string, screens = 10, trial = false):
 
 const facts = (over: Partial<NoticeFacts>): NoticeFacts => ({
   grants: [],
+  paid: [],
   notices: [],
   inUse: 0,
   parked: new Set(),
@@ -484,6 +486,161 @@ describe('dueNotices: renewed (section 4.2, item 7)', () => {
       'hold_1 2027-05-31 09:00',
       'held 2027-06-01 09:00',
     ]);
+  });
+});
+
+// Item 27 of docs/licence-stripe-design.md section 13, and its section 7.2.
+describe('dueNotices: renewed, for a licence that a payment wrote', () => {
+  // 1 to 28 February 2027, AEDT, as a licence paid by the month and as a trial.
+  const FEBRUARY = licence('2027-01-31T13:00:00.000Z', '2027-02-28T13:00:00.000Z', 5);
+  const TRIAL = { ...FEBRUARY, trial: true };
+  const END = FEBRUARY.endsAt;
+  const MARCH = licence('2027-02-28T13:00:00.000Z', '2027-03-31T13:00:00.000Z', 5);
+  const APRIL = licence('2027-03-31T13:00:00.000Z', '2027-04-30T14:00:00.000Z', 5);
+  /** A staff licence for a year, from where MARCH ends. */
+  const YEAR = licence('2027-03-31T13:00:00.000Z', '2028-03-31T13:00:00.000Z', 20);
+  const warned = [sent('ending_7', END, at('2027-02-21T22:00:00.000Z'))]; // 09:00 22 February
+  const trialWarned = [sent('ending_3', END, at('2027-02-25T22:00:00.000Z'))]; // 09:00 26 February
+  /** The licences `staff` wrote and those a payment wrote, after `notices` went. */
+  const after = (
+    notices: readonly NoticeRecord[],
+    staff: readonly LicenceGrant[],
+    paid: readonly LicenceGrant[],
+  ) => facts({ notices, grants: [...staff, ...paid], paid });
+
+  it('[B26.10] gives none to one that carries a licence or a trial on, paid on the last evening too', () => {
+    // Paid at 10:00 on 27 February: it starts where the other ends.
+    const from = at('2027-02-26T23:00:00.000Z');
+    expect(run(after(warned, [], [FEBRUARY, MARCH]), from, MARCH.endsAt - 1)).toEqual([
+      'ending_7 2027-03-25 09:00',
+    ]);
+    expect(run(after(trialWarned, [TRIAL], [MARCH]), from, MARCH.endsAt - 1)).toEqual([
+      'ending_7 2027-03-25 09:00',
+    ]);
+    // A first payment at 20:00 on the last day of a staff licence: it starts then, beside it.
+    const evening = { ...MARCH, startsAt: at('2027-02-28T09:00:00.000Z') };
+    expect(run(after(warned, [FEBRUARY], [evening]), evening.startsAt, evening.endsAt - 1)).toEqual(
+      ['ending_7 2027-03-25 09:00'],
+    );
+  });
+
+  it('gives one that starts after a time without a licence one, at the moment it starts', () => {
+    // From the last evening of the licence or the trial to 09:00 on 20 March.
+    const from = (paid: LicenceGrant, staff = [FEBRUARY], notices = warned) =>
+      run(
+        after(notices, staff, [paid]),
+        at('2027-02-28T10:00:00.000Z'),
+        at('2027-03-19T22:00:00Z'),
+      );
+    // Paid at 07:00 on the day after the last day, before `ended` is due.
+    const sevenOnFirst = licence('2027-02-28T20:00:00.000Z', '2027-04-01T13:00:00.000Z');
+    expect(from(sevenOnFirst)).toEqual(['renewed 2027-03-01 07:00']);
+    // Paid at 14:00 the same day, after it.
+    const twoOnFirst = { ...sevenOnFirst, startsAt: at('2027-03-01T03:00:00.000Z') };
+    const told = ['ended 2027-03-01 09:00', 'renewed 2027-03-01 14:00'];
+    expect(from(twoOnFirst)).toEqual(told);
+    expect(from(twoOnFirst, [TRIAL], trialWarned)).toEqual(['ending_1 2027-02-28 21:00', ...told]);
+    // Weeks after, or paid before the end for an offer whose first day is 18 March.
+    const eighteenth = licence('2027-03-17T13:00:00.000Z', '2027-04-17T14:00:00.000Z');
+    expect(from(eighteenth)).toEqual(['ended 2027-03-01 09:00', 'renewed 2027-03-18 00:00']);
+  });
+
+  it('gives one after a licence that staff ended early one, though it starts before the end told', () => {
+    // Warned about 28 February, ended by staff at 14:00 on 23 February, and paid at 10:00 on 26
+    // February: the customer had no licence for three days.
+    const cut = { ...FEBRUARY, endsAt: at('2027-02-23T03:00:00.000Z') };
+    const back = licence('2027-02-25T23:00:00.000Z', '2027-03-26T13:00:00.000Z', 5);
+    const told = [...warned, sent('ended', cut.endsAt, cut.endsAt)];
+    expect(
+      run(after(told, [cut], [back]), at('2027-02-23T22:00:00.000Z'), back.startsAt + DAY_MS),
+    ).toEqual(['renewed 2027-02-26 10:00']);
+    // The next payment carries that one on.
+    const next = licence('2027-03-26T13:00:00.000Z', '2027-04-26T14:00:00.000Z', 5);
+    const renewed = sent('renewed', back.endsAt, back.startsAt);
+    expect(
+      dueNotices(after([...told, renewed], [cut], [back, next]), at('2027-03-10T23:00:00.000Z')),
+    ).toEqual([]);
+  });
+
+  it('gives one however short the time without a licence was, and after months paid before', () => {
+    // March, paid by the month, is ended by staff at 14:00 on 23 March, and paid for a second later.
+    const cut = { ...MARCH, endsAt: at('2027-03-23T03:00:00.000Z') };
+    const back = licence('2027-03-23T03:00:01.000Z', '2027-04-23T14:00:00.000Z', 5);
+    const told = [
+      sent('ending_7', MARCH.endsAt, at('2027-03-22T22:00:00.000Z')),
+      sent('ended', cut.endsAt, cut.endsAt),
+    ];
+    expect(dueNotices(after(told, [], [FEBRUARY, cut, back]), back.startsAt)).toEqual([
+      { kind: 'renewed', about: back.endsAt, displayId: null, screens: [] },
+    ]);
+  });
+
+  it('gives none to two in a row, in any order, and one alone when the first starts after a gap', () => {
+    const from = at('2027-02-26T23:00:00.000Z');
+    for (const paid of [
+      [MARCH, APRIL],
+      [APRIL, MARCH],
+    ]) {
+      expect(run(after(warned, [FEBRUARY], paid), from, APRIL.startsAt)).toEqual([]);
+    }
+    const late = { ...MARCH, startsAt: at('2027-03-03T03:00:00.000Z') }; // 14:00 3 March
+    const back = sent('renewed', late.endsAt, late.startsAt);
+    // Paid again at 10:00 on 27 March.
+    expect(
+      dueNotices(after([...warned, back], [FEBRUARY], [late, APRIL]), at('2027-03-26T23:00:00Z')),
+    ).toEqual([]);
+  });
+
+  it('gives a staff licence one, after a paid one and before a paid one that follows it', () => {
+    const now = at('2027-03-09T23:00:00.000Z'); // 10:00 10 March
+    const renewed = (end: number) => [
+      { kind: 'renewed', about: end, displayId: null, screens: [] },
+    ];
+    expect(dueNotices(after(warned, [YEAR], [FEBRUARY, MARCH]), now)).toEqual(renewed(YEAR.endsAt));
+    expect(dueNotices(after(trialWarned, [TRIAL, YEAR], [MARCH]), now)).toEqual(
+      renewed(YEAR.endsAt),
+    );
+    // Staff write March on 27 February, and April is paid before the job runs: the paid licence
+    // starts later than the last end the contacts were told, so staff's is still announced.
+    expect(dueNotices(after(warned, [FEBRUARY, MARCH], [APRIL]), now)).toEqual(
+      renewed(APRIL.endsAt),
+    );
+  });
+
+  it('gives none to a staff licence that ends when a paid one does', () => {
+    expect(
+      dueNotices(after(warned, [FEBRUARY, { ...MARCH, screens: 2 }], [MARCH]), END - DAY_MS),
+    ).toEqual([]);
+  });
+
+  it('keeps a last end told that is later than the end of a paid one', () => {
+    // More screens paid for March, beside a staff year whose end was e-mailed about.
+    const told = [...warned, sent('renewed', YEAR.endsAt, at('2027-02-23T00:00:00.000Z'))];
+    const year = { ...YEAR, startsAt: END };
+    expect(lastEndToldOf(after(told, [FEBRUARY, year], [MARCH]))).toBe(YEAR.endsAt);
+    expect(dueNotices(after(told, [FEBRUARY, year], [MARCH]), END + DAY_MS)).toEqual([]);
+  });
+
+  it('counts a void paid licence for nothing', () => {
+    // Voided by staff before it started, so it ends at its start; staff's own runs from there.
+    const voided = { ...MARCH, endsAt: MARCH.startsAt };
+    const later = { ...APRIL, endsAt: APRIL.startsAt };
+    const year = { ...YEAR, startsAt: END };
+    expect(lastEndToldOf(after(warned, [FEBRUARY, year], [voided, later]))).toBe(END);
+    expect(dueNotices(after(warned, [FEBRUARY, year], [voided, later]), END - DAY_MS)).toEqual([
+      { kind: 'renewed', about: year.endsAt, displayId: null, screens: [] },
+    ]);
+  });
+
+  it('counts a payment for nothing before any e-mail of an end went', () => {
+    const paid = [FEBRUARY, MARCH];
+    const now = at('2027-03-09T23:00:00.000Z');
+    expect(lastEndToldOf(after([], [YEAR], paid))).toBeNull();
+    expect(dueNotices(after([], [YEAR], paid), now)).toEqual([]);
+    // Claimed but never handed over, or no e-mail about an end: nobody was told of one.
+    const claimed = { ...sent('ending_7', END, 0), sentAt: null };
+    const parked = sent('parked', END - DAY_MS, END - DAY_MS, 's');
+    expect(lastEndToldOf(after([claimed, parked], [], paid))).toBeNull();
   });
 });
 

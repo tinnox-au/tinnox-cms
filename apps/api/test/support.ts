@@ -2,7 +2,7 @@
  * Test harness: the real application (buildApp) on a real listener, against the
  * integration-test PostgreSQL database as the runtime role tinnox_app.
  *
- * Two things are substituted, and only here in test code:
+ * These are substituted, and only here in test code:
  *  - Sign-in. Tests do not drive the identity provider; `signIn` creates a session
  *    row through the same sec.session_create function the callback uses. The real
  *    OIDC flow is exercised by scripts/live-check.mjs against Keycloak.
@@ -10,6 +10,8 @@
  *    way the worker container does; the API's ingestion code is the real one.
  *  - E-mail. `ctx.mail` records each message in `sentMail` instead of sending it
  *    (Mailpit is for local manual checks and the e2e run).
+ *  - Stripe. An application with the STRIPE_ settings reads its invoices from a server of the
+ *    test's own (startStripeStandIn), never from Stripe.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -25,6 +27,7 @@ import {
   documentPageThumbFileName,
   LAYOUT_UNITS,
   LayoutDtoSchema,
+  ROUTES,
   ScheduleDtoSchema,
   WayfindingAppDtoSchema,
   WebPageDtoSchema,
@@ -81,6 +84,7 @@ import {
 import { buildApp } from '../src/app.ts';
 import { IdentityProviderError, type IdentityProvider } from '../src/auth/oidc.ts';
 import { ROUTE_PERMISSIONS } from '../src/auth/permissions.ts';
+import { createStripe } from '../src/billing/stripe.ts';
 import { loadConfig, RUNTIME_ENV_NAMES, type AppConfig } from '../src/config.ts';
 import type { AppContext } from '../src/context.ts';
 import { createLogger } from '../src/logger.ts';
@@ -95,6 +99,7 @@ import {
   OTHER_ROUTE_AUDIT,
 } from '../src/route-audit.ts';
 import { installResponseContractCheck } from './response-contract.ts';
+import { paidInvoice, signedHeader, type StripeStandIn } from './support/stripe-stand-in.ts';
 
 // Tests outside apps/api reach this harness only as '@tinnox/api/test-support', so the types they
 // need are re-exported here. RUNTIME_ENV_NAMES is deliberately not: the e2e stack takes it from
@@ -106,6 +111,10 @@ export type { IdentityProvider };
 export * from './support/faults.ts';
 
 export * from './support/race.ts';
+// The server that answers in Stripe's place, and its invoices and signatures.
+export * from './support/stripe-stand-in.ts';
+/** The keyed name of a client's address in an audit row, for a test that knows the address. */
+export { clientFingerprint } from '../src/security.ts';
 
 export {
   installResponseContractCheck,
@@ -323,6 +332,11 @@ export interface TestAppOptions {
   /** Replaces the identity provider, which otherwise refuses every sign-in and has no sign-out address. */
   readonly identityProvider?: IdentityProvider;
   /**
+   * The port of the stand-in for Stripe (startStripeStandIn), for an application with the settings
+   * of stripeSettings(). One with those settings and no port does not start: it would call Stripe.
+   */
+  readonly stripePort?: number;
+  /**
    * The application's logger, for a test that asserts a log line (`capturedLogs`); the
    * application logs nowhere otherwise.
    */
@@ -339,14 +353,15 @@ export interface LoggedLine {
 /**
  * The production logger (createLogger of src/logger.ts, with its redaction and serializers)
  * writing into `lines` instead of stdout: pass `logger` as `startTestApp(…, { logger })` and
- * read what a request logged from `lines`.
+ * read what a request logged from `lines`. It takes every level, so that a test which looks for a
+ * detail that no line may hold sees the lines of LOG_LEVEL=trace too.
  */
 export function capturedLogs(): {
   readonly logger: FastifyBaseLogger;
   readonly lines: LoggedLine[];
 } {
   const lines: LoggedLine[] = [];
-  const logger = createLogger('info', false, {
+  const logger = createLogger('trace', false, {
     write(line: string) {
       lines.push(JSON.parse(line) as LoggedLine);
     },
@@ -385,6 +400,9 @@ export async function startTestApp(
     LIMIT_PAIRING_MAX_SESSIONS_PER_IP: '100000',
     ...limitOverrides,
   });
+  if (config.stripe !== null && options.stripePort === undefined) {
+    throw new Error('startTestApp: the STRIPE_ settings need stripePort, or a test calls Stripe');
+  }
   let offsetMs = 0;
   const now = (): Date => new Date(Date.now() + offsetMs);
   const created = createPool({
@@ -436,6 +454,7 @@ export async function startTestApp(
     idp: options.identityProvider ?? noIdentityProvider,
     media,
     mail: options.mail === undefined ? recording : options.mail,
+    stripe: createStripe(config.stripe, options.stripePort),
     mapOpens: new MapOpenCounts(),
     now,
     rateLimitScale,
@@ -490,8 +509,7 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /**
  * A licence number, TNX-XXXX-XXXX in Crockford Base32, from node:crypto. licence_grant_number_key
  * is unique across the whole database and every test creates organisations, so the number is
- * drawn, never counted or reused. (The staff tool's own draw is scripts/lib/licence-records.ts,
- * which the API's tests may not import.)
+ * drawn, never counted or reused.
  */
 export function fixtureLicenceNumber(): string {
   const characters = Array.from(randomBytes(8), (byte) => CROCKFORD.charAt(byte & 31)).join('');
@@ -583,6 +601,115 @@ export async function createOrg(
     await client.end();
   }
   return org;
+}
+
+/** The STRIPE_ settings, invented for one application: this file holds nothing like a key. */
+export function stripeSettings(): Record<string, string> {
+  const invented = (): string => randomBytes(24).toString('hex');
+  return {
+    STRIPE_SECRET_KEY: ['rk', 'test', invented()].join('_'),
+    STRIPE_WEBHOOK_SECRET: ['whsec', invented()].join('_'),
+    STRIPE_WEBHOOK_SECRET_NEXT: ['whsec', invented()].join('_'),
+    STRIPE_MODE: 'test',
+  };
+}
+
+/** An invented id of Stripe's, as long as a real one: the audit row scan stops at 32 characters. */
+export function stripeId(prefix: 'cus_' | 'in_'): string {
+  // In capital and small letters, as Stripe's are.
+  return `${prefix}Ab${randomBytes(prefix === 'cus_' ? 6 : 11).toString('hex')}`;
+}
+
+/** An offer of an organisation, and the Stripe customer that pays for it. */
+export interface TestOffer {
+  readonly offerId: string;
+  readonly customerId: string;
+}
+
+/**
+ * Arranging only: a licence offer as staff write it, with the organisation's Stripe customer
+ * linked by its first one. Five screens for A$1,200 a month, by card, unless `terms` differ.
+ */
+export async function offeredLicence(
+  org: TestOrg,
+  terms: Readonly<Record<string, unknown>> = {},
+): Promise<TestOffer> {
+  const row = {
+    org_id: org.orgId,
+    plan: 'professional',
+    screens: 5,
+    interval: 'month',
+    amount_cents: 120_000,
+    currency: 'aud',
+    bank_transfer: false,
+    request_ref: `Q-${randomUUID()}`,
+    created_by: 'api-test',
+    ...terms,
+  };
+  const names = Object.keys(row);
+  const places = names.map((_, index) => `$${String(index + 1)}`);
+  let offerId = '';
+  let customerId = '';
+  await asMigratorIn(org.orgId, async (migrator) => {
+    await migrator.query(
+      `INSERT INTO billing_account (org_id, stripe_customer_id) VALUES ($1, $2)
+       ON CONFLICT DO NOTHING`,
+      [org.orgId, stripeId('cus_')],
+    );
+    const account = await migrator.query<{ id: string }>(
+      'SELECT stripe_customer_id AS id FROM billing_account WHERE org_id = $1',
+      [org.orgId],
+    );
+    customerId = account.rows[0]?.id ?? '';
+    const offer = await migrator.query<{ id: string }>(
+      `INSERT INTO licence_offer (${names.join(', ')}) VALUES (${places.join(', ')}) RETURNING id`,
+      Object.values(row),
+    );
+    offerId = offer.rows[0]?.id ?? '';
+  });
+  return { offerId, customerId };
+}
+
+/**
+ * A new invoice for the offer, paid by card, which `stripe` gives from now on; `fields` stand in
+ * place of its own. Answers its id, which is all that a message says of it.
+ */
+export function paidStripeInvoice(
+  stripe: StripeStandIn,
+  offer: TestOffer,
+  fields: Parameters<typeof paidInvoice>[0] = {},
+): string {
+  const id = stripeId('in_');
+  const invoice = paidInvoice({
+    id,
+    customer: offer.customerId,
+    number: `${randomBytes(4).toString('hex').toUpperCase()}-0001`,
+    metadata: { licence_offer_id: offer.offerId },
+    ...fields,
+  });
+  stripe.answers.set(id, invoice);
+  return id;
+}
+
+/** Sends what Stripe sends once an invoice is paid, signed at the application's clock. */
+export function sendStripeMessage(t: TestApp, invoiceId: string): Promise<Response> {
+  const secret = t.config.stripe?.webhookSecrets[0];
+  if (secret === undefined) throw new Error('the application has no STRIPE_ settings');
+  const body = JSON.stringify({
+    id: 'evt_1',
+    object: 'event',
+    type: 'invoice.paid',
+    livemode: false,
+    data: { object: { id: invoiceId, object: 'invoice' } },
+  });
+  return fetch(`${t.url}${ROUTES.stripeWebhook}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'stripe-signature': signedHeader(body, secret, t.ctx.now()),
+    },
+    body,
+  });
 }
 
 /** Adds another member to an organisation, an Owner unless `role` says otherwise. */
@@ -1646,6 +1773,7 @@ export function checkLicenceNotices(
     staffEmails: t.config.licenceStaffEmails,
     production: false,
     holdsOff: false,
+    stripe: t.config.stripe !== null,
     logger: { error: () => undefined },
     ...overrides,
   });

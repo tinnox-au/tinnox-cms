@@ -110,13 +110,13 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
     // `ask` by member.manage; a Viewer gets the line alone), with and without a licence on file.
     ...(
       [
-        ['tryout', tables.licenceBannerWords.tryout(null)],
-        ['tryout, booked', tables.licenceBannerWords.tryout('15 July 2028')],
-        ['locked', tables.licenceBannerWords.locked('30 June 2028', null)],
-        ['locked, no day', tables.licenceBannerWords.locked(null, null)],
-        ['locked, booked', tables.licenceBannerWords.locked('30 June 2028', '15 July 2028')],
-        ['ending', tables.licenceBannerWords.ending('30 June 2028', null)],
-        ['ending, booked', tables.licenceBannerWords.ending('30 June 2028', '15 July 2028')],
+        ['tryout', tables.licenceBannerWords.tryout(null, null)],
+        ['tryout, booked', tables.licenceBannerWords.tryout('15 July 2028', null)],
+        ['locked', tables.licenceBannerWords.locked('30 June 2028', null, null)],
+        ['locked, no day', tables.licenceBannerWords.locked(null, null, null)],
+        ['locked, booked', tables.licenceBannerWords.locked('30 June 2028', '15 July 2028', null)],
+        ['ending', tables.licenceBannerWords.ending('30 June 2028', null, null)],
+        ['ending, booked', tables.licenceBannerWords.ending('30 June 2028', '15 July 2028', null)],
         // The e-mail phase's rows (docs/licence-email-phase-design.md section 15; decision 22).
         [
           'warned',
@@ -125,6 +125,7 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
             '30 June 2028',
             '31 July 2028',
             '1 August 2028',
+            null,
             null,
           ),
         ],
@@ -136,6 +137,7 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
             '31 July 2028',
             '1 August 2028',
             null,
+            null,
           ),
         ],
         [
@@ -146,11 +148,23 @@ describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a
             '31 July 2028',
             '1 August 2028',
             '15 August 2028',
+            null,
           ),
         ],
-        ['held', tables.licenceBannerWords.held(false, '30 June 2028', null)],
-        ['held, trial', tables.licenceBannerWords.held(true, '30 June 2028', null)],
-        ['held, booked', tables.licenceBannerWords.held(false, '30 June 2028', '15 August 2028')],
+        ['held', tables.licenceBannerWords.held(false, '30 June 2028', null, null)],
+        ['held, trial', tables.licenceBannerWords.held(true, '30 June 2028', null, null)],
+        [
+          'held, booked',
+          tables.licenceBannerWords.held(false, '30 June 2028', '15 August 2028', null),
+        ],
+        // With an invoice to pay in the place of whom to ask (docs/licence-stripe-design.md 8.2).
+        ['tryout, pays', tables.licenceBannerWords.tryout(null, 'month')],
+        ['locked, pays', tables.licenceBannerWords.locked('30 June 2028', null, 'month')],
+        ['trial, pays', tables.licenceBannerWords.trial('30 June 2028', null, 'month')],
+        ['trial ended, pays', tables.licenceBannerWords.trialEnded('30 June 2028', null, 'month')],
+        ['ending, pays', tables.licenceBannerWords.ending('30 June 2028', null, 'year')],
+        ['held, pays', tables.licenceBannerWords.held(false, '30 June 2028', null, 'month')],
+        ['held, trial, pays', tables.licenceBannerWords.held(true, '30 June 2028', null, 'month')],
         ['parked', tables.licenceBannerWords.parked('17', false, '37', '20 screen licences')],
         ['parked, one', tables.licenceBannerWords.parked('1', true, '2', '1 screen licence')],
         [

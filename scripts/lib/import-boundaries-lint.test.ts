@@ -124,6 +124,7 @@ const SUPERVISOR_HTTP =
 const FILE_OPS =
   /This file reaches the disk only through FileOps .*so the crash-consistency tests record every operation/;
 const STATE_TESTING = /@tinnox\/player-state\/testing is for test files only/;
+const DOMAIN_TESTING = /@tinnox\/domain\/testing is for test files only/;
 const ROUTE = /A route file imports no other route file \(D6\)\. Move the shared code to a module/;
 const OUTSIDE_ROUTES =
   /Only apps\/api\/src\/app\.ts imports from routes\/ \(D6\)\. Import the shared/;
@@ -206,6 +207,7 @@ const ROWS: readonly {
     forbidden: [
       ['@tinnox/player-supervisor', APP],
       ['@tinnox/player-state/testing', STATE_TESTING],
+      ['@tinnox/domain/testing', DOMAIN_TESTING],
     ],
     // The route tables are for the device build's client (step 9).
     allowed: [
@@ -281,6 +283,7 @@ const ROWS: readonly {
     path: 'packages/delivery/src/fixture.ts',
     forbidden: [
       ['@tinnox/db', /packages\/delivery may import only @tinnox\/contracts, @tinnox\/domain/],
+      ['@tinnox/domain/testing', DOMAIN_TESTING],
       ['@tinnox/api', APP],
       ['../../db/src/index.ts', RELATIVE],
     ],
@@ -291,6 +294,7 @@ const ROWS: readonly {
     forbidden: [
       ['@tinnox/portal', APP],
       ['@tinnox/app-render', /apps\/api may import only @tinnox\/contracts, @tinnox\/db/],
+      ['@tinnox/domain/testing', DOMAIN_TESTING],
       ['pg', PG],
       ['@tinnox/db/src/pool.ts', DEEP],
       ['../../../packages/db/src/pool.ts', RELATIVE],
@@ -323,6 +327,7 @@ const ROWS: readonly {
         /apps\/portal may import only .* Its browser code calls the API through apps\/portal\/src\/api/,
       ],
       ['@tinnox/delivery', /apps\/portal may import only @tinnox\/contracts, @tinnox\/domain/],
+      ['@tinnox/domain/testing', DOMAIN_TESTING],
       ['@tinnox/player-web', APP],
       ['node:fs', BROWSER],
       ['fs', BROWSER],
@@ -430,6 +435,7 @@ const ROWS: readonly {
         '@tinnox/app-render',
         /apps\/wayfinding-web may import only @tinnox\/contracts, @tinnox\/domain from @tinnox\/\* .* Its browser code calls only its own origin/,
       ],
+      ['@tinnox/domain/testing', DOMAIN_TESTING],
       ['@tinnox/player-web', APP],
       ['node:fs', BROWSER],
       ['pg', PG_WAYFINDING],
@@ -476,6 +482,8 @@ const ROWS: readonly {
       '@tinnox/player-web/layout-boxes',
       '@tinnox/db',
       '@tinnox/app-render',
+      // The case table of the period a payment buys, which the database's rule is held to as well.
+      '@tinnox/domain/testing',
       'pg',
       './support.ts',
       // Not a workspace (section 3.1, rule (c)): provisioning's test reads scripts/lib directly.
@@ -490,6 +498,7 @@ const ROWS: readonly {
         '@tinnox/storage',
         /scripts may import only @tinnox\/contracts, @tinnox\/db, @tinnox\/domain/,
       ],
+      ['@tinnox/domain/testing', DOMAIN_TESTING],
       ['@tinnox/api/test-support', APP],
       ['@tinnox/api/test-support/runtime-env', APP],
     ],

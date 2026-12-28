@@ -100,7 +100,9 @@ const PLAY_RECORD =
 const PLAY_BATCH =
   'Holds the counts the server writes for a stored play batch (records stored, records dropped, whether the display was over its daily limit), or the bound of the batch contract of packages/contracts/src/playback.ts (PLAY_BATCH_MAX_RECORDS; `lost` from zero), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side.';
 const LICENCE =
-  "Holds what TINNOX's staff licence commands write (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; written by scripts/lib/licence-records.ts and the licence-end command), never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); 0029 adds the trial's reason and caps (LICENCE_TRIAL_SCREENS_MAX and LICENCE_TRIAL_DAYS of the same file; the 32 days are 30 days after the start day plus the rest of the first day and a clock change, docs/licence-trials-design.md section 4.1), held on the database side by packages/db/test/migration-0029.integration.test.ts; the two lengths are those of --request-ref and --executed-by in scripts/lib/provision-args.ts; an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
+  "Holds what the two writers of licence_grant write: TINNOX's staff licence commands (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5; written by scripts/lib/licence-records.ts and the licence-end command), and sec.licence_grant_paid, which the API calls for a paid Stripe invoice and which takes the plan and the screens from the offer staff wrote and works the period out itself (0043; docs/licence-stripe-design.md section 5.2). Never a request field that a contract parses for a route: tinnox_app cannot write licence_grant. The number's shape, the plan and reason lists, the screens bound and the longest term are those of packages/contracts/src/licence.ts (LICENCE_NUMBER_PATTERN, LICENCE_PLANS, LICENCE_REASONS, LICENCE_SCREENS_MAX, LICENCE_TERM_MAX_DAYS); 0029 adds the trial's reason and caps (LICENCE_TRIAL_SCREENS_MAX and LICENCE_TRIAL_DAYS of the same file; the 32 days are 30 days after the start day plus the rest of the first day and a clock change, docs/licence-trials-design.md section 4.1), held on the database side by packages/db/test/migration-0029.integration.test.ts; the two lengths are those of --request-ref and --executed-by in scripts/lib/provision-args.ts, and the first is StripeInvoiceNumberSchema's too (packages/contracts/src/licence-payment.ts); an end before its start is refused, and an end at its start is a void licence. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0026.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
+const LICENCE_PAYMENT =
+  "Holds what staff agreed with an organisation and its customer in Stripe, which only TINNOX's staff tool may write (0043; docs/licence-stripe-design.md sections 4.1 and 4.2; its commands are licence-offer, licence-offer-withdraw and licence-customer of scripts/lib/provision.ts), or the id of the Stripe invoice that paid for a licence, which only sec.licence_grant_paid writes (section 4.4): never a request field that a contract parses for a route. The interval, amount, currency, purchase order and bank transfer rules and the shapes of the two Stripe ids are those of packages/contracts/src/licence-payment.ts (LICENCE_INTERVALS, LicenceOfferAmountSchema, LICENCE_OFFER_CURRENCY, LICENCE_PURCHASE_ORDER_MAX, LicenceOfferAuditDetailSchema, StripeCustomerIdSchema, StripeInvoiceIdSchema); the plan list, the screens bound and the two lengths are licence_grant's. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0043.integration.test.ts holds the same lists and limits on the database side, restated there and pinned in packages/contracts/src/licence-payment.test.ts and licence.test.ts. A violation is refused to staff by the tool, or is a bug, a 500.";
 const LICENCE_NOTICE =
   'Holds what the licence notice job writes as the server decides it (0035; docs/licence-email-phase-design.md sections 3.2 and 5.1; written by apps/api/src/licence-notices.ts), never a request field that a contract parses for a route: the kind of a notice is one of LICENCE_NOTICE_KINDS of packages/contracts/src/licence.ts, and the links a contact has been sent are at most LICENCE_CONFIRM_LINKS_MAX of the same file. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/contracts/src/licence.test.ts pins the list and the limit, and packages/db/test/migration-0035.integration.test.ts holds the two CHECKs to the same values. A violation is a bug in the job, a 500.';
 const LICENCE_CONTACT_ADDRESS =
@@ -139,6 +141,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.audit_event.audit_event_object_id_check': { reason: AUDIT },
   'public.audit_event.audit_event_object_type_check': { reason: AUDIT },
   'public.audit_event.audit_event_result_check': { reason: AUDIT },
+
+  'public.billing_account.billing_account_customer_shape': { reason: LICENCE_PAYMENT },
 
   'public.display.display_alert_offline_minutes_range': { pair: 'offline delay' },
   'public.display.display_canvas_height_check': { reason: BOUND },
@@ -203,7 +207,9 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.layout_zone.layout_zone_position_range': { pair: 'layout zones' },
 
   'public.licence_grant.licence_grant_created_by_length': { reason: LICENCE },
+  'public.licence_grant.licence_grant_invoice_shape': { reason: LICENCE_PAYMENT },
   'public.licence_grant.licence_grant_number_shape': { reason: LICENCE },
+  'public.licence_grant.licence_grant_payment': { reason: ROW_STATE },
   'public.licence_grant.licence_grant_period_order': { reason: LICENCE },
   'public.licence_grant.licence_grant_plan_known': { reason: LICENCE },
   'public.licence_grant.licence_grant_reason_known': { reason: LICENCE },
@@ -212,6 +218,16 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.licence_grant.licence_grant_term_max': { reason: LICENCE },
   'public.licence_grant.licence_grant_trial_screens': { reason: LICENCE },
   'public.licence_grant.licence_grant_trial_term': { reason: LICENCE },
+  'public.licence_offer.licence_offer_amount_range': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_created_by_length': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_currency_aud': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_follows_another': { reason: ROW_STATE },
+  'public.licence_offer.licence_offer_interval_known': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_plan_known': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_purchase_order_length': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_request_ref_length': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_screens_range': { reason: LICENCE_PAYMENT },
+  'public.licence_offer.licence_offer_transfer_yearly': { reason: LICENCE_PAYMENT },
 
   'public.licence_contact.licence_contact_confirmation': { reason: ROW_STATE },
   'public.licence_contact.licence_contact_email_length': { reason: LICENCE_CONTACT_ADDRESS },

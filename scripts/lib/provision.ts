@@ -1,9 +1,11 @@
 /**
  * TINNOX's membership and licence provisioning (docs/portal-v2/stage-c.md section 8.2;
- * docs/licence-phase-1-build-spec.md section 5): one exported function per `provision-member`
+ * docs/licence-phase-1-build-spec.md section 5), with the offers a customer pays for
+ * (docs/licence-stripe-design.md section 9): one exported function per `provision-member`
  * command. What staff type is parsed in ./provision-args.ts, the rules of a licence's dates are
- * in ./licence-terms.ts, and its rows and the report on them in ./licence-records.ts. TINNOX staff
- * run it from a controlled host, never from the API's host or container.
+ * in ./licence-terms.ts, its rows and the report on them in ./licence-records.ts, and the rules of
+ * an offer in ./licence-offers.ts. TINNOX staff run it from a controlled host, never from the API's
+ * host or container.
  *
  * Every command:
  * - runs only as tinnox_migrator: it takes the MigratorPool that connectMigrator
@@ -17,21 +19,29 @@
  * - reads across organisations only inside asDefiner (@tinnox/db/migrate), which runs its work
  *   between SET LOCAL ROLE tinnox_definer and RESET ROLE: a member or invite, or, for the licence
  *   commands, the one organization row they name. It writes membership, member_invite,
- *   licence_grant and licence_contact as the migrator with app.org_id taken from a row, never from
- *   an argument (the four tables force row-level security on their owner). Exception: pending's
- *   expiry and its audit rows, which run as the definer, in one statement;
+ *   licence_grant, licence_contact, licence_offer and billing_account as the migrator with
+ *   app.org_id taken from a row, never from an argument (the six tables force row-level security on
+ *   their owner). Exception: pending's expiry and its audit rows, which run as the definer, in one
+ *   statement;
  * - except pending, takes the organisation's membership lock (lockOrgMembership) before it
  *   touches membership or member_invite, as the API's member changes do. The licence commands
- *   touch neither.
+ *   touch neither;
+ * - that writes a licence (org-create, licence-grant, licence-end), an offer (licence-offer,
+ *   licence-offer-withdraw) or the Stripe customer (licence-offer, licence-customer) takes the
+ *   organisation's turn with payments first (takeLicenceTurn): before the clock, and before the
+ *   membership lock and every row lock, which nobody who waits for the turn may hold.
+ *   licence-contact and licence-list take none.
  * Output goes to the staff terminal only; only pending prints people's names and e-mail
  * addresses. The licence commands print the organisation's name, and all but licence-contact its
- * licences; a change of the licence contacts is printed as counts, never as addresses. set-name,
- * mfa-reset and restore-owner print the organisation's name too.
+ * licences and offers, with their prices, the ids of its Stripe customer and invoices, and the
+ * purchase order number of an offer; a change of the licence contacts is printed as counts, never as
+ * addresses. set-name, mfa-reset and restore-owner print the organisation's name too.
  */
 import {
   COMMAND_CHARACTERS,
   LICENCE_CONTACTS_MAX,
   LICENCE_CONTACTS_MIN,
+  LICENCE_OFFER_CURRENCY,
   RoleSchema,
   inviteReference,
   type AuditEventOf,
@@ -40,6 +50,7 @@ import {
 import {
   STAGE_C_CONSTRAINTS,
   changePreOrg,
+  drawLicenceNumber,
   issueAuditStatement,
   lockOrgMembership,
   sessionRevokeMembership,
@@ -48,6 +59,7 @@ import {
   violatedConstraint,
   type AuditInput,
   type AuditStatement,
+  type LicenceNumberDraw,
   type OrgId,
   type OrgTx,
   type PreOrgTx,
@@ -71,9 +83,12 @@ import {
   type Invocation,
   type InvocationOf,
   type LicenceContactArgs,
+  type LicenceCustomerArgs,
   type LicenceEndArgs,
   type LicenceGrantArgs,
   type LicenceListArgs,
+  type LicenceOfferArgs,
+  type LicenceOfferWithdrawArgs,
   type MfaResetArgs,
   type NamedOrg,
   type OrgCreateArgs,
@@ -85,10 +100,33 @@ import {
 } from './provision-args.ts';
 import { iso, periodNamed, plannedEnd, trialPeriod, type RunningTrial } from './licence-terms.ts';
 import {
+  correctCustomer,
+  correctedFrom,
+  customerForOffer,
+  VOID_ITS_INVOICES,
+  customerDiffers,
+  ifPaidNow,
+  insertOffer,
+  invoiceLines,
+  offerDifferences,
+  offerTrialLines,
+  openOfferLines,
+  movedOfferLines,
+  placeOfOffer,
+  refuseMonthBesideGrant,
+  paidLicences,
+  refuseMonthBesideOthers,
+  refuseUnconfirmedContact,
+  termsOf,
+  unknownOffer,
+  withdrawOffer,
+  withdrawnLines,
+} from './licence-offers.ts';
+import {
   LICENCE_COLUMNS,
   databaseNow,
+  describeOffer,
   describeLicence,
-  drawLicenceNumber,
   first,
   grantOf,
   insertLicence,
@@ -96,13 +134,15 @@ import {
   copiedPlayerLines,
   licenceReport,
   licenceRows,
+  linkedCustomer,
   newLicence,
+  offerRows,
   printable,
   runningTrial,
   secondTrial,
+  takeLicenceTurn,
   trialNotes,
   trialOf,
-  type LicenceNumberDraw,
   type LicenceRow,
   type NewLicence,
 } from './licence-records.ts';
@@ -176,7 +216,10 @@ export type ProvisionAuditAction =
   | 'membership.mfa_reset'
   | 'org.licence_grant'
   | 'org.licence_end'
-  | 'org.licence_contact_set';
+  | 'org.licence_contact_set'
+  | 'org.licence_offer'
+  | 'org.licence_offer_withdraw'
+  | 'org.licence_customer';
 
 /** What a command says about one change; `systemEvent` adds the actor (system) and the result. */
 type ProvisionAudit = {
@@ -400,6 +443,7 @@ export async function orgCreate(
     `New organisation id: ${orgId}. If this command ends without saying that the organisation was created, that it was refused or that nothing was written, run \`licence-list --org ${orgId}\` before you run it again. The answer "no organisation has this id" means that nothing was created.`,
   );
   return changeOrgAsMigrator(pool, orgId, provisionStatement('org-create'), async (tx) => {
+    await takeLicenceTurn(tx);
     await lockOrgMembership(tx);
     const taken = await asDefiner(pool, tx, (definer) =>
       definer.query('SELECT 1 FROM public.membership WHERE oidc_sub = ANY($1::text[])', [subjects]),
@@ -546,6 +590,7 @@ export async function grantLicence(
       const org = await namedOrganisation(pool, pre, args);
       // The organisation's own id, from its row: never the argument (D25).
       const tx = await enterOrg(org.org_id);
+      await takeLicenceTurn(tx);
       const now = await databaseNow(tx);
       const report = (trialSaid = false) =>
         licenceReport(tx, { id: args.orgId, name: org.name }, { trialSaid });
@@ -595,27 +640,30 @@ export async function grantLicence(
 
       const earlier = await licenceOfRequest(tx, args.requestRef);
       if (earlier !== undefined) return repeat(earlier);
+      const before = await licenceRows(tx);
       let running: RunningTrial | undefined;
       if ('trial' in args) {
         const trial = await trialOf(tx);
-        // Judged inside the organisation, before anything is written (design section 4.5). No
-        // lock over the licence rows is held (RES-145): a trial another run commits after this
-        // look meets licence_grant_one_trial, which insertLicence answers with the same refusal.
+        // Judged inside the organisation, before anything is written (design section 4.5), and in
+        // the organisation's turn, so another command's trial is committed by now or not begun. One
+        // from a writer that takes no turn meets licence_grant_one_trial, which insertLicence
+        // answers with the same refusal.
         if (trial !== undefined) throw secondTrial(trial);
-        const { state } = licenceStateOf((await licenceRows(tx)).map(grantOf), now);
+        const { state } = licenceStateOf(before.map(grantOf), now);
         if (state !== 'tryout') {
           throw new RefusedError(
             `the organisation is not in try-out (${state === 'active' ? 'a licence counts now' : 'its licence has ended'}): a trial is only for an organisation no licence has counted for yet; nothing was written. A further evaluation is a licence with --reason pilot`,
           );
         }
       } else {
-        running = runningTrial(await licenceRows(tx), now);
+        running = runningTrial(before, now);
       }
       const licence = newLicence(args, now, running, args);
       // Judged after the licence's own refusals: never a licence that leaves the organisation
-      // without a licence contact (design section 3.1). Without --contact this read takes no lock
-      // (RES-145): a removal on request committed at the same moment can leave the licence with no
-      // contact, which fails safe (no new notices; an announced hold still starts; it is listed).
+      // without a licence contact (design section 3.1). Without --contact this read locks no row,
+      // and licence-contact takes no turn (RES-145): a removal on request committed at the same
+      // moment can leave the licence with no contact, which fails safe (no new notices; an
+      // announced hold still starts; it is listed).
       refuseNoContacts(args.contacts);
       if (args.contacts === null && (await contactEmails(tx)).length === 0) {
         throw new RefusedError(
@@ -627,6 +675,8 @@ export async function grantLicence(
       // In the same change as the licence: both commit, or neither (design section 3.1).
       const contacts =
         args.contacts === null ? null : await replaceContacts(tx, args.contacts.emails);
+      const offers = await offerRows(tx);
+      const after = await licenceRows(tx);
       const notes = trialNotes(licence, running, { id: args.orgId, name: org.name }, now);
       return {
         value: {
@@ -640,6 +690,10 @@ export async function grantLicence(
                 ? [contactsOnFile(args.contacts)]
                 : []),
             ...notes,
+            // An offer with no first day waits for a trial, and takes no notice of another licence.
+            ...('trial' in args
+              ? movedOfferLines(offers, before, after, now)
+              : openOfferLines(offers, after, licence.endsAt, now)),
             ...(await report(notes.length > 1)),
           ],
         },
@@ -657,7 +711,7 @@ export async function grantLicence(
 /**
  * Sets a licence's end again (spec section 5): to the end of a Sydney day, to now, or to its
  * start (void). One conditional UPDATE that names the organisation, the licence and the end this
- * run read, so a change another run made in between is never overwritten.
+ * run read, so a change that a writer with no turn made in between is never overwritten.
  */
 export async function licenceEnd(
   pool: MigratorPool,
@@ -670,6 +724,7 @@ export async function licenceEnd(
     async (pre, enterOrg) => {
       const org = await namedOrganisation(pool, pre, args);
       const tx = await enterOrg(org.org_id);
+      await takeLicenceTurn(tx);
       const now = await databaseNow(tx);
       // Under row-level security: another organisation's licence is not found, as one never issued.
       const licence = (
@@ -705,6 +760,7 @@ export async function licenceEnd(
           audit: unaudited('nothing_changed'),
         };
       }
+      const before = await licenceRows(tx);
       // --void sets the end to the stored start, to the microsecond; the others to an instant of
       // this tool's, to the millisecond. The end this run read is compared exactly, as text.
       const changed = await tx.query(
@@ -717,12 +773,18 @@ export async function licenceEnd(
           `another change to licence ${args.licenceNumber} got there first: its end is no longer the one this run read (${iso(endsAt)}). Nothing was written; run licence-list and decide again`,
         );
       }
+      const after = await licenceRows(tx);
+      const offers = await offerRows(tx);
       return {
         value: {
           licenceNumber: args.licenceNumber,
           written: true,
           lines: [
             `Licence ${args.licenceNumber} now ends at ${iso(plan.endsAt)} (was ${iso(endsAt)}).`,
+            ...movedOfferLines(offers, before, after, now),
+            ...(licence.reason !== 'trial' && plan.endsAt > endsAt
+              ? openOfferLines(offers, after, plan.endsAt, now)
+              : []),
             ...(await licenceReport(tx, { id: args.orgId, name: org.name })),
           ],
         },
@@ -806,9 +868,259 @@ export async function licenceContact(
   );
 }
 
+export interface OfferResult extends Result {
+  readonly offerId: string;
+  /** False when the run found its change already made and wrote nothing. */
+  readonly written: boolean;
+}
+
+function withdrawEvent(
+  orgId: string,
+  offerId: string,
+  { requestRef, executedBy }: { readonly requestRef: string; readonly executedBy: string },
+): AuditInput {
+  return systemEvent({
+    action: 'org.licence_offer_withdraw',
+    objectType: 'organization',
+    objectId: orgId,
+    detail: { offerId, requestRef, executedBy },
+  });
+}
+
 /**
- * Prints an organisation's licences and state (spec section 5), and its copied players recorded or
- * still seen in the last 30 days (docs/licence-copied-players-design.md section 6.4). Reads only: it writes nothing,
+ * Writes what the customer agreed to pay (docs/licence-stripe-design.md sections 4.1 and 9): an
+ * offer, which switches nothing on until an invoice that names it is paid. The first one also links
+ * the organisation's Stripe customer, and one that follows an open offer withdraws it, each in the
+ * same transaction with its audit row. Safe to run again: an offer already recorded under the
+ * request reference is answered, not written twice, before anything else is judged, since a repeat
+ * finds the offer it follows withdrawn by the run that wrote it.
+ */
+export async function licenceOffer(
+  pool: MigratorPool,
+  _idp: IdpDirectory,
+  args: LicenceOfferArgs,
+): Promise<OfferResult> {
+  return changePreOrg<OfferResult>(
+    pool,
+    provisionStatement('licence-offer'),
+    async (pre, enterOrg) => {
+      const org = await namedOrganisation(pool, pre, args);
+      const customerOrg = { id: args.orgId, name: org.name };
+      const tx = await enterOrg(org.org_id);
+      await takeLicenceTurn(tx);
+      const now = await databaseNow(tx);
+      const offers = await offerRows(tx);
+      const licences = await licenceRows(tx);
+      const beside = { offers, licences, running: runningTrial(licences, now), now };
+
+      const earlier = offers.find((offer) => offer.request_ref === args.requestRef);
+      if (earlier !== undefined) {
+        const customer = await linkedCustomer(tx);
+        const differs = offerDifferences(earlier, args, customer);
+        // The offer holds no customer, so a new offer would not answer that one.
+        if (
+          differs.join() === '--stripe-customer' &&
+          customer !== null &&
+          args.stripeCustomer !== null
+        ) {
+          throw customerDiffers(customer, args.stripeCustomer);
+        }
+        if (differs.length > 0) {
+          throw new RefusedError(
+            `request reference ${args.requestRef} already has offer ${earlier.id}, which differs from this command in ${differs.join(', ')}; nothing was written. licence-list --org shows that offer. A new offer needs its own request reference`,
+          );
+        }
+        // The first offer links the customer, and nothing removes a link.
+        if (customer === null) throw new Error('an offer without a linked Stripe customer');
+        const place = termsOf(earlier, offers);
+        return {
+          value: {
+            offerId: earlier.id,
+            written: false,
+            lines: [
+              `Offer ${earlier.id} was already written for request reference ${args.requestRef}; nothing changed.`,
+              ...(earlier.withdrawn_at === null
+                ? [
+                    ...(place.follows === null ? [] : withdrawnLines(place.follows.id)),
+                    ...invoiceLines(earlier.id, args, customer),
+                    ...(paidLicences(licences, earlier.id).length > 0
+                      ? []
+                      : [
+                          ...offerTrialLines(args, place, beside),
+                          ...(await ifPaidNow(tx, args, place, beside)),
+                        ]),
+                  ]
+                : [
+                    'It is withdrawn: a payment of it switches nothing on, so make no invoice for it. A new offer needs its own request reference.',
+                  ]),
+              ...(await licenceReport(tx, customerOrg)),
+            ],
+          },
+          audit: unaudited('nothing_changed'),
+        };
+      }
+
+      const { customer, linkedNow } = await customerForOffer(tx, args.stripeCustomer);
+      await refuseUnconfirmedContact(tx);
+      const place = placeOfOffer(args, beside);
+      refuseMonthBesideOthers(args.interval, place, beside);
+      refuseMonthBesideGrant(args.interval, place, beside);
+      const { follows, notBefore } = place;
+      const withdrawn = follows !== null && follows.withdrawn_at === null ? follows.id : null;
+      if (withdrawn !== null) await withdrawOffer(tx, withdrawn, now);
+      const offerId = await insertOffer(tx, args, place);
+      return {
+        value: {
+          offerId,
+          written: true,
+          lines: [
+            `Offer ${offerId} written: ${describeOffer({ ...args, amount_cents: args.amountCents })} including GST, by ${args.bankTransfer ? 'card or bank transfer' : 'card only'}.`,
+            ...(withdrawn === null ? [] : withdrawnLines(withdrawn)),
+            ...invoiceLines(offerId, args, customer),
+            ...offerTrialLines(args, place, beside),
+            ...(await ifPaidNow(tx, args, place, beside)),
+            ...(await licenceReport(tx, customerOrg)),
+          ],
+        },
+        audit: [
+          systemEvent({
+            action: 'org.licence_offer',
+            objectType: 'organization',
+            objectId: args.orgId,
+            detail: {
+              offerId,
+              plan: args.plan,
+              screens: args.screens,
+              interval: args.interval,
+              amountCents: args.amountCents,
+              currency: LICENCE_OFFER_CURRENCY,
+              bankTransfer: args.bankTransfer,
+              notBefore: notBefore === null ? null : iso(notBefore),
+              followsOfferId: follows?.id ?? null,
+              stripeCustomerId: linkedNow ? customer : null,
+              requestRef: args.requestRef,
+              executedBy: args.executedBy,
+            },
+          }),
+          ...(withdrawn === null ? [] : [withdrawEvent(args.orgId, withdrawn, args)]),
+        ],
+      };
+    },
+  );
+}
+
+/**
+ * Withdraws an offer (docs/licence-stripe-design.md section 9), so that it can no longer be paid.
+ * The licences it was paid for stay. An offer already withdrawn is answered so, as a repeat is.
+ */
+export async function licenceOfferWithdraw(
+  pool: MigratorPool,
+  _idp: IdpDirectory,
+  args: LicenceOfferWithdrawArgs,
+): Promise<OfferResult> {
+  return changePreOrg<OfferResult>(
+    pool,
+    provisionStatement('licence-offer-withdraw'),
+    async (pre, enterOrg) => {
+      const org = await namedOrganisation(pool, pre, args);
+      const tx = await enterOrg(org.org_id);
+      await takeLicenceTurn(tx);
+      const now = await databaseNow(tx);
+      // Under row-level security: another organisation's offer is not found, as one never written.
+      const offer = (await offerRows(tx)).find((row) => row.id === args.offerId);
+      if (offer === undefined) throw unknownOffer(args.offerId);
+      const written = offer.withdrawn_at === null;
+      if (written) await withdrawOffer(tx, offer.id, now);
+      return {
+        value: {
+          offerId: offer.id,
+          written,
+          lines: [
+            ...(written
+              ? withdrawnLines(offer.id)
+              : [`Offer ${offer.id} is already withdrawn; nothing changed.`, VOID_ITS_INVOICES]),
+            ...(await licenceReport(tx, { id: args.orgId, name: org.name })),
+          ],
+        },
+        audit: written ? withdrawEvent(args.orgId, offer.id, args) : unaudited('nothing_changed'),
+      };
+    },
+  );
+}
+
+export interface LicenceCustomerResult extends Result {
+  /** False when the customer already was the one given, and nothing was written. */
+  readonly written: boolean;
+}
+
+/**
+ * Corrects a wrong link: puts the right Stripe customer in the place of the organisation's
+ * (docs/licence-stripe-design.md sections 4.2 and 9). It changes no licence and no offer: from its
+ * commit a payment by the old customer switches nothing on, and one by the new customer does.
+ */
+export async function licenceCustomer(
+  pool: MigratorPool,
+  _idp: IdpDirectory,
+  args: LicenceCustomerArgs,
+): Promise<LicenceCustomerResult> {
+  return changePreOrg<LicenceCustomerResult>(
+    pool,
+    provisionStatement('licence-customer'),
+    async (pre, enterOrg) => {
+      const org = await namedOrganisation(pool, pre, args);
+      const tx = await enterOrg(org.org_id);
+      await takeLicenceTurn(tx);
+      const name = JSON.stringify(printable(org.name));
+      const next = args.stripeCustomer;
+      // The full version also refuses while a renewal of the organisation runs (design section 9).
+      // There are no renewals yet, so there is nothing here to ask.
+      const previous = await linkedCustomer(tx);
+      if (previous === null) {
+        throw new RefusedError(
+          `${name} has no Stripe customer yet: its first licence-offer records one. Nothing was written.`,
+        );
+      }
+      const written = previous !== next;
+      if (written) await correctCustomer(tx, next);
+      // A repeat says the steps again: the answer of the run that made the correction may be lost.
+      const from = written ? previous : await correctedFrom(tx, next, args.requestRef);
+      return {
+        value: {
+          written,
+          lines: [
+            written
+              ? `Stripe customer of ${name} corrected: ${previous} is now ${next}. Licences already paid stay as they are.`
+              : `${name} is already linked to ${next}. Nothing changed.${from === null ? '' : ` An earlier run with this request reference corrected it from ${from}.`}`,
+            ...(from === null
+              ? []
+              : [
+                  `If ${next} has already paid an invoice of an offer, send its "invoice.paid" message again in Stripe (possible for 15 days): the licence then switches on by itself. After 15 days, grant it by hand with the invoice's number as the reference.`,
+                  `A payment by ${from} no longer switches a licence on. Void its open invoices in Stripe and send new ones to ${next}.`,
+                ]),
+            ...(await licenceReport(tx, { id: args.orgId, name: org.name })),
+          ],
+        },
+        audit: written
+          ? systemEvent({
+              action: 'org.licence_customer',
+              objectType: 'organization',
+              objectId: args.orgId,
+              detail: {
+                previousStripeCustomerId: previous,
+                stripeCustomerId: next,
+                requestRef: args.requestRef,
+                executedBy: args.executedBy,
+              },
+            })
+          : unaudited('nothing_changed'),
+      };
+    },
+  );
+}
+
+/**
+ * Prints an organisation's licences, offers and state (spec section 5), and its copied players recorded
+ * or still seen in the last 30 days (docs/licence-copied-players-design.md section 6.4). Reads only: it writes nothing,
  * so no audit row (approval 9). It reads as every licence command does: the organization row as
  * tinnox_definer, then the licences inside the organisation, as the migrator under row-level
  * security.
@@ -1606,6 +1918,12 @@ export const PROVISION_COMMANDS = {
   },
   'licence-end': { run: licenceEnd, audits: ['org.licence_end'] },
   'licence-contact': { run: licenceContact, audits: ['org.licence_contact_set'] },
+  'licence-offer': {
+    run: licenceOffer,
+    audits: ['org.licence_offer', 'org.licence_offer_withdraw'],
+  },
+  'licence-offer-withdraw': { run: licenceOfferWithdraw, audits: ['org.licence_offer_withdraw'] },
+  'licence-customer': { run: licenceCustomer, audits: ['org.licence_customer'] },
   // Reads only (READ_ONLY_PROVISION_COMMANDS): no action, and nothing written.
   'licence-list': { run: licenceList, audits: [] },
   // The one audit row no helper writes: the expiry and its rows are one statement (see pending).
@@ -1682,11 +2000,11 @@ export interface StaffTerminal {
 
 /**
  * What a run that did not confirm tells staff: the command may or may not have been applied.
- * licence-grant, licence-end and licence-contact may be run again as they were: a repeat that
+ * Every licence command that writes, but org-create, may be run again as it was: a repeat that
  * finds its change made writes nothing.
  */
 export const OUTCOME_UNKNOWN =
-  'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end and licence-contact may be run again unchanged (a repeat that finds its change made writes nothing)';
+  'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end, licence-contact, licence-offer, licence-offer-withdraw and licence-customer may be run again unchanged (a repeat that finds its change made writes nothing)';
 
 /**
  * Prints how a command ended and returns the exit code: 0 done, 1 refused, failed or unknown.

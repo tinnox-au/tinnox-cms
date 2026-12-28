@@ -588,9 +588,9 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    * 3. Active: under the 'screen_licence' lock, the claim, when it fits under the screen limit or
    *    adds no screen (screenLimitOfClaim says what is counted, and why a new player for a screen
    *    that uses a licence is never refused); else 409 licence_limit_reached and a denied row.
-   *    The state is read before the lock, with none (RES-136): no licence write takes it (staff's
-   *    tool writes licence_grant as the migrator), so a read after it would not order a claim
-   *    against a licence change either.
+   *    The state is read before the lock, with none (RES-136): no licence write takes it (neither
+   *    staff's tool, which writes licence_grant as the migrator, nor sec.licence_grant_paid, for a
+   *    paid invoice), so a read after it would not order a claim against a licence change either.
    * Both refusals come before pairingClaim, which is where wrong codes are counted, so neither
    * uses a wrong-code attempt and the code stays claimable.
    */

@@ -14,8 +14,9 @@
 #   1. builds the API, release and media worker images;
 #   2. applies the migrations with the release image, started with release.sh's options;
 #   3. seeds the database and makes the sample media (development tools, on the runner);
-#   4. starts the API image in production mode with this run's development settings and
-#      requires it to refuse them, which loads the production branch of the configuration;
+#   4. runs release.sh's own check of the settings on the API image with this run's settings,
+#      which it must pass, and starts the image with them in production mode, which it must
+#      refuse: that loads the production branch of the configuration;
 #   5. starts the API image with the container options of the api service of
 #      infra/deploy/compose.yml, read from that file, and the worker through that file itself,
 #      and waits until the image's own HEALTHCHECK says healthy and /readyz sees the database
@@ -132,6 +133,19 @@ done <"$work/names"
 # without the portal's proxy (live-check.mjs).
 printf 'API_HOST=127.0.0.1\nOIDC_REDIRECT_URI=%s/api/auth/callback\n' "$ORIGIN" >>"$work/api.env"
 echo "$(wc -l <"$work/api.env" | tr -d ' ') settings"
+
+step "the release's own check of the settings"
+# release.sh's function on the real image, as a release runs it before it stops the API. In a
+# subshell, for the two names it reads. What a release does when the check fails is held by
+# scripts/lib/release-switches.test.ts.
+(
+  log() { echo "$*"; }
+  PARAMETERS=.env API_ENV_FILE="$work/api.env"
+  eval "$(sed -n '/^check_api_settings() {$/,/^}$/p' infra/deploy/release.sh)"
+  check_api_settings
+) | tee "$work/settings-check"
+grep -qx 'TINNOX API configuration is acceptable' "$work/settings-check" ||
+  fail 'the check of the settings did not say that they are acceptable'
 
 step 'production mode refuses development settings, in the image'
 # The production branch of config.ts, loaded by the image's own Node: it must refuse this

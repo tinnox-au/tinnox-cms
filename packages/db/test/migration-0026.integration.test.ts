@@ -1,7 +1,7 @@
 /**
  * Migration 0026: staff-approved licences (CMS-20, CMS-105; docs/licence-phase-1-build-spec.md
- * sections 3.5, 4.1 and 6.2). One tenant table, licence_grant, which only TINNOX's staff tool
- * writes and the API reads, and sec.screens_in_use. This file holds the table's own rules,
+ * sections 3.5, 4.1 and 6.2). One tenant table, licence_grant, which 0026 let only TINNOX's staff
+ * tool write and the API read, and sec.screens_in_use. This file holds the table's own rules,
  * whatever the code that writes and reads it does.
  *
  * Builds a database at migration 0025 with the seeders of the migrate-forward chain (levels.ts,
@@ -51,8 +51,10 @@ const LICENCE_REASONS = [
   'staff_exception',
 ] as const;
 expectTypeOf<(typeof LICENCE_PLANS)[number]>().toEqualTypeOf<LicencePlan>();
-// 0029 adds 'trial' to the list; migration-0029.integration.test.ts pins the new list.
-expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<Exclude<LicenceReason, 'trial'>>();
+// 0029 adds 'trial' to the list and 0043 'payment'; their own upgrade tests pin the new lists.
+expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<
+  Exclude<LicenceReason, 'trial' | 'payment'>
+>();
 const LICENCE_SCREENS_MAX = 10000;
 const LICENCE_TERM_MAX_DAYS = 3660;
 // The lengths --request-ref and --executed-by take (the staff tool's REFERENCE and STAFF_ID),
@@ -64,20 +66,22 @@ const STAFF_ID_MAX_LENGTH = 40;
 /**
  * What tinnox_app may read of a licence, and what it may not. The upgrade applies every later
  * file too: 0029 grants SELECT (reason), so the live grant has it (migration-0029.integration.test.ts
- * holds that grant), and the staff-only list of B26.5 is without it.
+ * holds that grant), and the staff-only list of B26.5 is without it. The payment phase adds the offer
+ * of a paid licence, which tinnox_app may read, and its Stripe invoice, which it may not.
  */
 const READABLE = [
   'created_at',
   'ends_at',
   'id',
   'licence_number',
+  'offer_id',
   'org_id',
   'plan',
   'reason',
   'screens',
   'starts_at',
 ] as const;
-const STAFF_ONLY = ['created_by', 'request_ref'] as const;
+const STAFF_ONLY = ['created_by', 'request_ref', 'stripe_invoice_id'] as const;
 
 let level: LevelDatabase | undefined;
 let migrator: pg.Client | undefined;
@@ -290,12 +294,16 @@ describe('grants', () => {
     return rows.map((r) => r.held);
   };
 
-  it('let tinnox_app read eight columns of a licence, and 0029 the ninth (reason), and give it nothing else', async () => {
+  it('let tinnox_app read eight columns of a licence, 0029 its reason and the payment phase its offer, and give it nothing else', async () => {
     expect(await tablePrivileges('tinnox_app')).toEqual([]);
-    expect(await columnPrivileges()).toEqual(READABLE.map((c) => `tinnox_app SELECT (${c})`));
+    // 0043 gives tinnox_definer the columns that sec.licence_grant_paid reads and writes
+    // (migration-0043.integration.test.ts holds them), and no one else any.
+    expect(
+      (await columnPrivileges()).filter((held) => !held.startsWith('tinnox_definer ')),
+    ).toEqual(READABLE.map((c) => `tinnox_app SELECT (${c})`));
   });
 
-  it('give tinnox_definer and PUBLIC nothing on the table', async () => {
+  it('give tinnox_definer and PUBLIC nothing on the whole table, and tinnox_definer no change and no deletion', async () => {
     expect(await tablePrivileges('tinnox_definer')).toEqual([]);
     expect(await tablePrivileges('PUBLIC')).toEqual([]);
     // The whole ACL of the table: its owner's own rights and no other entry.
@@ -308,7 +316,6 @@ describe('grants', () => {
     expect(rows[0]?.grantees).toEqual(['tinnox_migrator']);
     for (const statement of [
       'SELECT id FROM licence_grant',
-      'SELECT 1 FROM licence_grant',
       "UPDATE licence_grant SET ends_at = now() + interval '10 years'",
       'DELETE FROM licence_grant',
     ]) {
@@ -360,7 +367,7 @@ describe('what the runtime role can do with a licence', () => {
     id = await granted(a, { plan: 'essential', screens: 12, reason: 'pilot' });
   });
 
-  it('reads the nine columns of its own licences', async () => {
+  it('reads the ten columns of its own licences', async () => {
     const { rows } = await asApp<Record<string, unknown>>(
       a,
       `SELECT ${READABLE.join(', ')}, ends_at = starts_at + interval '1 year' AS a_year
@@ -380,8 +387,8 @@ describe('what the runtime role can do with a licence', () => {
   });
 
   it('[B26.5] cannot read against which request or by whom it was written, in any clause', async () => {
-    // 0029 gave tinnox_app the reason: the list is without it, so only request_ref and created_by
-    // are refused here (migration-0029.integration.test.ts holds the grant).
+    // 0029 gave tinnox_app the reason, so the list is without it (migration-0029.integration.test.ts
+    // holds the grant).
     for (const column of STAFF_ONLY) {
       for (const statement of [
         `SELECT ${column} FROM licence_grant`,
@@ -655,8 +662,9 @@ describe('the rules of a licence', () => {
   });
 
   it('prints the two lists whole: a plan or reason added on one side only is caught', async () => {
-    // The upgrade applies 0029 too, which adds 'trial' to the reason list (0029's test pins it).
-    const reasons = [...LICENCE_REASONS, 'trial'];
+    // The upgrade applies 0029 and 0043 too, which add 'trial' and 'payment' to the reason list
+    // (their own tests pin it).
+    const reasons = [...LICENCE_REASONS, 'trial', 'payment'];
     const list = (column: string, values: readonly string[]) =>
       `CHECK ((${column} = ANY (ARRAY[${values.map((v) => `'${v}'::text`).join(', ')}])))`;
     expect(

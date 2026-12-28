@@ -7,7 +7,14 @@
  * the place that shows it (lint: no-restricted-syntax, "words that depend on the role").
  * Pure, no DOM.
  */
-import { ABSOLUTE, type MediaKind } from '@tinnox/contracts';
+import {
+  ABSOLUTE,
+  LICENCE_PAY_TO_KEEP_GOING,
+  LICENCE_PAY_TO_START,
+  licencePayToRenew,
+  type LicenceInterval,
+  type MediaKind,
+} from '@tinnox/contracts';
 import { parkedHoldSentence } from './screenStatusPush.ts';
 
 /** One text, worded for the role that can act and for the one that cannot. */
@@ -438,11 +445,21 @@ const LICENCE_MANAGERS = 'An Owner or an Admin of this organisation';
  *   line alone.
  * - When a licence is already on file to start later (staff granted it with a first day), the
  *   line says when it starts and there is nobody to ask: `ask` is null.
+ * - When paying an invoice continues or restarts the licence (the session's `payInvoice`, which
+ *   names what the next one buys; docs/licence-stripe-design.md section 8.2), that is the step of
+ *   an Owner or an Admin. `otherwise` stays: they can still ask TINNOX.
  */
 export interface LicenceBannerWords {
   readonly line: Guided;
   readonly ask: Guided | null;
 }
+
+/** What the next invoice buys, for a customer whose licence it continues or restarts; else null. */
+type PayInvoice = LicenceInterval | null;
+
+/** `ask` with the step `pay` in the place of the one that asks TINNOX, for a customer who pays. */
+const payOrAsk = (payInvoice: PayInvoice, pay: string, ask: Guided): Guided =>
+  payInvoice === null ? ask : { ...ask, action: pay };
 
 const askTinnox = (to: string): Guided => ({
   fact: '',
@@ -459,20 +476,18 @@ const askTinnoxForALicence = (then: string): Guided => ({
 
 /**
  * The ask of the warned and held rows (section 15; decision 22, point 2): renewing, or after a
- * trial a licence, brings the screens back.
+ * trial a licence, brings the screens back, whether TINNOX is asked or an invoice paid.
  */
-const askTinnoxToComeBack = (trial: boolean): Guided =>
+const askTinnoxToComeBack = (trial: boolean, payInvoice: PayInvoice): Guided =>
   trial
     ? {
         fact: '',
-        action:
-          'Ask TINNOX for a licence. When a licence starts, every screen it covers comes back within minutes.',
+        action: `${payInvoice === null ? 'Ask TINNOX for a licence.' : LICENCE_PAY_TO_START} When a licence starts, every screen it covers comes back within minutes.`,
         otherwise: `${LICENCE_MANAGERS} can ask TINNOX for a licence.`,
       }
     : {
         fact: '',
-        action:
-          'Ask TINNOX to renew it. Renewing brings back every screen the licence covers within minutes.',
+        action: `${payInvoice === null ? 'Ask TINNOX to renew it.' : LICENCE_PAY_TO_START} Renewing brings back every screen the licence covers within minutes.`,
         otherwise: `${LICENCE_MANAGERS} can ask TINNOX to renew it.`,
       };
 
@@ -489,48 +504,65 @@ const startsOn = (sentence: string, starts: string | null): string =>
 
 /**
  * The banner of each state. `starts` is the first day of a licence on file that has not started
- * yet (and, while ending, starts after the end), or null.
+ * yet (and, while ending, starts after the end), or null. `payInvoice` is the session's, and is
+ * not read while there is such a licence.
  */
 export const licenceBannerWords = {
-  tryout: (starts: string | null): LicenceBannerWords => ({
+  tryout: (starts: string | null, payInvoice: PayInvoice): LicenceBannerWords => ({
     line: {
       fact: `This is a try-out. You can look around; nothing can be changed yet.${startsOn('A licence starts on', starts)}`,
     },
-    ask: starts === null ? askTinnox('switch it on') : null,
+    ask:
+      starts === null
+        ? payOrAsk(payInvoice, LICENCE_PAY_TO_START, askTinnox('switch it on'))
+        : null,
   }),
   /**
    * `lastDay` is null only if the summary names no end (it always does when locked). "for now"
    * here and on the trial-ended row: the e-mail phase's build (docs/licence-email-phase-design.md
    * section 15).
    */
-  locked: (lastDay: string | null, starts: string | null): LicenceBannerWords => ({
+  locked: (
+    lastDay: string | null,
+    starts: string | null,
+    payInvoice: PayInvoice,
+  ): LicenceBannerWords => ({
     line: {
       fact: `${lastDay === null ? 'Your licence has ended.' : `Your licence ended on ${lastDay}.`} Screens keep playing for now. Nothing can be changed until it is renewed.${startsOn('The next licence starts on', starts)}`,
     },
-    ask: starts === null ? askTinnox('renew it') : null,
+    ask: starts === null ? payOrAsk(payInvoice, LICENCE_PAY_TO_START, askTinnox('renew it')) : null,
   }),
   /**
    * A trial alone counts (docs/licence-trials-design.md section 3.7): its row of the one banner
    * table (docs/licence-email-phase-design.md section 15). `lastDay` is the trial's own last day.
    */
-  trial: (lastDay: string, starts: string | null): LicenceBannerWords => ({
+  trial: (lastDay: string, starts: string | null, payInvoice: PayInvoice): LicenceBannerWords => ({
     line: {
       fact: `This is a trial. It ends on ${lastDay}. After that, screens keep playing for now, but nothing can be changed until a licence starts.${startsOn('A licence starts on', starts)}`,
     },
-    ask: starts === null ? askTinnoxForALicence('to keep going') : null,
+    ask:
+      starts === null
+        ? payOrAsk(payInvoice, LICENCE_PAY_TO_KEEP_GOING, askTinnoxForALicence('to keep going'))
+        : null,
   }),
   /** Locked after a trial alone (section 3.7): the locked row with the trial's words. */
-  trialEnded: (lastDay: string | null, starts: string | null): LicenceBannerWords => ({
+  trialEnded: (
+    lastDay: string | null,
+    starts: string | null,
+    payInvoice: PayInvoice,
+  ): LicenceBannerWords => ({
     line: {
       fact: `${lastDay === null ? 'Your trial has ended.' : `Your trial ended on ${lastDay}.`} Screens keep playing for now. Nothing can be changed until a licence starts.${startsOn('The next licence starts on', starts)}`,
     },
-    ask: starts === null ? askTinnoxForALicence('') : null,
+    ask:
+      starts === null ? payOrAsk(payInvoice, LICENCE_PAY_TO_START, askTinnoxForALicence('')) : null,
   }),
   /**
    * The ending row's words of the one banner table (section 15, changed by the e-mail phase);
-   * with a licence on file that starts after the end, its first day and no step.
+   * with a licence on file that starts after the end, its first day and no step. "the next month"
+   * or "year" is what the invoice buys, which may differ from the licence that ends.
    */
-  ending: (lastDay: string, starts: string | null): LicenceBannerWords => ({
+  ending: (lastDay: string, starts: string | null, payInvoice: PayInvoice): LicenceBannerWords => ({
     line: {
       fact: `Your licence ends on ${lastDay}. After that, nothing can be changed until it is renewed, and screens keep playing for at least 30 days after we e-mail that it has ended.${startsOn('The next licence starts on', starts)}`,
     },
@@ -538,7 +570,10 @@ export const licenceBannerWords = {
       starts === null
         ? {
             fact: '',
-            action: 'Ask TINNOX to renew it before then.',
+            action:
+              payInvoice === null
+                ? 'Ask TINNOX to renew it before then.'
+                : licencePayToRenew(payInvoice),
             otherwise: `${LICENCE_MANAGERS} can ask TINNOX to renew it.`,
           }
         : null,
@@ -555,18 +590,24 @@ export const licenceBannerWords = {
     lastPlaying: string,
     holdDay: string,
     starts: string | null,
+    payInvoice: PayInvoice,
   ): LicenceBannerWords => ({
     line: {
       fact: `Your ${trial ? 'trial' : 'licence'} ended on ${lastDay}. Screens keep playing until ${lastPlaying}; from ${holdDay} they show a holding screen. Nothing can be changed until ${trial ? 'a licence starts' : 'it is renewed'}.${startsOn('The next licence starts on', starts)}`,
     },
-    ask: starts === null ? askTinnoxToComeBack(trial) : null,
+    ask: starts === null ? askTinnoxToComeBack(trial, payInvoice) : null,
   }),
   /** Locked and past the hold day, holds on (section 15; decision 22, point 2): as `warned`. */
-  held: (trial: boolean, lastDay: string, starts: string | null): LicenceBannerWords => ({
+  held: (
+    trial: boolean,
+    lastDay: string,
+    starts: string | null,
+    payInvoice: PayInvoice,
+  ): LicenceBannerWords => ({
     line: {
       fact: `Your ${trial ? 'trial' : 'licence'} ended on ${lastDay}. Your screens show a holding screen until ${trial ? 'a licence starts' : 'it is renewed'}. Nothing can be changed until then.${startsOn('The next licence starts on', starts)}`,
     },
-    ask: starts === null ? askTinnoxToComeBack(trial) : null,
+    ask: starts === null ? askTinnoxToComeBack(trial, payInvoice) : null,
   }),
   /**
    * Active and over the limit: the table's row 8 without its held count, which the Screens page

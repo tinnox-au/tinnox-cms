@@ -25,7 +25,8 @@
  *
  * Whether a new kind of event must be audited at all is the reviewer's call (D3): every
  * successful change to tenant or security state; every attempt at sign-in, pairing, revocation,
- * upload and publishing; and authentication and authorisation refusals, thresholded.
+ * upload and publishing, at an emergency message's trigger or clear, and at an organisation's
+ * payment for an offer; and authentication and authorisation refusals, thresholded.
  */
 import {
   NO_AUDIT_REASONS,
@@ -113,6 +114,10 @@ export const ATTEMPT_AUDITED_ACTIONS: readonly AuditAction[] = Object.freeze(['m
 const DEVICE_GUARD: readonly AuditAction[] = Object.freeze(['player.auth_rejected']);
 /** What a failed open of a public map link records, thresholded (routes/map.ts). */
 const MAP_LINK_GUARD: readonly AuditAction[] = Object.freeze(['wayfinding.link_rejected']);
+/** What a message that is not Stripe's records, thresholded (routes/stripe-webhook.ts). */
+const STRIPE_SIGNATURE_GUARD: readonly AuditAction[] = Object.freeze([
+  'org.licence_webhook_refused',
+]);
 const NO_GUARD: readonly AuditAction[] = Object.freeze([]);
 
 const other = (
@@ -124,7 +129,8 @@ const other = (
 
 /**
  * Every route that is not an operator route: operations, sign-in and sign-out, the public
- * alert confirmation, and the player protocol. Keyed like ROUTE_PERMISSIONS, by
+ * confirmations, Stripe's messages, the player protocol and the public map. Keyed like
+ * ROUTE_PERMISSIONS, by
  * `${METHOD} ${pattern}` as registered.
  */
 export const OTHER_ROUTE_AUDIT: Readonly<Record<string, OtherRouteAudit>> = Object.freeze({
@@ -142,6 +148,9 @@ export const OTHER_ROUTE_AUDIT: Readonly<Record<string, OtherRouteAudit>> = Obje
   // Public too: a licence contact's confirmation link (docs/licence-email-phase-design.md
   // section 3.2, item 26). An unknown, used or expired link changes nothing and writes nothing.
   [`POST ${ROUTES.licenceContactConfirm}`]: other(audits('org.licence_contact_confirm')),
+  // Stripe's message about a paid invoice (docs/licence-stripe-design.md section 6): the licence it
+  // buys, or the reason it buys none. A message that is ignored writes nothing.
+  [`POST ${ROUTES.stripeWebhook}`]: other(audits('org.licence_paid'), STRIPE_SIGNATURE_GUARD),
 
   // sec.pairing_create first marks expired every pending session whose time has passed, also
   // when this request is then rate-limited and creates none: that mark is not audited, as
@@ -206,6 +215,12 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
     'provision-member licence-end (scripts/lib/provision.ts), in the transaction that sets the end of the licence',
   'org.licence_contact_set':
     'provision-member licence-contact, and org-create and licence-grant with --contact (scripts/lib/provision.ts), in the transaction that writes the list, with the licence when there is one',
+  'org.licence_offer':
+    'provision-member licence-offer (scripts/lib/provision.ts), in the transaction that inserts the offer',
+  'org.licence_offer_withdraw':
+    'provision-member licence-offer-withdraw, and licence-offer for the offer its new one follows (scripts/lib/provision.ts), in the transaction that withdraws the offer',
+  'org.licence_customer':
+    'provision-member licence-customer (scripts/lib/provision.ts), in the transaction that corrects the Stripe customer of the organisation',
   'org.licence_notice':
     'the licence notice job, with each claim, close and "sent" of a notice (apps/api/src/licence-notices.ts)',
   'org.licence_copies_seen':

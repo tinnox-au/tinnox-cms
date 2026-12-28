@@ -88,7 +88,7 @@ Secure boot and encrypted caches on players, an SBOM, SAST/DAST tooling beyond S
 
 | Area | What the pack says | Source |
 |---|---|---|
-| Data location | All customer data and media stay in Australia (DECIDED). AWS Sydney with DR in Melbourne (PROPOSED). | DEC-13; `research/round2/R3-au-hosting-compliance.md` |
+| Data location | All customer data and media stay in Australia (DECIDED). Exception: the billing data that DEC-13 lets Stripe hold, once it is in use (DECIDED). AWS Sydney with DR in Melbourne (PROPOSED). | DEC-13; `research/round2/R3-au-hosting-compliance.md` |
 | Privacy Act and the Australian Privacy Principles | Covered from search summaries: APP 8 (overseas disclosure), APP 11 (security), the A$3M threshold, the Notifiable Data Breaches scheme. | R3 F3; `research/round2/R2-support-access-models.md` F3 |
 | Support access and audit retention | The B+ policy; 24-month customer audit log; 7-year support records. | DEC-17, DEC-18 |
 | Contracts and pricing | Unfair contract terms regime; prices shown with GST treatment. | `research/round2/R6-commercial-model.md` F5 |
@@ -99,7 +99,7 @@ Secure boot and encrypted caches on players, an SBOM, SAST/DAST tooling beyond S
 **The lawyer's brief.** The pack lists four items (`open-questions.md` section 6 item 4):
 1. Is TINNOX an "APP entity" under the Privacy Act (Q20)?
 2. Standard customer terms under the unfair contract terms regime: auto-renewal, price changes, suspension.
-3. An APP 8 assessment for any vendor or offshore access to customer data.
+3. An APP 8 assessment for any vendor or offshore access to customer data. Stripe is one: `licence-stripe-data-location-review.md` holds the facts, and the assessment is not made yet.
 4. The legal basis for keeping support records 7 years.
 
 Add these (NOT IN DOCS, except where a source is given):
@@ -110,7 +110,7 @@ Add these (NOT IN DOCS, except where a source is given):
 9. Liability, indemnity and insurance in the customer contract. The pack does not mention them.
 
 **The compliance worklist** already exists in `architecture-and-hardware.md` section 8 but has no owner and no dates. For launch it needs both:
-- [ ] A privacy statement for the CMS that lists where data is stored (DEC-16).
+- [ ] A privacy statement for the CMS that lists where data is stored (DEC-16). It has to say what Stripe may hold before any customer's details go there (DEC-13); a draft paragraph for the lawyer is `licence-stripe-privacy-draft.md`.
 - [ ] A data-breach response plan (spec section 17).
 - [ ] The Essential Eight self-assessment.
 - [ ] A folder of AWS's assurance reports (IRAP, ISO, SOC) to hand to buyers.
@@ -122,6 +122,7 @@ The TINNOX website describes a compliance function (`tinnox-context.md` section 
 - TINNOX's back office (HubSpot, Zoho Desk, Google, Meta) may process data overseas (DEC-16, Q26). Keep CMS customer data out of those systems.
 - The optional Xibo Cloud bridge gives Xibo staff standing access to customer accounts (DEC-28). Avoid it unless a sale depends on it.
 - The spec allows offshore media storage with a written opt-in (spec section 10 item 7). Keep it off for release 1.
+- Stripe may hold the billing data of a customer that is invoiced through it outside Australia, once it is in use (DEC-13). Payment through Stripe is built, not released, and a customer who refuses is invoiced without it.
 
 **To check with an adviser** (the pack is silent on all three; whether they apply is OUTSIDE KNOWLEDGE, unverified):
 - Regulatory marking (RCM) for the player boxes TINNOX would supply.

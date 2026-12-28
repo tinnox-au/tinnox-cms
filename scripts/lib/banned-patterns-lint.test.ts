@@ -261,7 +261,7 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
     'packages/storage/src/fixture.ts',
     'packages/db/src/fixture.ts',
     'packages/delivery/src/fixture.ts',
-  ])('flags network modules, HTTP clients and the two reviewed clients in %s', async (path) => {
+  ])('flags network modules, HTTP clients and the reviewed clients in %s', async (path) => {
     for (const specifier of [
       'node:http',
       'https',
@@ -281,6 +281,7 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
       '@sendgrid/mail',
       'openid-client',
       'nodemailer',
+      'stripe',
     ]) {
       await expectOne(path, importOf(specifier), OUTBOUND);
     }
@@ -307,6 +308,7 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
       "export const m = await import('@aws-sdk/client-s3');",
       "export const m = await import('socket.io-client');",
       "export const m = await import('nodemailer');",
+      "export const m = await import('stripe');",
       // LINT-4: a builtin fetched by name.
       "export const m = process.getBuiltinModule('node:https');",
     ]) {
@@ -351,8 +353,12 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
     expect(
       await flagged('apps/api/src/mail.ts', "export const m = await import('nodemailer');"),
     ).toEqual([]);
+    expect(
+      await flagged('apps/api/src/billing/stripe.ts', "export const m = await import('stripe');"),
+    ).toEqual([]);
     await expectOne('apps/api/src/mail.ts', "await import('openid-client');", OUTBOUND);
     await expectOne('apps/api/src/auth/oidc.ts', "await import('node:https');", OUTBOUND);
+    await expectOne('apps/api/src/billing/stripe.ts', "await import('nodemailer');", OUTBOUND);
     await expectOne(
       'apps/api/src/fixture.ts',
       "await import('node:child_process');",
@@ -361,7 +367,11 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
   });
 
   it('keeps the API and product selectors next to the import() selectors', async () => {
-    for (const path of ['apps/api/src/fixture.ts', 'apps/api/src/mail.ts']) {
+    for (const path of [
+      'apps/api/src/fixture.ts',
+      'apps/api/src/mail.ts',
+      'apps/api/src/billing/stripe.ts',
+    ]) {
       expect(await flagged(path, 'export const t = Date.now(); export const v = a!;')).toEqual([
         expect.stringMatching(/^Do not read the clock here/),
         expect.stringMatching(/^Do not assert a value is not null/),
@@ -377,9 +387,17 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
     );
   });
 
-  it('names the file that holds the reviewed client', async () => {
+  it('names the file that holds each reviewed client', async () => {
+    await expectOne(
+      'apps/api/src/fixture.ts',
+      'await fetch(url);',
+      /approved clients are auth\/oidc\.ts .+ mail\.ts .+ billing\/stripe\.ts /,
+    );
     expect(await flagged('apps/api/src/fixture.ts', importOf('nodemailer'))).toEqual([
       expect.stringMatching(/nodemailer is used only in apps\/api\/src\/mail\.ts\./),
+    ]);
+    expect(await flagged('apps/api/src/fixture.ts', importOf('stripe'))).toEqual([
+      expect.stringMatching(/stripe is used only in apps\/api\/src\/billing\/stripe\.ts\./),
     ]);
     expect(await flagged('apps/media-worker/src/fixture.ts', importOf('openid-client'))).toEqual([
       expect.stringMatching(/media worker needs none: it runs with no network/),
@@ -394,6 +412,7 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
         "import { type IncomingMessage } from 'node:http';",
         "import type { Socket } from 'node:net';",
         "import type { Transporter } from 'nodemailer';",
+        "import type Stripe from 'stripe';",
       ]) {
         expect(await flagged(path, code)).toEqual([]);
       }
@@ -419,17 +438,19 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
   it('allows each reviewed client in its own file only', async () => {
     expect(await flagged('apps/api/src/auth/oidc.ts', importOf('openid-client'))).toEqual([]);
     expect(await flagged('apps/api/src/mail.ts', importOf('nodemailer'))).toEqual([]);
+    expect(await flagged('apps/api/src/billing/stripe.ts', importOf('stripe'))).toEqual([]);
     await expectOne('apps/api/src/auth/oidc.ts', importOf('nodemailer'), OUTBOUND);
     await expectOne('apps/api/src/mail.ts', importOf('openid-client'), OUTBOUND);
+    await expectOne('apps/api/src/mail.ts', importOf('stripe'), OUTBOUND);
     await expectOne('apps/api/src/mail.ts', importOf('node:https'), OUTBOUND);
+    await expectOne('apps/api/src/billing/stripe.ts', importOf('nodemailer'), OUTBOUND);
+    await expectOne('apps/api/src/billing/stripe.ts', importOf('node:https'), OUTBOUND);
   });
 
-  it('keeps the layer rules in the two client files', async () => {
-    await expectOne(
-      'apps/api/src/mail.ts',
-      importOf('pg'),
-      /Only packages\/db talks to PostgreSQL/,
-    );
+  it('keeps the layer rules in the client files', async () => {
+    for (const path of ['apps/api/src/mail.ts', 'apps/api/src/billing/stripe.ts']) {
+      await expectOne(path, importOf('pg'), /Only packages\/db talks to PostgreSQL/);
+    }
     await expectOne(
       'apps/api/src/auth/oidc.ts',
       importOf('@tinnox/app-render'),
@@ -483,6 +504,7 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
     'apps/api/src/routes/fixture.ts',
     'apps/api/src/auth/oidc.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/src/main.ts',
     'apps/media-worker/src/fixture.ts',
     'packages/storage/src/fixture.ts',
@@ -693,6 +715,7 @@ describe('loopback by name (EAX-08)', () => {
     'apps/api/src/mail.ts',
     'apps/api/src/fixture.ts',
     'apps/api/src/auth/oidc.ts',
+    'apps/api/src/billing/stripe.ts',
     // CHK-4: the two entry points keep the API's list but the clock rule.
     'apps/api/src/main.ts',
     'apps/api/src/alerts-once.ts',
@@ -761,6 +784,7 @@ describe('credential names (AG-1.9, AG-1.17, D4, D5)', () => {
     'apps/api/src/alerts-once.ts',
     'apps/api/src/mail.ts',
     'apps/api/src/auth/oidc.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/src/main.ts',
     'apps/media-worker/src/main.ts',
     'apps/portal/src/features/fixture.tsx',
@@ -1298,6 +1322,7 @@ describe("loadConfig's reviewed-host stand-in outside its test (D23, DEC-13)", (
     'apps/api/src/alerts-once.ts',
     'apps/api/src/fixture.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'packages/db/src/fixture.ts',
   ])('flags a second argument, a namespace call and a renamed import in %s', async (path) => {
     for (const code of [

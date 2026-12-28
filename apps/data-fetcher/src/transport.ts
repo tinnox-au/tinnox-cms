@@ -1,6 +1,6 @@
 /**
  * The transport: the only file of the data fetcher that opens a connection, and so the only
- * file of the product, beside the API's two reviewed clients, that reaches a host outside
+ * file of the product, beside the API's reviewed clients, that reaches a host outside
  * (docs/portal-v2/stage-c-outside-data-apps.md section 5.4, rules 1 to 9). Every other file here
  * is refused the network modules.
  *

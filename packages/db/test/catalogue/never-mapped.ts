@@ -48,8 +48,12 @@ const RANDOM =
   'A hash of random bytes, or a key built from a random UUID by the server (media_storage_key_in_own_org): a collision is a bug or an attack, a 500.';
 const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
-const LICENCE_STAFF_ONLY =
-  "No route can trip it: only TINNOX's staff licence commands (scripts/lib/provision.ts) write licence_grant (0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5), and tinnox_app holds SELECT on nine of its columns (the reason since 0029) and no other right (grants.json). The tool trips none of them either: its insert skips a conflicting row (ON CONFLICT DO NOTHING), then answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. A second trial that is not void (licence_grant_one_trial, 0029) is skipped the same way, so nothing is written and nothing is raised: the tool refuses it inside the organisation before the insert (also unless the organisation is in try-out), and when a concurrent run commits its trial between that check and the insert, the insert writes nothing and the tool looks the trial up and answers the same refusal (the organisation already has a trial), after the request reference (a repeat) and before it draws another number (docs/licence-trials-design.md section 4.5; tests/integration/provision-member.test.ts, two runs at once). When the tool answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_WRITERS =
+  "Neither of licence_grant's two writers trips it; tinnox_app itself holds SELECT on ten of its columns and no other right (grants.json). sec.licence_grant_paid (0043; docs/licence-stripe-design.md section 5.2), which the API calls for a paid Stripe invoice, writes nothing and says so when another licence has the number (ON CONFLICT on that key alone), so the API draws again; it looks for the request reference first, under the organisation's payment lock, which the staff commands that write a licence take too, and refuses one that is taken; and it writes only in its caller's organisation, and never a trial. TINNOX's staff licence commands (scripts/lib/provision.ts; 0026; docs/licence-phase-1-build-spec.md sections 4.1 and 5) trip none of them either: their insert skips a conflicting row (ON CONFLICT DO NOTHING), then the tool answers a repeated request reference as already written and draws another number when one is taken, and it inserts only into the organisation it entered. A second trial that is not void (licence_grant_one_trial, 0029) is skipped the same way, so nothing is written and nothing is raised: the tool refuses it inside the organisation before the insert (also unless the organisation is in try-out), and when a writer that takes no turn commits a trial between that check and the insert, the insert writes nothing and the tool looks the trial up and answers the same refusal (the organisation already has a trial), after the request reference (a repeat) and before it draws another number (docs/licence-trials-design.md section 4.5; tests/integration/provision-member.test.ts, a trial that a writer with no turn commits). When one of the two answers a violation by name, the name moves to CONSTRAINTS.";
+const LICENCE_PAID =
+  "Only sec.licence_grant_paid writes a licence's offer and invoice (0043; docs/licence-stripe-design.md section 5.2): the staff licence commands leave both out, and tinnox_app may read the offer, not the invoice, and write neither (grants.json). It names the offer it has just read in the same organisation, and no offer is ever deleted. An invoice that has its licence in that organisation is answered as already written, after a look under the organisation's payment lock. One that has its licence in another organisation is a bug, a 500 that names neither licence nor organisation: an invoice has one Stripe customer, and a customer one organisation.";
+const LICENCE_PAYMENT_STAFF_ONLY =
+  "No route can trip it: only TINNOX's staff tool may write licence_offer and billing_account (docs/licence-stripe-design.md sections 4.1 and 4.2), and tinnox_app may read an offer's ids, interval and dates and a customer's organisation, and write neither (grants.json). licence-offer (scripts/lib/licence-offers.ts) looks for its request reference, and for the organisation's customer, under the organisation's payment lock, and meets a taken key with ON CONFLICT DO NOTHING and an answer in words; the offer that a new one follows is one it has just read in the same organisation, and no offer is ever deleted.";
 const LICENCE_CONTACT_STAFF_ONLY =
   "No route can trip it: only TINNOX's staff commands (licence-contact, and --contact of org-create and licence-grant) add or remove a contact (0035; docs/licence-email-phase-design.md section 3.1), through replaceContacts (scripts/lib/provision.ts), whose insert skips an address the organisation already has (ON CONFLICT (org_id, email) DO NOTHING) after refusing one given twice. tinnox_app holds SELECT and UPDATE of the four confirmation columns, which the key does not read, and no INSERT (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
 const LICENCE_NOTICE_JOB =
@@ -223,14 +227,24 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   player_channel_release_fk: STAFF_ONLY,
   player_release_pkey: STAFF_ONLY,
 
-  // Licences (0026), which no route writes.
+  // Licences (0026), written by the staff tool and, for a paid invoice, by sec.licence_grant_paid.
   licence_grant_id_org_id_key: COMPOSITE_TARGET,
-  licence_grant_number_key: LICENCE_STAFF_ONLY,
-  licence_grant_org_id_fkey: LICENCE_STAFF_ONLY,
-  licence_grant_org_request_ref_key: LICENCE_STAFF_ONLY,
+  licence_grant_number_key: LICENCE_WRITERS,
+  licence_grant_org_id_fkey: LICENCE_WRITERS,
+  licence_grant_org_request_ref_key: LICENCE_WRITERS,
   licence_grant_pkey: GENERATED_ID,
   // Licence trials (0029): one trial that is not void per organisation.
-  licence_grant_one_trial: LICENCE_STAFF_ONLY,
+  licence_grant_one_trial: LICENCE_WRITERS,
+  // Paid licences (0043): the offer and the invoice of one, and what staff agreed before it.
+  licence_grant_invoice_key: LICENCE_PAID,
+  licence_grant_offer_fkey: LICENCE_PAID,
+  licence_offer_follows_fkey: LICENCE_PAYMENT_STAFF_ONLY,
+  licence_offer_id_org_id_key: COMPOSITE_TARGET,
+  licence_offer_org_id_fkey: ORG_ONLY,
+  licence_offer_org_request_ref_key: LICENCE_PAYMENT_STAFF_ONLY,
+  licence_offer_pkey: GENERATED_ID,
+  billing_account_org_id_fkey: ORG_ONLY,
+  billing_account_pkey: LICENCE_PAYMENT_STAFF_ONLY,
 
   // Licence contacts and notices (0035), written by the staff tool and the notice job (E3-E5).
   licence_contact_guard:

@@ -1,5 +1,7 @@
 import {
+  LICENCE_INTERVALS,
   type DeliveryStatusView,
+  type LicenceInterval,
   type LicenceNoticeSent,
   type LicenceSummary,
   type LicenceSummaryItem,
@@ -703,6 +705,90 @@ describe('a trial (docs/licence-trials-design.md section 3.7; the one banner tab
     );
     expect(LICENCE_KIND_LABELS).toEqual({ licence: 'Licence', trial: 'Trial' });
     expect(inUseLicenceNote('locked', true)).toBe(inUseLicenceNote('tryout', false));
+  });
+});
+
+describe('a customer whose next invoice renews the licence (docs/licence-stripe-design.md section 8.2)', () => {
+  const AFTER = Date.parse('2028-08-05T00:00:00.000Z');
+  const KEEP_GOING =
+    'To keep going, pay the invoice from TINNOX. Stripe sends it. If you have not received it, ask TINNOX.';
+  const PAY =
+    'Pay the invoice from TINNOX. Stripe sends it. If you have not received it, or have already paid it, ask TINNOX.';
+  const pays = (licence: LicenceSummary, payInvoice: LicenceInterval): LicenceSummary => ({
+    ...licence,
+    payInvoice,
+  });
+
+  it.each([
+    ['try-out', TRYOUT_LICENCE, AFTER, 'Ask TINNOX to switch it on.', PAY],
+    [
+      'trial',
+      TRIAL_LICENCE,
+      ENDING_SOON_NOW,
+      'Ask TINNOX for a licence to keep going.',
+      KEEP_GOING,
+    ],
+    ['trial ended', TRIAL_ENDED_LICENCE, AFTER, 'Ask TINNOX for a licence.', PAY],
+    ['trial ended, warned', TRIAL_WARNED_LICENCE, AFTER, 'Ask TINNOX for a licence.', PAY],
+    ['trial ended, held', TRIAL_HELD_LICENCE, AFTER, 'Ask TINNOX for a licence.', PAY],
+    ['locked', LOCKED_LICENCE, AFTER, 'Ask TINNOX to renew it.', PAY],
+    ['warned', WARNED_LICENCE, AFTER, 'Ask TINNOX to renew it.', PAY],
+    ['held', HELD_LICENCE, AFTER, 'Ask TINNOX to renew it.', PAY],
+  ])(
+    '%s: an Owner and an Admin read the step in the place of the one that asks TINNOX, and every other word stays',
+    (_state, licence, now, asks, step) => {
+      const without = licenceBanner(licence, now);
+      const read = readings(licence, now);
+      expect(read?.manager).toContain(` ${asks}`);
+      for (const interval of LICENCE_INTERVALS) {
+        expect(licenceBanner(pays(licence, interval), now)).toMatchObject({
+          kind: without?.kind,
+          tone: without?.tone,
+          title: without?.title,
+        });
+        expect(readings(pays(licence, interval), now)).toEqual({
+          ...read,
+          manager: read?.manager.replace(asks, step),
+        });
+      }
+    },
+  );
+
+  it('before the end, names what the next invoice buys, whatever the licence that ends was', () => {
+    const read = readings(ENDING_SOON_LICENCE, ENDING_SOON_NOW);
+    for (const interval of LICENCE_INTERVALS) {
+      expect(readings(pays(ENDING_SOON_LICENCE, interval), ENDING_SOON_NOW)).toEqual({
+        ...read,
+        manager: `${read?.viewer ?? ''} To renew, pay the invoice for the next ${interval}. Stripe sends it for TINNOX. If you have not received it, ask TINNOX.`,
+      });
+    }
+  });
+
+  it('keeps the words of a licence on file that starts later: there is nothing to pay for', () => {
+    for (const licence of [
+      TRYOUT_LICENCE,
+      TRIAL_LICENCE,
+      TRIAL_ENDED_LICENCE,
+      LOCKED_LICENCE,
+      WARNED_LICENCE,
+      HELD_LICENCE,
+      TRIAL_WARNED_LICENCE,
+      TRIAL_HELD_LICENCE,
+      ENDING_SOON_LICENCE,
+    ]) {
+      // After the hold day too, so that the warned and held rows keep theirs.
+      const booked = withUpcoming(licence, '2028-08-14T14:00:00.000Z');
+      const read = readings(booked, ENDING_SOON_NOW);
+      expect(read?.manager).toMatch(/ licence starts on 15 August 2028\.$/);
+      expect(readings(pays(booked, 'month'), ENDING_SOON_NOW)).toEqual(read);
+    }
+  });
+
+  it('shows no banner sooner, and leaves the rows about the number of screens as they are', () => {
+    expect(licenceBanner(pays(ACTIVE_LICENCE, 'month'), AFTER)).toBeNull();
+    for (const licence of [OVER_LIMIT_LICENCE, COMING_LICENCE]) {
+      expect(licenceBanner(pays(licence, 'month'), AFTER)).toEqual(licenceBanner(licence, AFTER));
+    }
   });
 });
 

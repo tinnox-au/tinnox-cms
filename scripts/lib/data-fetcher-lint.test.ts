@@ -69,6 +69,7 @@ describe('the data fetcher and the network', { timeout: 60_000 }, () => {
       use('connect', 'node:http2'),
       use('createSocket', 'node:dgram'),
       use('fetch', 'undici'),
+      use('Stripe', 'stripe'),
       use('execFile', 'node:child_process'),
       "import https from 'node:https';\nexport const used = https;",
       "import * as tls from 'node:tls';\nexport const used = tls;",

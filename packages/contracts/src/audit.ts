@@ -10,6 +10,13 @@ import type {
   LicenceGrantAuditDetail,
   LicenceNoticeAuditDetail,
 } from './licence.ts';
+import type {
+  LicenceCustomerAuditDetail,
+  LicenceOfferAuditDetail,
+  LicenceOfferWithdrawAuditDetail,
+  LicencePaidAuditDetail,
+  LicenceWebhookRefusedAuditDetail,
+} from './licence-payment.ts';
 import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
@@ -102,6 +109,11 @@ export const AUDIT_ACTIONS = [
   'org.licence_contact_confirm_issued',
   'org.licence_notice',
   'org.licence_copies_seen',
+  'org.licence_offer',
+  'org.licence_offer_withdraw',
+  'org.licence_customer',
+  'org.licence_paid',
+  'org.licence_webhook_refused',
   'security.csrf_rejected',
   'security.permission_denied',
   'wayfinding.link_rejected',
@@ -1050,6 +1062,66 @@ export interface AuditEventShapes {
     readonly actorType: 'system';
     readonly objectType: 'display';
     readonly detail: { readonly staff: number };
+  };
+  /**
+   * An offer TINNOX staff wrote for the organisation (docs/licence-stripe-design.md sections 4.1
+   * and 9). Written by `licence-offer` alone (scripts/lib/provision.ts), in the transaction that
+   * inserts the offer; a repeat writes none (`nothing_changed`). The detail
+   * (LicenceOfferAuditDetailSchema) holds the terms with the price, the Stripe customer when this
+   * run linked it, and the run's references; never the purchase order number.
+   */
+  'org.licence_offer': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceOfferAuditDetail;
+  };
+  /**
+   * An offer withdrawn, so that it can no longer be paid (docs/licence-stripe-design.md sections
+   * 4.1 and 9): by `licence-offer-withdraw`, or by `licence-offer` for the offer its new one
+   * follows (scripts/lib/provision.ts), in the transaction of its one conditional UPDATE; an offer
+   * already withdrawn writes none. The detail (LicenceOfferWithdrawAuditDetailSchema) names the
+   * offer and the run's references.
+   */
+  'org.licence_offer_withdraw': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceOfferWithdrawAuditDetail;
+  };
+  /**
+   * The organisation's Stripe customer corrected by `licence-customer`
+   * (docs/licence-stripe-design.md section 9; scripts/lib/provision.ts), in the transaction of its
+   * one UPDATE; a run that finds the customer already linked writes none. The first link is in the
+   * row of the organisation's first offer. The detail (LicenceCustomerAuditDetailSchema) holds the
+   * old and the new customer id and the run's references, and nothing of the customer itself.
+   */
+  'org.licence_customer': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicenceCustomerAuditDetail;
+  };
+  /**
+   * A paid Stripe invoice of the organisation (docs/licence-stripe-design.md sections 5.2 and 6.3),
+   * written by the route that takes Stripe's messages: `success` with the licence it bought, in the
+   * transaction that inserts it, or `denied` with the reason no licence was written. A message sent
+   * again about an invoice that has its licence writes none. The detail
+   * (LicencePaidAuditDetailSchema) holds what the invoice came to and its number, or the reason alone
+   * when the organisation has no such offer, and nothing of who paid it.
+   */
+  'org.licence_paid': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: LicencePaidAuditDetail;
+  };
+  /**
+   * A client address whose messages to the Stripe webhook fail the signature check
+   * (docs/licence-stripe-design.md section 6.2): one row when an address starts failing in a window
+   * and one when it reaches the limit, never one per message, as `wayfinding.link_rejected`.
+   * Unscoped: a message that is not Stripe's names no organisation.
+   */
+  'org.licence_webhook_refused': {
+    readonly actorType: 'anonymous';
+    readonly objectType: null;
+    readonly detail: LicenceWebhookRefusedAuditDetail;
   };
   'security.csrf_rejected': {
     readonly actorType: 'operator';

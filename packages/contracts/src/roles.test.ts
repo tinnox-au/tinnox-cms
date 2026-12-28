@@ -94,6 +94,8 @@ describe('SessionResponseSchema', () => {
       screens: { limit: 10, inUse: 0, drop: null },
       activeUntil: '2027-06-30T14:00:00.000Z',
       lockedSince: null,
+      paidUntil: null,
+      payInvoice: null,
       trial: false,
       holdFrom: null,
       held: false,

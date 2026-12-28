@@ -155,12 +155,12 @@ function endOfCover(grants: readonly LicenceGrant[], now: number): number {
 
 /**
  * Every coming drop of the screen limit that would park more screens than any moment before it
- * from `now` (docs/licence-parked-screens-design.md section 3.10), if staff write nothing more
- * and `inUse` screens stay in use, in time order: each instant after `now` at which a licence
- * ends and the sum of the licences that count from it leaves more screens over than were over at
- * `now` and at every earlier drop, with the limit from then. A screen is parked from
- * the first drop whose limit it is past. Empty when the organisation is not active at `now`, and
- * the walk stops where cover runs out: a drop to no licence at all is the lock, which
+ * from `now` (docs/licence-parked-screens-design.md section 3.10), if staff write nothing more,
+ * no paid invoice adds a licence and `inUse` screens stay in use, in time order: each instant after
+ * `now` at which a licence ends and the sum of the licences that count from it leaves more screens
+ * over than were over at `now` and at every earlier drop, with the limit from then. A screen is
+ * parked from the first drop whose limit it is past. Empty when the organisation is not active at
+ * `now`, and the walk stops where cover runs out: a drop to no licence at all is the lock, which
  * `activeUntil` announces, and nothing after a lock is counted. The order of `grants` does not
  * matter, and a void licence never counts.
  */

@@ -15,6 +15,9 @@
       "function sec.audit_unscoped(text,text,text,text,text,text,jsonb)": {
         "privileges": ["EXECUTE"]
       },
+      "function sec.billing_org_by_customer(text)": {
+        "privileges": ["EXECUTE"]
+      },
       "function sec.device_by_registration_id(uuid)": {
         "privileges": ["EXECUTE"]
       },
@@ -31,6 +34,9 @@
         "privileges": ["EXECUTE"]
       },
       "function sec.licence_contact_by_token_hash(bytea)": {
+        "privileges": ["EXECUTE"]
+      },
+      "function sec.licence_grant_paid(uuid,text,text,text,bigint,text,text,text)": {
         "privileges": ["EXECUTE"]
       },
       "function sec.login_state_put(bytea,text,text,text,integer)": {
@@ -126,6 +132,9 @@
       "table public.audit_event": {
         "privileges": ["INSERT", "SELECT"]
       },
+      "table public.billing_account": {
+        "privileges": ["SELECT (org_id)"]
+      },
       "table public.display": {
         "privileges": [
           "INSERT",
@@ -202,6 +211,7 @@
           "SELECT (ends_at)",
           "SELECT (id)",
           "SELECT (licence_number)",
+          "SELECT (offer_id)",
           "SELECT (org_id)",
           "SELECT (plan)",
           "SELECT (reason)",
@@ -233,6 +243,17 @@
           "UPDATE (last_attempt_at)",
           "UPDATE (recipients)",
           "UPDATE (sent_at)"
+        ]
+      },
+      "table public.licence_offer": {
+        "privileges": [
+          "SELECT (created_at)",
+          "SELECT (follows_offer_id)",
+          "SELECT (id)",
+          "SELECT (interval)",
+          "SELECT (not_before)",
+          "SELECT (org_id)",
+          "SELECT (withdrawn_at)"
         ]
       },
       "table public.media": {
@@ -405,7 +426,7 @@
     "tinnox_definer": {
       "function public.app_org_id()": {
         "privileges": ["EXECUTE"],
-        "why": "sec.pairing_claim, sec.pairing_cancel_claims, sec.session_revoke_membership, sec.screens_in_use and sec.displays_in_use read the caller's organisation context with it."
+        "why": "sec.pairing_claim, sec.pairing_cancel_claims, sec.session_revoke_membership, sec.screens_in_use, sec.displays_in_use and sec.licence_grant_paid read the caller's organisation context with it."
       },
       "schema public": {
         "privileges": ["USAGE"],
@@ -429,6 +450,10 @@
         "privileges": ["INSERT"],
         "why": "sec.audit_unscoped writes events that have no organisation. scripts/revoke-all-sessions.sql, scripts/revoke-subject-sessions.sql, provision-member pending and migration 0012 write audit rows for every organisation under SET LOCAL ROLE tinnox_definer, and the player-update tool's release-publish and channel-move write theirs with no organisation the same way. INSERT only: audit_event is append-only."
       },
+      "table public.billing_account": {
+        "privileges": ["SELECT (org_id)", "SELECT (stripe_customer_id)"],
+        "why": "sec.billing_org_by_customer (0043) finds the organisation of the customer of an invoice read back from Stripe: it filters on stripe_customer_id and returns org_id. sec.licence_grant_paid reads both to check that an invoice's customer is the one of the organisation it writes in."
+      },
       "table public.display": {
         "privileges": ["SELECT"],
         "why": "sec.pairing_claim and sec.pairing_cancel_claims check that the display belongs to the caller's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the player-update tool's display commands (scripts/lib/player-update.ts, docs/linux-player-update-design.md section 14.2) read a display's org_id, where it is not deleted, to enter that organisation, and its name for the result line."
@@ -445,6 +470,46 @@
           "SELECT (org_id)"
         ],
         "why": "sec.licence_contact_by_token_hash (0035) resolves a licence contact's confirmation link, opened with no session: it filters on confirm_token_hash and confirm_expires_at and returns org_id and id. Never the address."
+      },
+      "table public.licence_grant": {
+        "privileges": [
+          "INSERT (created_by)",
+          "INSERT (ends_at)",
+          "INSERT (licence_number)",
+          "INSERT (offer_id)",
+          "INSERT (org_id)",
+          "INSERT (plan)",
+          "INSERT (reason)",
+          "INSERT (request_ref)",
+          "INSERT (screens)",
+          "INSERT (starts_at)",
+          "INSERT (stripe_invoice_id)",
+          "SELECT (ends_at)",
+          "SELECT (licence_number)",
+          "SELECT (offer_id)",
+          "SELECT (org_id)",
+          "SELECT (reason)",
+          "SELECT (request_ref)",
+          "SELECT (starts_at)",
+          "SELECT (stripe_invoice_id)"
+        ],
+        "why": "sec.licence_grant_paid (0043; docs/licence-stripe-design.md section 5.2) alone, in its caller's organisation. It reads whether the invoice has its licence, and that licence's number; whether a licence has the same request_ref; and when the running trial, the offer's own last licence and the last licence of the offer it follows end (reason, offer_id and the two dates). It inserts the licence of a paid invoice, whose id and created_at come from their defaults. No UPDATE and no DELETE: it can never change or end a licence."
+      },
+      "table public.licence_offer": {
+        "privileges": [
+          "SELECT (amount_cents)",
+          "SELECT (bank_transfer)",
+          "SELECT (currency)",
+          "SELECT (follows_offer_id)",
+          "SELECT (id)",
+          "SELECT (interval)",
+          "SELECT (not_before)",
+          "SELECT (org_id)",
+          "SELECT (plan)",
+          "SELECT (screens)",
+          "SELECT (withdrawn_at)"
+        ],
+        "why": "sec.licence_grant_paid (0043) reads the terms of the one offer an invoice names, in its caller's organisation: what was agreed, its price and how it may be paid, from when it runs, which offer it follows and whether it is withdrawn. Never purchase_order, request_ref or created_by."
       },
       "table public.login_state": {
         "privileges": ["DELETE", "INSERT", "SELECT"],
@@ -474,7 +539,7 @@
       },
       "table public.organization": {
         "privileges": ["SELECT"],
-        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, the licence notice job and the copy episodes job, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the org-feature tool (scripts/lib/org-feature.ts, CMS-18) and provisioning's licence commands (scripts/lib/provision.ts licence-grant, licence-end, licence-list and licence-contact, CMS-105) read the id and name of the one organisation their command names, to learn that it exists before they enter it; licence-grant and licence-end match the name too, in the statement. sec.wayfinding_link_by_token_hash (0027) reads wayfinding_enabled of the organisation of the link it found, and answers nothing while it is false."
+        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, the licence notice job and the copy episodes job, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the org-feature tool (scripts/lib/org-feature.ts, CMS-18) and provisioning's licence commands (scripts/lib/provision.ts licence-grant, licence-end, licence-list and licence-contact, CMS-105, and licence-offer, licence-offer-withdraw and licence-customer, docs/licence-stripe-design.md section 9) read the id and name of the one organisation their command names, to learn that it exists before they enter it; all but licence-list match the name too, in the statement. sec.wayfinding_link_by_token_hash (0027) reads wayfinding_enabled of the organisation of the link it found, and answers nothing while it is false."
       },
       "table public.pairing_claim_failure": {
         "privileges": ["DELETE", "INSERT", "SELECT"],

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { LicenceNoticeKind } from '@tinnox/contracts';
+import { LICENCE_NOTICE_KINDS, type LicenceNoticeKind } from '@tinnox/contracts';
 import type { LicenceGrant } from './licence.ts';
 import {
+  isFirstEndingNotice,
   isStuckNotice,
   unreachableOf,
   type ContactRecord,
@@ -118,6 +119,45 @@ describe('isStuckNotice: the stuck-notice e-mail to staff (sections 4.3 item 3 a
   });
 });
 
+describe("isFirstEndingNotice: staff's reminder of the next invoice (docs/licence-stripe-design.md section 9)", () => {
+  const about = at('2028-07-01T14:00:00.000Z');
+  const ENDING = ['ending_60', 'ending_14', 'ending_7', 'ending_3', 'ending_1'] as const;
+
+  it("is the first 'ends' warning about an end, whichever kind it is", () => {
+    for (const kind of ENDING) expect(isFirstEndingNotice({ kind, about }, []), kind).toBe(true);
+  });
+
+  it('is no later one about the same end, whatever the kind of the one sent', () => {
+    for (const kind of ENDING) {
+      expect(
+        isFirstEndingNotice({ kind: 'ending_1', about }, [row(kind, about, about - DAY_MS)]),
+        kind,
+      ).toBe(false);
+    }
+  });
+
+  it('is still the first after one that was never handed over, and again for a new end', () => {
+    const next = { kind: 'ending_14' as const, about };
+    expect(isFirstEndingNotice(next, [row('ending_60', about, null)])).toBe(true);
+    // An end that staff moved, by an hour here, earlier or later.
+    for (const other of [about - DAY_MS / 24, about + DAY_MS / 24]) {
+      expect(isFirstEndingNotice(next, [row('ending_60', other, about - 60 * DAY_MS)])).toBe(true);
+    }
+  });
+
+  it('is no other kind of notice, and none of them comes before it', () => {
+    expect(LICENCE_NOTICE_KINDS.filter((kind) => isFirstEndingNotice({ kind, about }, []))).toEqual(
+      ENDING,
+    );
+    expect(
+      isFirstEndingNotice({ kind: 'ending_7', about }, [
+        row('drop', about, about - DAY_MS),
+        row('renewed', about, about - 30 * DAY_MS),
+      ]),
+    ).toBe(true);
+  });
+});
+
 const licence = (startsAt: string, endsAt: string, screens = 10, trial = false): LicenceGrant => ({
   screens,
   startsAt: at(startsAt),
@@ -127,6 +167,7 @@ const licence = (startsAt: string, endsAt: string, screens = 10, trial = false):
 
 const facts = (over: Partial<NoticeFacts>): NoticeFacts => ({
   grants: [],
+  paid: [],
   notices: [],
   inUse: 0,
   parked: new Set(),

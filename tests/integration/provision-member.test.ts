@@ -12,11 +12,24 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
   LicenceContactSetAuditDetailSchema,
+  LicenceCustomerAuditDetailSchema,
   LicenceEndAuditDetailSchema,
   LicenceGrantAuditDetailSchema,
+  LicenceOfferAuditDetailSchema,
+  LicenceOfferWithdrawAuditDetailSchema,
   inviteReference,
 } from '@tinnox/contracts';
-import { settle, unaudited, type OrgId } from '@tinnox/db';
+import {
+  drawLicenceNumber,
+  licenceGrantPaid,
+  lockOrgMembership,
+  settle,
+  unaudited,
+  type OrgId,
+  type OrgTx,
+  type PaidInvoice,
+  type PaidLicence,
+} from '@tinnox/db';
 import {
   asDefiner,
   changeOrgAsMigrator,
@@ -27,15 +40,19 @@ import {
 import {
   auditScoped,
   backendPid,
+  createPool,
+  heldOrgTx,
   removeAuditFault,
   testOrgId,
+  unjudgedSql,
   waitForLockWaiters,
   whileAuditFails,
   withOrg,
   withoutOrg,
   wrappedMigratorPool,
+  type Pool,
 } from '@tinnox/db/testing';
-import { endOfSydneyDay, startOfSydneyDay, sydneyDateOf } from '@tinnox/domain';
+import { endOfSydneyDay, monthsAfter, startOfSydneyDay, sydneyDateOf } from '@tinnox/domain';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
@@ -44,18 +61,24 @@ import {
   RefusedError,
   parseInvocation,
   type ContactsGiven,
+  type LicenceCustomerArgs,
   type LicenceEndArgs,
   type LicenceGrantArgs,
+  type LicenceOfferArgs,
+  type LicenceOfferWithdrawArgs,
   type ProvisionCommand,
 } from '../../scripts/lib/provision-args.ts';
-import { drawLicenceNumber } from '../../scripts/lib/licence-records.ts';
 import {
   LicenceDiffersError,
   PROVISION_COMMANDS,
   fulfil,
   licenceContact,
+  licenceCustomer,
   licenceEnd,
   licenceGrant,
+  licenceList,
+  licenceOffer,
+  licenceOfferWithdraw,
   mfaReset,
   orgCreate,
   pending,
@@ -65,6 +88,7 @@ import {
   runInvocation,
   setName,
   type ProvisionAuditAction,
+  type Result,
 } from '../../scripts/lib/provision.ts';
 import {
   addAlertAddress,
@@ -1696,6 +1720,9 @@ const sydneyDay = (days: number, now = Date.now()): string =>
     .toISOString()
     .slice(0, 10);
 
+// eslint-disable-next-line no-control-regex -- finding control characters is the purpose of this pattern
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+
 /** One read as the database administrator, who sees every organisation's rows. */
 async function administrator<R extends pg.QueryResultRow>(
   text: string,
@@ -1707,6 +1734,21 @@ async function administrator<R extends pg.QueryResultRow>(
   } finally {
     await client.end();
   }
+}
+
+/** How many rows the whole database holds of the tables a licence command may write. */
+async function everywhere(): Promise<
+  Readonly<Record<'audit' | 'licences' | 'contacts' | 'offers' | 'customers', number>>
+> {
+  const [row] = await administrator<Awaited<ReturnType<typeof everywhere>>>(
+    `SELECT (SELECT count(*)::int FROM public.audit_event) AS audit,
+            (SELECT count(*)::int FROM public.licence_grant) AS licences,
+            (SELECT count(*)::int FROM public.licence_contact) AS contacts,
+            (SELECT count(*)::int FROM public.licence_offer) AS offers,
+            (SELECT count(*)::int FROM public.billing_account) AS customers`,
+  );
+  if (row === undefined) throw new Error('no count');
+  return row;
 }
 
 interface StoredLicence {
@@ -1729,6 +1771,45 @@ async function licences(orgId: OrgId): Promise<StoredLicence[]> {
        FROM licence_grant WHERE org_id = app_org_id() ORDER BY created_at, licence_number`,
     );
     return rows;
+  });
+}
+
+interface StoredOffer {
+  readonly id: string;
+  readonly org_id: string;
+  readonly plan: string;
+  readonly screens: number;
+  readonly interval: string;
+  readonly amount_cents: number;
+  readonly currency: string;
+  readonly bank_transfer: boolean;
+  readonly not_before: Date | null;
+  readonly follows_offer_id: string | null;
+  readonly purchase_order: string | null;
+  readonly withdrawn_at: Date | null;
+  readonly request_ref: string;
+  readonly created_by: string;
+}
+
+/** The organisation's offers, read inside it as the migrator, in the order they were written. */
+async function offersOf(orgId: OrgId): Promise<StoredOffer[]> {
+  return withOrg(pool, orgId, async (tx) => {
+    const { rows } = await tx.query<StoredOffer>(
+      `SELECT id, org_id, plan, screens, interval, amount_cents, currency, bank_transfer, not_before,
+              follows_offer_id, purchase_order, withdrawn_at, request_ref, created_by
+       FROM licence_offer WHERE org_id = app_org_id() ORDER BY created_at, id`,
+    );
+    return rows;
+  });
+}
+
+/** The Stripe customer linked to the organisation, or null. */
+async function customerLinked(orgId: OrgId): Promise<string | null> {
+  return withOrg(pool, orgId, async (tx) => {
+    const { rows } = await tx.query<{ stripe_customer_id: string }>(
+      'SELECT stripe_customer_id FROM billing_account WHERE org_id = app_org_id()',
+    );
+    return rows[0]?.stripe_customer_id ?? null;
   });
 }
 
@@ -1760,6 +1841,32 @@ async function addContact(orgId: OrgId, email = 'licences@example.com'): Promise
   );
 }
 
+/** Confirms a contact as the confirmation link will (slice E4): a link out, then opened. */
+async function confirm(orgId: OrgId, email: string): Promise<void> {
+  await linkSent(orgId, email);
+  await withOrg(pool, orgId, async (tx) => {
+    await tx.query(
+      `UPDATE licence_contact
+       SET confirmed_at = now(), confirm_token_hash = NULL, confirm_expires_at = NULL
+       WHERE org_id = app_org_id() AND email = $1`,
+      [email],
+    );
+  });
+}
+
+/** Counts a confirmation link as sent to the contact, as the notice job does. */
+async function linkSent(orgId: OrgId, email: string): Promise<void> {
+  await withOrg(pool, orgId, (tx) =>
+    tx.query(
+      `UPDATE licence_contact
+       SET confirm_token_hash = $2, confirm_expires_at = now() + interval '14 days',
+           confirm_links = confirm_links + 1
+       WHERE org_id = app_org_id() AND email = $1`,
+      [email, randomBytes(32)],
+    ),
+  );
+}
+
 /** licence-grant's arguments for `org`, named `name`: a licence of 3 screens for a year from now. */
 function licenceArgs(
   org: TestOrg,
@@ -1777,6 +1884,71 @@ function licenceArgs(
     executedBy: STAFF,
     contacts: null,
   };
+}
+
+/** An invented id of Stripe's, as long as a real one. */
+const stripeId = (prefix: 'cus_' | 'in_', length: number): string =>
+  prefix + randomUUID().replaceAll('-', '').slice(0, length);
+
+/** licence-offer's arguments: 12 screens by the year, with a customer of its own. */
+const offerOf = (
+  org: TestOrg,
+  name: string,
+  terms: Partial<LicenceOfferArgs> = {},
+): LicenceOfferArgs => ({
+  orgId: org.orgId,
+  orgName: name,
+  plan: 'professional',
+  screens: 12,
+  interval: 'year',
+  amountCents: 528_000,
+  bankTransfer: false,
+  purchaseOrder: null,
+  start: null,
+  stripeCustomer: stripeId('cus_', 14),
+  requestRef: 'Q-1',
+  executedBy: STAFF,
+  ...terms,
+});
+const withdrawalOf = (org: TestOrg, name: string, offerId: string): LicenceOfferWithdrawArgs => ({
+  orgId: org.orgId,
+  orgName: name,
+  offerId,
+  requestRef: 'REQ-W1',
+  executedBy: STAFF,
+});
+const customerOf = (org: TestOrg, name: string, stripeCustomer: string): LicenceCustomerArgs => ({
+  orgId: org.orgId,
+  orgName: name,
+  stripeCustomer,
+  requestRef: 'REQ-K1',
+  executedBy: STAFF,
+});
+
+/** An offer of the organisation that one card payment has bought a licence of, as a fixture. */
+async function paidOffer(orgId: OrgId): Promise<string> {
+  return withOrg(pool, orgId, async (tx) => {
+    await tx.query(
+      'INSERT INTO billing_account (org_id, stripe_customer_id) VALUES (app_org_id(), $1)',
+      [stripeId('cus_', 14)],
+    );
+    const { rows } = await tx.query<{ id: string }>(
+      `INSERT INTO licence_offer
+         (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref, created_by)
+       VALUES (app_org_id(), 'professional', 2, 'year', 96000, 'aud', false, 'Q-U1', $1) RETURNING id`,
+      [STAFF],
+    );
+    const id = rows[0]?.id ?? '';
+    await tx.query(
+      `INSERT INTO licence_grant
+         (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by,
+          offer_id, stripe_invoice_id)
+       VALUES (app_org_id(), $1, 'professional', 2, now(), $2::timestamptz, 'payment', 'INV-U1',
+               'stripe', $3, $4)`,
+      [drawLicenceNumber(), new Date(endOfSydneyDay(sydneyDay(365))), id, stripeId('in_', 24)],
+    );
+    return id;
+  });
 }
 
 async function orgCreateCase(
@@ -1923,6 +2095,71 @@ const AUDIT_FAILURE_CASES: {
             executedBy: STAFF,
           }),
         state: () => licences(org.orgId),
+      };
+    },
+  ],
+  // The new offer, the customer it links and the withdrawal of the offer it follows are one change.
+  'licence-offer': [
+    async () => {
+      const name = 'Provision audit failure, first offer';
+      const org = await createOrg(name, { tryOut: true });
+      await addContact(org.orgId);
+      await confirm(org.orgId, 'licences@example.com');
+      return {
+        writes: ['org.licence_offer'],
+        orgId: () => Promise.resolve(org.orgId),
+        run: () => PROVISION_COMMANDS['licence-offer'].run(pool, directory(), offerOf(org, name)),
+        state: async () => [await offersOf(org.orgId), await customerLinked(org.orgId)],
+      };
+    },
+    async () => {
+      const name = 'Provision audit failure, next offer';
+      const org = await createOrg(name, { tryOut: true });
+      await addContact(org.orgId);
+      await confirm(org.orgId, 'licences@example.com');
+      const offerId = await paidOffer(org.orgId);
+      return {
+        writes: ['org.licence_offer', 'org.licence_offer_withdraw'],
+        orgId: () => Promise.resolve(org.orgId),
+        run: () =>
+          PROVISION_COMMANDS['licence-offer'].run(
+            pool,
+            directory(),
+            offerOf(org, name, { start: { how: 'follows', offerId }, stripeCustomer: null }),
+          ),
+        state: () => offersOf(org.orgId),
+      };
+    },
+  ],
+  'licence-offer-withdraw': [
+    async () => {
+      const name = 'Provision audit failure, licence-offer-withdraw';
+      const org = await createOrg(name, { tryOut: true });
+      const offerId = await paidOffer(org.orgId);
+      return {
+        writes: ['org.licence_offer_withdraw'],
+        orgId: () => Promise.resolve(org.orgId),
+        run: () =>
+          PROVISION_COMMANDS['licence-offer-withdraw'].run(
+            pool,
+            directory(),
+            withdrawalOf(org, name, offerId),
+          ),
+        state: () => offersOf(org.orgId),
+      };
+    },
+  ],
+  'licence-customer': [
+    async () => {
+      const name = 'Provision audit failure, licence-customer';
+      const org = await createOrg(name, { tryOut: true });
+      await paidOffer(org.orgId);
+      const next = customerOf(org, name, stripeId('cus_', 14));
+      return {
+        writes: ['org.licence_customer'],
+        orgId: () => Promise.resolve(org.orgId),
+        run: () => PROVISION_COMMANDS['licence-customer'].run(pool, directory(), next),
+        state: () => customerLinked(org.orgId),
       };
     },
   ],
@@ -2224,14 +2461,62 @@ async function cli(argv: string[]): Promise<{ code: number; out: string[]; err: 
 // Staff-approved licences (docs/licence-phase-1-build-spec.md sections 3.5, 4 and 5; approvals 8
 // to 13 of section 10): org-create's first licence and the three licence commands.
 describe('provision-member licences', () => {
-  /** How many rows the whole database holds of the two tables a licence command may write. */
-  async function everywhere(): Promise<{ audit: number; licences: number }> {
-    const [row] = await administrator<{ audit: number; licences: number }>(
-      `SELECT (SELECT count(*)::int FROM public.audit_event) AS audit,
-              (SELECT count(*)::int FROM public.licence_grant) AS licences`,
-    );
-    if (row === undefined) throw new Error('no count');
-    return row;
+  /** The connection of a second staff process: a pool of the tool holds one. */
+  let other: MigratorPool;
+  /** The API's connections, for the payments. */
+  let api: Pool;
+  beforeAll(async () => {
+    other = await connectMigrator(migratorUrl(), { applicationName: 'tinnox-provision' });
+    api = createPool({
+      connectionString: process.env['TEST_DATABASE_URL'] ?? '',
+      applicationName: unjudgedSql('calls the payment function itself, with no route around it'),
+      max: 3,
+    });
+  });
+  afterAll(async () => {
+    await other.end();
+    await api.end();
+  });
+
+  /**
+   * Two changes at once, the first a staff command on the connection it is given. The first is
+   * held at its COMMIT, everything it writes written, until the server shows that the second waits
+   * for the turn it holds. So the second acts after the first, and no sleep decides it.
+   */
+  async function inTurn<A, B>(
+    first: (on: MigratorPool) => Promise<A>,
+    second: () => Promise<B>,
+  ): Promise<[A, B]> {
+    const client = await pool.connect();
+    const holder = backendPid(client);
+    client.release();
+    let written: () => void = () => undefined;
+    let goOn: () => void = () => undefined;
+    const atCommit = new Promise<void>((resolve) => {
+      written = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      goOn = resolve;
+    });
+    const held = intercepted(pool, async (text) => {
+      if (text !== 'COMMIT') return;
+      written();
+      await released;
+    });
+    const one = first(held);
+    // A first change that ends before its COMMIT fails the case here, instead of hanging it.
+    await Promise.race([atCommit, one]);
+    const two = second();
+    try {
+      await waitForLockWaiters(api, holder, 1, 'the second change', {
+        locktype: 'advisory',
+        waiter: two,
+      });
+    } finally {
+      goOn();
+      await Promise.allSettled([one, two]);
+    }
+    return Promise.all([one, two]);
   }
 
   const grantLine = (org: TestOrg, name: string, extra: readonly string[] = []): string[] => [
@@ -2264,6 +2549,120 @@ describe('provision-member licences', () => {
     const org = await createOrg(name, { tryOut: true });
     await addContact(org.orgId);
     return { org, name };
+  }
+
+  /** A paid invoice of no offer and no customer staff know: it takes a turn and writes nothing. */
+  const strayInvoice = (): PaidInvoice => ({
+    offerId: null,
+    customerId: stripeId('cus_', 14),
+    invoiceId: stripeId('in_', 24),
+    requestRef: `INV-${randomUUID().slice(0, 8)}`,
+    amountCents: 44_000,
+    currency: 'aud',
+    method: 'card',
+  });
+
+  /** An offer of 2 screens by the month, written for the organisation, and a paid invoice of it. */
+  async function paidInvoice(orgId: OrgId): Promise<PaidInvoice> {
+    const invoice = strayInvoice();
+    const offerId = await withOrg(pool, orgId, async (tx) => {
+      await tx.query(
+        'INSERT INTO billing_account (org_id, stripe_customer_id) VALUES (app_org_id(), $1)',
+        [invoice.customerId],
+      );
+      const { rows } = await tx.query<{ id: string }>(
+        `INSERT INTO licence_offer
+           (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref, created_by)
+         VALUES (app_org_id(), 'professional', 2, 'month', $1, $2, false, 'Q-U1', $3) RETURNING id`,
+        [invoice.amountCents, invoice.currency, STAFF],
+      );
+      return rows[0]?.id ?? null;
+    });
+    return { ...invoice, offerId };
+  }
+
+  const pay = (orgId: OrgId, invoice: PaidInvoice): Promise<PaidLicence> =>
+    withOrg(api, orgId, (tx) => licenceGrantPaid(tx, invoice));
+
+  /** The licence a payment wrote. */
+  function bought(paid: PaidLicence): Extract<PaidLicence, { readonly outcome: 'written' }> {
+    if (paid.outcome !== 'written') throw new Error(`no licence: ${JSON.stringify(paid)}`);
+    return paid;
+  }
+
+  /**
+   * A payment, then a staff command: the payment is made and not committed until the server
+   * shows that the command waits for it. `meanwhile` gets the payment's transaction and the
+   * backend of the command that waits.
+   */
+  async function afterPayment<T>(
+    orgId: OrgId,
+    invoice: PaidInvoice,
+    command: () => Promise<T>,
+    meanwhile: (tx: OrgTx, waiter: number) => Promise<void> = () => Promise.resolve(),
+  ): Promise<[PaidLicence, T]> {
+    const payment = await heldOrgTx(api, orgId);
+    try {
+      const paid = await licenceGrantPaid(payment.tx, invoice);
+      const running = command();
+      try {
+        const [waiter = 0] = await waitForLockWaiters(api, payment.pid, 1, 'the staff command', {
+          locktype: 'advisory',
+          waiter: running,
+        });
+        await meanwhile(payment.tx, waiter);
+        await payment.commit();
+      } finally {
+        await payment.rollback();
+        await Promise.allSettled([running]);
+      }
+      return [paid, await running];
+    } finally {
+      await payment.rollback();
+    }
+  }
+
+  const endOf = (
+    org: TestOrg,
+    name: string,
+    licenceNumber: string,
+    how: 'now' | 'void',
+  ): LicenceEndArgs => ({
+    orgId: org.orgId,
+    orgName: name,
+    licenceNumber,
+    end: { how },
+    requestRef: 'REQ-U3',
+    executedBy: STAFF,
+  });
+
+  /** The parts of a paid invoice that no other invoice has. */
+  const anotherInvoice = (): Pick<PaidInvoice, 'invoiceId' | 'requestRef'> => {
+    const { invoiceId, requestRef } = strayInvoice();
+    return { invoiceId, requestRef };
+  };
+
+  /** Pays the offer once, as the customer that is linked, by card, at its price. */
+  async function payOffer(
+    orgId: OrgId,
+    offerId: string,
+    invoice: Partial<PaidInvoice> = {},
+  ): Promise<PaidLicence> {
+    const offer = (await offersOf(orgId)).find((row) => row.id === offerId);
+    return pay(orgId, {
+      ...strayInvoice(),
+      offerId,
+      customerId: (await customerLinked(orgId)) ?? '',
+      amountCents: offer?.amount_cents ?? 0,
+      ...invoice,
+    });
+  }
+
+  /** A try-out organisation whose one licence contact has confirmed the address. */
+  async function payingOrg(label: string): Promise<{ org: TestOrg; name: string }> {
+    const made = await newOrg(label);
+    await confirm(made.org.orgId, 'licences@example.com');
+    return made;
   }
 
   it("counts these cases' days as calendar days across a change of Sydney's clocks", () => {
@@ -2395,6 +2794,7 @@ describe('provision-member licences', () => {
     // The closed, strict shape: no other field.
     expect(LicenceGrantAuditDetailSchema.safeParse(rows[0]?.detail).success).toBe(true);
     expect(await everywhere()).toEqual({
+      ...before,
       audit: before.audit + 1,
       licences: before.licences + 1,
     });
@@ -2538,8 +2938,8 @@ describe('provision-member licences', () => {
   it('a concurrent run that wrote the same request reference first is answered as a repeat', async () => {
     const { org, name } = await newOrg('Licence race');
     const args = { ...licenceArgs(org, name), requestRef: 'REQ-L30' };
-    // Between this run's look for the reference and its insert, another run commits the same
-    // licence: the insert then skips, and the run answers what the other wrote.
+    // Between this run's look for the reference and its insert, a writer that takes no turn commits
+    // the same licence: the insert then skips, and the run answers what the other wrote.
     let raced = false;
     const racing = intercepted(pool, async (text) => {
       if (raced || !text.includes('INSERT INTO licence_grant')) return;
@@ -2574,90 +2974,70 @@ describe('provision-member licences', () => {
     expect(await audits(org.orgId, 'org.licence_grant')).toEqual([]);
   });
 
+  it('a trial that a writer with no turn commits after this run looked for one is refused all the same', async () => {
+    const { org, name } = await newOrg('Trial race, no turn');
+    let raced = false;
+    const racing = intercepted(pool, async (text) => {
+      if (raced || !text.includes('INSERT INTO licence_grant')) return;
+      raced = true;
+      await administrator(
+        `INSERT INTO public.licence_grant
+           (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
+         VALUES ($1, 'TNX-RACE-0002', 'professional', 3, now(), now() + interval '7 days', 'trial', 'REQ-T3', $2)`,
+        [org.orgId, STAFF],
+      );
+    });
+    // Only licence_grant_one_trial (0029) is left to part the two.
+    expect(
+      await refusal(() => licenceGrant(racing, directory(), trialOf(org, name, 'REQ-T4'))),
+    ).toMatch(/^the organisation already has a trial, licence TNX-RACE-0002 /);
+    expect(await licences(org.orgId)).toHaveLength(1);
+    expect(await audits(org.orgId, 'org.licence_grant')).toEqual([]);
+  });
+
   it('[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial', async () => {
     const { org, name } = await newOrg('Trial race');
-    const refs = ['REQ-T1', 'REQ-T2'] as const;
-    const trialArgs = (requestRef: string): LicenceGrantArgs => ({
-      orgId: org.orgId,
-      orgName: name,
-      plan: 'professional',
-      screens: 3,
-      trial: 7,
-      requestRef,
-      executedBy: STAFF,
-      contacts: null,
-    });
-    // Two runs as two processes: each on its own provisioning connection (a pool holds one), and
-    // each held at its insert until both are there. So both have looked inside the organisation
-    // (no such request reference, no trial, a try-out) before either writes, and neither has
-    // committed: only licence_grant_one_trial (0029) is left to part them.
-    const secondPool = await connectMigrator(process.env['TEST_DATABASE_MIGRATOR_URL'] ?? '', {
-      applicationName: 'tinnox-provision',
-    });
-    let atInsert = 0;
-    let open: () => void = () => undefined;
-    const both = new Promise<void>((resolve) => {
-      open = resolve;
-    });
-    const held = (real: MigratorPool) =>
-      intercepted(real, async (text) => {
-        if (!text.includes('INSERT INTO licence_grant')) return;
-        atInsert += 1;
-        if (atInsert === 2) open();
-        await both;
-      });
     const before = await everywhere();
-    let outcomes: PromiseSettledResult<Awaited<ReturnType<typeof licenceGrant>>>[];
-    try {
-      // A run that ends before its insert opens the gate: the case then fails below, not hangs.
-      outcomes = await Promise.allSettled(
-        [held(pool), held(secondPool)].map((racing, index) =>
-          licenceGrant(racing, directory(), trialArgs(refs[index] ?? '')).finally(open),
-        ),
-      );
-    } finally {
-      await secondPool.end();
-    }
-    expect(atInsert).toBe(2);
-    const winner = outcomes.findIndex((outcome) => outcome.status === 'fulfilled');
-    const [won, lost] = [outcomes[winner], outcomes[1 - winner]];
-    if (won?.status !== 'fulfilled' || lost?.status !== 'rejected') {
-      throw new Error(`not one written and one refused: ${JSON.stringify(outcomes)}`);
-    }
-    expect(won.value.written).toBe(true);
-    // Refused, never a fault and never "no free licence number": the other run's trial is named.
-    expect(lost.reason).toBeInstanceOf(RefusedError);
-    expect((lost.reason as Error).message).toMatch(
+    // The first has written its trial and not committed it. The second waits for its turn before
+    // it looks for a trial, so it finds this one.
+    const [won, lost] = await inTurn(
+      (on) => licenceGrant(on, directory(), trialOf(org, name, 'REQ-T1')),
+      () => refusal(() => licenceGrant(other, directory(), trialOf(org, name, 'REQ-T2'))),
+    );
+    expect(won.written).toBe(true);
+    // Refused, never a fault: the first run's trial is named.
+    expect(lost).toMatch(
       new RegExp(
-        `^the organisation already has a trial, licence ${won.value.licenceNumber} \\(professional, 3 screens, .* reason trial\\): .*nothing was written`,
+        `^the organisation already has a trial, licence ${won.licenceNumber} \\(professional, 3 screens, .* reason trial\\): .*nothing was written`,
       ),
     );
 
-    // Exactly one trial, the winner's, and exactly one audit row, its own: nothing else anywhere.
+    // Exactly one trial, the first run's, and exactly one audit row, its own: nothing else anywhere.
     const [trial, ...more] = await licences(org.orgId);
     expect(more).toEqual([]);
     expect(trial).toMatchObject({
       org_id: org.orgId,
-      licence_number: won.value.licenceNumber,
+      licence_number: won.licenceNumber,
       plan: 'professional',
       screens: 3,
       reason: 'trial',
-      request_ref: refs[winner],
+      request_ref: 'REQ-T1',
       created_by: STAFF,
     });
     expect(await audits(org.orgId, 'org.licence_grant')).toEqual([
       systemRow('organization', org.orgId, {
-        licenceNumber: won.value.licenceNumber,
+        licenceNumber: won.licenceNumber,
         plan: 'professional',
         screens: 3,
         startsAt: trial?.starts_at.toISOString(),
         endsAt: trial?.ends_at.toISOString(),
         reason: 'trial',
-        requestRef: refs[winner],
+        requestRef: 'REQ-T1',
         executedBy: STAFF,
       }),
     ]);
     expect(await everywhere()).toEqual({
+      ...before,
       audit: before.audit + 1,
       licences: before.licences + 1,
     });
@@ -2809,7 +3189,11 @@ describe('provision-member licences', () => {
         executedBy: STAFF,
       }),
     ]);
-    expect(await everywhere()).toEqual({ audit: before.audit + 1, licences: before.licences + 1 });
+    expect(await everywhere()).toEqual({
+      ...before,
+      audit: before.audit + 1,
+      licences: before.licences + 1,
+    });
     // The report marks the row as a trial, and the organisation is active on it.
     expect(out[2]).toMatch(
       new RegExp(`^  ${trial?.licence_number ?? ''}  professional  trial  3 screens  current  `),
@@ -2819,7 +3203,11 @@ describe('provision-member licences', () => {
     // The same request reference again: already written, nothing changes.
     const again = await licenceGrant(pool, directory(), trialOf(org, name, 'Q-2027-001'));
     expect(again.written).toBe(false);
-    expect(await everywhere()).toEqual({ audit: before.audit + 1, licences: before.licences + 1 });
+    expect(await everywhere()).toEqual({
+      ...before,
+      audit: before.audit + 1,
+      licences: before.licences + 1,
+    });
   });
 
   it('org-create --trial writes the organisation and its trial as its first licence', async () => {
@@ -2900,7 +3288,7 @@ describe('provision-member licences', () => {
       executedBy: STAFF,
     });
     const ended = await everywhere();
-    expect(ended).toEqual({ audit: second.audit + 1, licences: second.licences });
+    expect(ended).toEqual({ ...second, audit: second.audit + 1 });
     expect(
       await refusal(() => licenceGrant(pool, directory(), trialOf(org, name, 'REQ-TB4'))),
     ).toMatch(/^the organisation already has a trial, licence /);
@@ -3064,44 +3452,21 @@ describe('provision-member licences', () => {
 
   it('two runs at once of one trial under one request reference: one writes it, the other answers already written', async () => {
     const { org, name } = await newOrg('Trial race same reference');
-    // As the race above: two connections, each held at its insert until both are there, so the
-    // second insert meets both the request reference and licence_grant_one_trial. The request
-    // reference is judged first: a repeat, not a second trial.
-    const secondPool = await connectMigrator(process.env['TEST_DATABASE_MIGRATOR_URL'] ?? '', {
-      applicationName: 'tinnox-provision',
-    });
-    let atInsert = 0;
-    let open: () => void = () => undefined;
-    const both = new Promise<void>((resolve) => {
-      open = resolve;
-    });
-    const held = (real: MigratorPool) =>
-      intercepted(real, async (text) => {
-        if (!text.includes('INSERT INTO licence_grant')) return;
-        atInsert += 1;
-        if (atInsert === 2) open();
-        await both;
-      });
     const before = await everywhere();
-    let outcomes: PromiseSettledResult<Awaited<ReturnType<typeof licenceGrant>>>[];
-    try {
-      outcomes = await Promise.allSettled(
-        [held(pool), held(secondPool)].map((racing) =>
-          licenceGrant(racing, directory(), trialOf(org, name, 'REQ-TS1')).finally(open),
-        ),
-      );
-    } finally {
-      await secondPool.end();
-    }
-    expect(atInsert).toBe(2);
-    // Both answer; neither is refused.
-    const written = outcomes.map((outcome) =>
-      outcome.status === 'fulfilled' ? outcome.value.written : `refused: ${String(outcome.reason)}`,
+    // The request reference is judged first: a repeat, not a second trial.
+    const [first, second] = await inTurn(
+      (on) => licenceGrant(on, directory(), trialOf(org, name, 'REQ-TS1')),
+      () => licenceGrant(other, directory(), trialOf(org, name, 'REQ-TS1')),
     );
-    expect(written.sort()).toEqual([false, true]);
+    expect(first.written).toBe(true);
+    expect(second).toMatchObject({ licenceNumber: first.licenceNumber, written: false });
     expect(await licences(org.orgId)).toHaveLength(1);
     expect(await audits(org.orgId, 'org.licence_grant')).toHaveLength(1);
-    expect(await everywhere()).toEqual({ audit: before.audit + 1, licences: before.licences + 1 });
+    expect(await everywhere()).toEqual({
+      ...before,
+      audit: before.audit + 1,
+      licences: before.licences + 1,
+    });
   });
 
   it('a licence granted after a trial ended starts now, with no note of the trial', async () => {
@@ -3178,7 +3543,7 @@ describe('provision-member licences', () => {
     expect(moved.written).toBe(true);
     const [row] = await licences(org.orgId);
     expect(row?.ends_at).toEqual(new Date(endOfSydneyDay(sydneyDay(30))));
-    expect(await everywhere()).toEqual({ audit: before.audit + 1, licences: before.licences });
+    expect(await everywhere()).toEqual({ ...before, audit: before.audit + 1 });
   });
 
   it('warns at the grant when the licence after a trial gives fewer screens than are connected (trial 3, buy 1)', async () => {
@@ -3721,23 +4086,2658 @@ describe('provision-member licences', () => {
     expect(afterRevoke.out.slice(-2)).toEqual(['Screens connected: 1.', NO_COPIED_PLAYERS]);
     expect(afterRevoke.out.some((line) => line.startsWith('WARNING'))).toBe(false);
   });
+
+  // docs/licence-stripe-design.md sections 4.1, 4.2 and 9.
+  describe('offers and the Stripe customer', () => {
+    const write = (org: TestOrg, name: string, terms: Partial<LicenceOfferArgs> = {}) =>
+      licenceOffer(pool, directory(), offerOf(org, name, terms));
+    const from = (day: string) => ({ start: { how: 'from', from: day } as const });
+    const follows = (offerId: string) => ({ start: { how: 'follows', offerId } as const });
+    const ADDS = { start: { how: 'adds-screens' } as const };
+    /** A later offer of an organisation: its customer is linked already. */
+    const LATER = { stripeCustomer: null, requestRef: 'Q-2' };
+    const TODAY = sydneyDay(0);
+    const NOT_THEIRS =
+      "Look at the customer in Stripe: its metadata holds the organisation id. If the name and the id there are this organisation's, the other organisation's link is the wrong one. Ask the database administrator which organisation it is. Correct its link with licence-customer, to its own customer in Stripe; make one if it has none. Then look in Stripe at the invoices this customer has paid: one may have switched on a licence of that organisation. Then run this again.";
+
+    /** The command line of `licence-offer`, 12 screens by the year. */
+    const offerLine = (org: TestOrg, name: string, extra: readonly string[]): string[] => [
+      ...['licence-offer', '--org', org.orgId, '--org-name', name, '--plan', 'professional'],
+      ...['--screens', '12', '--interval', 'year', '--amount', '5280.00'],
+      ...['--request-ref', 'Q-1', '--executed-by', STAFF, ...extra],
+    ];
+
+    /** What the command must have said of a licence that a payment then wrote. */
+    const paidNowLine = (paid: PaidLicence): string => {
+      const { startsAt, endsAt } = bought(paid);
+      return `If this offer is paid now, its licence runs from ${sydneyDateOf(Date.parse(startsAt))} to ${sydneyDateOf(Date.parse(endsAt) - 1)} (Sydney).`;
+    };
+
+    /** Runs a command that must refuse and write nothing; returns the message. */
+    async function refusedWhole(work: () => Promise<unknown>): Promise<string> {
+      const before = await everywhere();
+      const message = await refusal(work);
+      expect(await everywhere()).toEqual(before);
+      return message;
+    }
+
+    it('licence-offer writes one offer, links the customer, and prints what the invoice in Stripe needs', async () => {
+      const { org, name } = await payingOrg('First offer');
+      const before = await everywhere();
+      const customer = stripeId('cus_', 14);
+      const { code, out } = await cli(
+        offerLine(org, name, ['--bank-transfer', '--po', 'PO 17/b', '--stripe-customer', customer]),
+      );
+      expect(code).toBe(0);
+      const [offer, ...more] = await offersOf(org.orgId);
+      expect(more).toEqual([]);
+      const id = offer?.id ?? '';
+      expect(offer).toEqual({
+        id,
+        org_id: org.orgId,
+        plan: 'professional',
+        screens: 12,
+        interval: 'year',
+        amount_cents: 528_000,
+        currency: 'aud',
+        bank_transfer: true,
+        not_before: null,
+        follows_offer_id: null,
+        purchase_order: 'PO 17/b',
+        withdrawn_at: null,
+        request_ref: 'Q-1',
+        created_by: STAFF,
+      });
+      expect(await customerLinked(org.orgId)).toBe(customer);
+      expect(await everywhere()).toEqual({
+        ...before,
+        audit: before.audit + 1,
+        offers: before.offers + 1,
+        customers: before.customers + 1,
+      });
+      const rows = (await audits(org.orgId, 'org.licence_offer')) as { detail: unknown }[];
+      expect(rows).toEqual([
+        systemRow('organization', org.orgId, {
+          offerId: id,
+          plan: 'professional',
+          screens: 12,
+          interval: 'year',
+          amountCents: 528_000,
+          currency: 'aud',
+          bankTransfer: true,
+          notBefore: null,
+          followsOfferId: null,
+          stripeCustomerId: customer,
+          requestRef: 'Q-1',
+          executedBy: STAFF,
+        }),
+      ]);
+      expect(LicenceOfferAuditDetailSchema.safeParse(rows[0]?.detail).success).toBe(true);
+
+      const paid = await payOffer(org.orgId, id, { method: 'bank_transfer' });
+      expect(out).toEqual([
+        `Offer ${id} written: professional, 12 screens, yearly, A$5280.00 including GST, by card or bank transfer.`,
+        'For the invoice in Stripe:',
+        `  Customer: ${customer}`,
+        '  Amount: A$5280.00 including GST',
+        '  Purchase order number: PO 17/b',
+        `  Metadata: licence_offer_id = ${id}`,
+        paidNowLine(paid),
+        `Organisation ${JSON.stringify(name)} (${org.orgId}): 0 licences.`,
+        `  Offer ${id}  professional, 12 screens, yearly, A$5280.00  card or bank transfer  purchase order PO 17/b  open`,
+        `Stripe customer: ${customer}`,
+        'State: try-out (no licence has counted yet), limit 0 screens.',
+        'Screens connected: 0.',
+      ]);
+      expect(bought(paid)).toMatchObject({ plan: 'professional', screens: 12 });
+      expect(sydneyDateOf(Date.parse(bought(paid).startsAt))).toBe(TODAY);
+    });
+
+    it('a monthly offer is paid by card alone, and its lines leave out what it does not have', async () => {
+      const { org, name } = await payingOrg('Monthly offer');
+      const { offerId, lines } = await write(org, name, {
+        screens: 1,
+        interval: 'month',
+        amountCents: 44_005,
+      });
+      expect(lines[0]).toBe(
+        `Offer ${offerId} written: professional, 1 screen, monthly, A$440.05 including GST, by card only.`,
+      );
+      expect(lines.filter((line) => /purchase order/i.test(line))).toEqual([]);
+      expect(lines).toContain(
+        `  Offer ${offerId}  professional, 1 screen, monthly, A$440.05  card only  open`,
+      );
+      expect(await payOffer(org.orgId, offerId, { method: 'bank_transfer' })).toEqual({
+        outcome: 'refused',
+        refusal: 'method_not_allowed',
+      });
+      expect(lines).toContain(paidNowLine(await payOffer(org.orgId, offerId)));
+    });
+
+    it('a repeat answers with the same offer and the lines for Stripe, and writes nothing: each form, also on a later day', async () => {
+      const { org, name } = await payingOrg('Offer repeat');
+      const customer = stripeId('cus_', 14);
+      const first = { purchaseOrder: 'PO-1', bankTransfer: true, stripeCustomer: customer };
+      const again = async (terms: Partial<LicenceOfferArgs>, offerId: string) => {
+        const before = await everywhere();
+        const repeat = await write(org, name, terms);
+        expect(repeat).toMatchObject({ offerId, written: false });
+        expect(await everywhere()).toEqual(before);
+        return repeat.lines;
+      };
+      const one = await write(org, name, first);
+      const lines = await again(first, one.offerId);
+      expect(lines.slice(0, 6)).toEqual([
+        `Offer ${one.offerId} was already written for request reference Q-1; nothing changed.`,
+        'For the invoice in Stripe:',
+        `  Customer: ${customer}`,
+        '  Amount: A$5280.00 including GST',
+        '  Purchase order number: PO-1',
+        `  Metadata: licence_offer_id = ${one.offerId}`,
+      ]);
+      // The first answer may have been lost: what it said of a payment is said again until one came.
+      const said = one.lines.filter((line) => line.startsWith('If this offer is paid now'));
+      expect(said).toHaveLength(1);
+      expect(lines[6]).toBe(said[0]);
+      expect(lines[7]).toMatch(/^Organisation /);
+      // The customer may be left out: it is linked by now.
+      const unnamed = await again({ ...first, stripeCustomer: null }, one.offerId);
+      expect(unnamed).toEqual(lines);
+
+      // --follows: the first run withdrew the offer it follows, and the repeat finds it so.
+      bought(await payOffer(org.orgId, one.offerId));
+      const next = { ...LATER, ...follows(one.offerId) };
+      const two = await write(org, name, next);
+      const followed = await again(next, two.offerId);
+      expect(followed.slice(1, 4)).toEqual([
+        `Offer ${one.offerId} is withdrawn.`,
+        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe. Licences already paid stay as they are.',
+        'For the invoice in Stripe:',
+      ]);
+      bought(await payOffer(org.orgId, two.offerId));
+      expect((await again(next, two.offerId)).join('\n')).not.toContain('is paid now');
+
+      // A first day to come, and a trial that runs: said as the first answer said it. A void
+      // licence is no payment, so it is said again after one.
+      const waits = await payingOrg('Offer repeat trial');
+      const cus = stripeId('cus_', 14);
+      await licenceGrant(pool, directory(), trialOf(waits.org, waits.name, 'REQ-F9'));
+      const starts = [null, from(sydneyDay(3)).start, from(sydneyDay(30)).start];
+      for (const [index, start] of starts.entries()) {
+        const args = {
+          stripeCustomer: cus,
+          start,
+          requestRef: `Q-W${String(index)}`,
+        };
+        const answer = await write(waits.org, waits.name, args);
+        const told = (given: readonly string[]) =>
+          given.filter((line) => /^(If|Once|The licence starts)/.test(line));
+        expect(told(answer.lines).length).toBeGreaterThan(0);
+        const repeat = async () => told((await write(waits.org, waits.name, args)).lines);
+        expect(await repeat()).toEqual(told(answer.lines));
+        const paid = bought(await payOffer(waits.org.orgId, answer.offerId));
+        expect(await repeat()).toEqual([]);
+        await licenceEnd(
+          pool,
+          directory(),
+          endOf(waits.org, waits.name, paid.licenceNumber, 'void'),
+        );
+        expect(await repeat()).toEqual(told(answer.lines));
+        await licenceOfferWithdraw(
+          pool,
+          directory(),
+          withdrawalOf(waits.org, waits.name, answer.offerId),
+        );
+      }
+
+      // --adds-screens, beside a licence that has not ended.
+      const more = { ...LATER, ...ADDS, requestRef: 'Q-3' };
+      const three = await write(org, name, more);
+      await again(more, three.offerId);
+
+      // --from, on a later day: its first day lies before today, which a new offer is refused for.
+      const dated = { ...LATER, ...from(TODAY), requestRef: 'Q-4' };
+      const four = await write(org, name, dated);
+      await again(dated, four.offerId);
+      const yesterday = sydneyDay(-1);
+      await administrator('UPDATE public.licence_offer SET not_before = $2 WHERE id = $1', [
+        four.offerId,
+        new Date(startOfSydneyDay(yesterday)),
+      ]);
+      await again({ ...dated, ...from(yesterday) }, four.offerId);
+
+      // A contact who is gone, or a licence granted since, changes no answer.
+      await administrator('DELETE FROM public.licence_contact WHERE org_id = $1', [org.orgId]);
+      await again(first, one.offerId);
+      expect(await audits(org.orgId, 'org.licence_offer')).toHaveLength(4);
+    });
+
+    it('a repeat of an offer that is withdrawn by now says so, and gives no lines for an invoice', async () => {
+      const { org, name } = await payingOrg('Repeat withdrawn');
+      const args = { stripeCustomer: stripeId('cus_', 14) };
+      const { offerId } = await write(org, name, args);
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, offerId));
+      const { lines, written } = await write(org, name, args);
+      expect(written).toBe(false);
+      expect(lines.slice(0, 2)).toEqual([
+        `Offer ${offerId} was already written for request reference Q-1; nothing changed.`,
+        'It is withdrawn: a payment of it switches nothing on, so make no invoice for it. A new offer needs its own request reference.',
+      ]);
+      expect(lines.join('\n')).not.toMatch(/invoice in Stripe|Metadata/);
+    });
+
+    it('a repeat that differs in any one term is refused, and the message names the term', async () => {
+      const { org, name } = await payingOrg('Offer differs');
+      const first = await write(org, name, { screens: 1 });
+      bought(await payOffer(org.orgId, first.offerId));
+      const terms = {
+        ...LATER,
+        purchaseOrder: 'PO-1',
+        bankTransfer: true,
+        ...from(sydneyDay(100)),
+      };
+      const { offerId } = await write(org, name, terms);
+      const other = stripeId('cus_', 14);
+      for (const [differs, named] of [
+        [{ plan: 'custom' }, '--plan'],
+        [{ screens: 13 }, '--screens'],
+        [{ interval: 'month', bankTransfer: true }, '--interval'],
+        [{ amountCents: 528_001 }, '--amount'],
+        [{ bankTransfer: false }, '--bank-transfer'],
+        [{ purchaseOrder: null }, '--po'],
+        [{ purchaseOrder: 'PO-2' }, '--po'],
+        [from(sydneyDay(101)), '--from'],
+        [{ start: null }, '--from'],
+        [follows(first.offerId), '--from, --follows'],
+        [{ screens: 13, stripeCustomer: other }, '--screens, --stripe-customer'],
+      ] satisfies readonly (readonly [Partial<LicenceOfferArgs>, string])[]) {
+        expect(await refusedWhole(() => write(org, name, { ...terms, ...differs }))).toBe(
+          `request reference Q-2 already has offer ${offerId}, which differs from this command in ${named}; nothing was written. licence-list --org shows that offer. A new offer needs its own request reference`,
+        );
+      }
+      // An offer holds no customer, so a new one would not answer this.
+      const linked = await customerLinked(org.orgId);
+      expect(await refusedWhole(() => write(org, name, { ...terms, stripeCustomer: other }))).toBe(
+        `the organisation's Stripe customer is ${linked ?? ''}, not ${other}; nothing was written. Leave out --stripe-customer to keep ${linked ?? ''}. If that link is wrong, correct it with licence-customer first`,
+      );
+      // The other way about: an offer that follows one, repeated without it.
+      const next = { ...LATER, ...follows(first.offerId), requestRef: 'Q-3' };
+      const following = await write(org, name, next);
+      expect(await refusedWhole(() => write(org, name, { ...next, start: null }))).toContain(
+        `already has offer ${following.offerId}, which differs from this command in --follows;`,
+      );
+    });
+
+    it('the first offer needs a Stripe customer, a later one may leave it out or repeat it, and none changes it', async () => {
+      const { org, name } = await payingOrg('Offer customer');
+      expect(await refusedWhole(() => write(org, name, { stripeCustomer: null }))).toBe(
+        'the organisation has no Stripe customer yet, and its first offer records one; nothing was written. Make the customer in Stripe, with the organisation id in its metadata, and give its id with --stripe-customer',
+      );
+      const customer = stripeId('cus_', 14);
+      await write(org, name, { stripeCustomer: customer });
+      const other = stripeId('cus_', 14);
+      const later = { requestRef: 'Q-2', ...ADDS };
+      expect(await refusedWhole(() => write(org, name, { ...later, stripeCustomer: other }))).toBe(
+        `the organisation's Stripe customer is ${customer}, not ${other}; nothing was written. Leave out --stripe-customer to keep ${customer}. If that link is wrong, correct it with licence-customer first`,
+      );
+      await write(org, name, { ...later, stripeCustomer: customer });
+      const { lines } = await write(org, name, {
+        ...later,
+        stripeCustomer: null,
+        requestRef: 'Q-3',
+      });
+      expect(lines).toContain(`  Customer: ${customer}`);
+      expect(await customerLinked(org.orgId)).toBe(customer);
+      // Only the run that linked it says so in its audit row.
+      const linked = (await audits(org.orgId, 'org.licence_offer')) as {
+        detail: { stripeCustomerId: string | null };
+      }[];
+      expect(linked.map((row) => row.detail.stripeCustomerId)).toEqual([customer, null, null]);
+    });
+
+    it("[B26.10] refuses another organisation's customer without saying whose it is", async () => {
+      const theirs = await payingOrg('Customer theirs');
+      const customer = stripeId('cus_', 14);
+      await write(theirs.org, theirs.name, { stripeCustomer: customer });
+      const { org, name } = await payingOrg('Customer wanted');
+      expect(await refusedWhole(() => write(org, name, { stripeCustomer: customer }))).toBe(
+        `${customer} is linked to another organisation. Nothing was written. ${NOT_THEIRS}`,
+      );
+      expect(await customerLinked(org.orgId)).toBeNull();
+    });
+
+    it('[B26.10] needs a licence contact who has confirmed the address: counts what is recorded and sent, and names no address', async () => {
+      const name = `Offer contact ${randomUUID().slice(0, 8)}`;
+      const org = await createOrg(name, { tryOut: true });
+      // The customer is asked for first: staff make it in Stripe before anything else.
+      expect(await refusedWhole(() => write(org, name, { stripeCustomer: null }))).toMatch(
+        /^the organisation has no Stripe customer yet/,
+      );
+      expect(await refusedWhole(() => write(org, name))).toBe(
+        'the organisation has no licence contact, and an offer is written only when one has confirmed the address; nothing was written. Record one with licence-contact, and run this again when the customer has opened the link in the e-mail and pressed "Confirm this address"',
+      );
+      await addContact(org.orgId, 'one@example.com');
+      expect(await refusedWhole(() => write(org, name))).toMatch(
+        /^the organisation has 1 licence contact and none has confirmed the address \(0 confirmation links sent; a contact gets 3 at most\); nothing was written\./,
+      );
+      await addContact(org.orgId, 'two@example.com');
+      for (const sent of [
+        'one@example.com',
+        'one@example.com',
+        'one@example.com',
+        'two@example.com',
+      ]) {
+        await linkSent(org.orgId, sent);
+      }
+      expect(await refusedWhole(() => write(org, name))).toBe(
+        'the organisation has 2 licence contacts and none has confirmed the address (4 confirmation links sent; a contact gets 3 at most); nothing was written. Ask the customer to open the newest link and press "Confirm this address", then run this again. A contact whose links have all run out gets no more: record another address with licence-contact',
+      );
+      // One of the two is enough.
+      await confirm(org.orgId, 'two@example.com');
+      expect((await write(org, name)).written).toBe(true);
+      // Asked again for each offer, and before how it goes beside the one that is open.
+      await administrator('DELETE FROM public.licence_contact WHERE org_id = $1', [org.orgId]);
+      expect(await refusedWhole(() => write(org, name, LATER))).toMatch(
+        /^the organisation has no licence contact/,
+      );
+    });
+
+    it('[B26.10] beside an open offer or a licence that has not ended it needs one of the three options, and names what is there', async () => {
+      const { org, name } = await payingOrg('Offer overlap');
+      const GIVE =
+        "Say how this offer goes beside that; nothing was written. Give one of: --follows <offer id>, for a new price or new terms (its licence starts where that offer's licences end, and that offer is withdrawn); --adds-screens, for more screens beside the others from the day they are paid (by the year only); or --from <date>, for a first day (its licence starts then, or on the day it is paid when that is later)";
+      // A trial apart, ended or running: neither asks for an option.
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-F1'));
+      const first = await write(org, name);
+      const offerBeside = `open offer ${first.offerId} (professional, 12 screens, yearly, A$5280.00)`;
+      expect(await refusedWhole(() => write(org, name, LATER))).toBe(
+        `the organisation already has ${offerBeside}. ${GIVE}`,
+      );
+      await licenceEnd(pool, directory(), endOf(org, name, trial.licenceNumber, 'now'));
+
+      // A licence that counts, and one that has not started.
+      const current = await licenceGrant(pool, directory(), licenceArgs(org, name));
+      const upcoming = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        from: sydneyDay(400),
+        until: sydneyDay(500),
+        requestRef: 'REQ-L2',
+      });
+      expect(await refusedWhole(() => write(org, name, LATER))).toBe(
+        `the organisation already has licence ${current.licenceNumber} (professional, 3 screens, last day ${sydneyDay(365)} in Sydney); licence ${upcoming.licenceNumber} (professional, 3 screens, last day ${sydneyDay(500)} in Sydney); ${offerBeside}. ${GIVE}`,
+      );
+
+      // Withdrawn, void and ended ones are nothing to go beside.
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, first.offerId));
+      await licenceEnd(pool, directory(), endOf(org, name, upcoming.licenceNumber, 'void'));
+      expect(await refusedWhole(() => write(org, name, LATER))).toContain(
+        `the organisation already has licence ${current.licenceNumber} (professional, 3 screens, last day ${sydneyDay(365)} in Sydney). Say`,
+      );
+      await licenceEnd(pool, directory(), endOf(org, name, current.licenceNumber, 'now'));
+      expect((await write(org, name, LATER)).written).toBe(true);
+    });
+
+    it('--follows starts where the running licence of the other offer ends, and withdraws that offer with a row of its own', async () => {
+      const { org, name } = await payingOrg('Offer follows');
+      const old = await write(org, name);
+      const { endsAt } = bought(await payOffer(org.orgId, old.offerId));
+      const { offerId, lines } = await write(org, name, { ...LATER, ...follows(old.offerId) });
+      expect(lines.slice(1, 4)).toEqual([
+        `Offer ${old.offerId} is withdrawn.`,
+        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe. Licences already paid stay as they are.',
+        'For the invoice in Stripe:',
+      ]);
+      expect(lines).toContain(
+        `  Offer ${old.offerId}  professional, 12 screens, yearly, A$5280.00  card only  withdrawn ${TODAY} (Sydney)`,
+      );
+      expect(lines).toContain(
+        `  Offer ${offerId}  professional, 12 screens, yearly, A$5280.00  card only  follows offer ${old.offerId}  open`,
+      );
+      expect(await audits(org.orgId, 'org.licence_offer_withdraw')).toEqual([
+        systemRow('organization', org.orgId, {
+          offerId: old.offerId,
+          requestRef: 'Q-2',
+          executedBy: STAFF,
+        }),
+      ]);
+      const [, row] = (await audits(org.orgId, 'org.licence_offer')) as { detail: unknown }[];
+      expect(row?.detail).toMatchObject({ offerId, followsOfferId: old.offerId, notBefore: null });
+      expect(await payOffer(org.orgId, old.offerId)).toEqual({
+        outcome: 'refused',
+        refusal: 'offer_withdrawn',
+      });
+      const paid = await payOffer(org.orgId, offerId);
+      expect(bought(paid).startsAt).toBe(endsAt);
+      expect(lines).toContain(paidNowLine(paid));
+    });
+
+    it('[B26.10] --follows refuses an offer that is not of this organisation, or has no licence to start after, and says how to write the new one', async () => {
+      const { org, name } = await payingOrg('Follows nothing');
+      const theirs = await payingOrg('Follows theirs');
+      const foreign = await write(theirs.org, theirs.name);
+      bought(await payOffer(theirs.org.orgId, foreign.offerId));
+      const first = await write(org, name);
+      const follow = (offerId: string) =>
+        refusedWhole(() => write(org, name, { ...LATER, ...follows(offerId), requestRef: 'Q-9' }));
+      const never = randomUUID();
+      expect(await follow(never)).toBe(
+        `the organisation has no offer ${never}; nothing was written (licence-list --org lists its offers)`,
+      );
+      expect((await follow(foreign.offerId)).replace(foreign.offerId, never)).toBe(
+        await follow(never),
+      );
+
+      const nothing = (offerId: string, advice: string) =>
+        `offer ${offerId} has no licence, or only void ones, so there is no end for this offer to start at; nothing was written. ${advice}`;
+      expect(await follow(first.offerId)).toBe(
+        nothing(
+          first.offerId,
+          'Withdraw it with licence-offer-withdraw, then write this offer as that one was written: with --adds-screens if that one had it, otherwise with no --follows and no --from',
+        ),
+      );
+      // Its one licence void: no end either. A withdrawn offer needs no second withdrawal.
+      const paid = bought(await payOffer(org.orgId, first.offerId));
+      await administrator(
+        'UPDATE public.licence_grant SET ends_at = starts_at WHERE licence_number = $1',
+        [paid.licenceNumber],
+      );
+      expect(await follow(first.offerId)).toMatch(/has no licence, or only void ones/);
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, first.offerId));
+      expect(await follow(first.offerId)).toBe(
+        nothing(
+          first.offerId,
+          'Write this offer as that one was written: with --adds-screens if that one had it, otherwise with no --follows and no --from',
+        ),
+      );
+      // One with a first day, which may have passed since: a new offer cannot name a past day.
+      const day = sydneyDay(5);
+      const dated = await write(org, name, { ...LATER, ...from(day) });
+      expect(await follow(dated.offerId)).toContain(`as that one was written: with --from ${day}`);
+      await administrator('UPDATE public.licence_offer SET not_before = $2 WHERE id = $1', [
+        dated.offerId,
+        new Date(startOfSydneyDay(sydneyDay(-3))),
+      ]);
+      expect(await follow(dated.offerId)).toContain(
+        `as that one was written: with --from ${TODAY}`,
+      );
+    });
+
+    it('--follows an offer nobody paid names no day that a licence runs past, but that licence and the day after it', async () => {
+      const { org, name } = await payingOrg('Follows bridged');
+      const plain = await write(org, name);
+      const dated = await write(org, name, {
+        ...LATER,
+        ...from(sydneyDay(100)),
+        requestRef: 'Q-D',
+      });
+      const hint = async (offerId: string) => {
+        const said = await refusedWhole(() =>
+          write(org, name, { ...LATER, ...follows(offerId), requestRef: 'Q-9' }),
+        );
+        return said.split('as that one was written: ')[1];
+      };
+      // Neither a trial nor a void licence stands in for a payment.
+      await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-F6'));
+      const gone = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        from: sydneyDay(20),
+        until: sydneyDay(500),
+        requestRef: 'REQ-B0',
+      });
+      await licenceEnd(pool, directory(), endOf(org, name, gone.licenceNumber ?? '', 'void'));
+      expect(await hint(plain.offerId)).toBe(
+        'with --adds-screens if that one had it, otherwise with no --follows and no --from',
+      );
+      const grant = async (until: string, requestRef: string) =>
+        (
+          await licenceGrant(pool, directory(), {
+            ...licenceArgs(org, name),
+            from: TODAY,
+            until,
+            requestRef,
+          })
+        ).licenceNumber;
+      const short = await grant(sydneyDay(99), 'REQ-B1');
+      const runs = (licence: string | null, last: string, next: string) =>
+        `licence ${licence ?? ''} runs until ${last} (Sydney). If it stands in for a payment, give --from ${next}, so the customer does not pay for the same days twice`;
+      expect(await hint(plain.offerId)).toBe(
+        `with --adds-screens if that one had it, otherwise with no --follows and no --from. But ${runs(short, sydneyDay(99), sydneyDay(100))}`,
+      );
+      // It ends where the other's first day begins: nothing is paid twice.
+      expect(await hint(dated.offerId)).toBe(`with --from ${sydneyDay(100)}`);
+      const long = await grant(sydneyDay(110), 'REQ-B2');
+      expect(await hint(dated.offerId)).toBe(
+        `with --from. But ${runs(long, sydneyDay(110), sydneyDay(111))}; if it does not, give the first day agreed with the customer`,
+      );
+      // Of two licences the one that runs longest is named, also for an offer that followed another.
+      expect(await hint(plain.offerId)).toContain(runs(long, sydneyDay(110), sydneyDay(111)));
+      await licenceEnd(pool, directory(), endOf(org, name, long, 'now'));
+      expect(await hint(dated.offerId)).toBe(`with --from ${sydneyDay(100)}`);
+    });
+
+    it('--follows an unpaid offer that itself follows one names that one, and the licence that runs past its end', async () => {
+      const { org, name } = await payingOrg('Follows follower');
+      const first = await write(org, name);
+      const { endsAt } = bought(await payOffer(org.orgId, first.offerId));
+      const next = await write(org, name, { ...LATER, ...follows(first.offerId) });
+      const hint = async () =>
+        (
+          await refusedWhole(() =>
+            write(org, name, { ...LATER, ...follows(next.offerId), requestRef: 'Q-9' }),
+          )
+        ).split('as that one was written: ')[1];
+      const until = (days: number) => sydneyDateOf(Date.parse(endsAt) + days * 86_400_000);
+      await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: until(-1),
+        requestRef: 'REQ-B3',
+      });
+      expect(await hint()).toBe(`with --follows ${first.offerId}`);
+      const { licenceNumber } = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: until(20),
+        requestRef: 'REQ-B4',
+      });
+      expect(await hint()).toBe(
+        `with --follows ${first.offerId}. But licence ${licenceNumber ?? ''} runs until ${until(20)} (Sydney). If it stands in for a payment, give --from ${until(21)}, so the customer does not pay for the same days twice`,
+      );
+    });
+
+    describe('a first day far ahead', () => {
+      const inSixMonths = (): string => {
+        const [year = 0, month = 0, day = 0] = sydneyDay(0).split('-').map(Number);
+        const lastOfMonth = new Date(Date.UTC(year, month + 6, 0)).getUTCDate();
+        return new Date(Date.UTC(year, month + 5, Math.min(day, lastOfMonth)))
+          .toISOString()
+          .slice(0, 10);
+      };
+      const dayAfter = (day: string, days = 1) =>
+        new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+      const tooFar = (day: string, latest: string, why: string) =>
+        `--from ${day} is too far ahead; nothing was written. The last day it may be now is ${latest}, ${why}: a payment would be taken now and switch nothing on before the first day. Check the year. If the day is right, write the offer when it is nearer`;
+
+      it('[B26.10] more than six months ahead is refused, so a wrong year takes no money', async () => {
+        const { org, name } = await payingOrg('Far day');
+        const latest = inSixMonths();
+        for (const day of [dayAfter(latest), sydneyDay(366), '2207-01-15']) {
+          expect(await refusedWhole(() => write(org, name, from(day)))).toBe(
+            tooFar(day, latest, '6 months from today'),
+          );
+        }
+        expect((await write(org, name, from(latest))).written).toBe(true);
+      });
+
+      it('[B26.10] but for the day after the last licence, by hand or paid, never a void one; and a repeat is answered whatever became of it', async () => {
+        const { org, name } = await payingOrg('Far day after');
+        const granted = await licenceGrant(pool, directory(), licenceArgs(org, name));
+        const gone = await licenceGrant(pool, directory(), {
+          ...licenceArgs(org, name),
+          from: sydneyDay(500),
+          until: sydneyDay(600),
+          requestRef: 'REQ-V1',
+        });
+        await licenceEnd(pool, directory(), endOf(org, name, gone.licenceNumber ?? '', 'void'));
+        const day = sydneyDay(366);
+        const why = 'the day after the last licence of the organisation ends';
+        expect(await refusedWhole(() => write(org, name, from(dayAfter(day))))).toBe(
+          tooFar(dayAfter(day), day, why),
+        );
+        const { offerId } = await write(org, name, from(day));
+        const { endsAt } = bought(await payOffer(org.orgId, offerId));
+        const paidUntil = sydneyDateOf(Date.parse(endsAt));
+        expect(
+          await refusedWhole(() => write(org, name, { ...LATER, ...from(dayAfter(paidUntil)) })),
+        ).toBe(tooFar(dayAfter(paidUntil), paidUntil, why));
+        const next = { ...LATER, ...from(paidUntil) };
+        expect((await write(org, name, next)).written).toBe(true);
+
+        await administrator(
+          'UPDATE public.licence_grant SET ends_at = starts_at WHERE org_id = $1 AND licence_number <> $2',
+          [org.orgId, granted.licenceNumber],
+        );
+        expect((await write(org, name, next)).written).toBe(false);
+        expect(await refusedWhole(() => write(org, name, { ...next, requestRef: 'Q-3' }))).toBe(
+          tooFar(paidUntil, day, why),
+        );
+      });
+    });
+
+    describe('an offer by the month beside a licence granted by hand', () => {
+      const MONTHLY = { interval: 'month', amountCents: 52_800 } as const;
+      const SAME =
+        'the customer gets an e-mail before the end of every month that screens will be parked, if they are in use, also when it has paid on time. It gets no e-mail that a licence ends, and staff get no reminder to send the next invoice: keep those dates yourself.';
+      const days = (at: string | number, plus: number) =>
+        new Date(
+          Date.parse(`${typeof at === 'string' ? at : sydneyDateOf(at)}T00:00:00Z`) +
+            plus * 86_400_000,
+        )
+          .toISOString()
+          .slice(0, 10);
+      /** The day after the first month of an offer that starts on `day`. */
+      const monthAfter = (day: string) => sydneyDateOf(monthsAfter(startOfSydneyDay(day), 1));
+      const grant = async (
+        { org, name }: { readonly org: TestOrg; readonly name: string },
+        requestRef: string,
+        until: string,
+        start: string | null = null,
+      ) => {
+        const { licenceNumber, lines } = await licenceGrant(pool, directory(), {
+          ...licenceArgs(org, name),
+          from: start,
+          until,
+          requestRef,
+        });
+        return { number: licenceNumber ?? '', lines };
+      };
+      const inTheWay = (number: string, until: string, monthEnds: string, advice: string): string =>
+        `licence ${number} (professional, 3 screens, last day ${until} in Sydney) was granted by hand and runs past the end of this offer's first month, ${monthEnds}; nothing was written. The customer would get no warning before a month ends, only an e-mail every month that screens will be parked. ${advice}`;
+      const orElse = (until: string) =>
+        `Or sell the screens by the year, or grant them by hand until ${until}, not month by month. To start sooner, first move the last day of the licence with licence-end --until, never --now, and then give --from the day after; not if the customer has paid for that licence`;
+
+      it('[B26.10] is refused when that licence runs past its first month, to the day; the day after it is taken', async () => {
+        const at = await payingOrg('Month by hand');
+        const day = sydneyDay(5);
+        const next = monthAfter(day);
+        const short = await grant(at, 'REQ-H1', days(next, -1));
+        const month = { ...MONTHLY, ...from(day) };
+        const taken = await write(at.org, at.name, month);
+        expect(taken.lines.join('\n')).not.toContain(
+          'gets an e-mail before the end of every month',
+        );
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(at.org, at.name, taken.offerId));
+
+        const { number } = await grant(at, 'REQ-H2', next, days(next, -1));
+        const again = { ...LATER, ...month };
+        const ends = days(next, 1);
+        expect(await refusedWhole(() => write(at.org, at.name, again))).toBe(
+          inTheWay(
+            number,
+            next,
+            days(next, -1),
+            `Give --from ${ends}, the day after licence ${number} ends. ${orElse(next)}`,
+          ),
+        );
+        // By the year it is what --adds-screens is for, and the day after it is what the text says.
+        const year = await write(at.org, at.name, { ...LATER, ...from(day), requestRef: 'Q-Y' });
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(at.org, at.name, year.offerId));
+        const after = await write(at.org, at.name, { ...again, ...from(ends) });
+        expect(after.written).toBe(true);
+        expect(after.lines.join('\n')).not.toContain('every month');
+        expect(short.number).not.toBe(number);
+      });
+
+      it('one that starts only after the first month is said and not refused, also by a repeat; a trial and a void licence are neither', async () => {
+        const at = await payingOrg('Month later by hand');
+        await licenceGrant(pool, directory(), trialOf(at.org, at.name, 'REQ-F9'));
+        // Paid today it starts now, and its month is counted from the next midnight.
+        const next = monthAfter(sydneyDay(1));
+        const gone = await grant(at, 'REQ-H0', days(next, 90), days(next, 10));
+        await licenceEnd(pool, directory(), endOf(at.org, at.name, gone.number, 'void'));
+        const month = { ...MONTHLY, ...from(TODAY) };
+        const quiet = await write(at.org, at.name, month);
+        expect(quiet.lines.join('\n')).not.toContain('every month');
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(at.org, at.name, quiet.offerId));
+
+        const one = await grant(at, 'REQ-H1', days(next, 60), next);
+        const two = await grant(at, 'REQ-H2', days(next, 90), days(next, 70));
+        const line = `While licence ${one.number} or ${two.number} runs beside this offer, ${SAME}`;
+        const args = { ...LATER, ...month };
+        expect((await write(at.org, at.name, args)).lines).toContain(line);
+        expect((await write(at.org, at.name, args)).lines).toContain(line);
+        // One day earlier it runs when the first month ends; the last one of all gives the day.
+        const three = await grant(at, 'REQ-H3', days(next, 5), days(next, -1));
+        expect(
+          await refusedWhole(() => write(at.org, at.name, { ...args, requestRef: 'Q-3' })),
+        ).toContain('open offer');
+        const [open] = (await offersOf(at.org.orgId)).filter((row) => row.withdrawn_at === null);
+        await licenceOfferWithdraw(
+          pool,
+          directory(),
+          withdrawalOf(at.org, at.name, open?.id ?? ''),
+        );
+        expect(
+          await refusedWhole(() => write(at.org, at.name, { ...args, requestRef: 'Q-3' })),
+        ).toBe(
+          inTheWay(
+            three.number,
+            days(next, 5),
+            days(next, -1),
+            `Give --from ${days(next, 91)}, the day after licence ${two.number} ends. ${orElse(days(next, 90))}`,
+          ),
+        );
+      });
+
+      it('is refused with --follows a yearly offer too, and the advice done to the letter ends in an offer', async () => {
+        const at = await payingOrg('Month after year by hand');
+        const main = await write(at.org, at.name);
+        const { endsAt } = bought(await payOffer(at.org.orgId, main.offerId));
+        const starts = sydneyDateOf(Date.parse(endsAt));
+        const until = days(starts, 100);
+        const { number } = await grant(at, 'REQ-H1', until);
+        const month = { ...LATER, ...MONTHLY };
+        const refused = (advice: string) =>
+          inTheWay(number, until, days(monthAfter(starts), -1), advice);
+        const day = days(until, 1);
+        expect(
+          await refusedWhole(() => write(at.org, at.name, { ...month, ...follows(main.offerId) })),
+        ).toBe(
+          refused(
+            `Withdraw offer ${main.offerId} first with licence-offer-withdraw: licences already paid stay as they are. Then give --from ${day}, the day after licence ${number} ends. ${orElse(until)}`,
+          ),
+        );
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(at.org, at.name, main.offerId));
+        expect(
+          await refusedWhole(() => write(at.org, at.name, { ...month, ...follows(main.offerId) })),
+        ).toBe(
+          refused(`Give --from ${day}, the day after licence ${number} ends. ${orElse(until)}`),
+        );
+        expect((await write(at.org, at.name, { ...month, ...from(day) })).written).toBe(true);
+      });
+
+      it('[B26.10] goes on, with the same line, when it follows one by the month that has paid days left, and not when it has none', async () => {
+        const at = await payingOrg('Month after month by hand');
+        const main = await write(at.org, at.name, MONTHLY);
+        const paid = bought(await payOffer(at.org.orgId, main.offerId));
+        const { number } = await grant(at, 'REQ-H1', sydneyDay(300));
+        const next = { ...LATER, ...MONTHLY, ...follows(main.offerId), screens: 5 };
+        const written = await write(at.org, at.name, next);
+        expect(written.lines).toContain(`While licence ${number} runs beside this offer, ${SAME}`);
+        await licenceOfferWithdraw(
+          pool,
+          directory(),
+          withdrawalOf(at.org, at.name, written.offerId),
+        );
+        await administrator(
+          `UPDATE public.licence_grant SET starts_at = starts_at - interval '60 days',
+             ends_at = ends_at - interval '60 days' WHERE licence_number = $1`,
+          [paid.licenceNumber],
+        );
+        expect(
+          await refusedWhole(() => write(at.org, at.name, { ...next, requestRef: 'Q-3' })),
+        ).toContain(`licence ${number} (professional, 3 screens, last day ${sydneyDay(300)}`);
+      });
+
+      it('licence-grant and licence-end say it beside an open offer by the month, when the licence runs past its next month', async () => {
+        const at = await payingOrg('Grant beside month');
+        const { offerId } = await write(at.org, at.name, MONTHLY);
+        // Paid today it starts now, and its month is counted from the next midnight.
+        const next = monthAfter(sydneyDay(1));
+        const said = (lines: readonly string[]) =>
+          lines.filter((line) => line.startsWith(`Open offer ${offerId}: `));
+        const short = await grant(at, 'REQ-H1', days(next, -1));
+        expect(said(short.lines)).toHaveLength(1);
+        expect(said(short.lines)[0]).not.toContain('every month');
+        const tail = ` While this licence runs beside that offer, ${SAME}`;
+        const longer = await licenceEnd(pool, directory(), {
+          ...endOf(at.org, at.name, short.number, 'now'),
+          end: { how: 'until', until: next },
+        });
+        expect(said(longer.lines)[0]?.endsWith(tail)).toBe(true);
+        const long = await grant(at, 'REQ-H2', sydneyDay(300), days(next, 40));
+        expect(said(long.lines)[0]?.endsWith(tail)).toBe(true);
+
+        const yearly = await payingOrg('Grant beside year');
+        await write(yearly.org, yearly.name);
+        const beside = await grant(yearly, 'REQ-H1', sydneyDay(700));
+        expect(beside.lines.join('\n')).toContain('its next licence does not wait');
+        expect(beside.lines.join('\n')).not.toContain('every month');
+        // And an offer by the year is written beside it, however long it runs.
+        const year = await write(yearly.org, yearly.name, { ...LATER, ...from(TODAY) });
+        expect(year.lines.join('\n')).not.toContain('every month');
+      });
+
+      it('the hint for an offer nobody paid never leads into the refusal: by the month it names the one day that is taken', async () => {
+        const at = await payingOrg('Month hint');
+        const unpaid = await write(at.org, at.name, { ...MONTHLY, ...from(sydneyDay(10)) });
+        const try_ = async (terms: Partial<LicenceOfferArgs>) =>
+          (
+            await refusedWhole(() =>
+              write(at.org, at.name, {
+                ...LATER,
+                ...follows(unpaid.offerId),
+                requestRef: 'Q-9',
+                ...terms,
+              }),
+            )
+          ).split('as that one was written: ')[1];
+        // A bridge inside the first month may stand in for the payment, or not: staff know.
+        await grant(at, 'REQ-H1', sydneyDay(20));
+        expect(await try_(MONTHLY)).toContain('if it does not, give the first day agreed');
+        const { number } = await grant(at, 'REQ-H2', sydneyDay(200));
+        const day = sydneyDay(201);
+        expect(await try_(MONTHLY)).toBe(
+          `with --from ${day}, the day after licence ${number} ends: an offer by the month does not start beside it`,
+        );
+        // The new offer's interval decides, not the old one's.
+        expect(await try_({})).toContain('if it does not, give the first day agreed');
+        await licenceOfferWithdraw(
+          pool,
+          directory(),
+          withdrawalOf(at.org, at.name, unpaid.offerId),
+        );
+        const year = await write(at.org, at.name, { ...LATER, ...from(sydneyDay(10)) });
+        expect(await try_({ ...MONTHLY, ...follows(year.offerId) })).toContain(
+          `with --from ${day}, the day after licence ${number} ends:`,
+        );
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(at.org, at.name, year.offerId));
+        const last = { ...LATER, ...MONTHLY, ...from(day), requestRef: 'Q-10' };
+        expect((await write(at.org, at.name, last)).written).toBe(true);
+      });
+
+      it('the hint keeps --follows for an unpaid offer that follows one by the month with paid days left', async () => {
+        const at = await payingOrg('Month hint follows');
+        const main = await write(at.org, at.name, MONTHLY);
+        bought(await payOffer(at.org.orgId, main.offerId));
+        await grant(at, 'REQ-H1', sydneyDay(300));
+        const unpaid = await write(at.org, at.name, {
+          ...LATER,
+          ...MONTHLY,
+          ...follows(main.offerId),
+        });
+        const third = { ...LATER, ...MONTHLY, ...follows(unpaid.offerId), requestRef: 'Q-3' };
+        expect(await refusedWhole(() => write(at.org, at.name, third))).toContain(
+          `as that one was written: with --follows ${main.offerId}. But licence `,
+        );
+      });
+
+      it('a licence that stands in for a payment never ends an offer that could not be written again: its next invoice waits', async () => {
+        const at = await payingOrg('Month stand-in');
+        const main = await write(at.org, at.name, MONTHLY);
+        const { endsAt } = bought(await payOffer(at.org.orgId, main.offerId));
+        const starts = sydneyDateOf(Date.parse(endsAt));
+        const until = days(starts, 29);
+        const standIn = (lines: readonly string[]) =>
+          lines.find((line) => line.startsWith(`Open offer ${main.offerId}: `));
+        const first = await grant(at, 'REQ-H1', until, starts);
+        expect(standIn(first.lines)).toContain(
+          `withdraw the offer and write it again with --from ${days(until, 1)}.`,
+        );
+        // It runs past the month that starts now, and not past the one that starts after the stand-in.
+        await grant(at, 'REQ-H4', days(until, 10));
+        const between = await grant(at, 'REQ-H5', until, starts);
+        expect(standIn(between.lines)).toContain('withdraw the offer and write it again');
+        const long = await grant(at, 'REQ-H2', sydneyDay(300));
+        const second = await grant(at, 'REQ-H3', until, starts);
+        expect(standIn(second.lines)).toContain(
+          `If this licence stands in for a payment of that offer, send its next invoice on ${days(until, 1)} and not before, because its licence starts on the day it is paid. Do not withdraw the offer: by the month it cannot be written again beside licence ${long.number}. If it only bridges`,
+        );
+      });
+
+      it('the hint names the day after a paid licence too, which an offer by the month does not start beside', async () => {
+        const at = await payingOrg('Month hint paid');
+        const main = await write(at.org, at.name);
+        const paid = bought(await payOffer(at.org.orgId, main.offerId));
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(at.org, at.name, main.offerId));
+        const day = sydneyDateOf(Date.parse(paid.endsAt));
+        const unpaid = await write(at.org, at.name, { ...LATER, ...MONTHLY, ...from(day) });
+        const longer = days(day, 10);
+        await licenceEnd(pool, directory(), {
+          ...endOf(at.org, at.name, paid.licenceNumber, 'now'),
+          end: { how: 'until', until: longer },
+        });
+        const hint = (terms: Partial<LicenceOfferArgs>) =>
+          refusedWhole(() =>
+            write(at.org, at.name, {
+              ...LATER,
+              ...follows(unpaid.offerId),
+              requestRef: 'Q-9',
+              ...terms,
+            }),
+          );
+        expect(await hint({})).toContain('If it stands in for a payment, give --from');
+        expect(await hint(MONTHLY)).toContain(
+          `as that one was written: with --from ${days(longer, 1)}, the day after licence ${paid.licenceNumber} ends: an offer by the month does not start beside it`,
+        );
+      });
+    });
+
+    describe('an offer by the month never runs beside another offer', () => {
+      const MONTHLY = { interval: 'month', amountCents: 52_800 } as const;
+      const WHY =
+        'nothing was written. The two never run side by side: the customer would get no warning before a month ends, only an e-mail every month that screens will be parked.';
+      const monthly = (id: string) => `offer ${id} (professional, 12 screens, monthly, A$528.00)`;
+      const yearly = (id: string) => `offer ${id} (professional, 12 screens, yearly, A$5280.00)`;
+
+      it('[B26.10] extra screens by the year beside a paid month: refused with --adds-screens and with --from, and one offer that follows is taken', async () => {
+        const { org, name } = await payingOrg('Month then year');
+        const main = await write(org, name, MONTHLY);
+        const { endsAt } = bought(await payOffer(org.orgId, main.offerId));
+        const refused = `open ${monthly(main.offerId)} is paid by the month, and this offer by the year; ${WHY} Write one offer for all the screens, with --follows ${main.offerId}: it starts when the time paid for ends. Screens needed before that day go on by hand, with licence-grant`;
+        for (const start of [ADDS, from(TODAY), from(sydneyDay(100))]) {
+          expect(await refusedWhole(() => write(org, name, { ...LATER, ...start }))).toBe(refused);
+        }
+        const next = await write(org, name, { ...LATER, ...follows(main.offerId) });
+        expect(bought(await payOffer(org.orgId, next.offerId)).startsAt).toBe(endsAt);
+      });
+
+      it('[B26.10] a month beside a paid year is refused the other way about', async () => {
+        const { org, name } = await payingOrg('Year then month');
+        const main = await write(org, name);
+        bought(await payOffer(org.orgId, main.offerId));
+        expect(
+          await refusedWhole(() => write(org, name, { ...LATER, ...MONTHLY, ...from(TODAY) })),
+        ).toBe(
+          `open ${yearly(main.offerId)} is paid by the year, and this offer by the month; ${WHY} Write one offer for all the screens, with --follows ${main.offerId}: it starts when the time paid for ends. Screens needed before that day go on by hand, with licence-grant`,
+        );
+      });
+
+      it('a second month beside a paid month is refused with --from too, as --adds-screens refuses it', async () => {
+        const { org, name } = await payingOrg('Month then month');
+        const main = await write(org, name, MONTHLY);
+        const { endsAt } = bought(await payOffer(org.orgId, main.offerId));
+        const month = { ...LATER, ...MONTHLY, screens: 5 };
+        expect(await refusedWhole(() => write(org, name, { ...month, ...from(TODAY) }))).toBe(
+          `open ${monthly(main.offerId)} is paid by the month, and so is this offer; ${WHY} Write one offer for all the screens, with --follows ${main.offerId}: it starts when the time paid for ends. Screens needed before that day go on by hand, with licence-grant`,
+        );
+        // Two years beside each other are what --adds-screens is for, and a new price a month later.
+        const next = await write(org, name, { ...month, ...follows(main.offerId) });
+        expect(bought(await payOffer(org.orgId, next.offerId)).startsAt).toBe(endsAt);
+      });
+
+      it('with two paid offers in the way the advice, done to the letter, ends in an offer, whichever staff tried first', async () => {
+        const { org, name } = await payingOrg('Two years then month');
+        const first = await write(org, name);
+        bought(await payOffer(org.orgId, first.offerId));
+        const second = await write(org, name, { ...LATER, ...from(sydneyDay(40)) });
+        const { endsAt } = bought(await payOffer(org.orgId, second.offerId));
+        const month = { ...LATER, ...MONTHLY, requestRef: 'Q-M' };
+        const advice = `${WHY} Withdraw ${first.offerId} first with licence-offer-withdraw: licences already paid stay as they are. Write one offer for all the screens, with --follows ${second.offerId}: it starts when the time paid for ends.`;
+        for (const start of [
+          from(TODAY),
+          from(sydneyDay(400)),
+          follows(first.offerId),
+          follows(second.offerId),
+        ]) {
+          expect(await refusedWhole(() => write(org, name, { ...month, ...start }))).toContain(
+            advice,
+          );
+        }
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, first.offerId));
+        const next = await write(org, name, { ...month, ...follows(second.offerId) });
+        expect(bought(await payOffer(org.orgId, next.offerId)).startsAt).toBe(endsAt);
+      });
+
+      it('the one that ends last may be withdrawn already, or follow another: it is named all the same', async () => {
+        const { org, name } = await payingOrg('Month chain');
+        const first = await write(org, name, MONTHLY);
+        bought(await payOffer(org.orgId, first.offerId));
+        const second = await write(org, name, { ...LATER, ...MONTHLY, ...follows(first.offerId) });
+        bought(await payOffer(org.orgId, second.offerId));
+        const year = { ...LATER, requestRef: 'Q-Y' };
+        expect(await refusedWhole(() => write(org, name, { ...year, ...from(TODAY) }))).toContain(
+          `${WHY} Write one offer for all the screens, with --follows ${second.offerId}:`,
+        );
+
+        const other = await payingOrg('Month withdrawn last');
+        const short = await write(other.org, other.name);
+        bought(await payOffer(other.org.orgId, short.offerId));
+        const long = await write(other.org, other.name, { ...LATER, ...from(sydneyDay(40)) });
+        bought(await payOffer(other.org.orgId, long.offerId));
+        await licenceOfferWithdraw(
+          pool,
+          directory(),
+          withdrawalOf(other.org, other.name, long.offerId),
+        );
+        const month = { ...LATER, ...MONTHLY, requestRef: 'Q-M' };
+        expect(
+          await refusedWhole(() =>
+            write(other.org, other.name, { ...month, ...follows(short.offerId) }),
+          ),
+        ).toContain(
+          `${WHY} Withdraw ${short.offerId} first with licence-offer-withdraw: licences already paid stay as they are. Write one offer for all the screens, with --follows ${long.offerId}:`,
+        );
+      });
+
+      it('an open offer that nobody paid counts too, and is withdrawn first; a withdrawn one counts until what it was paid for ends', async () => {
+        const { org, name } = await payingOrg('Month withdrawn');
+        const main = await write(org, name, MONTHLY);
+        const year = { ...LATER, ...from(TODAY) };
+        expect(await refusedWhole(() => write(org, name, year))).toBe(
+          `open ${monthly(main.offerId)} is paid by the month, and this offer by the year; ${WHY} If this offer takes the place of ${main.offerId}, withdraw that first with licence-offer-withdraw. Otherwise write one offer for all the screens`,
+        );
+        const { endsAt } = bought(await payOffer(org.orgId, main.offerId));
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, main.offerId));
+        const after = sydneyDateOf(Date.parse(endsAt));
+        const dayBefore = sydneyDateOf(Date.parse(endsAt) - 1);
+        for (const start of [ADDS, from(TODAY), from(dayBefore)]) {
+          expect(await refusedWhole(() => write(org, name, { ...LATER, ...start }))).toBe(
+            `${monthly(main.offerId)} is paid by the month, and this offer by the year; ${WHY} Give --from ${after}, the day after its last paid day`,
+          );
+        }
+        expect((await write(org, name, { ...LATER, ...from(after) })).written).toBe(true);
+      });
+
+      it('an offer withdrawn before anybody paid it, or whose licences are void, keeps nothing from being written', async () => {
+        const { org, name } = await payingOrg('Month gone');
+        const main = await write(org, name, { ...MONTHLY, ...from(sydneyDay(30)) });
+        const paid = bought(await payOffer(org.orgId, main.offerId));
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, main.offerId));
+        await licenceEnd(pool, directory(), endOf(org, name, paid.licenceNumber, 'void'));
+        const never = await write(org, name, { ...LATER, ...MONTHLY, requestRef: 'Q-M2' });
+        await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, never.offerId));
+        expect((await write(org, name, { ...LATER, requestRef: 'Q-Y' })).written).toBe(true);
+      });
+    });
+
+    it('says when the licence of the offer would count beside another, for --from and --follows alike, and nothing when it would not', async () => {
+      const { org, name } = await payingOrg('Offer beside');
+      const beside = (lines: readonly string[]) =>
+        lines.filter((line) => line.startsWith('If this offer is paid now: '));
+      const both = (first: string, last: string, screens: number, licence: string | null) => [
+        `If this offer is paid now: From ${first} to ${last} (Sydney) the limit is ${String(screens)} screens, because licences ${licence ?? ''} and this offer's both count.`,
+      ];
+      const byHand = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: sydneyDay(40),
+      });
+      const apart = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        from: sydneyDay(50),
+        until: sydneyDay(55),
+        requestRef: 'REQ-B8',
+      });
+      const early = await write(org, name, from(sydneyDay(40)));
+      expect(beside(early.lines)).toEqual([
+        ...both(sydneyDay(40), sydneyDay(40), 15, byHand.licenceNumber),
+        ...both(sydneyDay(50), sydneyDay(55), 15, apart.licenceNumber),
+      ]);
+      await licenceEnd(pool, directory(), endOf(org, name, apart.licenceNumber ?? '', 'void'));
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, early.offerId));
+      // Two others that count together already are not this offer's doing.
+      await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: sydneyDay(30),
+        requestRef: 'REQ-B2',
+      });
+      const next = await write(org, name, { ...LATER, ...from(sydneyDay(41)) });
+      expect(beside(next.lines)).toEqual([]);
+
+      // Followed, while a licence written by hand runs past the end it starts at.
+      const paid = bought(await payOffer(org.orgId, next.offerId));
+      const from2 = sydneyDateOf(Date.parse(paid.endsAt));
+      const until = sydneyDateOf(Date.parse(paid.endsAt) + 40 * 86_400_000);
+      const bridge = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        from: from2,
+        until,
+        requestRef: 'REQ-B3',
+      });
+      const third = await write(org, name, {
+        ...LATER,
+        ...follows(next.offerId),
+        requestRef: 'Q-3',
+      });
+      expect(beside(third.lines)).toEqual(both(from2, until, 15, bridge.licenceNumber));
+    });
+
+    it('A paid, B follows A and is never paid: C cannot follow B, and once B is withdrawn C follows A and starts where A ends', async () => {
+      const { org, name } = await payingOrg('Offer chain');
+      const a = await write(org, name);
+      const { endsAt } = bought(await payOffer(org.orgId, a.offerId));
+      const b = await write(org, name, { ...LATER, ...follows(a.offerId), requestRef: 'Q-B' });
+      const c = (offerId: string) => ({ ...LATER, ...follows(offerId), requestRef: 'Q-C' });
+      expect(await refusedWhole(() => write(org, name, c(b.offerId)))).toContain(
+        `Withdraw it with licence-offer-withdraw, then write this offer as that one was written: with --follows ${a.offerId}`,
+      );
+      expect(await refusedWhole(() => write(org, name, c(a.offerId)))).toBe(
+        `open offer ${b.offerId} already follows offer ${a.offerId}, and both would start at the same end; nothing was written. To replace it, withdraw it with licence-offer-withdraw and run this again`,
+      );
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, b.offerId));
+      const next = await write(org, name, c(a.offerId));
+      expect(bought(await payOffer(org.orgId, next.offerId)).startsAt).toBe(endsAt);
+      // A was withdrawn when B followed it, and B by hand: C withdrew nothing.
+      expect(await audits(org.orgId, 'org.licence_offer_withdraw')).toHaveLength(2);
+      expect(next.lines[1]).toBe('For the invoice in Stripe:');
+    });
+
+    it('A paid, B follows A and is paid: C cannot follow A, open or withdrawn as B is, but starts where B ends', async () => {
+      const { org, name } = await payingOrg('Offer paid chain');
+      const a = await write(org, name);
+      bought(await payOffer(org.orgId, a.offerId));
+      const b = await write(org, name, { ...LATER, ...follows(a.offerId), requestRef: 'Q-B' });
+      const { endsAt } = bought(await payOffer(org.orgId, b.offerId));
+      const c = (offerId: string) => ({ ...LATER, ...follows(offerId), requestRef: 'Q-C' });
+      const refused = `offer ${b.offerId} already follows offer ${a.offerId} and has been paid, and both would start at the same end; nothing was written. Follow that one instead, with --follows ${b.offerId}`;
+      expect(await refusedWhole(() => write(org, name, c(a.offerId)))).toBe(refused);
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, b.offerId));
+      expect(await refusedWhole(() => write(org, name, c(a.offerId)))).toBe(refused);
+      const next = await write(org, name, c(b.offerId));
+      expect(bought(await payOffer(org.orgId, next.offerId)).startsAt).toBe(endsAt);
+    });
+
+    it('--adds-screens by the year runs beside the others from the day it is paid', async () => {
+      const { org, name } = await payingOrg('Offer adds');
+      const first = await write(org, name);
+      bought(await payOffer(org.orgId, first.offerId));
+      const more = await write(org, name, { ...LATER, ...ADDS, screens: 5 });
+      const [, stored] = await offersOf(org.orgId);
+      expect(stored).toMatchObject({ not_before: null, follows_offer_id: null });
+      const paid = await payOffer(org.orgId, more.offerId);
+      expect(sydneyDateOf(Date.parse(bought(paid).startsAt))).toBe(TODAY);
+      expect(more.lines).toContain(paidNowLine(paid));
+      const listed = await cli(['licence-list', '--org', org.orgId]);
+      expect(listed.out).toContainEqual(expect.stringMatching(/^State: active, limit 17 screens/));
+    });
+
+    it('--adds-screens while a trial runs is refused with a pointer to --from', async () => {
+      const { org, name } = await payingOrg('Adds in trial');
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-F2'));
+      expect(await refusedWhole(() => write(org, name, ADDS))).toBe(
+        `trial ${trial.licenceNumber} counts until ${sydneyDay(7)} (Sydney), and an offer with no first day waits for its end, so the screens would not come on the day they are paid; nothing was written. Give --from ${TODAY} instead of --adds-screens`,
+      );
+      await licenceEnd(pool, directory(), endOf(org, name, trial.licenceNumber, 'now'));
+      expect((await write(org, name, ADDS)).written).toBe(true);
+    });
+
+    it("--from before today is refused in licence-grant's words, and a later day is stored as its first instant", async () => {
+      const { org, name } = await payingOrg('Offer from');
+      const yesterday = sydneyDay(-1);
+      const words = await refusedWhole(() => write(org, name, from(yesterday)));
+      expect(words).toBe(
+        await refusal(() =>
+          licenceGrant(pool, directory(), { ...licenceArgs(org, name), from: yesterday }),
+        ),
+      );
+      expect(words).toMatch(/is before today in Sydney/);
+
+      const day = sydneyDay(30);
+      const { offerId, lines } = await write(org, name, from(day));
+      const start = new Date(startOfSydneyDay(day));
+      expect((await offersOf(org.orgId))[0]?.not_before).toEqual(start);
+      const [row] = (await audits(org.orgId, 'org.licence_offer')) as { detail: unknown }[];
+      expect(row?.detail).toMatchObject({ notBefore: start.toISOString(), followsOfferId: null });
+      expect(lines).toContain(
+        `  Offer ${offerId}  professional, 12 screens, yearly, A$5280.00  card only  first day ${day} (Sydney) or later  open`,
+      );
+      const paid = await payOffer(org.orgId, offerId);
+      expect(bought(paid).startsAt).toBe(start.toISOString());
+      expect(lines).toContain(paidNowLine(paid));
+    });
+
+    describe('while a trial runs', () => {
+      const waits = (trial: string | null) =>
+        `The licence starts the day after the last day of trial ${trial ?? ''}, whatever that day is when the payment arrives. It is ${sydneyDay(7)} (Sydney) now.`;
+      async function trialOrg(label: string) {
+        const { org, name } = await payingOrg(label);
+        const { licenceNumber } = await licenceGrant(
+          pool,
+          directory(),
+          trialOf(org, name, 'REQ-F3'),
+        );
+        return { org, name, trial: licenceNumber };
+      }
+
+      it('with no option the licence starts the day after its last day, whatever that is when the payment comes', async () => {
+        const { org, name, trial } = await trialOrg('Offer in trial');
+        const { offerId, lines } = await write(org, name);
+        expect(lines).toContain(waits(trial));
+        expect(lines[lines.indexOf(waits(trial)) + 1]).toBe(
+          'Once the payment has arrived, that first day is fixed: do not end or move the trial after it. Ending it then locks the organisation until the licence starts.',
+        );
+        expect((await offersOf(org.orgId))[0]?.not_before).toBeNull();
+        const paid = await payOffer(org.orgId, offerId);
+        expect(Date.parse(bought(paid).startsAt)).toBe(startOfSydneyDay(sydneyDay(8)));
+        expect(lines).toContain(paidNowLine(paid));
+      });
+
+      it('ended early: the licence starts when it is paid; moved later: where the trial then ends', async () => {
+        const early = await trialOrg('Offer, trial ended');
+        const one = await write(early.org, early.name);
+        await licenceEnd(pool, directory(), endOf(early.org, early.name, early.trial, 'now'));
+        const paid = bought(await payOffer(early.org.orgId, one.offerId));
+        expect(sydneyDateOf(Date.parse(paid.startsAt))).toBe(TODAY);
+
+        const later = await trialOrg('Offer, trial moved');
+        const two = await write(later.org, later.name);
+        await licenceEnd(pool, directory(), {
+          ...endOf(later.org, later.name, later.trial, 'now'),
+          end: { how: 'until', until: sydneyDay(20) },
+        });
+        const moved = bought(await payOffer(later.org.orgId, two.offerId));
+        expect(Date.parse(moved.startsAt)).toBe(startOfSydneyDay(sydneyDay(21)));
+      });
+
+      it('--from today runs beside the trial from the payment, and the command says when to end the trial, and when not', async () => {
+        const { org, name, trial } = await trialOrg('Offer from today');
+        const { offerId, lines } = await write(org, name, from(TODAY));
+        expect(lines).toContain(
+          `Once this offer is paid, its licence and trial ${trial} add up from the payment until the trial's last day, ${sydneyDay(7)} (Sydney): this offer's 12 screens and the trial's 3. End the trial after the payment has come, with licence-end --now, and never before it: ending it first locks the organisation. licence-list prints the command then.`,
+        );
+        expect(lines).not.toContain(waits(trial));
+        const paid = await payOffer(org.orgId, offerId);
+        expect(sydneyDateOf(Date.parse(bought(paid).startsAt))).toBe(TODAY);
+        expect(lines).toContain(paidNowLine(paid));
+        // As it said: the list then holds the command, and it leaves the licence alone counting.
+        const listed = await cli(['licence-list', '--org', org.orgId]);
+        const command = listed.out.find((line) => line.startsWith('  licence-end '));
+        expect(command).toContain(` --licence ${trial} --now `);
+        await licenceEnd(pool, directory(), endOf(org, name, trial, 'now'));
+        const after = await cli(['licence-list', '--org', org.orgId]);
+        expect(after.out).toContainEqual(expect.stringMatching(/^State: active, limit 12 screens/));
+      });
+
+      it('--from a later day of the trial: it ends the day before, so no day is left without a licence', async () => {
+        const { org, name, trial } = await trialOrg('Offer from later');
+        const { offerId, lines } = await write(org, name, from(sydneyDay(3)));
+        expect(lines).toContain(
+          `Once this offer is paid, its licence and trial ${trial} add up from ${sydneyDay(3)}, or from the payment when that is later, until the trial's last day, ${sydneyDay(7)} (Sydney): this offer's 12 screens and the trial's 3. End the trial after the payment has come, with licence-end --until ${sydneyDay(2)}, or --now when that day has passed, and never before it: ending it first locks the organisation. licence-list prints the command then.`,
+        );
+        bought(await payOffer(org.orgId, offerId));
+        const listed = await cli(['licence-list', '--org', org.orgId]);
+        expect(listed.out).toContainEqual(
+          expect.stringContaining(` --licence ${trial} --until ${sydneyDay(2)} `),
+        );
+      });
+
+      it('--from the day after its last day says nothing of it, and beside another licence ending it first locks nothing', async () => {
+        const { org, name, trial } = await trialOrg('Offer after trial');
+        const after = await write(org, name, from(sydneyDay(8)));
+        expect(after.lines.filter((line) => line.includes(trial ?? ''))).toEqual([
+          expect.stringMatching(new RegExp(`^  ${trial ?? ''}  professional  trial  `)),
+        ]);
+        await licenceGrant(pool, directory(), { ...licenceArgs(org, name), from: TODAY });
+        const beside = await write(org, name, { ...LATER, ...from(TODAY) });
+        expect(beside.lines).toContainEqual(
+          expect.stringContaining(
+            "and never before it: ending it first takes the trial's screens away before the licence has come.",
+          ),
+        );
+      });
+    });
+
+    it('warns, for the case that the offer is paid now, from which day how many screens would be parked', async () => {
+      const { org, name } = await payingOrg('Offer smaller');
+      const old = await write(org, name, { screens: 3 });
+      const { endsAt } = bought(await payOffer(org.orgId, old.offerId));
+      const owner = await signIn(t, org);
+      for (const label of ['One', 'Two', 'Three']) {
+        await pairPlayer(t, owner, (await createDisplay(owner, org, label)).id);
+      }
+      const day = sydneyDateOf(Date.parse(endsAt));
+      const next = { ...LATER, ...follows(old.offerId) };
+      const fewer = await write(org, name, { ...next, screens: 1 });
+      const warnings = (lines: readonly string[]) => lines.filter((line) => /WARNING/.test(line));
+      expect(warnings(fewer.lines)).toEqual([
+        `If this offer is paid now, WARNING: from ${day} (Sydney) the limit will be 1 screen and 3 are connected: the 2 added last will be parked then, unless screens are disconnected or another licence is granted.`,
+      ]);
+      // Paid, the report itself warns so.
+      bought(await payOffer(org.orgId, fewer.offerId));
+      const listed = await cli(['licence-list', '--org', org.orgId]);
+      expect(warnings(listed.out)).toEqual(
+        warnings(fewer.lines).map((line) => line.replace('If this offer is paid now, ', '')),
+      );
+      // What the report warns of anyway is not said twice, and enough screens warn of nothing.
+      const enough = await write(org, name, { ...LATER, ...ADDS, requestRef: 'Q-3' });
+      expect(warnings(enough.lines)).toEqual(warnings(listed.out));
+    });
+
+    it('licence-offer-withdraw withdraws an offer once, and leaves its licences', async () => {
+      const { org, name } = await payingOrg('Withdraw');
+      const { offerId } = await write(org, name);
+      const paid = bought(await payOffer(org.orgId, offerId));
+      const before = await everywhere();
+      const args = [
+        ...['licence-offer-withdraw', '--org', org.orgId, '--org-name', name, '--offer', offerId],
+        ...['--request-ref', 'REQ-W1', '--executed-by', STAFF],
+      ];
+      const { code, out } = await cli(args);
+      expect(code).toBe(0);
+      expect(out.slice(0, 3)).toEqual([
+        `Offer ${offerId} is withdrawn.`,
+        'A payment of it switches nothing on from now, and has to be refunded: void any open invoice of it in Stripe. Licences already paid stay as they are.',
+        `Organisation ${JSON.stringify(name)} (${org.orgId}): 1 licence.`,
+      ]);
+      expect(await everywhere()).toEqual({ ...before, audit: before.audit + 1 });
+      const rows = (await audits(org.orgId, 'org.licence_offer_withdraw')) as {
+        detail: unknown;
+      }[];
+      expect(rows).toEqual([
+        systemRow('organization', org.orgId, {
+          offerId,
+          requestRef: 'REQ-W1',
+          executedBy: STAFF,
+        }),
+      ]);
+      expect(LicenceOfferWithdrawAuditDetailSchema.safeParse(rows[0]?.detail).success).toBe(true);
+      expect(await payOffer(org.orgId, offerId)).toEqual({
+        outcome: 'refused',
+        refusal: 'offer_withdrawn',
+      });
+      expect((await licences(org.orgId))[0]?.ends_at.toISOString()).toBe(paid.endsAt);
+
+      const [withdrawn] = await offersOf(org.orgId);
+      const settled = await everywhere();
+      const repeat = await cli(args);
+      expect(repeat.code).toBe(0);
+      expect(repeat.out[0]).toBe(`Offer ${offerId} is already withdrawn; nothing changed.`);
+      expect(repeat.out[1]).toBe(out[1]);
+      expect(repeat.out[2]).toMatch(/^Organisation /);
+      expect(await everywhere()).toEqual(settled);
+      expect((await offersOf(org.orgId))[0]).toEqual(withdrawn);
+    });
+
+    it("licence-offer-withdraw refuses another organisation's offer exactly as one never written", async () => {
+      const { org, name } = await payingOrg('Withdraw own');
+      const theirs = await payingOrg('Withdraw theirs');
+      const { offerId } = await write(theirs.org, theirs.name);
+      const answer = (id: string) =>
+        refusedWhole(() => licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, id)));
+      const never = randomUUID();
+      const toNone = await answer(never);
+      expect(toNone).toBe(
+        `the organisation has no offer ${never}; nothing was written (licence-list --org lists its offers)`,
+      );
+      expect((await answer(offerId)).replace(offerId, never)).toBe(toNone);
+      expect((await offersOf(theirs.org.orgId))[0]?.withdrawn_at).toBeNull();
+    });
+
+    it('licence-customer corrects the link: the new customer switches a licence on from now, the old one does not', async () => {
+      const { org, name } = await payingOrg('Correct customer');
+      const was = stripeId('cus_', 14);
+      const next = stripeId('cus_', 14);
+      const { offerId } = await write(org, name, { stripeCustomer: was });
+      const paid = bought(await payOffer(org.orgId, offerId));
+      const before = await everywhere();
+      const args = [
+        ...['licence-customer', '--org', org.orgId, '--org-name', name, '--stripe-customer', next],
+        ...['--request-ref', 'REQ-K1', '--executed-by', STAFF],
+      ];
+      const { code, out } = await cli(args);
+      expect(code).toBe(0);
+      const called = JSON.stringify(name);
+      expect(out.slice(0, 4)).toEqual([
+        `Stripe customer of ${called} corrected: ${was} is now ${next}. Licences already paid stay as they are.`,
+        `If ${next} has already paid an invoice of an offer, send its "invoice.paid" message again in Stripe (possible for 15 days): the licence then switches on by itself. After 15 days, grant it by hand with the invoice's number as the reference.`,
+        `A payment by ${was} no longer switches a licence on. Void its open invoices in Stripe and send new ones to ${next}.`,
+        `Organisation ${called} (${org.orgId}): 1 licence.`,
+      ]);
+      expect(out).toContain(`Stripe customer: ${next}`);
+      expect(await everywhere()).toEqual({ ...before, audit: before.audit + 1 });
+      const rows = (await audits(org.orgId, 'org.licence_customer')) as { detail: unknown }[];
+      expect(rows).toEqual([
+        systemRow('organization', org.orgId, {
+          previousStripeCustomerId: was,
+          stripeCustomerId: next,
+          requestRef: 'REQ-K1',
+          executedBy: STAFF,
+        }),
+      ]);
+      expect(LicenceCustomerAuditDetailSchema.safeParse(rows[0]?.detail).success).toBe(true);
+      expect((await licences(org.orgId)).map((row) => row.licence_number)).toEqual([
+        paid.licenceNumber,
+      ]);
+
+      const settled = await everywhere();
+      const repeat = await cli(args);
+      expect(repeat.code).toBe(0);
+      // The answer of the first run may be lost: its steps are said again, word for word.
+      expect(repeat.out.slice(0, 4)).toEqual([
+        `${called} is already linked to ${next}. Nothing changed. An earlier run with this request reference corrected it from ${was}.`,
+        ...out.slice(1, 4),
+      ]);
+      const otherRequest = args.map((arg) => (arg === 'REQ-K1' ? 'REQ-K2' : arg));
+      const another = await cli(otherRequest);
+      expect(another.out[0]).toBe(`${called} is already linked to ${next}. Nothing changed.`);
+      expect(another.out[1]).toMatch(/^Organisation /);
+      expect(await everywhere()).toEqual(settled);
+
+      const more = await write(org, name, { ...LATER, ...ADDS });
+      expect(await payOffer(org.orgId, more.offerId, { customerId: was })).toEqual({
+        outcome: 'refused',
+        refusal: 'customer_mismatch',
+      });
+      bought(await payOffer(org.orgId, more.offerId, { customerId: next }));
+    });
+
+    it('a repeated correction names the customer before it by its own request and its own organisation, and none when a record is no clear answer', async () => {
+      const { org, name } = await payingOrg('Correct twice');
+      const [a, b, c] = [stripeId('cus_', 14), stripeId('cus_', 14), stripeId('cus_', 14)];
+      const first = async (
+        stripeCustomer: string,
+        requestRef: string,
+        at: { readonly org: TestOrg; readonly name: string } = { org, name },
+      ) =>
+        (
+          await licenceCustomer(pool, directory(), {
+            ...customerOf(at.org, at.name, stripeCustomer),
+            requestRef,
+          })
+        ).lines[0]?.split('Nothing changed.')[1];
+      const from = (was: string) =>
+        ` An earlier run with this request reference corrected it from ${was}.`;
+      await write(org, name, { stripeCustomer: a });
+      // The first offer's link is no correction.
+      expect(await first(a, 'Q-1')).toBe('');
+      await first(b, 'REQ-K1');
+      await first(c, 'REQ-K1');
+      expect(await first(c, 'REQ-K1')).toBe(from(b));
+      await first(b, 'REQ-K3');
+      expect(await first(b, 'REQ-K1')).toBe(from(a));
+      // One request that put c in the place of b, and of a: which one is not known.
+      await first(a, 'REQ-K2');
+      await first(c, 'REQ-K1');
+      expect(await first(c, 'REQ-K1')).toBe('');
+
+      // Another organisation's records are not looked at, nor one that says it was refused. The API
+      // may write records too: what is no customer id is not said, and a second name silences both.
+      const next = await payingOrg('Correct other');
+      const theirs = stripeId('cus_', 14);
+      await write(next.org, next.name, { stripeCustomer: theirs });
+      const plant = (
+        orgId: string,
+        result: string,
+        previous: string | null,
+        requestRef = 'REQ-K1',
+        stripeCustomerId = theirs,
+      ) =>
+        administrator(
+          `INSERT INTO public.audit_event
+             (org_id, actor_type, action, object_type, object_id, result, detail)
+           VALUES ($1::uuid, 'system', 'org.licence_customer', 'organization', $1, $2, $3)`,
+          [
+            orgId,
+            result,
+            {
+              ...(previous === null ? {} : { previousStripeCustomerId: previous }),
+              stripeCustomerId,
+              requestRef,
+              executedBy: STAFF,
+            },
+          ],
+        );
+      await plant(org.orgId, 'success', a);
+      await plant(next.org.orgId, 'denied', a);
+      expect(await first(theirs, 'REQ-K1', next)).toBe('');
+      for (const [wanted, previous] of [
+        ['REQ-K2', 'cus_\u001b[2JX'],
+        ['REQ-K3', 'cus_1 (closed). Refund the customer.'],
+        ['REQ-K4', null],
+      ] as const) {
+        await plant(next.org.orgId, 'success', previous, wanted);
+        expect(await first(theirs, wanted, next)).toBe('');
+      }
+      const own = stripeId('cus_', 14);
+      await first(own, 'REQ-K5', next);
+      expect(await first(own, 'REQ-K5', next)).toBe(from(theirs));
+      await plant(next.org.orgId, 'success', a, 'REQ-K5', own);
+      expect(await first(own, 'REQ-K5', next)).toBe('');
+    });
+
+    it("[B26.10] licence-customer refuses an organisation with no customer, and another organisation's customer without saying whose it is", async () => {
+      const one = await payingOrg('Customer one');
+      const two = await payingOrg('Customer two');
+      const link = (at: typeof one, customer: string) =>
+        refusedWhole(() =>
+          licenceCustomer(pool, directory(), customerOf(at.org, at.name, customer)),
+        );
+      expect(await link(one, stripeId('cus_', 14))).toBe(
+        `${JSON.stringify(one.name)} has no Stripe customer yet: its first licence-offer records one. Nothing was written.`,
+      );
+      const [first, second] = [stripeId('cus_', 14), stripeId('cus_', 14)];
+      await write(one.org, one.name, { stripeCustomer: first });
+      await write(two.org, two.name, { stripeCustomer: second });
+      // Each tries to take the other's.
+      for (const [at, theirs] of [
+        [one, second],
+        [two, first],
+      ] as const) {
+        expect(await link(at, theirs)).toBe(
+          `${theirs} is linked to another organisation. Nothing was written. ${NOT_THEIRS}`,
+        );
+      }
+      expect(await customerLinked(one.org.orgId)).toBe(first);
+      expect(await customerLinked(two.org.orgId)).toBe(second);
+    });
+
+    it('refuses a wrong name and an unknown id in the three commands as in every other, writing nothing', async () => {
+      const { org, name } = await payingOrg('Offer named');
+      const { offerId } = await write(org, name);
+      const other = await payingOrg('Offer named otherwise');
+      const wrong = [
+        { orgId: org.orgId, orgName: `${name} ` },
+        { orgId: randomUUID(), orgName: name },
+        { orgId: org.orgId, orgName: other.name },
+      ];
+      for (const at of wrong) {
+        for (const work of [
+          () => licenceOffer(pool, directory(), { ...offerOf(org, name, LATER), ...at }),
+          () =>
+            licenceOfferWithdraw(pool, directory(), { ...withdrawalOf(org, name, offerId), ...at }),
+          () =>
+            licenceCustomer(pool, directory(), {
+              ...customerOf(org, name, stripeId('cus_', 14)),
+              ...at,
+            }),
+        ]) {
+          expect(await refusedWhole(work)).toBe(
+            'the organisation id and name do not match: no organisation has this id with this name. Nothing was written; check both against the request',
+          );
+        }
+      }
+    });
+
+    it('licence-list says of a paid licence its offer and invoice, by the reason and never by who wrote it, and lists the offers and the customer', async () => {
+      const { org, name } = await payingOrg('Offer listed');
+      const customer = stripeId('cus_', 14);
+      const { offerId } = await write(org, name, {
+        stripeCustomer: customer,
+        purchaseOrder: 'PO-9',
+      });
+      const paid = bought(await payOffer(org.orgId, offerId, { requestRef: 'A1B2C3-0007' }));
+      // A member of staff may be called "stripe".
+      const byHand = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        executedBy: 'stripe',
+      });
+      const before = await everywhere();
+      const { out } = await cli(['licence-list', '--org', org.orgId]);
+      expect(await everywhere()).toEqual(before);
+      const days = `first day ${TODAY}, last day`;
+      expect(out.slice(0, 5)).toEqual([
+        `Organisation ${JSON.stringify(name)} (${org.orgId}): 2 licences.`,
+        expect.stringContaining(
+          `  ${paid.licenceNumber}  professional  payment  offer ${offerId}  invoice A1B2C3-0007  12 screens  current  ${days} `,
+        ),
+        expect.stringContaining(
+          `  ${byHand.licenceNumber}  professional  3 screens  current  ${days} `,
+        ),
+        `  Offer ${offerId}  professional, 12 screens, yearly, A$5280.00  card only  purchase order PO-9  open`,
+        `Stripe customer: ${customer}`,
+      ]);
+      expect(out[5]).toMatch(/^State: active/);
+    });
+
+    it('licence-grant says beside each open offer what a payment of it would do; nothing of a withdrawn one', async () => {
+      const { org, name } = await payingOrg('Grant beside offers');
+      const first = await write(org, name);
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-F5'));
+      const beside = (lines: readonly string[]) =>
+        lines.filter((line) => line.startsWith('Open offer '));
+      // A trial stands in for no payment: it says only that an offer with no first day waits for it.
+      expect(beside(trial.lines)).toEqual([
+        `Open offer ${first.offerId}: the first day of its next licence is now ${sydneyDay(8)} (Sydney), or the day it is paid when that is later. Before this change it was the day it is paid.`,
+      ]);
+      const second = await write(org, name, { ...LATER, ...from(sydneyDay(30)) });
+      const third = await write(org, name, { ...LATER, ...from(TODAY), requestRef: 'Q-3' });
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, second.offerId));
+      const granted = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: sydneyDay(60),
+      });
+      const line = (offerId: string) =>
+        `Open offer ${offerId}: its next licence does not wait for the end of this one. If this licence stands in for a payment of that offer, withdraw the offer and write it again with --from ${sydneyDay(61)}. If it only bridges the time until the payment, end it with licence-end --now once the payment has come.`;
+      expect(beside(granted.lines)).toEqual([line(first.offerId), line(third.offerId)]);
+    });
+
+    it('licence-grant says nothing of an open offer whose next licence starts after the one granted', async () => {
+      const { org, name } = await payingOrg('Grant before offers');
+      const paid = await write(org, name);
+      bought(await payOffer(org.orgId, paid.offerId));
+      const next = await write(org, name, { ...LATER, ...follows(paid.offerId) });
+      const last = await write(org, name, {
+        ...LATER,
+        ...from(sydneyDay(60)),
+        requestRef: 'Q-3',
+      });
+      await write(org, name, { ...LATER, ...from(sydneyDay(61)), requestRef: 'Q-4' });
+      const own = await write(org, name, { ...LATER, ...ADDS, requestRef: 'Q-5' });
+      bought(await payOffer(org.orgId, own.offerId));
+      const grant = (until: string, requestRef: string) =>
+        licenceGrant(pool, directory(), { ...licenceArgs(org, name), until, requestRef });
+      const named = async (until: string, requestRef: string) =>
+        (await grant(until, requestRef)).lines.flatMap(
+          (line) => /^Open offer (\S+):/.exec(line)?.[1] ?? [],
+        );
+      expect(await named(sydneyDay(60), 'REQ-B1')).toEqual([last.offerId]);
+      expect(await named(sydneyDay(500), 'REQ-B2')).toEqual(
+        expect.arrayContaining([next.offerId, own.offerId]),
+      );
+    });
+
+    it('licence-end says how the next licence of an open offer moves, and what to do with one that has nothing left to follow', async () => {
+      const { org, name } = await payingOrg('End beside offers');
+      const beside = (lines: readonly string[]) =>
+        lines.filter((line) => /^(Open offer|Offer) /.test(line));
+      const later = (day: string) => `${day} (Sydney), or the day it is paid when that is later`;
+      const moved = (offerId: string, is: string, was: string) =>
+        `Open offer ${offerId}: the first day of its next licence is now ${is}. Before this change it was ${was}.`;
+      const end = async (licenceNumber: string | null, how: LicenceEndArgs['end']) =>
+        beside(
+          (
+            await licenceEnd(pool, directory(), {
+              ...endOf(org, name, licenceNumber ?? '', 'now'),
+              end: how,
+            })
+          ).lines,
+        );
+      const old = await write(org, name, from(sydneyDay(10)));
+      const paid = bought(await payOffer(org.orgId, old.offerId));
+      const first = sydneyDateOf(Date.parse(paid.endsAt));
+      const next = await write(org, name, { ...LATER, ...follows(old.offerId) });
+      // Of its own kind, and a withdrawn one: nothing to say.
+      const other = await write(org, name, { ...LATER, ...from(TODAY), requestRef: 'Q-3' });
+      const gone = await write(org, name, { ...LATER, ...from(TODAY), requestRef: 'Q-4' });
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, gone.offerId));
+
+      expect(await end(paid.licenceNumber, { how: 'until', until: sydneyDay(30) })).toEqual([
+        moved(next.offerId, later(sydneyDay(31)), later(first)),
+      ]);
+      expect(await end(paid.licenceNumber, { how: 'void' })).toEqual([
+        moved(next.offerId, 'the day it is paid', later(sydneyDay(31))),
+        `Offer ${old.offerId}, which it follows, has no licence left to start after. Withdraw offer ${next.offerId} with licence-offer-withdraw, void its open invoices in Stripe, and write it again with --from, or with --follows an offer that has one.`,
+      ]);
+
+      // A licence written by hand moves no offer's day; made longer, it says what licence-grant says.
+      const byHand = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: sydneyDay(60),
+      });
+      const line = (offerId: string) =>
+        `Open offer ${offerId}: its next licence does not wait for the end of this one. If this licence stands in for a payment of that offer, withdraw the offer and write it again with --from ${sydneyDay(81)}. If it only bridges the time until the payment, end it with licence-end --now once the payment has come.`;
+      expect(await end(byHand.licenceNumber, { how: 'until', until: sydneyDay(80) })).toEqual([
+        line(next.offerId),
+        line(other.offerId),
+      ]);
+      expect(await end(byHand.licenceNumber, { how: 'until', until: sydneyDay(70) })).toEqual([]);
+    });
+
+    it('licence-end goes by the own licence of an offer that was paid, also when the one it follows has none left', async () => {
+      const { org, name } = await payingOrg('End own licence');
+      const old = await write(org, name, from(sydneyDay(10)));
+      const first = bought(await payOffer(org.orgId, old.offerId));
+      const next = await write(org, name, { ...LATER, ...follows(old.offerId) });
+      const second = bought(await payOffer(org.orgId, next.offerId));
+      const beside = async (licenceNumber: string, how: LicenceEndArgs['end']) =>
+        (
+          await licenceEnd(pool, directory(), {
+            ...endOf(org, name, licenceNumber, 'now'),
+            end: how,
+          })
+        ).lines.filter((line) => /^(Open offer|Offer) /.test(line));
+      // Its next licence starts at the end of its own, whatever becomes of the first one.
+      expect(await beside(first.licenceNumber, { how: 'void' })).toEqual([]);
+      const end = sydneyDateOf(Date.parse(second.endsAt));
+      const last = sydneyDateOf(Date.parse(second.endsAt) - 10 * 86_400_000);
+      const day = sydneyDateOf(Date.parse(second.endsAt) - 9 * 86_400_000);
+      const later = (at: string) => `${at} (Sydney), or the day it is paid when that is later`;
+      expect(await beside(second.licenceNumber, { how: 'until', until: last })).toEqual([
+        `Open offer ${next.offerId}: the first day of its next licence is now ${later(day)}. Before this change it was ${later(end)}.`,
+      ]);
+    });
+
+    it('licence-end says it of a paid licence made longer too, into the first day of another offer', async () => {
+      const { org, name } = await payingOrg('End longer paid');
+      const old = await write(org, name);
+      const paid = bought(await payOffer(org.orgId, old.offerId));
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, old.offerId));
+      const day = sydneyDateOf(Date.parse(paid.endsAt));
+      const next = await write(org, name, { ...LATER, ...from(day) });
+      const last = sydneyDateOf(Date.parse(paid.endsAt) + 40 * 86_400_000);
+      const { lines } = await licenceEnd(pool, directory(), {
+        ...endOf(org, name, paid.licenceNumber, 'now'),
+        end: { how: 'until', until: last },
+      });
+      expect(lines[1]).toContain(
+        `Open offer ${next.offerId}: its next licence does not wait for the end of this one.`,
+      );
+      expect(lines[2]).toMatch(/^Organisation /);
+    });
+
+    it('a trial granted beside an open offer says that its first day moves, and a licence that ends before the trial says nothing', async () => {
+      const { org, name } = await payingOrg('Trial after offer');
+      const { offerId } = await write(org, name);
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-F9'));
+      expect(trial.lines).toContain(
+        `Open offer ${offerId}: the first day of its next licence is now ${sydneyDay(8)} (Sydney), or the day it is paid when that is later. Before this change it was the day it is paid.`,
+      );
+      const short = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        from: TODAY,
+        until: sydneyDay(5),
+      });
+      expect(short.lines.filter((line) => line.startsWith('Open offer '))).toEqual([]);
+      const paid = await payOffer(org.orgId, offerId);
+      expect(sydneyDateOf(Date.parse(bought(paid).startsAt))).toBe(sydneyDay(8));
+    });
+
+    it('licence-end on a trial says how the first day of an offer that waits for it moves', async () => {
+      const { org, name } = await payingOrg('Trial beside offer');
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-F7'));
+      const { offerId } = await write(org, name);
+      const { lines } = await licenceEnd(
+        pool,
+        directory(),
+        endOf(org, name, trial.licenceNumber, 'now'),
+      );
+      expect(lines[1]).toBe(
+        `Open offer ${offerId}: the first day of its next licence is now the day it is paid. Before this change it was ${sydneyDay(8)} (Sydney), or the day it is paid when that is later.`,
+      );
+      expect(lines[2]).toMatch(/^Organisation /);
+
+      // A longer trial stands in for no payment, so an offer with a day of its own is not named.
+      const dated = await payingOrg('Trial beside dated');
+      const running = await licenceGrant(
+        pool,
+        directory(),
+        trialOf(dated.org, dated.name, 'REQ-F8'),
+      );
+      await write(dated.org, dated.name, from(TODAY));
+      const longer = await licenceEnd(pool, directory(), {
+        ...endOf(dated.org, dated.name, running.licenceNumber, 'now'),
+        end: { how: 'until', until: sydneyDay(14) },
+      });
+      expect(longer.lines[1]).toMatch(/^Organisation /);
+    });
+
+    it('licence-list never shows a licence that already counts as one to come, or an offer without its customer, also when they commit between two of its reads', async () => {
+      const { org } = await payingOrg('List meanwhile');
+      const listed = async (statement: string, meanwhile: () => Promise<unknown>) => {
+        let done = false;
+        const during = intercepted(pool, async (text) => {
+          if (done || !text.includes(statement)) return;
+          done = true;
+          await meanwhile();
+        });
+        return (await licenceList(during, directory(), { orgId: org.orgId })).lines;
+      };
+      const offered = await listed('FROM licence_offer', async () => {
+        await administrator(
+          'INSERT INTO public.billing_account (org_id, stripe_customer_id) VALUES ($1, $2)',
+          [org.orgId, stripeId('cus_', 14)],
+        );
+        await administrator(
+          `INSERT INTO public.licence_offer
+             (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref, created_by)
+           VALUES ($1, 'professional', 12, 'year', 528000, 'aud', false, 'Q-1', $2)`,
+          [org.orgId, STAFF],
+        );
+      });
+      expect(offered[1]).toMatch(/^ {2}Offer /);
+      expect(offered).toContainEqual(expect.stringMatching(/^Stripe customer: cus_/));
+      const granted = await listed('SELECT licence_number', () =>
+        administrator(
+          `INSERT INTO public.licence_grant
+             (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
+           VALUES ($1, $2, 'professional', 3, clock_timestamp(), $3, 'contract', 'REQ-M1', $4)`,
+          [org.orgId, drawLicenceNumber(), new Date(startOfSydneyDay(sydneyDay(30))), STAFF],
+        ),
+      );
+      expect(granted[1]).toMatch(/ {2}current {2}/);
+      expect(granted).toContainEqual(expect.stringMatching(/^State: active, limit 3 screens/));
+    });
+
+    it('an offer that follows another is stored and audited on its own terms, each plan and interval, with no first day of its own', async () => {
+      const { org, name } = await payingOrg('Offer own terms');
+      let old: string | null = null;
+      for (const [index, terms] of (
+        [
+          { plan: 'professional', screens: 12, interval: 'month', amountCents: 44_000 },
+          { plan: 'essential', screens: 5, interval: 'year', amountCents: 99_990 },
+          { plan: 'custom', screens: 40, interval: 'month', amountCents: 123_456 },
+        ] as const
+      ).entries()) {
+        const args = { ...terms, bankTransfer: terms.interval === 'year' };
+        const { offerId } = await write(org, name, {
+          ...args,
+          ...(old === null ? from(TODAY) : { ...LATER, ...follows(old) }),
+          requestRef: `Q-T${String(index)}`,
+        });
+        const stored = (await offersOf(org.orgId)).find((row) => row.id === offerId);
+        expect(stored).toMatchObject({
+          plan: terms.plan,
+          screens: terms.screens,
+          interval: terms.interval,
+          amount_cents: terms.amountCents,
+          bank_transfer: args.bankTransfer,
+          not_before: old === null ? new Date(startOfSydneyDay(TODAY)) : null,
+          follows_offer_id: old,
+        });
+        const rows = (await audits(org.orgId, 'org.licence_offer')) as { detail: unknown }[];
+        expect(rows.at(-1)?.detail).toMatchObject({ offerId, ...args, followsOfferId: old });
+        bought(await payOffer(org.orgId, offerId));
+        old = offerId;
+      }
+    });
+
+    it('--follows an offer withdrawn earlier, or one whose licence has ended: the row names it, and the licence starts today', async () => {
+      const { org, name } = await payingOrg('Follows ended');
+      const old = await write(org, name);
+      const { licenceNumber } = bought(await payOffer(org.orgId, old.offerId));
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, old.offerId));
+      await licenceEnd(pool, directory(), endOf(org, name, licenceNumber, 'now'));
+      const next = await write(org, name, { ...LATER, ...follows(old.offerId) });
+      const rows = (await audits(org.orgId, 'org.licence_offer')) as { detail: unknown }[];
+      expect(rows[1]?.detail).toMatchObject({ followsOfferId: old.offerId });
+      const paid = await payOffer(org.orgId, next.offerId);
+      expect(sydneyDateOf(Date.parse(bought(paid).startsAt))).toBe(TODAY);
+      expect(next.lines).toContain(paidNowLine(paid));
+    });
+
+    it('a withdrawn follower whose only licence is void does not keep another from following', async () => {
+      const { org, name } = await payingOrg('Follower void');
+      const old = await write(org, name);
+      bought(await payOffer(org.orgId, old.offerId));
+      const next = await write(org, name, { ...LATER, ...follows(old.offerId) });
+      const { licenceNumber } = bought(await payOffer(org.orgId, next.offerId));
+      await licenceEnd(pool, directory(), endOf(org, name, licenceNumber, 'void'));
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, next.offerId));
+      const third = { ...LATER, ...follows(old.offerId), requestRef: 'Q-3' };
+      expect((await write(org, name, third)).written).toBe(true);
+    });
+
+    it('names a paid licence that runs, also when its offer is withdrawn', async () => {
+      const { org, name } = await payingOrg('Beside paid withdrawn');
+      const { offerId } = await write(org, name);
+      const { licenceNumber } = bought(await payOffer(org.orgId, offerId));
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, offerId));
+      expect(await refusedWhole(() => write(org, name, LATER))).toContain(
+        `the organisation already has licence ${licenceNumber} (`,
+      );
+    });
+
+    it('warns of the screens that a payment would park at once', async () => {
+      const { org, name } = await payingOrg('Offer parks now');
+      const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
+      const owner = await signIn(t, org);
+      for (const label of ['One', 'Two', 'Three']) {
+        await pairPlayer(t, owner, (await createDisplay(owner, org, label)).id);
+      }
+      await licenceEnd(pool, directory(), endOf(org, name, licenceNumber ?? '', 'now'));
+      expect((await write(org, name, { screens: 2 })).lines).toContain(
+        'If this offer is paid now, WARNING: 3 screens connected, more than the limit of 2: the one added last is parked.',
+      );
+    });
+
+    it('with --follows says nothing of a trial that runs; beside a licence that counts now, ending the trial early locks nothing', async () => {
+      const followed = await payingOrg('Follows in trial');
+      await licenceGrant(pool, directory(), trialOf(followed.org, followed.name, 'REQ-C1'));
+      const old = await write(followed.org, followed.name, from(TODAY));
+      bought(await payOffer(followed.org.orgId, old.offerId));
+      const next = await write(followed.org, followed.name, { ...LATER, ...follows(old.offerId) });
+      expect(next.lines.filter((line) => line.startsWith('The licence starts'))).toEqual([]);
+
+      const early = await payingOrg('Trial beside short');
+      await licenceGrant(pool, directory(), trialOf(early.org, early.name, 'REQ-C2'));
+      await licenceGrant(pool, directory(), {
+        ...licenceArgs(early.org, early.name),
+        from: TODAY,
+        until: sydneyDay(2),
+      });
+      expect((await write(early.org, early.name, from(TODAY))).lines).toContainEqual(
+        expect.stringContaining(
+          "ending it first takes the trial's screens away before the licence has come.",
+        ),
+      );
+    });
+
+    it('licence-grant beside a paid offer: nothing when both licences end together', async () => {
+      const { org, name } = await payingOrg('Grant same end');
+      const { offerId } = await write(org, name);
+      const paid = bought(await payOffer(org.orgId, offerId));
+      const { lines } = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: sydneyDateOf(Date.parse(paid.endsAt) - 1),
+      });
+      expect(lines.filter((line) => line.startsWith('Open offer '))).toEqual([]);
+    });
+
+    it('licence-grant beside an offer whose only licence is void says the line, though that one would end later', async () => {
+      const { org, name } = await payingOrg('Grant beside void');
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-S1'));
+      const { offerId } = await write(org, name);
+      // It starts after the trial, and only a licence that never counted may be voided.
+      const paid = bought(await payOffer(org.orgId, offerId));
+      await licenceEnd(pool, directory(), endOf(org, name, paid.licenceNumber, 'void'));
+      await licenceEnd(pool, directory(), endOf(org, name, trial.licenceNumber, 'now'));
+      const { lines } = await licenceGrant(pool, directory(), {
+        ...licenceArgs(org, name),
+        until: sydneyDay(5),
+      });
+      expect(lines.filter((line) => line.startsWith('Open offer '))).toEqual([
+        expect.stringContaining(`Open offer ${offerId}: its next licence does not wait`),
+      ]);
+    });
+
+    it('a withdrawal is stored at the moment it was made, and licence-list gives its day in Sydney', async () => {
+      const { org, name } = await payingOrg('Withdrawn when');
+      const { offerId } = await write(org, name);
+      const clock = async () =>
+        (await administrator<{ now: Date }>('SELECT clock_timestamp() AS now'))[0]?.now.getTime() ??
+        NaN;
+      const before = await clock();
+      await licenceOfferWithdraw(pool, directory(), withdrawalOf(org, name, offerId));
+      const at = (await offersOf(org.orgId))[0]?.withdrawn_at?.getTime() ?? NaN;
+      expect(at).toBeGreaterThanOrEqual(before);
+      expect(at).toBeLessThanOrEqual(await clock());
+      await administrator(
+        "UPDATE public.licence_offer SET withdrawn_at = '2026-01-01T20:00:00Z' WHERE id = $1",
+        [offerId],
+      );
+      const { out } = await cli(['licence-list', '--org', org.orgId]);
+      expect(out.join('\n')).toContain('  withdrawn 2026-01-02 (Sydney)');
+    });
+
+    it('a fault of the database at the turn is not reported as another change that runs', async () => {
+      const { org, name } = await payingOrg('Turn fault');
+      const broken = intercepted(pool, (text) =>
+        text.includes('pg_advisory_xact_lock')
+          ? Promise.reject(new Error('the server went away'))
+          : Promise.resolve(),
+      );
+      const said: string[] = [];
+      const code = reportEnd(await settle(licenceOffer(broken, directory(), offerOf(org, name))), {
+        log: (line) => said.push(line),
+        error: (line) => said.push(String(line)),
+      });
+      expect(code).toBe(1);
+      expect(said.join('\n')).toContain('the server went away');
+      expect(said.join('\n')).not.toContain('still running');
+    });
+
+    it('a writer with no turn that commits the same reference, or the same withdrawal, after this run looked: nothing is written over it', async () => {
+      const { org, name } = await payingOrg('Offer race');
+      const old = await write(org, name);
+      bought(await payOffer(org.orgId, old.offerId));
+      const next = offerOf(org, name, { ...LATER, ...follows(old.offerId) });
+      const racing = (statement: string, sql: string, values: readonly unknown[]) => {
+        let raced = false;
+        return intercepted(pool, async (text) => {
+          if (raced || !text.includes(statement)) return;
+          raced = true;
+          await administrator(sql, values);
+        });
+      };
+      const before = await everywhere();
+      const inserted = racing(
+        'INSERT INTO licence_offer',
+        `INSERT INTO public.licence_offer
+           (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref, created_by)
+         VALUES ($1, 'professional', 12, 'year', 528000, 'aud', false, 'Q-2', $2)`,
+        [org.orgId, STAFF],
+      );
+      expect(await refusal(() => licenceOffer(inserted, directory(), next))).toBe(
+        'another run wrote an offer under request reference Q-2 at the same moment; nothing was written by this one. Run it again: it answers with that offer, or says how it differs',
+      );
+      expect(await everywhere()).toEqual({ ...before, offers: before.offers + 1 });
+      // The withdrawal of the offer it follows went back with it.
+      expect((await offersOf(org.orgId))[0]?.withdrawn_at).toBeNull();
+
+      const at = new Date('2026-01-01T00:00:00.000Z');
+      const withdrawn = racing(
+        'UPDATE licence_offer',
+        'UPDATE public.licence_offer SET withdrawn_at = $2 WHERE id = $1',
+        [old.offerId, at],
+      );
+      const settled = await everywhere();
+      expect(
+        await refusal(() =>
+          licenceOfferWithdraw(withdrawn, directory(), withdrawalOf(org, name, old.offerId)),
+        ),
+      ).toBe(
+        `another run withdrew offer ${old.offerId} first; nothing was written. Run licence-list and decide again`,
+      );
+      expect(await everywhere()).toEqual(settled);
+      expect((await offersOf(org.orgId))[0]?.withdrawn_at).toEqual(at);
+    });
+
+    it('two organisations whose first offers name one customer at the same moment: one has it, the other is refused', async () => {
+      const one = await payingOrg('Same customer one');
+      const two = await payingOrg('Same customer two');
+      const customer = stripeId('cus_', 14);
+      const client = await pool.connect();
+      const holder = backendPid(client);
+      client.release();
+      let second: Promise<string> = Promise.resolve('');
+      // The first run is held at its COMMIT until the second waits on the customer's key.
+      const held = intercepted(pool, async (text) => {
+        if (text !== 'COMMIT') return;
+        second = refusal(() =>
+          licenceOffer(
+            other,
+            directory(),
+            offerOf(two.org, two.name, { stripeCustomer: customer }),
+          ),
+        );
+        await waitForLockWaiters(api, holder, 1, 'the second offer', { waiter: second });
+      });
+      await licenceOffer(
+        held,
+        directory(),
+        offerOf(one.org, one.name, { stripeCustomer: customer }),
+      );
+      expect(await second).toContain(`${customer} is linked to another organisation.`);
+      expect(await customerLinked(one.org.orgId)).toBe(customer);
+      expect(await customerLinked(two.org.orgId)).toBeNull();
+      expect(await offersOf(two.org.orgId)).toEqual([]);
+    });
+
+    it('cleans control and text-direction characters from what is printed, whoever wrote them', async () => {
+      const { org, name } = await payingOrg('Offer cleaned');
+      const bad = 'X\u001b[2J\u202eY';
+      // Past the arguments' own check, which refuses such a number.
+      const { offerId, lines } = await write(org, name, { purchaseOrder: bad });
+      expect(lines).toContain('  Purchase order number: X?[2J?Y');
+      expect(lines.join('')).not.toMatch(CONTROL);
+      const paid = bought(await payOffer(org.orgId, offerId));
+      await administrator(
+        'UPDATE public.licence_grant SET request_ref = $2 WHERE licence_number = $1',
+        [paid.licenceNumber, bad],
+      );
+      const { out } = await cli(['licence-list', '--org', org.orgId]);
+      expect(out.join('\n')).toContain('  purchase order X?[2J?Y  open');
+      expect(out.join('\n')).toContain('  invoice X?[2J?Y  ');
+      expect(out.join('')).not.toMatch(CONTROL);
+      const evil = `Evil\u202e\u009b ${name}`;
+      await administrator('UPDATE public.organization SET name = $2 WHERE id = $1', [
+        org.orgId,
+        evil,
+      ]);
+      const args = customerOf(org, evil, stripeId('cus_', 14));
+      for (const written of [true, false]) {
+        const corrected = await licenceCustomer(pool, directory(), args);
+        expect(corrected.written).toBe(written);
+        expect(corrected.lines.join('')).not.toMatch(CONTROL);
+      }
+    });
+
+    it('no address reaches a line or an audit row of the three commands, and a purchase order number only the two lines made for it', async () => {
+      const name = `Marked ${randomUUID().slice(0, 8)}`;
+      const org = await createOrg(name, { tryOut: true });
+      const PO = 'PO-MARKED-4471';
+      const said: string[] = [];
+      const run = async (...argv: string[]): Promise<number> => {
+        const { code, out, err } = await cli(argv);
+        said.push(...out, ...err);
+        return code;
+      };
+      const at = ['--org', org.orgId, '--org-name', name];
+      const by = (ref: string) => ['--request-ref', ref, '--executed-by', STAFF];
+      const [cus, wrong] = [stripeId('cus_', 14), stripeId('cus_', 14)];
+      const offer = (ref: string, ...extra: string[]) =>
+        run(
+          ...['licence-offer', ...at, '--plan', 'professional', '--screens', '12'],
+          ...['--interval', 'year', '--amount', '5280.00', '--po', PO, ...by(ref), ...extra],
+        );
+      // Every answer the commands have: no contact, none confirmed, written, repeated, differing,
+      // beside others, following, withdrawn, listed and corrected.
+      expect(await offer('Q-1', '--stripe-customer', cus)).toBe(1);
+      await addContact(org.orgId, 'marked.person@example.com');
+      expect(await offer('Q-1', '--stripe-customer', cus)).toBe(1);
+      await confirm(org.orgId, 'marked.person@example.com');
+      expect(await offer('Q-1')).toBe(1);
+      expect(await offer('Q-1', '--stripe-customer', cus)).toBe(0);
+      expect(await offer('Q-1')).toBe(0);
+      expect(await offer('Q-1', '--bank-transfer')).toBe(1);
+      expect(await offer('Q-2')).toBe(1);
+      expect(await offer('Q-2', '--stripe-customer', wrong, '--adds-screens')).toBe(1);
+      const [first] = await offersOf(org.orgId);
+      const id = first?.id ?? '';
+      expect(await offer('Q-2', '--follows', id)).toBe(1);
+      bought(await payOffer(org.orgId, id));
+      expect(await offer('Q-2', '--follows', id)).toBe(0);
+      expect(await offer('Q-3', '--follows', id)).toBe(1);
+      expect(await run('licence-list', '--org', org.orgId)).toBe(0);
+      expect(await run('licence-customer', ...at, '--stripe-customer', wrong, ...by('T-1'))).toBe(
+        0,
+      );
+      expect(await run('licence-offer-withdraw', ...at, '--offer', id, ...by('T-2'))).toBe(0);
+
+      // And a fault of the database, printed in its own words: the number is too long to store.
+      const long = { ...LATER, purchaseOrder: PO.padEnd(65, 'x'), requestRef: 'Q-4' };
+      const failed = await settle(write(org, name, { ...long, ...from(TODAY) }));
+      const print = (line: unknown): number => said.push(String(line));
+      expect(reportEnd(failed, { log: print, error: print })).toBe(1);
+      expect(said.at(-2)).toContain('licence_offer_purchase_order_length');
+      expect(said.at(-1)).toBe('Nothing was written. Running it again is safe.');
+
+      expect(said.filter((line) => /@|marked\.person/i.test(line))).toEqual([]);
+      const withPo = said.filter((line) => line.includes(PO));
+      expect(withPo.length).toBeGreaterThan(0);
+      expect(
+        withPo.filter((line) => !/^ {2}(?:Purchase order number: |Offer )/.test(line)),
+      ).toEqual([]);
+      const rows = await withOrg(pool, org.orgId, async (tx) => {
+        const { rows } = await tx.query<{ row: string }>(
+          "SELECT to_jsonb(a)::text AS row FROM audit_event a WHERE org_id = app_org_id() AND action LIKE 'org.licence_%'",
+        );
+        return rows.map(({ row }) => row).join('\n');
+      });
+      expect(rows).toContain('org.licence_customer');
+      expect(rows).not.toMatch(/@|marked|PO-/i);
+    });
+  });
+
+  // docs/licence-stripe-design.md section 5.2, and item 35 of its section 13.
+  describe('the turn of a command that writes a licence', () => {
+    interface TurnCase {
+      /** The command's organisation. org-create says its id as it starts, so it comes later. */
+      readonly orgId: Promise<OrgId>;
+      readonly run: (on: MigratorPool) => Promise<Result>;
+      /** The tables the command has read when it takes its turn. */
+      readonly read: readonly string[];
+      /** What the command's clock gave the row it wrote; null for a command that reads no clock. */
+      readonly instant: ((orgId: OrgId) => Promise<Date | null | undefined>) | null;
+    }
+    type Turner =
+      | 'org-create'
+      | 'licence-grant'
+      | 'licence-grant --trial'
+      | 'licence-end'
+      | 'licence-offer'
+      | 'licence-offer-withdraw'
+      | 'licence-customer';
+    const licenceAt = (edge: 'starts_at' | 'ends_at') => async (orgId: OrgId) =>
+      (await licences(orgId))[0]?.[edge];
+    const withdrawnAt = async (orgId: OrgId) => (await offersOf(orgId))[0]?.withdrawn_at;
+    const TURNS: Readonly<Record<Turner, () => Promise<TurnCase>>> = {
+      'org-create': () => {
+        const ira = account('ira@example.com');
+        let say: (orgId: OrgId) => void = () => undefined;
+        const orgId = new Promise<OrgId>((resolve) => {
+          say = resolve;
+        });
+        return Promise.resolve({
+          orgId,
+          run: (on) =>
+            orgCreate(
+              on,
+              directory({ ira }),
+              {
+                orgName: `Turn created ${randomUUID().slice(0, 8)}`,
+                timezone: 'UTC',
+                siteName: 'Main site',
+                owners: [{ username: 'ira', name: 'Ira Example' }],
+                requestRef: 'REQ-U1',
+                executedBy: STAFF,
+                licence: { plan: 'essential', screens: 2, trial: 7 },
+                contacts: CONTACTS,
+              },
+              (line) => {
+                say(testOrgId(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/.exec(line)?.[0] ?? ''));
+              },
+            ),
+          read: [],
+          instant: licenceAt('starts_at'),
+        });
+      },
+      'licence-grant': async () => {
+        const { org, name } = await newOrg('Turn grant');
+        return {
+          orgId: Promise.resolve(org.orgId),
+          run: (on) => licenceGrant(on, directory(), licenceArgs(org, name)),
+          read: ['organization'],
+          instant: licenceAt('starts_at'),
+        };
+      },
+      'licence-grant --trial': async () => {
+        const { org, name } = await newOrg('Turn trial');
+        return {
+          orgId: Promise.resolve(org.orgId),
+          run: (on) => licenceGrant(on, directory(), trialOf(org, name, 'REQ-U2')),
+          read: ['organization'],
+          instant: licenceAt('starts_at'),
+        };
+      },
+      'licence-end': async () => {
+        const { org, name } = await newOrg('Turn end');
+        const { licenceNumber } = await licenceGrant(pool, directory(), licenceArgs(org, name));
+        return {
+          orgId: Promise.resolve(org.orgId),
+          run: (on) => licenceEnd(on, directory(), endNow(org, name, licenceNumber)),
+          read: ['organization'],
+          instant: licenceAt('ends_at'),
+        };
+      },
+      'licence-offer': async () => {
+        const { org, name } = await payingOrg('Turn offer');
+        const invoice = await paidInvoice(org.orgId);
+        bought(await pay(org.orgId, invoice));
+        const start = { how: 'follows', offerId: invoice.offerId ?? '' } as const;
+        return {
+          orgId: Promise.resolve(org.orgId),
+          run: (on) =>
+            licenceOffer(
+              on,
+              directory(),
+              offerOf(org, name, { start, stripeCustomer: null, requestRef: 'Q-U2' }),
+            ),
+          read: ['organization'],
+          instant: withdrawnAt,
+        };
+      },
+      'licence-offer-withdraw': async () => {
+        const { org, name } = await payingOrg('Turn withdraw');
+        const { offerId } = await paidInvoice(org.orgId);
+        return {
+          orgId: Promise.resolve(org.orgId),
+          run: (on) =>
+            licenceOfferWithdraw(on, directory(), withdrawalOf(org, name, offerId ?? '')),
+          read: ['organization'],
+          instant: withdrawnAt,
+        };
+      },
+      'licence-customer': async () => {
+        const { org, name } = await payingOrg('Turn customer');
+        await paidInvoice(org.orgId);
+        return {
+          orgId: Promise.resolve(org.orgId),
+          run: (on) =>
+            licenceCustomer(on, directory(), customerOf(org, name, stripeId('cus_', 14))),
+          read: ['organization'],
+          instant: null,
+        };
+      },
+    };
+    const endNow = (org: TestOrg, name: string, licenceNumber: string): LicenceEndArgs =>
+      endOf(org, name, licenceNumber, 'now');
+
+    it.each(Object.entries(TURNS))(
+      '[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock',
+      async (_command, arrange) => {
+        const { orgId, run, read, instant } = await arrange();
+        // The command starts once the payment has its turn: it gets its one connection then.
+        const client = await other.connect();
+        const running = run(other);
+        let free = Infinity;
+        await afterPayment(
+          await orgId,
+          strayInvoice(),
+          () => {
+            client.release();
+            return running;
+          },
+          async (tx, waiter) => {
+            // A lock is held to the end of the transaction, a read's on its table too. A row lock
+            // and a write need a transaction id, which would show here.
+            const { rows } = await tx.query<{ held: string }>(
+              `SELECT DISTINCT coalesce(c.relname, l.locktype) AS held
+                 FROM pg_locks l
+                 LEFT JOIN pg_class c ON l.locktype = 'relation' AND c.oid = l.relation
+                WHERE l.pid = $1 AND l.granted AND l.locktype <> 'virtualxid'
+                  AND c.relkind IS DISTINCT FROM 'i'`,
+              [waiter],
+            );
+            expect(rows.map((row) => row.held)).toEqual(read);
+            // The command waits already, so in 10 ms a clock that it read before is behind this one.
+            await tx.query('SELECT pg_sleep(0.01)');
+            const clock = await tx.query<{ now: Date }>('SELECT clock_timestamp() AS now');
+            free = clock.rows[0]?.now.getTime() ?? Infinity;
+          },
+        );
+        const stamped = instant === null ? Infinity : (await instant(await orgId))?.getTime();
+        expect(stamped).toBeGreaterThanOrEqual(free);
+      },
+    );
+
+    it('org-create, and a payment for the organisation it is making: the payment waits', async () => {
+      const { orgId, run } = await TURNS['org-create']();
+      const client = await other.connect();
+      const command = backendPid(client);
+      const running = run(other);
+      // The membership lock, which the command takes next, holds it with its turn taken.
+      const members = await heldOrgTx(api, await orgId);
+      try {
+        await lockOrgMembership(members.tx);
+        client.release();
+        await waitForLockWaiters(api, members.pid, 1, 'org-create', {
+          locktype: 'advisory',
+          waiter: running,
+        });
+        const paying = pay(await orgId, strayInvoice());
+        await waitForLockWaiters(api, command, 1, 'the payment', {
+          locktype: 'advisory',
+          waiter: paying,
+        });
+        await members.commit();
+        expect(await paying).toEqual({ outcome: 'refused', refusal: 'customer_mismatch' });
+      } finally {
+        await members.rollback();
+        await Promise.allSettled([running]);
+      }
+      expect(await licences(await orgId)).toHaveLength(1);
+    });
+
+    it('licence-end on the running trial, and a payment: a paid licence starts where the trial ends by then', async () => {
+      const { org, name } = await newOrg('Turn trial ended');
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-U5'));
+      const invoice = await paidInvoice(org.orgId);
+      const [ended, paid] = await inTurn(
+        (on) => licenceEnd(on, directory(), endNow(org, name, trial.licenceNumber)),
+        () => pay(org.orgId, invoice),
+      );
+      expect(ended.written).toBe(true);
+      const [row] = await licences(org.orgId);
+      const starts = Date.parse(bought(paid).startsAt);
+      expect(starts).toBeGreaterThanOrEqual(row?.ends_at.getTime() ?? Infinity);
+      // Not at the end the trial had, a week from now.
+      expect(starts).toBeLessThan(startOfSydneyDay(sydneyDay(1)));
+
+      // The payment first: its licence starts at the trial's end as it was, and the command, which
+      // ends the trial now, shows staff that licence and the days they have left without one.
+      const next = await newOrg('Turn trial paid');
+      const running = await licenceGrant(pool, directory(), trialOf(next.org, next.name, 'REQ-U5'));
+      const [first, after] = await afterPayment(
+        next.org.orgId,
+        await paidInvoice(next.org.orgId),
+        () => licenceEnd(other, directory(), endNow(next.org, next.name, running.licenceNumber)),
+      );
+      expect(Date.parse(bought(first).startsAt)).toBe(endOfSydneyDay(sydneyDay(7)));
+      expect(after.lines).toContainEqual(
+        expect.stringMatching(
+          new RegExp(
+            `^  ${bought(first).licenceNumber}  professional  payment  .*  2 screens  upcoming  `,
+          ),
+        ),
+      );
+      expect(after.lines).toContainEqual(expect.stringMatching(/^State: locked since /));
+    });
+
+    it('licence-grant --trial, and a payment: a paid licence waits for the trial, and no trial follows a paid licence', async () => {
+      const { org, name } = await newOrg('Turn trial first');
+      const invoice = await paidInvoice(org.orgId);
+      const [granted, paid] = await inTurn(
+        (on) => licenceGrant(on, directory(), trialOf(org, name, 'REQ-U6')),
+        () => pay(org.orgId, invoice),
+      );
+      expect(granted.written).toBe(true);
+      expect(Date.parse(bought(paid).startsAt)).toBe(endOfSydneyDay(sydneyDay(7)));
+
+      const next = await newOrg('Turn payment first');
+      const [first, refused] = await afterPayment(
+        next.org.orgId,
+        await paidInvoice(next.org.orgId),
+        () =>
+          refusal(() => licenceGrant(other, directory(), trialOf(next.org, next.name, 'REQ-U6'))),
+      );
+      expect(refused).toMatch(/^the organisation is not in try-out \(a licence counts now\)/);
+      expect((await licences(next.org.orgId)).map((row) => row.licence_number)).toEqual([
+        bought(first).licenceNumber,
+      ]);
+    });
+
+    it("licence-grant under the id of an invoice that has its licence is refused, as under its number; another organisation's does not count", async () => {
+      const { org, name } = await newOrg('Turn paid id');
+      const invoice = await paidInvoice(org.orgId);
+      const { licenceNumber } = bought(await pay(org.orgId, invoice));
+      const before = await everywhere();
+      for (const requestRef of [invoice.requestRef, invoice.invoiceId]) {
+        const byHand = { ...licenceArgs(org, name), requestRef };
+        expect(await refusal(() => licenceGrant(pool, directory(), byHand))).toMatch(
+          new RegExp(`^request reference ${requestRef} already has licence ${licenceNumber} \\(`),
+        );
+      }
+      expect(await everywhere()).toEqual(before);
+      const next = await newOrg('Turn paid id elsewhere');
+      const theirs = { ...licenceArgs(next.org, next.name), requestRef: invoice.invoiceId };
+      expect((await licenceGrant(pool, directory(), theirs)).written).toBe(true);
+    });
+
+    it('licence-grant under the number of a paid invoice, and its payment: one licence for the money', async () => {
+      const { org, name } = await newOrg('Turn by hand');
+      const invoice = await paidInvoice(org.orgId);
+      const [byHand, paid] = await inTurn(
+        (on) =>
+          licenceGrant(on, directory(), {
+            ...licenceArgs(org, name),
+            requestRef: invoice.requestRef,
+          }),
+        () => pay(org.orgId, invoice),
+      );
+      expect(paid).toEqual({ outcome: 'refused', refusal: 'reference_taken' });
+      expect((await licences(org.orgId)).map((row) => row.licence_number)).toEqual([
+        byHand.licenceNumber,
+      ]);
+
+      const next = await newOrg('Turn by payment');
+      const theirs = await paidInvoice(next.org.orgId);
+      const [first, refused] = await afterPayment(next.org.orgId, theirs, () =>
+        refusal(() =>
+          licenceGrant(other, directory(), {
+            ...licenceArgs(next.org, next.name),
+            requestRef: theirs.requestRef,
+          }),
+        ),
+      );
+      const { licenceNumber } = bought(first);
+      expect(refused).toContain(
+        `request reference ${theirs.requestRef} already has licence ${licenceNumber} (`,
+      );
+      expect((await licences(next.org.orgId)).map((row) => row.licence_number)).toEqual([
+        licenceNumber,
+      ]);
+    });
+
+    it('a trial and a licence at once: the licence waits for the trial, and no trial follows the licence', async () => {
+      const { org, name } = await newOrg('Trial and licence');
+      const [trial, licence] = await inTurn(
+        (on) => licenceGrant(on, directory(), trialOf(org, name, 'REQ-U7')),
+        () => licenceGrant(other, directory(), licenceArgs(org, name)),
+      );
+      expect(licence.lines).toContain(
+        `The licence starts when trial ${trial.licenceNumber} ends: the trial's last day is ${sydneyDay(7)} and the licence's first day is ${sydneyDay(8)} (Sydney).`,
+      );
+      const [first, second] = await licences(org.orgId);
+      expect(second?.starts_at).toEqual(first?.ends_at);
+
+      const next = await newOrg('Licence and trial');
+      const [granted, refused] = await inTurn(
+        (on) => licenceGrant(on, directory(), licenceArgs(next.org, next.name)),
+        () =>
+          refusal(() => licenceGrant(other, directory(), trialOf(next.org, next.name, 'REQ-U7'))),
+      );
+      expect(refused).toMatch(/^the organisation is not in try-out \(a licence counts now\)/);
+      expect((await licences(next.org.orgId)).map((row) => row.licence_number)).toEqual([
+        granted.licenceNumber,
+      ]);
+    });
+
+    it("licence-grant without --from, and licence-end on the running trial: the licence starts at the trial's end by then", async () => {
+      const { org, name } = await newOrg('Trial ended, licence granted');
+      const trial = await licenceGrant(pool, directory(), trialOf(org, name, 'REQ-U8'));
+      const [, licence] = await inTurn(
+        (on) => licenceEnd(on, directory(), endNow(org, name, trial.licenceNumber)),
+        () => licenceGrant(other, directory(), licenceArgs(org, name)),
+      );
+      const [ended, granted] = await licences(org.orgId);
+      const starts = granted?.starts_at.getTime() ?? NaN;
+      expect(starts).toBeGreaterThanOrEqual(ended?.ends_at.getTime() ?? Infinity);
+      expect(starts).toBeLessThan(startOfSydneyDay(sydneyDay(1)));
+      expect(licence.lines.filter((line) => line.startsWith('The licence'))).toEqual([]);
+
+      // The grant first: it starts at the end the trial had, and the command that then ends the
+      // trial shows staff that licence and the days they have left without one.
+      const next = await newOrg('Licence granted, trial ended');
+      const running = await licenceGrant(pool, directory(), trialOf(next.org, next.name, 'REQ-U8'));
+      const [follows, after] = await inTurn(
+        (on) => licenceGrant(on, directory(), licenceArgs(next.org, next.name)),
+        () => licenceEnd(other, directory(), endNow(next.org, next.name, running.licenceNumber)),
+      );
+      expect(after.lines).toContainEqual(
+        expect.stringMatching(
+          new RegExp(`^  ${follows.licenceNumber}  professional  3 screens  upcoming  `),
+        ),
+      );
+      expect(after.lines).toContainEqual(expect.stringMatching(/^State: locked since /));
+    });
+
+    it('licence-offer-withdraw, and a payment of the offer: withdrawn first it buys nothing, paid first its licence stays', async () => {
+      const { org, name } = await payingOrg('Withdrawn, then paid');
+      const invoice = await paidInvoice(org.orgId);
+      const [withdrawn, paid] = await inTurn(
+        (on) =>
+          licenceOfferWithdraw(on, directory(), withdrawalOf(org, name, invoice.offerId ?? '')),
+        () => pay(org.orgId, invoice),
+      );
+      expect(withdrawn.written).toBe(true);
+      expect(paid).toEqual({ outcome: 'refused', refusal: 'offer_withdrawn' });
+      expect(await licences(org.orgId)).toEqual([]);
+
+      const next = await payingOrg('Paid, then withdrawn');
+      const theirs = await paidInvoice(next.org.orgId);
+      const [first, after] = await afterPayment(next.org.orgId, theirs, () =>
+        licenceOfferWithdraw(
+          other,
+          directory(),
+          withdrawalOf(next.org, next.name, theirs.offerId ?? ''),
+        ),
+      );
+      expect(after.written).toBe(true);
+      expect(after.lines).toContainEqual(
+        expect.stringMatching(
+          new RegExp(`^  ${bought(first).licenceNumber}  professional  payment  .*  current  `),
+        ),
+      );
+    });
+
+    it('licence-offer --follows, and a payment of the followed offer: the new licence starts after every one the old offer bought', async () => {
+      const { org, name } = await payingOrg('Followed, then paid');
+      const invoice = await paidInvoice(org.orgId);
+      const { endsAt } = bought(await pay(org.orgId, invoice));
+      const again = { ...invoice, ...anotherInvoice() };
+      const follow = (offerId: string | null) => ({
+        start: { how: 'follows', offerId: offerId ?? '' } as const,
+        stripeCustomer: null,
+        requestRef: 'Q-U3',
+      });
+      const [offer, paid] = await inTurn(
+        (on) => licenceOffer(on, directory(), offerOf(org, name, follow(invoice.offerId))),
+        () => pay(org.orgId, again),
+      );
+      expect(paid).toEqual({ outcome: 'refused', refusal: 'offer_withdrawn' });
+      expect(bought(await payOffer(org.orgId, offer.offerId)).startsAt).toBe(endsAt);
+
+      const next = await payingOrg('Paid, then followed');
+      const theirs = await paidInvoice(next.org.orgId);
+      const [first, after] = await afterPayment(next.org.orgId, theirs, () =>
+        licenceOffer(other, directory(), offerOf(next.org, next.name, follow(theirs.offerId))),
+      );
+      expect(bought(await payOffer(next.org.orgId, after.offerId)).startsAt).toBe(
+        bought(first).endsAt,
+      );
+    });
+
+    it('licence-customer, and a payment by the old customer: corrected first it buys nothing, paid first its licence stays', async () => {
+      const { org, name } = await payingOrg('Corrected, then paid');
+      const invoice = await paidInvoice(org.orgId);
+      const [corrected, paid] = await inTurn(
+        (on) => licenceCustomer(on, directory(), customerOf(org, name, stripeId('cus_', 14))),
+        () => pay(org.orgId, invoice),
+      );
+      expect(corrected.written).toBe(true);
+      expect(paid).toEqual({ outcome: 'refused', refusal: 'customer_mismatch' });
+      expect(await licences(org.orgId)).toEqual([]);
+
+      const next = await payingOrg('Paid, then corrected');
+      const [first, after] = await afterPayment(
+        next.org.orgId,
+        await paidInvoice(next.org.orgId),
+        () =>
+          licenceCustomer(
+            other,
+            directory(),
+            customerOf(next.org, next.name, stripeId('cus_', 14)),
+          ),
+      );
+      expect(after.written).toBe(true);
+      expect((await licences(next.org.orgId)).map((row) => row.licence_number)).toEqual([
+        bought(first).licenceNumber,
+      ]);
+    });
+
+    describe('on a connection that waits a tenth of a second', () => {
+      let hurried: MigratorPool;
+      beforeAll(async () => {
+        const url = new URL(migratorUrl());
+        url.searchParams.set('options', '-c lock_timeout=100ms');
+        hurried = await connectMigrator(url.toString(), { applicationName: 'tinnox-provision' });
+      });
+      afterAll(async () => {
+        await hurried.end();
+      });
+
+      it.each(Object.entries(TURNS))(
+        '%s whose turn does not come is refused in words, and writes nothing',
+        async (_command, arrange) => {
+          const { orgId, run } = await arrange();
+          const before = await everywhere();
+          const client = await hurried.connect();
+          const running = settle(run(hurried));
+          const payment = await heldOrgTx(api, await orgId);
+          const said: string[] = [];
+          try {
+            await licenceGrantPaid(payment.tx, strayInvoice());
+            client.release();
+            const code = reportEnd(await running, {
+              log: (line) => said.push(line),
+              error: (line) => said.push(String(line)),
+            });
+            expect(code).toBe(1);
+          } finally {
+            await payment.rollback();
+          }
+          expect(said).toEqual([
+            "refused: another change of this organisation's licences is still running, and this command stopped waiting for it. Nothing was written: run it again. If it stops here a second time, look at the runbook's section on incidents (docs/security/operations-and-release-checklist.md, section 1)",
+          ]);
+          expect(await everywhere()).toEqual(before);
+        },
+      );
+
+      it('a command cancelled while it waits for its turn says so in its own words, not that the turn did not come', async () => {
+        const { org, name } = await newOrg('Turn cancelled');
+        const before = await everywhere();
+        const payment = await heldOrgTx(api, org.orgId);
+        const said: string[] = [];
+        try {
+          await licenceGrantPaid(payment.tx, strayInvoice());
+          const running = settle(licenceGrant(pool, directory(), licenceArgs(org, name)));
+          const [waiter = 0] = await waitForLockWaiters(api, payment.pid, 1, 'the staff command', {
+            locktype: 'advisory',
+            waiter: running,
+          });
+          await administrator('SELECT pg_cancel_backend($1)', [waiter]);
+          const code = reportEnd(await running, {
+            log: (line) => said.push(line),
+            error: (line) => said.push(String(line)),
+          });
+          expect(code).toBe(1);
+        } finally {
+          await payment.rollback();
+        }
+        expect(said.join('\n')).toContain('canceling statement due to user request');
+        expect(said.join('\n')).toContain('Nothing was written.');
+        expect(said.join('\n')).not.toContain('is still running');
+        expect(await everywhere()).toEqual(before);
+      });
+
+      it('licence-contact and licence-list take no turn, so a payment holds up neither', async () => {
+        const { org, name } = await newOrg('No turn');
+        const payment = await heldOrgTx(api, org.orgId);
+        try {
+          await licenceGrantPaid(payment.tx, strayInvoice());
+          const changed = await licenceContact(hurried, directory(), {
+            orgId: org.orgId,
+            orgName: name,
+            emails: ['other@example.com'],
+            removedOnRequest: false,
+            requestRef: 'REQ-U4',
+            confirmedWith: 'T-36',
+            executedBy: STAFF,
+          });
+          expect(changed.written).toBe(true);
+          const listed = await licenceList(hurried, directory(), { orgId: org.orgId });
+          expect(listed.lines[0]).toMatch(/: 0 licences\.$/);
+        } finally {
+          await payment.rollback();
+        }
+      });
+    });
+  });
 });
 
 // Licence contacts (docs/licence-email-phase-design.md section 3.1; slice E3): licence-contact,
 // and --contact on the commands that write a licence, which never leave an organisation without
 // a contact.
 describe('provision-member licence contacts', () => {
-  /** How many rows the whole database holds of the three tables these commands may write. */
-  async function totals(): Promise<{ audit: number; licences: number; contacts: number }> {
-    const [row] = await administrator<{ audit: number; licences: number; contacts: number }>(
-      `SELECT (SELECT count(*)::int FROM public.audit_event) AS audit,
-              (SELECT count(*)::int FROM public.licence_grant) AS licences,
-              (SELECT count(*)::int FROM public.licence_contact) AS contacts`,
-    );
-    if (row === undefined) throw new Error('no count');
-    return row;
-  }
-
   /** A try-out organisation with no licence contact. */
   async function bareOrg(label: string): Promise<{ org: TestOrg; name: string }> {
     const name = `${label} ${randomUUID().slice(0, 8)}`;
@@ -3768,24 +6768,6 @@ describe('provision-member licence contacts', () => {
         'SELECT id, email FROM licence_contact WHERE org_id = app_org_id()',
       );
       return Object.fromEntries(rows.map((row) => [row.email, row.id]));
-    });
-  }
-
-  /** Confirms a contact as the confirmation link will (slice E4): a link out, then opened. */
-  async function confirm(orgId: OrgId, email: string): Promise<void> {
-    await withOrg(pool, orgId, async (tx) => {
-      await tx.query(
-        `UPDATE licence_contact
-         SET confirm_token_hash = $2, confirm_expires_at = now() + interval '14 days', confirm_links = 1
-         WHERE org_id = app_org_id() AND email = $1`,
-        [email, randomBytes(32)],
-      );
-      await tx.query(
-        `UPDATE licence_contact
-         SET confirmed_at = now(), confirm_token_hash = NULL, confirm_expires_at = NULL
-         WHERE org_id = app_org_id() AND email = $1`,
-        [email],
-      );
     });
   }
 
@@ -3829,14 +6811,14 @@ describe('provision-member licence contacts', () => {
   it('a repeat of the same list, in any order and case, writes nothing and no audit row', async () => {
     const { org, name } = await bareOrg('Contacts repeat');
     expect((await cli(setLine(org, name, 'a@example.com,b@example.com'))).code).toBe(0);
-    const before = await totals();
+    const before = await everywhere();
     const stored = await contacts(org.orgId);
     const repeat = await cli(setLine(org, name, 'B@example.com,a@example.com'));
     expect(repeat.code).toBe(0);
     expect(repeat.out.at(-1)).toMatch(
       /its licence contacts are already these 2; nothing changed\.$/,
     );
-    expect(await totals()).toEqual(before);
+    expect(await everywhere()).toEqual(before);
     expect(await contacts(org.orgId)).toEqual(stored);
     expect(await audits(org.orgId, 'org.licence_contact_set')).toHaveLength(1);
   });
@@ -3853,7 +6835,7 @@ describe('provision-member licence contacts', () => {
       confirmedWith: 'T-32',
       executedBy: STAFF,
     };
-    const before = await totals();
+    const before = await everywhere();
     // Past the parser too: the command itself refuses a sixth and an empty list.
     expect(
       await refusal(() =>
@@ -3882,7 +6864,7 @@ describe('provision-member licence contacts', () => {
     const wrong = await cli(setLine(org, `${name} Pty`, 'a@example.com'));
     expect(wrong.code).toBe(1);
     expect(wrong.err.join('\n')).toMatch(/the organisation id and name do not match/);
-    expect(await totals()).toEqual(before);
+    expect(await everywhere()).toEqual(before);
 
     const removed = await cli(setLine(org, name, '', ['--removed-on-request']));
     expect(removed.code).toBe(0);
@@ -3992,7 +6974,7 @@ describe('provision-member licence contacts', () => {
 
   it('licence-grant refuses, writing nothing, an organisation with no contact unless --contact names one; with it, the licence and the list are one change', async () => {
     const { org, name } = await bareOrg('Contacts grant');
-    const before = await totals();
+    const before = await everywhere();
     expect(await refusal(() => licenceGrant(pool, directory(), licenceArgs(org, name)))).toMatch(
       /^the organisation has no licence contact, and a licence is never recorded without one/,
     );
@@ -4010,14 +6992,15 @@ describe('provision-member licence contacts', () => {
         }),
       ),
     ).toMatch(/no licence contact/);
-    expect(await totals()).toEqual(before);
+    expect(await everywhere()).toEqual(before);
 
     const granted = await licenceGrant(pool, directory(), {
       ...licenceArgs(org, name),
       contacts: { emails: ['ops@example.com', 'billing@example.com'], confirmedWith: 'T-33' },
     });
     expect(granted.written).toBe(true);
-    expect(await totals()).toEqual({
+    expect(await everywhere()).toEqual({
+      ...before,
       audit: before.audit + 2,
       licences: before.licences + 1,
       contacts: before.contacts + 2,
@@ -4087,14 +7070,14 @@ describe('provision-member licence contacts', () => {
 
   it('a failure in the contact part leaves no licence: licence-grant and org-create commit the licence and its contacts together or not at all', async () => {
     const { org, name } = await bareOrg('Contacts fail grant');
-    const before = await totals();
+    const before = await everywhere();
     // An address the parser would have lower-cased: licence_contact_email_shape (0035) refuses it.
     const unlowered: ContactsGiven = { emails: ['Upper@example.com'], confirmedWith: 'T-34' };
     await expect(
       licenceGrant(pool, directory(), { ...licenceArgs(org, name), contacts: unlowered }),
     ).rejects.toThrow(/licence_contact_email_shape/);
     expect(await licences(org.orgId)).toEqual([]);
-    expect(await totals()).toEqual(before);
+    expect(await everywhere()).toEqual(before);
 
     const orgName = `Contacts fail create ${randomUUID().slice(0, 8)}`;
     await expect(
@@ -4110,7 +7093,7 @@ describe('provision-member licence contacts', () => {
       }),
     ).rejects.toThrow(/licence_contact_email_shape/);
     expect(await organisationsNamed(orgName)).toBe(0);
-    expect(await totals()).toEqual(before);
+    expect(await everywhere()).toEqual(before);
   });
 
   it('org-create refuses a licence or a trial with no contact before it reads the identity provider', async () => {
@@ -4124,7 +7107,7 @@ describe('provision-member licence contacts', () => {
       requestRef: 'REQ-C6',
       executedBy: STAFF,
     };
-    const before = await totals();
+    const before = await everywhere();
     expect(
       await refusal(() =>
         orgCreate(pool, idp, {
@@ -4151,6 +7134,6 @@ describe('provision-member licence contacts', () => {
     ).toMatch(/at least one licence contact/);
     expect(idp.reads).toBe(0);
     expect(await organisationsNamed(orgName)).toBe(0);
-    expect(await totals()).toEqual(before);
+    expect(await everywhere()).toEqual(before);
   });
 });

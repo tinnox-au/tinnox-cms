@@ -215,8 +215,8 @@ function NoticesCard({ licence }: { readonly licence: LicenceSummary }) {
  * The organisation's licences, read-only, for every role (docs/licence-phase-1-build-spec.md
  * section 7): its state and the screens in use at the top, then each licence with its licence
  * number, kind (licence or trial, docs/licence-trials-design.md section 3.7), plan, screens, first
- * and last day (Sydney days, as the paperwork names them) and status. Fed from the session, which carries the 50 newest; TINNOX staff write every licence,
- * so the page offers nothing to change.
+ * and last day (Sydney days) and status. Fed from the session, which carries the 50 newest; TINNOX
+ * staff or a payment writes every licence, so the page offers nothing to change.
  */
 export function LicencePage() {
   const { licence } = useSession();
@@ -243,6 +243,11 @@ export function LicencePage() {
               </Fact>
             </Facts>
             <p data-testid="licence-state-line">{licenceStateLine(licence)}</p>
+            {/* For every role, when a licence that a payment wrote ends the cover, or ended it
+                (docs/licence-stripe-design.md section 8.2). No full stop after it. */}
+            {licence.paidUntil !== null && (
+              <p data-testid="licence-paid-until">Paid until {lastDayLabel(licence.paidUntil)}</p>
+            )}
             {/* TINNOX's contact line (decision 23, point 1), for Owners and Admins: the roles the
                 session gives the contacts to, as the contacts card below. No full stop after it. */}
             {licence.contacts !== undefined && (
@@ -273,14 +278,14 @@ export function LicencePage() {
           {licence.licences.length === 0 ? (
             <Card flush>
               <EmptyState icon={MonitorCheck} title="No licences yet" level={3}>
-                TINNOX writes the organisation’s first licence when it switches it on.
+                The first licence shows here once TINNOX switches it on or its invoice is paid.
               </EmptyState>
             </Card>
           ) : (
             <>
               <p className="tx-muted" data-testid="licence-days-note">
-                Days are in Sydney time, as on the paperwork. The last day counts in full, unless
-                TINNOX ended the licence part-way through that day.
+                Days are in Sydney time. The last day counts in full, unless TINNOX ended the
+                licence part-way through that day.
               </p>
               <div data-testid="licence-table">
                 <DataTable

@@ -37,7 +37,9 @@
  *
  * TINNOX staff (LICENCE_STAFF_EMAILS, section 4.3), after the organisations, when the job may send
  * and the list has an address: one e-mail with a line per organisation for the `ended`, `held`
- * and `parked_held` e-mails handed over in the run; one with a line per stuck notice
+ * and `parked_held` e-mails handed over in the run and, with payments through Stripe set up, for
+ * the first "ends" warning about an end, so that staff send the next invoice
+ * (docs/licence-stripe-design.md section 9); one with a line per stuck notice
  * (isStuckNotice of @tinnox/domain); and once a day, from 09:00 Sydney, the daily list (section
  * 4.4, unreachableOf). The list is made by the first run of the day that reaches every
  * organisation and finds no `unreachable` row about the day: it claims one per organisation named,
@@ -74,6 +76,7 @@ import {
 } from '@tinnox/db';
 import {
   dueNotices,
+  isFirstEndingNotice,
   isStuckNotice,
   parkedRowsOf,
   sydneyDateOf,
@@ -85,7 +88,7 @@ import {
 } from '@tinnox/domain';
 import { mailErrorCode } from './alerts.ts';
 import { changeAsJob } from './jobs.ts';
-import { readLicencesAndParking } from './licence.ts';
+import { licenceGrantOf, readLicencesAndParking, readPayInvoice } from './licence.ts';
 import type { MailMessage, Mailer } from './mail.ts';
 import {
   droppedScreens,
@@ -129,6 +132,11 @@ export interface LicenceNoticeDeps {
   readonly production: boolean;
   /** LICENCE_HOLDS_OFF (section 6.9): `held` and `parked_held` wait. */
   readonly holdsOff: boolean;
+  /**
+   * The STRIPE_ settings are set: staff are told of the first "ends" warning about an end, to send
+   * the next invoice (docs/licence-stripe-design.md section 9).
+   */
+  readonly stripe: boolean;
   readonly logger: { error(obj: object, msg: string): void };
   /** As the alert check's: true stops the run before the next organisation or the daily list. */
   readonly shouldStop?: () => boolean;
@@ -337,8 +345,10 @@ async function runForOrg(
       // Staff's copy goes for an e-mail handed over, whether or not its record committed.
       const handedOver = new Set(taken.flatMap((t) => t.ids));
       for (const notice of claimed.notices) {
-        if (handedOver.has(notice.id) && isCopied(notice.kind)) {
-          staff.copies.push({ orgId, orgName, kind: notice.kind });
+        if (!handedOver.has(notice.id)) continue;
+        if (isCopied(notice.kind)) staff.copies.push({ orgId, orgName, kind: notice.kind });
+        if (deps.stripe && isFirstEndingNotice(notice, decision.facts.notices)) {
+          staff.copies.push({ orgId, orgName, kind: 'first_ending' });
         }
       }
       const done = new Set(recorded);
@@ -419,7 +429,9 @@ async function decide(tx: OrgReadTx, deps: LicenceNoticeDeps): Promise<Decision>
   const org = await tx.query<{ name: string }>(
     'SELECT name FROM organization WHERE id = app_org_id()',
   );
-  const { grants, parking } = await readLicencesAndParking(tx, deps.now);
+  const { rows: licences, grants, parking } = await readLicencesAndParking(tx, deps.now);
+  // Those a payment wrote: the rule and the e-mail's text both read them (lastEndToldOf).
+  const paid = licences.filter((row) => row.reason === 'payment').map(licenceGrantOf);
   // Unbounded on purpose, as the licence rows are: the rules read every notice (a renewal is
   // judged against each end ever e-mailed about), and the rows grow with licence periods and
   // parking episodes, not with days. The one kind written every day, `unreachable`, is staff's
@@ -445,6 +457,7 @@ async function decide(tx: OrgReadTx, deps: LicenceNoticeDeps): Promise<Decision>
   const confirmed = contacts.rows.filter((c) => c.confirmed_at !== null);
   const noticeFacts = {
     grants,
+    paid,
     notices,
     inUse: parking.inUse.length,
     parked: parking.parked,
@@ -465,8 +478,8 @@ async function decide(tx: OrgReadTx, deps: LicenceNoticeDeps): Promise<Decision>
   // in the Screens list's (parking) order. readLicencesAndParking orders it only when a screen is
   // parked or a drop comes within DROP_NOTICE_MS (14 x 24 hours). `drop` is due from 09:00 Sydney
   // 14 days before the drop, which is inside that window because a drop is a licence's end, and
-  // staff ends are Sydney midnight or now. An end at another time of day (a later phase) must
-  // widen that window or order the list here.
+  // every end, a paid licence's too, is a Sydney midnight or the moment staff ended it. An end at
+  // another time of day must widen that window or order the list here.
   const named = due.flatMap((d) =>
     d.kind === 'drop'
       ? droppedScreens({ grants, inUse: parking.inUse, now }, d.about).shown
@@ -489,6 +502,8 @@ async function decide(tx: OrgReadTx, deps: LicenceNoticeDeps): Promise<Decision>
       portalOrigin: deps.portalOrigin,
       now,
       grants,
+      paid,
+      payInvoice: await readPayInvoice(tx, licences, deps.now),
       notices,
       inUse: parking.inUse,
       screenNames: new Map(screens.map((s) => [s.id, s.name])),

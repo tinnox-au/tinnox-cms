@@ -7,8 +7,19 @@
 import { createHash } from 'node:crypto';
 // Types only (D19): the audit vocabulary has one source, packages/contracts/src/audit.ts. Lint
 // refuses a value import here, so nothing of that package, zod included, loads with this one.
-import type { AuditAction, AuditEventOf } from '@tinnox/contracts';
+import type {
+  AuditAction,
+  AuditEventOf,
+  LicencePaymentMethod,
+  LicencePaymentRefusal,
+  LicencePlan,
+} from '@tinnox/contracts';
 import { noteAuditRow } from './audit-note.ts';
+import {
+  drawLicenceNumber,
+  LICENCE_NUMBER_DRAWS,
+  type LicenceNumberDraw,
+} from './licence-number.ts';
 import { listingOf, type Listing } from './listing.ts';
 import { mintOrgId } from './org-id.ts';
 import type { Database } from './database.ts';
@@ -733,6 +744,150 @@ export async function wayfindingLinkByTokenHash(
   return r === null ? null : { orgId: mintOrgId(r.org_id), linkId: r.link_id, mapId: r.map_id };
 }
 
+/**
+ * The organisation whose Stripe customer this is (0043; docs/licence-stripe-design.md section 6.3,
+ * step 4); null for a customer no organisation has.
+ *
+ * A customer id is a name, not a credential: whoever sends one has shown nothing by it, and the
+ * OrgId returned here is the ordinary one, so readOrg with it reads anything of that organisation.
+ * So only the route that takes Stripe's messages may call this, with the customer of an invoice it
+ * has read back from Stripe with the API's own key, never with one a message names: lint holds the
+ * caller (CROSS_ORG_WRAPPERS and UNSCOPED_HELPER_FILES in eslint.config.js), and where the route
+ * takes the id from is its review's to hold.
+ */
+export async function billingOrgByCustomer(
+  db: AnyScope,
+  customerId: string,
+): Promise<OrgId | null> {
+  const { rows } = await statementsOf(db).query<{ org_id: string }>(
+    'SELECT org_id FROM sec.billing_org_by_customer($1)',
+    [customerId],
+  );
+  const r = only(rows);
+  return r === null ? null : mintOrgId(r.org_id);
+}
+
+/** A paid Stripe invoice, as the API read it back from Stripe. */
+export interface PaidInvoice {
+  /** The offer its metadata names; null when it names nothing that can be an offer's id. */
+  readonly offerId: string | null;
+  readonly customerId: string;
+  readonly invoiceId: string;
+  /**
+   * The licence's request reference: the invoice's number, or its id when it has none that a
+   * reference can hold.
+   */
+  readonly requestRef: string;
+  /** The invoice's total less its credit notes. */
+  readonly amountCents: number;
+  readonly currency: string;
+  readonly method: LicencePaymentMethod;
+}
+
+export type PaidLicence =
+  | {
+      readonly outcome: 'written';
+      readonly licenceNumber: string;
+      readonly plan: LicencePlan;
+      readonly screens: number;
+      readonly startsAt: string;
+      readonly endsAt: string;
+    }
+  | { readonly outcome: 'already'; readonly licenceNumber: string }
+  | { readonly outcome: 'refused'; readonly refusal: LicencePaymentRefusal };
+
+// The contract's list, written out because this package takes only types from it (D19): the
+// mapped type holds the two together.
+const PAYMENT_REFUSALS: Readonly<Record<LicencePaymentRefusal, true>> = {
+  reference_taken: true,
+  customer_mismatch: true,
+  offer_unknown: true,
+  offer_withdrawn: true,
+  amount_mismatch: true,
+  method_not_allowed: true,
+  too_far_ahead: true,
+};
+
+/**
+ * Writes the licence a paid Stripe invoice buys, in the organisation of `tx`, or says why it buys
+ * none (0043; docs/licence-stripe-design.md sections 5.2 and 5.3): `written`, with the licence as
+ * it was stored; `already`, when this invoice has its licence, void or not; or `refused`. The last
+ * two write nothing. The plan, the screens and the price are the offer's.
+ *
+ * The database cannot see Stripe and takes the caller's word for every fact of `invoice`, so each
+ * is one the API has read back from Stripe with its own key, never one that a message names
+ * (section 6.3). Only the route that takes Stripe's messages may call this: it is the one way in
+ * which the API has a licence written.
+ *
+ * The organisation's 'licence_payment' lock is held from this call until the transaction ends, so a
+ * second payment waits here; a lock timeout (55P03) is thrown as the pg error. A drawn number that
+ * another licence has is drawn again, LICENCE_NUMBER_DRAWS times at most, as the staff tool does.
+ * An answer this code does not know is thrown, so what it wrote is rolled back.
+ */
+export async function licenceGrantPaid(
+  tx: OrgTx,
+  invoice: PaidInvoice,
+  draw: LicenceNumberDraw = drawLicenceNumber,
+): Promise<PaidLicence> {
+  for (let attempt = 0; attempt < LICENCE_NUMBER_DRAWS; attempt += 1) {
+    const { rows } = await tx.query<{
+      outcome: string;
+      refusal: string | null;
+      licence_number: string | null;
+      // licence_offer_plan_known (0043) holds it to the contract's list.
+      plan: LicencePlan | null;
+      screens: number | null;
+      starts_at: Date | null;
+      ends_at: Date | null;
+    }>(
+      'SELECT outcome, refusal, licence_number, plan, screens, starts_at, ends_at FROM sec.licence_grant_paid($1, $2, $3, $4, $5, $6, $7, $8)',
+      [
+        invoice.offerId,
+        invoice.customerId,
+        invoice.invoiceId,
+        invoice.requestRef,
+        invoice.amountCents,
+        invoice.currency,
+        invoice.method,
+        draw(),
+      ],
+    );
+    const r = only(rows);
+    if (r === null) throw new Error('sec.licence_grant_paid returned no row');
+    if (
+      r.outcome === 'written' &&
+      r.licence_number !== null &&
+      r.plan !== null &&
+      r.screens !== null
+    ) {
+      return {
+        outcome: 'written',
+        licenceNumber: r.licence_number,
+        plan: r.plan,
+        screens: r.screens,
+        startsAt: iso(r.starts_at),
+        endsAt: iso(r.ends_at),
+      };
+    }
+    if (r.outcome === 'already' && r.licence_number !== null) {
+      return { outcome: 'already', licenceNumber: r.licence_number };
+    }
+    if (
+      r.outcome === 'refused' &&
+      r.refusal !== null &&
+      Object.hasOwn(PAYMENT_REFUSALS, r.refusal)
+    ) {
+      return { outcome: 'refused', refusal: r.refusal as LicencePaymentRefusal };
+    }
+    if (r.outcome !== 'number_taken') {
+      throw new Error(
+        `unexpected licence_grant_paid answer: outcome ${r.outcome}, refusal ${String(r.refusal)}`,
+      );
+    }
+  }
+  throw new Error(`no free licence number after ${String(LICENCE_NUMBER_DRAWS)} draws`);
+}
+
 export interface PlayerUpdateTarget {
   /** The release offered, by its sequence and the SHA-256 of its manifest in hex; null for none. */
   readonly target: { readonly sequence: number; readonly manifestSha256: string } | null;
@@ -861,6 +1016,11 @@ export type StandaloneAuditEvent =
     })
   /** A public map address the API did not answer: no link was named, so no organisation. */
   | (Refusal<'wayfinding.link_rejected'> & {
+      readonly actorType: 'anonymous';
+      readonly result: 'denied';
+    })
+  /** A message to the Stripe webhook that is not Stripe's: it names no organisation. */
+  | (Refusal<'org.licence_webhook_refused'> & {
       readonly actorType: 'anonymous';
       readonly result: 'denied';
     });

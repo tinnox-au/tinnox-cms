@@ -193,6 +193,11 @@
       "file": "0042_reported_sound.sql",
       "test": "packages/db/test/migration-0042.integration.test.ts",
       "reason": "It changes no existing row, grant, policy, trigger or index: it adds one nullable column without a default to display_delivery, reported_sound, and one check. The test upgrades a database at the level before it seeded by every level, with delivery rows of several displays, one with a stored version 2 report, checks that each row is as it was with no sound, that the table was not rewritten and that no other column, constraint, index, trigger, policy or grant of it changed, then judges as the runtime role which words are stored and which are refused, that a report written as an API from before 0042 writes it is taken beside a sound stored earlier, and that another organisation reads and changes none."
+    },
+    {
+      "file": "0043_licence_payment.sql",
+      "test": "packages/db/test/migration-0043.integration.test.ts",
+      "reason": "It changes no existing row and takes no right away: it adds two nullable columns to licence_grant, offer_id and stripe_invoice_id, replaces its reason check with a list that keeps the six earlier reasons and adds payment, and adds two checks, one key and one foreign key that judge the new columns; it adds two empty tenant tables, licence_offer and billing_account, column grants for tinnox_definer on the three tables and for tinnox_app on seven columns of licence_offer, on the organisation column of billing_account and on offer_id of licence_grant, and two functions, sec.licence_grant_paid and sec.billing_org_by_customer. The test upgrades a database at the level before it, seeded by every level, checks that no row of any table changed (the two new columns aside, null in every licence, and schema_migrations, which gains 0043's row) and that nothing else of licence_grant did, reads the new tables, grants and functions from the catalogue, then judges every rule of an offer, a billing account and a paid licence, that each earlier reason still inserts, and what tinnox_app, tinnox_definer and the staff tool may and may not do."
     }
   ]
 }

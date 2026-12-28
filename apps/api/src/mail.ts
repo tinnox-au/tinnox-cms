@@ -5,6 +5,7 @@
 import { isLoopbackAddress } from '@tinnox/contracts';
 import { createTransport } from 'nodemailer';
 import type { AppConfig } from './config.ts';
+import { within } from './within.ts';
 
 export interface MailMessage {
   readonly to: string;
@@ -34,22 +35,6 @@ export interface SmtpMailer extends Mailer {
 export const MAIL_VERIFY_LIMIT_MS = 30_000;
 export const MAIL_SEND_LIMIT_MS = 60_000;
 
-/** `work`, or after `limitMs` a rejection with the code ETIMEDOUT and then `giveUp`. */
-async function within(limitMs: number, work: Promise<unknown>, giveUp?: () => void): Promise<void> {
-  let timer: NodeJS.Timeout | undefined;
-  const limit = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(Object.assign(new Error('the mail server took too long'), { code: 'ETIMEDOUT' }));
-      giveUp?.();
-    }, limitMs);
-  });
-  try {
-    await Promise.race([work, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** The SMTP sender of the configuration, or null when SMTP_HOST is unset (no alerts). */
 export function createMailer(config: AppConfig['mail']): SmtpMailer | null {
   if (config === null) return null;
@@ -78,6 +63,7 @@ export function createMailer(config: AppConfig['mail']): SmtpMailer | null {
       const abort = new AbortController();
       await within(
         MAIL_SEND_LIMIT_MS,
+        'the mail server',
         transport.sendMail({ from: config.from, ...message, signal: abort.signal }),
         () => abort.abort(),
       );
@@ -85,7 +71,7 @@ export function createMailer(config: AppConfig['mail']): SmtpMailer | null {
     async verify() {
       // Nodemailer has no abort for this one. After the limit its connection stays until the
       // sign-in ends, the server closes it, or socketTimeout passes without a byte.
-      await within(MAIL_VERIFY_LIMIT_MS, transport.verify());
+      await within(MAIL_VERIFY_LIMIT_MS, 'the mail server', transport.verify());
     },
   };
 }

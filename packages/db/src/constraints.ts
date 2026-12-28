@@ -36,6 +36,12 @@ export const CONSTRAINTS = {
     means:
       'On a web page, the fallback image does not exist in this organisation or is a page of a document (0024); on a media item, a delete was attempted while a web page falls back to it.',
   },
+  billing_account_customer_key: {
+    sqlstate: '23505',
+    table: 'public.billing_account',
+    means:
+      'Another organisation has this Stripe customer (correctCustomer, scripts/lib/licence-offers.ts).',
+  },
   display_assigned_layout_fk: {
     sqlstate: '23503',
     table: 'public.display',

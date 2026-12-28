@@ -280,6 +280,7 @@ describe('casts to MigratorPool (SEC-1, D4)', () => {
     'apps/api/src/fixture.ts',
     'apps/api/src/main.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/media-worker/src/fixture.ts',
     'packages/db/src/fixture.ts',
     'packages/delivery/src/fixture.ts',
@@ -346,6 +347,7 @@ describe('casts to PlannedPublication (DEC-23)', { timeout: 30_000 }, () => {
     'apps/api/src/fixture.ts',
     'apps/api/src/publishing.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'packages/domain/src/manifest.ts',
     'packages/domain/src/fixture.ts',
     'packages/delivery/src/fixture.ts',
@@ -410,6 +412,7 @@ describe('casts to a transaction handle (D2, CX-01, AG-2.1)', { timeout: 30_000 
     'apps/api/src/fixture.ts',
     'apps/api/src/main.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/src/config.ts',
     'apps/media-worker/src/fixture.ts',
     // packages/db too: run() builds the handle with its mark, so nothing there needs the cast.
@@ -529,6 +532,7 @@ describe(
       'apps/api/src/routes/fixture.ts',
       'apps/api/src/main.ts',
       'apps/api/src/mail.ts',
+      'apps/api/src/billing/stripe.ts',
       'apps/api/src/config.ts',
       'apps/media-worker/src/fixture.ts',
       // packages/db too, in every file but the one that makes it: the lookups call mintOrgId.

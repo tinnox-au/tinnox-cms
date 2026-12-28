@@ -342,8 +342,8 @@ export function freePort(): Promise<number> {
 }
 
 /**
- * Runs a real entry point of the API (`src/main.ts`, `src/alerts-once.ts`) as a child process
- * with exactly `env` (and PATH) as its environment, and resolves with its exit code and output.
+ * Runs a real entry point of the API (`src/main.ts`, `src/alerts-once.ts`) with `args` as a child
+ * process with exactly `env` (and PATH) as its environment, and resolves with its exit code and output.
  * The entry point also reads the names it knows from the root `.env`, where `env` does not set
  * them (runtimeEnv in apps/api/src/config.ts). Rejects if it is still running after 20 s: every
  * caller expects it to refuse and exit.
@@ -351,9 +351,10 @@ export function freePort(): Promise<number> {
 export function runApiEntryPoint(
   script: string,
   env: Record<string, string>,
+  args: readonly string[] = [],
 ): Promise<{ code: number | null; output: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--import', 'tsx', script], {
+    const child = spawn(process.execPath, ['--import', 'tsx', script, ...args], {
       cwd: join(repoRoot, 'apps', 'api'),
       env: { PATH: process.env['PATH'] ?? '', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],

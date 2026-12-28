@@ -85,6 +85,7 @@ const DB_CALLERS = [
   'apps/api/src/config.ts',
   'apps/api/src/mail.ts',
   'apps/api/src/auth/oidc.ts',
+  'apps/api/src/billing/stripe.ts',
   'apps/api/src/media/pipeline.ts',
   // D25: scripts with no exception.
   'scripts/seed.ts',
@@ -259,6 +260,7 @@ const PRODUCT_AND_SCRIPTS = [
   'apps/api/src/config.ts',
   'apps/api/src/mail.ts',
   'apps/api/src/auth/oidc.ts',
+  'apps/api/src/billing/stripe.ts',
   'apps/media-worker/src/fixture.ts',
   'packages/db/src/pool.ts',
   'packages/delivery/src/fixture.ts',
@@ -881,7 +883,7 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
 // CHK-6 (group B review): a file of a list may not hand the name it holds to a file on no list.
 describe('re-exports of a gated name (CHK-6)', { timeout: 30_000 }, () => {
   const REEXPORT =
-    /^Do not re-export a name the import rules hold to a list \(CHK-6\): poolAsTx and the cross-organisation sec\.\* wrappers \(UNSCOPED_HELPER_FILES\), issueWritePermit \(WRITE_PERMIT_ISSUERS\), issueAuditStatement \(STATEMENT_ISSUERS\), changePreOrg \(PRE_ORG_CHANGE_FILES\), newOrgId \(NEW_ORG_ID_FILES\) and changeAsJob \(JOB_CHANGE_FILES\), all in eslint\.config\.js\. A re-export hands the name to files on no list\. Import it in the file that calls it/;
+    /^Do not re-export a name the import rules hold to a list \(CHK-6\): poolAsTx and the cross-organisation sec\.\* wrappers \(UNSCOPED_HELPER_FILES\), issueWritePermit \(WRITE_PERMIT_ISSUERS\), issueAuditStatement \(STATEMENT_ISSUERS\), changePreOrg \(PRE_ORG_CHANGE_FILES\), licenceGrantPaid \(PAID_LICENCE_FILES\), newOrgId \(NEW_ORG_ID_FILES\) and changeAsJob \(JOB_CHANGE_FILES\), all in eslint\.config\.js\. A re-export hands the name to files on no list\. Import it in the file that calls it/;
 
   it.each([
     ['apps/api/src/alerts.ts', "export { poolAsTx } from '@tinnox/db';"],
@@ -900,6 +902,7 @@ describe('re-exports of a gated name (CHK-6)', { timeout: 30_000 }, () => {
       "import { issueWritePermit } from '@tinnox/db'; export { issueWritePermit as issue };",
     ],
     ['apps/api/src/route-audit.ts', "export { issueAuditStatement } from '@tinnox/db';"],
+    ['apps/api/src/routes/stripe-webhook.ts', "export { licenceGrantPaid } from '@tinnox/db';"],
     ['apps/api/src/media/pipeline.ts', "export * from '../jobs.ts';"],
     ['apps/api/src/housekeeping.ts', "export * from '@tinnox/db';"],
     ['scripts/lib/provision.ts', "export { newOrgId } from '@tinnox/db/migrate';"],
@@ -932,6 +935,10 @@ describe('re-exports of a gated name (CHK-6)', { timeout: 30_000 }, () => {
     [
       'apps/api/src/auth/permissions.ts',
       "import { issueWritePermit as issue } from '@tinnox/db'; export { issue };",
+    ],
+    [
+      'apps/api/src/routes/stripe-webhook.ts',
+      "import { licenceGrantPaid as pay } from '@tinnox/db'; export { pay };",
     ],
   ])('flags the alias or namespace in %s: %s', async (path, code) => {
     expect(await flagged(path, code, SYNTAX)).toEqual([expect.stringMatching(BY_NAME)]);
@@ -1233,6 +1240,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'playTotalPurge',
     'membershipByOidcSub',
     'wayfindingLinkByTokenHash',
+    'billingOrgByCustomer',
   ];
   const CROSS_ORG_MESSAGE =
     'is restricted from being used by a pattern\\. This sec\\.\\* wrapper reads or changes every organisation \\(SEC-2\\): it names an OrgId the caller did not prove, or deletes across organisations with no audit row\\. A route reads its own organisation with readOrg\\(ctx\\.db, operatorOf\\(request\\)\\.orgId, fn\\), and a player route resolves its device with verifyDeviceCredential \\(apps/api/src/auth/device\\.ts\\)\\. Only the files of UNSCOPED_HELPER_FILES in eslint\\.config\\.js call these: .* A new caller is added there with its reason, in its pull request\\.$';
@@ -1258,6 +1266,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'apps/api/src/routes/auth.ts',
     'apps/api/src/routes/map.ts',
     'apps/api/src/routes/player.ts',
+    'apps/api/src/routes/stripe-webhook.ts',
   ];
 
   it.each([
@@ -1268,6 +1277,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'apps/api/src/alerts-once.ts',
     'apps/api/src/mail.ts',
     'apps/api/src/auth/oidc.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/scripts/fixture.mjs',
     'scripts/seed.ts',
     'scripts/provision-member.ts',
@@ -1310,10 +1320,15 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
       expect.stringMatching(
         /^\* import is invalid because 'issueAuditStatement' from '@tinnox\/db' is restricted from being used by a pattern\. Only the helpers that read a statement from its table make an AuditStatement \(SCR-34; the files of STATEMENT_ISSUERS in eslint\.config\.js\)/,
       ),
-      // ...and the openers that enter an organisation with no permit, which only the files
+      // ...the openers that enter an organisation with no permit, which only the files
       // whose transactions start before the organisation is known import (the same file).
       expect.stringMatching(
         /^\* import is invalid because 'changePreOrg' from '@tinnox\/db' is restricted from being used by a pattern\. changePreOrg is for a transaction that starts before the organisation is known/,
+      ),
+      // ...and the writer of a paid licence, which only the route that reads the invoice back from
+      // Stripe imports (the same file).
+      expect.stringMatching(
+        /^\* import is invalid because 'licenceGrantPaid' from '@tinnox\/db' is restricted from being used by a pattern\. licenceGrantPaid writes a licence on its caller's word/,
       ),
     ]);
   });
@@ -1354,6 +1369,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
       'apps/api/src/copy-episodes.ts': 'displayAlertOrgs',
       'apps/api/src/media/pipeline.ts': 'mediaProcessingJobs',
       'apps/api/src/routes/player.ts': 'deviceByRegistrationId',
+      'apps/api/src/routes/stripe-webhook.ts': 'billingOrgByCustomer',
       'apps/api/src/housekeeping.ts': 'sessionPurgeExpired',
     };
     const list = await exported('UNSCOPED_HELPER_FILES');
@@ -1442,7 +1458,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     },
   );
 
-  it('lists nine files, each with its reason', async () => {
+  it('lists ten files, each with its reason', async () => {
     const list = await exported('UNSCOPED_HELPER_FILES');
     expect(Object.keys(list).sort()).toEqual(ALLOW_LIST);
     for (const [file, reason] of Object.entries(list)) {
@@ -1450,7 +1466,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
         true,
       );
     }
-    // AG-2.2: five of the nine are not "before the organisation is known", and say so.
+    // AG-2.2: five of the ten are not "before the organisation is known", and say so.
     const acrossAll = Object.entries(list)
       .filter(([, reason]) => String(reason).startsWith('not before the organisation is known'))
       .map(([file]) => file);
@@ -1581,6 +1597,7 @@ describe('the entries of @tinnox/db (AG-1.10)', { timeout: 30_000 }, () => {
     'apps/api/src/alerts-once.ts',
     'apps/api/src/config.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/src/alerts.ts',
     'apps/api/src/media/pipeline.ts',
     'apps/api/scripts/fixture.mjs',
@@ -1608,6 +1625,7 @@ describe('the entries of @tinnox/db (AG-1.10)', { timeout: 30_000 }, () => {
     'apps/api/src/routes/fixture.ts',
     'apps/api/src/main.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/src/alerts.ts',
     'scripts/seed.ts',
     'scripts/lib/provision.ts',

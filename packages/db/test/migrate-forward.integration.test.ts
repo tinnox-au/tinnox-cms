@@ -64,6 +64,7 @@ import { DATED_PUBLICATION, datedManifest } from './levels/seed-0036.ts';
 import { LAYOUT_PUBLICATION, layoutManifest } from './levels/seed-0038.ts';
 import { SOUND_DISPLAY } from './levels/seed-0039.ts';
 import { COPIES } from './levels/seed-0040.ts';
+import { ACCOUNT, OFFER, PAID } from './levels/seed-0043.ts';
 import {
   DOCUMENT as MAP_DOCUMENT,
   LINKS,
@@ -199,6 +200,7 @@ describe('the chain from 0004 to the newest migration', () => {
       alert_recipient: 2,
       app: 4,
       audit_event: 8,
+      billing_account: 1,
       display: 11,
       display_alert: 1,
       display_delivery: 4,
@@ -213,7 +215,8 @@ describe('the chain from 0004 to the newest migration', () => {
       heartbeat_log: 1,
       layout: 2,
       layout_zone: 4,
-      licence_grant: 5,
+      licence_grant: 6,
+      licence_offer: 1,
       login_state: 0,
       media: 4,
       media_tag: 1,
@@ -774,7 +777,7 @@ describe('what each migration did to the seeded rows', () => {
     ]);
   });
 
-  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted, and the trial 0029 planted', async () => {
+  it('0026 gives no organisation from before it a licence, and keeps the four seed-0026 planted, the trial 0029 planted and the paid licence 0043 planted', async () => {
     expect(
       await rows(
         `SELECT id, org_id, licence_number, plan, screens, reason, request_ref, created_by,
@@ -808,8 +811,55 @@ describe('what each migration did to the seeded rows', () => {
           void: false,
           counts_now: true,
         },
+        // seed-0043's paid licence: paid three days ago for a month.
+        {
+          id: PAID.id,
+          org_id: PAID.org,
+          licence_number: PAID.number,
+          plan: PAID.plan,
+          screens: PAID.screens,
+          reason: PAID.reason,
+          request_ref: PAID.requestRef,
+          created_by: PAID.createdBy,
+          void: false,
+          counts_now: true,
+        },
       ].sort((x, y) => x.id.localeCompare(y.id)),
     );
+  });
+
+  it('0043 ties no licence from before it to an offer or an invoice, and keeps the offer, the customer and the paid licence seed-0043 planted', async () => {
+    expect(
+      await rows(
+        `SELECT id, offer_id, stripe_invoice_id FROM licence_grant
+         WHERE num_nulls(offer_id, stripe_invoice_id) < 2`,
+      ),
+    ).toEqual([{ id: PAID.id, offer_id: OFFER.id, stripe_invoice_id: PAID.invoice }]);
+    expect(
+      await rows(
+        `SELECT id, org_id, plan, screens, interval, amount_cents, currency, bank_transfer,
+                num_nonnulls(not_before, follows_offer_id, purchase_order, withdrawn_at) AS optional,
+                request_ref, created_by
+         FROM licence_offer`,
+      ),
+    ).toEqual([
+      {
+        id: OFFER.id,
+        org_id: OFFER.org,
+        plan: OFFER.plan,
+        screens: OFFER.screens,
+        interval: OFFER.interval,
+        amount_cents: OFFER.amountCents,
+        currency: 'aud',
+        bank_transfer: false,
+        optional: 0,
+        request_ref: OFFER.requestRef,
+        created_by: OFFER.createdBy,
+      },
+    ]);
+    expect(await rows('SELECT org_id, stripe_customer_id FROM billing_account')).toEqual([
+      { org_id: ACCOUNT.org, stripe_customer_id: ACCOUNT.customer },
+    ]);
   });
 
   it('0027 switches wayfinding on for no organisation from before it, and keeps what seed-0027 planted', async () => {

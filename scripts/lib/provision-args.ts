@@ -11,18 +11,24 @@ import {
   InviteEmailSchema,
   LICENCE_CONTACTS_MAX,
   LICENCE_CONTACTS_MIN,
+  LICENCE_INTERVALS,
   LICENCE_NUMBER_PATTERN,
+  LICENCE_OFFER_AMOUNT_MAX_CENTS,
   LICENCE_PLANS,
-  LICENCE_REASONS,
   LICENCE_SCREENS_MAX,
   LICENCE_TRIAL_DAYS,
   LICENCE_TRIAL_SCREENS_MAX,
+  LicenceIntervalSchema,
+  LicenceOfferAmountSchema,
   LicencePlanSchema,
-  LicenceReasonSchema,
+  LicencePurchaseOrderSchema,
   MemberNameSchema,
+  StaffLicenceReasonSchema,
+  StripeCustomerIdSchema,
   labelSchema,
+  type LicenceInterval,
   type LicencePlan,
-  type LicenceReason,
+  type StaffLicenceReason,
 } from '@tinnox/contracts';
 import { startOfSydneyDay } from '@tinnox/domain';
 
@@ -43,10 +49,19 @@ export class RefusedError extends Error {
 }
 
 /**
- * The reasons staff give with --reason: every reason but `trial`, which only --trial gives, so
- * every trial gets the trial's rules (docs/licence-trials-design.md section 3.8).
+ * The reasons staff give with --reason: every reason but `payment`, which only a paid Stripe
+ * invoice gives (docs/licence-stripe-design.md section 4.4), and `trial`, which only --trial gives,
+ * so every trial gets the trial's rules (docs/licence-trials-design.md section 3.8).
  */
-const STAFF_REASONS = LICENCE_REASONS.filter((reason) => reason !== 'trial');
+const ReasonOptionSchema = StaffLicenceReasonSchema.exclude(['trial']);
+const STAFF_REASONS = ReasonOptionSchema.options;
+
+/** An amount in cents as staff type it and read it: dollars, a dot and two digits of cents. */
+export function dollars(cents: number): string {
+  const digits = String(cents).padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+const AMOUNT_MAX = dollars(LICENCE_OFFER_AMOUNT_MAX_CENTS);
 
 export const USAGE = `Usage: npm run provision -- <command> [options]
   org-create --org-name <name> --timezone <IANA zone> [--site-name <name>]
@@ -64,6 +79,14 @@ export const USAGE = `Usage: npm run provision -- <command> [options]
                   --request-ref <ref> --confirmed-with <ref> --executed-by <staff>
   licence-end --org <id> --org-name <name> --licence <licence number> (--until <date> | --now | --void)
               --request-ref <ref> --executed-by <staff>
+  licence-offer --org <id> --org-name <name> --plan <plan> --screens <n> --interval month|year
+                --amount <dollars.cents> [--bank-transfer] [--po <purchase order number>]
+                [--from <date> | --follows <offer id> | --adds-screens]
+                [--stripe-customer <cus_...>] --request-ref <ref> --executed-by <staff>
+  licence-offer-withdraw --org <id> --org-name <name> --offer <offer id>
+                         --request-ref <ref> --executed-by <staff>
+  licence-customer --org <id> --org-name <name> --stripe-customer <cus_...>
+                   --request-ref <ref> --executed-by <staff>
   licence-list --org <id>
   pending --executed-by <staff>
   fulfil <inviteId> --username <username> --confirmed-with <ref> --executed-by <staff>
@@ -84,7 +107,16 @@ organisation, only while it is in try-out. --org is the organisation's id, and
 --org-name its name exactly as stored. A licence number looks like TNX-7K3M-9QWZ.
 Licence contacts: ${String(LICENCE_CONTACTS_MIN)} to ${String(LICENCE_CONTACTS_MAX)} work e-mail addresses, which replace the list (--contact may repeat); --confirmed-with is
 a ticket or reply reference, never a name or an address.
-licence-grant needs --contact when the organisation has none. Only --removed-on-request leaves none.`;
+licence-grant needs --contact when the organisation has none. Only --removed-on-request leaves none.
+Offers: licence-offer writes what the customer agreed to pay, and switches nothing on: each paid
+Stripe invoice that names the offer writes one licence. It needs a licence contact who has
+confirmed the address. --amount is the price of one month or year, GST included, up to
+${AMOUNT_MAX}. A card always pays; --bank-transfer allows a transfer too, by the year only.
+--stripe-customer goes with the organisation's first offer; licence-customer corrects a wrong one.
+Beside another open offer or a licence that has not ended, give one of: --follows (a new price or
+new terms: starts where that offer's licences end, and withdraws it), --adds-screens (more screens
+from the day they are paid, by the year only) or --from (a first day). Without --from, and while
+a trial runs, the licence starts the day after the trial's last day.`;
 
 interface Person {
   readonly username: string;
@@ -100,7 +132,7 @@ export interface LicenceTerms {
   readonly screens: number;
   readonly from: string | null;
   readonly until: string;
-  readonly reason: LicenceReason;
+  readonly reason: StaffLicenceReason;
 }
 /** The lengths of a trial staff may grant, in Sydney days after the day it starts. */
 export type TrialDays = (typeof LICENCE_TRIAL_DAYS)[number];
@@ -168,6 +200,41 @@ export type LicenceEndArgs = NamedOrg & {
   readonly requestRef: string;
   readonly executedBy: string;
 };
+/**
+ * When an offer's licence starts, beside what the organisation has (docs/licence-stripe-design.md
+ * section 9): not before the Sydney day `from`; where the licences of another offer end, which it
+ * replaces; or, for more screens beside the others, on the day it is paid.
+ */
+export type OfferStart =
+  | { readonly how: 'from'; readonly from: string }
+  | { readonly how: 'follows'; readonly offerId: string }
+  | { readonly how: 'adds-screens' };
+/** An offer as staff give it (design section 4.1): what the customer agreed to pay, and for what. */
+export type LicenceOfferArgs = NamedOrg & {
+  readonly plan: LicencePlan;
+  readonly screens: number;
+  readonly interval: LicenceInterval;
+  /** The price of one interval, GST included. */
+  readonly amountCents: number;
+  readonly bankTransfer: boolean;
+  readonly purchaseOrder: string | null;
+  /** Null when none of the three options is given. */
+  readonly start: OfferStart | null;
+  /** Null leaves the organisation's customer as it is linked, which it must then be. */
+  readonly stripeCustomer: string | null;
+  readonly requestRef: string;
+  readonly executedBy: string;
+};
+export type LicenceOfferWithdrawArgs = NamedOrg & {
+  readonly offerId: string;
+  readonly requestRef: string;
+  readonly executedBy: string;
+};
+export type LicenceCustomerArgs = NamedOrg & {
+  readonly stripeCustomer: string;
+  readonly requestRef: string;
+  readonly executedBy: string;
+};
 export interface LicenceListArgs {
   readonly orgId: string;
 }
@@ -216,6 +283,9 @@ export interface CommandArgs {
   readonly 'licence-grant': LicenceGrantArgs;
   readonly 'licence-end': LicenceEndArgs;
   readonly 'licence-contact': LicenceContactArgs;
+  readonly 'licence-offer': LicenceOfferArgs;
+  readonly 'licence-offer-withdraw': LicenceOfferWithdrawArgs;
+  readonly 'licence-customer': LicenceCustomerArgs;
   readonly 'licence-list': LicenceListArgs;
   readonly pending: PendingArgs;
   readonly fulfil: FulfilArgs;
@@ -234,6 +304,9 @@ const COMMANDS = [
   'licence-grant',
   'licence-end',
   'licence-contact',
+  'licence-offer',
+  'licence-offer-withdraw',
+  'licence-customer',
   'licence-list',
   'pending',
   'fulfil',
@@ -304,6 +377,36 @@ const OPTIONS: { readonly [C in Command]: ParseArgsOptionsConfig } = {
     'removed-on-request': flag,
     'request-ref': text,
     'confirmed-with': text,
+    'executed-by': text,
+  },
+  'licence-offer': {
+    org: text,
+    'org-name': text,
+    plan: text,
+    screens: text,
+    interval: text,
+    amount: text,
+    'bank-transfer': flag,
+    po: text,
+    from: text,
+    follows: text,
+    'adds-screens': flag,
+    'stripe-customer': text,
+    'request-ref': text,
+    'executed-by': text,
+  },
+  'licence-offer-withdraw': {
+    org: text,
+    'org-name': text,
+    offer: text,
+    'request-ref': text,
+    'executed-by': text,
+  },
+  'licence-customer': {
+    org: text,
+    'org-name': text,
+    'stripe-customer': text,
+    'request-ref': text,
     'executed-by': text,
   },
   'licence-list': { org: text },
@@ -464,13 +567,18 @@ function licenceTerms(values: Values): LicenceTerms {
   };
 }
 
-function staffReason(value: string): LicenceReason {
+function staffReason(value: string): StaffLicenceReason {
   if (value === 'trial') {
     throw new UsageError(
       "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
     );
   }
-  return closed(LicenceReasonSchema, STAFF_REASONS, value, '--reason');
+  if (value === 'payment') {
+    throw new UsageError(
+      '--reason payment is not taken: only a paid Stripe invoice writes a licence with that reason',
+    );
+  }
+  return closed(ReasonOptionSchema, STAFF_REASONS, value, '--reason');
 }
 
 /**
@@ -644,6 +752,86 @@ function contactSet(values: Values): {
   return { emails, removedOnRequest };
 }
 
+/**
+ * A price in whole cents: the digits as typed, never through a fraction, which a float cannot
+ * hold exactly.
+ */
+function amountCents(value: string, option: string): number {
+  const typed = /^([0-9]+)\.([0-9]{2})$/.exec(value);
+  const parsed = LicenceOfferAmountSchema.safeParse(
+    typed === null ? null : Number(`${typed[1]}${typed[2]}`),
+  );
+  if (!parsed.success) {
+    throw new UsageError(
+      `${option} must be the price of one month or year in dollars, GST included, as digits, a dot and two digits of cents, from 0.01 to ${AMOUNT_MAX}: for example 440.00`,
+    );
+  }
+  return parsed.data;
+}
+
+function stripeCustomer(value: string, option: string): string {
+  const parsed = StripeCustomerIdSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new UsageError(
+      `${option} must be the id of a customer in Stripe: cus_ and then letters and digits`,
+    );
+  }
+  return parsed.data;
+}
+
+function offerStart(values: Values): OfferStart | null {
+  const from = optional(values, 'from');
+  const follows = optional(values, 'follows');
+  const addsScreens = values['adds-screens'] === true;
+  if ([from !== undefined, follows !== undefined, addsScreens].filter(Boolean).length > 1) {
+    throw new UsageError(
+      'give at most one of --from <date>, --follows <offer id> and --adds-screens',
+    );
+  }
+  if (from !== undefined) return { how: 'from', from: staffDate(from, '--from') };
+  if (follows !== undefined) return { how: 'follows', offerId: lowerUuid(follows, '--follows') };
+  return addsScreens ? { how: 'adds-screens' } : null;
+}
+
+/**
+ * The terms of an offer (docs/licence-stripe-design.md sections 4.1 and 9). Two go with a year
+ * alone: a bank transfer, which nobody waits for every month; and more screens beside the others,
+ * whose licence would end each month, so that the e-mail on parked screens, sent 14 days before an
+ * end, came every month before the next one could be paid.
+ */
+function offerTerms(values: Values) {
+  const interval = closed(
+    LicenceIntervalSchema,
+    LICENCE_INTERVALS,
+    required(values, 'interval'),
+    '--interval',
+  );
+  const bankTransfer = values['bank-transfer'] === true;
+  const start = offerStart(values);
+  if (interval === 'month' && bankTransfer) {
+    throw new UsageError(
+      '--bank-transfer goes only with --interval year: a monthly offer is paid by card',
+    );
+  }
+  if (interval === 'month' && start?.how === 'adds-screens') {
+    throw new UsageError(
+      '--adds-screens goes only with --interval year: a second licence that ends each month would bring the customer an e-mail every month that screens will be parked. Write one monthly offer for all the screens, with --follows <the running offer>: it starts when the paid month ends. Screens needed before that day go on by hand, with licence-grant',
+    );
+  }
+  const po = optional(values, 'po');
+  const customer = optional(values, 'stripe-customer');
+  return {
+    plan: closed(LicencePlanSchema, LICENCE_PLANS, required(values, 'plan'), '--plan'),
+    screens: screenCount(required(values, 'screens'), '--screens'),
+    interval,
+    amountCents: amountCents(required(values, 'amount'), '--amount'),
+    bankTransfer,
+    purchaseOrder: po === undefined ? null : label(LicencePurchaseOrderSchema, po, '--po'),
+    start,
+    stripeCustomer: customer === undefined ? null : stripeCustomer(customer, '--stripe-customer'),
+  };
+}
+
 function namedOrg(values: Values): NamedOrg {
   return {
     orgId: lowerUuid(required(values, 'org'), '--org'),
@@ -735,6 +923,36 @@ export function parseInvocation(argv: readonly string[]): Invocation {
           ...contactSet(values),
           requestRef: reference(required(values, 'request-ref'), '--request-ref'),
           confirmedWith: reference(required(values, 'confirmed-with'), '--confirmed-with'),
+          executedBy,
+        },
+      };
+    case 'licence-offer':
+      return {
+        command: 'licence-offer',
+        args: {
+          ...namedOrg(values),
+          ...offerTerms(values),
+          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
+          executedBy,
+        },
+      };
+    case 'licence-offer-withdraw':
+      return {
+        command: 'licence-offer-withdraw',
+        args: {
+          ...namedOrg(values),
+          offerId: lowerUuid(required(values, 'offer'), '--offer'),
+          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
+          executedBy,
+        },
+      };
+    case 'licence-customer':
+      return {
+        command: 'licence-customer',
+        args: {
+          ...namedOrg(values),
+          stripeCustomer: stripeCustomer(required(values, 'stripe-customer'), '--stripe-customer'),
+          requestRef: reference(required(values, 'request-ref'), '--request-ref'),
           executedBy,
         },
       };

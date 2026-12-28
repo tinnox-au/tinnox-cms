@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "80a57d3e094e61518a40573b201dc03f9a159bae6dd570537e594e7319c4abdf"
+      "failedOn": "2026-12-27",
+      "digest": "bec9361e4efdca485ffb84076a00f47495962b8f558fba77c38d38ecb94b567d"
     },
     {
       "id": "screen-isolation-off",
@@ -904,7 +904,7 @@
         }
       ],
       "failedOn": "2026-12-28",
-      "digest": "3d8606b60c0abd2e4537cf299a0ee51aad32181c46c11198046819482b65c335"
+      "digest": "4029c402dca0bf8337fceb249f571834844c62e3ec86e18a16c584e3797ca0fa"
     },
     {
       "id": "member-isolation-off",
@@ -1456,7 +1456,7 @@
         }
       ],
       "failedOn": "2026-12-28",
-      "digest": "9773fb1414405272cc83ce71d82317256ca6e57578e7b273af529f6bb31ff21a"
+      "digest": "1050dd1d1c45edbc99fe20cec6a188e07ef2c08605e9879d120a193f2c6fc684"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1472,8 +1472,8 @@
           "title": "[B4] grants"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "465828a6dcd0131405add00ae386624f4fcf1614a541cade7f5476b631c14edf"
+      "failedOn": "2026-12-27",
+      "digest": "55aa5b328496167840020ef3316d198fadf9fa6c773e3a3cd486d5f19e49d9ba"
     },
     {
       "id": "alert-address-any-case",
@@ -1774,8 +1774,8 @@
           "title": "[B11] a change and its audit row have one outcome"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "5f5db03be9980c41dd0b2b660830a8a1daeb7c35591df1be3ab3e10fa9b6fae6"
+      "failedOn": "2026-12-27",
+      "digest": "2e7f4d352eb69791f3dc2399a83eba73b33b1258ac763c0f06d97e932a27c942"
     },
     {
       "id": "pre-org-audit-on-another-transaction",
@@ -2207,8 +2207,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "6e9de36c1d4ca93fdd369faec8ae4cc75a03e76b786d1e0a38524b7dfda9f80c"
+      "failedOn": "2026-12-27",
+      "digest": "604605e9115fdac14578edf472dc801a53aa09cf9ca162657aeff6f60a3ad6ec"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -2886,8 +2886,8 @@
           "title": "[B16] the legacy transaction API (AG-3.1, SCR-34)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "6450ab4b0ac9289d50a62500ace38ff8fdcad7ecf48616d1625c0901c0af225f"
+      "failedOn": "2026-12-27",
+      "digest": "3a73c947f4f763a8e2cad7869ca2f3d59d13dd75aafff40e929ceb4421e79e84"
     },
     {
       "id": "route-files-issue-permits",
@@ -4928,11 +4928,11 @@
       "tests": [
         {
           "file": "scripts/lib/server-no-fetch.test.ts",
-          "title": "[B7] uses no outbound request API outside the two reviewed clients"
+          "title": "[B7] uses no outbound request API outside the reviewed clients"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "84083c23ffd056ba0cbc313785233b07d7d38f5b18ffb8a35084f449b71301db"
+      "failedOn": "2026-12-27",
+      "digest": "1d35e23c54173d3703b94e9ecfa2e90dd5ef6b05a92f469216700e8945cf0444"
     },
     {
       "id": "server-fetch-allowed-by-lint",
@@ -4950,8 +4950,8 @@
           "title": "[B7] lint's outbound rule at the files that handle the address"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "e24b5c2d5ef13d77793597d1dddd66d63af2820de4fe3ed3ce1d6414b211df23"
+      "failedOn": "2026-12-27",
+      "digest": "9142bc7760d0c501ebeed5a18cb5340475d5eef948a8c6b29a5df119af2906f9"
     },
     {
       "id": "server-fetch-unseen-by-the-reader",
@@ -4969,8 +4969,8 @@
           "title": "[B7] the reader of outbound request APIs (design 4.3, W12)"
         }
       ],
-      "failedOn": "2026-12-14",
-      "digest": "e1653987872a7cd5909350f47ce91efd88d4c23ce1da4a1dc9d48654edea9eba"
+      "failedOn": "2026-12-27",
+      "digest": "8b788fa5156d4a7a39ca3906b80f8335de16171581e2ea173600b6c54b927cc2"
     },
     {
       "id": "web-pages-organisation-switch-ignored",
@@ -5553,7 +5553,7 @@
     },
     {
       "id": "runtime-role-writes-licences",
-      "change": "The runtime role is granted INSERT, UPDATE and DELETE on licence_grant, so a fault in the API could hand out, lengthen or remove a licence",
+      "change": "The runtime role is granted INSERT, UPDATE and DELETE on licence_grant, so a fault in the API could hand out a licence that no offer allows, and lengthen or remove any",
       "migration": "GRANT INSERT, UPDATE, DELETE ON public.licence_grant TO tinnox_app;",
       "tests": [
         {
@@ -5565,8 +5565,8 @@
           "title": "[B4] grants"
         }
       ],
-      "failedOn": "2026-12-17",
-      "digest": "94553b41f24471e567f7f4679d65facc1ef2378c858ef4ee369654c6faa24365"
+      "failedOn": "2026-12-27",
+      "digest": "fa6192530acb085c65524e0862fc80a2e275bbddeaac77ba2c5db527c54b32da"
     },
     {
       "id": "runtime-role-reads-staff-columns",
@@ -5578,8 +5578,8 @@
           "title": "[B26.5] cannot read against which request or by whom it was written, in any clause"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "5632f9d7a6b030ff7e9ba7f2c626fe14a854ef1e8c43bbc142aeebe490295a8f"
+      "failedOn": "2026-12-28",
+      "digest": "dffc59afc31e219b18d4ef2d5af0304d67974f6f7643b723bfb2854d1a127bcc"
     },
     {
       "id": "session-licence-passes-rows-through",
@@ -5601,12 +5601,12 @@
           "title": "[B26.5] carries no staff column: exactly the keys of the contract"
         }
       ],
-      "failedOn": "2026-12-22",
-      "digest": "2f178cfe4d3fd3238b41f28eb6097134d76fef05e84e1fbc13b1c178381b067a"
+      "failedOn": "2026-12-28",
+      "digest": "e250a55a6a49dcc3c1108ae24a77874718bf682811b987867d0087a3094353cb"
     },
     {
       "id": "second-trial-allowed",
-      "change": "The database's one-trial index (licence_grant_one_trial, 0029) is gone, so an organisation can hold a second trial that is not void, before, beside or after its first, and two staff runs at once can each write one. The staff tool's own look for a trial before its insert is left: it still refuses a second trial run after the first committed, so the tests that prove the index write the rows directly or race two runs past that look",
+      "change": "The database's one-trial index (licence_grant_one_trial, 0029) is gone, so an organisation can hold a second trial that is not void, before, beside or after its first, and a writer that takes no turn with the staff tool can add one. The staff tool's own look for a trial before its insert is left, under the organisation's turn: it still refuses a second trial, so the tests that prove the index write the rows directly",
       "migration": "DROP INDEX public.licence_grant_one_trial;",
       "tests": [
         {
@@ -5620,14 +5620,29 @@
         {
           "file": "packages/db/test/migration-0029.integration.test.ts",
           "title": "[B26.7] still refuses a second after the first was ended: an ended trial keeps its place"
-        },
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "f43390796eb1a01de9e4c4909fe05bac922647d63cc54cba39201f610d54043e"
+    },
+    {
+      "id": "licence-grant-takes-no-turn",
+      "change": "licence-grant no longer takes the organisation's turn (takeLicenceTurn), the lock it shares with payments and the other staff commands that write a licence, so a second trial granted at the same moment looks for a trial before the first is committed. The one-trial index is left, and still stops the second row",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const report =",
+          "replace": "      const now = await databaseNow(tx);\n      const report ="
+        }
+      ],
+      "tests": [
         {
           "file": "tests/integration/provision-member.test.ts",
           "title": "[B26.7] two licence-grant --trial runs at once write one trial with one audit row; the other is refused: already has a trial"
         }
       ],
-      "failedOn": "2026-12-21",
-      "digest": "b75ab4d11c718891ebd3e5dbb2bed2840b8e2f7087cf4fb22944f6b078d9b38c"
+      "failedOn": "2026-12-27",
+      "digest": "dfaf7b9dad0a40cfd98b06619463df2c281c16a40369dcab141b576ddf4a7522"
     },
     {
       "id": "trial-screens-unbounded",
@@ -5643,8 +5658,8 @@
           "title": "[B26.7] gives at most 5 screens; a licence that is no trial still gives more"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "399d340c791e7b0e0985b26a768c7fc13902ba7c34248be5f7e4f9b6bbb30a62"
+      "failedOn": "2026-12-27",
+      "digest": "ac6225c081f8fa625d538ed87d12e9960c5516b7cf388f66f8efb19fcd6181f7"
     },
     {
       "id": "trial-screens-unbounded-in-the-tool",
@@ -5679,8 +5694,8 @@
           "title": "[B26.7] lasts at most 32 days of 24 hours, to the microsecond; a licence that is no trial still lasts longer"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "0318933c5224a4d758f8a536647b2b39818bc299980e836a910039d4abc1fe6c"
+      "failedOn": "2026-12-27",
+      "digest": "5f8bbe87e56087c178e0620bad9ea887504a708fcdb9f9291b9c284b1ea86ebd"
     },
     {
       "id": "trial-voided-after-start",
@@ -5702,8 +5717,8 @@
           "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "dc750b4656e9672b87fd069812495e6da10754e86a4460a839ac18b87e2cd0f4"
+      "failedOn": "2026-12-27",
+      "digest": "b0508f4a64b45a54ea46b4750109f12f670632e1d798b3a6ed12223e86449ea7"
     },
     {
       "id": "licence-during-trial-starts-now",
@@ -5721,8 +5736,8 @@
           "title": "[B26.7] a licence granted during a trial starts when it ends; an earlier --from adds up and prints the command that ends the trial"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "8e48a99ae05d290181b51d79a572ee0f20cc0e76eedea430c9d138a24e6f77a8"
+      "failedOn": "2026-12-27",
+      "digest": "e1d578d46381ed5287a0638d1909d65bbc2046bc49a5e8fbc614bc251fca1626"
     },
     {
       "id": "trial-granted-outside-try-out",
@@ -5740,8 +5755,8 @@
           "title": "[B26.7] refuses a trial, writing nothing, unless the organisation is in try-out, and a second trial once one was given"
         }
       ],
-      "failedOn": "2026-12-20",
-      "digest": "5e409074d6a2f183611c0f93e7228d28c15017361cf17f336cd8bbbf1511a098"
+      "failedOn": "2026-12-27",
+      "digest": "a7ebbe89ebf02feaeaf35fc83da6a7ac9812321f912f2ec34fe277004eeaec7e"
     },
     {
       "id": "session-trial-unmarked",
@@ -5790,8 +5805,8 @@
           "title": "[B26.7] licence-grant --trial writes a trial to the end of the 7th Sydney day, with its audit row; a repeat writes nothing"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "b26c8c8c7b9a2a08bac9efd028943865f747b447bea1dc593f00790f4d14e92c"
+      "failedOn": "2026-12-27",
+      "digest": "5f0e095831b9c312b3908795c7dafa327086235dd4d9f5b48b50b60439e7338e"
     },
     {
       "id": "trial-extension-unbounded",
@@ -5813,8 +5828,8 @@
           "title": "[B26.7] licence-end moves a trial to the 30th day after its first and no further, and never voids it"
         }
       ],
-      "failedOn": "2026-12-24",
-      "digest": "e155c3dc5732bc1274ba11102350f2edccd477d446f6fd314303d636f380aaef"
+      "failedOn": "2026-12-27",
+      "digest": "2721aa21df47e2902c1cfb3bf125d45ec41d9f37305f20ed5a47bf2db49587a6"
     },
     {
       "id": "editor-retitles-published-map",
@@ -6975,6 +6990,741 @@
       "digest": "25f213132d4dded0dea25311de8737a552acfe574110e19328217aa5d0aa750c"
     },
     {
+      "id": "paid-licence-lock-not-taken",
+      "change": "sec.licence_grant_paid does not take the organisation's licence_payment lock, so of two payments of one offer at once neither waits for the other nor sees its licence, and both are written for the same days",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  PERFORM pg_advisory_xact_lock(hashtextextended('tinnox.licence_payment:' || v_org::text, 0));",
+      "replace": "  NULL;",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] of one offer: the second waits for the first, and is then too_far_ahead"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "bf5b21f8ebf984e6f2d61712518d8e48180c440a1a5570c9b5724053c22fca2c"
+    },
+    {
+      "id": "paid-invoice-not-looked-for",
+      "change": "sec.licence_grant_paid does not look for the licence an invoice already has, so an invoice that comes a second time is answered as refused, not with its licence. The unique key licence_grant_invoice_key is the other layer and is left: no second licence is written",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  WHERE g.org_id = v_org AND g.stripe_invoice_id = p_invoice_id;",
+      "replace": "  WHERE false AND g.org_id = v_org AND g.stripe_invoice_id = p_invoice_id;",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is answered already the second time, with the number of its licence, and writes nothing"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "a0c1fc52856dd2cd58e545526ff1fc0fccbe304b5712ea93916e524ce3a59a5a"
+    },
+    {
+      "id": "paid-customer-not-compared",
+      "change": "sec.licence_grant_paid asks only that the organisation has a Stripe customer, not that it is the invoice's, so an invoice of another customer buys a licence",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "                    WHERE b.org_id = v_org AND b.stripe_customer_id = p_customer_id) THEN",
+      "replace": "                    WHERE b.org_id = v_org) THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is customer_mismatch when its Stripe customer is not the organisation's"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "649ed78406efaf3a33158cc80de1753a36254639f2647ff4863f9324815684ae"
+    },
+    {
+      "id": "paid-offer-of-any-organisation",
+      "change": "sec.licence_grant_paid looks for the offer by its id alone, so an offer of another organisation is answered on its own terms (amount_mismatch where the amount differs), not as one that does not exist. The foreign key licence_grant_offer_fkey is the other layer and is left: it holds a licence to an offer of its own organisation, so a payment that fits the other organisation's offer ends in an error",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  WHERE o.id = p_offer_id AND o.org_id = v_org;",
+      "replace": "  WHERE o.id = p_offer_id;",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is offer_unknown for an offer of another organisation, in the very row an offer that does not exist gets"
+        },
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is named by the first check it fails, in the order of design section 5.2"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "5deb641123a83fe8a1c848ee3af801309dbdb56c14956cba6997229cb273db3a"
+    },
+    {
+      "id": "paid-withdrawn-offer-accepted",
+      "change": "sec.licence_grant_paid does not look at withdrawn_at, so an offer that staff have withdrawn can still be paid",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  ELSIF v_offer.withdrawn_at IS NOT NULL THEN",
+      "replace": "  ELSIF false THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is offer_withdrawn when staff have withdrawn its offer"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "a13ceb67de228b32e1ec298a1ecc732b10ea2d1c6231161822863164b9db9d64"
+    },
+    {
+      "id": "paid-amount-a-cent-less-accepted",
+      "change": "sec.licence_grant_paid accepts an amount one cent below the offer's price, so a payment that falls short buys the licence",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "p_amount_cents <> v_offer.amount_cents THEN",
+      "replace": "p_amount_cents NOT BETWEEN v_offer.amount_cents - 1 AND v_offer.amount_cents THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is amount_mismatch a cent below the price, and a cent above it"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "5f3c5e987f8825804224d225501fc35e1f2028de3989c895dd2746a9169d1b97"
+    },
+    {
+      "id": "paid-other-currency-accepted",
+      "change": "sec.licence_grant_paid compares the number of cents and not the currency, so the same number of cents in another currency buys the licence",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  ELSIF p_currency <> v_offer.currency OR p_amount_cents <> v_offer.amount_cents THEN",
+      "replace": "  ELSIF p_amount_cents <> v_offer.amount_cents THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is amount_mismatch in another currency, at the same number of cents"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "304e9798b9a23a6222fa4c1cbc1ba35d3af918ab415e1528f255d4f27d3e50f7"
+    },
+    {
+      "id": "paid-transfer-for-any-offer",
+      "change": "sec.licence_grant_paid does not ask whether the offer allows a bank transfer, so a bank transfer pays any offer",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  ELSIF p_method = 'bank_transfer' AND NOT v_offer.bank_transfer THEN",
+      "replace": "  ELSIF false THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is method_not_allowed by bank transfer, unless its offer allows one"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "00edb265803cb4b9d046a5280ba010431716a0c66c460912ab98f02155447ad1"
+    },
+    {
+      "id": "paid-limit-unchecked",
+      "change": "sec.licence_grant_paid works out how late a licence may end and does not hold the payment to it, so payments made one after the other pile up, each a period further ahead",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "      refusal := 'too_far_ahead';",
+      "replace": "      NULL;",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is too_far_ahead when the %s after this one is paid at the same time"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "75d81b5af23d8d7af38581e597a0a2dcee379ba1ac70a604559be782e20fe38f"
+    },
+    {
+      "id": "paid-month-buys-two",
+      "change": "sec.licence_grant_paid gives a monthly offer two months for the price of one, and moves its limit by as much, so no refusal stops it",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "      WHEN 'month' THEN interval '1 month' WHEN 'year' THEN interval '1 year' END;",
+      "replace": "      WHEN 'month' THEN interval '2 months' WHEN 'year' THEN interval '1 year' END;",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] one period at a time: $buys"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "ec8f5d692af45133ba2b6114387da296bb97cf723df660753b418c492e96c2c1"
+    },
+    {
+      "id": "paid-lead-a-day-longer",
+      "change": "sec.licence_grant_paid takes the next payment 8 days before the last paid month ends and 61 before the last paid year ends, a day earlier than the limit",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "      WHEN 'month' THEN interval '7 days' WHEN 'year' THEN interval '60 days' END;",
+      "replace": "      WHEN 'month' THEN interval '8 days' WHEN 'year' THEN interval '61 days' END;",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] is too_far_ahead more than $days days before the last paid $interval ends"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "b4192a652ae3a4e9eb6c3d33bfa154e7686930cfa7e966210c5e9f5fc6dbd4d6"
+    },
+    {
+      "id": "paid-isolation-level-unchecked",
+      "change": "sec.licence_grant_paid runs at any isolation level, so at REPEATABLE READ or SERIALIZABLE a payment that waited for the lock would not see the licence that the one before it wrote. In the test the lock is held elsewhere: the call that must be refused at once waits for the lock and ends on the lock timeout",
+      "function": "sec.licence_grant_paid(uuid, text, text, text, bigint, text, text, text)",
+      "find": "  IF current_setting('transaction_isolation') <> 'read committed' THEN",
+      "replace": "  IF false THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/licence-grant-paid.integration.test.ts",
+          "title": "[B26.10] runs at %s, not at READ COMMITTED"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "7a9a4399331d59500170282c31cc993152084a238f010e97cf897115c977f5bd"
+    },
+    {
+      "id": "org-create-takes-no-turn",
+      "change": "org-create no longer takes the organisation's turn (takeLicenceTurn), so it reads the clock and writes the first licence while a payment for the organisation it is making is still running",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "    await takeLicenceTurn(tx);\n    await lockOrgMembership(tx);\n    const taken =",
+          "replace": "    await lockOrgMembership(tx);\n    const taken ="
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "882cfe2f98da8d7648bd0e659714c3d58924b523e2fa9c593fb7959d62b203cc"
+    },
+    {
+      "id": "licence-end-takes-no-turn",
+      "change": "licence-end no longer takes the organisation's turn (takeLicenceTurn), so it ends a licence while a payment that has read the old end is still running, and the paid licence starts at an end that is no longer there",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence",
+          "replace": "      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "17a55ec650650f5708d26a286defdfdb3f08e92f6177858ba5e728f2fdb7a3a9"
+    },
+    {
+      "id": "licence-offer-takes-no-turn",
+      "change": "licence-offer no longer takes the organisation's turn (takeLicenceTurn), so it judges the offers and licences as they were before a payment that is still running, and withdraws an offer that is being paid",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);",
+          "replace": "      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "159259c53bcc98e6aa5d499d92c71b639853d3da6b8d9db956582ffd43731460"
+    },
+    {
+      "id": "licence-offer-withdraw-takes-no-turn",
+      "change": "licence-offer-withdraw no longer takes the organisation's turn (takeLicenceTurn), so it withdraws an offer while a payment of it is still running, and shows staff no licence of that payment",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer",
+          "replace": "      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "61f7ddd3649ec36589a25e4d949828ad6a0d96e2c89bad4ba6c71d6a8472e9ec"
+    },
+    {
+      "id": "licence-customer-takes-no-turn",
+      "change": "licence-customer no longer takes the organisation's turn (takeLicenceTurn), so it puts another Stripe customer in place while a payment by the old one is still running, and shows staff no licence of that payment",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const name = JSON.stringify(printable(org.name));",
+          "replace": "      const name = JSON.stringify(printable(org.name));"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "bf8597f2a5aacf9ba7533ae30325927798d36d3afe5685e9e06d90883a4ac897"
+    },
+    {
+      "id": "licence-clock-read-before-the-turn",
+      "change": "licence-grant, licence-end, licence-offer and licence-offer-withdraw read the clock before they take the organisation's turn, so a command that waited for a payment writes the time from before the wait",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const report =",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      const report ="
+        },
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's licence",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      // Under row-level security: another organisation's licence"
+        },
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      const offers = await offerRows(tx);",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      const offers = await offerRows(tx);"
+        },
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      await takeLicenceTurn(tx);\n      const now = await databaseNow(tx);\n      // Under row-level security: another organisation's offer",
+          "replace": "      const now = await databaseNow(tx);\n      await takeLicenceTurn(tx);\n      // Under row-level security: another organisation's offer"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] %s waits for a payment before it reads a licence, locks a row or reads the clock"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "cccf34d1ed4cbf246cc300f2570d0e3e92dc53a049ec7460b591774f40d03004"
+    },
+    {
+      "id": "offer-for-an-unconfirmed-contact",
+      "change": "licence-offer asks for a licence contact and not for one who has confirmed the address, so an offer is written for a customer whose billing address nobody has confirmed (shared decision 6)",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-offers.ts",
+          "find": "  if (confirmed > 0) return;",
+          "replace": "  if (recorded > 0) return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] needs a licence contact who has confirmed the address: counts what is recorded and sent, and names no address"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "a5ea1f83510f0016771b445184b281afe68cbc519aa28069293a75a92cd86662"
+    },
+    {
+      "id": "stripe-customer-of-two-organisations",
+      "change": "The database's one organisation for each Stripe customer (billing_account_customer_key) is gone. licence-offer and licence-customer look for no other holder themselves and answer what the key stops, so each links the customer of another organisation, and that customer's payment can switch a licence on in either",
+      "migration": "ALTER TABLE public.billing_account DROP CONSTRAINT billing_account_customer_key;",
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] refuses another organisation's customer without saying whose it is"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] licence-customer refuses an organisation with no customer, and another organisation's customer without saying whose it is"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "008b1eebebbf6dc2d0dd0fd3a86aa15542bd5e0aea2e2d9049da7ae370207b8c"
+    },
+    {
+      "id": "offer-beside-another-unsaid",
+      "change": "licence-offer writes an offer beside an open offer, or a licence that has not ended, with none of --follows, --adds-screens and --from, so a customer can pay twice for the same days and nobody has said so",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-offers.ts",
+          "find": "      refuseSilentOverlap(beside);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] beside an open offer or a licence that has not ended it needs one of the three options, and names what is there"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "843c6007685e2fdc32a159d5c97fdca061805d43bcfa5fdf4d6dfed2266d4dfc"
+    },
+    {
+      "id": "offer-by-the-month-beside-another",
+      "change": "licence-offer writes an offer beside another when either is paid by the month and staff say how the two go together: the customer gets no warning before a month ends, and nobody is reminded of its invoice",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      refuseMonthBesideOthers(args.interval, place, beside);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] extra screens by the year beside a paid month: refused with --adds-screens and with --from, and one offer that follows is taken"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] a month beside a paid year is refused the other way about"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "31922b3f51c3ae6201e4a8114397dd21e1a444b460f7c204b523fcddac47dbfd"
+    },
+    {
+      "id": "offer-by-the-month-beside-a-grant",
+      "change": "licence-offer writes an offer by the month beside a licence granted by hand that runs on: the customer gets no warning before a month ends, and nobody is reminded of its invoice",
+      "edits": [
+        {
+          "file": "scripts/lib/provision.ts",
+          "find": "      refuseMonthBesideGrant(args.interval, place, beside);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] is refused when that licence runs past its first month, to the day; the day after it is taken"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] goes on, with the same line, when it follows one by the month that has paid days left, and not when it has none"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "6d96058e72534b2a10070f44f4775b4d92476ba20edb3cdf975f16475ca5da83"
+    },
+    {
+      "id": "offer-first-day-far-ahead",
+      "change": "licence-offer takes any first day to come, so a wrong year takes the customer's money, switches nothing on and tells nobody",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-offers.ts",
+          "find": "      refuseFarFirstDay(notBefore, beside);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] more than six months ahead is refused, so a wrong year takes no money"
+        },
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] but for the day after the last licence, by hand or paid, never a void one; and a repeat is answered whatever became of it"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "73708769c18277058b9e456e57a172199ba6ecd8d56212c164d4db0861388d58"
+    },
+    {
+      "id": "offer-follows-an-unpaid-offer",
+      "change": "licence-offer --follows takes an offer that has no licence, or only void ones: there is no end for the new offer's licence to start at, so it starts on the day it is paid, whatever the unpaid offer was to follow",
+      "edits": [
+        {
+          "file": "scripts/lib/licence-offers.ts",
+          "find": "  if (paidLicences(licences, id).length === 0) {",
+          "replace": "  if (licences.length < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/provision-member.test.ts",
+          "title": "[B26.10] --follows refuses an offer that is not of this organisation, or has no licence to start after, and says how to write the new one"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "22546f9b846daa920df2c1a5e973c511a65cd7785a5004ba49d7d2dd10103505"
+    },
+    {
+      "id": "stripe-signature-unchecked",
+      "change": "The signature of a message is not compared: the client signs the body it was given itself, so anyone can send a message in Stripe's name. The checks of the time are left",
+      "edits": [
+        {
+          "file": "apps/api/src/billing/stripe.ts",
+          "find": "              header,\n              secret,",
+          "replace": "              Stripe.webhooks.generateTestHeaderString({\n                payload: body.toString(),\n                secret,\n                timestamp: Number(seconds),\n              }),\n              secret,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] is refused with the same 400 for every fault, and nothing is read or written"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "5ef63d7b32f352161534286020d4f66b00396c9f205105087d9f7b57475c10fb"
+    },
+    {
+      "id": "stripe-old-message-taken",
+      "change": "A rightly signed message is taken however old it is, so one that somebody kept can be sent again at any time",
+      "edits": [
+        {
+          "file": "apps/api/src/billing/stripe.ts",
+          "find": "              SIGNATURE_TOLERANCE_S,",
+          "replace": "              0,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] is refused with the same 400 for every fault, and nothing is read or written"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "79a75590922ce6bc6954f784594b7ae1896e7de1f144b6906da2d611484afc99"
+    },
+    {
+      "id": "stripe-message-from-ahead-taken",
+      "change": "A rightly signed message is taken however far ahead of our clock its time is, which Stripe's library does not refuse",
+      "edits": [
+        {
+          "file": "apps/api/src/billing/stripe.ts",
+          "find": "      if (Number(seconds) - now.getTime() / 1000 > SIGNATURE_TOLERANCE_S) return null;\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] is refused with the same 400 for every fault, and nothing is read or written"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "6dea682060c48c9f258ece6aa922ec187690092c18771b3c0f8032297f8320fb"
+    },
+    {
+      "id": "stripe-invoice-not-read-back",
+      "change": "The route judges the invoice as the message describes it and does not ask Stripe, so the message decides who paid what for which offer",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "await stripe.readInvoice(invoiceId).catch(",
+          "replace": "await Promise.resolve(JSON.parse(String(request.body)).data.object).then((said) => ({ ...said, paid: said.status === 'paid', customerId: said.customer, offerId: said.metadata.licence_offer_id, amountCents: said.total, method: 'card' as const })).catch("
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] decides nothing: another amount, customer, offer and state are not taken from it"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "39212d6b44a213f73eaa5a44eb551b653619c3d6c16eaff2e6fa0ca99ce51e88"
+    },
+    {
+      "id": "stripe-customer-of-the-message",
+      "change": "The organisation is the one whose Stripe customer the message names, not the one whose customer Stripe names when the invoice is read back; the rest of the invoice is still Stripe's answer",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "StripeCustomerIdSchema.safeParse(invoice.customerId).data ?? null",
+          "replace": "StripeCustomerIdSchema.safeParse(JSON.parse(String(request.body)).data.object.customer).data ?? null"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] decides nothing: another amount, customer, offer and state are not taken from it"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "67012f6398276573cedf66a11877b71b2b84b2d505d23c052e8bdc79d1014450"
+    },
+    {
+      "id": "stripe-unpaid-invoice-taken",
+      "change": "The route does not look at whether Stripe says that the invoice is paid, so an open or a void one switches a licence on",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "if (!invoice.paid) {",
+          "replace": "if (invoiceId === '') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] is taken and nothing is written when Stripe says that the invoice is void, or of the other mode"
+        },
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] is asked for again, and nothing is written, while Stripe says that the invoice is not paid and may still be"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "b958dd69b65323205afe14270fbeff64a3bc695be39d1536846a3cfebd17a323"
+    },
+    {
+      "id": "stripe-mode-not-compared",
+      "change": "The mode is compared with STRIPE_MODE neither for the message nor for the invoice Stripe answers with, so a payment with test money switches on a licence where the live mode is set",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "if (message.type === 'invoice.paid' && message.livemode === isLive(ctx)) {",
+          "replace": "if (message.type === 'invoice.paid') {"
+        },
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "if (invoice.livemode !== isLive(ctx)) return null;",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] is taken and nothing is written when Stripe says that the invoice is void, or of the other mode"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "687bbdc274cca4aa241a557524acc87264f028c1578c465cfe66614377a6e58c"
+    },
+    {
+      "id": "stripe-credit-notes-not-taken-off",
+      "change": "The credit notes of an invoice are not taken off its total, so one whose money went back in part or in whole, which Stripe still calls paid, switches a licence on",
+      "edits": [
+        {
+          "file": "apps/api/src/billing/stripe.ts",
+          "find": "          invoice.total -\n          invoice.pre_payment_credit_notes_amount -\n          invoice.post_payment_credit_notes_amount,",
+          "replace": "          invoice.total,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] as $reason is taken, with one denied row, one line in the log, one e-mail to each staff address and no licence"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "275a4e5ef328e3824f0d766900d714832550fd8d4701bb99463df786236f1bb4"
+    },
+    {
+      "id": "stripe-error-text-in-the-log",
+      "change": "The code of an error of Stripe's goes into the log as it came, not only when it has the form of a code, so a text there that names who paid is kept for as long as the log is",
+      "edits": [
+        {
+          "file": "apps/api/src/billing/stripe.ts",
+          "find": "ofForm(errorField(from, 'code'), WORD) ??",
+          "replace": "(errorField(from, 'code') as string | undefined) ??"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.5][B26.10] is in no line of the log, no audit row, no e-mail and no answer, however the payment goes"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "b2c2dcc0a521b4f07b51395056864dc35c51de7a450f980b27dcc1bb1d085893"
+    },
+    {
+      "id": "stripe-currency-of-any-form",
+      "change": "The currency of an invoice, the one text of Stripe's that the audit row holds as it came, is not checked for its form",
+      "edits": [
+        {
+          "file": "apps/api/src/billing/stripe.ts",
+          "find": "currency: z.string().regex(/^[a-z]{3}$/),",
+          "replace": "currency: z.string(),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.5][B26.10] is in no line of the log, no audit row, no e-mail and no answer, however the payment goes"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "3e39d6e250cb566cc0431513dc5388b7c88664e0bbe41cb98ec0558f01c34017"
+    },
+    {
+      "id": "refused-payment-unaudited",
+      "change": "A paid invoice that is refused leaves no row in the audit log of the organisation. The line in the log and the e-mail to staff are left",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "audit: row('denied', own ? { offerId, reason, ...paid, currency } : { reason }),",
+          "replace": "audit: unaudited('nothing_changed'),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] as $reason is taken, with one denied row, one line in the log, one e-mail to each staff address and no licence"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "1aeb6659d055218cc9346e906d401b9c03374ead637008d93714e1dbe899e6ac"
+    },
+    {
+      "id": "unknown-offer-payment-told",
+      "change": "The row of a payment for an offer that the organisation does not have says what was paid, so while a customer's link is wrong another organisation reads its invoice, amount and offer",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/stripe-webhook.ts",
+          "find": "const own = offerId !== null && reason !== 'offer_unknown' && (await isOwnOffer(tx, offerId));",
+          "replace": "const own = offerId !== null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] for another organisation's offer reads as one for an offer that was never issued, and its row holds the reason alone"
+        },
+        {
+          "file": "tests/integration/stripe-webhook.test.ts",
+          "title": "[B26.10] leaves the reason alone for another organisation's offer whatever it is refused for"
+        }
+      ],
+      "failedOn": "2026-12-28",
+      "digest": "eef4dc3d7bd07c8dcd754698fa7414bcdd22cfe0c05ab6b2218c9f1d537d46bf"
+    },
+    {
+      "id": "renewed-mail-for-a-payment-that-carries-on",
+      "change": "The end of a paid licence is left out of the last end the contacts were told of, so a payment that carries a licence or a trial on sends the \"renewed\" e-mail beside Stripe's receipt",
+      "edits": [
+        {
+          "file": "packages/domain/src/licence-notices.ts",
+          "find": "startsAt <= last && carriesOn(startsAt) ? Math.max(last, endsAt) : last",
+          "replace": "last"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/licence-notices.test.ts",
+          "title": "[B26.10] gives none to one that carries a licence or a trial on, paid on the last evening too"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "fc1d2ab9dca10de22e123062616aecb11b01a9bb97ac8c09fcda0689a0b4d0ef"
+    },
+    {
+      "id": "paid-licence-writer-for-any-file",
+      "change": "Any file of the API may import licenceGrantPaid, so one that has read nothing back from Stripe can have a licence written",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    ignores: [...TEST_FILES, ...Object.keys(PAID_LICENCE_FILES)],",
+          "replace": "    ignores: [...TEST_FILES, ...Object.keys(PAID_LICENCE_FILES), 'apps/api/src/**'],"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/legacy-transaction-lint.test.ts",
+          "title": "[B26.10] the writer of a paid licence"
+        }
+      ],
+      "failedOn": "2026-12-27",
+      "digest": "9f2eaa39245dce9ba2b0599d343f8f4f0e129202bda27f671d0f0f3c4dd64497"
+    },
+    {
       "id": "map-row-guard-off",
       "change": "The insert guard of publication_map_asset (0030) is gone, so a publication's row may name a map version its manifest does not, or one whose size or hash the manifest gives wrongly",
       "migration": "DROP TRIGGER publication_map_asset_insert_guard ON public.publication_map_asset;",
@@ -7026,8 +7776,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-25",
-      "digest": "7462f871c27d31d6766f8b9170f3c2d2b4e8497152c2947c6b30185cca82fc5c"
+      "failedOn": "2026-12-27",
+      "digest": "869f80ae788f48d8fdee9bfd382151b5d365355c2c90f50864d145333d7c478a"
     },
     {
       "id": "push-map-unlocked",

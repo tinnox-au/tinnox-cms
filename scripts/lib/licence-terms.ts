@@ -11,6 +11,7 @@ import {
   sydneyDateOf,
   sydneyHourOn,
   type LicenceGrant,
+  type LicencePeriod,
 } from '@tinnox/domain';
 import {
   RefusedError,
@@ -23,12 +24,6 @@ import {
 export const LICENCE_TERM_MAX_MS = LICENCE_TERM_MAX_DAYS * 86_400_000;
 
 export const iso = (at: number): string => new Date(at).toISOString();
-
-/** Where a licence starts and ends, in epoch milliseconds. */
-export interface LicencePeriod {
-  readonly startsAt: number;
-  readonly endsAt: number;
-}
 
 /**
  * A trial that counts now (docs/licence-trials-design.md section 3.6): a licence granted without

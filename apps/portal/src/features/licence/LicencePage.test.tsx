@@ -106,8 +106,41 @@ describe('the Licence page (licence spec section 7)', () => {
     await expect
       .element(screen.getByTestId('licence-days-note'))
       .toHaveTextContent(
-        'Days are in Sydney time, as on the paperwork. The last day counts in full, unless TINNOX ended the licence part-way through that day.',
+        'Days are in Sydney time. The last day counts in full, unless TINNOX ended the licence part-way through that day.',
       );
+  });
+
+  it('says to every role until which Sydney day a payment covers, also once it has ended (docs/licence-stripe-design.md section 8.2)', async () => {
+    const JULY = '2028-07-31T14:00:00.000Z';
+    const paid = [
+      [{ ...ACTIVE_LICENCE, paidUntil: ACTIVE_LICENCE.activeUntil }, '30 June 2036'],
+      [{ ...LOCKED_LICENCE, paidUntil: LOCKED_LICENCE.lockedSince }, '30 June 2028'],
+      // Paid during the trial, which still counts alone.
+      [{ ...TRIAL_LICENCE, activeUntil: JULY, paidUntil: JULY }, '31 July 2028'],
+    ] as const;
+    for (const role of ROLES) {
+      for (const [licence, day] of paid) {
+        const screen = await renderPage(licence, role);
+        const line = screen.getByTestId('licence-paid-until');
+        await expect.element(line).toBeVisible();
+        expect(line.element().textContent).toBe(`Paid until ${day}`);
+        // In the card of the organisation's state, under what counts now.
+        expect(line.element().previousElementSibling?.getAttribute('data-testid')).toBe(
+          'licence-state-line',
+        );
+        await screen.unmount();
+      }
+    }
+  });
+
+  it('says nothing of a payment when none ends the cover', async () => {
+    for (const licence of [ACTIVE_LICENCE, LOCKED_LICENCE, TRYOUT_LICENCE, TRIAL_LICENCE]) {
+      // An open offer alone is no payment.
+      const screen = await renderPage({ ...licence, payInvoice: 'month' });
+      await expect.element(screen.getByTestId('licence-state-line')).toBeVisible();
+      expect(screen.container.textContent).not.toContain('Paid until');
+      await screen.unmount();
+    }
   });
 
   it('names a trial: the pill, the state line and the Kind column', async () => {
@@ -138,7 +171,10 @@ describe('the Licence page (licence spec section 7)', () => {
     await expect.element(screen.getByText('No licences yet')).toBeVisible();
     await expect
       .element(
-        screen.getByText('TINNOX writes the organisation’s first licence when it switches it on.'),
+        screen.getByText(
+          'The first licence shows here once TINNOX switches it on or its invoice is paid.',
+          { exact: true },
+        ),
       )
       .toBeVisible();
     expect(screen.getByTestId('licence-table').query()).toBeNull();

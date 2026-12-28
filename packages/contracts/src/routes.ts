@@ -161,6 +161,11 @@ export const ROUTES = Object.freeze({
    * (docs/licence-email-phase-design.md section 3.2).
    */
   licenceContactConfirm: '/api/licence-contacts/confirm',
+  /**
+   * POST: Stripe's messages about paid invoices, judged by their signature alone
+   * (docs/licence-stripe-design.md section 6.1). No page calls it.
+   */
+  stripeWebhook: '/api/billing/stripe-webhook',
 
   /**
    * GET: every active emergency message and the most recent ended ones (org.read). POST: send
