@@ -4,10 +4,23 @@ import type { AppContext } from './context.ts';
 import { HttpError } from './errors.ts';
 
 /**
- * Playback and map link reports each have their own limits per member, route and API process.
- * Check the rate after authentication so members sharing an address have separate budgets.
- * A request takes at most one connection at a time. Keep its slot until the read finishes,
- * even if the client leaves. Streaming playback files also hold it between pages.
+ * What one member may hold of the pool (15 connections), per route and per API process
+ *
+ * - At most REPORT_IN_FLIGHT requests running at once (createInFlightLimit). A request holds one
+ *   pooled connection at a time and none between transactions, so a member holds at most 2
+ *   connections per route at any moment, 8 across the playback summary, playback export, map
+ *   link opens report and map link opens export. A third request on a route while two run is
+ *   answered 429 with a short Retry-After. The slot is freed when the work really ends, even if
+ *   the client goes away first. Fastify does not stop a handler whose client left (the portal
+ *   aborts the old request when a filter changes), so the playback summary and both map link
+ *   routes free their slots in `finally` after the read returned, failed or timed out. The
+ *   playback export frees its slot when its body stream closes and the page it was reading
+ *   has come back.
+ * - A generous rate, REPORT_REQUESTS_PER_MINUTE per member and route, as a backstop against a
+ *   loop. Checked after the session is known (`preHandler`), so the key is the member and
+ *   members sharing an office address have separate budgets.
+ *
+ * Both limits are in memory and apply separately in each API process.
  */
 export const REPORT_IN_FLIGHT = 2;
 const REPORT_REQUESTS_PER_MINUTE = 30;
