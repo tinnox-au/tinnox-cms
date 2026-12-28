@@ -54,6 +54,17 @@ The calendar leaves out unfinished events and lists their numbers. It assumes th
 
 If an event says **Events above this one cover all its times**, it plays only when they have nothing to show. Move it up or change its times if you want it to play.
 
+## Copy a schedule
+
+Start with an existing timetable. The copy keeps the description, the default playlist and every event in order, even events that have ended.
+
+1. Open **Schedules** and find the schedule you want to copy.
+2. Open the three-dot menu beside its name and select **Duplicate**.
+3. Select **Open copy** in the message. For example, **Library week** becomes **Copy of Library week**.
+4. Change the **Name**, check the event dates and select **Save**.
+
+The copy starts with no screens assigned. Nothing is pushed.
+
 ## Send the schedule to a screen
 
 Make the whole timetable the screen’s assigned content.

@@ -10,19 +10,22 @@ interface Named {
   readonly name: string;
 }
 
-export interface DuplicateOptions<Item extends Named> {
-  /**
-   * Reads the original as it is stored now, for a copy the page itself puts together. When it
-   * fails nothing was sent, so no copy can exist and the failure is a refusal.
-   */
-  readonly read?: (item: Item) => Promise<Item>;
-  /** The write that makes the copy, and answers with it. */
-  readonly copy: (original: Item) => Promise<Named>;
+export type DuplicateOptions<Item extends Named, Original extends Named = Item> = {
   /** The address of the copy's editor. */
   readonly editorOf: (id: string) => string;
   /** Reads the list again: after a copy, and after a lost answer, when there may be one (SCR-11). */
   readonly reread: () => void;
-}
+} & (
+  | {
+      readonly read?: never;
+      readonly copy: (item: Item) => Promise<Named>;
+    }
+  | {
+      /** The stored original can hold more than the list row, e.g. a schedule's events. */
+      readonly read: (item: Item) => Promise<Original>;
+      readonly copy: (original: Original) => Promise<Named>;
+    }
+);
 
 export interface Duplication<Item extends Named> {
   readonly duplicate: (item: Item) => void;
@@ -39,26 +42,33 @@ const NONE: ReadonlySet<string> = new Set();
  * "Duplicate" in the row menu of a list: one copy at a time of each item, a toast that opens the
  * copy, and the failure for the page to show.
  */
-export function useDuplicate<Item extends Named>({
+export function useDuplicate<Item extends Named, Original extends Named = Item>({
   read,
   copy,
   editorOf,
   reread,
-}: DuplicateOptions<Item>): Duplication<Item> {
+}: DuplicateOptions<Item, Original>): Duplication<Item> {
   const toast = useToast();
   const navigate = useNavigate();
   const [running, setRunning] = useState<ReadonlySet<string>>(NONE);
   const [failed, setFailed] = useState<Duplication<Item>['failed']>(null);
 
   const run = async (item: Item) => {
-    let original = item;
-    try {
-      if (read !== undefined) original = await read(item);
-    } catch (error) {
-      setFailed({ name: item.name, failure: { kind: 'refused', error } });
-      return;
+    let writing: Promise<Named>;
+    if (read === undefined) {
+      writing = copy(item);
+    } else {
+      let original: Original;
+      try {
+        original = await read(item);
+      } catch (error) {
+        // Nothing was sent, so even a lost answer to the read is a refusal.
+        setFailed({ name: item.name, failure: { kind: 'refused', error } });
+        return;
+      }
+      writing = copy(original);
     }
-    await copy(original).then(
+    await writing.then(
       (made) => {
         reread();
         toast.success(duplicatedToast(made.name), {

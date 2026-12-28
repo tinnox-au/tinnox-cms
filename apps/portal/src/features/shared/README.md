@@ -628,7 +628,9 @@ const duplication = useDuplicate<LayoutDto>({
 });
 ```
 
-"Duplicate" in the row menu of the playlists and the layouts list: one copy at a time of each item (`isDuplicating` disables its menu item), the toast with "Open copy", and `failed` for a `WriteErrorNotice` with `duplicatedWords(failed.name)`. A lost answer reads the list again, since there may be a copy; a `read` that fails is a refusal, since nothing was sent.
+"Duplicate" in the row menu of Playlists, Layouts and Schedules makes one copy at a time of each item (`isDuplicating` disables its menu item). The toast offers "Open copy" and `failed` supplies a `WriteErrorNotice` with `duplicatedWords(failed.name)`. A lost answer reads the list again, since there may be a copy. A `read` that fails is a refusal, since nothing was sent.
+
+When the list row and the stored original differ, give both types in that order. For `useDuplicate<ScheduleSummaryDto, ScheduleDto>`, `read` gets the row and `copy` gets the schedule with its events.
 
 ## InUseList
 
@@ -662,10 +664,10 @@ One info `Banner`, first in the body of an editor (or a section of the screen pa
 ## EditMenuItem
 
 ```tsx
-<EditMenuItem to={`/schedules/${schedule.id}`} />
+<EditMenuItem to={`/schedules/${schedule.id}`} readOnly={!canCreate} />
 ```
 
-The first item of a list's row menu for a schedule, a layout or an app: the link to its editor, "Edit", or "Open" in try-out or locked, where the editor opens read-only. It reads the licence state itself. A list whose menu says "Open" in every state (Playlists, Media) does not need it.
+The first item of a list's row menu for a schedule, a layout or an app links to its editor. It says "Open" in try-out or locked, or when the page passes `readOnly` for a member who cannot edit. Otherwise it says "Edit". A list whose menu says "Open" in every state (Playlists, Media) does not need it.
 
 ## Guidance
 

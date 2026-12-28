@@ -50,6 +50,7 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'revokePlayer',
   'duplicatePlaylist',
   'duplicateLayout',
+  'duplicateSchedule',
   'publish',
   'push',
   // The confirmation links' public pages hold no field: each sends only the token from its link, on
