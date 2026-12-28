@@ -27,6 +27,41 @@
   overflow-wrap: anywhere;
 }
 
+.tx-wf-opens {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+  padding-block-start: var(--s-4);
+}
+
+.tx-wf-opens-dates {
+  flex: 1 1 420px;
+  max-inline-size: 456px;
+  align-items: flex-start;
+  padding-inline: clamp(var(--s-3), 3vw, var(--s-6));
+}
+
+.tx-wf-opens-dates:last-child {
+  padding-block-end: var(--s-4);
+}
+
+.tx-wf-opens-dates .tx-field {
+  flex: 1 1 160px;
+}
+
+.tx-wf-opens-dates .tx-input {
+  padding-inline: var(--s-2);
+}
+
+.tx-wf-opens > .tx-button {
+  margin-inline: auto var(--s-4);
+}
+
+.tx-wf-opens > .tx-stack {
+  flex: 1 0 100%;
+}
+
 /* ---------- Import: the file and the findings ---------- */
 
 .tx-wf-file {

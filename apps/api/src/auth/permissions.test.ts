@@ -103,6 +103,8 @@ const EXPECTED_ROUTES = [
   'POST /api/wayfinding/maps/:id/publish',
   'POST /api/wayfinding/maps/:id/withdraw',
   'GET /api/wayfinding/maps/:id/links',
+  'GET /api/wayfinding/maps/:id/link-opens',
+  'GET /api/wayfinding/maps/:id/link-opens/export',
   'GET /api/wayfinding/maps/:id/screens',
   'POST /api/wayfinding/maps/:id/links',
   'POST /api/wayfinding/links/:id/revoke',
@@ -126,8 +128,8 @@ const EXPECTED_ROUTES = [
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 14 of wayfinding maps (CMS-116 and CMS-117), the 3 of their closures (CMS-155), the 5 of Wayfinding apps (CMS-117) and the 2 of a screen’s sound (CMS-242), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(100);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16), the 2 of document pages (CMS-17), the 5 of web pages (CMS-18), the 16 of wayfinding maps (CMS-116, CMS-117 and CMS-219), the 3 of their closures (CMS-155), the 5 of Wayfinding apps (CMS-117) and the 2 of a screen’s sound (CMS-242), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(102);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -136,7 +138,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(44);
+    expect(reads).toHaveLength(46);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read, alerts.manage or (a map document) map.write and no write org.read', () => {
@@ -372,7 +374,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(100);
+    expect(checkRouteTable(new Set())).toHaveLength(102);
   });
 });
 
