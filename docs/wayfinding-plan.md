@@ -2611,7 +2611,7 @@ The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift,
 
 **Known limits.**
 
-- **Until the second pull request of CMS-244, a place is judged by its point, not by its shape.** A shop that wraps a corner, or stands on both sides of a path, can be said to be on one side when part of it is on another. The graph the directions read holds no outlines; the second pull request brings them. CMS-244 stays open until both are in, and both go in before the next player release and before any customer's map. In the two invented centres no sentence is wrong for this: of 23,131 public sentences, 21,793 name a place with a room, and each of those rooms lies wholly on the side that is said.
+- In this first pull request a place is judged by its point, not by its shape. 14.68, the second pull request of CMS-244, reads the shape. Both go in before the next player release and before any customer's map.
 - A door that is not for everyone is known by hiding it, or by English words in its name. One called only "Door 7" is taken for an exit.
 - It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
 - What the public may not see is not weighed. A staff corridor that a visitor can see with their eyes is a way out the directions do not know of.
@@ -2619,5 +2619,65 @@ The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift,
 **On kiosks** the sentence shows after the next player release. No version number is changed here.
 
 **Not verified:** a person who follows the directions without the map, a screen reader, and a real building's map.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
+
+### 14.68 The way to set off reads a shop's shape (CMS-244, second part, 28 December 2026)
+
+**Asked for.** The review of 14.67: a shop that wraps a corner, or stands on both sides of a path, could be said to be on one side by its point while part of it is on another. Built by Opus 5.6.
+
+**What changed.** Where the map draws a room that is surely the place's own, the whole room is judged, not only its point:
+
+- on the route's way, all of the room must be on the hand that is said, or no wider than "ahead" and "behind" are (30 degrees each way);
+- on every other visible way out, no part of any wall may be where a person could say the same.
+
+A room can only take a sentence away. The next thing near is then tried, by the order of 14.67, and if none fits the step keeps `needsMap` and its old sentence. The way itself, its distance and its turns never depend on a room.
+
+**Which room is a place's own.** The format does not say, so it is worked out, and only a sure answer counts:
+
+1. of the rooms it stands in, the only one with its name;
+2. else the only room it stands in, when no other place stands there;
+3. else, for a place that stands in none, the only room of its name on the level, when no other place there has that name (a shop whose point is in the corridor, at its door).
+
+A place within 5 cm of a wall stands in the room. Corridors, lobbies, buildings, yards and car parks are never a place's own room. Of a room with a hole, the outer edge counts.
+
+**When no room is sure, the place is judged by its point, as in 14.67.** How often that is, for what the public sees:
+
+| Map | Places | With a sure room | No room, on a level that has rooms | No room, on a level with none but shared areas | A room there, but not sure |
+|---|---|---|---|---|---|
+| Demo centre | 120 | 56 | 33 | 31 | 0 |
+| Older centre | 147 | 83 | 33 | 31 | 0 |
+| Yard | 6 | 0 | 0 | 6 | 0 |
+| Building fixture | 7 | 1 | 1 | 5 | 0 |
+| Two-level test map | 7 | 0 | 0 | 7 | 0 |
+
+The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk, a defibrillator and a first aid point.
+
+**Leaving the sentence out where the level has rooms and the place matched none** was considered and is not done. For places it would change nothing in the five maps: every place a sentence names has a sure room. In a real map it would silence cash machines and desks, which have no room to draw. For "the exit", a door and not a place, it would take away 2,686 of the 46,539 sentences.
+
+**What the public may not see** does not exist for a public answer: a hidden room is no outline, and a hidden room or place does not make another room unsure. 71,544 routes gave the same steps from the whole map and from the map with everything hidden taken out.
+
+**Routes and steps are the same.** On every route of the five maps, for the public and the organisation, on foot, step-free and by car (158,512 routes, 1,129,606 steps), every step is equal to 14.67's. No sentence was dropped: the invented centres have no shop that wraps a corner beside a path.
+
+**Time and memory.** Worked out when directions first need it, and kept with the graph; building the graph does none of it. Measured on one floor of 9,000 shops with 8 corners each (19,906 features, just under the format's 20,000), medians on a busy computer:
+
+| | Node | Chromium |
+|---|---|---|
+| Building the graph | 14 ms | 10 ms |
+| Directions as in 14.67 | 2.5 to 2.7 ms | 2.0 to 2.1 ms |
+| The first directions on a graph | 14 to 15 ms | 14 ms |
+| Later directions | 2.7 to 3.3 ms | 2.1 to 2.2 ms |
+| Memory kept after the first | 2.1 MB | 1.0 MB |
+
+**Tests.** Examples for a long front, a shop round a corner, one on both sides of a path, a shape with a hole, a set-off point inside a shape, a wall another way goes in through, an unsure room and a hidden room. The judge of 14.67 now draws rooms too, and reads their walls every 25 cm: 360,000 drawings passed on the final code, and 180,000 turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners. Each rule was taken out in turn and a test failed.
+
+**Known limits.**
+
+- A place with no sure room is still judged by its point.
+- The room is as true as the map. The other limits of 14.67 stand.
+
+**On kiosks** this shows after the next player release, with 14.67. No version number is changed here.
+
+**Not verified:** a real building's map, and the time and memory on a phone or a kiosk's own computer.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.

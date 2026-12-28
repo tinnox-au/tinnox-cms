@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseWayfindingMapV2,
   type WayfindingConnectorKind,
+  type WayfindingAreaV2,
   type WayfindingConnectorV2,
   type WayfindingLevelV2,
   type WayfindingMapV2,
@@ -27,6 +28,7 @@ import {
   type WayfindingStepV2,
 } from './wayfinding-directions-v2.ts';
 import {
+  areaV2,
   box,
   buildingV2,
   checkedForTest,
@@ -2437,6 +2439,7 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       places?: WayfindingPlaceV2[];
       paths?: WayfindingPathV2[];
       connectors?: WayfindingConnectorV2[];
+      areas?: WayfindingAreaV2[];
       stairs?: string | null;
     } = {},
   ): WayfindingMapV2 {
@@ -2448,6 +2451,7 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
         levelV2('out', 0, corners, { outdoor: true, name: 'Outside' }),
       ],
       buildings: [buildingV2('m', corners, 'Main')],
+      areas: more.areas ?? [],
       places: [
         placeV2('from', 'a', 'room', 'From', [-20.5, 0]),
         placeV2('east', 'b', 'room', 'East Room', [41, -20]),
@@ -3093,5 +3097,165 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
     expect(findWayfindingRouteV2(graphOf(map), { ...out, closed }).kind).not.toBe('route');
     expect(start(map, 'shop', { closed })).toEqual(start(map, 'shop'));
     expect(start(map, 'shop', { closed })[0]).toMatch(/set off with the exit behind you/);
+  });
+
+  /** "Big Shop" and its room, drawn through `corners`; the shop's point is by the corridor. */
+  const bigShop = (
+    corners: Metres[],
+    { at: where = [1, 1.5], hole, more = {} }: { at?: Metres; hole?: Metres[]; more?: object } = {},
+  ) => {
+    const room = areaV2('big-room', 'b', 'shop', corners, { name: 'Big Shop', ...more });
+    if (hole !== undefined) {
+      room.geometry.coordinates.push(...areaV2('h', 'b', 'shop', hole).geometry.coordinates);
+    }
+    return { places: [shopAt('big', 'Big Shop', where)], areas: [room], stairs: null };
+  };
+  const LEFT_OF_IT = [
+    'Set off with Big Shop on your left and walk about 40 metres to a right turn.',
+    false,
+  ];
+
+  it('says a side by the whole of a shop, not only by its point', () => {
+    // A long front beside the corridor is on one side of it, however far it goes.
+    expect(setOff(upstairs(bigShop(box(-30, 1, 44, 12))), 'east')).toEqual(LEFT_OF_IT);
+    // Round the corner at the corridor's end it goes on, on the other side of the way.
+    const round: Metres[] = [
+      [-30, 1],
+      [42, 1],
+      [42, -10],
+      [44, -10],
+      [44, 12],
+      [-30, 12],
+    ];
+    expect(setOff(upstairs(bigShop(round)), 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('says nothing by a shop on both sides of the path', () => {
+    const bridge: Metres[] = [
+      [-5, 1],
+      [6, 1],
+      [6, -1],
+      [-5, -1],
+      [-5, -6],
+      [9, -6],
+      [9, 6],
+      [-5, 6],
+    ];
+    expect(setOff(upstairs(bigShop(bridge)), 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('says nothing by a shop the person stands in, or in a hole of', () => {
+    expect(setOff(upstairs(bigShop(box(-3, -1, 8, 6))), 'east')).toEqual([TO_EAST, true]);
+    const around = bigShop(box(-8, -8, 8, 8), { hole: box(-6, -1, 6, 1) });
+    expect(setOff(upstairs(around), 'east')).toEqual([TO_EAST, true]);
+    // A hole that is not underfoot changes nothing.
+    const courtyard = bigShop(box(-8, 1, 8, 12), { hole: box(-2, 5, 2, 8) });
+    expect(setOff(upstairs(courtyard), 'east')).toEqual(LEFT_OF_IT);
+  });
+
+  it('says ahead or behind only of a shop that is no wider than that', () => {
+    const end = (corners: Metres[]) => {
+      const map = upstairs(bigShop(corners, { at: [-3, 0.2] }));
+      map.paths.features = map.paths.features.filter(
+        ({ geometry }) => !geometry.coordinates.some(([lon]) => lon < at(-30, 0)[0]),
+      );
+      map.places.features = map.places.features.filter(
+        ({ properties }) => properties.ref !== 'west',
+      );
+      // Another way out, north.
+      map.paths.features.push(way([0, 0], [0, 40]));
+      return setOff(map, 'east');
+    };
+    expect(end(box(-4, -1, -2.5, 1))[0]).toMatch(/^Set off with Big Shop behind you and /);
+    expect(end(box(-4, -6, -2.5, 6))).toEqual([TO_EAST, true]);
+    // Too wide on the one hand alone, where the way north does not have it behind.
+    expect(end(box(-4, -1, -2.5, 6))).toEqual([TO_EAST, true]);
+  });
+
+  it('judges the whole of a shop from where the person stands, too, not only from the path', () => {
+    // Its front is 0.7 m north of the path: on the right of a person who stands 0.9 m north of it.
+    const places = [shopAt('cups', 'Corner Cups', [8.5, 3])];
+    const areas = [areaV2('r', 'b', 'shop', box(7.9, 0.7, 20, 6), { name: 'Corner Cups' })];
+    const from = (where: Metres) => {
+      const map = hall({ places, start: where, door: { audience: 'hidden' } });
+      return start({ ...map, areas: { ...map.areas, features: areas } }, 'shop');
+    };
+    expect(from([7, 0.1])[0]).toMatch(/set off with Corner Cups on your left and /);
+    expect(from([7, 0.9])).toEqual([PLAIN.replace('30', '25'), true]);
+  });
+
+  it('says nothing by a shop whose room is on that side of another way too', () => {
+    // Behind a person who goes north, by its point; its front goes on to their right.
+    const map = (corners: Metres[]) => {
+      const made = upstairs(bigShop(corners, { at: [0.2, -2] }));
+      made.paths.features.push(way([0, 0], [0, 40]));
+      return setOff(made, 'east');
+    };
+    expect(map(box(-0.2, -4, 0.2, -1.5))[0]).toMatch(/^Set off with Big Shop on your right and /);
+    expect(map(box(-0.2, -4, 9, -1.5))).toEqual([TO_EAST, true]);
+  });
+
+  it('counts a corner of the room that another way all but touches', () => {
+    // The other way clips the room's corner by a few centimetres, between two readings of it.
+    const map = (top: number) => {
+      const made = upstairs(bigShop(box(-4.2, -0.4, -3.6, top), { at: [-3.9, -0.1] }));
+      made.paths.features.splice(1, 2, way([0, 0], [-19, -23.5], [-40, -23.5]));
+      made.paths.features.push(way([0, 0], [-29.6, 4.7]));
+      made.places.features = made.places.features.filter(
+        ({ properties }) => properties.ref !== 'east',
+      );
+      return setOff(made, 'west');
+    };
+    expect(map(0)[0]).toMatch(/^Set off with Big Shop on your right and /);
+    expect(map(0.6)[1]).toBe(true);
+  });
+
+  it('counts a wall that another way goes in through, far from its corners', () => {
+    // West the other way starts just north of the room and slants in through its long wall: the
+    // wall is then on the right, though its ends are all but straight on and straight back.
+    const map = (north: number) => {
+      const made = upstairs(bigShop(box(-6, -1.4, 6, north), { at: [0.2, -1.1] }));
+      made.paths.features.splice(2, 1, way([0, 0], [-40, -1.4], [-40, -30]));
+      return setOff(made, 'east');
+    };
+    expect(map(-0.6)[0]).toMatch(/^Set off with Big Shop on your right and /);
+    expect(map(-0.1)).toEqual([TO_EAST, true]);
+  });
+
+  it('says nothing by a room whose corner is where the person stands', () => {
+    const wedge = (tip: number) => {
+      const room: Metres[] = [
+        [tip, 0],
+        [5, -1],
+        [5, 1],
+      ];
+      const made = upstairs(bigShop(room, { at: [3, 0.2] }));
+      made.paths.features.splice(1, 1, way([0, 0], [0, 40]));
+      made.places.features = made.places.features.filter(
+        ({ properties }) => properties.ref !== 'east',
+      );
+      return setOff(made, 'west');
+    };
+    expect(wedge(0.5)[0]).toMatch(/^Set off with Big Shop behind you and /);
+    expect(wedge(0)).toEqual([TO_WEST, true]);
+  });
+
+  it('goes on to the next thing when a shop is on more than one side', () => {
+    const shop = bigShop(box(-3, -1, 8, 6));
+    shop.places.push(shopAt('cups', 'Corner Cups', [1, -3]));
+    expect(setOff(upstairs(shop), 'east')).toEqual([RIGHT_OF('Corner Cups'), false]);
+  });
+
+  it('judges a shop by its point where no room is surely its own', () => {
+    const two = bigShop(box(-3, -1, 8, 6));
+    two.areas.push(areaV2('over', 'b', 'shop', box(-2, -1, 9, 6), { name: 'Big Shop' }));
+    expect(setOff(upstairs(two), 'east')).toEqual(LEFT_OF_IT);
+  });
+
+  it('is the same to the public with a hidden room and without it', () => {
+    const hidden = bigShop(box(-3, -1, 8, 6), { more: { audience: 'hidden' } });
+    expect(setOff(upstairs(hidden), 'east')).toEqual(LEFT_OF_IT);
+    expect(setOff(upstairs({ ...hidden, areas: [] }), 'east')).toEqual(LEFT_OF_IT);
+    expect(setOff(upstairs(hidden), 'east', { audience: 'all' })).toEqual([TO_EAST, true]);
   });
 });

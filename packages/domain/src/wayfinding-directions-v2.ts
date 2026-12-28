@@ -1474,39 +1474,81 @@ function isClearly(side: WayfindingSideV2, angle: number): boolean {
   return angle > 0 === (side === 'left') && size >= edge && size <= 180 - edge;
 }
 
-/** Whether a person could say that something at this angle is on `side`: `sideAt`, and `setOffClearDeg` more. */
-function couldBe(side: WayfindingSideV2, angle: number): boolean {
+/**
+ * Whether a person could say that something at this angle is on `side`: `sideAt`, and
+ * `setOffClearDeg` more. A wall is at every angle from its one end's to its other's, `sweep` on.
+ */
+function couldBe(side: WayfindingSideV2, angle: number, sweep = 0): boolean {
   const { aheadDeg, setOffClearDeg } = WAYFINDING_V2_DIRECTIONS;
-  const size = Math.abs(angle);
-  if (side === 'ahead') return size <= aheadDeg + setOffClearDeg + SAME_ANGLE_DEG;
-  if (side === 'behind') return size >= 180 - aheadDeg - setOffClearDeg - SAME_ANGLE_DEG;
-  const edge = aheadDeg - setOffClearDeg - SAME_ANGLE_DEG;
-  return angle > 0 === (side === 'left') && size >= edge && size <= 180 - edge;
+  const middle = { ahead: 0, left: 90, behind: 180, right: -90 }[side];
+  const wide = side === 'ahead' || side === 'behind' ? aheadDeg : 90 - aheadDeg;
+  const reach = wide + setOffClearDeg + SAME_ANGLE_DEG;
+  const [low, high] = [Math.min(angle, angle + sweep), Math.max(angle, angle + sweep)];
+  return [-360, 0, 360].some(
+    (turn) => low + turn <= middle + reach && high + turn >= middle - reach,
+  );
 }
 
 /**
- * Whether a person who goes a way could say that `thing` is on `side`: as they set off (from any
- * of `origins`, whichever of the first metres they look along), or, for left and right, as they
- * pass it. A thing on the way itself is passed on either side.
+ * Whether all of a room, by the corners of its outline, is on `side` of a person who looks along
+ * `look`: on that hand, or no wider than ahead and behind are. No region here turns inwards, so a
+ * room whose corners are all in one is in it whole, and the person does not stand inside it.
+ */
+function isAllOn(side: WayfindingSideV2, look: number, from: Xy, outline: readonly Xy[]): boolean {
+  const { aheadDeg } = WAYFINDING_V2_DIRECTIONS;
+  return outline.every((corner) => {
+    const angle = turnBetween(look, bearing(from, corner));
+    const size = Math.abs(angle);
+    if (side === 'ahead') return size <= aheadDeg + SAME_ANGLE_DEG;
+    if (side === 'behind') return size >= 180 - aheadDeg - SAME_ANGLE_DEG;
+    return angle > 0 === (side === 'left') && size > SAME_ANGLE_DEG && size < 180 - SAME_ANGLE_DEG;
+  });
+}
+
+/**
+ * Whether a person at `from` who looks along `look` could say that `thing`, or any part of a wall
+ * of its room, is on `side`. A wall they stand at is on every side.
+ */
+function couldSee(
+  side: WayfindingSideV2,
+  { xy, outline }: CueThing,
+  look: number,
+  from: Xy,
+): boolean {
+  if (couldBe(side, turnBetween(look, bearing(from, xy)))) return true;
+  return (outline ?? []).some((corner, n, corners) => {
+    const before = corners[n - 1];
+    if (before === undefined) return false;
+    if (nearestOnSegment(from, before, corner).distance < CLOSE_M) return true;
+    const first = bearing(from, before);
+    return couldBe(side, turnBetween(look, first), turnBetween(first, bearing(from, corner)));
+  });
+}
+
+/**
+ * Whether a person who goes a way could say that `thing`, or a part of its room, is on `side`:
+ * as they set off (from any of `origins`, whichever of the first metres they look along), or, for
+ * left and right, as they pass it. A thing, or a corner of its room, on the way itself is passed on
+ * either side.
  */
 function couldSay(
   side: WayfindingSideV2,
-  thing: Xy,
+  thing: CueThing,
   from: Xy,
   origins: readonly Xy[],
   way: readonly Xy[],
 ): boolean {
   const settingOff = way.some((point) =>
-    origins.some((origin) =>
-      couldBe(side, turnBetween(bearing(from, point), bearing(origin, thing))),
-    ),
+    origins.some((origin) => couldSee(side, thing, bearing(from, point), origin)),
   );
   if (settingOff || side === 'ahead' || side === 'behind') return settingOff;
+  const parts = [thing.xy, ...(thing.outline ?? [])];
   return way.some((next, n) => {
     const point = way[n - 1] ?? from;
     return (
-      nearestOnSegment(thing, point, next).distance < WAYFINDING_V2_DIRECTIONS.atPlaceM ||
-      couldBe(side, turnBetween(bearing(point, next), bearing(point, thing)))
+      parts.some(
+        (part) => nearestOnSegment(part, point, next).distance < WAYFINDING_V2_DIRECTIONS.atPlaceM,
+      ) || couldSee(side, thing, bearing(point, next), point)
     );
   });
 }
@@ -1534,6 +1576,8 @@ function couldMean(name: string, other: string): boolean {
 interface CueThing {
   readonly place: Cue['place'];
   readonly xy: Xy;
+  /** The corners of its own room, where the map draws one that is surely its own; else null. */
+  readonly outline: readonly Xy[] | null;
   /** 0 for what the person just came by, 1 for another place, 2 for the exit. */
   readonly rank: number;
   readonly distance: number;
@@ -1585,6 +1629,7 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
     things.push({
       place: { ref, name },
       xy,
+      outline: graph.roomOutline(graph.placeIndex(ref) ?? -1, ctx.publicOnly ? 'public' : 'all'),
       rank: came ? 0 : 1,
       distance: distanceM(xy, from),
       key: wayfindingRefKey(ref),
@@ -1618,6 +1663,7 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
       things.push({
         place: null,
         xy: door.xy,
+        outline: null,
         rank: 2,
         distance: distanceM(door.xy, from),
         key: '',
@@ -1637,8 +1683,9 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
  * nothing near tells the route's way from every other. The side must be clear (`isClearly`) from
  * the path and from where the start stands, whichever of the first metres the person looks along,
  * and must not become the opposite one as they walk them, bends and all; and no other way out may
- * make it true (`couldSay`), so a person who took one can tell. Never for a start that is a
- * position: that may be further off than the thing is.
+ * make it true (`couldSay`), so a person who took one can tell. Where the thing has a room, all of
+ * that holds for the whole of it: it can take a cue away and never gives one. Never for a start
+ * that is a position: that may be further off than the thing is.
  */
 function setOffCue(
   ctx: Context,
@@ -1656,15 +1703,24 @@ function setOffCue(
   const others = otherWaysOut(ctx, leg, read);
   if (others === null) return null;
   const own = strides(read.line, Math.min(d.lookM, stretchM));
-  for (const { place, xy } of cueThings(ctx, legIndex, leg.level.index, from)) {
+  for (const thing of cueThings(ctx, legIndex, leg.level.index, from)) {
+    const { place, xy, outline } = thing;
     if (origins.some((origin) => distanceM(origin, xy) < d.setOffFromM)) continue;
     const angles = own.flatMap((point) =>
       origins.map((origin) => turnBetween(bearing(from, point), bearing(origin, xy))),
     );
     const side = sideAt(item(angles, 0));
     if (!angles.every((angle) => isClearly(side, angle))) continue;
-    if (couldSay(OPPOSITE[side], xy, from, origins, own)) continue;
-    if (others.some((way) => couldSay(side, xy, from, origins, way))) continue;
+    if (
+      outline !== null &&
+      !own.every((point) =>
+        origins.every((origin) => isAllOn(side, bearing(from, point), origin, outline)),
+      )
+    ) {
+      continue;
+    }
+    if (couldSay(OPPOSITE[side], thing, from, origins, own)) continue;
+    if (others.some((way) => couldSay(side, thing, from, origins, way))) continue;
     return { place, side };
   }
   return null;

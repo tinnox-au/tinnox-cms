@@ -21,6 +21,7 @@ import {
   type WayfindingStepV2,
 } from './wayfinding-directions-v2.ts';
 import {
+  areaV2,
   box,
   buildingV2,
   checkedForTest,
@@ -1058,6 +1059,17 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
     return size(minus(p, [a[0] + k * along[0], a[1] + k * along[1]]));
   }
   const ON_LINE = 0.02;
+  /** Whether `p` is in the ring, by the angle its corners go round it. */
+  function standsIn(p: Metres, ring: readonly Metres[]): boolean {
+    let round = 0;
+    ring.forEach((b, n) => {
+      const a = ring[n - 1];
+      if (a === undefined) return;
+      const [u, v] = [minus(a, p), minus(b, p)];
+      round += Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]);
+    });
+    return Math.abs(round) > Math.PI;
+  }
 
   type Said = 'on your left' | 'on your right' | 'ahead of you' | 'behind you';
   /**
@@ -1159,6 +1171,12 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       readonly name: string;
       readonly kind: WayfindingPlaceKindV2;
       readonly hidden: boolean;
+      /** The room round it, this far each way; with a wing of it, this far on past one end. */
+      readonly room: {
+        readonly reach: readonly [west: number, south: number, east: number, north: number];
+        readonly wing: Metres | null;
+        readonly hidden: boolean;
+      } | null;
     }[];
     /** From a place beside the first way, this far along it and off it; null to come by the lift. */
     readonly start: { readonly along: number; readonly off: number } | null;
@@ -1166,6 +1184,8 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
   }
   const tenth = (min: number, max: number) =>
     fc.integer({ min: min * 10, max: max * 10 }).map((n) => n / 10);
+  // Mostly a small room, now and then a long front.
+  const reachArb = fc.oneof(tenth(0.3, 1.5), tenth(0.3, 1.5), tenth(0.3, 12));
   const setOffArb: fc.Arbitrary<SetOffCase> = fc.record({
     arms: fc.uniqueArray(
       fc.record({
@@ -1189,10 +1209,22 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         name: fc.constantFrom('The Lift', 'Stall One', 'Stall Two', 'Stall'),
         kind: fc.constantFrom<WayfindingPlaceKindV2>('lift', 'shop', 'cafe', 'room'),
         hidden: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
+        room: fc.option(
+          fc.record({
+            reach: fc.tuple(reachArb, reachArb, reachArb, reachArb),
+            wing: fc.option(fc.tuple(tenth(0.5, 4), tenth(-9, 9)), { freq: 1 }),
+            hidden: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
+          }),
+          { freq: 2 },
+        ),
       }),
       { minLength: 1, maxLength: 3 },
     ),
-    start: fc.option(fc.record({ along: tenth(0, 6), off: tenth(-0.9, 0.9) }), { freq: 2 }),
+    // Never a whole metre along: a stretch shorter than that is said in another way.
+    start: fc.option(
+      fc.record({ along: tenth(0, 6).map((n) => n + 0.05), off: tenth(-0.9, 0.9) }),
+      { freq: 2 },
+    ),
     audience: fc.constantFrom<'public' | 'all'>('public', 'public', 'all'),
   });
 
@@ -1233,6 +1265,26 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
     return { lines, end };
   }
 
+  /** The corners of a thing's room: a box round it, with a wing east of it that goes further. */
+  function roomCorners({ at: [e, n], room }: SetOffCase['things'][number]): Metres[] {
+    if (room === null) return [];
+    const [west, south, east, north] = room.reach;
+    const corners = box(e - west, n - south, e + east, n + north);
+    if (room.wing === null) return corners.map(round2);
+    const [width, on] = room.wing;
+    const [x, top] = [e + east, n + north];
+    // Down the box's east side to the wing's, which ends `on` above the box's top, or below it.
+    const end = Math.max(top + on, n - south + 0.2);
+    return [
+      ...corners.slice(0, 1),
+      [x + width, n - south] as Metres,
+      [x + width, end] as Metres,
+      [x, end] as Metres,
+      [x, top] as Metres,
+      ...corners.slice(3),
+    ].map(round2);
+  }
+
   function setOffMap(c: SetOffCase): {
     map: WayfindingMapV2;
     request: WayfindingRouteRequestV2;
@@ -1245,7 +1297,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         ? DOOR
         : round2(
             goOn(
-              goOn(DOOR, first, Math.min(c.start.along, (c.arms[0]?.bendAt ?? 1) - 0.1)),
+              goOn(DOOR, first, Math.min(c.start.along, (c.arms[0]?.bendAt ?? 1) - 0.15)),
               first + 90,
               c.start.off,
             ),
@@ -1256,6 +1308,16 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         levelV2('u', 1, corners, { building: 'b' }),
       ],
       buildings: [buildingV2('b', corners, 'Test Building')],
+      areas: c.things.flatMap((thing, n) =>
+        thing.room === null
+          ? []
+          : [
+              areaV2(`r${String(n)}`, 'u', 'shop', roomCorners(thing), {
+                name: thing.name,
+                audience: thing.room.hidden ? 'hidden' : 'public',
+              }),
+            ],
+      ),
       places: [
         placeV2('below', 'g', 'room', 'Below', [-20, 0]),
         placeV2('start', 'u', 'room', 'Start', startAt),
@@ -1301,6 +1363,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
 
   it('is true of the way to go, and false of every other way open there', () => {
     let judged = 0;
+    let rooms = 0;
     let ways = 0;
     const sides: Record<string, number> = {};
     fc.assert(
@@ -1333,6 +1396,27 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         const named = places.filter((place) => place.properties.name === told[1]);
         expect(named).toHaveLength(1);
         const thing = toDrawing(named[0]?.geometry.coordinates ?? [0, 0]);
+        // Its room: the only one this audience sees that has its name and that it stands in. Its
+        // walls are read every quarter metre.
+        const around = seen(map.areas.features)
+          .filter(({ properties }) => properties.name === told[1])
+          .map(({ geometry }) => (geometry.coordinates[0] ?? []).map(toDrawing))
+          .filter(
+            (ring) =>
+              standsIn(thing, ring) ||
+              ring.some((b, n) => n > 0 && offLine(thing, ring[n - 1] ?? b, b) < 0.05),
+          );
+        const ring = around.length === 1 ? (around[0] ?? []) : [];
+        const walls = ring.flatMap((b, n): Metres[] => {
+          const a = ring[n - 1];
+          if (a === undefined) return [];
+          const parts = Math.max(1, Math.ceil(size(minus(b, a)) / 0.25));
+          return Array.from({ length: parts }, (_, k): Metres => [
+            a[0] + ((b[0] - a[0]) * k) / parts,
+            a[1] + ((b[1] - a[1]) * k) / parts,
+          ]);
+        });
+        if (walls.length > 0) rooms += 1;
         const from = toDrawing(step.point);
         const stands = [
           from,
@@ -1349,6 +1433,14 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
             const a = own[n - 1];
             return a !== undefined && offLine(p, a, b) < ON_LINE;
           });
+        // Two paths that cross where the person stands, with no junction: no map the checker takes.
+        const over = lines.filter(
+          (line) =>
+            line.some((b, n) => n > 0 && offLine(from, line[n - 1] ?? b, b) < ON_LINE) &&
+            size(minus(line[0] ?? from, from)) > 0.03 &&
+            size(minus(line.at(-1) ?? from, from)) > 0.03,
+        );
+        if (over.length > 1) return;
         const walks = walksOut(lines, from).filter((walk) => walk.length > 5);
         // A walk that leaves the route in its first metre is another way out of where they stand.
         // The first steps are not compared: a start within centimetres of a junction is on each
@@ -1363,12 +1455,26 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         for (const p of along.filter(aHalfMetreOff)) {
           for (const stand of stands)
             expect(isSo(said, stand, minus(p, from), thing, CLEAR)).toBe(true);
+          // Of its room no wall is on the other hand, or out past what "ahead" and "behind" are;
+          // and they do not stand in it.
+          for (const stand of stands) {
+            if (walls.length > 0) expect(standsIn(stand, ring)).toBe(false);
+            const off = walls.filter((wall) => {
+              if (said === 'ahead of you' || said === 'behind you')
+                return !isSo(said, stand, minus(p, from), wall, -0.01);
+              const [f, w] = [minus(p, from), minus(wall, stand)];
+              const left = f[0] * w[1] - f[1] * w[0];
+              return said === 'on your left' ? left < -1e-6 : left > 1e-6;
+            });
+            expect(off).toEqual([]);
+          }
         }
         // ...and the thing never comes to be on the other hand as they walk, bends and all.
         if (said === 'on your left' || said === 'on your right') {
           for (let n = 0; n + 5 < along.length; n += 1) {
             const at = along[n] ?? from;
-            expect(isSo(AGAINST[said], at, minus(along[n + 5] ?? at, at), thing)).toBe(false);
+            for (const part of [thing, ...walls])
+              expect(isSo(AGAINST[said], at, minus(along[n + 5] ?? at, at), part)).toBe(false);
           }
         }
         for (const walk of walks.filter((w) => !isRoute(w))) {
@@ -1376,13 +1482,15 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
           // Setting off any other way it is not, by the margin, however far ahead they look...
           for (const p of walk.filter(aHalfMetreOff)) {
             for (const stand of stands)
-              expect(isSo(said, stand, minus(p, from), thing, -CLEAR)).toBe(false);
+              for (const part of [thing, ...walls])
+                expect(isSo(said, stand, minus(p, from), part, -CLEAR)).toBe(false);
           }
           // ...nor does it come to be as they walk on, facing half a metre ahead.
           if (said === 'on your left' || said === 'on your right') {
             for (let n = 0; n + 5 < walk.length; n += 1) {
               const at = walk[n] ?? from;
-              expect(isSo(said, at, minus(walk[n + 5] ?? at, at), thing)).toBe(false);
+              for (const part of [thing, ...walls])
+                expect(isSo(said, at, minus(walk[n + 5] ?? at, at), part)).toBe(false);
             }
           }
         }
@@ -1391,7 +1499,8 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { numRuns: 1500 },
     );
-    expect(judged).toBeGreaterThan(150);
+    expect(judged).toBeGreaterThan(80);
+    expect(rooms).toBeGreaterThan(8);
     expect(ways).toBeGreaterThan(judged);
     expect(Object.keys(sides).sort()).toEqual([
       'ahead of you',
@@ -1425,6 +1534,9 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         shown.places.features = shown.places.features.filter(
           ({ properties }) => properties.audience === 'public',
         );
+        shown.areas.features = shown.areas.features.filter(
+          ({ properties }) => properties.audience === 'public',
+        );
         shown.paths.features = shown.paths.features.filter(
           ({ properties }) => properties.audience === 'public',
         );
@@ -1432,6 +1544,6 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { numRuns: 800 },
     );
-    expect(cues).toBeGreaterThan(70);
+    expect(cues).toBeGreaterThan(45);
   }, 30_000);
 });
