@@ -1,0 +1,8 @@
+paths:
+  .github/workflows/e2e.yml:
+    # Only the nightly jobs set matrix.copy. In e2e-part and e2e the missing property
+    # expands to an empty string, so the upload name and download pattern still match.
+    # check:docs requires the same expressions in both pairs of jobs (D14).
+    ignore:
+      - '^property "copy" is not defined in object type \{part: number\}$'
+      - '^property "copy" is not defined in object type \{\}$'

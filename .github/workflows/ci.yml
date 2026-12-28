@@ -54,6 +54,9 @@ jobs:
       # .cursor/BUGBOT.md generated from AGENTS.md, document paths, decision ranges, pinned
       # actions and images, and no undated hand-typed counts in live text (scripts/check-docs.ts).
       - run: npm run check:docs
+      # Pinned actionlint checks expressions, keys and cron schedules in every workflow
+      # (scripts/check-workflows.ts). A workflow GitHub rejects never reports its checks.
+      - run: npm run check:workflows
       # docs/security/controls.json: every row of the control matrix, every threat of the threat
       # model answered by a control, manual verifications and accepted residuals in date, and
       # new review rounds' kept findings registered (scripts/controls.ts, D26); the control ids in
