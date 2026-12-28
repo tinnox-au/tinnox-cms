@@ -155,6 +155,7 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     // still offers it; adding to a playlist, moving and tagging go.
     await screen.getByRole('checkbox', { name: 'Select Breakfast menu' }).click();
     await expect.element(screen.getByTestId('media-library-bulk-delete')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Add to playlist' }).query()).toBeNull();
     await cleanup();
 
     const again = await open('/media', licence);

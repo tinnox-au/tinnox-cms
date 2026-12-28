@@ -831,6 +831,7 @@ Accessibility: a `nav` landmark; the range ("1 to 10 of 42") is announced polite
 
 ```ts
 interface SelectionBarProps {
+  ref?: Ref<HTMLDivElement>; // measure the bar when its actions wrap
   count: number;
   onClear: () => void;
   children?: ReactNode;

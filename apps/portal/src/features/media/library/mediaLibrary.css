@@ -307,6 +307,33 @@
   background: var(--surface);
 }
 
+/* The actions can wrap to three lines. Let the last row and pager scroll clear of the bar. */
+.tx-media-library:has(.tx-selection-bar) {
+  padding-block-end: calc(var(--tx-media-selection-h) + env(safe-area-inset-bottom, 0px));
+}
+
+html:has(.tx-media-library .tx-selection-bar) {
+  scroll-padding-block-end: calc(
+    var(--tx-media-selection-h) + var(--s-7) + env(safe-area-inset-bottom, 0px)
+  );
+}
+
+body:has(.tx-media-library .tx-selection-bar) .tx-toasts {
+  --tx-toast-lift: calc(var(--tx-media-selection-h) + var(--s-3));
+}
+
+/* Leave room for the focus ring between buttons and above the reason on a wrapped line. */
+.tx-media-library .tx-selection-bar,
+.tx-media-library .tx-selection-bar__actions,
+.tx-media-library__playlist-action {
+  gap: var(--s-1);
+}
+
+.tx-media-library__playlist-action {
+  display: grid;
+  justify-items: center;
+}
+
 /* ---------- Drop anywhere ---------- */
 
 .tx-media-library__drop-overlay {

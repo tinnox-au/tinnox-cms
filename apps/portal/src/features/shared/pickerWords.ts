@@ -25,3 +25,16 @@ export const ADD_TO_PLAYLIST_WORDS: WriteErrorWords = {
       'Another save of the playlist came in at the same moment, so the file was not added and nothing was changed. Add it again: the playlist is read afresh first.',
   },
 };
+
+/** A single save adds the whole selection, so a lost answer can mean all the files are there. */
+export const ADD_FILES_TO_PLAYLIST_WORDS: WriteErrorWords = {
+  refused: 'The files were not added',
+  unconfirmed: 'The addition could not be confirmed',
+  reread:
+    'The library is being refreshed. Open the playlist and check it before you add the files again. They may already be there and would play twice.',
+  stale: {
+    title: 'The playlist changed while the files were being added',
+    detail:
+      'Another save came in at the same time. No files were added. Try again to add them to the latest version of the playlist.',
+  },
+};

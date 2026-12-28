@@ -36,6 +36,16 @@ Narrow the list to the files you want.
 
 ![Grid view with Ready selected. The Families tag and Library events folder sit above four files. Each file has a three-dot menu.](images/media-library.png)
 
+## Add several files to a playlist
+
+Add files together in the order you see them in the library.
+
+1. In **All media**, tick the files you want. You can select files on more than one page. Each file must be **Ready**.
+2. Select **Add to playlist** in the bar at the bottom. Choose a playlist with room for all the files. If you selected a document, choose a playlist with **Shuffle** off.
+3. Select **Add to playlist**, then **Open playlist** to check the files at the end. A file already in the playlist appears again.
+
+If the addition could not be confirmed, check the playlist before you try again. The files may already be there.
+
 ## Put a file in a folder
 
 Group files by job or location. A file can be in one folder at a time.

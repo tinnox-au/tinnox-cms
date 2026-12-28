@@ -232,6 +232,8 @@ export interface DraftSaveCase {
    * last answer carried.
    */
   readonly wholeDocument?: 'reload' | 'again';
+  /** The stale playlist heading for a selection. Defaults to the single file heading. */
+  readonly staleTitle?: string;
   /**
    * For a 'reload' row, required for one: from now on the page's re-read (`rereads`) answers the
    * object as someone else saved it after it was opened, at `version`, named `name` (what `read`
@@ -765,16 +767,19 @@ function AssignHost() {
   );
 }
 
-/** The media library's "Add to playlist", opened on one image. */
-function AddToPlaylistHost() {
-  const [file, setFile] = useState<MediaDto | null>(IMAGE);
+/** The media library's "Add to playlist", opened from a row or the selection bar. */
+function AddToPlaylistHost({ fromSelection }: { readonly fromSelection: boolean }) {
+  const [open, setOpen] = useState(true);
   return (
     <AddToPlaylist
-      media={file}
+      target={
+        open ? { files: fromSelection ? [IMAGE, media(2, 'video')] : [IMAGE], fromSelection } : null
+      }
       onClose={() => {
-        setFile(null);
+        setOpen(false);
       }}
       onAdded={hostReread}
+      onReread={hostReread}
     />
   );
 }
@@ -2295,16 +2300,18 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       leave: leaveByRouter,
     },
   ],
-  'features/media/library/AddToPlaylist.tsx': [
-    {
+  'features/media/library/AddToPlaylist.tsx': [false, true].map(
+    (fromSelectionBar): DraftSaveCase => ({
       form: 'form',
-      name: 'the media library: adding a file to a playlist',
+      name: fromSelectionBar
+        ? 'the media library: adding selected files to a playlist'
+        : 'the media library: adding a file to a playlist',
       path: '/media',
       at: '/media',
-      element: () => <AddToPlaylistHost />,
+      element: () => <AddToPlaylistHost fromSelection={fromSelectionBar} />,
       serve: (held) => {
         vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
-        // The playlist is read afresh, then saved whole with the file at the end.
+        // The playlist is read afresh, then saved whole with the files at the end.
         vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
         vi.mocked(api.replacePlaylist).mockImplementation(
           (...args) => held.read(...args) as Promise<PlaylistDto>,
@@ -2321,15 +2328,18 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       saveButton: (screen) => screen.getByTestId('media-library-playlist-picker-confirm'),
       answer: () => PLAYLIST,
       unsaved: (screen) => offered(screen.getByTestId('media-library-playlist-picker-confirm')),
-      failureTitle: 'The file was not added',
+      failureTitle: fromSelectionBar ? 'The files were not added' : 'The file was not added',
+      staleTitle: fromSelectionBar
+        ? 'The playlist changed while the files were being added'
+        : 'The playlist changed while the file was being added',
       rereads: 'host',
       refreshesPush: true,
       guard: 'pending',
       wholeDocument: 'again',
       pageGuard: false,
       leave: leaveByRouter,
-    },
-  ],
+    }),
+  ),
   'features/media/detail/useAddToPlaylist.tsx': [
     {
       form: 'form',

@@ -64,7 +64,7 @@ describe('adding a file to a playlist', () => {
           media: media(3, 'image'),
         },
       ]),
-      media(1, 'image', { defaultDurationMs: 3000 }),
+      [media(1, 'image', { defaultDurationMs: 3000 })],
       DEFAULT_LIMITS,
     );
     expect(body).toEqual({
@@ -81,13 +81,41 @@ describe('adding a file to a playlist', () => {
   it('sends an app item back as an app item', () => {
     const body = playlistWithMediaAppended(
       playlist([{ id: ID(5), position: 0, appId: ID(7), durationMs: 15_000, app: app(7) }]),
-      media(1, 'video'),
+      [media(1, 'video')],
       DEFAULT_LIMITS,
     );
     expect(body.items).toEqual([
       { appId: ID(7), durationMs: 15_000 },
       { mediaId: ID(1), durationMs: null, fit: null },
     ]);
+  });
+
+  it('appends an image, a video and a document in the given order, even when the image is already there', () => {
+    const image = media(3, 'image', { defaultDurationMs: 4500 });
+    const body = playlistWithMediaAppended(
+      playlist([
+        { id: ID(5), position: 0, mediaId: image.id, durationMs: 7000, fit: 'cover', media: image },
+      ]),
+      [image, media(1, 'video'), media(2, 'image', { kind: 'document', pageCount: 3 })],
+      DEFAULT_LIMITS,
+    );
+    expect(body).toEqual({
+      name: 'Lobby loop',
+      items: [
+        { mediaId: ID(3), durationMs: 7000, fit: 'cover' },
+        { mediaId: ID(3), durationMs: 4500, fit: null },
+        { mediaId: ID(1), durationMs: null, fit: null },
+        { documentId: ID(2), pageDurationMs: 10_000, fit: 'contain', pageExceptions: [] },
+      ],
+    });
+  });
+
+  it('allows exactly enough room and says how many more files fit when one is too many', () => {
+    const limits = { maxPlaylistItems: 5 };
+    expect(playlistFullReason({ itemCount: 2 }, limits, 3)).toBeNull();
+    expect(playlistFullReason({ itemCount: 3 }, limits, 3)).toBe('Only 2 more files fit');
+    expect(playlistFullReason({ itemCount: 4 }, limits, 3)).toBe('Only 1 more file fits');
+    expect(playlistFullReason({ itemCount: 5 }, limits, 3)).toBe('Full (0 more files)');
   });
 
   it('says why a playlist or a file cannot take part', () => {
