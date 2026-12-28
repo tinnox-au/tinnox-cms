@@ -601,6 +601,8 @@ interface Context {
   readonly landmarkGrids: Map<number, MetreGrid>;
   /** Per level, the junctions (nodes with three or more ways the audience sees), in a grid. */
   readonly junctionGrids: Map<number, MetreGrid>;
+  /** What is left of `MAX_ROOM_WORK` for these directions. */
+  readonly roomWork: { left: number };
 }
 
 const sameCoordinate = (a: Readonly<WayfindingCoordinate>, b: Readonly<WayfindingCoordinate>) =>
@@ -1362,6 +1364,13 @@ interface Cue {
 const STRIDE_M = 0.5;
 /** More ways out than this within `lookM`, and the way to set off is not said. */
 const MAX_WAYS_OUT = 64;
+/**
+ * How much one route's directions spend on rooms: `ROOM_WORK` for each thing they look closer at,
+ * and one for each corner of its rooms from each point it is judged from. What is left out past it
+ * is a way to set off, never a turn. A corner shop at a crossing takes some hundreds of corners.
+ */
+const MAX_ROOM_WORK = 500_000;
+const ROOM_WORK = 25_000;
 /** Float noise never moves an angle across a threshold (45 degrees is a common one). */
 const SAME_ANGLE_DEG = 1e-6;
 
@@ -1491,39 +1500,84 @@ function isClearly(side: WayfindingSideV2, angle: number): boolean {
   return angle > 0 === (side === 'left') && size >= edge && size <= 180 - edge;
 }
 
-/** Whether a person could say that something at this angle is on `side`: `sideAt`, and `setOffClearDeg` more. */
-function couldBe(side: WayfindingSideV2, angle: number): boolean {
+/**
+ * Whether a person could say that something at this angle is on `side`: `sideAt`, and
+ * `setOffClearDeg` more. A wall is at every angle from its one end's to its other's, `sweep` on.
+ */
+function couldBe(side: WayfindingSideV2, angle: number, sweep = 0): boolean {
   const { aheadDeg, setOffClearDeg } = WAYFINDING_V2_DIRECTIONS;
-  const size = Math.abs(angle);
-  if (side === 'ahead') return size <= aheadDeg + setOffClearDeg + SAME_ANGLE_DEG;
-  if (side === 'behind') return size >= 180 - aheadDeg - setOffClearDeg - SAME_ANGLE_DEG;
-  const edge = aheadDeg - setOffClearDeg - SAME_ANGLE_DEG;
-  return angle > 0 === (side === 'left') && size >= edge && size <= 180 - edge;
+  const middle = { ahead: 0, left: 90, behind: 180, right: -90 }[side];
+  const wide = side === 'ahead' || side === 'behind' ? aheadDeg : 90 - aheadDeg;
+  const reach = wide + setOffClearDeg + SAME_ANGLE_DEG;
+  const [low, high] = [Math.min(angle, angle + sweep), Math.max(angle, angle + sweep)];
+  return [-360, 0, 360].some(
+    (turn) => low + turn <= middle + reach && high + turn >= middle - reach,
+  );
 }
 
 /**
- * Whether a person who goes a way could say that `thing` is on `side`: as they set off (from any
- * of `origins`, whichever of the first metres they look along), or, for left and right, as they
- * pass it. A thing on the way itself is passed on either side.
+ * Whether all of a room, by the corners of its outline, is on `side` of a person who looks along
+ * `look`: on that hand, or no wider than ahead and behind are. No region here turns inwards, so a
+ * room whose corners are all in one is in it whole, and the person does not stand inside it.
+ */
+function isAllOn(side: WayfindingSideV2, look: number, from: Xy, outline: readonly Xy[]): boolean {
+  const { aheadDeg } = WAYFINDING_V2_DIRECTIONS;
+  return outline.every((corner) => {
+    const angle = turnBetween(look, bearing(from, corner));
+    const size = Math.abs(angle);
+    if (side === 'ahead') return size <= aheadDeg + SAME_ANGLE_DEG;
+    if (side === 'behind') return size >= 180 - aheadDeg - SAME_ANGLE_DEG;
+    return angle > 0 === (side === 'left') && size > SAME_ANGLE_DEG && size < 180 - SAME_ANGLE_DEG;
+  });
+}
+
+/** Where a thing is: its point, and the outline of each room it could be. */
+interface Shape {
+  readonly xy: Xy;
+  readonly rooms: readonly (readonly Xy[])[];
+}
+
+/**
+ * Whether a person at `from` who looks along `look` could say that a thing, or any part of a wall
+ * of its rooms, is on `side`. A wall they stand at is on every side.
+ */
+function couldSee(side: WayfindingSideV2, { xy, rooms }: Shape, look: number, from: Xy): boolean {
+  if (couldBe(side, turnBetween(look, bearing(from, xy)))) return true;
+  return rooms.some((room) =>
+    room.some((corner, n) => {
+      const before = room[n - 1];
+      if (before === undefined) return false;
+      if (nearestOnSegment(from, before, corner).distance < CLOSE_M) return true;
+      const first = bearing(from, before);
+      return couldBe(side, turnBetween(look, first), turnBetween(first, bearing(from, corner)));
+    }),
+  );
+}
+
+/**
+ * Whether a person who goes a way could say that `thing`, or a part of its rooms, is on `side`:
+ * as they set off (from any of `origins`, whichever of the first metres they look along), or, for
+ * left and right, as they pass it. A thing, or a corner of a room, on the way itself is passed on
+ * either side.
  */
 function couldSay(
   side: WayfindingSideV2,
-  thing: Xy,
+  thing: Shape,
   from: Xy,
   origins: readonly Xy[],
   way: readonly Xy[],
 ): boolean {
   const settingOff = way.some((point) =>
-    origins.some((origin) =>
-      couldBe(side, turnBetween(bearing(from, point), bearing(origin, thing))),
-    ),
+    origins.some((origin) => couldSee(side, thing, bearing(from, point), origin)),
   );
   if (settingOff || side === 'ahead' || side === 'behind') return settingOff;
+  const parts = [thing.xy, ...thing.rooms.flat()];
   return way.some((next, n) => {
     const point = way[n - 1] ?? from;
     return (
-      nearestOnSegment(thing, point, next).distance < WAYFINDING_V2_DIRECTIONS.atPlaceM ||
-      couldBe(side, turnBetween(bearing(point, next), bearing(point, thing)))
+      parts.some(
+        (part) => nearestOnSegment(part, point, next).distance < WAYFINDING_V2_DIRECTIONS.atPlaceM,
+      ) || couldSee(side, thing, bearing(point, next), point)
     );
   });
 }
@@ -1745,9 +1799,11 @@ function isByWays(ctx: Context, xy: Xy, level: number, from: Xy, ways: readonly 
  * nothing near tells the route's way from every other. The side must be clear (`isClearly`) from
  * the path and from where the start stands, whichever of the first metres the person looks along,
  * and must not become the opposite one as they walk them, bends and all; and no other way out may
- * make it true (`couldSay`), so a person who took one can tell. Never by what the person cannot
- * soon walk to (`isByWays`), nor by a name the directions use for something else (`maySay`). Never
- * for a start that is a position: that may be further off than the thing is.
+ * make it true (`couldSay`), so a person who took one can tell. Where the map draws rooms the
+ * thing could be (`roomOutlines`), all of that holds for the whole of them all: they can take this
+ * thing away, never make it one to set off by. Never by what the person cannot soon walk to
+ * (`isByWays`), nor by a name the directions use for something else (`maySay`). Never for a start
+ * that is a position: that may be further off than the thing is.
  */
 function setOffCue(
   ctx: Context,
@@ -1775,14 +1831,38 @@ function setOffCue(
     );
     const side = sideAt(item(angles, 0));
     if (!angles.every((angle) => isClearly(side, angle))) continue;
-    if (couldSay(OPPOSITE[side], xy, from, origins, own)) continue;
-    if (others.some((way) => couldSay(side, xy, from, origins, way))) continue;
-    if (!maySay(ctx, thing, said)) continue;
+    const tells = (shape: Shape) =>
+      !couldSay(OPPOSITE[side], shape, from, origins, own) &&
+      !others.some((way) => couldSay(side, shape, from, origins, way));
+    if (!tells({ xy, rooms: [] }) || !maySay(ctx, thing, said)) continue;
+    // The point tells the way. The thing is paid for before all that is read for it from here on.
+    if ((ctx.roomWork.left -= ROOM_WORK) < 0) continue;
     const { path, forward } = item(leg.pieces, 0);
     const ways = [...others];
     const gone = goneAlong(item(ctx.graph.edges, path), forward, from);
     waysOut(ctx, { edge: path, forward }, gone, 0, [], ways);
     if (!isByWays(ctx, xy, level, from, ways)) continue;
+    const rooms =
+      place === null
+        ? []
+        : ctx.graph.roomOutlines(
+            ctx.graph.placeIndex(place.ref) ?? -1,
+            ctx.publicOnly ? 'public' : 'all',
+            from,
+            d.setOffAloneM,
+          );
+    if (rooms === null) continue;
+    // Counted the same whether the graph has kept them or not: a route always reads the same.
+    const readings = [own, ...others].flat().length * (origins.length + 1);
+    const work = rooms.reduce((sum, room) => sum + room.length, 0) * readings;
+    if (work > ctx.roomWork.left) continue;
+    ctx.roomWork.left -= work;
+    const whole = own.every((point) =>
+      origins.every((origin) =>
+        rooms.every((room) => isAllOn(side, bearing(from, point), origin, room)),
+      ),
+    );
+    if (!whole || (rooms.length > 0 && !tells({ xy, rooms }))) continue;
     return { place, connector, side };
   }
   return null;
@@ -2448,6 +2528,7 @@ export function describeWayfindingRouteV2(
     endPlaces,
     landmarkGrids: new Map(),
     junctionGrids: new Map(),
+    roomWork: { left: MAX_ROOM_WORK },
   };
   checkRoute(ctx);
 

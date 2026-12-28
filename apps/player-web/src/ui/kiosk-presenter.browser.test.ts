@@ -78,7 +78,7 @@ async function page(
             window: null,
             features:
               options.features ??
-              (() => Promise.resolve({ window: false, frame: true, touch: true })),
+              (() => Promise.resolve({ window: false, frame: true, touch: true, sound: false })),
           },
           turns: null,
           gate: new WebGate({ hideWindow: null, onRelease: () => undefined }),
@@ -370,7 +370,7 @@ describe('where touch is on (6.3)', () => {
 describe('a device’s image (6.3, condition 3)', () => {
   it.each([false, null])('[B29.4] that answers %s takes no touch', async (touch) => {
     const p = await page({
-      features: () => Promise.resolve({ window: false, frame: false, touch }),
+      features: () => Promise.resolve({ window: false, frame: false, touch, sound: false }),
     });
     const { item, manifest } = await touchMap(p);
     await p.show(item, manifest);
@@ -389,7 +389,7 @@ describe('a device’s image (6.3, condition 3)', () => {
     await p.show(item, manifest);
     p.press(p.root);
     expect(p.inSession).toBe(false);
-    answer!({ window: false, frame: false, touch: true });
+    answer!({ window: false, frame: false, touch: true, sound: false });
     p.press(p.root);
     expect(p.inSession).toBe(false);
     await p.show(item, manifest);
@@ -399,7 +399,7 @@ describe('a device’s image (6.3, condition 3)', () => {
 
 describe('a device that answers late', () => {
   it('keeps the session on its last answer, and takes a no when it comes', async () => {
-    const yes: WebFeatures = { window: false, frame: false, touch: true };
+    const yes: WebFeatures = { window: false, frame: false, touch: true, sound: false };
     let answer: () => Promise<WebFeatures> = () => Promise.resolve(yes);
     const p = await page({ features: () => answer() });
     const { item, manifest } = await touchMap(p);

@@ -22,6 +22,7 @@ import {
   type WayfindingLonLat,
   type Xy,
 } from './wayfinding-metres.ts';
+import { wayfindingOutlines, type WayfindingOutlineAudience } from './wayfinding-outlines.ts';
 
 // The network of a checked format 2 map as a graph, across levels.
 //
@@ -37,7 +38,8 @@ import {
 // request which edges and rides it may use (wayfinding-route-v2.ts). It holds what that decision
 // reads (modes, step_free, oneway, direction, max_height_m, audience) and what a route has to
 // say (references, names, geometry), so neither the route finder nor directions (step 1.4) go
-// back to the document.
+// back to the document. The rooms are not part of it: directions ask for the outlines of a place
+// they are about to name (`roomOutlines`), and it is worked out then.
 //
 // Order. Nothing the route finder decides may depend on the order of a layer: a map exported
 // and imported again lists its features in another order, and must give the same route. So the
@@ -166,6 +168,7 @@ interface Lookups {
   readonly place: ReadonlyMap<string, number>;
   readonly edge: ReadonlyMap<string, number>;
   readonly connector: ReadonlyMap<string, number>;
+  readonly outlines: ReturnType<typeof wayfindingOutlines>;
 }
 
 /** What the constructor asks for, so that only this module makes a graph. */
@@ -240,6 +243,21 @@ export class WayfindingGraphV2 implements WayfindingGraphV2Parts {
   /** The connector with this reference. */
   connectorIndex(ref: unknown): number | undefined {
     return lookUp(this.#lookups.connector, ref);
+  }
+
+  /**
+   * The outlines of the rooms this place could be, as this audience sees them, their corners in
+   * local metres: the room that is its own, and every one of its name within `withinM` of `near`
+   * (wayfinding-outlines.ts). None where no room could be, and null where there are too many to
+   * say. Never routed by.
+   */
+  roomOutlines(
+    place: number,
+    audience: WayfindingOutlineAudience,
+    near: Xy,
+    withinM: number,
+  ): readonly (readonly Xy[])[] | null {
+    return this.#lookups.outlines(place, audience, near, withinM);
   }
 
   /** True only for a graph `buildWayfindingGraphV2` made. */
@@ -436,6 +454,12 @@ export function buildWayfindingGraphV2(checked: CheckedWayfindingMap): Wayfindin
 
   return make(
     { origin, levels, nodes, edges, connectors, links, places },
-    { level: levelByKey, place: placeByKey, edge: edgeByKey, connector: connectorByKey },
+    {
+      level: levelByKey,
+      place: placeByKey,
+      edge: edgeByKey,
+      connector: connectorByKey,
+      outlines: wayfindingOutlines(map, metres),
+    },
   );
 }

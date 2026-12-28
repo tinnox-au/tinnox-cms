@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 248
+next_id: 250
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -27,7 +27,6 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-6 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | proposed | - | 17 Nov |
 | CMS-20 | Self-service sign-up with payment (like Yodeck): new customers sign up and pay, invites complete without TINNOX | proposed | - | 19 Nov |
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | proposed | - | 24 Nov |
@@ -49,13 +48,11 @@ None.
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
 | CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | proposed | - | 27 Dec |
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
-| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
 | CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
 | CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
 | CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec |
 | CMS-223 | Wayfinding gap 4c: open or closed now, and dated offers and events on a place, on the phone (after 4a) | proposed | - | 27 Dec |
-| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | proposed | - | 27 Dec |
 | CMS-225 | Wayfinding gap 5b: import a CAD floor plan (DXF) to trace and turn into rooms (after 2d and 2e) | proposed | - | 27 Dec |
 | CMS-226 | Wayfinding gap 6: opening hours and logos on screens and kiosks, in one player release (after 4a and 4b) | proposed | - | 27 Dec |
 | CMS-227 | Wayfinding gap 7a: the phone page in a second language, checked by a native speaker | proposed | - | 27 Dec |
@@ -85,7 +82,9 @@ None.
 | CMS-193 | Production's own numbers before the first customer: database disk limit, low-space warning, days of backups, days of server logs | Michael 26 Dec | - | 26 Dec |
 | CMS-194 | Keep daily play totals 25 months for every customer: a migration and a setting, within about 90 days of the first customer's first play | Michael 26 Dec | - | 26 Dec |
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
-| CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | Michael 28 Dec | - | 28 Dec |
+| CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 28 Dec |
+| CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
+| CMS-249 | Media library: add several selected files to a playlist at once, in one save | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
@@ -112,7 +111,7 @@ None.
 | CMS-206 | Wayfinding: close the gaps with Mappedin, in nine stages, easy and not security critical first | Michael 27 Dec | - | 27 Dec |
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
-| CMS-244 | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | Michael 28 Dec | - | 28 Dec |
+| CMS-248 | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | Michael 28 Dec | - | 28 Dec |
 
 ## In review
 
@@ -126,6 +125,8 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
+| CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | Michael 28 Dec | #424 | 28 Dec |
+| CMS-6 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | Michael 28 Dec | #425 | 28 Dec |
 
 ## Done, last 14 days
 
@@ -134,6 +135,7 @@ None.
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
 | CMS-245 | 28 Dec | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
+| CMS-244 | 28 Dec | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | #408 |
 | CMS-219 | 28 Dec | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | #418 |
 | CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
@@ -256,6 +258,7 @@ from: CMS-1
 
 **Notes**
 - 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
+- 28 Dec: Agreed for the outside agent's part: check the portal by accessibility tree and keyboard, at most 10 small fixes (branch outsource/cms-6-screen-reader-check). A person's VoiceOver or NVDA pass stays open here.
 
 ### CMS-17
 
@@ -1204,6 +1207,7 @@ from: CMS-206
 **Notes**
 - 28 Dec: First add four fixed tests that the last review of 408 found missing (the code is right). 1: a hidden place, or one on another level, never decides whether a room's name is the only one on its level.
 - 28 Dec: The other three tests: the exit pays the work limit too; a thing pays only after its point tells the way; the corners of every room count, not only the first. Then the claim on tests in plan 14.68 is true.
+- 28 Dec: The four missing tests of the notes above were added in 408 itself before its merge; nothing is left of them for this card.
 
 ### CMS-214
 from: CMS-206
@@ -1219,6 +1223,10 @@ Merged 28 Dec 2026 with all required checks green; the picture stays in the brow
 
 ### CMS-216
 from: CMS-206
+
+**Notes**
+- 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
+- 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
 
 ### CMS-217
 from: CMS-206
@@ -1249,6 +1257,10 @@ from: CMS-206
 
 ### CMS-224
 from: CMS-206
+
+**Notes**
+- 28 Dec: Agreed for the design note only, one note for CMS-216 and CMS-224 (branch outsource/cms-216-224-drawing-design). Building is not agreed; it waits for Michael's decisions on the note.
+- 28 Dec: The design note, pull request 423, is merged: docs/wayfinding-map-drawing-design.md, with its build steps. Nothing is built. Building waits for Michael's answers to its eight owner questions.
 
 ### CMS-225
 from: CMS-206
@@ -1311,8 +1323,8 @@ from: CMS-17
 - 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent.
 - 28 Dec: Merged, not released: design 394, Linux proposal 396 and 402, player groundwork 395, sound setting 397, the setting sent to the players 414. Every screen is muted.
 - 28 Dec: Portal step (row 3), the Sound tab and Mute button: pull request 420, merged with all checks green, not released.
-- 28 Dec: Player step (row 5): pull request 419, both reviews done. Michael agreed to the merge; it is being brought up to date with main. The two residuals of DEC-59 are not recorded yet.
-- 28 Dec: Then the Linux image with sound (row 6a) and the end-to-end test (row 7).
+- 28 Dec: Player step (row 5), player 0.14.0: pull request 419, merged with all checks green, not released. Still to record: the two residuals of DEC-59, once Michael says so.
+- 28 Dec: Still to do: the Linux image with sound (row 6a) and the end-to-end test (row 7).
 - 27 Dec: On the bench Pi videos send sound to HDMI, also after a pulled cable (docs/linux-player-sound.md). Nobody has listened yet: needs a television with speakers or wired earphones.
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
 
@@ -1333,6 +1345,9 @@ from: CMS-243
 - 28 Dec: Review of 408: nothing wrong is new, but two ways to draw a shop are still said wrongly (two rooms of one name; its point in another area) and an extreme map could hang the page. Being fixed in 408 before it is merged.
 - 28 Dec: Last review of 408 agrees to the merge: no false sentence in 19,965 on random maps, both centres equal. It is merged when its checks pass. Four missing tests are noted on CMS-213.
 
+**Evidence**
+406 and 408 are on main; the last independent review of 408 found no false sentence on random maps and both demo centres unchanged; all checks passed. Not deployed yet; kiosks get it with the next player release.
+
 ### CMS-245
 
 **Evidence**
@@ -1347,3 +1362,13 @@ Merged 28 Dec 2026 with all required checks green; a real picture, video, app an
 
 **Evidence**
 Customer user guide in docs/user-guide on main: eleven pages with pictures of invented data, checked against the portal's code; live first sign-in steps not yet tried with a new account
+
+### CMS-248
+
+**Notes**
+- 28 Dec: Scope: portal only, the list's row menu, with the existing read and create routes. No new route, permission, audit action or migration. Branch outsource/cms-248-duplicate-schedule.
+
+### CMS-249
+
+**Notes**
+- 28 Dec: Scope: portal only, the library's selection bar, one save of the playlist, all files or none. No new route, permission, audit action or migration. Branch outsource/cms-249-add-files-to-playlist.

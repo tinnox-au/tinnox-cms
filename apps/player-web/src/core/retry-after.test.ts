@@ -262,6 +262,7 @@ describe('Retry-After on 429 (FCX-06)', () => {
       storagePersisted: false,
       online: true,
       emergencyId: null,
+      sound: 'muted',
     };
     const loop = new HeartbeatLoop({
       state: new MemoryStateStore(),

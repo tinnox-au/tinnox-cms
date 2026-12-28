@@ -14,7 +14,7 @@ Read at `origin/main` `56cd9a16`. Tested with the root file system of the field 
 | Is a web page in a frame then heard too? | **Yes**, although the player withholds `autoplay` from it by name |
 | Can it be kept silent? | **Yes**, in three ways (section 3) |
 | Is ALSA alone enough for HDMI? | **Every part is in the image**, and on the bench Pi Chromium ran the HDMI sound card. That it is heard is still open |
-| Can stereo and 5.1 videos follow each other? | **Not as the player plays videos today:** one of them is silent, with no error. One shared output in the page avoids it (section 4) |
+| Can stereo and 5.1 videos follow each other? | **Only through one shared output** (section 4); otherwise one of them is silent, with no error. The player has that output since 0.14.0, not yet tried on the Pi with the player itself |
 | Does Chromium find the right HDMI port? | **No.** It takes the first sound card. The image has to choose, once a screen is there (section 4) |
 | Does the sound card run again after a pulled cable? | **On the same port, yes,** by itself, with a rescue in the page. On the other port, by the script's code, only after the browser's next start (section 5) |
 | Is PipeWire an alternative? | **Not without giving something up:** Debian ships it as services of the user's own service manager, and the image masks that for the kiosk user on purpose (`infra/player-image/README.md` 20.7) |
@@ -91,7 +91,7 @@ So a player with sound needs a rescue: when the picture stands still for about 1
 
 So a pulled cable is closest to the second row of the first table, with the errors in other places. Unlike in the first row, the output works again without a restart of the browser. Two rules for the player follow:
 
-- **Never wait for `play()` without a time limit.** Today's player does (`apps/player-web/src/ui/presenter.ts:878`, at `7a6a0a2b`); only the wait before it, for `canplay`, has a limit. Its videos are muted, and a muted video opens no sound output, so this matters only once it plays sound.
+- **Never wait for `play()` without a time limit.** The player did (`apps/player-web/src/ui/presenter.ts:878`, at `7a6a0a2b`); since release 0.14.0 it waits 5 seconds.
 - **Try again in a new video element,** not in the one that failed. The new ones ran every time; the one that was used again did not.
 
 **The kernel report** ([raspberrypi/linux 7118](https://github.com/raspberrypi/linux/issues/7118), open): on a Pi 5, HDMI sound can stop while the picture goes on, after the sound stream is stopped and started again without being closed. Chromium does exactly that at each new video less than 5 s after the last one, and after each underrun. A maintainer suspects a fault that is fixed since 12 November, and **the kernel in our image has that fix**. The listening test plays 40 videos in a row for this reason.
@@ -119,7 +119,7 @@ One new build switch, `tinnox.sound`, **off by default**. Ordinary images stay a
 
 ## 7. An old image, and how the new one arrives
 
-- **An old image with a player that wants sound:** `play()` is refused with `NotAllowedError`. Today's player treats that as a failed item, so the new one must play on muted. After a visitor's touch the same image accepts `play()` and stays silent, and no page can see the mute flag. So the player must trust `sound-1`, not the browser.
+- **An old image with a player that wants sound:** `play()` is refused with `NotAllowedError`. A player before 0.14.0 would treat that as a failed item; from 0.14.0 it plays on muted. After a visitor's touch the same image accepts `play()` and stays silent, and no page can see the mute flag. So the player must trust `sound-1`, not the browser.
 - **A new image with an old player:** no difference. The player mutes every video itself.
 - **Delivery:** the flag, the policy and the ports are part of the system image, which the player's own updates do not touch. Until CMS-196 is built, a device needs a new card or a reflash.
 
@@ -146,7 +146,7 @@ It is there to answer: sound on each HDMI port; volume and mute, live; 40 videos
 
 ## 9. Decisions for Michael
 
-1. **May the player send all videos through one shared sound output?** **Decided: yes** (Michael, 27 December 2026), with a new test of what happens when a browser refuses sound. It is built in the later player step, not now. Without it, a playlist with one 5.1 video has silent videos and no error.
+1. **May the player send all videos through one shared sound output?** **Decided: yes** (Michael, 27 December 2026), with a new test of what happens when a browser refuses sound. It is built in player release 0.14.0 (`apps/player-web/src/platform/sound-output.ts`). Without it, a playlist with one 5.1 video has silent videos and no error.
 2. **Is the first image with sound one without web pages in frames (option A), behind a switch that is off by default?** *Recommended: yes. Cost: one more kind of image to build and test.*
 3. **May the build checks change as in section 6?** The rule "the kiosk browser is always muted" becomes "muted, unless the image is built for sound and shows no framed pages". *Recommended: yes, after the listening test and after CMS-164 is merged.*
 4. **May a screen that is off or silent when the browser starts stay without sound until the nightly restart?** *Recommended: decide after the test with a television. A start with no screen did no harm on the first port (section 5); whether a television in standby looks like "no screen" is not known. If it causes silence, the browser should restart when a screen appears.*

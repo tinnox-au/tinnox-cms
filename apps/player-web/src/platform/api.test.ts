@@ -537,6 +537,7 @@ describe('heartbeat replies in the version asked (CMS-14)', () => {
   const v1 = { schemaVersion: 1 } as HeartbeatV1;
   const v2 = { schemaVersion: 2 } as Heartbeat;
   const v3 = { schemaVersion: 3 } as Heartbeat;
+  const v4 = { schemaVersion: 4 } as Heartbeat;
   const answer = (body: unknown, status = 200) =>
     api(() => new Response(JSON.stringify(body), { status })).client.forDevice(TOKEN);
 
@@ -566,6 +567,22 @@ describe('heartbeat replies in the version asked (CMS-14)', () => {
       emergency: MESSAGE,
     });
     await expect(answer(V1_REPLY).heartbeat(v3)).rejects.toMatchObject({ code: 'internal_error' });
+  });
+
+  it('reads the sound in the reply to version 4, and refuses one without it or with a wrong one', async () => {
+    const sound = { muted: false, volume: 50 };
+    const full = { ...V1_REPLY, emergency: MESSAGE, sound };
+    expect(await answer(full).heartbeat(v4)).toEqual(full);
+    for (const wrong of [
+      { ...V1_REPLY, emergency: MESSAGE },
+      { ...full, sound: null },
+      { ...full, sound: { ...sound, volume: 101 } },
+      { ...full, sound: { ...sound, zone: 0 } },
+      { ...full, extra: 1 },
+    ])
+      await expect(answer(wrong).heartbeat(v4)).rejects.toMatchObject({ code: 'internal_error' });
+    // Only version 4 is answered with it: to version 3 it is an unknown field.
+    await expect(answer(full).heartbeat(v3)).rejects.toMatchObject({ code: 'internal_error' });
   });
 
   it('reads a version 1 reply to version 1 and refuses one that carries a message', async () => {

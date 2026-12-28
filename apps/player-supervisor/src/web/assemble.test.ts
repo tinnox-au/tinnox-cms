@@ -21,6 +21,26 @@ const assembled = async (imageFeatures: readonly string[]) => {
   return { status: await window.status(), captured };
 };
 
+describe('[CMS-242] sound, as the status answers it', () => {
+  it('is true exactly when the image lists sound-1', async () => {
+    for (const [listed, sound] of [
+      [['fetcher-1', 'sound-1'], true],
+      [['fetcher-1', 'sound-1', 'touch-1'], true],
+      [['fetcher-1', 'touch-1', 'web-frame-1'], false],
+      [['sound-2'], false],
+      [[], false],
+    ] as const) {
+      const { status, captured } = await assembled(listed);
+      expect(WebStatusResponseSchema.parse(status).features['sound-1'], listed.join(' ')).toBe(
+        sound,
+      );
+      expect(captured.events().find(({ event }) => event === 'web_features')).toMatchObject({
+        sound,
+      });
+    }
+  });
+});
+
 describe('[CMS-118] touch, as the status answers it', () => {
   it('is true exactly when the image lists touch-1, and brings no web feature with it', async () => {
     const touch = await assembled(['fetcher-1', 'touch-1']);
@@ -28,6 +48,7 @@ describe('[CMS-118] touch, as the status answers it', () => {
       'web-window-1': false,
       'web-frame-1': false,
       'touch-1': true,
+      'sound-1': false,
     });
   });
 

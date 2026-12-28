@@ -78,6 +78,8 @@ function world() {
   const plays: { zone: number; event: ZonePlayEvent }[] = [];
   const abort = new AbortController();
   let active: Manifest | null = null;
+  /** The zones the sound was told are on the stage, when they changed (CMS-242). */
+  const stage: string[] = [];
   /** Web pages alive in each presenter: the one on screen, one loading and one loaded ahead. */
   const pages = new Map<ZonePresenter, { on: boolean; loading: boolean; ahead: string | null }>();
   let mostPages = 0;
@@ -148,6 +150,12 @@ function world() {
     presenter: presenterOf(0),
     createPresenter: presenterOf,
     clock: { now: () => Date.now() },
+    sound: {
+      adopt: (views) => {
+        const now = views.map(({ assets }) => assets.map(idOf).join('+')).join(' | ');
+        if (stage.at(-1) !== now) stage.push(now);
+      },
+    },
     sleep,
     random: () => 0,
     signal: abort.signal,
@@ -158,6 +166,7 @@ function world() {
   return {
     session,
     log,
+    stage,
     failing,
     slow,
     events,
@@ -386,6 +395,39 @@ describe('the change of scene (CMS-203)', () => {
     expect(w.of(0)).toEqual([id(first, 1), id(second, 1)]);
     expect(w.removed()).toEqual(['remove 1']);
     expect(w.of(1).at(-1)).toBe(id(second, 2));
+  });
+
+  it('tells the sound which zones are on the stage: those of the scene, once the main zone has shown it', async () => {
+    const make = () =>
+      makeManifestV9([one(), one(), one()], [band(1, 2)], [onLayout(0, '09:00', '10:00')]);
+    const m = make();
+    await start(m);
+    const whole = [0, 1, 2].map((index) => id(m, index)).join('+');
+    expect(w.stage).toEqual([whole]);
+    w.slow.set(0, 5_000);
+    // The minute has come, and the layout's first item is still being prepared.
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(w.stage).toEqual([whole]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(w.stage).toEqual([whole, `${id(m, 1)} | ${id(m, 2)}`]);
+
+    // A new publication: the old scene is on the stage, and heard, until the new one is shown.
+    const next = make();
+    w.activate(next);
+    w.session.wake(next.publicationId);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(w.stage).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(w.stage.at(-1)).toBe(`${id(next, 1)} | ${id(next, 2)}`);
+
+    // The event is over, and the default playlist has the whole screen again.
+    await vi.advanceTimersByTimeAsync(3_700_000);
+    expect(w.stage.at(-1)).toBe([0, 1, 2].map((index) => id(next, index)).join('+'));
+
+    w.activate(null);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.stage.at(-1)).toBe('');
   });
 
   it('does not cut an item of a new publication that the main zone read before the wake for it came', async () => {
