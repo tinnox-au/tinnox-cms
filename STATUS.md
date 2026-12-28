@@ -50,7 +50,6 @@ None.
 | CMS-196 | Linux player: update the system without a visit (two-copy image), before any card goes to an unattended site; takes over CMS-95, its RES-105 fix and web gate | proposed | - | 26 Dec |
 | CMS-212 | Wayfinding gap 2a: maps of several buildings, floors grouped by building on the phone (up to today's 30 floors) | proposed | - | 27 Dec |
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
-| CMS-215 | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | proposed | - | 27 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
 | CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
@@ -117,7 +116,6 @@ None.
 | CMS-242 | Sound on screens: videos play with sound, with volume and mute set in the CMS (research and scope first, then build) | Michael 27 Dec | - | 27 Dec |
 | CMS-243 | Wayfinding phone page: fix the 12 accessibility problems of the CMS-218 audit (comment on pull request 390), then a person's VoiceOver and TalkBack passes | Michael 28 Dec | - | 28 Dec |
 | CMS-244 | Wayfinding directions: say which way to set off where a step now says 'look at the map' (audit finding F1), on the phone and the kiosk | Michael 28 Dec | - | 28 Dec |
-| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | Michael 28 Dec | - | 28 Dec |
 
 ## In review
 
@@ -131,12 +129,14 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
+| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | Michael 28 Dec | #415 | 28 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
+| CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
@@ -853,6 +853,7 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
 - 28 Dec: PR 404 open, part 1 (main line S01-S19, kiosk and tools lanes); all checks passed on GitHub. Contents lane done. Main line (removals), web and setup lanes still run locally; part 2 follows.
 - 28 Dec: Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan. Resume order is in the build ledger.
+- 28 Dec: PR 404 (part 1) merged 28 Dec. Part 2 is still on local branches.
 
 ### CMS-165
 from: CMS-161
@@ -1204,6 +1205,9 @@ Trial made and looked at: keep 2D, defer 3D, because the tilt hides some shop na
 
 ### CMS-215
 from: CMS-206
+
+**Evidence**
+Merged 28 Dec 2026 with all required checks green; the picture stays in the browser, held by a test that watches every request and store; not yet deployed or tried on a physical phone
 
 ### CMS-216
 from: CMS-206

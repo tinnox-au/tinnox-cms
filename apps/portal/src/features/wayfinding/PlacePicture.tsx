@@ -1,16 +1,12 @@
 import { wayfindingRefKey, type WayfindingCoordinate } from '@tinnox/contracts';
 import { wayfindingMapMetres, type CheckedWayfindingMap } from '@tinnox/domain';
 import { useCallback, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react';
+import type { Point } from '../../lib/wayfindingFloorPlan.ts';
 import type { PlaceRow } from '../../lib/wayfindingPlaces.ts';
 import { Button, cx, IconButton } from '../../ui/index.ts';
 import { Minus, Plus } from '../../ui/icons.ts';
+import { useFloorPlan } from './useFloorPlan.tsx';
 import './places.css';
-
-/** Metres right (`x`) and down (`y`) of the map's centre: the picture's own units. */
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
 
 export interface PlacePictureProps {
   readonly map: CheckedWayfindingMap['map'];
@@ -177,6 +173,8 @@ export function PlacePicture({
     };
   }, [map, levelRef, pointOf]);
 
+  const plan = useFloorPlan(levelRef, drawn, placing);
+  const picking = placing || plan.matching;
   const here = rows.filter((row) => row.levelRef === levelRef);
   const selected = here.find((row) => row.ref === selectedRef) ?? null;
 
@@ -241,7 +239,7 @@ export function PlacePicture({
 
   const onPointerDown = (event: PointerEvent<SVGSVGElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;
-    const place = placing ? null : placeAt(pointAt(event));
+    const place = picking ? null : placeAt(pointAt(event));
     const touch = event.pointerType === 'touch';
     const drags = place === null ? !touch : !locked && (!touch || place === selected);
     dragged.current = false;
@@ -310,7 +308,9 @@ export function PlacePicture({
   // On the click, not when the pointer is let go: after a tap the browser still sends a mouse press,
   // which would take the focus from the new place's name again.
   const onClick = (event: MouseEvent<SVGSVGElement>) => {
-    if (!placing || locked || dragged.current) return;
+    if (dragged.current) return;
+    if (plan.matching) return plan.pick(pointAt(event), px);
+    if (!placing || locked) return;
     const { x, y } = pointAt(event);
     onPlace(metres.coordinateOf({ eastM: x, northM: -y }));
   };
@@ -355,10 +355,10 @@ export function PlacePicture({
           view.height,
         ].join(' ')}
         role="img"
-        aria-label={`${levelName}, ${String(here.length)} ${here.length === 1 ? 'place' : 'places'}. The list and the fields hold everything this picture shows.`}
+        aria-label={`${levelName}, ${String(here.length)} ${here.length === 1 ? 'place' : 'places'}.${plan.image ? ' A floor plan is shown under the map.' : ''} The list and fields give the details of each place.`}
         data-testid="places-picture"
         data-dragging={dragging === null ? undefined : ''}
-        data-placing={placing ? '' : undefined}
+        data-placing={picking ? '' : undefined}
         onClick={onClick}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -372,6 +372,7 @@ export function PlacePicture({
           end(event, false);
         }}
       >
+        {plan.image}
         <path className="tx-places-picture__level" d={drawn.outline} />
         <path className="tx-places-picture__area" d={drawn.areas} />
         {drawn.paths.map(({ audience, d }) => (
@@ -393,7 +394,7 @@ export function PlacePicture({
                 transform={`translate(${String(x)} ${String(y)}) scale(${String(px)})`}
                 data-ref={row.ref}
                 data-audience={row.audience}
-                data-movable={isSelected && !locked && !placing ? '' : undefined}
+                data-movable={isSelected && !locked && !picking ? '' : undefined}
               >
                 <circle className="tx-places-picture__hit" r={HIT_PX} />
                 {changed.has(wayfindingRefKey(row.ref)) && (
@@ -414,10 +415,27 @@ export function PlacePicture({
             );
           },
         )}
+        {plan.marks.map(({ x, y }, index) => (
+          <g
+            key={index}
+            pointerEvents="none"
+            fill="none"
+            transform={`translate(${String(drawn.middle.x + x)} ${String(drawn.middle.y + y)}) scale(${String(px)})`}
+          >
+            <circle r={8} stroke="var(--surface)" strokeWidth={5} />
+            <circle
+              r={8}
+              stroke="var(--ink)"
+              strokeWidth={2}
+              strokeDasharray={index === 1 ? '4 3' : undefined}
+            />
+          </g>
+        ))}
       </svg>
       <div className="tx-places-picture__tools">
-        <p className="tx-small tx-muted">
-          Filled: visitors see it. Hollow: hidden. Dashed ring: changed. Zoom in for more names.
+        <p className={cx('tx-small', !plan.matching && 'tx-muted')} role="status">
+          {plan.instruction ??
+            'Filled: visitors see it. Hollow: hidden. Dashed ring: changed. Zoom in for more names.'}
         </p>
         <span className="tx-places-picture__zoom">
           <IconButton
@@ -450,6 +468,7 @@ export function PlacePicture({
           </Button>
         </span>
       </div>
+      {plan.controls}
     </div>
   );
 }
