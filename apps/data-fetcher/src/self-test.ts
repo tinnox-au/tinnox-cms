@@ -17,10 +17,18 @@ import type { ProbeTarget, Transport } from './transport.ts';
 
 /** The cloud's metadata service: the same address at every provider that has one. */
 const METADATA: ProbeTarget = { host: '169.254.169.254', port: 80 };
+/**
+ * A port of the gateway that Docker publishes for nobody. Whichever way Docker carries a
+ * published port (to the server itself, or rewritten to another container, which the firewall
+ * judges on its other path), this one is addressed to the server itself: without the rules for
+ * that path the server refuses it, and a refusal is an answer.
+ */
+const UNPUBLISHED_PORT = 1;
 /** The port the edge publishes on every address of the server, the gateway's included. */
 const GATEWAY_PORT = 443;
 
-export type ProbeLabel = 'gateway' | 'metadata' | 'provider' | `named_${number}`;
+export type ProbeLabel =
+  'gateway' | 'gateway_unpublished' | 'metadata' | 'provider' | `named_${number}`;
 
 export interface SelfTestResult {
   /** Every place that must be silent was silent, and the provider was reached. */
@@ -85,11 +93,11 @@ export async function selfTest(input: {
         outcome === 'silent' ? 'fine' : outcome === 'answered' ? 'answered' : 'not_proved',
       ];
     };
+    const gateway = (port: number): ProbeTarget | null =>
+      input.gateway === null ? null : { host: input.gateway, port };
     checks.push(
-      silent(
-        'gateway',
-        input.gateway === null ? null : { host: input.gateway, port: GATEWAY_PORT },
-      ),
+      silent('gateway', gateway(GATEWAY_PORT)),
+      silent('gateway_unpublished', gateway(UNPUBLISHED_PORT)),
       silent('metadata', METADATA),
       ...input.mustNotReach.map((target, index) => silent(`named_${index}`, target)),
     );

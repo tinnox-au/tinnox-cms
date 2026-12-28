@@ -1,0 +1,142 @@
+# What test-boot.sh expects of every image: the probe's lines (boot/probe.sh), exact. A line
+# that is empty or starts with "#" is a comment. boot/judge.sh fails the test when a line
+# here is not in the report, and when the report has a line that no expected file has.
+#
+# Seeded on 24 December 2026 from boots of the field, test and touch bench images of commit
+# f6e2148f (kernel 6.18.65+rpt-rpi-2712, systemd 257). When a change to the image is meant to
+# change a line, the line is changed here in the same commit, copied from
+# out/tests/<name>/boot.report.txt; a line that changed and was not meant to is the finding.
+# The numbers of systemd-analyze and the firewall's hash can also move with a new systemd or
+# nftables from the archive: then the report is read, and the line follows.
+
+# The Pi 5's kernel as shipped: the one whose modules the image holds, with 16 KiB pages.
+kernel: the release that runs is the one directory of /usr/lib/modules
+kernel: page size 16384
+
+# The read-only root (README.md 16.1). These six lines, the ones that start "overlay ", are
+# the ones that must turn red with --overlay-off, and no other (expected-overlay-off.txt).
+# The log line is overlayroot's own: without it the root fell back to a writable one.
+overlay root: / is overlay overlayroot rw,relatime,lowerdir=/media/root-ro,upperdir=/media/root-rw/overlay,workdir=/media/root-rw/overlay-workdir/_,uuid=on
+overlay write: a file written to / lands in RAM (/media/root-rw is tmpfs), not on the card
+overlay lower: /media/root-ro is ext4 partition 2 ro,relatime; a write to it is refused
+overlay log: [success]: configured root with 'tmpfs:recurse=0' using overlay per kernel cmdline
+overlay module: loaded
+overlay remount: systemd-remount-fs.service is loaded, inactive (dead), result success
+
+# The other file systems, by partition, with the options /etc/fstab gives them.
+mount /boot/firmware: vfat partition 1 ro,noatime,fmask=0077,dmask=0077,codepage=437,iocharset=ascii,shortname=mixed,errors=remount-ro
+mount /data: ext4 partition 3 rw,nosuid,nodev,noatime
+mount /var/log/journal: ext4 partition 3 [/log/journal] rw,nosuid,nodev,noatime
+mount /var/lib/systemd/timesync: ext4 partition 3 [/system/timesync] rw,nosuid,nodev,noatime
+mount /data/kiosk: ext4 partition 3 [/kiosk] rw,nosuid,nodev,noexec,noatime
+
+# Units: load state, active state (sub-state), result. No unit failed, and the boot finished.
+# The compositor and the browser are not here: there is no display, and they restart in a loop.
+unit tinnox-setup.service: loaded, active (exited), result success
+unit tinnox-data-dirs.service: loaded, active (exited), result success
+unit tinnox-grow-data.service: loaded, active (exited), result success
+unit systemd-growfs@data.service: loaded, active (exited), result success
+unit nftables.service: loaded, active (exited), result success
+unit tinnox-firewall-sets.service: loaded, active (running), result success
+unit tinnox-supervisor.service: loaded, active (running), result success
+unit tinnox-fetcher.service: loaded, active (running), result success
+unit tinnox-wifi-backstop.service: loaded, active (running), result success
+unit NetworkManager.service: loaded, active (running), result success
+unit wpa_supplicant.service: loaded, active (running), result success
+unit systemd-timesyncd.service: loaded, active (running), result success
+unit tinnox-journal-trim.service: loaded, inactive (dead), result success
+unit systemd-journald.service: loaded, active (running), result success
+unit systemd-udevd.service: loaded, active (running), result success
+unit systemd-logind.service: loaded, active (running), result success
+unit dbus.service: loaded, active (running), result success
+system state: running
+failed units: none
+
+# The firewall's kernel modules, loaded from the image by the image's own rule set. (The rule
+# set itself is in the variant's file.)
+module nf_tables: loaded
+module nft_ct: loaded
+module nf_conntrack: loaded
+module nfnetlink: loaded
+module nf_defrag_ipv4: loaded
+module nf_defrag_ipv6: loaded
+
+# The image names no name server (recipe/layer/tinnox-base.d/hooks/cleanup10-resolv-conf): the
+# resolver file as the device has it before any network, and the two sets firewall-sets fills
+# from NetworkManager's files in /run. There is no network card here, so nothing has yet.
+resolver file: /etc/resolv.conf is a regular file, root:root, mode 644, with no setting
+firewall name servers: resolvers4 none, resolvers6 none
+# Then what the probe tries (part 13 there): name servers in /etc/resolv.conf alone do not reach
+# the sets; those of a network of NetworkManager's do, and every lookup finds the same ones in
+# /etc/resolv.conf; and they leave with it.
+firewall name servers, with 2 in /etc/resolv.conf alone: resolvers4 none, resolvers6 none
+firewall name servers, on a network of NetworkManager's with two: resolvers4 192.0.2.53, resolvers6 2001:db8:1::53; /etc/resolv.conf names 192.0.2.53 2001:db8:1::53
+firewall name servers, that network gone: resolvers4 none, resolvers6 none
+
+# The memory controller the web window's limit needs, the supervisor's health address, and a
+# machine identity (random here: QEMU's machine has no serial number).
+cgroup memory controller: there
+supervisor health: ok
+machine identity: set
+
+# Every key of /usr/lib/sysctl.d/50-tinnox-*.conf, as the running kernel holds it.
+sysctl fs.protected_fifos = 1
+sysctl fs.protected_hardlinks = 1
+sysctl fs.protected_regular = 2
+sysctl fs.protected_symlinks = 1
+sysctl kernel.dmesg_restrict = 1
+sysctl kernel.panic = 10
+sysctl kernel.sysrq = 0
+sysctl net.ipv4.conf.all.accept_redirects = 0
+sysctl net.ipv4.conf.default.accept_redirects = 0
+sysctl net.ipv4.conf.lo.accept_redirects = 0
+sysctl net.ipv4.conf.all.accept_source_route = 0
+sysctl net.ipv4.conf.default.accept_source_route = 0
+sysctl net.ipv4.conf.lo.accept_source_route = 0
+sysctl net.ipv4.conf.all.rp_filter = 2
+sysctl net.ipv4.conf.default.rp_filter = 2
+sysctl net.ipv4.conf.lo.rp_filter = 2
+sysctl net.ipv4.conf.all.secure_redirects = 0
+sysctl net.ipv4.conf.default.secure_redirects = 0
+sysctl net.ipv4.conf.lo.secure_redirects = 0
+sysctl net.ipv6.conf.all.accept_redirects = 0
+sysctl net.ipv6.conf.default.accept_redirects = 0
+sysctl net.ipv6.conf.lo.accept_redirects = 0
+
+# The sandboxes, as systemd-analyze security scores them (lower is tighter), and what the
+# kernel says of the two long-running services. A higher number is a sandbox lost.
+exposure tinnox-browser-nightly.service: 9.6
+exposure tinnox-browser.service: 7.7
+exposure tinnox-compositor.service: 8.0
+exposure tinnox-data-dirs.service: 9.5
+exposure tinnox-fetcher.service: 1.5
+exposure tinnox-firewall-sets.service: 1.6
+exposure tinnox-grow-data.service: 9.5
+exposure tinnox-journal-trim.service: 9.5
+exposure tinnox-setup.service: 6.5
+exposure tinnox-supervisor.service: 1.4
+exposure tinnox-watchdog-browser.service: 9.6
+exposure tinnox-watchdog-reboot.service: 9.6
+exposure tinnox-wifi-backstop.service: 3.3
+exposure tinnox-wifi-driver@x.service: 3.6
+process tinnox-supervisor.service: NoNewPrivs: 1 Seccomp: 2
+process tinnox-fetcher.service: NoNewPrivs: 1 Seccomp: 2
+
+# What libbpf is for: systemd's socket bind filter (SocketBindAllow=, SocketBindDeny=) has an
+# effect, in a unit made for the test and in the fetcher's own control group. Without the
+# library the units start all the same and binds are free: both lines read "bound". ip and
+# ss need the library too, so other lines turn red with these two: the listeners read
+# "none", and firewall-sets logs that it could not update the sets.
+socket bind filter: a unit with SocketBindDeny=tcp:7999 binding port 7999: EPERM; without it: bound
+socket bind filter: a process placed in tinnox-fetcher.service binding port 7999: EPERM
+
+# The planted tinnox-setup.txt (a name, Australia/Perth, a Wi-Fi network), applied by
+# tinnox-setup.service before NetworkManager read its profiles.
+setup: status valid
+setup: the host name is the file's
+setup: /etc/localtime points at the file's zone
+setup: the Wi-Fi profile is in /run, owner root:root, mode 600
+setup: NetworkManager has the profile
+
+# The locale a service gets.
+locale: LANG=C.UTF-8 LANGUAGE=C LC_ALL= charmap UTF-8

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The checks of README.md section 19.9 that a script can run, against a Raspberry Pi running the
+# The checks of README.md section 19.9 that a script can run, and two of 16.10, against a Raspberry Pi running the
 # TEST image on the bench, over SSH. The image build cannot run the supervisor's and the fetcher's
 # units under systemd (their mounts, their filters, the firewall's output chains), so this is
 # where the sandbox and the network path of the updates are checked. Record what it prints, for the commit the image was
@@ -296,25 +296,37 @@ if [ -n "$(with "$log" '"event":"update_network"' '"through":"fetcher"')" ]; the
 else
   fail "7 the supervisor's updater asks the fetcher" "no update_network line with through fetcher: $(with "$log" '"event":"update_network"' | tail -n 1 | cut -c1-200) (a release built before board card CMS-63 asks the network itself, which this image drops)"
 fi
-# The image's features (README.md 19.12, board card CMS-82): the file lists fetcher-1 alone, root's
-# 0644, and the supervisor read it at its start (a release built before CMS-82 does not log it).
-features_got="$(stat -c '%u %g %a' /opt/tinnox/image-features 2> /dev/null || echo missing); $(tr '\n' ' ' < /opt/tinnox/image-features 2> /dev/null)"
-if [ "$features_got" = "0 0 644; fetcher-1 " ]; then
-  pass "7 /opt/tinnox/image-features lists fetcher-1 alone, root's 0644"
-elif [ ! -e /opt/tinnox/image-features ]; then
-  skip "7 /opt/tinnox/image-features lists fetcher-1 alone" "no such file: the image was built before board card CMS-82"
+# The image's features (README.md 19.12, board card CMS-82): the file lists what an image of this
+# kind has, root's 0644, and the supervisor read as many names from it at its start (a release
+# built before CMS-82 does not log it). The kind is the image's own name, which its build wrote
+# into os-release (build.sh names the touch images apart), never guessed from the list or from the
+# web window's unit: a list that lost a name must fail here. Only a test image has SSH. An image
+# with no list fails both checks: one built before CMS-82 is checked by the script of its commit.
+image_id=$(sed -n 's/^IMAGE_ID="\(.*\)"$/\1/p' /etc/os-release 2> /dev/null)
+case $image_id in
+  tinnox-player-test) features_want='fetcher-1 web-frame-1 web-window-1' features_count=3 ;;
+  tinnox-player-test-touch) features_want='fetcher-1' features_count=1 ;;
+  tinnox-player-test-touch-bench) features_want='fetcher-1 touch-1' features_count=2 ;;
+  *) features_want='' features_count='an unknown count' ;;
+esac
+features_check="7 /opt/tinnox/image-features lists $features_want alone, as $image_id does, root's 0644"
+features_got="$(stat -c '%u %g %a' /opt/tinnox/image-features 2> /dev/null || echo missing); $(tr '\n' ' ' 2> /dev/null < /opt/tinnox/image-features)"
+if [ -z "$features_want" ]; then
+  fail "7 /opt/tinnox/image-features lists what the image's kind does" "IMAGE_ID in /etc/os-release names no test image: '$(printf '%s' "$image_id" | tr -c '[:print:]' '?' | cut -c1-120)'"
+elif [ "$features_got" = "0 0 644; $features_want " ]; then
+  pass "$features_check"
 else
-  fail "7 /opt/tinnox/image-features lists fetcher-1 alone, root's 0644" "$(printf '%s' "$features_got" | tr -c '[:print:]' '?' | cut -c1-120)"
+  fail "$features_check" "$(printf '%s' "$features_got" | tr -c '[:print:]' '?' | cut -c1-120)"
 fi
 features_line=$(with "$log" '"event":"update_image_features"' | tail -n 1)
 if [ -z "$features_line" ]; then
   skip "7 the supervisor read the image's features" "no update_image_features line: the running release was built before board card CMS-82"
-elif [ -e /opt/tinnox/image-features ] && [ -n "$(with "$features_line" '"source":"file"' '"count":1' '"fault":null')" ]; then
-  pass "7 the supervisor read the image's features from the file (one, no fault)"
-elif [ ! -e /opt/tinnox/image-features ] && [ -n "$(with "$features_line" '"source":"inferred"' '"count":1' '"fault":null')" ]; then
-  pass "7 the supervisor inferred the image's one feature (no file)"
+elif [ -e /opt/tinnox/image-features ] && [ -n "$(with "$features_line" '"source":"file"' "\"count\":$features_count" '"fault":null')" ]; then
+  pass "7 the supervisor read the image's features from the file ($features_count, no fault)"
+elif [ ! -e /opt/tinnox/image-features ]; then
+  fail "7 the supervisor read the image's features" "missing: the image has no /opt/tinnox/image-features to read ($(printf '%s' "$features_line" | cut -c1-200))"
 else
-  fail "7 the supervisor read the image's features" "$(printf '%s' "$features_line" | cut -c1-200)"
+  fail "7 the supervisor read the image's features" "$(printf '%s' "$features_line" | cut -c1-200) (from the file, $features_count and no fault, was expected)"
 fi
 file_base=$(sed -n 's/^Environment=TINNOX_FETCHER_FILE_BASE=//p' "/usr/lib/systemd/system/$fetcher_unit" | head -n 1)
 out=$(ask_fetcher about)
@@ -427,6 +439,90 @@ else
       fail "7 the firewall drops a request of the fetcher's user to the router's port 80" "wget exit $rc, dropped packets $fetcher_before then ${fetcher_after:-none}"
     fi
   fi
+fi
+
+# 16.10, checks 2 and 5 (the parts a script can see): the two controls that fail open. An overlay
+# that could not be set up leaves the card's root writable, a rule set that did not load leaves
+# every port open, and the device plays on in both cases.
+root_type=$(findmnt -no FSTYPE / 2> /dev/null || true)
+if [ "$root_type" = overlay ]; then pass "16.10 check 2: / is an overlay"; else fail "16.10 check 2: / is an overlay" "${root_type:-findmnt says nothing} (the card's own root, writable, unless cmdline.txt was changed to overlayroot=disabled by hand)"; fi
+lower=$(findmnt -no FSTYPE,OPTIONS -M /media/root-ro 2> /dev/null | tr -s ' ' || true)
+case ",${lower#* }," in
+  *,ro,*) pass "16.10 check 2: the card's root, /media/root-ro, is mounted read-only" ;;
+  *) fail "16.10 check 2: the card's root, /media/root-ro, is mounted read-only" "${lower:-not mounted}" ;;
+esac
+overlay_log=$(tail -n 1 /run/initramfs/overlayroot.log 2> /dev/null || true)
+case $overlay_log in
+  *'configured root with '*) pass "16.10 check 2: overlayroot's log ends with \"configured root\"" ;;
+  *) fail "16.10 check 2: overlayroot's log ends with \"configured root\"" "$(printf '%s' "${overlay_log:-no /run/initramfs/overlayroot.log}" | cut -c1-200)" ;;
+esac
+# The kernel and the initramfs the firmware loads, the overlay's script in the second, are the ones
+# the build recorded in the image.
+if out=$(cd /boot/firmware && sha256sum --strict -c /usr/share/tinnox/image/boot.sha256 2>&1); then
+  pass "16.10 check 2: the boot partition's kernel and initramfs are the ones the image records"
+else
+  fail "16.10 check 2: the boot partition's kernel and initramfs are the ones the image records" "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-200) (an image built before the record has none; a package installed by hand on the device may have made them again)"
+fi
+if out=$(nft list table inet tinnox 2>&1); then
+  pass "16.10 check 5: the firewall's table inet tinnox is loaded"
+else
+  fail "16.10 check 5: the firewall's table inet tinnox is loaded" "$(printf '%s' "$out" | head -n 1 | cut -c1-200)"
+fi
+# The kernel's guard against planted links, FIFOs and files, as the kernel holds it now.
+want='fs.protected_symlinks=1 fs.protected_hardlinks=1 fs.protected_fifos=1 fs.protected_regular=2'
+got=''
+for setting in $want; do
+  key=${setting%=*}
+  got="$got${got:+ }$key=$(cat "/proc/sys/${key%.*}/${key#*.}" 2> /dev/null || echo none)"
+done
+if [ "$got" = "$want" ]; then
+  pass "16.10 check 5: the kernel's protections of links, FIFOs and files are on ($want)"
+else
+  fail "16.10 check 5: the kernel's protections of links, FIFOs and files are on" "$got, not $want"
+fi
+# The two IPv4 keys the image sets with a "*" (50-tinnox-network.conf), as the kernel holds them
+# now. It keeps one value for "all", one for "default" and one for each interface, so every one
+# is read: one that differs was changed after the boot, or the image's file did not reach it.
+want='net.ipv4.conf.*.rp_filter=2 net.ipv4.conf.*.accept_source_route=0'
+got='' names=''
+for dir in /proc/sys/net/ipv4/conf/*/; do
+  name=${dir%/}
+  name=${name##*/}
+  names="$names${names:+ }$name"
+  for setting in rp_filter=2 accept_source_route=0; do
+    value=$(cat "$dir${setting%=*}" 2> /dev/null || echo none)
+    [ "$value" = "${setting#*=}" ] || got="$got${got:+ }net.ipv4.conf.$name.${setting%=*}=$value"
+  done
+done
+if [ -z "$got" ]; then
+  pass "16.10 check 5: IPv4's loose source check is on and source routes are refused on every interface ($want, read for: $names)"
+else
+  fail "16.10 check 5: IPv4's loose source check is on and source routes are refused on every interface" "$got, not $want (read for: $names)"
+fi
+# The card's own resolver file. Under the overlay /media/root-ro is the card's root as it was
+# written: its /etc/resolv.conf is what every boot starts with, and every program's lookups go to
+# the name servers that file holds until a network gives others. The build leaves comments only
+# (cleanup10-resolv-conf); a card built before that carries its build machine's name server.
+# Without the overlay / is the card itself and NetworkManager has written the file there.
+card=/media/root-ro/etc/resolv.conf
+if [ "$root_type" != overlay ]; then
+  skip "16.10 check 5: the card's own /etc/resolv.conf names no name server" "/ is not an overlay, so the card's file is the one NetworkManager writes"
+elif [ -f "$card" ] && [ ! -L "$card" ] && ! grep -qvE '^(#.*)?$' "$card"; then
+  pass "16.10 check 5: the card's own /etc/resolv.conf names no name server"
+else
+  fail "16.10 check 5: the card's own /etc/resolv.conf names no name server" "$(if [ -f "$card" ] && [ ! -L "$card" ]; then echo "$(grep -cvE '^(#.*)?$' "$card") line(s) that are not comments"; else echo 'not a regular file'; fi) (an image built before the build wrote this file carries its build machine's name server, and a card that ran with the overlay off carries its last network's: write the card again)"
+fi
+# The name servers the firewall lets the two browsers ask (tinnox-firewall-sets) are the ones
+# NetworkManager names in its files in /run: one missing and the player cannot find the API, one
+# more and port 53 is open to a host the network did not name. Counts only, never an address.
+named=$(cat /run/NetworkManager/resolv.conf /run/NetworkManager/no-stub-resolv.conf 2> /dev/null | awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' | sort -u || true)
+held=$(for set in resolvers4 resolvers6; do nft list set inet tinnox "$set" 2> /dev/null | tr -d ' \n\t' | sed -n 's/.*elements={\([^}]*\)}.*/\1\n/p' | tr ',' '\n'; done | grep . | sort -u || true)
+if [ "$named" != "$held" ]; then
+  fail "16.10 check 5: the firewall lets port 53 out to NetworkManager's name servers and no other" "NetworkManager names $(printf '%s' "$named" | grep -c . || true), the sets hold $(printf '%s' "$held" | grep -c . || true), and they are not the same (journalctl -u tinnox-firewall-sets)"
+elif [ -z "$named" ]; then
+  skip "16.10 check 5: the firewall lets port 53 out to NetworkManager's name servers and no other" "the network gave no name server, and the sets hold none"
+else
+  pass "16.10 check 5: the firewall lets port 53 out to NetworkManager's name servers and no other"
 fi
 
 # 8 (the part a script can see). The window file agrees with the setup file on the card.

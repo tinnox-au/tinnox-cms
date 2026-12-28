@@ -12,16 +12,22 @@ import { ID } from './mediaLibrary.test-support.ts';
 import {
   DEFAULT_SCHEDULE_SORT,
   endsNextDay,
+  EVENT_CONTENT_SLOT,
+  EVENT_LAYOUT_NOTE,
   eventCountLabel,
   eventDateNotes,
   eventHasEnded,
   filterScheduleList,
+  firstEventControl,
   lastRunText,
   MAX_SCHEDULE_EVENTS,
   moveEvent,
+  layoutButtonText,
+  layoutHref,
   newEventDraft,
   NO_SCHEDULE_ERRORS,
   offersEventDates,
+  offersEventLayouts,
   playlistsByName,
   SCHEDULE_SORT_ACCESSORS,
   scheduleDraftFromDto,
@@ -29,6 +35,8 @@ import {
   scheduleErrorsFromApi,
   scheduleHelp,
   scheduleIsDirty,
+  scheduleLayoutIds,
+  schedulePlaylistIds,
   scheduleSummaryLabel,
   validateScheduleDraft,
   withoutEventError,
@@ -42,6 +50,8 @@ const T = '2026-11-14T03:00:00.000Z';
 const DEFAULT = ID(1);
 const LUNCH = ID(2);
 const NIGHT = ID(3);
+const MENU = { id: ID(4), name: 'Menu and ticker' };
+const WALL = { id: ID(5), name: 'Video wall' };
 const WEEKDAYS = [true, true, true, true, true, false, false];
 const EVERY_DAY = [true, true, true, true, true, true, true];
 const NO_DATES = { startDate: null, endDate: null };
@@ -55,6 +65,7 @@ function schedule(change: Partial<ScheduleDto> = {}): ScheduleDto {
     events: [
       {
         playlist: { id: LUNCH, name: 'Lunch' },
+        layout: null,
         days: WEEKDAYS,
         start: '11:30',
         end: '14:00',
@@ -62,6 +73,7 @@ function schedule(change: Partial<ScheduleDto> = {}): ScheduleDto {
       },
       {
         playlist: { id: NIGHT, name: 'Night' },
+        layout: null,
         days: EVERY_DAY,
         start: '22:00',
         end: '24:00',
@@ -93,7 +105,9 @@ function summary(n: number, change: Partial<ScheduleSummaryDto> = {}): ScheduleS
 function eventDraft(key: string, change: Partial<ScheduleEventDraft> = {}): ScheduleEventDraft {
   return {
     key,
+    kind: 'playlist',
     playlistId: LUNCH,
+    layout: null,
     days: WEEKDAYS,
     start: '09:00',
     end: '17:00',
@@ -116,7 +130,9 @@ describe('the draft of a schedule', () => {
       events: [
         {
           key: 'saved-0',
+          kind: 'playlist',
           playlistId: LUNCH,
+          layout: null,
           days: WEEKDAYS,
           start: '11:30',
           end: '14:00',
@@ -125,7 +141,9 @@ describe('the draft of a schedule', () => {
         },
         {
           key: 'saved-1',
+          kind: 'playlist',
           playlistId: NIGHT,
+          layout: null,
           days: EVERY_DAY,
           start: '22:00',
           end: '00:00',
@@ -145,7 +163,9 @@ describe('the draft of a schedule', () => {
   it('starts a new event with no playlist, every day, no times and no dates', () => {
     expect(newEventDraft('k')).toEqual({
       key: 'k',
+      kind: 'playlist',
       playlistId: '',
+      layout: null,
       days: EVERY_DAY,
       start: '',
       end: '',
@@ -188,6 +208,134 @@ describe('the draft of a schedule', () => {
         true,
       );
     }
+  });
+});
+
+/** The schedule with one event, which shows the layout MENU. */
+const laidOut = () => {
+  const [event] = schedule().events;
+  if (event === undefined) throw new Error('an event expected');
+  return schedule({ events: [{ ...event, playlist: null, layout: MENU }] });
+};
+
+describe('what an event shows', () => {
+  const onlyEvent = (draft: ScheduleDraft): ScheduleEventDraft => {
+    const [event] = draft.events;
+    if (event === undefined) throw new Error('an event expected');
+    return event;
+  };
+
+  it('is a playlist or a layout, as stored', () => {
+    expect(onlyEvent(scheduleDraftFromDto(laidOut()))).toMatchObject({
+      kind: 'layout',
+      playlistId: '',
+      layout: MENU,
+    });
+    expect(onlyEvent(draftOf())).toMatchObject({ kind: 'playlist', playlistId: LUNCH });
+  });
+
+  it('is sent alone, while the draft keeps the other pick', () => {
+    const both = eventDraft('a', { playlistId: NIGHT, layout: MENU });
+    const sent = (event: ScheduleEventDraft) => {
+      const result = validateScheduleDraft(draftOf({ events: [event] }));
+      if (!result.ok) throw new Error('expected a valid draft');
+      expect(ScheduleInputSchema.safeParse(result.value).success).toBe(true);
+      const [first] = result.value.events;
+      return [first?.playlistId, first?.layoutId];
+    };
+    expect(sent(both)).toEqual([NIGHT, null]);
+    expect(sent({ ...both, kind: 'layout' })).toEqual([null, MENU.id]);
+  });
+
+  it('is a change only where something else would be sent', () => {
+    const saved = laidOut();
+    const draft = scheduleDraftFromDto(saved);
+    const changed = (change: Partial<ScheduleEventDraft>) =>
+      scheduleIsDirty(saved, { ...draft, events: [{ ...onlyEvent(draft), ...change }] });
+    expect(changed({})).toBe(false);
+    expect(changed({ layout: WALL })).toBe(true);
+    expect(changed({ layout: null })).toBe(true);
+    expect(changed({ kind: 'playlist' })).toBe(true);
+    // A playlist picked and left again, and a layout renamed meanwhile, are nothing to save.
+    expect(changed({ playlistId: NIGHT })).toBe(false);
+    expect(changed({ layout: { ...MENU, name: 'Menu' } })).toBe(false);
+  });
+
+  it('is asked for by its kind, and the summary leads to its control', () => {
+    const draft = draftOf({
+      events: [eventDraft('a'), eventDraft('b'), eventDraft('c', { kind: 'layout' })],
+    });
+    const result = validateScheduleDraft(draft);
+    if (result.ok) throw new Error('expected errors');
+    expect(result.errors.events.get('c')).toEqual({ layoutId: 'Choose a layout.' });
+    expect(
+      scheduleErrorEntries(result.errors, draft).map(({ text, target }) => [text, target]),
+    ).toEqual([['Event 3: Choose a layout.', 'schedule-event-2-layout']]);
+  });
+
+  it('takes a refusal of either field at the control that is shown', () => {
+    const draft = draftOf({
+      events: [eventDraft('a'), eventDraft('b', { kind: 'layout', layout: MENU })],
+    });
+    for (const path of ['events.1.layoutId', 'events.1.playlistId']) {
+      const errors = scheduleErrorsFromApi([{ path, message: 'The layout was not found.' }], draft);
+      expect(errors.events.get('b'), path).toEqual({
+        layoutId: 'The server refused this value: The layout was not found.',
+      });
+    }
+  });
+
+  it('drops its message when the kind changes', () => {
+    const errors = { events: new Map([['a', { layoutId: 'Choose a layout.' }]]) };
+    expect(withoutEventError(errors, 'a', EVENT_CONTENT_SLOT.layout).events.size).toBe(0);
+  });
+
+  it('offers layouts while they are switched on, and in a schedule that already has one', () => {
+    const weekly = schedule();
+    expect(offersEventLayouts(true, weekly, draftOf())).toBe(true);
+    expect(offersEventLayouts(false, weekly, draftOf())).toBe(false);
+    // The saved one is enough, also once the form shows a playlist in its place.
+    expect(offersEventLayouts(false, laidOut(), draftOf())).toBe(true);
+    // Someone else saved it without the layout: the one still chosen here stays in sight.
+    expect(offersEventLayouts(false, weekly, scheduleDraftFromDto(laidOut()))).toBe(true);
+  });
+
+  it('gives every playlist the schedule can play, those of its layouts’ zones too', () => {
+    const [plain] = schedule().events;
+    const [shown] = laidOut().events;
+    if (plain === undefined || shown === undefined) throw new Error('events expected');
+    const mixed = schedule({ events: [plain, shown, { ...shown, layout: WALL }, shown] });
+    expect(scheduleLayoutIds(mixed)).toEqual([MENU.id, WALL.id]);
+    const zones = (...ids: string[]) => ({ zones: ids.map((id) => ({ playlist: { id } })) });
+    expect(schedulePlaylistIds(mixed, [zones(ID(20), ID(21)), zones(NIGHT)])).toEqual([
+      DEFAULT,
+      LUNCH,
+      ID(20),
+      ID(21),
+      NIGHT,
+    ]);
+  });
+
+  it('begins with the choice of kind where there is one, otherwise with the playlist', () => {
+    const added = newEventDraft('n');
+    expect(firstEventControl(added, 2, true)).toBe('schedule-event-2-shows-playlist');
+    expect(firstEventControl({ ...added, kind: 'layout' }, 0, true)).toBe(
+      'schedule-event-0-shows-layout',
+    );
+    expect(firstEventControl(added, 2, false)).toBe('schedule-event-2-playlist');
+  });
+
+  it('is put in words', () => {
+    expect(layoutButtonText(null)).toBe('Choose a layout');
+    expect(layoutButtonText(MENU)).toBe('Menu and ticker');
+    expect(layoutHref(MENU)).toBe(`/layouts/${MENU.id}`);
+    expect(layoutHref(null)).toBeNull();
+    expect(EVENT_LAYOUT_NOTE).toBe('The layout fills the whole screen for this event.');
+    expect(scheduleHelp(true, false).join(' ')).not.toMatch(/layout/i);
+    const help = scheduleHelp(false, true);
+    expect(help[0]).toContain('If its playlist, or the main zone of its layout, has nothing');
+    expect(help[2]).toContain('the newest player to show layouts.');
+    expect(scheduleHelp(true, true)[2]).toContain('the newest player to follow dates or show');
   });
 });
 
@@ -373,10 +521,12 @@ describe('what the editor shows of an event’s dates', () => {
   });
 
   it('speaks of dates in the help only where they are offered', () => {
-    expect(scheduleHelp(false).join(' ')).not.toMatch(/dates/i);
-    expect(scheduleHelp(true)).toHaveLength(scheduleHelp(false).length);
-    expect(scheduleHelp(true)[1]).toMatch(/^Dates and times follow each screen’s site time zone\./);
-    expect(scheduleHelp(true)[2]).toContain('newest player to follow dates');
+    expect(scheduleHelp(false, false).join(' ')).not.toMatch(/dates/i);
+    expect(scheduleHelp(true, false)).toHaveLength(scheduleHelp(false, false).length);
+    expect(scheduleHelp(true, false)[1]).toMatch(
+      /^Dates and times follow each screen’s site time zone\./,
+    );
+    expect(scheduleHelp(true, false)[2]).toContain('newest player to follow dates');
   });
 });
 
@@ -392,9 +542,17 @@ describe('validateScheduleDraft', () => {
         description: 'Front of house\nand bar',
         defaultPlaylistId: DEFAULT,
         events: [
-          { playlistId: LUNCH, days: WEEKDAYS, start: '11:30', end: '14:00', ...NO_DATES },
+          {
+            playlistId: LUNCH,
+            layoutId: null,
+            days: WEEKDAYS,
+            start: '11:30',
+            end: '14:00',
+            ...NO_DATES,
+          },
           {
             playlistId: NIGHT,
+            layoutId: null,
             days: EVERY_DAY,
             start: '22:00',
             end: '24:00',

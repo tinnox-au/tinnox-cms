@@ -1,0 +1,13 @@
+# Files of packages that are not as their package brought them. At every build
+# recipe/hooks/postbuild50-check-contents holds every other packaged file to the MD5 sum that dpkg keeps
+# of it. The sum shows a file that a step of the build changed by accident, not an attacker's work.
+# Debian's configuration files have no sum there and are not judged.
+#
+# Each line: the build it is for (both, field or test) and the path. `#` starts a comment. A line whose
+# file is unchanged is refused too.
+
+[changed]
+# base-files: rpi-image-gen adds the image's name and version (IMAGE_ID, BUILD_ID, IMAGE_VERSION,
+# IG_SOURCE_DATE_EPOCH); pi-checks.sh reads IMAGE_ID.
+# 24 December 2026; accepted by: open, Michael
+both   /usr/lib/os-release

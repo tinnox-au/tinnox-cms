@@ -1,0 +1,80 @@
+# What the packages of a player image must be, whatever the archive does. Read at every build by
+# recipe/hooks/postbuild50-check-contents. The exact names are packages-<variant>.names.
+#
+# Each line: the build it is for (both, field or test), then its section's words. `#` starts a comment.
+
+[status-exceptions]
+# Every package is `install ok installed` in dpkg's record, and every one of these: build, package,
+# and the word that stands there in place of `install`. A line that is no longer so is refused too.
+#
+# sudo: the field build takes no sudo (device.user1sudo none), so rpi-image-gen's
+# base/device-user-admin runs `dpkg --purge sudo || true`. sudo's own script refuses while root's
+# password is locked, and the mark stays while the package does. Nobody is granted anything by it
+# (postbuild10-check-variant). It leaves with the package.
+# 24 December 2026; accepted by: open, Michael
+field  sudo  purge
+
+[absent]
+# A name, or a pattern for names.
+#
+# The image's Node is the pinned one (tinnox-supervisor.d/node.pin), never Debian's.
+both   nodejs
+both   libnode*
+# It lets every user open ICMP sockets.
+both   linux-sysctl-defaults
+# Every service runs in C.UTF-8, which libc-bin brings.
+both   locales
+# Raspberry Pi OS's settings tool, whose program is in raspi-config-core. Nothing here calls it, and it
+# brings alsa-utils, parted and nine more.
+both   raspi-config*
+# The field build has no SSH server, no mDNS responder and no program that takes screenshots.
+field  openssh-server
+field  avahi-daemon
+field  grim
+# Nor the tools of the bench, which tinnox-test-access names.
+field  flashrom
+field  nano
+
+[present]
+# What our own layers name, and what they use without a dependency that says so.
+#
+# tinnox-base, and pgrep and pkill
+both   wpasupplicant
+both   procps
+# The disk layout: the initramfs and its compressor, the file systems, and what grows /data
+both   initramfs-tools
+both   zstd
+both   dosfstools
+both   e2fsprogs
+both   cloud-guest-utils
+both   fdisk
+# tinnox-kiosk: chvt is in kbd, and Chromium opens libpci.so.3 by its name
+both   chromium
+both   labwc
+both   libpam-systemd
+both   fonts-dejavu-core
+both   fonts-liberation
+both   wget
+both   kbd
+both   libpci3
+# tinnox-hardening: firewall-sets runs ip and python3
+both   overlayroot
+both   busybox
+both   nftables
+both   iproute2
+both   python3
+# tinnox-supervisor: systemd needs libbpf for SocketBindAllow= and SocketBindDeny=, and only warns
+# without it
+both   libstdc++6
+both   libbpf1
+# tinnox-setup
+both   tzdata
+# tinnox-test-access, and a person's tools on the bench
+test   avahi-daemon
+test   grim
+test   wlr-randr
+test   iw
+test   raspi-utils-core
+test   flashrom
+test   nano
+test   iputils-ping

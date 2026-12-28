@@ -12,12 +12,11 @@
  * The database is atLevel's own, dropped in `afterAll`; the shared integration-test database is
  * not touched.
  */
-import { readdir } from 'node:fs/promises';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withOrg, type Pool } from '../src/testing.ts';
 import type { MigrationResult } from '../src/migrate.ts';
-import { MIGRATIONS, atLevel, currentLevels, type LevelDatabase } from './levels.ts';
+import { atLevel, currentLevels, type LevelDatabase } from './levels.ts';
 import { A as A4, B as B4 } from './levels/seed-0004.ts';
 import { A as A9, WEEKDAYS } from './levels/seed-0009.ts';
 import { PG, appPool, pgViolation, testOrgId } from './support.ts';
@@ -98,18 +97,19 @@ const add = (startDate: string | null, endDate: string | null) =>
   );
 
 beforeAll(async () => {
-  const names = (await readdir(MIGRATIONS)).filter((n) => n.endsWith('.sql')).sort();
-  expect(names).toContain(TARGET);
   const levels = await currentLevels();
-  const prior = levels[levels.findIndex((l) => l.file === TARGET) - 1];
-  if (prior === undefined) throw new Error(`${TARGET} has no level before it`);
+  const at = levels.findIndex((l) => l.file === TARGET);
+  const [prior, target] = [levels[at - 1], levels[at]];
+  if (prior === undefined || target === undefined) throw new Error(`${TARGET} is not a level`);
   previous = prior.file;
   level = await atLevel(prior.level, { seed: true });
   admin = await level.administrator();
   pool = appPool('writes events as the runtime role after 0037', 2, level.appUrl);
   before = await facts(admin);
-  upgrade = await level.upgrade();
+  // 0037 alone: 0041 changes the same table.
+  upgrade = await level.applyThrough(target);
   after = await facts(admin);
+  await level.upgrade();
 }, 60_000);
 
 afterAll(async () => {
@@ -120,9 +120,8 @@ afterAll(async () => {
 
 describe('migration 0037 on a database that already holds schedules', () => {
   it('is applied on top of the level before it, once', async () => {
-    const later = (await readdir(MIGRATIONS)).filter((n) => n.endsWith('.sql') && n > TARGET);
     expect(upgrade.alreadyApplied.at(-1)).toBe(previous);
-    expect(upgrade.applied).toEqual([TARGET, ...later.sort()]);
+    expect(upgrade.applied).toEqual([TARGET]);
     const again = await clients().level.upgrade();
     expect(again.applied).toEqual([]);
     expect(again.alreadyApplied).toContain(TARGET);

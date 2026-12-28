@@ -1,0 +1,58 @@
+# What a TINNOX player image may hold, as reviewed lists
+
+The build's guards and `ci.sh` read these files. Nothing in this folder is installed on a device.
+
+The owner approves every change to a file here. The pull request shows it as a diff of names: each
+name that comes or goes is a decision about what runs on a sign in a public place.
+
+- `packages-field.names`, `packages-test.names`: the exact set of packages, one name a line, no
+  versions. `<abi>` stands for the kernel's release (the folder in `/usr/lib/modules`), so a new
+  kernel changes no line. `ci.sh` compares them with each image's manifest (`check-names.sh`). The
+  touch images are held to the list of their variant.
+- `packages.rules`: what must be true of the packages whatever the archive does. Names that must be
+  absent, names that must be present, and the one state in dpkg's record that is not
+  `install ok installed`. Refused at every build.
+- `privileged-field.list`, `privileged-test.list`: every setuid file, setgid file and file with a
+  capability: path, owner and group, mode, capability (`-` for none), with a tab between. A build
+  whose image has one more, one less or another one is refused.
+- `content-exceptions.list`: the packaged files that a step of the build changes. Every other packaged
+  file is held to the MD5 sum that dpkg keeps of it.
+- `runtime-needs.list`: what must be there though no package's dependency says so (libraries opened by
+  name, files, programs), and the names on the image that lead nowhere today. A build that lacks one
+  of the first, or has one more of the second, is refused. The library names that Chromium opens have
+  a class each: `ci.sh` compares them with what each build recorded (`check-opens.sh`).
+  Its last three sections are what a Raspberry Pi 5 starts from and drives its hardware with: files of
+  the boot partition, each board's device tree among them, kernel modules, Wi-Fi firmware.
+- `config.txt.reviewed`: the boot partition's `config.txt`, line by line but for comments and empty
+  lines. A build whose file is another is refused, and `ci.sh` holds each finished image to it.
+- `units-required.list`: the links in `/etc/systemd/system` that every image has.
+- `units-allowed-test.list`: all that may be enabled or masked on the test build. The field build's
+  list is in `postbuild10-check-variant`.
+- `size.budget`: how big an image may be. `check-size.sh` judges it for `ci.sh`.
+
+What a package holds and the image does not has no list here: the path filters of the trim layers
+(`recipe/layer/tinnox-trim-*.yaml`) and the record that a trim's hook leaves are what allow it. Each
+build writes it to `out/<build>/excluded-paths.txt`, after a line that names the columns: the package,
+the path, and the filter or `hook:<trim>`, with a tab between.
+
+`recipe/hooks/postbuild50-check-contents` is what refuses a build; `postbuild60-check-pi5` beside it for
+the last three sections of `runtime-needs.list`, and `preimage91-check-configtxt` in the layer
+`tinnox-base` for `config.txt.reviewed`. After a change that is meant,
+build both images and copy what the builds recorded, from the repository's root:
+
+```
+cd infra/player-image
+for v in field test; do
+  cp out/$v/package-names.actual recipe/policy/packages-$v.names
+  cp out/$v/privileged.actual recipe/policy/privileged-$v.list
+done
+git diff recipe/policy
+```
+
+A build that was refused leaves no record: change `packages.rules` or the line of
+`privileged-<variant>.list` that the refusal names by hand first, then build.
+
+`packages.rules`, `content-exceptions.list`, `runtime-needs.list`, `config.txt.reviewed`, the two lists
+of units and `size.budget` are written by hand and say why in their comments. An exception has its reason, its
+date and who accepted it.
+`out/<build>/chromium-opens.actual` says which names of `[chromium-opens]` the image has.

@@ -632,7 +632,7 @@ A device paired later must run a player that reads version 8 before a dated sche
 **Switch-off:**
 
 1. Know what stops: from then on every push to a screen whose schedule has an event with a date is refused, an urgent change too, until that event is removed (unless the schedule only ever plays its default playlist). Taking away only its dates makes it play every week again. The same for a screen whose content holds a text app with a size, weight or side of its own, until that app is set back to Auto, Bold and Centre (its editor still shows the choices). So have those events removed and those apps set back first, or tell the customers.
-2. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment".
+2. Set `MANIFEST_V8_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 8 is switched off for this environment". If version 9 is on (section 7.7), switch it off first or in the same release: the API does not start with version 9 on and version 8 off, and the release refuses it.
 3. Screens keep what they show. The API must still read version 8 while any screen holds a publication of it, so never release an older commit that does not.
 
 ### 7.6 Copied players
@@ -663,6 +663,26 @@ A device paired later must run a player that reads version 8 before a dated sche
 **During the pilot: how near do ordinary screens come?** The API logs one line for each return, "a player start reported again after another start", with the organisation, the display and `runReturns`, the count in the current ten minutes. It stops at ten, where an episode begins. For each display, note the highest `runReturns` before the lines are 30 days old, and whether anything explains it, such as restarts. A screen with one player should show none, or a few after a restart. Screens with an episode show up to ten again in every ten minutes while the copies run, so leave them out. These lines are for judging the threshold before step 2; one alone is no sign of a copy.
 
 **What is not shown.** `last seen` is printed only for the episode still on the screen's record. RES-137 lists the copies that are not seen at all, so "no episode" does not mean "no copies".
+
+### 7.7 Manifest version 9: switching an environment on or off
+
+CMS-203 (`docs/portal-v2/schedule-layouts.md` section 5.3, decided by Michael on 2026-12-27). An event of a schedule that shows a layout needs manifest version 9. A screen whose player reads less refuses such a publication and keeps its old content. So one switch per environment, `MANIFEST_V9_ENABLED` (an API setting, `true` or `false`; any other value stops the API at start and `infra/deploy/release.sh` refuses it before anything stops), holds it back. It is a release switch, not a security control. **It needs the version 8 switch** (section 7.5): the API does not start with version 9 on and version 8 off, and the release refuses it too. While it is off, the portal offers no layout in a schedule that has none, the API refuses to save a schedule's first layout, and a push of a schedule that shows a layout is refused and names each such event.
+
+**Before a switch-on**, every line, in this order:
+
+1. The release of section 8.11 is live, and `MANIFEST_V8_ENABLED` is `true` for this environment, with every line of section 7.5 done.
+2. Every browser screen was reloaded once after that release, while it was online, and so was every open portal tab. A page from before it reports `manifest_unsupported_version`, keeps its old content, and its Overview tab says that its player is too old.
+3. Every Linux device that is to show a layout in a schedule runs the player release that writes version 9. The release before it must read version 9 first (`docs/portal-v2/schedule-layouts.md` section 3.8). Neither release exists yet.
+4. No such screen is on "Screen paused" (section 7.4) while its player is too old: after the hold it stays there until its player can read the publication, or something it can read is pushed.
+5. Set `MANIFEST_V9_ENABLED=true` among the environment's API parameters and release. The release log says "manifest version 9 is switched on for this environment".
+
+A device paired later must run a player that reads version 9 before a schedule with a layout is pushed to it.
+
+**Switch-off:**
+
+1. Know what stops: from then on every push to a screen whose schedule shows a layout in an event is refused, an urgent change too, until each such event is changed to a playlist or removed. So have those events changed first, or tell the customers.
+2. Set `MANIFEST_V9_ENABLED=false` (or delete the parameter) and release. The release log says "manifest version 9 is switched off for this environment". Switch version 9 off before version 8, or both in one release.
+3. Screens keep what they show. The API must still read version 9 while any screen holds a publication of it, so never release an older commit that does not.
 
 ## 8. Migrating and starting the services
 
@@ -789,3 +809,14 @@ CMS-200. It needs the release of section 8.6 and may be the same one. No migrati
 - **Bring every screen onto 0.13.0** (player-web/0.13.0 in a browser, player-device/0.13.0 on a Linux player). Copies are seen only when at least one of them runs it (RES-137), so until then silence says nothing. Nothing reloads a running browser player: reload the player page once on every browser screen while it is online, and check "Build" in its diagnostics overlay. Linux players get the player update, one on an older release by the steps in section 8.5.
 - **After the release,** read the API log for "copy episodes job": the job runs about once a minute, and logs only when it recorded something or failed. No line is normal, and does not prove that the job runs. What staff do with an episode is in section 7.6.
 - **There is no switch.** To take it out, release a new commit that keeps migration 0040 and still clears the run columns when another registration reports; otherwise a screen paired in between would start with the old player's runs once the feature returns. Such an API may refuse heartbeat version 3: the players then report in version 2.
+
+### 8.11 Next release — layouts in schedules
+
+`docs/portal-v2/schedule-layouts.md`. An event of a schedule can show a layout. With the switch off, no screen shows anything new.
+
+- **Migrations 0038 and 0041 first, then start the new API.** 0038 lets a publication be manifest version 9 and changes no row. It holds `ACCESS EXCLUSIVE` on `publication` until it commits, while it reads each publication once, so players' requests and pages that read one wait for it. 0041 lets an event of a schedule name a layout instead of a playlist. It holds `ACCESS EXCLUSIVE` on `schedule_event` and `SHARE ROW EXCLUSIVE` on `layout` until it commits, so reads and saves of schedules and layouts, the push plan, pushes and the delete of a playlist wait for it.
+- **Reload open portal tabs once.** The portal reads the API's answers strictly, and the answers about schedules and layouts have new fields. The API refuses a schedule with events saved by a tab from before the release.
+- **No older commit after it.** The migration runner refuses a release without files 0038 and 0041, and the API then stays stopped. Do not go around it, and do not start an older API by hand: it reads an event with a layout as no event, so a push sends the schedule without it, and saving the schedule deletes it.
+- **Reload the browser screens once**, at any time after the release: from then on they read version 9.
+- **Linux screens** read version 9 only after their two releases (section 7.7, line 3).
+- **The switch** `MANIFEST_V9_ENABLED` stays off until every line of section 7.7 is done.

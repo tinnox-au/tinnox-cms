@@ -180,6 +180,7 @@ const schedule: ScheduleDto = {
   events: [
     {
       playlist: { id: PLAYLIST, name: 'Reception loop' },
+      layout: null,
       days: WEEKDAYS,
       start: '09:00',
       end: '24:00',
@@ -202,6 +203,7 @@ const scheduleInput: ScheduleInput = {
   events: [
     {
       playlistId: PLAYLIST,
+      layoutId: null,
       days: WEEKDAYS,
       start: '09:00',
       end: '24:00',
@@ -229,6 +231,7 @@ const layout: LayoutDto = {
     ...box,
   })),
   assignedDisplayCount: 1,
+  scheduleCount: 1,
   createdAt: AT,
   updatedAt: AT,
 };

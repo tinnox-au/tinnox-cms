@@ -32,13 +32,19 @@
 # unit's limit in the kernel's own file and lets the window start; with the limit lifted by a
 # drop-in, and with the memory controller kept from the unit's control group (what the bench Pi
 # had on 15 December 2026, there for want of cgroup_enable=memory), no window starts, the state
-# is `failed` and the journal says why in one line.
+# is `failed` and the journal says why in one line. And the bind filter (README.md 20.2,
+# SocketBindDeny=any): a process placed in the window's control group, as uid 944, is refused
+# every bind, where the same process outside the group binds. systemd attaches that filter only
+# with libbpf.so.1, and starts the unit without it and without a word otherwise, so the container
+# has libbpf1, as the image has.
 #
 # Not covered: the real compositor (labwc's protocol beyond the registry and sync), Chromium, the
-# launcher's own checks, the firewall, the cgroup network filters' effect, the Pi's kernel:
-# whether cgroup_enable=memory turns its memory controller on, and web-memory's words for a
-# kernel without one (this container's kernel has it, and the test fails without it). Those are
-# the bench's (README.md 20.11).
+# launcher's own checks, the firewall, the cgroup packet filters' effect (IPAddressDeny=), the
+# Pi's kernel: whether cgroup_enable=memory turns its memory controller on, and web-memory's
+# words for a kernel without one (this container's kernel has it, and the test fails without it).
+# Those are the bench's (README.md 20.11). Nor, and no bench check asks for them: this unit's bind
+# filter on the Pi's kernel, and the bind filters of the socket's, show's and player's units,
+# which hold no page and which RestrictAddressFamilies=AF_UNIX keeps from any IP socket.
 # ci.sh check runs it. Needs Docker, and a daemon that lets a privileged container run systemd.
 set -euo pipefail
 
@@ -61,10 +67,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker build -q -t "$image" - > /dev/null << EOF
+# The id that `docker build` prints is run, not the name, which another checkout can give to its
+# own container at any moment (build.sh says more).
+# libbpf1, as on the image (recipe/policy/packages.rules): systemd opens libbpf.so.1 to attach a
+# unit's SocketBindDeny=, and without it starts the unit with no bind filter and no failure.
+image=$(
+  BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build -q -t "$image" - << EOF
 FROM $base
-RUN apt-get update && apt-get install -y --no-install-recommends systemd python3 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends systemd python3 libbpf1 && rm -rf /var/lib/apt/lists/*
 EOF
+)
 
 # What runs before systemd: the image's users and directories, the units under test, the stand-ins.
 cat > "$work/prepare.sh" << 'PREPARE'
@@ -315,6 +327,46 @@ check "the web user cannot write the socket's directory" sh -c "journalctl -b -o
 check "nothing of root's is writable to the web user" sh -c "! journalctl -b -o cat -u tinnox-web.service | grep -q WRITABLE"
 # And systemd's own empty directory for mounts made later, which it puts in every such /run.
 check "the web user's /run holds the two directories only" sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'sees in /run: /run/systemd /run/systemd/incoming /run/tinnox-web /run/tinnox-web-display *$'"
+# The unit's bind filter (SocketBindDeny=any) is in force. Asked the way check 7 of README.md
+# 20.11 asks for the packet filter: by a process placed in the unit's control group, as uid 944,
+# with the same process outside the group as the control. It is not under the unit's sandbox, so what
+# refuses it is the control group's filter and nothing else. The supervisor's port, which nothing
+# holds here, on IPv4 and IPv6, TCP and UDP.
+binds() { # a control group's directory, or nothing: where this script runs
+  python3 -I -c 'import errno, os, socket, sys
+if sys.argv[1]:
+    with open(sys.argv[1] + "/cgroup.procs", "w") as procs:
+        procs.write(str(os.getpid()))
+os.setgroups([])
+os.setgid(944)
+os.setuid(944)
+said = []
+for name, family, kind, address in (
+    ("tcp4", socket.AF_INET, socket.SOCK_STREAM, "127.0.0.1"),
+    ("udp4", socket.AF_INET, socket.SOCK_DGRAM, "127.0.0.1"),
+    ("tcp6", socket.AF_INET6, socket.SOCK_STREAM, "::"),
+    ("udp6", socket.AF_INET6, socket.SOCK_DGRAM, "::"),
+):
+    try:
+        with socket.socket(family, kind) as bound:
+            bound.bind((address, 7421))
+        said.append(name + " bound")
+    except OSError as error:
+        said.append(name + " " + errno.errorcode.get(error.errno, str(error.errno)))
+print(", ".join(said))' "$1" 2>&1 | tail -n 1
+}
+outside=$(binds "")
+inside=$(binds /sys/fs/cgroup/system.slice/tinnox-web.service)
+if [ "$outside" = "tcp4 bound, udp4 bound, tcp6 bound, udp6 bound" ]; then
+  ok "the control: uid 944 outside the window's control group binds port 7421"
+else
+  bad "the control: uid 944 outside the window's control group binding port 7421: '$outside', not bound four times"
+fi
+if [ "$inside" = "tcp4 EPERM, udp4 EPERM, tcp6 EPERM, udp6 EPERM" ]; then
+  ok "the window's bind filter is in force: uid 944 in its control group binds no port"
+else
+  bad "the window's bind filter does not refuse every bind (it is in force only with libbpf.so.1 and a kernel that takes systemd's program): uid 944 in its control group binding port 7421: '$inside', not EPERM four times"
+fi
 show 1
 expect_state "showing 1" 10 "a show"
 stop

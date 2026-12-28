@@ -95,6 +95,113 @@ debugfs -R "rdump /etc/systemd/system $units" "$root" > /dev/null 2>&1
 (cd "$units/system" && find . \( -path "*.wants/*" -o -path "*.requires/*" -o -path "*.upholds/*" \) | sed "s|^\./|  |" | sort)
 rm -rf "$units"
 echo
+# One file of the root file system. debugfs answers 0 whatever it finds and says what went wrong on
+# stderr, below its version line: a file that cannot be read ends the inspection here.
+read_root() { # its path
+  local said
+  { said=$(debugfs -R "cat $1" "$root" 2>&1 >&3 | sed 1d); } 3>&1
+  [ -z "$said" ] || { echo "inspect-image.sh: cannot read $1: $said" >&2; return 1; }
+}
+list_root() { # a folder of the root: the names in it, one a line; one that cannot be read ends the inspection
+  local listed
+  listed=$(debugfs -R "ls -p $1" "$root" 2>&1 | sed "/^debugfs [0-9]/d; /^$/d")
+  ! printf "%s\n" "$listed" | grep -vE "^(/[0-9]+/.*)?$" >&2 || { echo "inspect-image.sh: cannot read $1" >&2; return 1; }
+  # Each line is /<inode>/<mode>/<uid>/<gid>/<name>/<size>/
+  printf "%s\n" "$listed" | awk -F / 'NF && $6 != "." && $6 != ".." { print $6 }'
+}
+# How big the image is and how its file systems were made. ci.sh holds the boot volume's kind and the
+# ext4 features, which come from the build container's /etc/mke2fs.conf; check-size.sh judges the
+# sizes against recipe/policy/size.budget. Free space is with root's reserve, which neither
+# `mke2fs -d` nor root's own writes stop at; the `root file system:` line above leaves the reserve out.
+echo "== size"
+mib() { awk -v bytes="$1" 'BEGIN { printf "%.1f", bytes / 1048576 }'; }
+partition_mib() { # 0 boot, 1 root, 2 data
+  mib "$(sfdisk --json "$image" | python3 -c 'import json, sys; print(json.load(sys.stdin)["partitiontable"]["partitions"][int(sys.argv[1])]["size"] * 512)' "$1")"
+}
+figure() { # what `debugfs -R stats` said, the name of one of its lines; a missing one ends the inspection
+  printf "%s\n" "$1" | awk -F ": +" -v name="$2" '$1 == name { print $2; found = 1 } END { exit !found }' ||
+    { echo "inspect-image.sh: a file system's statistics have no line '$2:'" >&2; return 1; }
+}
+echo "image file: $(mib "$(stat -c %s "$image")") MiB"
+# mdir's last two lines: "<n> files <bytes> bytes" and "<bytes> bytes free", the digits in threes.
+listed=$(mdir -a -/ -i "$image@@$(start 0)" :: | sed "1,/^Total files listed:/d; s/^.* files* //; s/ bytes.*$//; s/ //g")
+printf "%s\n" "$listed" | tr "\n" " " | grep -qxE "[0-9]+ [0-9]+ " || { echo "inspect-image.sh: mdir gives no totals for the boot partition" >&2; exit 1; }
+echo "boot partition size: $(partition_mib 0) MiB, files $(mib "${listed%%$'\n'*}") MiB, free $(mib "${listed##*$'\n'}") MiB"
+n=0
+for p in root data; do
+  eval "dev=\$$p"
+  n=$((n + 1))
+  fs_stats=$(debugfs -R stats "$dev" 2>/dev/null)
+  block=$(figure "$fs_stats" "Block size")
+  blocks=$(figure "$fs_stats" "Block count")
+  free_blocks=$(figure "$fs_stats" "Free blocks")
+  # The inode tables, the journal and the other tables, which are no file's.
+  overhead=$(figure "$fs_stats" "Overhead clusters")
+  reserve=$(figure "$fs_stats" "Reserved block count")
+  inodes=$(figure "$fs_stats" "Inode count")
+  per_group=$(figure "$fs_stats" "Inodes per group")
+  journal=$(figure "$fs_stats" "Journal inode")
+  journal=$(debugfs -R "stat <$journal>" "$dev" 2>/dev/null | sed -n "s/^User:.* Size: *\([0-9]*\)$/\1/p")
+  [ -n "$journal" ] || { echo "inspect-image.sh: no size of the $p file system's journal" >&2; exit 1; }
+  echo "$p partition size: $(partition_mib "$n") MiB, files $(mib $(((blocks - free_blocks - overhead) * block))) MiB, free $(mib $((free_blocks * block))) MiB, of which root's reserve $(mib $((reserve * block))) MiB"
+  echo "$p file system inodes: $inodes, $per_group per group; journal $(mib "$journal") MiB"
+done
+echo "root file system features: $(figure "$(debugfs -R stats "$root" 2>/dev/null)" "Filesystem features")"
+# The kind of FAT by the rule every reader uses, the number of clusters, and by the boot sector's
+# layout. mkfs.fat -F 32 also makes a FAT32 of too few clusters, which some readers take for a FAT16.
+python3 - "$image" "$(start 0)" << "EOF"
+import struct, sys
+
+with open(sys.argv[1], "rb") as image:
+    image.seek(int(sys.argv[2]))
+    boot = image.read(512)
+sector, per_cluster, reserved, fats, entries, sectors, _, fat = struct.unpack_from("<HBHBHHBH", boot, 11)
+layout32 = fat == 0
+large, fat32 = struct.unpack_from("<LL", boot, 32)
+sectors, fat = sectors or large, fat or fat32
+clusters = (sectors - reserved - fats * fat - (entries * 32 + sector - 1) // sector) // per_cluster
+kind = "FAT12" if clusters < 4085 else "FAT16" if clusters < 65525 else "FAT32"
+if layout32 != (kind == "FAT32"):
+    kind = "FAT%s layout with a %s's number of clusters" % ("32" if layout32 else "12 or FAT16", kind)
+print("boot volume: %s, %d-byte clusters" % (kind, sector * per_cluster))
+print("boot volume clusters: %d" % clusters)
+EOF
+# The packages as the image's own dpkg has them. Installed-Size is the package's word for what it
+# unpacks to: files a path filter kept off the image are still in it.
+installed=$(read_root /var/lib/dpkg/status | awk '
+  function package() { if (state == "installed") printf "%d %s\n", size, name; name = state = ""; size = 0 }
+  /^Package: / { package(); name = $2 }
+  /^Status: / { state = $4 }
+  /^Installed-Size: / { size = $2 }
+  END { package() }' | LC_ALL=C sort -k 1,1nr -k 2)
+echo "packages: $(printf "%s\n" "$installed" | grep -c .)"
+# The manifest beside the image is the record a release publishes; it must be this image's.
+in_status=$(read_root /var/lib/dpkg/status | awk '
+  function package() { if (state == "installed") print name "\t" version; name = state = version = "" }
+  /^Package: / { package(); name = $2 }
+  /^Status: / { state = $4 }
+  /^Version: / { version = $2 }
+  END { package() }' | LC_ALL=C sort)
+if [ "$in_status" = "$(LC_ALL=C sort "$manifest")" ]; then
+  echo "package manifest: equals the image's dpkg status ($(printf "%s\n" "$in_status" | grep -c .) packages)"
+else
+  echo "package manifest: not the image's dpkg status: $(comm -3 <(printf "%s\n" "$in_status") <(LC_ALL=C sort "$manifest") | tr -s "\t\n" " ")"
+fi
+# The kernel's release is in the names of some packages (check-names.sh).
+releases=$(list_root /usr/lib/modules | tr "\n" " ")
+echo "kernel release: ${releases% }"
+# What dpkg leaves out of every package it unpacks: the path filters of the trim layers, and no other
+# file in dpkg's configuration folder (ci.sh, expected-filters.sh).
+configuration=$(list_root /etc/dpkg/dpkg.cfg.d)
+printf "%s\n" "${configuration:-none}" | sed "s/^/dpkg configuration file: /"
+filters=$(printf "%s\n" "$configuration" | sed "s|^.|dpkg.cfg.d/&|; 1i dpkg.cfg" | grep . | while IFS= read -r f; do
+  text=$(read_root "/etc/dpkg/$f") || exit 1
+  printf "%s\n" "$text" | sed -nE "/^path-(exclude|include)/p"
+done)
+printf "%s\n" "${filters:-none}" | sed "s/^/dpkg filter: /"
+echo "largest packages (dpkg's Installed-Size):"
+printf "%s\n" "$installed" | awk 'NR <= 25 { printf "  %7.1f MiB  %s\n", $1 / 1024, $2 }'
+echo
 # The supervisor and the device player of step 11 (README.md section 17), started by the
 # launcher of step 15 (section 19): the files, what they were built from and for, the unit
 # and its user, the directories on /data, the watchdog actions of step 12 and the nightly
@@ -385,6 +492,9 @@ echo "boot partition: $(printf "%s\n" "$fstab" | awk "\$2 == \"/boot/firmware\" 
 printf "%s\n" "$fstab" | awk "\$3 == \"none\" { print \"bind mount: \" \$1 \" on \" \$2 \" (\" \$4 \")\" }"
 machine_id=$(debugfs -R "stat /etc/machine-id" "$root" 2>/dev/null | sed -n "s/.*Size: *\([0-9]*\).*/\1/p" | head -n 1)
 echo "/etc/machine-id size: ${machine_id:-missing}"
+resolver=$(debugfs -R "stat /etc/resolv.conf" "$root" 2>/dev/null)
+resolver_text=$(read_root /etc/resolv.conf)
+echo "/etc/resolv.conf: $(printf "%s\n" "$resolver" | sed -n "s/.*Type: *\([a-z]*\) *Mode: *\([0-7]*\).*/\1, mode \2/p" | head -n 1), owner $(printf "%s\n" "$resolver" | sed -n "s/^User: *\([0-9]*\) *Group: *\([0-9]*\).*/\1:\2/p" | head -n 1), settings: $(printf "%s\n" "$resolver_text" | grep -cvE "^(#.*)?$" || true)"
 for f in /usr/lib/systemd/system.conf.d/50-tinnox-watchdog.conf /usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf \
          /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-sandbox.conf \
          /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-sandbox.conf; do
@@ -504,3 +614,71 @@ echo "rpi-eeprom-update.service enabled by: ${wanted:-none}"
 rm -rf "$units"
 staged=$(mdir -i "$image@@$(start 0)" -/ -b :: | grep -iE "^::/(pieeprom|recovery|vl805)[^/]*$" || true)
 echo "staged bootloader update on the boot partition: ${staged:-none}"
+echo
+# What a Pi 5 starts from, on the boot partition as written (recipe/hooks/postbuild60-check-pi5 and
+# preimage91-check-configtxt look before the image is made): the device trees and overlays are the
+# kernel package's, the VideoCore files are the ones the root has, and beside these there are the six
+# files named here and no other.
+echo "== boot partition"
+boot_files=$(mktemp -d)
+mkdir "$boot_files/boot"
+mcopy -s -n -i "$image@@$(start 0)" "::*" "$boot_files/boot/"
+debugfs -R "rdump /usr/lib/modules/${releases% }/dtb $boot_files" "$root" > /dev/null 2>&1
+list_root /usr/lib/raspi-firmware > "$boot_files/raspi-firmware"
+python3 -I - "$boot_files" << "EOF"
+import os, re, sys
+
+top = sys.argv[1]
+
+def tree(folder):
+    files = {}
+    for at, _, names in os.walk(folder):
+        for name in names:
+            with open(os.path.join(at, name), "rb") as file:
+                files[os.path.relpath(file.name, folder)] = file.read()
+    return files
+
+def videocore(names):
+    return {name for name in names if re.fullmatch(r"start.*\.elf|fixup.*\.dat|bootcode\.bin", name)}
+
+boot = tree(top + "/boot")
+kernel = {name.removeprefix("broadcom/"): data for name, data in tree(top + "/dtb").items()}
+wanted = {name for name in kernel if name.startswith(("bcm2712", "overlays/"))}
+wanted |= {"kernel_2712.img", "initramfs_2712", "cmdline.txt", "config.txt", "LICENCE.broadcom", "tinnox-setup.example.txt"}
+with open(top + "/raspi-firmware") as names:
+    wanted |= videocore(names.read().split())
+wrong = ["no " + name for name in sorted(wanted - boot.keys())]
+wrong += [name + " is neither's" for name in sorted(boot.keys() - wanted - kernel.keys())]
+wrong += [name + " is another file" for name in sorted(boot.keys() & kernel.keys()) if boot[name] != kernel[name]]
+if not kernel:
+    wrong.append("the root has no device trees")
+given = "as the kernel package and the recipe give them"
+print("boot partition files: %d, %s" % (len(boot), "not %s: %s" % (given, ", ".join(wrong)) if wrong else given))
+print("VideoCore boot firmware on the boot partition: %d files" % len(videocore(boot)))
+EOF
+# config.txt without its comments and empty lines, as preimage91-check-configtxt and ci.sh take them.
+config=$(grep -vE "^(#|[[:space:]]*$)" "$boot_files/boot/config.txt" || true)
+echo "config.txt reviewed lines: $(printf "%s\n" "$config" | grep -c .), SHA-256 $(printf "%s\n" "$config" | sha256sum | cut -d" " -f1)"
+rm -rf "$boot_files"
+echo
+# What late/customize90-image-record wrote into the image: the kernel and the initramfs the firmware
+# loads, against this image's boot partition; the trim layers of the build; and what a hook deleted
+# after the packages were installed.
+echo "== image record"
+recorded=$(read_root /usr/share/tinnox/image/boot.sha256)
+found=$(for f in kernel_2712.img initramfs_2712; do
+  echo "$(mtype -i "$image@@$(start 0)" "::$f" | sha256sum | cut -d" " -f1)  $f"
+done)
+if [ "$found" = "$recorded" ]; then
+  echo "boot partition kernel and initramfs: as recorded on the root file system (SHA-256)"
+else
+  echo "boot partition kernel and initramfs: not as recorded on the root file system"
+fi
+trims=$(read_root /usr/share/tinnox/image/trims | tr "\n" " ")
+echo "trims in force: $(printf "%s" "${trims:-none}" | sed "s/ $//")"
+removed=$(read_root /usr/share/tinnox/image/removed-paths)
+if [ -n "$removed" ]; then
+  printf "%s\n" "$removed" | awk -F "\t" '{ print "removed after installation: " $1 " (" $2 ", " $3 ")" }'
+else
+  echo "removed after installation: none"
+fi

@@ -437,7 +437,7 @@ mounts=$(grep -hE '^(BindPaths|BindReadOnlyPaths|ReadOnlyPaths|InaccessiblePaths
 ! grep -q '^ReadWritePaths=' "$actions" "$web" 2> /dev/null || fail "a drop-in of the supervisor's unit sets ReadWritePaths="
 # The settings the launcher gets, in the unit and its drop-in together, are exactly these names:
 # no test limits (19.7), no data or bundle directory (the launcher sets those), no other Node.
-names=$(cat "$unit" "$actions" "$web" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
+names=$({ cat "$unit" "$actions" "$web" 2> /dev/null || true; } | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
 expected='TINNOX_LAUNCHER_DATA_ROOT TINNOX_LAUNCHER_ENVIRONMENT TINNOX_LAUNCHER_FACTORY_DIR TINNOX_LAUNCHER_PRODUCT TINNOX_LAUNCHER_TRUST_DIR '
 if on tinnox_watchdog_actions; then
    expected="${expected}TINNOX_SUPERVISOR_FETCHER_SOCKET TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND "
@@ -456,7 +456,7 @@ fi
 # from an address that is not loopback is dropped, whatever the supervisor binds or asks. Exactly
 # these two lines, in the unit (the reviewed lines hold each once): a third IPAddressAllow= would
 # open a way round the fetcher, and the drop-in sets none.
-filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" "$web" 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')
+filters=$({ grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" "$web" 2> /dev/null || true; } | LC_ALL=C sort | tr '\n' ' ')
 [[ $filters == 'IPAddressAllow=localhost IPAddressDeny=any ' ]] ||
    fail "tinnox-supervisor.service's packet filter is '$filters', not IPAddressDeny=any with IPAddressAllow=localhost alone"
 ! grep -qE '^(PrivateNetwork|IPAccounting|RestrictNetworkInterfaces|DelegateSubgroup|Delegate)=' "$unit" "$actions" "$web" 2> /dev/null ||
@@ -597,7 +597,9 @@ if on tinnox_watchdog_actions; then
       name=${pair%%:*} command=${pair#*:}
       file=device
       [[ $name == reboot ]] || file=browser
-      [[ -L $fs/etc/systemd/system/paths.target.wants/tinnox-watchdog-$name.path ]] || fail "tinnox-watchdog-$name.path is not enabled"
+      # The link's target, not only that it is a link: systemd ignores one to /dev/null or to an empty file.
+      [[ $(readlink "$fs/etc/systemd/system/paths.target.wants/tinnox-watchdog-$name.path") == "/usr/lib/systemd/system/tinnox-watchdog-$name.path" ]] ||
+         fail "tinnox-watchdog-$name.path is not enabled"
       grep -qx "PathExists=/run/tinnox-watchdog/restart-$file" "$units/tinnox-watchdog-$name.path" ||
          fail "tinnox-watchdog-$name.path does not watch /run/tinnox-watchdog/restart-$file"
       if [[ $(grep -cE '^(Exec[A-Za-z]*|User|Environment[A-Za-z]*)=' "$units/tinnox-watchdog-$name.service") != 2 ]] ||
@@ -609,13 +611,17 @@ if on tinnox_watchdog_actions; then
    done
 else
    [[ ! -e $actions ]] || fail "watchdog_actions is n but the actions drop-in is installed"
-   [[ ! -e $fs/etc/systemd/system/paths.target.wants/tinnox-watchdog-reboot.path ]] || fail "watchdog_actions is n but the reboot path is enabled"
+   # -L: the links name absolute paths, which are not there on the build host.
+   for name in browser reboot; do
+      [[ ! -L $fs/etc/systemd/system/paths.target.wants/tinnox-watchdog-$name.path ]] || fail "watchdog_actions is n but the $name path is enabled"
+   done
 fi
 if on tinnox_browser_nightly_restart; then
-   [[ -L $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "tinnox-browser-nightly.timer is not enabled"
+   [[ $(readlink "$fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer") == /usr/lib/systemd/system/tinnox-browser-nightly.timer ]] ||
+      fail "tinnox-browser-nightly.timer is not enabled"
    grep -qx 'OnCalendar=\*-\*-\* 03:30:00' "$units/tinnox-browser-nightly.timer" || fail "the nightly restart is not at 03:30"
 else
-   [[ ! -e $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "browser_nightly_restart is n but its timer is enabled"
+   [[ ! -L $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "browser_nightly_restart is n but its timer is enabled"
 fi
 
 # The web window (CMS-18; README.md section 20; docs/portal-v2/stage-c-web-pages.md 3.2 to 3.5),

@@ -154,7 +154,7 @@ exec 2> /dev/null
 exec /usr/lib/chromium/chromium \
   --ozone-platform=wayland \
   --disable-gpu \
-  --disable-pings \
+  --no-pings \
   --media-router=0 \
   --disable-extensions \
   --disable-background-networking \

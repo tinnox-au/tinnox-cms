@@ -1,0 +1,21 @@
+# The container the image tests run in (test-boot.sh; README.md 16.9): Debian 13 (trixie) with
+# QEMU for a 64-bit Arm guest and the tools that take a built image apart as plain files.
+# Nothing of the image is installed from here and nothing here goes into the image.
+#
+# Built with no build context (`docker build - < Dockerfile.tests`), so nothing from the
+# repository enters it. Its packages come from the archive of the day, as the builder's do.
+
+# The base the builder has: the FROM line of Dockerfile, kept the same here. Dependabot
+# watches this folder; a change that moves only one of the two is caught by test-boot.sh,
+# which refuses to run when they differ.
+FROM debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+
+# qemu-system-arm runs the image's own kernel (test-boot.sh); cpio and zstd read the image's
+# initramfs and write the second one that holds the disk; e2fsprogs (debugfs, e2fsck,
+# resize2fs), fdisk (sfdisk), mtools and dosfstools read and rebuild the disk without mounting
+# anything; python3 and xz-utils for the tests' own scripts; grim for the screenshot of a
+# kiosk test in this container, so that the field image need not carry it.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      qemu-system-arm cpio zstd e2fsprogs fdisk mtools dosfstools python3 grim xz-utils \
+ && rm -rf /var/lib/apt/lists/*

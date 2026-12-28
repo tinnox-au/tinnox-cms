@@ -22,6 +22,7 @@ import {
   layoutErrorEntries,
   layoutErrorsFromApi,
   layoutIsDirty,
+  layoutScheduleNote,
   layoutSummaryLabel,
   leavesGap,
   mainFirst,
@@ -49,6 +50,7 @@ import {
   zoneSizes,
   zoneSizeSentence,
   zoneTitle,
+  usedBySchedulesLabel,
   type LayoutDraft,
 } from './layouts.ts';
 import { unitsFromPercentText } from './layoutGeometry.ts';
@@ -79,6 +81,7 @@ function layout(n: number, change: Partial<LayoutDto> = {}): LayoutDto {
       zone(BAND, 'Specials ticker', { x: 0, y: 8500, width: 10_000, height: 1500 }),
     ],
     assignedDisplayCount: 0,
+    scheduleCount: 0,
     createdAt: T,
     updatedAt: T,
     ...change,
@@ -1067,6 +1070,32 @@ describe('the list', () => {
     expect(layoutSummaryLabel(layout(5))).toBe('Main zone: Menu · Band 15%');
     expect(layoutSummaryLabel(layout(5, { zones: CUSTOM_ZONES }))).toBe(
       'Main zone: Menu · 3 zones',
+    );
+  });
+
+  it('counts the schedules that show a layout, in words, and says nothing of none', () => {
+    expect(usedBySchedulesLabel(0)).toBeNull();
+    expect(usedBySchedulesLabel(1)).toBe('Used by 1 schedule');
+    expect(usedBySchedulesLabel(2)).toBe('Used by 2 schedules');
+  });
+
+  it('says in the editor that the sizes on the screens of a schedule are not known here', () => {
+    expect(layoutScheduleNote(0, 0)).toBeNull();
+    expect(layoutScheduleNote(0, 1)).toBeNull();
+    expect(layoutScheduleNote(1, 0)).toBe(
+      'Used by 1 schedule. Its screens are not listed here; zone sizes on them are checked at the push.',
+    );
+    expect(layoutScheduleNote(3, 0)).toBe(
+      'Used by 3 schedules. Their screens are not listed here; zone sizes on them are checked at the push.',
+    );
+  });
+
+  it('says "also" of the schedules only beside a screen that has the layout assigned', () => {
+    expect(layoutScheduleNote(1, 1)).toBe(
+      'Also used by 1 schedule. Its screens are not listed here; zone sizes on them are checked at the push.',
+    );
+    expect(layoutScheduleNote(3, 2)).toBe(
+      'Also used by 3 schedules. Their screens are not listed here; zone sizes on them are checked at the push.',
     );
   });
 
