@@ -62,7 +62,7 @@ One data fetcher for both apps. Weather ships first, because the host it contact
 
 It becomes narrower and stays held by checks:
 
-- **The API and the media worker still never fetch.** (The API keeps its two reviewed clients, the identity provider's and SMTP.) `OUTBOUND_SOURCES` and the second reading `scripts/lib/server-no-fetch.ts` stay as they are for them. Nothing in this design gives either a new client.
+- **The API and the media worker still never fetch.** (The API keeps its two reviewed clients, the identity provider's and SMTP. _Note, 2026-12-28: three since the payment phase, built and not released: Stripe's too, `apps/api/src/billing/stripe.ts`._) `OUTBOUND_SOURCES` and the second reading `scripts/lib/server-no-fetch.ts` stay as they are for them. Nothing in this design gives either a new client.
 - **Only the data fetcher fetches**, and only through **one file**, its transport, the way `OUTBOUND_CLIENTS` allows `openid-client` in one file and `nodemailer` in another (`eslint.config.js:2121-2129`). The data fetcher's workspace joins `OUTBOUND_SOURCES` and `NO_FETCH_SOURCES`; every other file of it is refused the network modules and `fetch`.
 - **What that one file may do** is fixed in section 5.4: `https` on port 443, to an address that was resolved once, checked to be public and then connected to as that exact address.
 - The documents that state the old rule change with the build, not before: control B7's "no URL import" (`docs/security/control-matrix.md:31`), the web pages note's 4.3 and W12, and the lint message of `eslint.config.js:115`, which names the two approved clients. B7 stays true for media: nothing is imported into the library.

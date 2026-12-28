@@ -835,6 +835,8 @@ function bystanderOf(name: ConstraintName): Promise<Response> {
  * race for); or its race is in another describe of this file; or in another test.
  */
 const RACED_ELSEWHERE_OR_NOT: { readonly [Name in ConstraintName]?: string } = {
+  billing_account_customer_key:
+    'no route maps it: only the staff tool links a Stripe customer (scripts/lib/licence-offers.ts maps it there, tested by tests/integration/provision-member.test.ts)',
   publication_idempotency:
     'the describe "one Idempotency-Key, two requests" below: the key lock decides between two requests, and the index refuses a rival that did not take the lock',
   membership_last_owner:

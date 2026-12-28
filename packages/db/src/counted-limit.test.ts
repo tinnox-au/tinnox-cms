@@ -5,7 +5,13 @@
  * lock keys are checked against the database in packages/db/test/counted-limit.integration.test.ts.
  */
 import { describe, expect, it } from 'vitest';
-import { lockScreenLicences, withCountedLimit, type CountedLimit, type OrgTx } from './index.ts';
+import {
+  lockLicencePayments,
+  lockScreenLicences,
+  withCountedLimit,
+  type CountedLimit,
+  type OrgTx,
+} from './index.ts';
 import { testOrgId, withOrg, type Pool } from './testing.ts';
 
 const ORG = testOrgId('00000000-0000-4000-8000-000000000001');
@@ -175,6 +181,22 @@ describe('withCountedLimit (SCX-05)', () => {
     const outside = fakePool(false);
     await expect(withOrg(outside.pool, ORG, (tx) => lockScreenLicences(tx))).rejects.toThrow(
       /requires an organisation context/,
+    );
+  });
+
+  it("lockLicencePayments takes the 'licence_payment' key alone, and refuses with no organisation", async () => {
+    const { pool, sent, work } = fakePool();
+    await withOrg(pool, ORG, (tx) => lockLicencePayments(tx));
+    expect(work()).toHaveLength(1);
+    const taken = sent.find((s) => s.text.includes('pg_advisory_xact_lock'));
+    expect(taken?.text).toContain(
+      "hashtextextended('tinnox.' || $1::text || ':' || app_org_id()::text, 0)",
+    );
+    expect(taken?.values).toEqual(['licence_payment']);
+
+    const outside = fakePool(false);
+    await expect(withOrg(outside.pool, ORG, (tx) => lockLicencePayments(tx))).rejects.toThrow(
+      /lockLicencePayments.* requires an organisation context/,
     );
   });
 });

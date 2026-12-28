@@ -459,10 +459,14 @@ release is needed so the API reads its new one.
 | `api/MAP_ORIGIN` | plain | the `MapOrigin` output: the public map page's origin, which the API compares with a map open's `Origin` and builds link addresses on |
 | `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
 | `api/PLAYER_UPDATE_ALERT_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses that get the Linux player update alert (`docs/linux-player-update-design.md`, section 14.4), comma separated with **no spaces** (the release refuses a space and fails). Without it the alert is still recorded and nobody is mailed; in production nothing is recorded until `REVIEWED_SMTP_HOSTS` lists a host (design 14.4) |
-| `api/SMTP_HOST`, `api/SMTP_PORT`, `api/SMTP_SECURE`, `api/SMTP_USER`, `api/MAIL_FROM` | plain | optional, not written by the script: the mail server and the sender's address. In production only a host in `REVIEWED_SMTP_HOSTS`; any other, a host without `api/MAIL_FROM`, or a user without a password stops the API at start. Follow the go-live order in section 8.5 of `docs/security/operations-and-release-checklist.md` |
+| `api/SMTP_HOST`, `api/SMTP_PORT`, `api/SMTP_SECURE`, `api/SMTP_USER`, `api/MAIL_FROM` | plain | optional, not written by the script: the mail server and the sender's address. In production only a host in `REVIEWED_SMTP_HOSTS`; with any other, a host without `api/MAIL_FROM`, or a user without a password the release is refused before it stops anything, and an API that is started some other way does not start. Required once the `STRIPE_` settings are set. Follow the go-live order in section 8.5 of `docs/security/operations-and-release-checklist.md` |
 | `api/SMTP_PASSWORD` | secret | optional, not written by the script: together with `api/SMTP_USER`; a SecureString with the key `alias/tinnox-cms-test-secrets`, as the script's own secrets; only the characters the release can carry (letters, digits and `_ . : / @ ? & = % + , ~ -`) |
-| `api/LICENCE_STAFF_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses for every licence e-mail to staff (`docs/licence-email-phase-design.md`, section 4.3), comma separated with **no spaces**, at most 20 addresses; takes effect at the next release. Without it the licence notice job sends nothing and only closes parked notices, in every AWS environment, test included, and limited emergency messages and copied players are not e-mailed to staff |
+| `api/LICENCE_STAFF_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses for every licence e-mail to staff (`docs/licence-email-phase-design.md`, section 4.3) and for the three about a paid Stripe invoice that switched no licence on: refused, of a customer linked to no organisation, or without an offer id (`docs/licence-stripe-design.md`, sections 5.2 and 6.3), comma separated with **no spaces**, at most 20 addresses; takes effect at the next release. Without it the licence notice job sends nothing and only closes parked notices, in every AWS environment, test included, limited emergency messages and copied players are not e-mailed to staff, and nobody is told of such a payment. Required once the `STRIPE_` settings are set: without it, or without `api/SMTP_HOST`, the release is refused before it stops anything |
 | `api/LICENCE_HOLDS_OFF` | plain | optional, not written by the script: `true` turns every holding screen off and holds back the `held` and `parked_held` e-mails (design section 6.9); `false`, the default, leaves holds on; the release refuses any other value before it stops the API. It takes a release, not a restart |
+| `api/STRIPE_SECRET_KEY` | secret | optional, not written by the script: a key of Stripe with limited permissions, the right to read invoices (`invoice_read`) and no other (`docs/licence-stripe-design.md`, section 13, item 14); a SecureString with the key `alias/tinnox-cms-test-secrets`, as the script's own secrets. It comes together with `api/STRIPE_WEBHOOK_SECRET` and `api/STRIPE_MODE`: only some of the three, a key with full access (`sk_`) or a key of the other mode is refused by the release before it stops anything |
+| `api/STRIPE_WEBHOOK_SECRET` | secret | optional, not written by the script: the signing secret of Stripe's webhook endpoint, `whsec_` and at least 24 more characters; a SecureString with the key `alias/tinnox-cms-test-secrets`, as the script's own secrets |
+| `api/STRIPE_WEBHOOK_SECRET_NEXT` | secret | optional, not written by the script: the endpoint's next signing secret, only while the secret is rolled (design section 6.2); a SecureString with the key `alias/tinnox-cms-test-secrets`, as the script's own secrets |
+| `api/STRIPE_MODE` | plain | optional, not written by the script: `test`, the mode of this environment's Stripe sandbox (design section 10.1). `live` is for real payments, and the API cannot refuse it here, because every image runs in production mode. Set the `STRIPE_` settings last, on the test server too: the release takes them only with a mail server and a staff list, and so only once the mail provider review has listed a host in `REVIEWED_SMTP_HOSTS`. The order is in section 8.13 of `docs/security/operations-and-release-checklist.md` |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
 | `api/OIDC_POST_LOGOUT_REDIRECT_URI` | plain | `<PortalOrigin>/` |
 | `api/OIDC_MFA_AMR_VALUES` | plain | `mfa`, until a real token has been read (section 5) |
@@ -471,7 +475,10 @@ release is needed so the API reads its new one.
 Every parameter directly under `api/` becomes a setting of the API at the next release,
 under the parameter's last name. A value may contain letters, digits and
 `_ . : / @ ? & = % + , ~ -` only; the release refuses anything else by name, because the
-settings file would change it on the way. The script's own secrets are hexadecimal.
+settings file would change it on the way. A value of more than one line is refused too, without
+its name or its text. So are `api/API_HOST`, `api/API_PORT`, `api/MEDIA_ROOT` and
+`api/MEDIA_JOBS_DIR`, which the image sets itself: remove the parameter. The script's own secrets
+are hexadecimal.
 
 How the script handles secrets: database passwords are made in CloudShell and go only
 into the two connection strings; the database gets SCRAM verifiers, so no password is in
@@ -501,10 +508,15 @@ job uses for the API, release and worker images it tests on arm64 (CMS-39), push
 `tinnox-cms-test-release` on the server with the commit id. On the server, `release.sh`
 of that commit pulls the images, writes the API's settings file, stops the API, runs the
 migrations, starts everything, waits for `/readyz` and requires that the media worker can
-confine its parsers. If a migration fails the API stays stopped until a release succeeds. If
-only the worker's check fails, the new release is live and the worker probably refuses every
-upload: the output says what did not hold. Its output is in the workflow run and in
-`/var/log/tinnox-release.log`.
+confine its parsers. Before anything stops, the new API checks all of its settings as its own
+start does and, when the Stripe settings are set, that a staff address and a mail server are
+too: a wrong one ends the release with everything still running, and the output names the
+setting, never its value. The check opens no connection and no file, so a database that does not
+answer, a wrong database password or a missing certificate file still shows only when the new
+API starts. If a migration fails the API stays stopped until a release
+succeeds. If only the worker's check fails, the new release is live and the worker probably
+refuses every upload: the output says what did not hold. Its output is in the workflow run and
+in `/var/log/tinnox-release.log`.
 
 The GitHub deployment environment needs three variables, none of them secret:
 `AWS_REGION` (`ap-southeast-2`), `AWS_DEPLOY_ROLE_ARN` (the `DeployRoleArn` output) and
@@ -850,11 +862,18 @@ restored instance's master password until it is told to (Modify, "Manage master
 credentials in AWS Secrets Manager"). Bringing the restored instance under the stack
 (CloudFormation's "Import resources into stack") is not written yet.
 
+With payments through Stripe in use (built, not released), a restore also takes back licences,
+offers and Stripe customers that were written after the restore point. Stripe does not go back.
+Right after the restore, staff compare every invoice paid in Stripe since that point with the
+licences. The steps are in section 7.8 of `docs/security/operations-and-release-checklist.md`
+("After the database is restored to an earlier moment"). Do it within 15 days: by Stripe's
+documentation, its Dashboard sends a message again only that long.
+
 In a drill, leave the running environment on its own database. If you start a second API
-on the restored database, give it its own media and jobs volumes and no `SMTP_HOST`:
-with a mail server it would send the alerts and licence notices of the copy to real
-customers, and with the shared jobs volume it would delete real uploads that are still
-waiting. No script does this yet.
+on the restored database, give it its own media and jobs volumes, no `SMTP_HOST` and none of the
+`STRIPE_` settings: with a mail server it would send the alerts and licence notices of the copy to
+real customers, and with the shared jobs volume it would delete real uploads that are still
+waiting. The `STRIPE_` settings are for the running environment alone. No script does this yet.
 
 ### Deleting
 

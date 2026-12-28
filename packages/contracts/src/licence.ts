@@ -9,7 +9,11 @@ export const LICENCE_PLANS = ['essential', 'professional', 'custom'] as const;
 export const LicencePlanSchema = z.enum(LICENCE_PLANS);
 export type LicencePlan = z.infer<typeof LicencePlanSchema>;
 
-/** Why staff granted a licence. Twin of the `reason` list of `licence_grant` (spec 4.1; 0026 and 0029). */
+/**
+ * Why a licence was written: `payment` only by a paid Stripe invoice (0043), `trial` only by
+ * `--trial` (0029), every other as staff chose. Twin of the `reason` list of `licence_grant`
+ * (spec 4.1; 0026, 0029 and 0043).
+ */
 export const LICENCE_REASONS = [
   'contract',
   'pilot',
@@ -17,9 +21,34 @@ export const LICENCE_REASONS = [
   'hardware_included',
   'staff_exception',
   'trial',
+  'payment',
 ] as const;
 export const LicenceReasonSchema = z.enum(LICENCE_REASONS);
 export type LicenceReason = z.infer<typeof LicenceReasonSchema>;
+
+/** What one payment of an offer buys (docs/licence-stripe-design.md section 4.1). */
+export const LICENCE_INTERVALS = ['month', 'year'] as const;
+export const LicenceIntervalSchema = z.enum(LICENCE_INTERVALS);
+export type LicenceInterval = z.infer<typeof LicenceIntervalSchema>;
+
+/**
+ * The step of a customer whose next invoice continues or restarts the licence, in the place of the
+ * one that asks TINNOX (docs/licence-stripe-design.md section 8.2): the last line of the notice
+ * e-mails (apps/api/src/licence-notice-texts.ts) and the portal's banner
+ * (apps/portal/src/lib/guidance.ts) say them word for word.
+ */
+export const LICENCE_PAY_TO_KEEP_GOING =
+  'To keep going, pay the invoice from TINNOX. Stripe sends it. If you have not received it, ask TINNOX.';
+/** Where no licence counts now. A customer who has just paid may still read it. */
+export const LICENCE_PAY_TO_START =
+  'Pay the invoice from TINNOX. Stripe sends it. If you have not received it, or have already paid it, ask TINNOX.';
+/** Before a licence ends. `next` is what the invoice buys, which may differ from that licence. */
+export const licencePayToRenew = (next: LicenceInterval): string =>
+  `To renew, pay the invoice for the next ${next}. Stripe sends it for TINNOX. If you have not received it, ask TINNOX.`;
+
+/** The reasons a staff command may write: all but `payment` (docs/licence-stripe-design.md section 4.4). */
+export const StaffLicenceReasonSchema = LicenceReasonSchema.exclude(['payment']);
+export type StaffLicenceReason = z.infer<typeof StaffLicenceReasonSchema>;
 
 /**
  * An organisation's state, worked out from its licences and the clock, never stored (spec 4.2):
@@ -132,7 +161,7 @@ export const LicenceGrantAuditDetailSchema = z
     screens: z.number().int().min(1).max(LICENCE_SCREENS_MAX),
     startsAt: UtcTimestampSchema,
     endsAt: UtcTimestampSchema,
-    reason: LicenceReasonSchema,
+    reason: StaffLicenceReasonSchema,
     requestRef: RequestRef,
     executedBy: StaffId,
   })
@@ -202,7 +231,7 @@ export const LICENCE_HOLD_REMINDER_DAYS = [7, 1] as const;
 /** A notice that has no `sent_at` is tried again no sooner than this after its last attempt (section 5.2). */
 export const LICENCE_NOTICE_ATTEMPT_SPACING_MS = 24 * 60 * 60 * 1000;
 
-/** A staff licence shorter than this many days follows the monthly rule; this long or longer, the yearly one (section 4.2, item 48). */
+/** A licence other than a trial, staff's or a paid one, that is shorter than this many days follows the monthly rule; this long or longer, the yearly one (section 4.2, item 48). */
 export const LICENCE_YEARLY_MIN_DAYS = 60;
 
 /** The most screens a `drop` notice names; the rest are "and N more" (section 4.2). */
@@ -281,6 +310,18 @@ export const LicenceSummarySchema = z
     activeUntil: UtcTimestampSchema.nullable(),
     /** The latest end already passed; null unless locked. */
     lockedSince: UtcTimestampSchema.nullable(),
+    /**
+     * The end of the cover (`activeUntil`, or `lockedSince` once it has ended) when a licence that
+     * a payment wrote ends then (docs/licence-stripe-design.md section 7.2). Null when none does,
+     * as when a trial or a licence on paper ends the cover.
+     */
+    paidUntil: UtcTimestampSchema.nullable(),
+    /**
+     * What the next invoice buys, a month or a year, when paying one continues or restarts the
+     * licence (renewalByInvoice of @tinnox/domain; section 8.2 there); null when the organisation
+     * asks TINNOX instead. Never which offer, or that there is more than one.
+     */
+    payInvoice: LicenceIntervalSchema.nullable(),
     /**
      * The cover is a trial's alone (docs/licence-trials-design.md section 4.2; trialCoverOf):
      * while active, only trials count now; while locked, every licence that has started was a

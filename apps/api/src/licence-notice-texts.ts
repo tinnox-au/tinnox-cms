@@ -2,6 +2,10 @@ import {
   LICENCE_CONFIRM_LINK_DAYS,
   LICENCE_CONTACT_LINE,
   LICENCE_DROP_NAMES_MAX,
+  LICENCE_PAY_TO_KEEP_GOING,
+  LICENCE_PAY_TO_START,
+  licencePayToRenew,
+  type LicenceInterval,
   type LicenceNoticeKind,
 } from '@tinnox/contracts';
 import type { OrgId } from '@tinnox/db';
@@ -13,7 +17,7 @@ import {
   HOLDING_HEADING,
   holdFromOf,
   isVoid,
-  lastEndNoticedOf,
+  lastEndToldOf,
   lastSydneyDayOf,
   licenceStateOf,
   parkedHoldFromOf,
@@ -21,6 +25,7 @@ import {
   sydneyDateOf,
   sydneyDaysBetween,
   type LicenceGrant,
+  type NoticeFacts,
   type NoticeRecord,
   type UnreachableReason,
 } from '@tinnox/domain';
@@ -29,8 +34,9 @@ import type { MailMessage } from './mail.ts';
 // Every e-mail of the licence notices: the customer's (docs/licence-email-phase-design.md sections
 // 4.5 and 4.6), the confirmation e-mail (3.2) and TINNOX staff's (4.3 and 4.4). Pure: the run's
 // clock is in the facts, and every day and weekday is worked out from instants in Sydney time,
-// never written down. The words are final (items 44 and 45, decision 23, 2026-12-22); the contact
-// line's value is LICENCE_CONTACT_LINE.
+// never written down. The words are final (items 44 and 45, decision 23, 2026-12-22; those that ask
+// to pay an invoice, docs/licence-stripe-design.md section 8.2, 2026-12-27); the contact line's
+// value is LICENCE_CONTACT_LINE.
 
 /** A notice this run claimed: the row, and what its e-mail is about. */
 export interface ClaimedNotice {
@@ -52,6 +58,13 @@ export interface NoticeOrgFacts {
   /** The run's clock, epoch milliseconds. */
   readonly now: number;
   readonly grants: readonly LicenceGrant[];
+  /** The period of each of them that a payment wrote, as the rules read it. */
+  readonly paid: NoticeFacts['paid'];
+  /**
+   * What the next invoice buys when paying it now renews the licence, or null (readPayInvoice), as
+   * the session says it at the same instant (docs/licence-stripe-design.md section 8.2).
+   */
+  readonly payInvoice: LicenceInterval | null;
   readonly notices: readonly NoticeRecord[];
   /** The screens in use, in the Screens list's order when one is parked or a drop is announced. */
   readonly inUse: readonly string[];
@@ -168,8 +181,9 @@ const endedCover = (org: NoticeOrgFacts, lockedSince: number): 'trial' | 'licenc
   coverKindOf(org.grants, lockedSince - 1) === 'trial' ? 'trial' : 'licence';
 
 /**
- * What a `renewed` e-mail states (section 4.2; decision 23, 2b), from the last end e-mailed about,
- * the old end:
+ * What a `renewed` e-mail states (section 4.2; decision 23, 2b), from the last end the contacts were
+ * told of, the old end. lastEndToldOf gives it to the rule and to this text alike, so the end of a
+ * paid licence that carried the cover on is one (docs/licence-stripe-design.md section 7.2):
  * - `from`, the instant it states the screens from: the latest licence end on file at or before
  *   the old end, which is the old end itself while a licence still ends there (and the old end too
  *   when no licence had ended by it), or now when that end has passed (decision 25);
@@ -188,7 +202,7 @@ function renewedFacts(org: NoticeOrgFacts): {
   readonly lapsed: boolean;
   readonly kind: 'trial' | 'after_trial' | 'licence';
 } {
-  const last = lastEndNoticedOf(org.notices);
+  const last = lastEndToldOf(org);
   if (last === null) throw new RangeError('a renewed notice needs a sent notice of the old end');
   // The date (decision 25): the latest licence end on file at or before `last`, or now when it has
   // passed. The subject and "Everything works again." (decisions 24 and 25): a trial or licence
@@ -239,6 +253,20 @@ function holdSubject(screens: string, now: number, hold: number): string {
   return `${screens} will show a holding screen ${days === 1 ? 'tomorrow' : `in ${String(days)} days`}`;
 }
 
+/**
+ * The last line for a customer whose next invoice renews the licence that ends, in the place of the
+ * one that asks TINNOX. The first warning of a yearly and of a monthly licence says that the
+ * invoice is still to come: staff are told to send it once a warning about that end was handed over
+ * (docs/licence-stripe-design.md section 9).
+ * First is the kind, not whether one went before it. So `ending_60` and `ending_7` caught up late
+ * still say it, and `ending_14` or `ending_1` as the only one handed over says what to do when no
+ * invoice comes, because the end is near by then.
+ */
+const payToRenew = (kind: LicenceNoticeKind, next: LicenceInterval): string =>
+  kind === 'ending_60' || kind === 'ending_7'
+    ? `To renew, pay the invoice for the next ${next}. Stripe will send it for TINNOX in the next few days.`
+    : licencePayToRenew(next);
+
 /** TINNOX's contact line, under the link and above the footer (decision 23, point 1). */
 const CONTACT_TINNOX = `Contact TINNOX: ${LICENCE_CONTACT_LINE}`;
 
@@ -270,16 +298,24 @@ export function licenceNoticeEmail(
   const link = `Licence details: ${org.portalOrigin}/licence`;
   const lastDay = (about: number, what: 'trial' | 'licence'): string =>
     `Last day of the ${what}: ${longDate(lastSydneyDayOf(about))} (Sydney time)`;
-  // Decision 23: the last line asks TINNOX, or after a trial for a licence (2a), unless a licence
-  // on file starts later, which it names instead (2c): after the last day for an ending notice,
-  // after the hold day for the others (a sooner one is 6e, accepted).
-  const ask = (what: 'trial' | 'licence', next: number | null, nextWord: string): string => {
+  // Decision 23: the last line asks TINNOX, or after a trial for a licence (2a), or to pay the
+  // invoice that renews (`pay`), unless a licence on file starts later, which it names instead
+  // (2c): after the last day for an ending notice, after the hold day for the others. With a sooner
+  // one the line asks TINNOX (6e, accepted), and never to pay, because that licence is on its way.
+  const { payInvoice } = org;
+  const ask = (
+    what: 'trial' | 'licence',
+    next: number | null,
+    nextWord: string,
+    pay: string | null,
+  ): string => {
     if (next !== null) return `${nextWord} starts on ${longDate(sydneyDateOf(next))}.`;
-    return what === 'trial' ? 'Ask TINNOX for a licence.' : 'To renew, ask TINNOX.';
+    return pay ?? (what === 'trial' ? 'Ask TINNOX for a licence.' : 'To renew, ask TINNOX.');
   };
   const askAfterHold = (what: 'trial' | 'licence', hold: number): string => {
     const next = nextStartOf(org, -Infinity);
-    return ask(what, next !== null && next > hold ? next : null, 'The next licence');
+    const pay = payInvoice === null || next !== null ? null : LICENCE_PAY_TO_START;
+    return ask(what, next !== null && next > hold ? next : null, 'The next licence', pay);
   };
   const until = (what: 'trial' | 'licence'): string =>
     what === 'trial' ? 'until a licence starts' : 'until the licence is renewed';
@@ -300,6 +336,12 @@ export function licenceNoticeEmail(
       const trial = coverKindOf(org.grants, org.now) === 'trial';
       const what = trial ? 'trial' : 'licence';
       const when = days <= 1 ? 'today' : `in ${String(days)} days`;
+      const pay =
+        payInvoice === null
+          ? null
+          : trial
+            ? LICENCE_PAY_TO_KEEP_GOING
+            : payToRenew(first.kind, payInvoice);
       subject = `Your TINNOX CMS ${what} ends ${when}`;
       body = [
         ...label,
@@ -307,7 +349,7 @@ export function licenceNoticeEmail(
         `Screens licensed: ${String(state.limit)}`,
         '',
         `After that day nothing can be changed in TINNOX CMS ${until(what)}. Screens keep playing for at least 30 days after we e-mail that it has ended.`,
-        ask(what, nextStartOf(org, first.about), trial ? 'A licence' : 'The next licence'),
+        ask(what, nextStartOf(org, first.about), trial ? 'A licence' : 'The next licence', pay),
       ];
       break;
     }
@@ -516,16 +558,27 @@ export const STAFF_FOOTER =
 // The staff e-mails' words are final (item 45, decision 23, 2026-12-22). The subjects are fixed
 // text: an organisation's name is customer text and goes only at the end of a line of the body.
 
-/** The kinds whose e-mail staff get a copy of (section 4.3 item 1), and what its line says. */
+/**
+ * The kinds whose e-mail staff get a copy of (section 4.3 item 1), and what its line says; and
+ * `first_ending`, the first "ends" warning about an end, whose line reminds staff to send the next
+ * invoice (docs/licence-stripe-design.md section 9). It never says that the licence can be paid from
+ * that day: that is false for a monthly licence whose last day staff moved later.
+ */
 const COPY_TEXT = {
   ended: "'licence or trial has ended' e-mail sent",
   held: "'screens now show a holding screen' e-mail sent",
   parked_held: "'parked screens now show a holding screen' e-mail sent",
+  first_ending:
+    "first 'licence or trial ends' e-mail sent. If it pays through Stripe, send its next invoice now (by the month: not before the last 7 days of the licence it has paid for; licence-list shows its last day)",
 };
 export type StaffCopyKind = keyof typeof COPY_TEXT;
-export const isCopied = (kind: LicenceNoticeKind): kind is StaffCopyKind => kind in COPY_TEXT;
+export const isCopied = (kind: LicenceNoticeKind): kind is StaffCopyKind & LicenceNoticeKind =>
+  kind in COPY_TEXT;
 
-/** Staff's copy of the `ended`, `held` and `parked_held` e-mails of a run (section 4.3 item 1). */
+/**
+ * Staff's copy of the `ended`, `held` and `parked_held` e-mails of a run (section 4.3 item 1), and
+ * of each first "ends" warning.
+ */
 export function licenceStaffCopyEmail(
   copies: readonly (StaffLine & { readonly kind: StaffCopyKind })[],
 ): Omit<MailMessage, 'to'> {

@@ -1,6 +1,6 @@
 /**
- * Assembles the HTTP application: hardening, error envelope, and the four
- * route groups (operations, operator portal API, player protocol, public map API).
+ * Assembles the HTTP application: hardening, error envelope, and the five route groups
+ * (operations, operator portal API, player protocol, public map API, Stripe's messages).
  */
 import { randomUUID } from 'node:crypto';
 import type { Socket } from 'node:net';
@@ -37,6 +37,7 @@ import { registerPlayerRoutes } from './routes/player.ts';
 import { registerPushRoutes } from './routes/push.ts';
 import { registerReportRoutes } from './routes/reports.ts';
 import { registerScheduleRoutes } from './routes/schedules.ts';
+import { registerStripeWebhookRoute } from './routes/stripe-webhook.ts';
 import { registerTagRoutes } from './routes/tags.ts';
 import { registerWayfindingAppRoutes } from './routes/wayfinding-apps.ts';
 import { registerWayfindingClosureRoutes } from './routes/wayfinding-closures.ts';
@@ -184,6 +185,11 @@ export async function buildApp(
     },
     { prefix: MAP_PREFIX },
   );
+  // Stripe's server calls this one, with no session: the signature of each message is judged
+  // (docs/licence-stripe-design.md section 6.1). A group of its own, for its body reader.
+  await app.register(async (stripe) => {
+    registerStripeWebhookRoute(stripe, ctx);
+  });
   auditCheck.assertComplete();
 
   return app;

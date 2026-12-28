@@ -188,7 +188,7 @@ describe.each(READ_ONLY)('a read-only organisation (%s) as its Owner', (_state, 
     await expect.element(screen.getByTestId('settings-row-alerts')).toBeVisible();
     await expect.element(screen.getByTestId('settings-row-licence')).toBeVisible();
     expect(screen.getByTestId('settings-row-licence').element().textContent).toBe(
-      `Licence${'The organisation’s licences and the screens they cover. TINNOX writes them.'}${
+      `Licence${'The organisation’s licences and the screens they cover.'}${
         licence.state === 'tryout' ? 'Try-out' : 'Locked'
       }`,
     );

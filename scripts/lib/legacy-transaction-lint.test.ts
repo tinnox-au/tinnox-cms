@@ -143,6 +143,7 @@ describe('[B16] the legacy transaction API (AG-3.1, SCR-34)', { timeout: 30_000 
     'apps/api/src/config.ts',
     'apps/api/src/mail.ts',
     'apps/api/src/auth/oidc.ts',
+    'apps/api/src/billing/stripe.ts',
     'apps/api/src/media/rows.ts',
     // D25: the offline tools, with no exception.
     'scripts/provision-member.ts',
@@ -400,6 +401,7 @@ describe(
       'apps/api/src/routes/auth.ts',
       'apps/api/src/routes/licence-contacts.ts',
       'apps/api/src/routes/player.ts',
+      'apps/api/src/routes/stripe-webhook.ts',
       'scripts/lib/org-feature.ts',
       'scripts/lib/player-update.ts',
       'scripts/lib/provision.ts',
@@ -458,7 +460,7 @@ describe(
       ]);
     });
 
-    it('lists seven files, each with its reason, and each still imports changePreOrg', async () => {
+    it('lists eight files, each with its reason, and each still imports changePreOrg', async () => {
       const list = await exported('PRE_ORG_CHANGE_FILES');
       expect(Object.keys(list as object).sort()).toEqual(PRE_ORG);
       for (const [file, reason] of Object.entries(list as object)) {
@@ -475,6 +477,64 @@ describe(
     });
   },
 );
+
+// The database takes the word of licenceGrantPaid's caller for what Stripe says of an invoice
+// (docs/licence-stripe-design.md section 5.2), so only the route that reads the invoice back from
+// Stripe may import it.
+describe('[B26.10] the writer of a paid licence', { timeout: 30_000 }, () => {
+  const WRITER = "import { licenceGrantPaid, readOrg, type PaidInvoice } from '@tinnox/db';";
+  const REFUSED =
+    /^'licenceGrantPaid' import from '@tinnox\/db' is restricted from being used by a pattern\. licenceGrantPaid writes a licence on its caller's word about a paid Stripe invoice .*, so only the route that read the invoice back from Stripe imports it \(PAID_LICENCE_FILES in eslint\.config\.js\)\. .* as a new entry of PAID_LICENCE_FILES with its reason\.$/;
+  const CALLERS = ['apps/api/src/routes/stripe-webhook.ts'];
+
+  it.each([
+    'apps/api/src/routes/fixture.ts',
+    'apps/api/src/billing/stripe.ts',
+    // Files of the other lists: a place on one of those is none on this.
+    'apps/api/src/routes/licence-contacts.ts',
+    'apps/api/src/routes/map.ts',
+    'apps/api/src/licence-notices.ts',
+    'scripts/lib/provision.ts',
+    'scripts/fixture.mjs',
+  ])('is refused in %s, which keeps the rest of the entry', async (path) => {
+    expect(await flagged(path, WRITER, IMPORTS)).toEqual([expect.stringMatching(REFUSED)]);
+  });
+
+  it('is refused under another name and as a re-export', async () => {
+    for (const code of [
+      "import { licenceGrantPaid as pay } from '@tinnox/db';",
+      "export { licenceGrantPaid } from '@tinnox/db';",
+    ]) {
+      expect(await flagged('apps/api/src/routes/fixture.ts', code, IMPORTS), code).toEqual([
+        expect.stringMatching(REFUSED),
+      ]);
+    }
+  });
+
+  it.each([
+    ...CALLERS,
+    'apps/api/src/routes/fixture.test.ts',
+    'apps/api/test/fixture.integration.test.ts',
+    'tests/integration/fixture.test.ts',
+  ])('may be imported in %s', async (path) => {
+    expect(await flagged(path, WRITER, IMPORTS)).toEqual([]);
+  });
+
+  it('lists one file, with its reason, and it still imports the writer', async () => {
+    const list = await exported('PAID_LICENCE_FILES');
+    expect(Object.keys(list as object)).toEqual(CALLERS);
+    for (const [file, reason] of Object.entries(list as object)) {
+      expect(typeof reason === 'string' && reason.length >= 60, `${file} needs its reason`).toBe(
+        true,
+      );
+      const imports = /import\s*\{([^}]*)\}\s*from\s*'@tinnox\/db';/.exec(source(file))?.[1] ?? '';
+      expect(
+        /\blicenceGrantPaid\b/.test(imports),
+        `${file} no longer imports licenceGrantPaid: remove it from PAID_LICENCE_FILES in eslint.config.js`,
+      ).toBe(true);
+    }
+  });
+});
 
 // SCR-34 (adoption plan step 20, review): changePreOrg and changeOrgAsMigrator hold a change to
 // an AuditStatement, so who can make one is the rule, as it is for a permit.

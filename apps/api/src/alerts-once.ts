@@ -115,6 +115,7 @@ async function main(): Promise<number> {
       staffEmails: config.licenceStaffEmails,
       production,
       holdsOff: config.licenceHoldsOff,
+      stripe: config.stripe !== null,
       logger,
     };
     try {

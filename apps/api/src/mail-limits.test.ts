@@ -54,6 +54,8 @@ describe.each([
     expect(ended).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     await pending;
-    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'ETIMEDOUT' }));
+    expect(ended).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: 'ETIMEDOUT', message: 'the mail server took too long' }),
+    );
   });
 });

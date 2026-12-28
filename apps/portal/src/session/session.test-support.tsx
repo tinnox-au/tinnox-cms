@@ -28,6 +28,8 @@ export const ACTIVE_LICENCE: LicenceSummary = {
   screens: { limit: 10, inUse: 0, drop: null },
   activeUntil: '2036-06-30T14:00:00.000Z',
   lockedSince: null,
+  paidUntil: null,
+  payInvoice: null,
   holdFrom: null,
   held: false,
   licences: [
@@ -50,6 +52,8 @@ export const TRYOUT_LICENCE: LicenceSummary = {
   screens: { limit: 0, inUse: 0, drop: null },
   activeUntil: null,
   lockedSince: null,
+  paidUntil: null,
+  payInvoice: null,
   holdFrom: null,
   held: false,
   licences: [],
@@ -65,6 +69,8 @@ export const LOCKED_LICENCE: LicenceSummary = {
   screens: { limit: 0, inUse: 3, drop: null },
   activeUntil: null,
   lockedSince: '2028-06-30T14:00:00.000Z',
+  paidUntil: null,
+  payInvoice: null,
   holdFrom: null,
   held: false,
   licences: [
@@ -168,6 +174,8 @@ export const TRIAL_LICENCE: LicenceSummary = {
   screens: { limit: 3, inUse: 2, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
+  paidUntil: null,
+  payInvoice: null,
   holdFrom: null,
   held: false,
   licences: [

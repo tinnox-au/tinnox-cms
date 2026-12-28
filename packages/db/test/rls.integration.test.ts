@@ -79,6 +79,8 @@ const TENANT_TABLES = [
   'wayfinding_link_day',
   'licence_contact',
   'licence_notice',
+  'licence_offer',
+  'billing_account',
 ] as const;
 /**
  * Rows that `createOrg` gives one organisation, where that is not exactly one:
@@ -87,9 +89,9 @@ const TENANT_TABLES = [
  * addresses come from the alert check and an Admin, TINNOX staff assign a display to an
  * update channel, emergency messages are sent by an Admin and acknowledged by a player,
  * play batches and their records come from a player, and a trigger adds the records up,
- * TINNOX staff grant a licence and record its licence contacts, and the notice job writes
- * notices, and an organisation has no wayfinding map, version, link,
- * closure or count of opens until it makes one, and so no map on a screen
+ * TINNOX staff grant a licence, record its licence contacts, and write its offers and its
+ * Stripe customer, and the notice job writes notices, and an organisation has no wayfinding
+ * map, version, link, closure or count of opens until it makes one, and so no map on a screen
  * (publication_map_asset).
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
@@ -117,6 +119,8 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   wayfinding_link_day: 0,
   licence_contact: 0,
   licence_notice: 0,
+  licence_offer: 0,
+  billing_account: 0,
 };
 const LOCKED_TABLES = [
   'session',

@@ -22,9 +22,11 @@ import {
   newestFirst,
   readLicenceState,
   readLicenceSummary,
+  readPayInvoice,
   screenLimitMessage,
   screenLimitOfClaim,
   type LicenceRow,
+  type OfferRow,
   emergencyRestrictedMessage,
   emergencyRestrictionOf,
   licenceRestricted,
@@ -56,6 +58,7 @@ function row(o: Partial<LicenceRow> & { from: number; to: number }): LicenceRow 
     ends_at: at(to),
     created_at: at(Math.min(from, 0)),
     reason: 'contract',
+    offer_id: null,
     ...rest,
   };
 }
@@ -121,13 +124,15 @@ describe('licenceSummaryOfRows', () => {
     const upcoming = row({ from: 335, to: 700, plan: 'custom', screens: 30 });
     const ended = row({ from: -400, to: -30 });
     const voided = row({ from: 2, to: 2 });
-    const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4, NO_HOLD);
+    const summary = licenceSummaryOfRows([ended, current, voided, upcoming], NOW, 4, NO_HOLD, null);
     expect(summary).toEqual({
       state: 'active',
       screens: { limit: 12, inUse: 4, drop: null },
       // The upcoming licence starts where the current one ends, so the cover runs on to its end.
       activeUntil: at(700).toISOString(),
       lockedSince: null,
+      paidUntil: null,
+      payInvoice: null,
       trial: false,
       holdFrom: null,
       held: false,
@@ -179,7 +184,7 @@ describe('licenceSummaryOfRows', () => {
 
   it("gives each listed licence the domain's status at the same now", () => {
     const rows = [row({ from: -5, to: 5 }), row({ from: -9, to: -5 }), row({ from: 9, to: 9 })];
-    const summary = licenceSummaryOfRows(rows, NOW, 0, NO_HOLD);
+    const summary = licenceSummaryOfRows(rows, NOW, 0, NO_HOLD, null);
     const byNumber = new Map(rows.map((r) => [r.licence_number, r]));
     for (const item of summary.licences) {
       const source = byNumber.get(item.number);
@@ -194,7 +199,7 @@ describe('licenceSummaryOfRows', () => {
     const voids = Array.from({ length: LICENCE_SUMMARY_MAX + 5 }, (_, i) =>
       row({ from: -2000 + i, to: -2000 + i }),
     );
-    const summary = licenceSummaryOfRows([counting, ...voids], NOW, 0, NO_HOLD);
+    const summary = licenceSummaryOfRows([counting, ...voids], NOW, 0, NO_HOLD, null);
     expect(summary.licences).toHaveLength(LICENCE_SUMMARY_MAX);
     expect(summary.licences.map((item) => item.number)).not.toContain(counting.licence_number);
     expect(summary.licences.map((item) => item.number)).toEqual(
@@ -212,11 +217,13 @@ describe('licenceSummaryOfRows', () => {
   });
 
   it('says tryout with no licence, and locked since the latest end once all have ended', () => {
-    expect(licenceSummaryOfRows([], NOW, 0, NO_HOLD)).toEqual({
+    expect(licenceSummaryOfRows([], NOW, 0, NO_HOLD, null)).toEqual({
       state: 'tryout',
       screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
+      paidUntil: null,
+      payInvoice: null,
       trial: false,
       holdFrom: null,
       held: false,
@@ -227,6 +234,7 @@ describe('licenceSummaryOfRows', () => {
       NOW,
       3,
       NO_HOLD,
+      null,
     );
     expect(summary).toMatchObject({
       state: 'locked',
@@ -240,20 +248,21 @@ describe('licenceSummaryOfRows', () => {
     const base = row({ from: -100, to: 300, screens: 20 });
     const topUp = (to: number) => row({ from: -10, to, screens: 5 });
     // 25 in use on 25 licences: the top-up's end parks 5.
-    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 25, NO_HOLD).screens).toEqual({
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 25, NO_HOLD, null).screens).toEqual({
       limit: 25,
       inUse: 25,
       drop: { at: at(14).toISOString(), limit: 20 },
     });
     // 15 days ahead is past the notice: nothing yet.
-    expect(licenceSummaryOfRows([base, topUp(15)], NOW, 25, NO_HOLD).screens.drop).toBeNull();
+    expect(licenceSummaryOfRows([base, topUp(15)], NOW, 25, NO_HOLD, null).screens.drop).toBeNull();
     // Screens that still fit: no drop to announce.
-    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 20, NO_HOLD).screens.drop).toBeNull();
+    expect(licenceSummaryOfRows([base, topUp(14)], NOW, 20, NO_HOLD, null).screens.drop).toBeNull();
     // The end of all cover is the lock, which activeUntil announces.
-    expect(licenceSummaryOfRows([topUp(10)], NOW, 5, NO_HOLD).screens.drop).toBeNull();
+    expect(licenceSummaryOfRows([topUp(10)], NOW, 5, NO_HOLD, null).screens.drop).toBeNull();
     expect(
-      LicenceSummarySchema.safeParse(licenceSummaryOfRows([base, topUp(14)], NOW, 25, NO_HOLD))
-        .success,
+      LicenceSummarySchema.safeParse(
+        licenceSummaryOfRows([base, topUp(14)], NOW, 25, NO_HOLD, null),
+      ).success,
     ).toBe(true);
   });
 
@@ -273,47 +282,51 @@ describe('licenceSummaryOfRows', () => {
       notices: [ended(at(-10), new Date(at(-10).getTime() + 3_600_000))],
       holdsOff: false,
     };
-    const before = licenceSummaryOfRows(rows, NOW, 2, told);
+    const before = licenceSummaryOfRows(rows, NOW, 2, told, null);
     expect(before).toMatchObject({ state: 'locked', holdFrom: H, held: false });
     expect(LicenceSummarySchema.safeParse(before).success).toBe(true);
-    expect(licenceSummaryOfRows(rows, new Date(Date.parse(H) - 1), 2, told)).toMatchObject({
+    expect(licenceSummaryOfRows(rows, new Date(Date.parse(H) - 1), 2, told, null)).toMatchObject({
       held: false,
     });
-    expect(licenceSummaryOfRows(rows, new Date(H), 2, told)).toMatchObject({
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, told, null)).toMatchObject({
       holdFrom: H,
       held: true,
     });
     // Holds off: neither, so the banner reads as before the hold (section 6.9).
-    expect(licenceSummaryOfRows(rows, new Date(H), 2, { ...told, holdsOff: true })).toMatchObject({
+    expect(
+      licenceSummaryOfRows(rows, new Date(H), 2, { ...told, holdsOff: true }, null),
+    ).toMatchObject({
       holdFrom: null,
       held: false,
     });
     // An `ended` about an earlier lock, or none handed over: nothing to rest on.
     const earlier = { notices: [ended(at(-60), at(-60))], holdsOff: false };
-    expect(licenceSummaryOfRows(rows, new Date(H), 2, earlier)).toMatchObject({
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, earlier, null)).toMatchObject({
       holdFrom: null,
       held: false,
     });
-    expect(licenceSummaryOfRows(rows, new Date(H), 2, NO_HOLD)).toMatchObject({
+    expect(licenceSummaryOfRows(rows, new Date(H), 2, NO_HOLD, null)).toMatchObject({
       holdFrom: null,
       held: false,
     });
     // Active, or try-out: no organisation hold, whatever the notices.
     const active = [row({ from: -10, to: 300 })];
-    expect(licenceSummaryOfRows(active, new Date(H), 2, told)).toMatchObject({
+    expect(licenceSummaryOfRows(active, new Date(H), 2, told, null)).toMatchObject({
       holdFrom: null,
       held: false,
     });
   });
 
   it('[B26.5] carries no staff field: exactly the keys of the contract', () => {
-    const summary = licenceSummaryOfRows([row({ from: -1, to: 1 })], NOW, 0, NO_HOLD);
+    const summary = licenceSummaryOfRows([row({ from: -1, to: 1 })], NOW, 0, NO_HOLD, null);
     expect(Object.keys(summary).sort()).toEqual([
       'activeUntil',
       'held',
       'holdFrom',
       'licences',
       'lockedSince',
+      'paidUntil',
+      'payInvoice',
       'screens',
       'state',
       'trial',
@@ -331,8 +344,45 @@ describe('licenceSummaryOfRows', () => {
 
   it('refuses a plan this build does not know rather than list it', () => {
     expect(() =>
-      licenceSummaryOfRows([row({ from: -1, to: 1, plan: 'gold' })], NOW, 0, NO_HOLD),
+      licenceSummaryOfRows([row({ from: -1, to: 1, plan: 'gold' })], NOW, 0, NO_HOLD, null),
     ).toThrow(/plan/);
+  });
+});
+
+describe('the last day a payment bought, in the summary (docs/licence-stripe-design.md section 7.2)', () => {
+  const paidUntil = (...rows: LicenceRow[]) =>
+    licenceSummaryOfRows(rows, NOW, 0, NO_HOLD, null).paidUntil;
+  const paid = (from: number, to: number) =>
+    row({ from, to, reason: 'payment', offer_id: '00000000-0000-4000-8000-00000000000a' });
+
+  it('is the end of the cover when a paid licence ends it, now or once it has ended', () => {
+    expect(paidUntil(paid(-10, 20))).toBe(at(20).toISOString());
+    // The next month, paid ahead, and a licence on paper that a paid one carries on.
+    expect(paidUntil(paid(-10, 20), paid(20, 51))).toBe(at(51).toISOString());
+    expect(paidUntil(row({ from: -300, to: 20 }), paid(20, 51))).toBe(at(51).toISOString());
+    expect(paidUntil(paid(-40, -10))).toBe(at(-10).toISOString());
+    // A licence on paper that ends then too changes nothing.
+    expect(paidUntil(paid(-10, 20), row({ from: -300, to: 20 }))).toBe(at(20).toISOString());
+    // Paid during the trial, which still counts alone.
+    expect(paidUntil(row({ from: -2, to: 5, reason: 'trial' }), paid(5, 36))).toBe(
+      at(36).toISOString(),
+    );
+  });
+
+  it('is null when a licence on paper or a trial ends it, and in a try-out', () => {
+    expect(paidUntil(paid(-10, 20), row({ from: -10, to: 21 }))).toBeNull();
+    expect(paidUntil(paid(-40, -10), row({ from: -40, to: -9 }))).toBeNull();
+    // Paid for days that nothing joins to the cover.
+    expect(paidUntil(row({ from: -10, to: 20 }), paid(25, 55))).toBeNull();
+    expect(paidUntil(row({ from: -10, to: 20, reason: 'trial' }))).toBeNull();
+    expect(paidUntil(row({ from: -40, to: -10, reason: 'trial' }))).toBeNull();
+    expect(paidUntil()).toBeNull();
+    expect(paidUntil(paid(5, 35))).toBeNull();
+  });
+
+  it('passes over a void licence, also one voided at the very end of the cover', () => {
+    expect(paidUntil(row({ from: -10, to: 20 }), paid(20, 20))).toBeNull();
+    expect(paidUntil(row({ from: -40, to: -10 }), paid(-10, -10))).toBeNull();
   });
 });
 
@@ -340,7 +390,7 @@ describe('a trial in the summary (docs/licence-trials-design.md section 4.2)', (
   it('marks a trial as a trial while it alone counts, and each item by its kind, never its reason', () => {
     const trial = row({ from: -2, to: 5, screens: 3, reason: 'trial' });
     const coming = row({ from: 5, to: 365, screens: 2 });
-    const summary = licenceSummaryOfRows([trial, coming], NOW, 0, NO_HOLD);
+    const summary = licenceSummaryOfRows([trial, coming], NOW, 0, NO_HOLD, null);
     expect(summary).toMatchObject({ state: 'active', trial: true, screens: { limit: 3 } });
     expect(summary.licences.map((item) => [item.number, item.kind])).toEqual([
       [coming.licence_number, 'licence'],
@@ -353,7 +403,7 @@ describe('a trial in the summary (docs/licence-trials-design.md section 4.2)', (
   it('is not a trial while a licence counts beside it, and is one when locked after a trial alone', () => {
     const trial = row({ from: -2, to: 5, screens: 3, reason: 'trial' });
     expect(
-      licenceSummaryOfRows([trial, row({ from: -1, to: 365, screens: 2 })], NOW, 0, NO_HOLD),
+      licenceSummaryOfRows([trial, row({ from: -1, to: 365, screens: 2 })], NOW, 0, NO_HOLD, null),
     ).toMatchObject({ state: 'active', trial: false, screens: { limit: 5 } });
     expect(
       licenceSummaryOfRows(
@@ -361,9 +411,10 @@ describe('a trial in the summary (docs/licence-trials-design.md section 4.2)', (
         NOW,
         0,
         NO_HOLD,
+        null,
       ),
     ).toMatchObject({ state: 'locked', trial: true });
-    expect(licenceSummaryOfRows([], NOW, 0, NO_HOLD).trial).toBe(false);
+    expect(licenceSummaryOfRows([], NOW, 0, NO_HOLD, null).trial).toBe(false);
     expect(licenceStateOfRows([trial], NOW)).toMatchObject({ state: 'active', trial: true });
   });
 });
@@ -391,6 +442,7 @@ describe('the handle the reads take (SCR-34)', () => {
   it('is the read-only one, so the session and a write both call them', () => {
     expectTypeOf(readLicenceState).parameter(0).toEqualTypeOf<OrgReadTx>();
     expectTypeOf(readLicenceSummary).parameter(0).toEqualTypeOf<OrgReadTx>();
+    expectTypeOf(readPayInvoice).parameter(0).toEqualTypeOf<OrgReadTx>();
     const inAChange = async (write: OrgTx): Promise<void> => {
       await readLicenceState(write, NOW);
     };
@@ -401,8 +453,15 @@ describe('the handle the reads take (SCR-34)', () => {
 describe('the reads on a connection', () => {
   const ORG = testOrgId('00000000-0000-4000-8000-000000000001');
 
-  /** A pool whose transaction answers the licence read with `rows` and the count with `inUse`. */
-  function poolAnswering(rows: readonly LicenceRow[], inUse: number) {
+  /**
+   * A pool whose transaction answers the licence read with `rows`, the count with `inUse` and the
+   * read of the offers with `offers`.
+   */
+  function poolAnswering(
+    rows: readonly LicenceRow[],
+    inUse: number,
+    offers: readonly OfferRow[] = [],
+  ) {
     const sent: string[] = [];
     const pool = {
       connect: () =>
@@ -413,6 +472,7 @@ describe('the reads on a connection', () => {
           query: (text: string) => {
             sent.push(text);
             if (text.includes('FROM licence_grant')) return Promise.resolve({ rows: [...rows] });
+            if (text.includes('FROM licence_offer')) return Promise.resolve({ rows: [...offers] });
             if (text.includes('sec.screens_in_use'))
               return Promise.resolve({ rows: [{ in_use: inUse }] });
             return Promise.resolve({ rows: [] });
@@ -455,7 +515,7 @@ describe('the reads on a connection', () => {
   it('readLicenceSummary gives the same state, the count read on the same handle, and the list', async () => {
     const { db, sent } = poolAnswering(rows, 6);
     const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, NOW, false));
-    expect(summary).toEqual(licenceSummaryOfRows(rows, NOW, 6, NO_HOLD));
+    expect(summary).toEqual(licenceSummaryOfRows(rows, NOW, 6, NO_HOLD, null));
     expect(summary).toMatchObject({ state: 'active', screens: { limit: 9, inUse: 6 } });
     expect(sent.some((text) => text.includes('sec.screens_in_use'))).toBe(true);
     expect(sent.some((text) => text.includes('licence_notice'))).toBe(false);
@@ -468,6 +528,98 @@ describe('the reads on a connection', () => {
     expect(notices[0]).toMatch(/WHERE org_id = app_org_id\(\) AND kind = 'ended'/);
     await readOrg(db, ORG, (tx) => readLicenceSummary(tx, later, true));
     expect(sent.filter((text) => text.includes('licence_notice'))).toHaveLength(1);
+  });
+
+  /** An open monthly offer written today, which names no first day, unless `o` differs. */
+  const offer = (o: Partial<OfferRow> = {}): OfferRow => ({
+    id: '00000000-0000-4000-8000-00000000000a',
+    interval: 'month',
+    not_before: null,
+    follows_offer_id: null,
+    created_at: at(0),
+    withdrawn_at: null,
+    ...o,
+  });
+  const payInvoice = async (licences: readonly LicenceRow[], ...offers: OfferRow[]) => {
+    const { db } = poolAnswering(licences, 0, offers);
+    return readOrg(db, ORG, (tx) => readPayInvoice(tx, licences, NOW));
+  };
+
+  it('readPayInvoice hands the rule every fact it asks for (renewalByInvoice)', async () => {
+    const [first, second] = [offer().id, '00000000-0000-4000-8000-00000000000b'];
+    expect(await payInvoice([])).toBeNull();
+    expect(await payInvoice([], offer())).toBe('month');
+    expect(await payInvoice([], offer({ interval: 'year' }))).toBe('year');
+    expect(await payInvoice([], offer({ withdrawn_at: at(-1) }))).toBeNull();
+    // The offer of a licence, and the offer that one follows.
+    const paidTo = (day: number) => row({ from: -20, to: day, reason: 'payment', offer_id: first });
+    expect(await payInvoice([paidTo(5)], offer())).toBe('month');
+    // Its next month is not taken yet (section 5.3).
+    expect(await payInvoice([paidTo(10)], offer())).toBeNull();
+    expect(await payInvoice([paidTo(5)], offer({ id: second }))).toBeNull();
+    const next = { id: second, interval: 'year', follows_offer_id: first } as const;
+    expect(await payInvoice([paidTo(10)], offer({ withdrawn_at: at(-1) }), offer(next))).toBe(
+      'year',
+    );
+    // The first day.
+    const paper = row({ from: -300, to: 10 });
+    expect(await payInvoice([paper], offer({ not_before: at(10) }))).toBe('month');
+    expect(await payInvoice([paper], offer({ not_before: at(9) }))).toBeNull();
+    // When each was written: a licence that ran then makes the offer one for extra screens.
+    const ended = (days: number) => row({ from: -30, to: -3, created_at: at(days) });
+    expect(await payInvoice([ended(-6)], offer({ created_at: at(-5) }))).toBeNull();
+    expect(await payInvoice([ended(-4)], offer({ created_at: at(-5) }))).toBe('month');
+    expect(await payInvoice([ended(-6)], offer({ created_at: at(-2) }))).toBe('month');
+    // A trial alone counts, which the reason says.
+    expect(await payInvoice([row({ from: -2, to: 5, reason: 'trial' })], offer())).toBe('month');
+    // A row the database cannot give is refused, not read as no offer.
+    await expect(
+      payInvoice([], offer({ created_at: new Date(Number.NaN) })),
+    ).rejects.toBeInstanceOf(RangeError);
+  });
+
+  it("the session reads the organisation's offers by their interval and dates alone, and answers no offer's id", async () => {
+    const paid = row({ from: -20, to: 10, reason: 'payment', offer_id: offer().id });
+    const { db, sent } = poolAnswering([paid], 1, [offer({ not_before: at(10) })]);
+    const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, NOW, false));
+    expect(summary).toMatchObject({ paidUntil: at(10).toISOString(), payInvoice: 'month' });
+    expect(LicenceSummarySchema.safeParse(summary).success).toBe(true);
+    expect(JSON.stringify(summary)).not.toContain(offer().id);
+    const reads = sent.filter((text) => text.includes('licence_offer'));
+    expect(reads).toHaveLength(1);
+    // Withdrawn offers too, and each of them: the rule asks what stood beside an offer.
+    expect(reads[0]).toMatch(/WHERE org_id = app_org_id\(\)\s*$/);
+    expect(reads[0]).not.toMatch(
+      /\*|plan|screens|amount|currency|transfer|purchase|request_ref|created_by/,
+    );
+    // The write gate asks for no offer.
+    await readOrg(db, ORG, (tx) => readLicenceState(tx, NOW));
+    expect(sent.filter((text) => text.includes('licence_offer'))).toHaveLength(1);
+  });
+
+  it('the session hands the rule the licences that have ended and those that are void', async () => {
+    const ended = row({ from: -30, to: -3, created_at: at(-30) });
+    const voided = row({ from: -4, to: -4, created_at: at(-10) });
+    for (const [licences, written] of [
+      [[ended], -5],
+      [[ended, voided], -2],
+    ] as const) {
+      const { db } = poolAnswering(licences, 0, [offer({ created_at: at(written) })]);
+      const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, NOW, true));
+      expect(summary).toMatchObject({ state: 'locked', payInvoice: null });
+    }
+  });
+
+  it('the session judges the offers by the clock it is handed', async () => {
+    // An offer written once the cover had ended renews it, and none does while it still runs.
+    const { db } = poolAnswering([row({ from: -300, to: -1 })], 0, [offer()]);
+    for (const [now, answer] of [
+      [at(-2), { state: 'active', payInvoice: null }],
+      [NOW, { state: 'locked', payInvoice: 'month' }],
+    ] as const) {
+      const summary = await readOrg(db, ORG, (tx) => readLicenceSummary(tx, now, true));
+      expect(summary).toMatchObject(answer);
+    }
   });
 
   it('loadStatusViews reads the notices only while a rule can hold: locked or a screen parked, holds on', async () => {

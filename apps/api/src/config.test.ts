@@ -14,6 +14,7 @@ import {
   REVIEWED_SMTP_HOSTS,
   RUNTIME_ENV_NAMES,
   runtimeEnv,
+  unheardPaymentsProblem,
   type LoadConfigOptions,
 } from './config.ts';
 
@@ -767,6 +768,159 @@ describe('[B17] production mail host (D23, DEC-13)', () => {
         ).toEqual([]);
       }
     }
+  });
+});
+
+describe('payments through Stripe (docs/licence-stripe-design.md section 13, item 14)', () => {
+  // Made up, and joined at run time: the secret scan reads the whole history, so nothing that
+  // looks like a key or a secret of Stripe stands here. The part that would be secret is a letter
+  // that no problem text holds and a digit.
+  const key = (mode: string): string => ['rk', mode, 'Z9'.repeat(50)].join('_');
+  const secret = (length: number): string =>
+    ['whsec', 'Z9'.repeat(length).slice(0, length)].join('_');
+  const sandbox = {
+    STRIPE_SECRET_KEY: key('test'),
+    STRIPE_WEBHOOK_SECRET: secret(24),
+    STRIPE_MODE: 'test',
+  };
+  const live = { ...sandbox, STRIPE_SECRET_KEY: key('live'), STRIPE_MODE: 'live' };
+  const incomplete =
+    'STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_MODE must be set together, and STRIPE_WEBHOOK_SECRET_NEXT only with them';
+  const otherMode = 'STRIPE_SECRET_KEY must be a key of the mode that STRIPE_MODE names';
+  const liveElsewhere =
+    'STRIPE_MODE must be test unless NODE_ENV=production: only production may take real payments';
+
+  it('is off while its four settings are unset or blank, and the API reads all four', () => {
+    const names = [
+      'STRIPE_SECRET_KEY',
+      'STRIPE_WEBHOOK_SECRET',
+      'STRIPE_WEBHOOK_SECRET_NEXT',
+      'STRIPE_MODE',
+    ];
+    for (const name of names) expect(RUNTIME_ENV_NAMES).toContain(name);
+    const blank = Object.fromEntries(names.map((name) => [name, ' ']));
+    for (const base of [development, production]) {
+      expect(loadConfig(base).stripe).toBeNull();
+      expect(loadConfig({ ...base, ...blank }).stripe).toBeNull();
+    }
+  });
+
+  it('reads the key, the secret and the mode, and the next secret after the current one', () => {
+    expect(loadConfig({ ...development, ...sandbox }).stripe).toEqual({
+      mode: 'test',
+      secretKey: key('test'),
+      webhookSecrets: [secret(24)],
+    });
+    expect(
+      loadConfig({ ...development, ...sandbox, STRIPE_WEBHOOK_SECRET_NEXT: secret(64) }).stripe
+        ?.webhookSecrets,
+    ).toEqual([secret(24), secret(64)]);
+  });
+
+  it('refuses every incomplete set, the next secret alone included', () => {
+    const settings = Object.entries({ ...sandbox, STRIPE_WEBHOOK_SECRET_NEXT: secret(64) });
+    // Each number from 1 to 15 is one choice of the four: its binary digits say which are set.
+    for (let choice = 1; choice < 2 ** settings.length; choice += 1) {
+      const chosen = Object.fromEntries(settings.filter((_, i) => (choice >> i) % 2 === 1));
+      const complete = Object.keys(sandbox).every((name) => name in chosen);
+      expect(problems({ ...development, ...chosen }), Object.keys(chosen).join(' ')).toEqual(
+        complete ? [] : [incomplete],
+      );
+    }
+  });
+
+  it('refuses a key of the other mode, both ways', () => {
+    // In production mode, which takes either mode of Stripe, so that this rule alone is broken.
+    expect(problems({ ...production, ...sandbox, STRIPE_MODE: 'live' })).toEqual([otherMode]);
+    expect(problems({ ...production, ...live, STRIPE_MODE: 'test' })).toEqual([otherMode]);
+    expect(problems({ ...development, ...live, STRIPE_MODE: 'test' })).toEqual([otherMode]);
+    const named = { ...live, STRIPE_SECRET_KEY: `${key('live')}test`, STRIPE_MODE: 'test' };
+    expect(problems({ ...production, ...named })).toEqual([otherMode]);
+  });
+
+  it('takes the live mode in production alone, and the test mode there too', () => {
+    expect(loadConfig({ ...production, ...live }).stripe?.mode).toBe('live');
+    // The test server runs in production mode as well.
+    expect(loadConfig({ ...production, ...sandbox }).stripe?.mode).toBe('test');
+    for (const mode of ['development', 'test']) {
+      expect(problems({ ...development, NODE_ENV: mode, ...live }), mode).toEqual([liveElsewhere]);
+    }
+  });
+
+  it('names every rule that is broken at once', () => {
+    const { STRIPE_WEBHOOK_SECRET: _removed, ...withoutSecret } = sandbox;
+    expect(problems({ ...development, ...withoutSecret, STRIPE_MODE: 'live' })).toEqual([
+      incomplete,
+      otherMode,
+      liveElsewhere,
+    ]);
+  });
+
+  it('takes a key with limited permissions only, not one with full access (sk_)', () => {
+    for (const value of [
+      ['sk', 'test', 'Z'.repeat(24)].join('_'),
+      `Z${key('test')}`,
+      'rk_test_',
+      `${key('test')} Z`,
+      `${key('test')}\nZ`,
+    ]) {
+      expect(problems({ ...development, ...sandbox, STRIPE_SECRET_KEY: value }), value).toEqual([
+        'STRIPE_SECRET_KEY must be a key of Stripe with limited permissions: rk_test_ or rk_live_ and the rest of it, with no space',
+      ]);
+    }
+  });
+
+  it('takes a signing secret only with whsec_ and at least 24 characters after it', () => {
+    for (const name of ['STRIPE_WEBHOOK_SECRET', 'STRIPE_WEBHOOK_SECRET_NEXT']) {
+      for (const value of [secret(23), `Z${secret(24)}`, `${secret(24)} Z`]) {
+        const what = `${name}=${value}`;
+        expect(problems({ ...development, ...sandbox, [name]: value }), what).toEqual([
+          `${name} must be a signing secret of Stripe: whsec_ and at least 24 more characters, with no space`,
+        ]);
+      }
+    }
+  });
+
+  it('refuses a third mode', () => {
+    for (const value of ['sandbox', 'TEST']) {
+      const found = problems({ ...development, ...sandbox, STRIPE_MODE: value });
+      expect(found, value).toEqual([expect.stringMatching(/^STRIPE_MODE /)]);
+    }
+  });
+
+  it('never puts any part of a value in a problem text', () => {
+    for (const [rule, env] of [
+      ['an incomplete set', { ...sandbox, STRIPE_MODE: '' }],
+      ['a key of the other mode', { ...live, STRIPE_MODE: 'test' }],
+      ['the live mode', live],
+      [
+        'the shape of each value',
+        {
+          STRIPE_SECRET_KEY: ['sk', 'test', 'Z'.repeat(24)].join('_'),
+          STRIPE_WEBHOOK_SECRET: secret(23),
+          STRIPE_WEBHOOK_SECRET_NEXT: secret(23),
+          STRIPE_MODE: 'Z',
+        },
+      ],
+    ] as const) {
+      const text = problems({ ...development, ...env }).join(' ');
+      expect(text, rule).toContain('STRIPE_');
+      expect(text, rule).not.toContain('Z');
+    }
+  });
+
+  it('says that nobody will be told of a refused payment, unless there are a mail server and a staff address', () => {
+    const mailServer = { SMTP_HOST: 'smtp.example.com', MAIL_FROM: 'alerts@example.com' };
+    const staff = { LICENCE_STAFF_EMAILS: 'staff@example.com' };
+    const said = (env: Record<string, string>): string | null =>
+      unheardPaymentsProblem(loadConfig({ ...development, ...env }));
+    const unheard =
+      'the STRIPE_ settings are set, but SMTP_HOST or LICENCE_STAFF_EMAILS is not: nobody will be told of a refused payment';
+    for (const env of [{}, mailServer, staff]) {
+      expect(said({ ...sandbox, ...env }), Object.keys(env).join(' ')).toBe(unheard);
+      expect(said(env), `no payments, ${Object.keys(env).join(' ')}`).toBeNull();
+    }
+    expect(said({ ...sandbox, ...mailServer, ...staff })).toBeNull();
   });
 });
 

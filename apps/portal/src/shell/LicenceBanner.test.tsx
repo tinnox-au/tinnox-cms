@@ -268,6 +268,119 @@ const READS: readonly {
   },
 ];
 
+const PAY =
+  'Pay the invoice from TINNOX. Stripe sends it. If you have not received it, or have already paid it, ask TINNOX.';
+
+/**
+ * A customer whose next invoice renews the licence (docs/licence-stripe-design.md section 8.2): an
+ * Owner and an Admin read the step `pays` in the place of the one that asks TINNOX. An Editor (who
+ * can ask, `who`) and a Viewer read what they do without an invoice.
+ */
+const PAYS: readonly {
+  readonly state: string;
+  readonly licence: LicenceSummary;
+  readonly title: string;
+  readonly fact: string;
+  readonly pays: string;
+  readonly who: string;
+}[] = [
+  {
+    state: 'try-out',
+    licence: { ...TRYOUT_LICENCE, payInvoice: 'month' },
+    title: 'Try-out',
+    fact: TRYOUT_FACT,
+    pays: PAY,
+    who: 'to switch it on.',
+  },
+  {
+    state: 'trial',
+    licence: { ...TRIAL_LICENCE, payInvoice: 'month' },
+    title: 'Trial',
+    fact: TRIAL_FACT,
+    pays: 'To keep going, pay the invoice from TINNOX. Stripe sends it. If you have not received it, ask TINNOX.',
+    who: 'for a licence.',
+  },
+  {
+    state: 'trial ended',
+    licence: { ...TRIAL_ENDED_LICENCE, payInvoice: 'month' },
+    title: 'Trial ended',
+    fact: TRIAL_ENDED_FACT,
+    pays: PAY,
+    who: 'for a licence.',
+  },
+  {
+    state: 'trial ended, warned of the hold',
+    licence: { ...TRIAL_WARNED_LICENCE, payInvoice: 'month' },
+    title: 'Trial ended',
+    fact: TRIAL_WARNED_FACT,
+    pays: `${PAY} ${TRIAL_BACK}`,
+    who: 'for a licence.',
+  },
+  {
+    state: 'trial ended, held',
+    licence: { ...TRIAL_HELD_LICENCE, payInvoice: 'month' },
+    title: 'Screens on hold',
+    fact: TRIAL_HELD_FACT,
+    pays: `${PAY} ${TRIAL_BACK}`,
+    who: 'for a licence.',
+  },
+  {
+    state: 'ending soon, a monthly offer',
+    licence: { ...ENDING_SOON_LICENCE, payInvoice: 'month' },
+    title: 'Licence ending soon',
+    fact: ENDING_FACT,
+    pays: 'To renew, pay the invoice for the next month. Stripe sends it for TINNOX. If you have not received it, ask TINNOX.',
+    who: 'to renew it.',
+  },
+  {
+    state: 'ending soon, a yearly offer',
+    licence: { ...ENDING_SOON_LICENCE, payInvoice: 'year' },
+    title: 'Licence ending soon',
+    fact: ENDING_FACT,
+    pays: 'To renew, pay the invoice for the next year. Stripe sends it for TINNOX. If you have not received it, ask TINNOX.',
+    who: 'to renew it.',
+  },
+  {
+    state: 'locked',
+    licence: { ...LOCKED_LICENCE, payInvoice: 'year' },
+    title: 'Licence ended',
+    fact: LOCKED_FACT,
+    pays: PAY,
+    who: 'to renew it.',
+  },
+  {
+    state: 'warned of the hold',
+    licence: { ...WARNED_LICENCE, payInvoice: 'year' },
+    title: 'Licence ended',
+    fact: WARNED_FACT,
+    pays: `${PAY} ${BACK}`,
+    who: 'to renew it.',
+  },
+  {
+    state: 'held',
+    licence: { ...HELD_LICENCE, payInvoice: 'year' },
+    title: 'Screens on hold',
+    fact: HELD_FACT,
+    pays: `${PAY} ${BACK}`,
+    who: 'to renew it.',
+  },
+];
+
+const EVERY_READING: typeof READS = [
+  ...READS,
+  ...PAYS.map(({ state, licence, title, fact, pays, who }) => ({
+    state: `${state}, with an invoice to pay`,
+    licence,
+    title,
+    text: {
+      owner: `${fact} ${pays}`,
+      admin: `${fact} ${pays}`,
+      editor: `${fact} ${WHO} ${who}`,
+      viewer: fact,
+    },
+  })),
+];
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(ENDING_SOON_NOW);
@@ -278,7 +391,7 @@ afterEach(() => {
 });
 
 describe('the licence banner (licence spec section 7)', () => {
-  for (const { state, licence, title, text } of READS) {
+  for (const { state, licence, title, text } of EVERY_READING) {
     for (const role of ROLES) {
       it(`${state}, as ${role}: the exact sentences, and a link to the Licence page`, async () => {
         const screen = await renderBanner(role, licence);

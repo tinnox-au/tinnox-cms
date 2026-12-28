@@ -24,6 +24,7 @@ import {
   HOLD_AFTER_NOTICE_DAYS,
   LICENCE_DROP_NAMES_MAX,
   LICENCE_HOLD_REMINDER_DAYS,
+  LICENCE_INTERVALS,
   LICENCE_STAFF_EMAILS_MAX,
   LICENCE_YEARLY_MIN_DAYS,
   LICENCE_CONFIRM_LINKS_MAX,
@@ -44,9 +45,14 @@ import {
   LicenceNumberSchema,
   LicenceReasonSchema,
   LicenceSummarySchema,
+  StaffLicenceReasonSchema,
   LICENCE_NOTICES_LISTED_MAX,
   STATUS_OF,
+  type LicenceGrantAuditDetail,
+  type LicenceInterval,
+  type LicenceReason,
   type LicenceSummary,
+  type StaffLicenceReason,
 } from './index.ts';
 
 const ok = (schema: { safeParse(v: unknown): { success: boolean } }, value: unknown) =>
@@ -67,6 +73,8 @@ const SUMMARY: LicenceSummary = {
   screens: { limit: 120, inUse: 37, drop: null },
   activeUntil: '2028-06-30T14:00:00.000Z',
   lockedSince: null,
+  paidUntil: null,
+  payInvoice: null,
   trial: false,
   holdFrom: null,
   held: false,
@@ -83,6 +91,7 @@ describe('licence lists and limits', () => {
       'hardware_included',
       'staff_exception',
       'trial',
+      'payment',
     ]);
     expect(LICENCE_STATES).toEqual(['tryout', 'active', 'locked']);
     expect(LICENCE_STATUSES).toEqual(['current', 'upcoming', 'ended', 'void']);
@@ -93,6 +102,14 @@ describe('licence lists and limits', () => {
       expect(ok(LicenceReasonSchema, reason), reason).toBe(true);
     for (const bad of ['staff_exceptions', 'Contract', ''])
       expect(ok(LicenceReasonSchema, bad), bad).toBe(false);
+  });
+
+  it('lets a staff command write every reason but payment', () => {
+    expect(StaffLicenceReasonSchema.options).toEqual(
+      LICENCE_REASONS.filter((reason) => reason !== 'payment'),
+    );
+    expect(ok(StaffLicenceReasonSchema, 'payment')).toBe(false);
+    expectTypeOf<StaffLicenceReason>().toEqualTypeOf<Exclude<LicenceReason, 'payment'>>();
   });
 
   it('pins the limits the design sets', () => {
@@ -171,6 +188,8 @@ describe('licence summary', () => {
         screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: null,
+        paidUntil: null,
+        payInvoice: null,
         trial: false,
         holdFrom: null,
         held: false,
@@ -204,6 +223,19 @@ describe('licence summary', () => {
     const { held: _held, ...withoutHeld } = held;
     expect(ok(LicenceSummarySchema, withoutFrom)).toBe(false);
     expect(ok(LicenceSummarySchema, withoutHeld)).toBe(false);
+  });
+
+  it('carries the last day a payment bought and what the next invoice buys (payment phase, sections 7.2 and 8.2)', () => {
+    const paid = { ...SUMMARY, paidUntil: SUMMARY.activeUntil, payInvoice: 'month' };
+    expect(ok(LicenceSummarySchema, paid)).toBe(true);
+    expect(ok(LicenceSummarySchema, { ...paid, paidUntil: '30 June' })).toBe(false);
+    // An offer's interval and no other word, so neither its id nor its price fits.
+    expect(LicenceSummarySchema.shape.payInvoice.unwrap().options).toEqual(LICENCE_INTERVALS);
+    expectTypeOf<LicenceSummary['payInvoice']>().toEqualTypeOf<LicenceInterval | null>();
+    const { paidUntil: _until, ...withoutUntil } = paid;
+    const { payInvoice: _invoice, ...withoutInvoice } = paid;
+    expect(ok(LicenceSummarySchema, withoutUntil)).toBe(false);
+    expect(ok(LicenceSummarySchema, withoutInvoice)).toBe(false);
   });
 
   it("carries an Owner's or Admin's contacts and notices sent, and nothing more of either (decision 22)", () => {
@@ -429,6 +461,13 @@ describe('the audit details of the licence actions', () => {
     expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, screens: 0 })).toBe(false);
     expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, startsAt: '2027-07-01' })).toBe(false);
     expect(ok(LicenceEndAuditDetailSchema, { ...END, how: 'extend' })).toBe(false);
+  });
+
+  it("takes every reason a staff command may write for the grant, and refuses a paid licence's", () => {
+    for (const reason of StaffLicenceReasonSchema.options)
+      expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, reason }), reason).toBe(true);
+    expect(ok(LicenceGrantAuditDetailSchema, { ...GRANT, reason: 'payment' })).toBe(false);
+    expectTypeOf<LicenceGrantAuditDetail['reason']>().toEqualTypeOf<StaffLicenceReason>();
   });
 });
 

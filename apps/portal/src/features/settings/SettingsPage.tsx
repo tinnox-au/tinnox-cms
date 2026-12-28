@@ -219,7 +219,7 @@ export function SettingsPage() {
           <SettingsRow
             icon={MonitorCheck}
             title="Licence"
-            description="The organisation’s licences and the screens they cover. TINNOX writes them."
+            description="The organisation’s licences and the screens they cover."
             value={
               <StatusPill tone={LICENCE_STATE_TONES[session.licence.state]}>
                 {licenceStateLabel(session.licence)}

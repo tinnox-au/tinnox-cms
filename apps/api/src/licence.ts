@@ -7,13 +7,14 @@
  * The date and state rules are packages/domain's (licenceStateOf, licenceStatusOf). Here are the
  * reads they are worked out from, the screen limit of a pairing claim and its refusal (S7), which
  * screens are parked (parkingOf), the limits on an emergency message, and the Licence page's
- * contacts and notices. It reads on the handle it is given, an
- * `OrgReadTx`, which the handle of a change also is, so the gate reads inside the write's own
- * transaction and the session inside its readOrg. The rows are the organisation's by row-level
- * security and `app_org_id()`, never by an id a caller chose. Only columns tinnox_app is granted
- * are read (0026, 0029, 0035): the reason only to tell a trial from a licence (docs/licence-
- * trials-design.md section 4.4), here and in holding.ts's one read, and it is never answered; the
- * request reference and the staff id stay in the row and the audit log.
+ * contacts and notices. It reads on the handle it is given, an `OrgReadTx`, which the handle of a
+ * change also is, so the gate reads inside the write's own transaction and the session inside its
+ * readOrg. The rows are the organisation's by row-level security and `app_org_id()`, never by an id
+ * a caller chose. Only columns tinnox_app is granted are read (0026, 0029, 0035 and the payment
+ * phase's): the reason only to tell a trial (docs/licence-trials-design.md section 4.4; also
+ * holding.ts's one read) or, here and in licence-notices.ts, a payment (docs/licence-stripe-design.md
+ * section 7.2), and it is never answered; the request reference and the staff id stay in the row and
+ * the audit log. Of an offer, its interval and dates (readPayInvoice): never its price or its terms.
  *
  * The clock is a parameter: the API's clock, `ctx.now()`, as every time decision of a route, so
  * the session and the gate judge by one clock and a test moves both with advanceClock.
@@ -27,6 +28,7 @@ import {
   LicencePlanSchema,
   type EmergencySeverity,
   type EmergencyTarget,
+  type LicenceInterval,
   type LicenceNoticeSent,
   type LicencePlan,
   type LicenceSummary,
@@ -35,9 +37,11 @@ import {
 import {
   holdDayOf,
   holdOfDay,
+  isVoid,
   licenceStateOf,
   licenceStatusOf,
   limitDropsOf,
+  renewalByInvoice,
   trialCoverOf,
   type LicenceGrant,
   type LicenceStateResult,
@@ -54,22 +58,71 @@ export interface LicenceRow {
   readonly starts_at: Date;
   readonly ends_at: Date;
   readonly created_at: Date;
-  /** Read only to tell a trial (`trial`) from a licence; never answered (section 4.4). */
+  /** Read only to tell a trial (`trial`) or a payment (`payment`); never answered (section 4.4). */
   readonly reason: string;
+  /** The offer whose payment wrote it, or null; read only for readPayInvoice, never answered. */
+  readonly offer_id: string | null;
 }
 
 /**
  * Every licence of the transaction's organisation. Unbounded on purpose: the state is worked out
- * over every row (a cap could drop the one that counts now), and only TINNOX staff write rows,
- * one per staff command with a request reference unique in the organisation, so an organisation
- * has a handful. The order is decided by `newestFirst`, not here.
+ * over every row (a cap could drop the one that counts now), and a row comes only from one staff
+ * command or one paid invoice of an offer staff wrote, so an organisation has a handful, and a
+ * dozen more for each year it pays by the month. The order is decided by `newestFirst`, not here.
  */
 async function licenceRows(tx: OrgReadTx): Promise<LicenceRow[]> {
   const { rows } = await tx.query<LicenceRow>(
-    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at, reason
+    `SELECT licence_number, plan, screens, starts_at, ends_at, created_at, reason, offer_id
      FROM licence_grant WHERE org_id = app_org_id()`,
   );
   return rows;
+}
+
+/** One row of licence_offer, as far as tinnox_app may read it (docs/licence-stripe-design.md section 4.1). */
+export interface OfferRow {
+  readonly id: string;
+  /** licence_offer_interval_known holds it to the contract's list. */
+  readonly interval: LicenceInterval;
+  readonly not_before: Date | null;
+  readonly follows_offer_id: string | null;
+  readonly created_at: Date;
+  readonly withdrawn_at: Date | null;
+}
+
+/**
+ * What the next invoice buys, a month or a year, when paying one continues or restarts the licence
+ * at `now`, or null: renewalByInvoice (docs/licence-stripe-design.md section 8.2) over `licences`,
+ * every licence row of the organisation read on `tx`, and every offer of it, withdrawn or not. A row
+ * of either comes only from a staff command or a paid invoice, so there are a handful. It says
+ * neither which offer nor that there is more than one.
+ */
+export async function readPayInvoice(
+  tx: OrgReadTx,
+  licences: readonly LicenceRow[],
+  now: Date,
+): Promise<LicenceInterval | null> {
+  const { rows } = await tx.query<OfferRow>(
+    `SELECT id, interval, not_before, follows_offer_id, created_at, withdrawn_at
+     FROM licence_offer WHERE org_id = app_org_id()`,
+  );
+  return renewalByInvoice(
+    {
+      licences: licences.map((row) => ({
+        ...licenceGrantOf(row),
+        createdAt: row.created_at.getTime(),
+        offerId: row.offer_id,
+      })),
+      offers: rows.map((row) => ({
+        id: row.id,
+        interval: row.interval,
+        notBefore: row.not_before?.getTime() ?? null,
+        followsOfferId: row.follows_offer_id,
+        createdAt: row.created_at.getTime(),
+        withdrawnAt: row.withdrawn_at?.getTime() ?? null,
+      })),
+    },
+    nowOf(now),
+  );
 }
 
 /** The columns of a licence row its state and the parking are worked out from. */
@@ -173,18 +226,26 @@ function announcedDrops(
  * whether the organisation is held (`holdFrom`, `held`; docs/licence-email-phase-design.md
  * section 6.6) are rule A of the manifest route's decision (holdDayOf, holdOfDay) over `hold`: the
  * organisation's `ended` notices and LICENCE_HOLDS_OFF (section 6.9), with which neither is set.
+ * `paidUntil` is the end of the cover when a licence that a payment wrote ends then, whatever else
+ * does (docs/licence-stripe-design.md section 7.2), and `payInvoice` is readPayInvoice's answer.
  */
 export function licenceSummaryOfRows(
   rows: readonly LicenceRow[],
   now: Date,
   inUse: number,
   hold: { readonly notices: readonly NoticeRecord[]; readonly holdsOff: boolean },
+  payInvoice: LicenceInterval | null,
 ): LicenceSummary {
   const at = nowOf(now);
   const grants = rows.map(licenceGrantOf);
   const result = standingOf(grants, at);
   const holdDay = holdDayOf({ grants, displayId: null, ...hold }, at);
   const drop = announcedDrops(grants, at, inUse)[0];
+  const coverEnd = result.activeUntil ?? result.lockedSince;
+  const paid = rows
+    .filter((row) => row.reason === 'payment')
+    .map(licenceGrantOf)
+    .some((grant) => !isVoid(grant) && grant.endsAt === coverEnd);
   const licences = [...rows]
     .sort(newestFirst)
     .slice(0, LICENCE_SUMMARY_MAX)
@@ -209,6 +270,8 @@ export function licenceSummaryOfRows(
     },
     activeUntil: isoOrNullOf(result.activeUntil),
     lockedSince: isoOrNullOf(result.lockedSince),
+    paidUntil: paid ? isoOrNullOf(coverEnd) : null,
+    payInvoice,
     trial: result.trial,
     holdFrom: holdDay === null ? null : isoOf(holdDay.from),
     held: holdOfDay(holdDay, at) === 'held',
@@ -303,7 +366,9 @@ export async function readLicenceSummary(
   const rows = await licenceRows(tx);
   const locked = licenceStateOfRows(rows, now).state === 'locked';
   const notices = locked && !holdsOff ? await endedNotices(tx) : [];
-  return licenceSummaryOfRows(rows, now, await screensInUse(tx, null), { notices, holdsOff });
+  const payInvoice = await readPayInvoice(tx, rows, now);
+  const inUse = await screensInUse(tx, null);
+  return licenceSummaryOfRows(rows, now, inUse, { notices, holdsOff }, payInvoice);
 }
 
 /**
@@ -448,15 +513,24 @@ export async function readParking(tx: OrgReadTx, now: Date): Promise<Parking> {
 }
 
 /**
- * readParking, with the licences it was worked out from: one read of the rows, so the licence
- * notice job (licence-notices.ts) decides its notices and its parked rows from the same licences.
+ * readParking, with the licences it was worked out from, as rows and as the domain's grants: one
+ * read of the rows, so the licence notice job (licence-notices.ts) decides its notices, which of
+ * the licences a payment wrote, and its parked rows from the same licences.
  */
 export async function readLicencesAndParking(
   tx: OrgReadTx,
   now: Date,
-): Promise<{ readonly grants: readonly LicenceGrant[]; readonly parking: Parking }> {
+): Promise<{
+  readonly rows: readonly LicenceRow[];
+  readonly grants: readonly LicenceGrant[];
+  readonly parking: Parking;
+}> {
   const rows = await licenceRows(tx);
-  return { grants: rows.map(licenceGrantOf), parking: await readParkingOfRows(tx, rows, now) };
+  return {
+    rows,
+    grants: rows.map(licenceGrantOf),
+    parking: await readParkingOfRows(tx, rows, now),
+  };
 }
 
 /**

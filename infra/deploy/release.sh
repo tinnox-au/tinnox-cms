@@ -13,6 +13,9 @@
 #      holds, which the API takes from that same file (see check_web_pages_switch,
 #      check_directory_switch, check_manifest_v8_switch, check_manifest_v9_switch and
 #      check_licence_holds_switch);
+#      and has the new API judge all of its settings as its own start does, so that a wrong one
+#      ends the release with the running API and data fetcher as they were (see
+#      check_api_settings);
 #      and removes the data fetcher if there is one (CMS-3): every release makes it anew or
 #      leaves none, so none runs unproved while a release is under way or after one that
 #      failed; and, where weather is switched on, checks that the rules loaded in the
@@ -137,11 +140,12 @@ WEATHER=off
 # seen the result. Adding an environment here is a change of its own, with his yes.
 readonly WEATHER_ENVIRONMENTS=' test '
 
-# The settings file is read by Docker Compose, which treats quotes, "$", "#", a backslash
-# and spaces in a value specially. Rather than quote, a value may only contain characters
-# that Compose passes through unchanged; a setting outside that set is refused by name, so
-# what the API reads is exactly what Parameter Store holds. Secrets made by
-# infra/aws/bootstrap.sh are hexadecimal, and URLs fit.
+# The settings file is read in two ways. Docker Compose, which starts the API (`env_file`),
+# treats quotes, "$", "#", a backslash and spaces in a value specially; `docker run --env-file`,
+# which checks the settings first (check_api_settings), takes them as they stand. Rather than
+# quote, a value may only contain characters that both pass through unchanged; a setting outside
+# that set is refused by name, so what is checked and what the API reads are exactly what
+# Parameter Store holds. Secrets made by infra/aws/bootstrap.sh are hexadecimal, and URLs fit.
 write_api_settings() {
   local prefix="$PARAMETERS/api/" listing name value key tmp count=0
   local safe='^[A-Za-z0-9_.:/@?&=%+,~-]+$'
@@ -152,11 +156,24 @@ write_api_settings() {
   mkdir -p "$SETTINGS_DIR"
   tmp=$(mktemp "$SETTINGS_DIR/api.env.XXXXXX")
   while IFS=$'\t' read -r name value; do
+    # A value of more than one line reads as a second record: its text is never printed.
+    if [[ $name != "$prefix"* ]]; then
+      rm -f "$tmp"
+      fail "a parameter under $prefix has a value of more than one line"
+    fi
     key=${name#"$prefix"}
     if ! [[ $key =~ ^[A-Z][A-Z0-9_]*$ ]]; then
       rm -f "$tmp"
       fail "parameter $name: the last part must be a setting name in capitals"
     fi
+    # The volumes, the edge and the readiness check expect the image's own values, and the check of
+    # the settings opens no port and no folder, so it would not see a wrong one.
+    case "$key" in
+      API_HOST | API_PORT | MEDIA_ROOT | MEDIA_JOBS_DIR)
+        rm -f "$tmp"
+        fail "parameter $name: the image sets it, so remove the parameter"
+        ;;
+    esac
     if ! [[ $value =~ $safe ]]; then
       rm -f "$tmp"
       fail "parameter $name: its value is empty or has a character the settings file cannot carry unchanged"
@@ -292,6 +309,26 @@ check_weather_switch() {
       ;;
     *) fail "parameter $PARAMETERS/api/WEATHER_APP_ENABLED must be true or false" ;;
   esac
+}
+
+# Would the new API start with this environment's settings? It is asked itself, before anything
+# stops (docs/licence-stripe-design.md section 14, slice P9): one run of its image judges them as
+# every start does, and by one rule more: with payments through Stripe on, there must be somebody
+# to tell of a refused one (apps/api/src/main.ts, --check-settings). It prints the names of the
+# settings that are wrong, never a value, and that goes to the release log. It opens nothing, so
+# it has no network and no volume, and it has the limits of the migration run. It is given what
+# compose.yml gives the API: the settings file, and the entries of `environment:`, which
+# scripts/lib/release-switches.test.ts compares with these. Not by `docker compose run`: the API
+# has a fixed address in its network, and the running container holds it.
+check_api_settings() {
+  log 'the new API checks its settings, before anything stops'
+  docker run --rm --name tinnox-cms-check-settings --network none \
+    --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
+    --pids-limit 128 --memory 512m \
+    --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
+    --env-file "$API_ENV_FILE" --env TRUST_PROXY=172.30.0.2 \
+    "$API_IMAGE" --check-settings ||
+    fail "the API's settings, the parameters under $PARAMETERS/api/, did not pass the check (exit $?): see the lines above. Nothing was stopped"
 }
 
 # The data fetcher is the one process that fetches from outside, and the server's firewall is
@@ -461,8 +498,9 @@ wait_until_ready() {
 # Takes the data fetcher away: its unit is disabled and stopped, so nothing starts it again,
 # and its containers (the lasting one and any one-off of a self-test) are removed by their name
 # in the project. Fails if one is still there afterwards or Docker cannot say. Called first
-# thing after the switch has been read as on or off, while the old API still runs (a value
-# that is neither refuses the release before this, and leaves the data fetcher as it was): a container
+# thing after the switch has been read as on or off and the API's settings are checked, while the
+# old API still runs (a value that is neither, or a setting the API would refuse, ends the release
+# before this and leaves the data fetcher as it was): a container
 # that will not go refuses the release there, and cannot fail the start of the API later as an
 # orphan. A server that never had weather has no such unit; that is no error.
 remove_data_fetcher() {
@@ -644,6 +682,7 @@ check_manifest_v8_switch
 check_manifest_v9_switch
 check_licence_holds_switch
 check_weather_switch
+check_api_settings
 remove_data_fetcher
 check_data_fetcher_firewall
 write_data_fetcher_settings

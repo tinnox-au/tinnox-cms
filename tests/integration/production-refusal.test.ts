@@ -45,15 +45,21 @@ describe('production start-up', () => {
     SMTP_HOST: '',
   };
 
-  /** Starts the API with each case's settings over `production`; each must exit unheard. */
+  /**
+   * Starts the API with each case's settings over `production`; each must exit unheard. Gives
+   * what they printed.
+   */
   async function expectRefused(cases: readonly [string, Record<string, string>, string][]) {
+    let printed = '';
     for (const [what, override, message] of cases) {
       const port = await freePort();
       const result = await runApi({ ...production, ...override, API_PORT: String(port) });
       expect(result.code, what).toBe(1);
       expect(result.output, what).toContain(message);
       expect(await listening(port), what).toBe(false);
+      printed += result.output;
     }
+    return printed;
   }
 
   it('has a generated development configuration to test with', () => {
@@ -134,6 +140,29 @@ describe('production start-up', () => {
         'SMTP_HOST is not a reviewed mail host',
       ],
     ]);
+  }, 120_000);
+
+  // Payments through Stripe (docs/licence-stripe-design.md section 13, item 14). NODE_ENV cannot
+  // tell the test server from the live one, so production takes both modes of Stripe, and only a
+  // key of the mode that STRIPE_MODE names.
+  it('refuses an incomplete set of Stripe settings and a key of the other mode, and prints no value', async () => {
+    // Joined at run time: this file holds nothing that looks like a key or a secret of Stripe.
+    const stripe = (key: string, mode: string) => ({
+      STRIPE_SECRET_KEY: ['rk', key, 'Z'.repeat(24)].join('_'),
+      STRIPE_WEBHOOK_SECRET: ['whsec', 'Z'.repeat(24)].join('_'),
+      STRIPE_MODE: mode,
+    });
+    const otherMode = 'STRIPE_SECRET_KEY must be a key of the mode that STRIPE_MODE names';
+    const printed = await expectRefused([
+      [
+        'a key and a signing secret without a mode',
+        stripe('test', ''),
+        'STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_MODE must be set together',
+      ],
+      ['a test key with the live mode', stripe('test', 'live'), otherMode],
+      ['a live key with the test mode', stripe('live', 'test'), otherMode],
+    ]);
+    expect(printed).not.toContain('ZZZZ');
   }, 120_000);
 
   it('alerts:once with no mailer in production names the empty staff list, goes on to the database for the licence job alone, and exits 1', async () => {

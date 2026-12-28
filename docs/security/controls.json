@@ -424,7 +424,7 @@
     },
     {
       "id": "B26.4",
-      "title": "Licences are written only by the staff tool: the runtime role holds SELECT on nine columns of licence_grant, the reason among them (0029), and nothing else, so it cannot insert, change, delete or lock a licence row",
+      "title": "Licences have two writers: the staff tool, and for a paid invoice sec.licence_grant_paid (0043, B26.10). The runtime role may call that function, and on licence_grant holds SELECT on ten columns, the reason (0029) and the offer that paid for it among them, and no other right, so it cannot insert, change, delete or lock a licence row itself",
       "threats": [
         "T23"
       ],
@@ -432,7 +432,7 @@
     },
     {
       "id": "B26.5",
-      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the request reference and who wrote it, the reason is read only in apps/api/src/licence.ts and holding.ts to tell a trial, and the session's licence summary carries only the contract's keys (`kind` and `trial`, never the reason), so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read",
+      "title": "Licences, the staff detail kept from the session summary: the runtime role's column grant on licence_grant leaves out the request reference and who wrote it, the reason is read only in apps/api/src/licence.ts, licence-notices.ts and holding.ts, to tell a trial or a payment, and the session's licence summary carries only the contract's keys (`kind`, `trial`, `paidUntil` and `payInvoice` among them, never the reason), so an Editor or Viewer never sees them; the same three fields are in the org.licence_* audit rows, which Owners and Admins read (decided) and any tinnox_app process can read. Those rows also hold the price of an offer, the amount and currency of a payment and how it was paid, and Stripe's ids of the customer and the invoice, or the invoice's number; no name and no address of whoever paid",
       "threats": [
         "T23"
       ],
@@ -467,6 +467,14 @@
       "title": "Licences, copied players: Two copies of one screen's player that report in turn, at least one of them sending a run, open an episode, for reports ignored as stale too; a new pairing starts afresh. Each episode is recorded once, its mark and its audit row in one transaction, with or without a mail server; TINNOX staff see it, and the customer's activity log does not show it",
       "threats": [
         "T7",
+        "T23"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B26.10",
+      "title": "Licences, payments: the API can have a licence written only through sec.licence_grant_paid (0043), in the transaction's own organisation and for an invoice it names as paid: the exact amount and currency of an offer that staff wrote for that organisation and have not withdrawn, from the organisation's own Stripe customer, by bank transfer only where the offer allows it. One licence for one invoice, one payment at a time, for one month or year, ending no later than the offer's earliest day moved on by 7 or 60 days and then by one month or year; otherwise nothing is written. One route calls it, and lint keeps the import to that file: for a message of Stripe's whose signature is right and whose time is at most 5 minutes from ours, before or after. Of the message the route uses only the type, the mode and the invoice's id. Whether the invoice is paid and of our mode, which customer it has, which offer it names, how it was paid and its amount less its credit notes are what Stripe answers when the route reads it back with our own key. A refusal is recorded in the organisation's activity log, one for an offer it does not have with the reason alone. A payment that carries a licence or a trial on sends no \"renewed\" e-mail, because Stripe's receipt tells the customer of it. The staff commands that write or end a licence, write or withdraw an offer, or correct the Stripe customer take turns with the payments of that organisation, before they read its licences or the clock. An offer is written only for an organisation with a licence contact who has confirmed the address and a Stripe customer no other organisation has; beside an open offer or a licence that has not ended, a trial apart, only when staff say how the two go together, and never beside another offer when either is paid by the month; nor does one by the month start beside a licence granted by hand that runs when its first month ends and past it, but for one that follows an offer by the month with paid days left; its first day lies no more than six months ahead, or no later than the day after the last licence ends; and it follows only an offer that has a licence which is not void",
+      "threats": [
         "T23"
       ],
       "proof": "test"
@@ -1495,7 +1503,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:622",
+      "source": "packages/db/src/sec.ts:633",
       "threats": [
         "T1"
       ],
@@ -1529,7 +1537,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:29",
+      "source": "packages/db/src/sec.ts:40",
       "controls": [
         "B4"
       ],
@@ -1638,11 +1646,11 @@
       "findings": [
         "RES-15"
       ],
-      "reason": "The import rules of the six allow-lists (UNSCOPED_HELPER_FILES, WRITE_PERMIT_ISSUERS, STATEMENT_ISSUERS, JOB_CHANGE_FILES, PRE_ORG_CHANGE_FILES, NEW_ORG_ID_FILES) do not see a name taken from an import() whose specifier is not a string literal (import(name)). NO_GATED_REEXPORT refuses an import() of @tinnox/db, @tinnox/db/migrate or the jobs entry with a literal specifier (CHK-8 of the group C review), so the literal form, once registered as RES-15 to RES-17, is closed.",
+      "reason": "The import rules of the seven allow-lists (UNSCOPED_HELPER_FILES, WRITE_PERMIT_ISSUERS, STATEMENT_ISSUERS, JOB_CHANGE_FILES, PRE_ORG_CHANGE_FILES, PAID_LICENCE_FILES, NEW_ORG_ID_FILES) do not see a name taken from an import() whose specifier is not a string literal (import(name)). NO_GATED_REEXPORT refuses an import() of @tinnox/db, @tinnox/db/migrate or the jobs entry with a literal specifier (CHK-8 of the group C review), so the literal form, once registered as RES-15 to RES-17, is closed.",
       "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
+      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; reworded on 2026-12-27 for the seventh list, PAID_LICENCE_FILES, which Michael decided that day with \"Take all nine\" (docs/licence-stripe-design.md section 13)",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1769",
+      "source": "eslint.config.js:1777",
       "controls": [
         "B16"
       ],
@@ -1659,7 +1667,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:3031",
+      "source": "eslint.config.js:3080",
       "controls": [
         "B4"
       ],
@@ -1926,9 +1934,9 @@
       "findings": [
         "RES-34"
       ],
-      "reason": "An attempt at pairing, revocation, upload or publishing, or at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
+      "reason": "An attempt at pairing, revocation, upload or publishing, at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), or at an organisation's payment for an offer (the payment phase, built and not released; Stripe then sends its message again), whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 6",
+      "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 6; an organisation's payment for an offer was added on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-11-29",
       "source": "packages/db/src/change.ts:13",
       "controls": [
@@ -2040,7 +2048,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1996",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:2028",
       "controls": [
         "B2.2"
       ],
@@ -2058,7 +2066,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1365",
+      "source": "apps/api/test/races.integration.test.ts:1368",
       "controls": [
         "B2.2",
         "B16"
@@ -2079,7 +2087,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1550",
+      "source": "apps/api/test/races.integration.test.ts:1552",
       "threats": [
         "T4"
       ],
@@ -2096,7 +2104,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1810",
+      "source": "apps/api/test/races.integration.test.ts:1813",
       "controls": [
         "B14"
       ],
@@ -2116,7 +2124,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1196",
+      "source": "apps/api/test/races.integration.test.ts:1198",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2152,7 +2160,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2910",
+      "source": "eslint.config.js:2959",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2557,9 +2565,9 @@
       "findings": [
         "RES-82"
       ],
-      "reason": "Each alert address and each licence contact is read again just before its send (alerts.ts, licence-notices.ts), each job in its own code; a new notification that builds its list first passes every check. The exception is e-mail to TINNOX staff: the player update alert (PLAYER_UPDATE_ALERT_EMAILS, design 14.4) and the licence e-mails to staff (LICENCE_STAFF_EMAILS, docs/licence-email-phase-design.md section 4.3). Each list is the deployment's configuration, read at start-up, which no one removes at run time, so there is no removal to honour and it is not read again; an address taken off a list gets staff e-mail until the API next starts with the new list. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
+      "reason": "Each alert address and each licence contact is read again just before its send (alerts.ts, licence-notices.ts), each job in its own code; a new notification that builds its list first passes every check. The exception is e-mail to TINNOX staff: the player update alert (PLAYER_UPDATE_ALERT_EMAILS, design 14.4) and the licence e-mails to staff (LICENCE_STAFF_EMAILS, docs/licence-email-phase-design.md section 4.3), with the three about a paid Stripe invoice that switched no licence on (apps/api/src/billing/payment-mail.ts). Each list is the deployment's configuration, read at start-up, which no one removes at run time, so there is no removal to honour and it is not read again; an address taken off a list gets staff e-mail until the API next starts with the new list. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
       "owner": "Michael",
-      "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22); and Michael, 2026-12-21 chat, asked \"Take all seven E5a review recommendations, as checked?\": \"Take all seven\" (point 3, which widens it to the licence contacts and to all e-mail to TINNOX staff)",
+      "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22); and Michael, 2026-12-21 chat, asked \"Take all seven E5a review recommendations, as checked?\": \"Take all seven\" (point 3, which widens it to the licence contacts and to all e-mail to TINNOX staff); the three payment e-mails were added on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-11-22",
       "source": "apps/api/src/alerts.ts:129",
       "controls": [
@@ -2578,7 +2586,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "scripts/lib/provision.ts:141",
+      "source": "scripts/lib/provision.ts:181",
       "reviewBy": "2027-02-24"
     },
     {
@@ -3294,9 +3302,9 @@
       "findings": [
         "RES-136"
       ],
-      "reason": "The licence is read without a lock everywhere the API reads it: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssuesFor), the wayfinding map publish (routes/wayfinding.ts), the parked decision of publish, push, the push plan, the status view and an emergency message's limits (readParking; docs/licence-parked-screens-design.md section 3.8), the session's licence summary (readLicenceSummary), the licence notice job's read of the licences and parked screens (readLicencesAndParking), and the hold of the manifest and heartbeat routes (readHeldDisplay; docs/licence-email-phase-design.md section 6). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and staff's tool takes no lock the API takes: a write that read \"active\", or a screen as live, just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. Under a limit that holds still a screen can leave the parked set but never enter it, so the parked decision adds no window of its own. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
+      "reason": "The licence is read without a lock everywhere the API reads it: the read-only gate (assertLicenceAllows), the pairing claim, the upload (before its body and again in its change), publish and push (readLicenceIssuesFor), the wayfinding map publish (routes/wayfinding.ts), the parked decision of publish, push, the push plan, the status view and an emergency message's limits (readParking; docs/licence-parked-screens-design.md section 3.8), the session's licence summary (readLicenceSummary), the licence notice job's read of the licences and parked screens (readLicencesAndParking), and the hold of the manifest and heartbeat routes (readHeldDisplay; docs/licence-email-phase-design.md section 6). tinnox_app holds SELECT alone on licence_grant (0026), so it cannot lock a licence row, and none of these reads takes the lock under which the staff licence commands and the payments of one organisation take turns (licence_payment, 0043), because that lock orders those who write a licence and not those who read one: a write that read \"active\", or a screen as live, just before a staff licence-end commits may itself commit just after it. The window is one transaction of the API. A payment opens none of its own: it only adds a licence, so a read just before it can be too strict for a moment and never too lenient. The licence notice job judges by the start of its run, so an e-mail of it may still say that a licence ends or that screens are held when a payment committed during that run; the screens themselves are judged at each request. Under a limit that holds still a screen can leave the parked set but never enter it, so the parked decision adds no window of its own. The web pages switch is read the same way (B24, B25). The staff runbook's step after a licence-end looks at what the organisation changed around that moment (docs/security/operations-and-release-checklist.md section 7.2).",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19)",
+      "acceptedBy": "Michael, 2026-12-17 chat, asked whether slice S11 should record as a residual, with him as owner and a review date, that the read-only gate and the pairing claim read the licence without a lock, the runbook's licence-end step then looking at what changed around that moment: \"Yes, record it\" (docs/licence-phase-1-build-spec.md section 10, the record at its start); and Michael, 2026-12-18 chat, approving shared decision 10 of the later licence phases (\"RES-136 is accepted everywhere the licence is read without a lock: the gate, the pairing claim, upload, publish, push, the parked decision and the hold. The window is one request, and the runbook checks what changed around each licence end\"): \"Approve all\" (docs/licence-parked-screens-design.md, the decided table at its start and section 9, item 19); the words on the lock, on payments and on the start of the notice job's run were changed on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-17",
       "source": "apps/api/src/auth/permissions.ts:738",
       "controls": [
@@ -3319,7 +3327,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-16 chat, asked \"Do you approve the recommended choices in section 10: yes to all, or do you have changes?\": \"Yes to all\", which accepts item 17 of section 10 of docs/licence-phase-1-build-spec.md (a copied player uses no second licence and is not detected today; accept for this phase as a written residual with a review date), recorded at the start of that section; and Michael, 2026-12-18 chat, asked \"Approve copied players' open items as recommended (step 1 now, step 2 after the pilot)?\": \"Approve all\" (docs/licence-copied-players-design.md section 8, item 16, this text for step 1), its last limit reworded by him on 2026-12-24 (\"Accept all nine\")",
       "acceptedOn": "2026-12-16",
-      "source": "apps/api/src/licence.ts:273",
+      "source": "apps/api/src/licence.ts:336",
       "controls": [
         "B26.2",
         "B26.9",
@@ -3339,7 +3347,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat: the shared decisions of the later licence phases, \"Approve all\" (shared decision 4: \"PR #199's rule 6(d) stands. Parked screens are built first and keep playing their old content. The e-mail phase then adds the parked screen's own warning e-mail, and the holding screen 30 days after it\"; shared decision 5, the limits on an emergency message; shared decision 15, the review date); and, asked \"Approve the open parked-screens items as recommended, so its build can start?\": \"Approve all\", which accepts item 18 of section 9 of docs/licence-parked-screens-design.md (RES-138 narrowed, not retired, to these three); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 1, which rewords point (1) now that the hold is built); and Michael, 2026-12-24 chat, asked \"Do you accept all nine, which includes combining the five main-line licence branches, pushing them to the public GitHub repository and opening one pull request, or only some of them (tell me the numbers)?\": \"Accept all nine\" (item 8, which adds to point (1) that days without a licence do not count)",
       "acceptedOn": "2026-12-18",
-      "source": "apps/api/src/licence.ts:417",
+      "source": "apps/api/src/licence.ts:482",
       "controls": [
         "B26.3",
         "B26.6",
@@ -3445,7 +3453,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked to approve the licence trials design's section 9, option (b) and every item: \"Approve (b) and all\", which accepts item 18 of section 9 of docs/licence-trials-design.md (this residual, owner Michael, review 2027-03-12); and Michael, 2026-12-23 chat, asked \"Do you take all eleven E9 items as finally worded, including the choices in items 6 and 9, or go through them one by one?\": \"Take all\" (item 2, which rewords it now that the hold is built)",
       "acceptedOn": "2026-12-18",
-      "source": "apps/api/src/licence.ts:136",
+      "source": "apps/api/src/licence.ts:189",
       "controls": [
         "B26.7",
         "B26.8"
@@ -3459,13 +3467,14 @@
       "findings": [
         "RES-145"
       ],
-      "reason": "The staff tool takes no lock over the licence rows when it grants or ends a licence, so two runs at once for one try-out organisation, a trial and a licence, can both commit: at most 5 extra screens for at most 30 days, both audited and listed; and a licence granted without --from while the trial's end is changed at the same moment starts at the end that run read: up to 30 days late, the organisation locked until then, or the two periods adding up if the trial was extended. The one-trial index stops two trials. The licence contact write (replaceContacts in scripts/lib/provision.ts) takes a FOR NO KEY UPDATE lock on the organisation's row, so two contact changes at once run one after the other and never leave more than five; but a grant without --contact checks for a contact with an unlocked read, so a removal on request at the same moment can leave a licence with no contact, which fails safe: no new notices, and a hold already announced still starts on its day; the daily list names the organisation. Revisit before a second person or an unattended writer gets a licence command. The runbook's step after every trial or licence grant reads the printed list (docs/security/operations-and-release-checklist.md section 7.2).",
+      "reason": "The staff tool looks for a licence contact with a read that locks no row: licence-grant without --contact looks for any contact, and licence-offer for one who has confirmed the address. licence-contact, which writes the contacts, takes no turn with those commands. It locks the organisation's row alone (FOR NO KEY UPDATE, replaceContacts in scripts/lib/provision.ts), so two contact changes at once run one after the other and never leave more than five. So a change of the contacts can commit at the same moment as a licence or an offer, and leave it with no contact or with none who has confirmed. The same change just after the command does the same and is allowed. It fails safe: no new notices, a hold already announced still starts on its day, and the daily list to staff names an organisation with no contact as soon as a licence of it has started, and one with none confirmed by 60 days before its licences end. The other race that this residual held is closed since the payment phase: two licence commands at the same moment could each read the same trial or licence, so that a trial and a licence both committed, or a licence started on a wrong day. Every command that writes or ends a licence, writes or withdraws an offer or corrects the Stripe customer now takes the organisation's turn (licence_payment, 0043) before it reads a licence or the clock, and so does a payment. That was the review due before an unattended writer of licences, which the payment route is (docs/licence-stripe-design.md section 13, item 35). Revisit before a second person gets a licence command. The runbook's step after every trial or licence grant reads the printed list (docs/security/operations-and-release-checklist.md section 7.2).",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-20 chat, asked \"Take Fable's two recommendations for trials?\": \"Yes, both\", which accepts the race between a trial and a licence as a residual, recorded in docs/security/controls.json, owner Michael, review 2027-03-12, with no lock over the licence rows in the licence commands; reworded on 2026-12-21, when Michael answered the e-mail phase's E3 questions with \"Take them all\" (point 4): the contact write locks the organisation's row, and a grant without --contact checks for a contact with an unlocked read, which fails safe; reworded again after Michael's \"Take all four\" of 2026-12-22 (the hold, point 3): a hold already announced still starts on its day",
+      "acceptedBy": "Michael, 2026-12-20 chat, asked \"Take Fable's two recommendations for trials?\": \"Yes, both\", which accepts the race between a trial and a licence as a residual, recorded in docs/security/controls.json, owner Michael, review 2027-03-12, with no lock over the licence rows in the licence commands; reworded on 2026-12-21, when Michael answered the e-mail phase's E3 questions with \"Take them all\" (point 4): the contact write locks the organisation's row, and a grant without --contact checks for a contact with an unlocked read, which fails safe; reworded again after Michael's \"Take all four\" of 2026-12-22 (the hold, point 3): a hold already announced still starts on its day; reworded on 2026-12-28 to what is left after item 35 of docs/licence-stripe-design.md, which Michael decided on 2026-12-26 (\"Start it with Opus 5.6 max effort ultracode\", point 3: staff licence commands and payments for the same customer take turns); these words with his yes of 2026-12-28 (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-20",
-      "source": "scripts/lib/provision.ts:602",
+      "source": "scripts/lib/provision.ts:664",
       "controls": [
-        "B26.7"
+        "B26.7",
+        "B26.10"
       ],
       "threats": [
         "T23"
@@ -3476,11 +3485,11 @@
       "findings": [
         "RES-157"
       ],
-      "reason": "The reference format of the staff tool's --request-ref and --confirmed-with (REFERENCE in scripts/lib/provision-args.ts, RequestRef in packages/contracts/src/licence.ts) keeps out \"@\" and spaces, so no e-mail address or full name, but not a one-word name such as a username, nor a web address. The same parser takes them for every provisioning command and for org-feature (scripts/lib/org-feature.ts), so they go into every audit row whose detail carries requestRef or confirmedWith: membership.create (org-create, fulfil), membership.role_change, membership.update (set-name), membership.remove, membership.mfa_reset (mfa-reset) and org.feature_set (ProvisioningRun in packages/contracts/src/audit.ts), and org.licence_grant, org.licence_end and org.licence_contact_set. These rows are append-only and kept for good, and the organisation's Owners and Admins read them in the activity log. Only the runbook's rule (docs/security/operations-and-release-checklist.md section 7) keeps a name or a web address out: a reference is a ticket, order or reply number, never a name, nor a web address.",
+      "reason": "The reference format of the staff tool's --request-ref and --confirmed-with (REFERENCE in scripts/lib/provision-args.ts, RequestRef in packages/contracts/src/licence.ts) keeps out \"@\" and spaces, so no e-mail address or full name, but not a one-word name such as a username, nor a web address. The same parser takes them for every provisioning command and for org-feature (scripts/lib/org-feature.ts), so they go into every audit row whose detail carries requestRef or confirmedWith: membership.create (org-create, fulfil), membership.role_change, membership.update (set-name), membership.remove, membership.mfa_reset (mfa-reset) and org.feature_set (ProvisioningRun in packages/contracts/src/audit.ts), and org.licence_grant, org.licence_end, org.licence_contact_set, org.licence_offer, org.licence_offer_withdraw and org.licence_customer. The invoice number in org.licence_paid, which is also the reference of the paid licence, has the same form, and staff can set it by hand in Stripe. These rows are append-only and kept for good, and the organisation's Owners and Admins read them in the activity log. Only the runbook's rule (docs/security/operations-and-release-checklist.md section 7) keeps a name or a web address out: a reference is a ticket, order or reply number, never a name, nor a web address.",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-21 chat, asked the e-mail phase's E3 questions (item 8: correct the comment and record the gap as a residual, owner Michael, review 2027-03-12): \"Take them all\"; reworded on 2026-12-24, when Michael answered the licence quality questions with \"Take all thirteen\" (item 2): a web address fits too",
+      "acceptedBy": "Michael, 2026-12-21 chat, asked the e-mail phase's E3 questions (item 8: correct the comment and record the gap as a residual, owner Michael, review 2027-03-12): \"Take them all\"; reworded on 2026-12-24, when Michael answered the licence quality questions with \"Take all thirteen\" (item 2): a web address fits too; the three rows of the offer commands and licence-customer, and the invoice number of a payment, were added on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-21",
-      "source": "packages/contracts/src/licence.ts:119",
+      "source": "packages/contracts/src/licence.ts:148",
       "controls": [
         "B11"
       ],
@@ -3493,11 +3502,11 @@
       "findings": [
         "RES-158"
       ],
-      "reason": "No notice, no hold: a screen whose e-mail was not handed over for a confirmed contact is never held. Production waits for RES-114 (shared decision 16). Staff see the daily list. Each staff e-mail (the copies e-mail, the stuck-notice e-mail and the daily list) is tried at most once, in the run that found it; a held or parked_held e-mail that keeps failing is told to staff once only.",
+      "reason": "No notice, no hold: a screen whose e-mail was not handed over for a confirmed contact is never held. Production waits for RES-114 (shared decision 16). Staff see the daily list. Each staff e-mail is tried at most once: the copies e-mail, the stuck-notice e-mail and the daily list in the run that found it, and the three about a paid Stripe invoice that switched no licence on (RES-164) when Stripe's message about it came; a held or parked_held e-mail that keeps failing is told to staff once only.",
       "owner": "Michael",
-      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 36); and Michael, 2026-12-21 chat, asked \"Take all eleven E5b recommendations, as checked?\": \"Take all eleven\" (point 1, the limit on staff e-mails)",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 36); and Michael, 2026-12-21 chat, asked \"Take all eleven E5b recommendations, as checked?\": \"Take all eleven\" (point 1, the limit on staff e-mails); the three payment e-mails were added on 2026-12-28 with his yes (chat, \"Take all thirteen\")",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-email-phase-design.md:923",
+      "source": "docs/licence-email-phase-design.md:930",
       "controls": [
         "B26.8"
       ],
@@ -3514,7 +3523,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 37)",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-email-phase-design.md:924",
+      "source": "docs/licence-email-phase-design.md:931",
       "controls": [
         "B26.8"
       ],
@@ -3531,7 +3540,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 38); and Michael, 2026-12-22 chat, asked \"Take all four final recommendations, as checked, or go through them one by one?\": \"Take all four\" (point 1, which rewords it); and Michael, 2026-12-24 chat, asked \"Do you take all fourteen as recommended, or only some?\": \"Accept all recommendations\" (item F, sentence 4, added to it)",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-email-phase-design.md:925",
+      "source": "docs/licence-email-phase-design.md:932",
       "controls": [
         "B26.8"
       ],
@@ -3548,9 +3557,60 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve the e-mail phase's open items as recommended?\": \"Approve all\" (docs/licence-email-phase-design.md section 12, group G, item 41)",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-email-phase-design.md:928",
+      "source": "docs/licence-email-phase-design.md:935",
       "controls": [
         "B26.8"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-162"
+      ],
+      "reason": "Whoever controls the API process can switch on offers without a payment. They may call sec.licence_grant_paid (0043), and the database, which cannot see Stripe, takes the API's word that an invoice is paid. Every offer that staff have not withdrawn is in reach, in every organisation, because the runtime role may enter any of them. At any one moment the function's limit bounds it (docs/licence-stripe-design.md section 5.3): for each offer, on its own plan and screens, at most one month or year and its lead (7 or 60 days) after the offer's earliest day, which can itself lie ahead of today. It is no total: one unpaid period can follow another, until staff withdraw the offer. The monthly check of the paid licences against Stripe is there to find it (docs/security/operations-and-release-checklist.md section 7.2). It starts from the licences and from every organisation that has an offer, never from the audit rows of payments, which the API writes itself. Such a person can also block the staff licence commands, the withdrawal included, for as long as they can reach the database. To end it: first close their way into the server; then stop the server program, change its database password, and have the database administrator end the database sessions that are still open under it; then staff withdraw the offers. The portal is down for every customer from the closing of the ports, or from the stop, until the next release.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve Stripe's items as recommended, with the small version (S) first?\": \"approve all\" (docs/licence-stripe-design.md section 13, item 28); and 2026-12-24 chat, asked \"Do you take all fourteen as recommended, or only some?\": \"Accept all recommendations\" (the words of item 28 changed that day); and 2026-12-26 chat, asked \"Do you approve both texts, on behalf of TINNOX and with the option for customers who refuse Stripe: \"Approve both\", or tell me what to change?\": \"Approve both\" (told that one unpaid period can follow another until staff withdraw the offer); and 2026-12-27 chat, \"Take all nine\" (the last three sentences, on blocking the staff commands and how to end it); and 2026-12-28 chat, \"Take all thirteen\" (in the last sentence, that the server's ports are closed first)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-stripe-design.md:740",
+      "controls": [
+        "B26.10"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-163"
+      ],
+      "reason": "Whoever can mark a Stripe invoice as paid can switch on an offer that allows a bank transfer, although no money has come: the API counts such a mark as a bank transfer, that is, as staff's word (methodOf in apps/api/src/billing/stripe.ts). Condition: Michael alone holds the role in Stripe's Dashboard that can do it, with two-step sign-in. In version S the API's own key is to have the right to read invoices and no other, so it cannot mark one; the API cannot see which rights its key has, so whoever makes the key reads them back in the Dashboard. Whether the key of the full version could mark one is for trial T6 to show (docs/licence-stripe-design.md section 12). The monthly check compares each bank transfer with the bank statement (docs/security/operations-and-release-checklist.md section 7.2). The same person can open such an invoice again, and then void it, after its licence was written: nothing in the CMS then ends the licence or tells staff, and only the weekly check, in Stripe's list of payments taken off invoices, and the monthly check find it.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve Stripe's items as recommended, with the small version (S) first?\": \"approve all\" (docs/licence-stripe-design.md section 13, item 29); and 2026-12-28 chat, \"Take all thirteen\" (two sentences new that day: that whoever makes the key reads its rights back, and the invoice that is opened again, and then voided, after its licence)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-stripe-design.md:741",
+      "controls": [
+        "B26.10"
+      ],
+      "threats": [
+        "T23"
+      ],
+      "reviewBy": "2027-03-12"
+    },
+    {
+      "findings": [
+        "RES-164"
+      ],
+      "reason": "A customer can have paid and have no licence for it. The database writes none (sec.licence_grant_paid, 0043) when the payment does not match its offer (the amount, the currency, the customer, an offer the organisation does not have, or a bank transfer that the offer does not allow); when it is a second payment for one period, or comes too early; when staff have withdrawn the offer; and when a licence already has the invoice's number or id as its reference. The route (apps/api/src/routes/stripe-webhook.ts) asks for none when the invoice's Stripe customer is linked to no organisation, when the invoice names no offer, and when Stripe, asked again, says that it is not paid; it is then asked to send its message again, unless the invoice is void. One more case. The payment switched on a licence in another organisation, because the Stripe customer was linked to the wrong one at that moment. Nobody at TINNOX is told; the other organisation sees the licence and the entry. Sending the message again does not help later: staff grant the licence by hand. The message sent again is refused while the invoice names the other organisation's offer; once it names an offer of the right one it is answered with 500 each time, with no row in the activity log and no e-mail. While a customer's link is wrong, a payment that is taken there, or refused there although the invoice names an offer of that organisation, leaves the invoice's number, the amount and how it was paid in the other organisation's activity log for good, where its Owners and Admins can read them. The entries of staff's own commands keep the other customer's Stripe id. And a message can be lost: Stripe sends it again for three days only. Staff resolve each by hand and refund where that is due. They get one e-mail about most of them. It is tried once, so it is lost when the API stops at that moment or the mail server refuses it. Only a line in the API's log tells of an invoice that is not paid when it is read back, and of one that names no offer and whose customer is linked to no organisation. A message that never came leaves nothing here. The weekly check of every invoice paid in Stripe is there to find each of them (docs/licence-stripe-design.md section 9).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve Stripe's items as recommended, with the small version (S) first?\": \"approve all\" (docs/licence-stripe-design.md section 13, item 30); and 2026-12-24 chat, asked \"Do you take all fourteen as recommended, or only some?\": \"Accept all recommendations\" (the withdrawn offer, and the customer linked to no organisation); and 2026-12-27 chat, \"Take all ten\" (the reference a licence already has; and, for an invoice that names no offer, an e-mail only when its customer is known: section 6.3 of the design, approved on 2026-12-18, had such an invoice ignored); and 2026-12-28 chat, \"Take all thirteen\" (new that day: as cases of this residual, an invoice that names no offer, one that reads back as not paid, whose message Stripe is asked to repeat, and one whose licence is in another organisation; what a payment leaves in another organisation's activity log; and that the e-mail is tried once), \"Take all three\" (narrower words for what a payment leaves in that log)",
+      "acceptedOn": "2026-12-18",
+      "source": "docs/licence-stripe-design.md:742",
+      "controls": [
+        "B26.10"
       ],
       "threats": [
         "T23"
@@ -3576,7 +3636,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-22 chat, shown the threat model's limit and the open item \"Decide whether the one-day mailbox window is registered as a residual in controls.json.\": \"yes\"; on 21 December he chose the one-day e-mail (\"email 1 day is good\"). Owner Michael and the review date are the register's usual ones, set by the session and reported to him",
       "acceptedOn": "2026-12-22",
-      "source": "docs/security/threat-model.md:340",
+      "source": "docs/security/threat-model.md:348",
       "controls": [
         "B1.1"
       ],

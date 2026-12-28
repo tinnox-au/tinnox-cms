@@ -20,20 +20,29 @@
  * - every `parked` row claimed in a run goes out in one e-mail, and the row of a screen no longer
  *   parked is closed with its audit row, and stays open while the organisation is locked;
  * - a notice taken for one of two confirmed contacts is recorded sent, for one;
- * - a contact removed during a run gets neither the notice nor a confirmation link.
+ * - a contact removed during a run gets neither the notice nor a confirmation link;
+ * - a licence that a payment wrote gets a `renewed` e-mail only when it starts after a time with no
+ *   licence, and the e-mail of the staff licence after it states that licence's own day and screens;
+ * - a customer for whom paying the next invoice of an open offer renews the licence is asked to pay
+ *   it, for what that offer buys, until staff withdraw the offer; every other one reads to ask
+ *   TINNOX;
+ * - staff are told to send the next invoice with the first "ends" warning handed over about an end,
+ *   and only when the job is told that payments through Stripe are set up;
+ * - the API says at its start when nobody would be told of a refused payment, and with the Stripe
+ *   settings it takes Stripe's messages.
  *
  * The job runs over every organisation of the shared database, so each case reads only its own
  * organisation and counts only the mail to its own address. It also writes to every one of them
  * (notices marked sent at future times, links used up), so a later file must not reuse an
  * organisation left over from this one.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LicenceNoticeAuditDetailSchema } from '@tinnox/contracts';
-import { endOfSydneyDay, sydneyDateOf, sydneyHourOn } from '@tinnox/domain';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LicenceNoticeAuditDetailSchema, ROUTES } from '@tinnox/contracts';
+import { endOfSydneyDay, startOfSydneyDay, sydneyDateOf, sydneyHourOn } from '@tinnox/domain';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   apiEnvironment,
   asMigratorIn,
@@ -45,12 +54,15 @@ import {
   fixtureLicenceNumber,
   freePort,
   licenceContact,
+  listening,
   lockedOrg,
+  offeredLicence,
   pairPlayer,
   runApiEntryPoint,
   runApiUntil,
   signIn,
   startTestApp,
+  stripeSettings,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -1027,6 +1039,374 @@ describe('the licence notice job: a drop of the screen limit (design section 4.2
   });
 });
 
+/** Today in Sydney, read once, so that a test that crosses midnight keeps its days. */
+const TODAY = sydneyDateOf(Date.now());
+/** The calendar date (YYYY-MM-DD) in Sydney `n` days from today. */
+const sydneyDay = (n: number): string => sydneyDateOf(sydneyHourOn(TODAY, 9, n));
+/**
+ * 07:00 Sydney `n` days from today: two hours before the run that would make the daily list over
+ * the shared database, also when the clocks change between two runs a day apart.
+ */
+const sevenOn = (n: number): Date => new Date(sydneyHourOn(sydneyDay(n), 7));
+
+/**
+ * Arranging only: a licence of `reason` from the start of the Sydney day `from` to the end of the
+ * Sydney day `to`, as days from today. One of the reason `payment` gets the offer and the invoice
+ * that every paid licence names.
+ */
+async function licenceFor(
+  org: TestOrg,
+  reason: 'contract' | 'trial' | 'payment',
+  screens: number,
+  from: number,
+  to: number,
+): Promise<void> {
+  const [number, id] = [fixtureLicenceNumber(), randomUUID().replaceAll('-', '')];
+  await asMigratorIn(org.orgId, async (client) => {
+    let offer: string | null = null;
+    if (reason === 'payment') {
+      await client.query(
+        'INSERT INTO billing_account (org_id, stripe_customer_id) VALUES ($1, $2)',
+        [org.orgId, `cus_${id.slice(0, 14)}`],
+      );
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO licence_offer
+           (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref,
+            created_by)
+         VALUES ($1, 'professional', $2, 'month', 5000, 'aud', false, 'Q-1', 'api-test')
+         RETURNING id`,
+        [org.orgId, screens],
+      );
+      offer = rows[0]?.id ?? null;
+    }
+    await client.query(
+      `INSERT INTO licence_grant
+         (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+          created_by, offer_id, stripe_invoice_id)
+       VALUES ($1, $2, 'professional', $3, $4, $5, $6, $2, 'api-test', $7, $8)`,
+      [
+        org.orgId,
+        number,
+        screens,
+        new Date(startOfSydneyDay(sydneyDay(from))),
+        new Date(endOfSydneyDay(sydneyDay(to))),
+        reason,
+        offer,
+        offer === null ? null : `in_${id.slice(0, 24)}`,
+      ],
+    );
+  });
+}
+
+/** An organisation in try-out with one confirmed contact at `address`. */
+async function unlicensedWithContact(name: string, address: string): Promise<TestOrg> {
+  const org = await createOrg(name, { tryOut: true });
+  await licenceContact(org, address, new Date());
+  return org;
+}
+
+/** "Tuesday 30 June 2026" for the Sydney day `n` days from today, as the e-mails write one. */
+const longDay = (n: number): string => {
+  const p: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const { type, value } of new Intl.DateTimeFormat('en-AU', {
+    timeZone: 'UTC',
+    dateStyle: 'full',
+  }).formatToParts(new Date(`${sydneyDay(n)}T00:00:00Z`))) {
+    p[type] = value;
+  }
+  return [p.weekday, p.day, p.month, p.year].join(' ');
+};
+
+describe('the licence notice job: a licence that a payment wrote (docs/licence-stripe-design.md section 7.2)', () => {
+  /** Runs the job at `now` and returns the subject and the sentence of each e-mail to `address`. */
+  async function mailedAt(now: Date, address: string): Promise<string[][]> {
+    const mails: string[][] = [];
+    await checkLicenceNotices(t, {
+      now,
+      mail: {
+        send({ to, subject, text }) {
+          const sentence = text.split('\n').find((line) => line.startsWith('Your ')) ?? '';
+          if (to === address) mails.push([subject, sentence]);
+          return Promise.resolve();
+        },
+      },
+    });
+    return mails;
+  }
+
+  it('sends no `renewed` for one that carries the cover on, and the staff licence after it states its own day and screens', async () => {
+    const address = 'paid-on@notices.example';
+    const org = await unlicensedWithContact('Notices: paid on', address);
+    await licenceFor(org, 'contract', 4, -20, 6);
+    expect(await mailedAt(sevenOn(1), address)).toEqual([
+      ['Your TINNOX CMS licence ends in 6 days', ''],
+    ]);
+
+    // Paid on the second day: it starts where the other ends.
+    await licenceFor(org, 'payment', 5, 7, 36);
+    for (const day of [2, 7, 8]) expect(await mailedAt(sevenOn(day), address)).toEqual([]);
+
+    await licenceFor(org, 'contract', 20, 37, 401);
+    expect(await mailedAt(sevenOn(9), address)).toEqual([
+      [
+        'Your TINNOX CMS licence has been renewed',
+        `Your licence now runs until ${longDay(401)}, with 20 screens from ${longDay(37)}.`,
+      ],
+    ]);
+    expect((await committedOf(org)).steps).toEqual([
+      'ending_7 attempt 1',
+      'ending_7 sent 1',
+      'renewed attempt 1',
+      'renewed sent 1',
+    ]);
+  });
+
+  it('sends `renewed` for one that starts after a time without a licence, on the day it starts', async () => {
+    const address = 'paid-late@notices.example';
+    const org = await unlicensedWithContact('Notices: paid after a gap', address);
+    await licenceFor(org, 'trial', 5, -4, 2);
+    expect(await mailedAt(sevenOn(1), address)).toEqual([
+      ['Your TINNOX CMS trial ends in 2 days', ''],
+    ]);
+
+    // Paid during the trial, for an offer whose first day is two days after the trial's last.
+    await licenceFor(org, 'payment', 5, 5, 34);
+    expect(await mailedAt(sevenOn(4), address)).toEqual([['Your TINNOX CMS trial has ended', '']]);
+    expect(await mailedAt(sevenOn(5), address)).toEqual([
+      [
+        'Your TINNOX CMS licence is in place',
+        `Your licence now runs until ${longDay(34)}, with 5 screens from ${longDay(5)}. Everything works again.`,
+      ],
+    ]);
+    expect(await mailedAt(sevenOn(6), address)).toEqual([]);
+    expect((await committedOf(org)).steps).toEqual([
+      'ending_3 attempt 1',
+      'ending_3 sent 1',
+      'ended attempt 1',
+      'ended sent 1',
+      'renewed attempt 1',
+      'renewed sent 1',
+    ]);
+  });
+});
+
+describe('the licence notice job: a customer whose next invoice renews the licence (docs/licence-stripe-design.md section 8.2)', () => {
+  it('is asked to pay it, for what its own offer buys, until staff withdraw the offer; one with no offer reads to ask TINNOX', async () => {
+    const [year, month, trial, later, paper] = [
+      'pays-year@notices.example',
+      'pays-month@notices.example',
+      'pays-trial@notices.example',
+      'pays-later@notices.example',
+      'pays-nothing@notices.example',
+    ] as const;
+    /** The last line above "Licence details" of the e-mail of a run at `now`, by address. */
+    const lastLinesAt = async (now: Date): Promise<Record<string, string>> => {
+      const lines: Record<string, string> = {};
+      await checkLicenceNotices(t, {
+        now,
+        mail: {
+          send({ to, text }) {
+            lines[to] = /\n(.*)\n\nLicence details: /.exec(text)?.[1] ?? '';
+            return Promise.resolve();
+          },
+        },
+      });
+      return lines;
+    };
+    const yearly = await unlicensedWithContact('Notices: pays by the year', year);
+    const monthly = await unlicensedWithContact('Notices: pays by the month', month);
+    const onTrial = await unlicensedWithContact('Notices: pays after a trial', trial);
+    const afterGap = await unlicensedWithContact('Notices: pays from a later day', later);
+    const onPaper = await unlicensedWithContact('Notices: pays no invoice', paper);
+    // The last days are such that the first warning of each fell due at 09:00 today.
+    await licenceFor(yearly, 'contract', 5, -300, 59);
+    const { offerId } = await offeredLicence(yearly, {
+      interval: 'year',
+      not_before: new Date(startOfSydneyDay(sydneyDay(60))),
+    });
+    await licenceFor(monthly, 'payment', 5, -20, 6);
+    await licenceFor(onTrial, 'trial', 5, -4, 2);
+    await offeredLicence(onTrial);
+    // Its first day leaves days without a licence, so a payment does not keep it going.
+    await licenceFor(afterGap, 'trial', 5, -4, 2);
+    await offeredLicence(afterGap, { not_before: new Date(startOfSydneyDay(sydneyDay(10))) });
+    await licenceFor(onPaper, 'contract', 5, -300, 59);
+
+    expect(await lastLinesAt(sevenOn(1))).toMatchObject({
+      [year]:
+        'To renew, pay the invoice for the next year. Stripe will send it for TINNOX in the next few days.',
+      [month]:
+        'To renew, pay the invoice for the next month. Stripe will send it for TINNOX in the next few days.',
+      [trial]:
+        'To keep going, pay the invoice from TINNOX. Stripe sends it. If you have not received it, ask TINNOX.',
+      [later]: 'Ask TINNOX for a licence.',
+      [paper]: 'To renew, ask TINNOX.',
+    });
+
+    await asMigratorIn(yearly.orgId, (client) =>
+      client.query('UPDATE licence_offer SET withdrawn_at = clock_timestamp() WHERE id = $1', [
+        offerId,
+      ]),
+    );
+    // The month and the trials have ended: their `ended` e-mails. The later first day has come.
+    const pay =
+      'Pay the invoice from TINNOX. Stripe sends it. If you have not received it, or have already paid it, ask TINNOX.';
+    expect(await lastLinesAt(sevenOn(47))).toMatchObject({
+      [year]: 'To renew, ask TINNOX.',
+      [month]: pay,
+      [trial]: pay,
+      [later]: pay,
+      [paper]: 'To renew, ask TINNOX.',
+    });
+    // The words change nothing of what is claimed, recorded and audited.
+    for (const [org, first, second] of [
+      [yearly, 'ending_60', 'ending_14'],
+      [monthly, 'ending_7', 'ended'],
+      [onTrial, 'ending_3', 'ended'],
+      [afterGap, 'ending_3', 'ended'],
+      [onPaper, 'ending_60', 'ending_14'],
+    ] as const) {
+      expect((await committedOf(org)).steps, org.orgId).toEqual([
+        `${first} attempt 1`,
+        `${first} sent 1`,
+        `${second} attempt 1`,
+        `${second} sent 1`,
+      ]);
+    }
+  });
+});
+
+describe('the licence notice job: an offer for extra screens (docs/licence-stripe-design.md section 8.2)', () => {
+  it('asks TINNOX once the licence beside which the offer was written has ended, or been voided', async () => {
+    const [ran, voided] = ['extra-ran@notices.example', 'extra-void@notices.example'] as const;
+    const beside = await unlicensedWithContact('Notices: extra screens', ran);
+    await licenceFor(beside, 'contract', 5, -300, 6);
+    await offeredLicence(beside, { interval: 'year' });
+    const besideVoid = await unlicensedWithContact('Notices: extra screens, void', voided);
+    await licenceFor(besideVoid, 'contract', 5, -300, -1);
+    await licenceFor(besideVoid, 'contract', 5, 10, 9);
+    await offeredLicence(besideVoid, { interval: 'year' });
+    const lines: Record<string, string[]> = { [ran]: [], [voided]: [] };
+    for (const day of [1, 47]) {
+      await checkLicenceNotices(t, {
+        now: sevenOn(day),
+        mail: {
+          send({ to, text }) {
+            lines[to]?.push(/\n(.*)\n\nLicence details: /.exec(text)?.[1] ?? '');
+            return Promise.resolve();
+          },
+        },
+      });
+    }
+    for (const address of [ran, voided]) {
+      expect(lines[address]?.length, address).toBeGreaterThan(0);
+      expect(new Set(lines[address]), address).toEqual(new Set(['To renew, ask TINNOX.']));
+    }
+  });
+});
+
+describe("the licence notice job: staff's reminder to send the next invoice (docs/licence-stripe-design.md section 9)", () => {
+  const STAFF = 'staff-invoices@tinnox.example';
+  const line = (org: TestOrg, name: string): string =>
+    `${org.orgId}, first 'licence or trial ends' e-mail sent. If it pays through Stripe, send its next invoice now (by the month: not before the last 7 days of the licence it has paid for; licence-list shows its last day): ${name}`;
+
+  /**
+   * Runs the job at `now` with a staff address, and returns the lines of the staff e-mails that
+   * start with the id of one of `orgs`, and the subjects mailed to `address`, which `refuse`
+   * refuses.
+   */
+  async function toldAt(
+    now: Date,
+    orgs: readonly TestOrg[],
+    address: string,
+    { stripe, refuse = false }: { stripe: boolean; refuse?: boolean },
+  ): Promise<{ staff: string[]; subjects: string[] }> {
+    const staff: string[] = [];
+    const subjects: string[] = [];
+    await checkLicenceNotices(t, {
+      now,
+      staffEmails: [STAFF],
+      stripe,
+      mail: {
+        send({ to, subject, text }) {
+          if (to === STAFF) staff.push(...text.split('\n'));
+          if (to !== address) return Promise.resolve();
+          if (refuse) return Promise.reject(refusal(address));
+          subjects.push(subject);
+          return Promise.resolve();
+        },
+      },
+    });
+    return {
+      staff: staff.filter((text) => orgs.some((org) => text.startsWith(org.orgId))).sort(),
+      subjects,
+    };
+  }
+
+  it('names an organisation with the first warning of a yearly, a monthly and a trial licence, not with the second, and again for a new end', async () => {
+    const address = 'invoice-first@notices.example';
+    const names = ['Notices: a year', 'Notices: a month', 'Notices: a trial'] as const;
+    const [year, month, trial] = [
+      await unlicensedWithContact(names[0], address),
+      await unlicensedWithContact(names[1], address),
+      await unlicensedWithContact(names[2], address),
+    ];
+    // The last days are such that the first warning of each fell due at 09:00 today.
+    await licenceFor(year, 'contract', 5, -300, 59);
+    await licenceFor(month, 'contract', 5, -20, 6);
+    await licenceFor(trial, 'trial', 5, -4, 2);
+    const first = await toldAt(sevenOn(1), [year, month, trial], address, { stripe: true });
+    expect([...first.subjects].sort()).toEqual([
+      'Your TINNOX CMS licence ends in 59 days',
+      'Your TINNOX CMS licence ends in 6 days',
+      'Your TINNOX CMS trial ends in 2 days',
+    ]);
+    expect(first.staff).toEqual(
+      [line(year, names[0]), line(month, names[1]), line(trial, names[2])].sort(),
+    );
+
+    // Staff move the monthly licence's last day two days on: a new end, with a warning of its own.
+    await asMigratorIn(month.orgId, (client) =>
+      client.query('UPDATE licence_grant SET ends_at = $2 WHERE org_id = $1', [
+        month.orgId,
+        new Date(endOfSydneyDay(sydneyDay(8))),
+      ]),
+    );
+    expect(await toldAt(sevenOn(3), [year, month], address, { stripe: true })).toMatchObject({
+      staff: [line(month, names[1])],
+    });
+
+    // The yearly licence's second warning: the customer gets it, staff no line.
+    const second = await toldAt(sevenOn(47), [year], address, { stripe: true });
+    expect(second.subjects).toContain('Your TINNOX CMS licence ends in 13 days');
+    expect(second.staff).toEqual([]);
+  });
+
+  it('waits for the warning to be handed over', async () => {
+    const address = 'invoice-refused@notices.example';
+    const name = 'Notices: a month, refused';
+    const org = await unlicensedWithContact(name, address);
+    await licenceFor(org, 'contract', 5, -20, 6);
+    const now = sevenOn(1);
+    const refused = await toldAt(now, [org], address, { stripe: true, refuse: true });
+    expect(refused).toEqual({ staff: [], subjects: [] });
+    expect((await committedOf(org)).steps).toEqual(['ending_7 attempt 1']);
+
+    const next = new Date(now.getTime() + DAY);
+    expect((await toldAt(next, [org], address, { stripe: true })).staff).toEqual([line(org, name)]);
+  });
+
+  it('names nobody without the Stripe settings', async () => {
+    const address = 'invoice-off@notices.example';
+    const org = await unlicensedWithContact('Notices: Stripe off', address);
+    await licenceFor(org, 'contract', 5, -20, 6);
+    expect(await toldAt(sevenOn(1), [org], address, { stripe: false })).toEqual({
+      staff: [],
+      subjects: ['Your TINNOX CMS licence ends in 6 days'],
+    });
+  });
+});
+
 describe('the licence notice job: more than one contact (design section 5.2)', () => {
   it('records a notice taken for one of two confirmed contacts as sent, for one', async () => {
     const now = new Date();
@@ -1298,6 +1678,25 @@ describe("the API's own runs of the job (src/main.ts; design section 5.2)", () =
   });
   afterAll(() => rm(folder, { recursive: true, force: true }));
 
+  /** The real API with `settings`, until it has logged `lines` and the result of its first run. */
+  async function started(lines: readonly string[], settings: Record<string, string>) {
+    const databaseUrl = process.env['TEST_DATABASE_URL'] ?? '';
+    expect(databaseUrl).not.toBe('');
+    // No attempt and no link used up, in the line of the result.
+    const finished = ['licence notice job finished', '"claimed":0', '"links":0'];
+    return runApiUntil([...lines, ...finished], {
+      ...apiEnvironment(developmentEnv()),
+      NODE_ENV: 'development',
+      LOG_LEVEL: 'info',
+      DATABASE_URL: databaseUrl,
+      API_PORT: String(await freePort()),
+      // Its own folders: at start the API removes job files its database does not know.
+      MEDIA_ROOT: join(folder, 'media'),
+      MEDIA_JOBS_DIR: join(folder, 'jobs'),
+      ...settings,
+    });
+  }
+
   it.each([
     [
       'with no mail server: says so at start, and logs the result',
@@ -1313,22 +1712,71 @@ describe("the API's own runs of the job (src/main.ts; design section 5.2)", () =
   ])(
     '%s',
     async (_name, mail, lines) => {
-      const databaseUrl = process.env['TEST_DATABASE_URL'] ?? '';
-      expect(databaseUrl).not.toBe('');
-      // No attempt and no link used up, in the line of the result.
-      const finished = ['licence notice job finished', '"claimed":0', '"links":0'];
-      const result = await runApiUntil([...lines, ...finished], {
-        ...apiEnvironment(developmentEnv()),
-        NODE_ENV: 'development',
-        LOG_LEVEL: 'info',
-        DATABASE_URL: databaseUrl,
-        API_PORT: String(await freePort()),
-        // Its own folders: at start the API removes job files its database does not know.
-        MEDIA_ROOT: join(folder, 'media'),
-        MEDIA_JOBS_DIR: join(folder, 'jobs'),
-        ...mail,
-      });
+      const result = await started(lines, mail);
       expect(result.code).toBe(0);
+    },
+    60_000,
+  );
+
+  it("with the Stripe settings: Stripe's messages reach the route that takes them", async () => {
+    const port = await freePort();
+    const send = async () => {
+      await vi.waitFor(async () => expect(await listening(port)).toBe(true), {
+        timeout: 40_000,
+        interval: 200,
+      });
+      // Without the settings, or a client made of them, the answer is a 404.
+      const { status } = await fetch(`http://127.0.0.1:${String(port)}${ROUTES.stripeWebhook}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'stripe-signature': 't=1,v1=00' },
+        body: '{}',
+      });
+      expect(status).toBe(400);
+    };
+    const settings = { ...stripeSettings(), API_PORT: String(port), SMTP_HOST: '' };
+    await Promise.all([started(['"statusCode":400'], settings), send()]);
+  }, 60_000);
+
+  // The start-up line about payments (docs/licence-stripe-design.md sections 5.2 and 6.3). With the
+  // settings on, the API calls Stripe only for a message that Stripe has signed, and none comes.
+  const mailServer = { SMTP_HOST: '127.0.0.1', SMTP_PORT: '1', MAIL_FROM: 'alerts@tinnox.test' };
+  const staff = { LICENCE_STAFF_EMAILS: 'staff@tinnox.example' };
+  const noStripe = Object.fromEntries(Object.keys(stripeSettings()).map((name) => [name, '']));
+  it.each([
+    {
+      what: 'payments and no mail server',
+      settings: { ...stripeSettings(), ...staff, SMTP_HOST: '' },
+      said: true,
+    },
+    {
+      what: 'payments and no staff address',
+      settings: { ...stripeSettings(), ...mailServer, LICENCE_STAFF_EMAILS: '' },
+      said: true,
+    },
+    {
+      what: 'payments, a mail server and a staff address',
+      settings: { ...stripeSettings(), ...mailServer, ...staff },
+      said: false,
+    },
+    {
+      what: 'no payments, no mail server and no staff address',
+      settings: { ...noStripe, SMTP_HOST: '', LICENCE_STAFF_EMAILS: '' },
+      said: false,
+    },
+  ])(
+    'with $what: that nobody will be told of a refused payment is logged as an error: $said',
+    async ({ settings, said }) => {
+      const { output } = await started([], settings);
+      const lines = output
+        .split('\n')
+        .filter((line) => line.includes('nobody will be told of a refused payment'));
+      expect(lines).toHaveLength(said ? 1 : 0);
+      for (const line of lines) expect(line).toContain('"level":50');
+      for (const [name, value] of Object.entries(settings)) {
+        if (/^STRIPE_.*(KEY|SECRET)/.test(name) && value !== '') {
+          expect(output, name).not.toContain(value);
+        }
+      }
     },
     60_000,
   );

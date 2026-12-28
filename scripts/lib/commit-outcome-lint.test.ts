@@ -48,6 +48,7 @@ const API_PATHS = [
   'apps/api/src/alerts-once.ts',
   'apps/api/src/mail.ts',
   'apps/api/src/auth/oidc.ts',
+  'apps/api/src/billing/stripe.ts',
   'apps/api/src/config.ts',
 ] as const;
 const SCRIPT_PATHS = ['scripts/provision-member.ts', 'scripts/lib/provision.ts'] as const;

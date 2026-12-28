@@ -1228,6 +1228,19 @@ describe('[B4] tenant tables', () => {
          VALUES ($1, 'ending_60', now(), now(), now(), 1)`,
         [org.orgId],
       );
+      // An offer and a Stripe customer (0043): the staff tool writes both, as the migrator inside
+      // the organisation.
+      await arrange.query(
+        `INSERT INTO licence_offer
+           (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref,
+            created_by)
+         VALUES ($1, 'essential', 1, 'month', 4400, 'aud', false, 'CATALOGUE-1', 'catalogue.test')`,
+        [org.orgId],
+      );
+      await arrange.query(
+        'INSERT INTO billing_account (org_id, stripe_customer_id) VALUES ($1, $2)',
+        [org.orgId, `cus_${org.orgId.replaceAll('-', '')}`],
+      );
       // A wayfinding map with a published version, a link, a closure and a day of opens (0027).
       // No route writes them yet (steps 2.2 and 2.3) and tinnox_app may not write a closure at
       // all, so the migrator writes all five inside the organisation.

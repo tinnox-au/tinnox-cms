@@ -1052,6 +1052,22 @@ export const LICENCE_SCANS: readonly LicenceScan[] = [
       screen.getByText('No notices sent yet'),
     ],
   },
+  // A customer who pays by invoice (docs/licence-stripe-design.md section 8.2): the banner's
+  // longest step, and until which day the last payment covered.
+  {
+    name: 'licence, held, with an invoice to pay, as an Admin',
+    at: '/licence',
+    role: 'admin',
+    licence: () => ({
+      ...CONTACTS_LICENCE,
+      paidUntil: CONTACTS_LICENCE.lockedSince,
+      payInvoice: 'month',
+    }),
+    ready: (screen) => [
+      screen.getByText(/Pay the invoice from TINNOX\./),
+      screen.getByTestId('licence-paid-until'),
+    ],
+  },
 ];
 
 /**

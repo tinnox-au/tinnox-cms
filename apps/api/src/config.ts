@@ -21,6 +21,10 @@
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
+ *   - payments through Stripe are off without the STRIPE_ settings; with any of them,
+ *     STRIPE_SECRET_KEY (a key with limited permissions, of the mode STRIPE_MODE names),
+ *     STRIPE_WEBHOOK_SECRET and STRIPE_MODE are required, and STRIPE_MODE=live is refused unless
+ *     NODE_ENV=production;
  *   - DIRECTORY_APPS_ENABLED, MANIFEST_V8_ENABLED and MANIFEST_V9_ENABLED are exactly "true" or
  *     "false", and version 9 is on only with version 8;
  *   - WEB_PAGES_ENABLED is exactly "true" or "false"; WEB_PAGES_TEST_SUFFIX, when set, is a name
@@ -102,6 +106,17 @@ const httpUrl = z
   }, 'must be an http(s) URL');
 
 const secret = z.string().min(32, 'must be at least 32 characters');
+/**
+ * A secret that Stripe signs its messages with. Stripe documents its start, `whsec_`
+ * (https://docs.stripe.com/webhooks), but no length. The least length is ours: whoever guesses a
+ * short secret can sign a message as Stripe.
+ */
+const stripeSigningSecret = z
+  .string()
+  .regex(
+    /^whsec_\S{24,}$/,
+    'must be a signing secret of Stripe: whsec_ and at least 24 more characters, with no space',
+  );
 const intFromEnv = (min: number, max: number) =>
   z
     .string()
@@ -274,10 +289,13 @@ const EnvSchema = z.object({
     z.array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses')).max(20),
   ),
   /**
-   * TINNOX staff for every licence matter (docs/licence-email-phase-design.md section 4.3):
-   * e-mail addresses, comma separated. With none, the licence notice job may not send in
-   * production (licence-notices.ts): it only closes the notices of screens no longer parked, so
-   * no new notice goes out; a hold already announced still starts on its day.
+   * TINNOX staff for every licence matter (docs/licence-email-phase-design.md section 4.3), and
+   * for a paid Stripe invoice that switched no licence on: refused, of a customer linked to no
+   * organisation, or without an offer id (docs/licence-stripe-design.md sections 5.2 and 6.3).
+   * E-mail addresses, comma separated. With none, nobody is told of such a payment, and the
+   * licence notice job may not send in production (licence-notices.ts): it only closes the notices
+   * of screens no longer parked, so no new notice goes out; a hold already announced still starts
+   * on its day.
    */
   LICENCE_STAFF_EMAILS: csv.pipe(
     z
@@ -293,6 +311,27 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /**
+   * Payments through Stripe (docs/licence-stripe-design.md section 13, item 14) are off when the
+   * four are unset. The key needs one right, to read invoices (`invoice_read`, section 10.1), so
+   * one with full access (`sk_`) is refused. A key with limited permissions starts with `rk_`
+   * (https://docs.stripe.com/keys); which ones it has, only Stripe's Dashboard shows.
+   */
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(
+      /^rk_(test|live)_\S+$/,
+      'must be a key of Stripe with limited permissions: rk_test_ or rk_live_ and the rest of it, with no space',
+    )
+    .optional(),
+  STRIPE_WEBHOOK_SECRET: stripeSigningSecret.optional(),
+  /** The secret that comes after it, set only while a secret is rolled (section 6.2). */
+  STRIPE_WEBHOOK_SECRET_NEXT: stripeSigningSecret.optional(),
+  /**
+   * "test" for a Stripe sandbox, "live" for real payments. A setting of its own, because NODE_ENV
+   * cannot tell the test server from the live one: every API image sets production.
+   */
+  STRIPE_MODE: z.enum(['test', 'live']).optional(),
 });
 
 /** An environment as a process or a .env file gives it. */
@@ -432,7 +471,7 @@ export interface AppConfig {
   readonly limits: Limits;
   /** TINNOX staff for the player update alert; empty means no result is claimed or mailed, and each run logs an error while one waits. */
   readonly playerUpdateAlertEmails: readonly string[];
-  /** TINNOX staff for licence matters (the notice job's e-mails, each limited emergency message's and each copied player's); empty in production, the licence notice job closes parked notices and sends nothing. */
+  /** TINNOX staff for licence matters (the notice job's e-mails, each limited emergency message's, each copied player's, and those about a paid Stripe invoice that switched no licence on); empty in production, the licence notice job closes parked notices and sends nothing. */
   readonly licenceStaffEmails: readonly string[];
   /** LICENCE_HOLDS_OFF (design section 6.9): no screen is held, and the licence notice job holds back `held` and `parked_held` e-mails. */
   readonly licenceHoldsOff: boolean;
@@ -444,6 +483,13 @@ export interface AppConfig {
     readonly user: string | null;
     readonly password: string | null;
     readonly from: string;
+  } | null;
+  /** Null when the STRIPE_ settings are unset: no payment through Stripe. */
+  readonly stripe: {
+    readonly mode: 'test' | 'live';
+    readonly secretKey: string;
+    /** The current signing secret, then the next one when it is set. */
+    readonly webhookSecrets: readonly string[];
   } | null;
 }
 
@@ -774,6 +820,32 @@ export function loadConfig(
     problems.push('SMTP_USER and SMTP_PASSWORD must be set together');
   }
 
+  // Payments through Stripe (docs/licence-stripe-design.md section 13, item 14). Only some of the
+  // settings would leave payments off without a word, so the API does not start with them.
+  const stripeSettings = [e.STRIPE_SECRET_KEY, e.STRIPE_WEBHOOK_SECRET, e.STRIPE_MODE];
+  if (
+    stripeSettings.includes(undefined) &&
+    [...stripeSettings, e.STRIPE_WEBHOOK_SECRET_NEXT].some((value) => value !== undefined)
+  ) {
+    problems.push(
+      'STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_MODE must be set together, and STRIPE_WEBHOOK_SECRET_NEXT only with them',
+    );
+  }
+  // A key sees the invoices of its own mode only, so one of the other mode would confirm none.
+  if (
+    e.STRIPE_SECRET_KEY !== undefined &&
+    e.STRIPE_MODE !== undefined &&
+    !e.STRIPE_SECRET_KEY.startsWith(`rk_${e.STRIPE_MODE}_`)
+  ) {
+    problems.push('STRIPE_SECRET_KEY must be a key of the mode that STRIPE_MODE names');
+  }
+  // A live key needs this mode, so it too is refused on a developer's computer.
+  if (!production && e.STRIPE_MODE === 'live') {
+    problems.push(
+      'STRIPE_MODE must be test unless NODE_ENV=production: only production may take real payments',
+    );
+  }
+
   // T16: the suffix lifts the reserved-name rule for the end-to-end stack's fixture host, so a
   // production API must not have it, whatever WEB_PAGES_ENABLED says.
   if (production && e.WEB_PAGES_TEST_SUFFIX !== undefined) {
@@ -904,5 +976,32 @@ export function loadConfig(
             password: e.SMTP_PASSWORD ?? null,
             from: e.MAIL_FROM,
           }),
+    stripe:
+      e.STRIPE_SECRET_KEY === undefined ||
+      e.STRIPE_WEBHOOK_SECRET === undefined ||
+      e.STRIPE_MODE === undefined
+        ? null
+        : Object.freeze({
+            mode: e.STRIPE_MODE,
+            secretKey: e.STRIPE_SECRET_KEY,
+            webhookSecrets: Object.freeze(
+              [e.STRIPE_WEBHOOK_SECRET, e.STRIPE_WEBHOOK_SECRET_NEXT].filter(
+                (secret) => secret !== undefined,
+              ),
+            ),
+          }),
   });
+}
+
+/**
+ * What to say when payments through Stripe are on and nobody would be told of a refused one,
+ * because there is no mail server or no staff address (docs/licence-stripe-design.md section
+ * 5.2); null otherwise. No rule of loadConfig, because the start logs it and goes on: only
+ * `main.ts --check-settings`, which a release runs before it stops the running server, refuses it
+ * (section 14, slice P9).
+ */
+export function unheardPaymentsProblem(config: AppConfig): string | null {
+  if (config.stripe === null) return null;
+  if (config.mail !== null && config.licenceStaffEmails.length > 0) return null;
+  return 'the STRIPE_ settings are set, but SMTP_HOST or LICENCE_STAFF_EMAILS is not: nobody will be told of a refused payment';
 }

@@ -2,6 +2,7 @@ import type { Database } from '@tinnox/db';
 import type { DeliveryRegistry } from '@tinnox/delivery';
 import type { ObjectStorage } from '@tinnox/storage';
 import type { IdentityProvider } from './auth/oidc.ts';
+import type { StripeClient } from './billing/stripe.ts';
 import type { AppConfig } from './config.ts';
 import type { Mailer } from './mail.ts';
 import type { MapOpenCounts } from './map-counts.ts';
@@ -21,6 +22,8 @@ export interface AppContext {
   readonly media: MediaPipeline;
   /** Outgoing e-mail, or null when SMTP is not configured (no alerts). Tests inject a stub. */
   readonly mail: Mailer | null;
+  /** The client of the configured Stripe account, or null when the STRIPE_ settings are unset. */
+  readonly stripe: StripeClient | null;
   /**
    * The opens of public map links answered and not yet written: the public map route counts
    * into it and the counting job empties it (map-counts.ts).

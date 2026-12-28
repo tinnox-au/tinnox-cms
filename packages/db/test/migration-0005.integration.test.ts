@@ -609,6 +609,9 @@ describe('forced row-level security after migration 0005', () => {
         // 0035, applied with the rest.
         'licence_contact',
         'licence_notice',
+        // 0043, applied with the rest.
+        'licence_offer',
+        'billing_account',
         'session',
         'site',
         'tag',

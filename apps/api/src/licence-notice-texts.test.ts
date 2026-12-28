@@ -1,7 +1,9 @@
 /** The e-mail texts of the licence notices, to customers and to staff (design sections 4.3 to 4.6). */
 import {
   LICENCE_CONTACT_LINE,
+  LICENCE_INTERVALS,
   LICENCE_NOTICE_KINDS,
+  type LicenceInterval,
   type LicenceNoticeKind,
 } from '@tinnox/contracts';
 import {
@@ -60,6 +62,8 @@ const facts = (now: number, extra: Partial<NoticeOrgFacts> = {}): NoticeOrgFacts
   portalOrigin: 'https://portal.example',
   now,
   grants,
+  paid: [],
+  payInvoice: null,
   notices: [],
   inUse: screens,
   screenNames: new Map(screens.map((id, i) => [id, `${SCREEN_NAME} ${String(i + 1)}`])),
@@ -87,7 +91,9 @@ const sentEnded: NoticeRecord = {
 };
 
 /** One e-mail of every customer kind, at a time the kind is due. */
-function every(): Record<string, Omit<ReturnType<typeof licenceNoticeEmail>, 'to'>> {
+function every(
+  payInvoice: LicenceInterval | null = null,
+): Record<string, Omit<ReturnType<typeof licenceNoticeEmail>, 'to'>> {
   const out: Record<string, ReturnType<typeof licenceNoticeEmail>> = {};
   const rows = [sentEnded, parkedRow(S3, '2028-06-01'), parkedRow(S4, '2028-06-01')];
   for (const kind of LICENCE_NOTICE_KINDS) {
@@ -108,7 +114,7 @@ function every(): Record<string, Omit<ReturnType<typeof licenceNoticeEmail>, 'to
           screens: kind.startsWith('parked_') ? [S3, S4] : [],
         }),
       ],
-      facts(now, { notices: rows }),
+      facts(now, { notices: rows, payInvoice }),
     );
   }
   return out;
@@ -420,10 +426,11 @@ describe('[E5b] licence notice e-mails', () => {
   });
 
   // Every word of the e-mails the cases above read only in part.
-  const whole = (lines: readonly string[]): string =>
+  const whole = (lines: readonly string[]): string => wholeFromTop(['', ...lines]);
+  /** The same for an e-mail whose lines stand under the organisation's with no empty line between. */
+  const wholeFromTop = (lines: readonly string[]): string =>
     [
       `Organisation: ${ORG_NAME}`,
-      '',
       ...lines,
       '',
       'Licence details: https://portal.example/licence',
@@ -861,6 +868,133 @@ describe('[E5b] licence notice e-mails', () => {
           facts(nine('2028-06-20'), { grants: [...grants, renewal] }),
         ),
       ).toThrow(RangeError);
+    });
+
+    // docs/licence-stripe-design.md section 7.2: the end of a licence that a payment wrote counts as
+    // told, unless it starts after a time without a licence. The screens differ in every licence, so
+    // a sentence that starts from another end gives another number.
+    describe('with licences that payments wrote', () => {
+      const period = (count: number, from: string, lastDay: string): LicenceGrant => ({
+        screens: count,
+        startsAt: startOfSydneyDay(from),
+        endsAt: endOfSydneyDay(lastDay),
+        trial: false,
+      });
+      const told = (kind: LicenceNoticeKind, about: number, sentAt: number): NoticeRecord => ({
+        kind,
+        about,
+        displayId: null,
+        sentAt,
+        closedAt: null,
+      });
+      const FEBRUARY = period(4, '2027-02-01', '2027-02-28');
+      const TRIAL: LicenceGrant = { ...FEBRUARY, trial: true };
+      const MARCH = period(5, '2027-03-01', '2027-03-31');
+      const YEAR = period(20, '2027-04-01', '2028-03-31');
+      const warned = told('ending_7', FEBRUARY.endsAt, nine('2027-02-22'));
+      const trialWarned = told('ending_3', TRIAL.endsAt, nine('2027-02-26'));
+      const ended = told('ended', FEBRUARY.endsAt, nine('2027-03-01'));
+      /** The subject and the sentence of the e-mail about `about`, sent at `now`. */
+      const renewed = (
+        about: number,
+        now: number,
+        org: Pick<NoticeOrgFacts, 'grants' | 'paid' | 'notices'> & Partial<NoticeOrgFacts>,
+      ) => {
+        const mail = licenceNoticeEmail([notice('renewed', about)], facts(now, org));
+        return [mail.subject, mail.text.split('\n').find((l) => l.startsWith('Your ')) ?? ''];
+      };
+
+      it('months of 5 screens paid one after the other, then a staff year of 20', () => {
+        const paid = [FEBRUARY, MARCH];
+        expect(
+          renewed(YEAR.endsAt, sydneyHourOn('2027-03-10', 10), {
+            grants: [...paid, YEAR],
+            paid,
+            notices: [warned],
+          }),
+        ).toEqual([
+          'Your TINNOX CMS licence has been renewed',
+          'Your licence now runs until Friday 31 March 2028, with 20 screens from Thursday 1 April 2027.',
+        ]);
+      });
+
+      it('a staff year, a paid year, then a staff year of 30', () => {
+        const first = period(10, '2026-03-01', '2027-02-28');
+        const second = period(10, '2027-03-01', '2028-02-29');
+        const third = period(30, '2028-03-01', '2029-02-28');
+        expect(
+          renewed(third.endsAt, sydneyHourOn('2027-12-10', 10), {
+            grants: [first, second, third],
+            paid: [second],
+            notices: [told('ending_60', first.endsAt, nine('2026-12-31'))],
+          }),
+        ).toEqual([
+          'Your TINNOX CMS licence has been renewed',
+          'Your licence now runs until Wednesday 28 February 2029, with 30 screens from Wednesday 1 March 2028.',
+        ]);
+      });
+
+      it('a trial, a paid month, then a staff year: "renewed", because the year follows the month', () => {
+        expect(
+          renewed(YEAR.endsAt, sydneyHourOn('2027-03-10', 10), {
+            grants: [TRIAL, MARCH, YEAR],
+            paid: [MARCH],
+            notices: [trialWarned],
+          }),
+        ).toEqual([
+          'Your TINNOX CMS licence has been renewed',
+          'Your licence now runs until Friday 31 March 2028, with 20 screens from Thursday 1 April 2027.',
+        ]);
+      });
+
+      it('a trial that ended, then a payment: "is in place", and everything works again', () => {
+        // Paid at 14:00 on 4 March, for a month from the next midnight.
+        const now = sydneyHourOn('2027-03-04', 14);
+        const paid = { ...period(5, '2027-03-04', '2027-04-04'), startsAt: now };
+        expect(
+          renewed(paid.endsAt, now, {
+            grants: [TRIAL, paid],
+            paid: [paid],
+            notices: [trialWarned, ended],
+          }),
+        ).toEqual([
+          'Your TINNOX CMS licence is in place',
+          'Your licence now runs until Sunday 4 April 2027, with 5 screens from Thursday 4 March 2027. Everything works again.',
+        ]);
+      });
+
+      it('a licence that staff ended early after a warning, then a payment: everything works again', () => {
+        // Ended with 23 February, paid at 14:00 on 26 February.
+        const cut = period(4, '2027-02-01', '2027-02-23');
+        const now = sydneyHourOn('2027-02-26', 14);
+        const paid = { ...period(5, '2027-02-26', '2027-03-26'), startsAt: now };
+        expect(
+          renewed(paid.endsAt, now, {
+            grants: [cut, paid],
+            paid: [paid],
+            notices: [warned, told('ended', cut.endsAt, nine('2027-02-24'))],
+          }),
+        ).toEqual([
+          'Your TINNOX CMS licence has been renewed',
+          'Your licence now runs until Friday 26 March 2027, with 5 screens from Friday 26 February 2027. Everything works again.',
+        ]);
+      });
+
+      it('a licence that ended, then a payment for fewer screens: all but the parked ones work again', () => {
+        // Paid at 14:00 on the day after the last day, with four screens in use.
+        const now = sydneyHourOn('2027-03-01', 14);
+        const paid = { ...period(3, '2027-03-01', '2027-04-01'), startsAt: now };
+        expect(
+          renewed(paid.endsAt, now, {
+            grants: [FEBRUARY, paid],
+            paid: [paid],
+            notices: [warned, ended],
+          }),
+        ).toEqual([
+          'Your TINNOX CMS licence has been renewed',
+          'Your licence now runs until Thursday 1 April 2027, with 3 screens from Monday 1 March 2027. Everything works again, except the screens that are parked.',
+        ]);
+      });
     });
 
     describe('which end each part uses when no licence ends at the old end any more (decision 25)', () => {
@@ -1536,6 +1670,200 @@ describe('[E5b] licence notice e-mails', () => {
     });
   });
 
+  describe('a customer whose next invoice renews the licence is asked to pay it (docs/licence-stripe-design.md section 8.2)', () => {
+    const first = (next: LicenceInterval): string =>
+      `To renew, pay the invoice for the next ${next}. Stripe will send it for TINNOX in the next few days.`;
+    const again = (next: LicenceInterval): string =>
+      `To renew, pay the invoice for the next ${next}. Stripe sends it for TINNOX. If you have not received it, ask TINNOX.`;
+    const keepGoing = (): string =>
+      'To keep going, pay the invoice from TINNOX. Stripe sends it. If you have not received it, ask TINNOX.';
+    const start = (): string =>
+      'Pay the invoice from TINNOX. Stripe sends it. If you have not received it, or have already paid it, ask TINNOX.';
+
+    interface Mailed {
+      readonly name: string;
+      readonly kind: LicenceNoticeKind;
+      readonly now: number;
+      readonly org: Partial<NoticeOrgFacts> & Pick<NoticeOrgFacts, 'grants'>;
+      readonly subject: string;
+      /** Every line between the organisation's and `asks`. */
+      readonly lines: readonly string[];
+      /** The line that asks TINNOX, and the one that stands in its place with an invoice to pay. */
+      readonly asks: string;
+      readonly pays: (next: LicenceInterval) => string;
+    }
+    const YEAR: LicenceGrant = grants[0]!;
+    const MONTH: LicenceGrant = { ...YEAR, startsAt: startOfSydneyDay('2028-06-01') };
+    const mailed: readonly Mailed[] = [
+      {
+        what: 'licence',
+        until: 'until the licence is renewed',
+        back: 'Renewing brings back every screen the licence covers within minutes.',
+        asks: 'To renew, ask TINNOX.',
+        grant: YEAR,
+        endings: [
+          { kind: 'ending_60', on: '2028-05-02', ends: 'in 60 days', grant: YEAR, pays: first },
+          { kind: 'ending_14', on: '2028-06-17', ends: 'in 14 days', grant: YEAR, pays: again },
+          { kind: 'ending_7', on: '2028-06-24', ends: 'in 7 days', grant: MONTH, pays: first },
+          { kind: 'ending_1', on: '2028-06-30', ends: 'today', grant: YEAR, pays: again },
+        ],
+      } as const,
+      {
+        what: 'trial',
+        until: 'until a licence starts',
+        back: 'When a licence starts, every screen it covers comes back within minutes.',
+        asks: 'Ask TINNOX for a licence.',
+        grant: { ...MONTH, trial: true },
+        endings: [
+          {
+            kind: 'ending_3',
+            on: '2028-06-28',
+            ends: 'in 3 days',
+            grant: { ...MONTH, trial: true },
+            pays: keepGoing,
+          },
+          {
+            kind: 'ending_1',
+            on: '2028-06-30',
+            ends: 'today',
+            grant: { ...MONTH, trial: true },
+            pays: keepGoing,
+          },
+        ],
+      } as const,
+    ].flatMap(({ what, until, back, asks, grant, endings }): Mailed[] => {
+      const day = `Last day of the ${what}: Friday 30 June 2028 (Sydney time)`;
+      const paused = `From Tuesday 1 August 2028 your screens show a holding screen ("Screen paused") ${until}.`;
+      const locked = { grants: [grant], notices: [sentEnded] };
+      return [
+        ...endings.map(({ kind, on, ends, grant: ending, pays }) => ({
+          kind,
+          now: nine(on),
+          org: { grants: [ending] },
+          subject: `Your TINNOX CMS ${what} ends ${ends}`,
+          lines: [
+            day,
+            'Screens licensed: 2',
+            '',
+            `After that day nothing can be changed in TINNOX CMS ${until}. Screens keep playing for at least 30 days after we e-mail that it has ended.`,
+          ],
+          pays,
+        })),
+        {
+          kind: 'ended' as const,
+          now: nine('2028-07-01'),
+          org: { grants: [grant] },
+          subject: `Your TINNOX CMS ${what} has ended`,
+          lines: [
+            day,
+            '',
+            'TINNOX CMS is now read-only: you can look and remove, but not add, change, upload, pair or publish.',
+            'Screens keep playing what they show until Monday 31 July 2028.',
+            `From Tuesday 1 August 2028 they show a holding screen ("Screen paused") ${until}.`,
+            `${back} Nothing needs to be paired or published again.`,
+          ],
+          pays: start,
+        },
+        {
+          kind: 'hold_7' as const,
+          now: nine('2028-07-25'),
+          org: locked,
+          subject: 'Your TINNOX CMS screens will show a holding screen in 7 days',
+          lines: ['', paused, back],
+          pays: start,
+        },
+        {
+          kind: 'hold_1' as const,
+          now: nine('2028-07-31'),
+          org: locked,
+          subject: 'Your TINNOX CMS screens will show a holding screen tomorrow',
+          lines: ['', paused, back],
+          pays: start,
+        },
+        {
+          kind: 'held' as const,
+          now: nine('2028-08-01'),
+          org: locked,
+          subject: 'Your TINNOX CMS screens now show a holding screen',
+          lines: ['', `Since Tuesday 1 August 2028 your screens show a holding screen. ${back}`],
+          pays: start,
+        },
+      ].map((mail) => ({ ...mail, name: `${mail.kind} of a ${what}`, asks }));
+    });
+    const mailOf = (
+      { kind, now, org }: Mailed,
+      payInvoice: LicenceInterval | null,
+      more: readonly LicenceGrant[] = [],
+    ) =>
+      licenceNoticeEmail(
+        [notice(kind, END)],
+        facts(now, { ...org, grants: [...org.grants, ...more], payInvoice }),
+      );
+
+    it.each(mailed)(
+      '$name: with no invoice to pay it asks TINNOX, and with one it asks to pay it in the place of that line; every other word is the same',
+      (mail) => {
+        const { subject, lines, asks, pays } = mail;
+        expect(mailOf(mail, null)).toEqual({ subject, text: wholeFromTop([...lines, asks]) });
+        for (const next of LICENCE_INTERVALS) {
+          expect(mailOf(mail, next), next).toEqual({
+            subject,
+            text: wholeFromTop([...lines, pays(next)]),
+          });
+        }
+      },
+    );
+
+    it('a warning caught up late says what its own kind says, whether or not one was handed over before it', () => {
+      const lastLine = (kind: LicenceNoticeKind, on: string, grant: LicenceGrant) =>
+        licenceNoticeEmail(
+          [notice(kind, END)],
+          facts(nine(on), { grants: [grant], payInvoice: 'year' }),
+        ).text.split('\n\nLicence details')[0];
+      expect(lastLine('ending_60', '2028-06-16', YEAR)).toMatch(/ few days\.$/);
+      expect(lastLine('ending_7', '2028-06-30', MONTH)).toMatch(/ few days\.$/);
+      expect(lastLine('ending_14', '2028-06-21', YEAR)).toMatch(/ not received it, ask TINNOX\.$/);
+    });
+
+    it('names a licence on file that starts later, and nobody is asked to pay', () => {
+      const later = {
+        ...YEAR,
+        startsAt: startOfSydneyDay('2028-08-10'),
+        endsAt: endOfSydneyDay('2029-08-09'),
+      };
+      for (const mail of mailed) {
+        const asked = mailOf(mail, null, [later]);
+        expect(asked.text, mail.name).toContain(' licence starts on Thursday 10 August 2028.\n');
+        expect(mailOf(mail, 'month', [later]), mail.name).toEqual(asked);
+        // A void one never starts, so it is never on file.
+        const voided = { ...later, endsAt: later.startsAt };
+        expect(mailOf(mail, 'month', [voided]), mail.name).toEqual(mailOf(mail, 'month'));
+      }
+    });
+
+    it('asks to pay before the end though a licence on file starts and ends sooner', () => {
+      const topUp = { ...YEAR, startsAt: END - 2 * 3_600_000, endsAt: END - 3_600_000 };
+      for (const mail of mailed.filter(({ kind }) => kind.startsWith('ending_'))) {
+        expect(mailOf(mail, 'month', [topUp]), mail.name).toEqual(mailOf(mail, 'month'));
+      }
+    });
+
+    it('asks TINNOX, and not to pay, while a licence on file starts on or before the hold day (6e, accepted)', () => {
+      const onHold = { ...YEAR, startsAt: startOfSydneyDay('2028-08-01'), endsAt: END + 1e10 };
+      for (const mail of mailed.filter(({ kind }) => /^(ended|hold_)/.test(kind))) {
+        expect(mailOf(mail, 'month', [onHold]), mail.name).toEqual(mailOf(mail, null));
+      }
+    });
+
+    it('leaves every e-mail that does not ask to renew as it is', () => {
+      const [without, withInvoice] = [every(), every('month')];
+      for (const kind of ['drop', 'parked', 'parked_hold_7', 'parked_held', 'renewed']) {
+        expect(withInvoice[kind], kind).toBeDefined();
+        expect(withInvoice[kind], kind).toEqual(without[kind]);
+      }
+    });
+  });
+
   it("quotes the holding screen's heading where a hold day is announced (decision 23, 2d)", () => {
     const mails = every();
     for (const kind of ['ended', 'hold_7', 'hold_1', 'parked', 'parked_hold_7'] as const) {
@@ -1662,6 +1990,18 @@ describe('[E5b] licence staff e-mails', () => {
 
   it('copies `ended`, `held` and `parked_held`, and no other kind', () => {
     expect(LICENCE_NOTICE_KINDS.filter(isCopied)).toEqual(['ended', 'held', 'parked_held']);
+  });
+
+  it("reminds staff of the next invoice with the first 'ends' e-mail, word for word", () => {
+    // docs/licence-stripe-design.md section 9, "Who to invoice, and when".
+    const { subject, text } = licenceStaffCopyEmail([
+      { orgId: id, orgName: 'Zed', kind: 'first_ending' },
+      { orgId: id, orgName: forged, kind: 'first_ending' },
+    ]);
+    expect(subject).toBe('TINNOX CMS licence notices sent');
+    const what =
+      "first 'licence or trial ends' e-mail sent. If it pays through Stripe, send its next invoice now (by the month: not before the last 7 days of the licence it has paid for; licence-list shows its last day)";
+    expect(text).toContain(`\n\n${id}, ${what}: Zed\n${id}, ${what}: Zed Subject: forged\n\n`);
   });
 
   it("flatten an organisation's name onto its line, which starts with the id", () => {

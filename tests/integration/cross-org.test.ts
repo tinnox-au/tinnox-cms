@@ -21,12 +21,14 @@ import {
   createWayfindingMap,
   ERROR_STATUS,
   expectError,
+  fixtureLicenceNumber,
   heartbeatBody,
   importWayfindingVersion,
   licenceContact,
   layoutEvent,
   layoutZones,
   newPairing,
+  offeredLicence,
   pairPlayer,
   publishImages,
   push,
@@ -41,6 +43,7 @@ import {
   signedMediaUrl,
   signIn,
   startTestApp,
+  stripeId,
   switchWayfinding,
   switchWebPages,
   versionOf,
@@ -1112,7 +1115,14 @@ describe('organisation isolation through the API', () => {
     };
     const reads = async (): Promise<unknown> => {
       const session = (await (await bob.fetch('/api/session')).json()) as {
-        licence: { holdFrom: string | null; held: boolean; contacts?: unknown; notices?: unknown };
+        licence: {
+          holdFrom: string | null;
+          held: boolean;
+          paidUntil: string | null;
+          payInvoice: string | null;
+          contacts?: unknown;
+          notices?: unknown;
+        };
       };
       const overview = (await (await bob.fetch('/api/overview')).json()) as {
         displays: { bySummary: Record<string, number> };
@@ -1123,6 +1133,9 @@ describe('organisation isolation through the API', () => {
       return {
         holdFrom: session.licence.holdFrom,
         held: session.licence.held,
+        // Until when a payment bought cover, and what the next invoice buys: B's own too.
+        paidUntil: session.licence.paidUntil,
+        payInvoice: session.licence.payInvoice,
         // The Licence page's lists (decision 22): B's own, whatever C has.
         contacts: session.licence.contacts,
         notices: session.licence.notices,
@@ -1158,6 +1171,8 @@ describe('organisation isolation through the API', () => {
     await sentNotice(orgB.orgId, 'ending_60', new Date(t.ctx.now().getTime() - 2 * DAY));
     const bobBefore = await reads();
     expect(bobBefore).toMatchObject({
+      paidUntil: null,
+      payInvoice: null,
       contacts: [{ email: bobAddress, confirmed: true }],
       notices: [{ kind: 'ending_60', screens: 1 }],
     });
@@ -1187,18 +1202,36 @@ describe('organisation isolation through the API', () => {
         [orgC.orgId, lockedSince, new Date(t.ctx.now().getTime() - 40 * DAY)],
       );
     });
+    // C's cover ended with a paid licence, and an open offer would buy it another month.
+    const { offerId } = await offeredLicence(orgC);
+    await asMigratorIn(orgC.orgId, (migrator) =>
+      migrator.query(
+        `INSERT INTO licence_grant
+           (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref,
+            created_by, offer_id, stripe_invoice_id)
+         VALUES ($1, $2, 'professional', 1, $3::timestamptz - interval '30 days', $3, 'payment',
+                 $4, 'api-test', $5, $6)`,
+        [
+          orgC.orgId,
+          fixtureLicenceNumber(),
+          lockedSince,
+          `api-test-${randomUUID()}`,
+          offerId,
+          stripeId('in_'),
+        ],
+      ),
+    );
     const carolAddress = `carol-${randomUUID()}@example.com`;
     await licenceContact(orgC, carolAddress);
     await sentNotice(orgC.orgId, 'held', new Date(t.ctx.now().getTime() - 10 * DAY));
     const carolSession = await (await carol.fetch('/api/session')).text();
     expect(carolSession).toContain(carolAddress);
     expect(carolSession).not.toContain(bobAddress);
-    expect(
-      (JSON.parse(carolSession) as { licence: { notices: { kind: string }[] } }).licence.notices,
-    ).toEqual([
-      expect.objectContaining({ kind: 'held' }),
-      expect.objectContaining({ kind: 'ended' }),
-    ]);
+    expect((JSON.parse(carolSession) as { licence: unknown }).licence).toMatchObject({
+      paidUntil: lockedSince.toISOString(),
+      payInvoice: 'month',
+      notices: [{ kind: 'held' }, { kind: 'ended' }],
+    });
     expect(await (await bob.fetch('/api/session')).text()).not.toContain(carolAddress);
     const held = await fetch(`${t.url}/player/manifest`, { headers: player.headers });
     expect(held.status).toBe(200);
@@ -2262,6 +2295,10 @@ describe('organisation isolation through the API', () => {
       'POST /api/auth/logout': none('the caller’s own session'),
       'POST /api/alert-recipients/confirm': none('a confirmation token, not an id'),
       'POST /api/licence-contacts/confirm': none('a confirmation token, not an id'),
+      // The organisation is the one whose Stripe customer the invoice has. An invoice of A that
+      // names an offer of B is in stripe-webhook.test.ts: "for another organisation's offer reads
+      // as one for an offer that was never issued".
+      'POST /api/billing/stripe-webhook': none("the id of an invoice of Stripe's, not one of ours"),
       // The token names the organisation, as a device credential does; what an open in one
       // organisation can return of another is in map-open.test.ts (wayfinding step 2.3).
       'POST /map/v1/open': none('the token of a public map link, not an id'),
@@ -2689,6 +2726,25 @@ describe('organisation isolation through the API', () => {
         );
       });
     }
+    // No route writes an offer or a Stripe customer (0043): TINNOX's staff tool does. One of each
+    // in every organisation, written as that tool writes them.
+    for (const org of [orgA, orgB]) {
+      await asMigratorIn(org.orgId, async (migrator) => {
+        await migrator.query(
+          `INSERT INTO licence_offer
+             (org_id, plan, screens, interval, amount_cents, currency, bank_transfer, request_ref,
+              created_by)
+           VALUES ($1, 'essential', 1, 'month', 4400, 'aud', false, 'CROSS-ORG-1', 'cross.org')
+           ON CONFLICT (org_id, request_ref) DO NOTHING`,
+          [org.orgId],
+        );
+        await migrator.query(
+          `INSERT INTO billing_account (org_id, stripe_customer_id) VALUES ($1, $2)
+           ON CONFLICT (org_id) DO NOTHING`,
+          [org.orgId, `cus_${org.orgId.replaceAll('-', '')}`],
+        );
+      });
+    }
     // A day of opens is written by the public open, which map-open.test.ts drives: one on each
     // organisation's own link, written as the migrator inside the organisation. Its closure is
     // the one its world made through the route.
@@ -2754,6 +2810,8 @@ describe('organisation isolation through the API', () => {
           'licence_grant',
           'licence_contact',
           'licence_notice',
+          'licence_offer',
+          'billing_account',
           'wayfinding_map',
           'wayfinding_map_version',
           'wayfinding_link',
@@ -2762,10 +2820,13 @@ describe('organisation isolation through the API', () => {
           'publication_map_asset',
         ]),
       );
-      // The one table the runtime role reads by column, not whole (0026): its staff columns
-      // are not the API's to read.
+      // The tables the runtime role reads by column, not whole: the staff columns of a licence are
+      // not the API's to read (0026), nor are the price and terms of an offer, nor anything of a
+      // Stripe customer but whose it is.
       expect(readable.rows.filter((row) => !row.whole).map((row) => row.name)).toEqual([
+        'billing_account',
         'licence_grant',
+        'licence_offer',
       ]);
 
       // No WHERE clause anywhere below: only the policies decide what comes back.

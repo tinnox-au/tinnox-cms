@@ -102,7 +102,7 @@ describe('dueNotices: properties', () => {
         const notices: NoticeRecord[] = [];
         for (const [kind, before] of POLICY[rule]) {
           const nine = wallInstant(addDays(last, -before), '09');
-          const base = { grants: [grant], inUse: 0, parked: new Set<string>() };
+          const base = { grants: [grant], paid: [], inUse: 0, parked: new Set<string>() };
           const flags = { renewsAutomatically: false, holdsOff: false };
           expect(dueNotices({ ...base, ...flags, notices }, nine - 1)).toEqual([]);
           expect(dueNotices({ ...base, ...flags, notices }, nine).map((n) => n.kind)).toEqual([
@@ -131,6 +131,7 @@ describe('dueNotices: properties', () => {
         };
         const base = {
           grants: [grant],
+          paid: [],
           inUse: 0,
           parked: new Set<string>(),
           renewsAutomatically: false,
@@ -171,15 +172,24 @@ describe('dueNotices: properties', () => {
     fc.assert(
       fc.property(
         fc.array(grantArb, { maxLength: 5 }),
+        // Whether each was written by a payment: then no notice went about its end.
+        fc.array(fc.boolean(), { minLength: 5, maxLength: 5 }),
         fc.integer({ min: Date.parse('2026-01-01'), max: Date.parse('2030-12-31') }),
-        (grants, now) => {
-          const notices: NoticeRecord[] = grants.map((g, i) => ({
-            kind: i % 2 === 0 ? 'ending_14' : 'ended',
-            about: g.endsAt,
-            displayId: null,
-            sentAt: g.endsAt - DAY_MS,
-            closedAt: null,
-          }));
+        (grants, byPayment, now) => {
+          const paid = grants.filter((_, i) => byPayment[i]);
+          const notices: NoticeRecord[] = grants.flatMap((g, i) =>
+            byPayment[i]
+              ? []
+              : [
+                  {
+                    kind: i % 2 === 0 ? 'ending_14' : 'ended',
+                    about: g.endsAt,
+                    displayId: null,
+                    sentAt: g.endsAt - DAY_MS,
+                    closedAt: null,
+                  },
+                ],
+          );
           const facts = {
             inUse: 3,
             parked: new Set<string>(),
@@ -188,10 +198,15 @@ describe('dueNotices: properties', () => {
           };
           expect(
             dueNotices(
-              { ...facts, grants: [...grants].reverse(), notices: [...notices].reverse() },
+              {
+                ...facts,
+                grants: [...grants].reverse(),
+                paid: [...paid].reverse(),
+                notices: [...notices].reverse(),
+              },
               now,
             ),
-          ).toEqual(dueNotices({ ...facts, grants, notices }, now));
+          ).toEqual(dueNotices({ ...facts, grants, paid, notices }, now));
         },
       ),
     );

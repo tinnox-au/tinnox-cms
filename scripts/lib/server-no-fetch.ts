@@ -44,13 +44,15 @@ export const TRANSPORT_NAMES: Readonly<Record<string, readonly string[]>> = Obje
 });
 
 /**
- * The two files that hold an outbound client, and the one package each may load: the identity
- * provider's (discovery, token exchange, logout: DEC-13) and SMTP (DEC-37). Each connects to a
- * host of the deployment's own settings, never to an address a member gave.
+ * The files that hold an outbound client, and the one package each may load: the identity
+ * provider's (discovery, token exchange, logout: DEC-13), SMTP (DEC-37) and Stripe's (billing
+ * only: DEC-13's exception, CMS-100). The first two connect to a host of the deployment's own
+ * settings, Stripe's to the host its library holds, and none to an address a member gave.
  */
 export const REVIEWED_CLIENTS: Readonly<Record<string, string>> = Object.freeze({
   'apps/api/src/auth/oidc.ts': 'openid-client',
   'apps/api/src/mail.ts': 'nodemailer',
+  'apps/api/src/billing/stripe.ts': 'stripe',
 });
 
 /** Node's modules that open a connection or ask a resolver. `net` is judged by name below. */
@@ -59,7 +61,7 @@ const NETWORK_BUILTINS = new Set(['dgram', 'dns', 'http', 'http2', 'https', 'tls
 const NET_PARSERS = new Set(['isIP', 'isIPv4', 'isIPv6']);
 /** HTTP, socket and cloud clients by package name; SERVER_DEPENDENCIES holds the ones installed. */
 const CLIENT_PACKAGE =
-  /^(undici|axios|got|ky|node-fetch|cross-fetch|isomorphic-fetch|superagent|needle|request|ws|socket\.io-client|aws-sdk|googleapis|openid-client|nodemailer|@(aws-sdk|smithy|google-cloud|azure|sendgrid)\/[^/]+)(\/|$)/;
+  /^(undici|axios|got|ky|node-fetch|cross-fetch|isomorphic-fetch|superagent|needle|request|ws|socket\.io-client|aws-sdk|googleapis|openid-client|nodemailer|stripe|@(aws-sdk|smithy|google-cloud|azure|sendgrid)\/[^/]+)(\/|$)/;
 /** The globals that send a request, and the names the global object goes by. */
 const NETWORK_GLOBALS = new Set(['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']);
 const GLOBAL_OBJECTS = new Set(['globalThis', 'global', 'self', 'window']);
@@ -364,6 +366,7 @@ export const SERVER_DEPENDENCIES: Readonly<Record<string, Readonly<Record<string
     nodemailer: 'client',
     'openid-client': 'client',
     pino: 'nothing',
+    stripe: 'client',
     zod: 'nothing',
   },
   'apps/media-worker': {

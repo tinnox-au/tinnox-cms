@@ -19,7 +19,10 @@ import type { OrgTx } from './tx.ts';
  * (docs/licence-phase-1-build-spec.md section 6.2), which a revocation also takes
  * (lockScreenLicences): no older release took it. 'wayfinding_count' is the ceilings on an
  * organisation's wayfinding maps, versions, links and open closures (CMS-116), one lock for all
- * four, since none of them is written often: no older release took it either.
+ * four, since none of them is written often: no older release took it either. 'licence_payment'
+ * counts nothing here: sec.licence_grant_paid (0043) takes the key itself, and lockLicencePayments
+ * takes it for the staff commands a payment must not cross (docs/licence-stripe-design.md section
+ * 5.2). No older release took it either.
  */
 export type CountedLock =
   | 'folder_count'
@@ -29,7 +32,8 @@ export type CountedLock =
   | 'membership'
   | 'emergency_trigger_count'
   | 'screen_licence'
-  | 'wayfinding_count';
+  | 'wayfinding_count'
+  | 'licence_payment';
 
 export interface CountedLimit<T> {
   readonly lock: CountedLock;
@@ -94,6 +98,19 @@ export async function lockScreenLicences(tx: OrgTx): Promise<void> {
   await lockCounted(tx, 'screen_licence');
 }
 
+/**
+ * The organisation's 'licence_payment' lock alone, counting nothing, for a staff command that
+ * writes a licence, an offer or the Stripe customer (docs/licence-stripe-design.md section 5.2, and
+ * item 35 of its section 13). sec.licence_grant_paid (0043) takes the same key before it reads any of them, so a
+ * payment and such a command take turns, and the second reads what the first committed. Taken as
+ * the command's first statement inside the organisation: after the plain read of the organisation's
+ * own row, and before the clock, every other read and every row lock. The clock is read after it,
+ * with clock_timestamp(): now() is the start of the transaction, which lies before the wait.
+ */
+export async function lockLicencePayments(tx: OrgTx): Promise<void> {
+  await lockCounted(tx, 'licence_payment');
+}
+
 async function lockCounted(tx: OrgTx, lock: CountedLock): Promise<void> {
   // Taken again when the change already holds it (changeAsOperator's lockMembership): a second
   // request for an advisory lock a transaction holds succeeds at once.
@@ -106,7 +123,7 @@ async function lockCounted(tx: OrgTx, lock: CountedLock): Promise<void> {
   // As in lockOrgMembership: pg_advisory_xact_lock(NULL) takes no lock and says nothing.
   if (rows[0]?.in_org !== true) {
     throw new Error(
-      'withCountedLimit (and lockScreenLicences) requires an organisation context: call it on the tx of changeAsOperator (apps/api/src/auth/permissions.ts) or of changeOrg (@tinnox/db)',
+      'withCountedLimit (and lockScreenLicences, lockLicencePayments) requires an organisation context: call it on the tx of changeAsOperator (apps/api/src/auth/permissions.ts) or of changeOrg (@tinnox/db), or in an offline tool on that of changeOrgAsMigrator (@tinnox/db/migrate)',
     );
   }
 }

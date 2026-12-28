@@ -1,6 +1,6 @@
 import type * as crypto from 'node:crypto';
 import { randomBytes } from 'node:crypto';
-import { settle, termsOfStatement } from '@tinnox/db';
+import { drawLicenceNumber, settle, termsOfStatement } from '@tinnox/db';
 import { withOrg, testOrgId, type Pool } from '@tinnox/db/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { keycloakDirectory } from './idp.ts';
@@ -11,6 +11,7 @@ import {
   RefusedError,
   UsageError,
   USAGE,
+  dollars,
   parseInvocation,
   reference,
   staffId,
@@ -22,7 +23,8 @@ import {
   trialLatestEnd,
   trialPeriod,
 } from './licence-terms.ts';
-import { drawLicenceNumber, trialNotes } from './licence-records.ts';
+import { placeOfOffer, refuseMonthBesideGrant } from './licence-offers.ts';
+import { trialNotes } from './licence-records.ts';
 import {
   OUTCOME_UNKNOWN,
   PROVISION_COMMANDS,
@@ -497,7 +499,7 @@ describe('what the CLI reports for how a command ended (step 27)', () => {
     expect(reportEnd(ended, t)).toBe(1);
     expect(t.err).toEqual([OUTCOME_UNKNOWN]);
     expect(OUTCOME_UNKNOWN).toBe(
-      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end and licence-contact may be run again unchanged (a repeat that finds its change made writes nothing)',
+      'outcome unknown: read the audit log, or run `pending` or `licence-list --org <id>`, before running again; licence-grant, licence-end, licence-contact, licence-offer, licence-offer-withdraw and licence-customer may be run again unchanged (a repeat that finds its change made writes nothing)',
     );
     // The lines of a command that may not have been applied are not printed as done.
     expect(t.out).toEqual([]);
@@ -661,6 +663,9 @@ describe('the licence commands: arguments', () => {
       ['mfa-reset', '--username', 'alex', ...by],
       ['restore-owner', '--promote', MEMBER, '--approved-by', 'lee', ...by],
       CONTACT_SET,
+      OFFER,
+      OFFER_WITHDRAW,
+      LINK_CUSTOMER,
     ]) {
       expect(parseInvocation(argv).command).toBe(argv[0]);
       for (const ref of ['alex@example.com', 'REQ 1']) {
@@ -682,6 +687,10 @@ describe('the licence commands: arguments', () => {
     expect(usage([...END, '--now', '--now'])).toBe('--now is given more than once');
     expect(usage(['licence-list', '--org', ORG, '--org', ORG])).toBe(
       '--org is given more than once',
+    );
+    expect(usage([...OFFER, '--amount', '1.00'])).toBe('--amount is given more than once');
+    expect(usage([...OFFER, '--adds-screens', '--adds-screens'])).toBe(
+      '--adds-screens is given more than once',
     );
     // --owner is the one option that may repeat.
     expect(
@@ -729,6 +738,20 @@ describe('the licence commands: arguments', () => {
     expect(usage(withValue(GRANT, '--reason', 'trial'))).toBe(
       "--reason trial is not taken: a trial is granted with --trial 7 or --trial 30, so it gets the trial's rules",
     );
+    // 'payment' is one since 0043, but only a paid invoice gives it (docs/licence-stripe-design.md 4.4).
+    expect(usage(withValue(GRANT, '--reason', 'payment'))).toBe(
+      '--reason payment is not taken: only a paid Stripe invoice writes a licence with that reason',
+    );
+  });
+
+  it('takes every other reason, and names no other in the usage', () => {
+    const reasons = ['contract', 'pilot', 'demo', 'hardware_included', 'staff_exception'];
+    for (const reason of reasons) {
+      expect(parseInvocation(withValue(GRANT, '--reason', reason)).args, reason).toMatchObject({
+        reason,
+      });
+    }
+    expect(USAGE).toContain(`--reason ${reasons.join(', ')};`);
   });
 
   it('takes 1 to 10000 screens in plain digits, and nothing else', () => {
@@ -1112,6 +1135,331 @@ describe('licence contacts: arguments (docs/licence-email-phase-design.md sectio
     expect(USAGE).toMatch(/licence-contact --org <id> --org-name <name> --set <address>/);
     expect(USAGE).toMatch(/--set "" --removed-on-request/);
   });
+});
+
+/** Invented, with the length of a real one. */
+const CUSTOMER = 'cus_TestCustomer01';
+const OFFER_ID = '5e6f7a8b-1c2d-4e3f-8a9b-0c1d2e3f4a5b';
+const OFFER = [
+  'licence-offer',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--plan',
+  'professional',
+  '--screens',
+  '12',
+  '--interval',
+  'year',
+  '--amount',
+  '5280.00',
+  '--request-ref',
+  'Q-2027-010',
+  '--executed-by',
+  'sam',
+];
+const OFFER_WITHDRAW = [
+  'licence-offer-withdraw',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--offer',
+  OFFER_ID,
+  '--request-ref',
+  'Q-2027-011',
+  '--executed-by',
+  'sam',
+];
+const LINK_CUSTOMER = [
+  'licence-customer',
+  '--org',
+  ORG,
+  '--org-name',
+  'Example Signage',
+  '--stripe-customer',
+  CUSTOMER,
+  '--request-ref',
+  'T-2027-012',
+  '--executed-by',
+  'sam',
+];
+
+describe('offers and the Stripe customer: arguments (docs/licence-stripe-design.md section 9)', () => {
+  it('parses licence-offer with what every offer names, and nothing it was not given', () => {
+    expect(parseInvocation(OFFER)).toEqual({
+      command: 'licence-offer',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        plan: 'professional',
+        screens: 12,
+        interval: 'year',
+        amountCents: 528_000,
+        bankTransfer: false,
+        purchaseOrder: null,
+        start: null,
+        stripeCustomer: null,
+        requestRef: 'Q-2027-010',
+        executedBy: 'sam',
+      },
+    });
+    expect(
+      parseInvocation([
+        ...OFFER,
+        '--bank-transfer',
+        '--po',
+        ' PO 17/b ',
+        '--stripe-customer',
+        CUSTOMER,
+      ]).args,
+    ).toMatchObject({ bankTransfer: true, purchaseOrder: 'PO 17/b', stripeCustomer: CUSTOMER });
+  });
+
+  it('takes each plan, and from 1 to 10000 screens', () => {
+    for (const plan of ['essential', 'professional', 'custom']) {
+      expect(parseInvocation(withValue(OFFER, '--plan', plan)).args).toMatchObject({ plan });
+    }
+    for (const screens of ['0', '10001', '1.5', '012']) {
+      expect(usage(withValue(OFFER, '--screens', screens)), screens).toBe(
+        '--screens must be a whole number from 1 to 10000, written in digits',
+      );
+    }
+  });
+
+  it('refuses a bank transfer by the month beside a start option too', () => {
+    const monthly = [...withValue(OFFER, '--interval', 'month'), '--bank-transfer'];
+    for (const start of [
+      ['--from', '2027-02-01'],
+      ['--follows', OFFER_ID],
+    ]) {
+      expect(usage([...monthly, ...start])).toMatch(
+        /^--bank-transfer goes only with --interval year/,
+      );
+    }
+  });
+
+  it('takes at most one of --from, --follows and --adds-screens', () => {
+    const from = ['--from', '2027-02-01'];
+    const follows = ['--follows', OFFER_ID];
+    const adds = ['--adds-screens'];
+    const start = (option: string[]) => parseInvocation([...OFFER, ...option]).args;
+    expect(start(from)).toMatchObject({ start: { how: 'from', from: '2027-02-01' } });
+    expect(start(follows)).toMatchObject({ start: { how: 'follows', offerId: OFFER_ID } });
+    expect(start(adds)).toMatchObject({ start: { how: 'adds-screens' } });
+    for (const several of [
+      [...from, ...follows],
+      [...from, ...adds],
+      [...follows, ...adds],
+      [...from, ...follows, ...adds],
+    ]) {
+      expect(usage([...OFFER, ...several]), several.join(' ')).toBe(
+        'give at most one of --from <date>, --follows <offer id> and --adds-screens',
+      );
+    }
+  });
+
+  it('parses licence-offer-withdraw and licence-customer', () => {
+    expect(parseInvocation(OFFER_WITHDRAW)).toEqual({
+      command: 'licence-offer-withdraw',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        offerId: OFFER_ID,
+        requestRef: 'Q-2027-011',
+        executedBy: 'sam',
+      },
+    });
+    expect(parseInvocation(LINK_CUSTOMER)).toEqual({
+      command: 'licence-customer',
+      args: {
+        orgId: ORG,
+        orgName: 'Example Signage',
+        stripeCustomer: CUSTOMER,
+        requestRef: 'T-2027-012',
+        executedBy: 'sam',
+      },
+    });
+  });
+
+  it('refuses every missing option', () => {
+    for (const [argv, options] of [
+      [OFFER, ['--plan', '--screens', '--interval', '--amount']],
+      [OFFER_WITHDRAW, ['--offer']],
+      [LINK_CUSTOMER, ['--stripe-customer']],
+    ] as const) {
+      for (const option of ['--org', '--org-name', ...options, '--request-ref', '--executed-by']) {
+        expect(usage(without(argv, option)), `${argv[0]} ${option}`).toBe(`${option} is required`);
+      }
+    }
+  });
+
+  it('takes an amount as dollars, a dot and two digits of cents, from 0.01 to 1000000.00, exactly', () => {
+    const amount = (value: string) => parseInvocation(withValue(OFFER, '--amount', value)).args;
+    for (const [value, amountCents] of [
+      ['0.01', 1],
+      ['0.50', 50],
+      ['440.00', 44_000],
+      // Products that a float gets wrong: 1.15 * 100 is 114.99999999999999.
+      ['1.15', 115],
+      ['4.35', 435],
+      ['999999.99', 99_999_999],
+      ['1000000.00', 100_000_000],
+    ] as const) {
+      expect(amount(value), value).toMatchObject({ amountCents });
+      // And back, as every line of the tool prints it.
+      expect(dollars(amountCents), value).toBe(value);
+    }
+    for (const value of [
+      '0.00',
+      '1000000.01',
+      '440',
+      '440.0',
+      '440.005',
+      '4e2',
+      '4e2.00',
+      '+440.00',
+      '1,440.00',
+      'A$440.00',
+      '440,00',
+      ' 440.00',
+      '440.00\n',
+      '.50',
+      '',
+      `${'9'.repeat(400)}.00`,
+    ]) {
+      expect(usage(withValue(OFFER, '--amount', value)), value).toBe(
+        '--amount must be the price of one month or year in dollars, GST included, as digits, a dot and two digits of cents, from 0.01 to 1000000.00: for example 440.00',
+      );
+    }
+    // A leading dash is read as a missing value; with "=" it is the value, and refused as one.
+    expect(usage(withValue(OFFER, '--amount', '-1.00'))).toMatch(/--amount/);
+    expect(usage([...without(OFFER, '--amount'), '--amount=-1.00'])).toMatch(/^--amount must be/);
+  });
+
+  it('takes --interval month or year, and a bank transfer or more screens beside others by the year alone', () => {
+    const monthly = withValue(OFFER, '--interval', 'month');
+    expect(parseInvocation(monthly).args).toMatchObject({ interval: 'month' });
+    for (const interval of ['monthly', 'Year', '', 'week']) {
+      expect(usage(withValue(OFFER, '--interval', interval)), interval).toBe(
+        '--interval must be one of month, year',
+      );
+    }
+    expect(usage([...monthly, '--bank-transfer'])).toBe(
+      '--bank-transfer goes only with --interval year: a monthly offer is paid by card',
+    );
+    expect(usage([...monthly, '--adds-screens'])).toBe(
+      '--adds-screens goes only with --interval year: a second licence that ends each month would bring the customer an e-mail every month that screens will be parked. Write one monthly offer for all the screens, with --follows <the running offer>: it starts when the paid month ends. Screens needed before that day go on by hand, with licence-grant',
+    );
+  });
+
+  it('takes a purchase order number of 1 to 64 characters, with no control or text-direction character', () => {
+    const po = (value: string) => [...OFFER, '--po', value];
+    expect(parseInvocation(po('P'.repeat(64))).args).toMatchObject({
+      purchaseOrder: 'P'.repeat(64),
+    });
+    expect(usage(po('P'.repeat(65)))).toMatch(/^--po: /);
+    expect(usage(po('  '))).toBe('--po: purchase order number is required');
+    for (const value of ['PO\u001b[2J1', 'PO\n1', 'PO\u00851']) {
+      expect(usage(po(value))).toBe(
+        '--po: purchase order number must not contain control characters',
+      );
+    }
+    for (const value of ['PO\u202e1', 'PO\u20661', 'PO\u200f1']) {
+      expect(usage(po(value))).toBe(
+        '--po: purchase order number must not contain text-direction characters',
+      );
+    }
+  });
+
+  it('takes ids only in their own shape, and a first day only as a real calendar day', () => {
+    for (const argv of [OFFER, LINK_CUSTOMER]) {
+      const base = without(argv, '--stripe-customer');
+      for (const id of [
+        'cus_',
+        'CUS_TestCustomer01',
+        'TestCustomer01',
+        'in_TestInvoice0000000000001',
+        'cus_Test-Customer1',
+        ' cus_TestCustomer01',
+        `cus_${'a'.repeat(252)}`,
+        'ops@example.com',
+        '',
+      ]) {
+        expect(usage([...base, '--stripe-customer', id]), `${argv[0]} ${id}`).toBe(
+          '--stripe-customer must be the id of a customer in Stripe: cus_ and then letters and digits',
+        );
+      }
+    }
+    for (const id of [OFFER_ID.toUpperCase(), 'offer 1', '']) {
+      expect(usage([...OFFER, '--follows', id]), id).toBe('--follows must be a lower-case UUID');
+      expect(usage(withValue(OFFER_WITHDRAW, '--offer', id)), id).toBe(
+        '--offer must be a lower-case UUID',
+      );
+    }
+    expect(usage([...OFFER, '--from', '2027-02-30'])).toBe(
+      '--from must be a real calendar day written YYYY-MM-DD',
+    );
+  });
+
+  it('never repeats what was typed in a refusal: a slip may put an address or a name there', () => {
+    const typed = 'marked.person@example.com';
+    for (const argv of [OFFER, OFFER_WITHDRAW, LINK_CUSTOMER]) {
+      for (const option of argv.filter((word) => word.startsWith('--'))) {
+        // Any text may be a name, and the organisation's name is compared, not judged.
+        if (option === '--org-name') continue;
+        expect(usage(withValue(argv, option, typed)), `${argv[0]} ${option}`).not.toMatch(/marked/);
+      }
+    }
+    for (const option of ['--from', '--follows', '--stripe-customer']) {
+      expect(usage([...OFFER, option, typed]), option).not.toMatch(/marked/);
+    }
+    expect(usage([...OFFER, '--po', `${typed}\n`.padEnd(80, 'x')])).not.toMatch(/marked/);
+  });
+
+  it('names the three commands in the usage, with what each option means', () => {
+    expect(USAGE).toMatch(/licence-offer --org <id> --org-name <name> --plan <plan>/);
+    expect(USAGE).toMatch(/licence-offer-withdraw --org <id> --org-name <name> --offer <offer id>/);
+    expect(USAGE).toMatch(/licence-customer --org <id> --org-name <name> --stripe-customer <cus_/);
+    expect(USAGE).toMatch(/\[--from <date> \| --follows <offer id> \| --adds-screens\]/);
+  });
+});
+
+it('extra screens during a trial are pointed to --from with the day in Sydney', () => {
+  const now = Date.parse('2026-01-01T20:00:00Z');
+  const running = { licenceNumber: 'L', screens: 3, endsAt: now + 5 * 86_400_000, others: [] };
+  expect(() =>
+    placeOfOffer(
+      { interval: 'year', start: { how: 'adds-screens' } },
+      { offers: [], licences: [], running, now },
+    ),
+  ).toThrow('Give --from 2026-01-02 instead of --adds-screens');
+});
+
+it('only a licence granted by hand keeps an offer by the month away: no trial that outlasts a short month, and no paid one', () => {
+  // 14:00 on 1 February 2027 in Sydney: a month paid now ends with 1 March, a trial of 30 days on 3 March.
+  const now = Date.parse('2027-02-01T03:00:00Z');
+  const row = {
+    licence_number: 'L',
+    plan: 'professional',
+    screens: 3,
+    starts_at: new Date(now),
+    ends_at: new Date('2027-03-03T13:00:00Z'),
+    reason: 'contract',
+    offer_id: null,
+    request_ref: 'R',
+  };
+  const refuse = (over: Partial<typeof row>) => () => {
+    refuseMonthBesideGrant(
+      'month',
+      { follows: null, notBefore: now },
+      { offers: [], licences: [{ ...row, ...over }], running: undefined, now },
+    );
+  };
+  expect(refuse({})).toThrow('licence L (professional, 3 screens, last day 2027-03-03 in Sydney)');
+  expect(refuse({ reason: 'trial' })).not.toThrow();
+  expect(refuse({ reason: 'payment' })).not.toThrow();
 });
 
 describe('the period of a trial (docs/licence-trials-design.md section 3.3)', () => {
@@ -1543,7 +1891,7 @@ describe('the commands that only read', () => {
     });
   });
 
-  it('pins the licence actions of the commands that write a licence', () => {
+  it('pins the actions of the commands that write a licence, its contacts, an offer or the Stripe customer', () => {
     expect(PROVISION_COMMANDS['org-create'].audits).toEqual([
       'membership.create',
       'org.licence_grant',
@@ -1555,5 +1903,13 @@ describe('the commands that only read', () => {
     ]);
     expect(PROVISION_COMMANDS['licence-contact'].audits).toEqual(['org.licence_contact_set']);
     expect(PROVISION_COMMANDS['licence-end'].audits).toEqual(['org.licence_end']);
+    expect(PROVISION_COMMANDS['licence-offer'].audits).toEqual([
+      'org.licence_offer',
+      'org.licence_offer_withdraw',
+    ]);
+    expect(PROVISION_COMMANDS['licence-offer-withdraw'].audits).toEqual([
+      'org.licence_offer_withdraw',
+    ]);
+    expect(PROVISION_COMMANDS['licence-customer'].audits).toEqual(['org.licence_customer']);
   });
 });

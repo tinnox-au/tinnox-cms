@@ -2,7 +2,7 @@
 
 Date: 2026-12-17, revised 2026-12-18. Branch: `claude/licence-trials-b2525e`, from `origin/main` at `24e2171` (licence phase 1, PR #206). Status: **APPROVED by Michael, 2026-12-18 ("Approve (b) and all")**: option (b), the slim trial, with every item of section 9 as recommended. **Built on this branch (slices T1 to T6, 2026-12-20).** The decision row is DEC-52 (appendix A is its draft, kept as a record). Still open: the e-mail phase (RES-144 stays open until it ships).
 
-**Where this sits.** Michael agreed the build order of the later licence phases on 2026-12-18 ("Yes, that order"): parked screens, then trials, then the e-mail phase, copied players and Stripe. So trials are built after parked screens and use migration **0029** (0027 went to the wayfinding maps of PR #214, so the licence migrations moved up by one: parked screens 0028, trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032) and control part **B26.7**. The decision number is the next free one when the row is written, in that order.
+**Where this sits.** Michael agreed the build order of the later licence phases on 2026-12-18 ("Yes, that order"): parked screens, then trials, then the e-mail phase, copied players and Stripe. So trials are built after parked screens and use migration **0029** (0027 went to the wayfinding maps of PR #214, so the licence migrations moved up by one: parked screens 0028, trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032) and control part **B26.7**. The decision number is the next free one when the row is written, in that order. _Note, 2026-12-28: the later numbers moved. The e-mail phase took 0035, and the payment migration takes the next free number when it merges. The payment phase no longer waits for copied players (Michael, 2026-12-20, "Yes, use the waves")._
 
 **Shared decisions already taken.** On 2026-12-18 Michael approved all 16 shared decisions of the decision sheet as it recommends ("Approve all", given twice that day: first for 1, 2, 3, 11, 12, 13 and 15, then for 4 to 10, 14 and 16). Items 13 to 17 of section 9 are settled by them, and items 11, 12, 18 and 20 partly; each is marked. The first choice of section 2 is not settled by any of them.
 
@@ -56,7 +56,7 @@ So a trial is something new beside the try-out, not a change to it: a fixed numb
 
 **Choose (a) for good** if trials stay rare and staff-arranged, and the "Licence ending soon" words are acceptable for them.
 
-**Choose (c)** if a licence that starts during a trial must take over at once without anyone ending the trial: for example, if a later sign-up or payment flow starts licences early with no person involved. Neither the Stripe design nor anything else agreed does that today.
+**Choose (c)** if a licence that starts during a trial must take over at once without anyone ending the trial: for example, if a later sign-up or payment flow starts licences early with no person involved. Neither the Stripe design nor anything else agreed does that today. _Note, 2026-12-28: version S of the payment phase, built and not released, does it for an offer that staff give a first day inside the trial. When that offer is paid, the licence is written with nobody present, and it adds up with the trial until the trial's last day. Staff are told when they write the offer: `licence-offer` names both numbers of screens, the days and the `licence-end` command, and says to end the trial after the payment has come and never before it. `licence-list` prints that command once the licence is there. An offer with no first day waits for the end of the trial (section 3.6). (b) stays as it is._
 
 The rest of this document describes (b). Where (c) differs, it says so.
 
@@ -64,7 +64,7 @@ The rest of this document describes (b). Where (c) differs, it says so.
 
 ### 3.1 A licence row, or a separate record?
 
-**Recommended: a licence row with the reason `trial`.** A trial says exactly what a licence says: a plan, a number of screens, a first day and a last day. Everything phase 1 built for a licence then works for a trial unchanged: the screen limit at the pairing claim, the read-only gate, the session summary, the licence number, the audit rows, and the rule that only the staff tool writes a licence.
+**Recommended: a licence row with the reason `trial`.** A trial says exactly what a licence says: a plan, a number of screens, a first day and a last day. Everything phase 1 built for a licence then works for a trial unchanged: the screen limit at the pairing claim, the read-only gate, the session summary, the licence number, the audit rows, and the rule that only the staff tool writes a licence. _Note, 2026-12-28: still true of a trial. A licence can since also be written for a paid Stripe invoice (payment phase, built and not released; DEC-50)._
 
 What makes a trial different is held in two places, three with (c):
 
@@ -78,7 +78,7 @@ What makes a trial different is held in two places, three with (c):
 - *A new column `kind` (`licence` or `trial`) instead of a reason.* It keeps the reason column hidden from the API (item 5), at the cost of one more column and a reason for a trial that means nothing (one of the five, chosen arbitrarily).
 - *A plan `trial`.* The plan is the product tier being tried, and later it decides features (PR #199's limits profiles). A trial of Professional should still say Professional.
 
-This is also what PR #199 assumed: "a trial is a grant with the reason `trial`" (its section 6.6). Phase 1's spec says changing a closed list later "is a small migration" (section 10, item 11). The Stripe design adds the reason `payment` to the same list later (its migration, 0032, lists both).
+This is also what PR #199 assumed: "a trial is a grant with the reason `trial`" (its section 6.6). Phase 1's spec says changing a closed list later "is a small migration" (section 10, item 11). The Stripe design adds the reason `payment` to the same list later (its migration, 0032, lists both). _Note, 2026-12-28: it did, in the payment migration, under another number._
 
 ### 3.2 How many screens?
 
@@ -136,7 +136,7 @@ Going back to try-out would let a customer get five screens of free signage for 
 
 - `licence-grant` without `--from`, while a trial counts, starts the licence at the first instant after the trial ends and says so. The customer keeps the rest of the trial, and the cover runs on without a break, so the organisation never locks in between.
 - `--from <date>` overrides it, today included.
-- The Stripe design's offers follow the same default under the same decision: `licence-offer` for an organisation with a running trial sets the offer's first day (`not_before`) to the day after the trial, unless staff give one. That is the Stripe design's command, so it is a change for that design (section 8).
+- The Stripe design's offers follow the same default under the same decision: `licence-offer` for an organisation with a running trial sets the offer's first day (`not_before`) to the day after the trial, unless staff give one. That is the Stripe design's command, so it is a change for that design (section 8). _Note, 2026-12-28: as built, not released, such an offer stores no day. The payment sets it: the licence starts the day after the trial's last day as it stands then._
 - **With (b), an earlier first day means the two add up** until the trial ends: a 3-screen trial and a 2-screen licence give 5 screens until the trial's last day, then 2. The tool says so and prints the command that ends the trial (`licence-end`, which writes its own audit row): with `--now` when the licence starts today, and with `--until <the day before the licence's first day>` when it starts later. A warning comes first when the licence ends before the trial does and no other licence counts then (decided by Michael, 2026-12-24; before, always `--now`).
 - **With (c), an earlier first day stops the trial** the moment the licence starts, with no further command.
 
@@ -213,7 +213,7 @@ CREATE UNIQUE INDEX licence_grant_one_trial
 GRANT SELECT (reason) ON public.licence_grant TO tinnox_app;
 ```
 
-- Parked screens take 0028 and build first. The Stripe design's migration (0032) replaces the same reason check and lists both `trial` and `payment`. Its other changes to the table (`offer_id`, `stripe_invoice_id`, and a check that the reason is `payment` exactly when both are set) let a trial row through: both are null on a trial.
+- Parked screens take 0028 and build first. The Stripe design's migration (0032) replaces the same reason check and lists both `trial` and `payment`. Its other changes to the table (`offer_id`, `stripe_invoice_id`, and a check that the reason is `payment` exactly when both are set) let a trial row through: both are null on a trial. _Note, 2026-12-28: built so, in the payment migration, under another number._
 - No existing row changes, so the `db/upgrade-tests.json` entry names a test that the existing rows still pass and the new checks and the index hold (`packages/db/test/migration-0029.integration.test.ts`).
 - The 0026 test pins 0026's reason list against the `LicenceReason` type (`packages/db/test/migration-0026.integration.test.ts:46-55`). That pin becomes `Exclude<LicenceReason, 'trial'>`, because 0026 is unchanged; the 0029 test pins the new list.
 - The registers move: the grants snapshot (`packages/db/test/catalogue/grants.json`, one column more for `tinnox_app`), the constraint twins (`tests/integration/twins-registers.ts`) and the contracts' twins (`LICENCE_REASONS`, and two new constants `LICENCE_TRIAL_SCREENS_MAX = 5` and `LICENCE_TRIAL_DAYS = [7, 30]`).
@@ -270,7 +270,7 @@ Either way, the read-only gate, the claim's limit and the upload, publish and pu
 - **Playback.** No player route reads a licence in this design. A trial's screens play during and after it, until the e-mail phase's hold applies to them (item 18), and the 3 of "trial 5, buy 2" are parked by the parked-screens design's rule, not by anything here.
 - **Emergency messages.** During a trial the organisation is active, so nothing changes. After it, it is locked, so the limits of shared decision 5 apply once they are built: highest severity only, at most 3 in 24 hours, each at most 60 minutes.
 - **The read-only rule.** A trial organisation is active; an ended trial is locked; "look and remove" is the same.
-- **Who writes a licence.** Only the staff tool. `tinnox_app` gains one column to read and nothing to write.
+- **Who writes a licence.** Only the staff tool. `tinnox_app` gains one column to read and nothing to write. _Note, 2026-12-28: since the payment phase, built and not released, the API may also have a paid licence written, through `sec.licence_grant_paid` (DEC-50). A trial is still written by the staff tool alone._
 - **Audit.** `org.licence_grant` and `org.licence_end`, as today, with the reason `trial`.
 - **With (b), the state function's rules.**
 
@@ -281,7 +281,7 @@ What holds, each something a test or a reviewer can check:
 1. A trial is a licence: only the staff tool writes it, under row-level security, with its audit row in the same transaction (phase 1 section 3.5, items 3 to 5).
 2. The database refuses a trial over 5 screens, over 32 days, or a second one that is not void, whoever writes it.
 3. A trial that has started cannot be voided back into try-out (shared decision 2, decided).
-4. The API can read whether a licence is a trial, and still cannot write, lengthen or end one.
+4. The API can read whether a licence is a trial, and still cannot write, lengthen or end one. _Note, 2026-12-28: this stays true of a trial. For a licence, see the note under "Who writes a licence" in section 4.7._
 5. The reason reaches no Editor or Viewer as a reason: the session carries `kind` and `trial` only.
 
 What it does not protect against:
@@ -319,7 +319,7 @@ Production has no customers yet. Migrate, then start the new API, as phase 1 did
 
 - **Parked screens** (build order 1). Trials rely on it for "trial 5, buy 2". It adds "(the N screens added last are parked)" to the tool's over-limit warning; this design adds the warning before the day (3.8), unless parked screens builds that first.
 - **The e-mail phase** (build order 3). An ended trial is locked, so the e-mail phase's notices and hold apply to it. It sends the trial's e-mails 3 days and 1 day before the end (shared decision 8), drafts the one banner table whose trial rows this build fills (shared decision 9), and brings the contact requirement for every path, both trial commands included (shared decision 6; 3.8). A trial granted before it ships needs a contact recorded then. With (c), it works its dates out from a trial's effective end.
-- **Stripe** (build order 5). Its answer of 2026-12-17: this design fits it. It has no sign-up and no Stripe trial; nothing but staff writes a trial; a paid licence is a row with the reason `payment`, written by one `sec.*` function that inserts one row per paid invoice and never reads or changes another row. Its migration (0032) lists `trial` and `payment`. Its session gains `renewsAt`, which the trial's banner leaves alone. Under shared decision 1 (decided), its `licence-offer` sets an offer's first day to the day after a running trial by default (3.6).
+- **Stripe** (build order 5). Its answer of 2026-12-17: this design fits it. It has no sign-up and no Stripe trial; nothing but staff writes a trial; a paid licence is a row with the reason `payment`, written by one `sec.*` function that inserts one row per paid invoice and never reads or changes another row. Its migration (0032) lists `trial` and `payment`. Its session gains `renewsAt`, which the trial's banner leaves alone. Under shared decision 1 (decided), its `licence-offer` sets an offer's first day to the day after a running trial by default (3.6). _Note, 2026-12-28: version S is built, not released. Its function also reads the organisation's other licences, to find the first day, and changes none. Its session gains `paidUntil` and `payInvoice`, not `renewsAt`, which waits for the full version. An offer written during a trial stores no day: the licence starts after the trial's last day as it stands when the payment comes._
 - **An open sign-up (PR #199), if one is ever designed.** It would decide whether sign-up starts a trial, who writes the row, how its size comes from the server, one trial per customer, and whether a trial organisation started by a stranger may add alert e-mail addresses (PR #199 section 6.6, item 6). The database's trial caps and one-trial index hold for any writer.
 
 ## 9. What needs Michael's yes

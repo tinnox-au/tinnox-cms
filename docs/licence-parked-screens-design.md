@@ -2,7 +2,7 @@
 
 Date: 2026-12-17. Revised 2026-12-18 after the independent review of the five later licence designs, and again after Michael decided all 16 of its shared decisions. Branch: `claude/licence-parked-screens-503fe4`, from `origin/main` at `24e2171` (licence phase 1 merged, pull request 206). Status: **APPROVED by Michael, 2026-12-18** ("Approve all", section 9): every item of section 9 is decided, and the build follows section 7. **Built** on this branch on 2026-12-20, in slices P1 to P5; section 11 says where the build differs from the text above.
 
-**Where this sits.** On 2026-12-18 Michael set the order of the later licence work ("Yes, that order"): parked screens first, then trials, the e-mail phase, copied players and Stripe. So this design's numbers are fixed:
+**Where this sits.** On 2026-12-18 Michael set the order of the later licence work ("Yes, that order"): parked screens first, then trials, the e-mail phase, copied players and Stripe. _Note, 2026-12-28: the payment phase no longer waits for copied players (Michael, 2026-12-20, "Yes, use the waves")._ So this design's numbers are fixed:
 - migration **0028**;
 - control part **B26.6**;
 - acceptance test **ENT-06**;
@@ -160,7 +160,7 @@ A customer choice can be added later, if customers ask for it: the chosen screen
   - the organisation disconnects a player or deletes a screen;
   - a player resets itself;
   - a claim lapses uncollected.
-- **Nothing is written and nothing is audited when a screen is unparked.** The change that causes it already has its own audit row (`org.licence_grant`, `player.revoke`, `display.delete`), or it is a claim lapsing, which is time passing.
+- **Nothing is written and nothing is audited when a screen is unparked.** The change that causes it already has its own audit row (`org.licence_grant`, `player.revoke`, `display.delete`), or it is a claim lapsing, which is time passing. _Note, 2026-12-28: a licence that a paid Stripe invoice writes has the row `org.licence_paid` (payment phase, built and not released)._
 - **An unparked screen still plays its old publication until someone pushes.** If its content changed meanwhile, the push plan shows it as pending (`changes` or `never_pushed`), and the dashboard counts it.
 - **Parking by time works the same way in reverse.** When a licence reaches its last day, the next read parks the screens over the new limit. Nothing is written, as phase 1 writes nothing when an organisation locks (spec 4.2). Section 3.10 is how the customer hears of it first.
 
@@ -579,7 +579,7 @@ Items 1 to 12 and 25 to 26 are product choices. Items 13 to 24 are the repositor
 
 The build follows sections 3 to 7, approved as they are. Where it differs, it is in these ways; none needs a new migration, grant, residual, allow-list entry or `AGENTS.md` change.
 
-- **Migration 0028, not 0027.** Wayfinding's step 2.1 (pull request 214) merged `0027_wayfinding_maps.sql` to main first, so this design's migration is `0028_displays_in_use.sql`, with `packages/db/test/migration-0028.integration.test.ts` and the no-op seeder `packages/db/test/levels/seed-0028.ts`. The later licence phases move up one (trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032).
+- **Migration 0028, not 0027.** Wayfinding's step 2.1 (pull request 214) merged `0027_wayfinding_maps.sql` to main first, so this design's migration is `0028_displays_in_use.sql`, with `packages/db/test/migration-0028.integration.test.ts` and the no-op seeder `packages/db/test/levels/seed-0028.ts`. The later licence phases move up one (trials 0029, the e-mail phase 0030, copied players 0031, Stripe 0032). _Note, 2026-12-28: the later ones moved again. The e-mail phase took 0035, and the payment migration takes the next free number when it merges._
 
 - **Two statements, not one (section 3.6).** Lint forbids SQL in the API that calls a `sec.*` function directly (`NO_RAW_SEC` in `eslint.config.js`): it must go through its wrapper in `packages/db/src/sec.ts`. So `readParking` (`apps/api/src/licence.ts`) asks `displaysInUse` which screens are in use, then orders them with a plain statement. Under READ COMMITTED the second statement can only drop a display deleted in between, which only moves screens up. The reader the e-mail phase should use is `readParking`, which returns the parked set, the next drop and each screen's `parkedFrom` (`Parking`); `parkingOf` is the same rule as a pure function. There is no `parkedScreens(tx, limit)`.
 - **Every drop within the 14 days is announced (section 3.10).** `limitDropsOf` (`packages/domain/src/licence.ts`) finds every coming drop that parks more screens than any moment before it, and `nextLimitDropOf` is its first. `parkedFrom` names each screen from the first drop that parks it, so a screen a second drop parks is named 14 days before that drop, as shared decision 8 asks, not only before the first. The session's `drop` is still the first drop. Staff's tool prints one `WARNING: from <day> …` line for every coming drop, at any distance.

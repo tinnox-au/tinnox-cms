@@ -10,7 +10,7 @@ Date: 2026-12-16. Branch: `claude/licence-key-pathway-ee917f`. Board: CMS-20, an
 
 ## 0. Summary
 
-1. **A licence is a record that TINNOX staff write.** It belongs to one customer organisation. It says: plan, number of screens, start date, end date. Nobody types a key.
+1. **A licence is a record that TINNOX staff write.** It belongs to one customer organisation. It says: plan, number of screens, start date, end date. Nobody types a key. _Note, 2026-12-28: since the payment phase, built and not released, a paid Stripe invoice can also write one, on the terms of an offer that TINNOX staff wrote (DEC-50, `licence-stripe-design.md`)._
 2. **Every licence has a licence number**, for example `TNX-7K3M-9QWZ`. It is a reference for support and invoices. It is not a secret: knowing it gives nothing.
 3. **Pairing a screen uses one licence.** The app shows "37 of 120 in use" and refuses the 121st.
 4. **An organisation is in one of three states**, worked out from its licences and the clock, never stored:
@@ -102,7 +102,7 @@ Each line is something a test or a reviewer can check.
 
 1. **No licence secret exists.** Nothing is created, stored, shown or accepted that would let its holder gain a licence. There is nothing to guess, leak, share or forge.
 2. **The licence number authorises nothing.** No route and no command accepts it as proof of anything. It may appear on invoices, in the portal, in audit rows and in tickets.
-3. **Only the staff tool can write a licence.** The running API holds `SELECT` on the table and no other right, so a fault in the API cannot hand one out. No API route creates, changes or ends a licence.
+3. **Only the staff tool can write a licence.** The running API holds `SELECT` on the table and no other right, so a fault in the API cannot hand one out. No API route creates, changes or ends a licence. _Note, 2026-12-28: this changed with the payment phase, built and not released. One route may now have a licence written, through one database function (`sec.licence_grant_paid`), after it has read the invoice back from Stripe as paid. So a fault in the API can switch on an offer that staff wrote and have not withdrawn (DEC-50, RES-162). The API still cannot change or end a licence, and on the table itself it may only read._
 4. **A licence belongs to one organisation.** Forced row-level security and the tenant policy. The organisation id comes from the organisation's own row, never from what staff typed.
 5. **Every change is audited in the same transaction:** who ran it, against which request, with the values before and after. Rows are never deleted: a licence is ended or voided.
 6. **Staff name the organisation twice,** by id and by name, and the command refuses if they disagree. A mistyped id cannot license the wrong customer.
@@ -136,7 +136,7 @@ These are the honest limits. Each needs Michael's acceptance, or later work (sec
 
 ### 4.1 The table `licence_grant`
 
-One row is one licence. A tenant table: `org_id`, forced row-level security, the one `tenant_isolation` policy. The closest precedent for a tenant table that only staff write is `display_update` (`db/migrations/0018_player_updates.sql:120-127`).
+One row is one licence. A tenant table: `org_id`, forced row-level security, the one `tenant_isolation` policy. The closest precedent for a tenant table that only staff write is `display_update` (`db/migrations/0018_player_updates.sql:120-127`). _Note, 2026-12-28: the payment phase, built and not released, adds a second writer, the function of the note in section 3.5, item 3._
 
 | Column | Meaning |
 |---|---|
@@ -145,15 +145,15 @@ One row is one licence. A tenant table: `org_id`, forced row-level security, the
 | `plan` | A closed list: `essential`, `professional`, `custom`. A label in phase 1 |
 | `screens` | How many screen licences this row gives. 1 to 10,000 |
 | `starts_at`, `ends_at` | The row counts in the half-open period `[starts_at, ends_at)`. `ends_at >= starts_at`, and at most 3,660 days apart (10 years). A row with `ends_at = starts_at` is **void**: it never counted |
-| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` _Note, 2026-12-20: and `trial` since the trials build (migration 0029, DEC-52), written only by `--trial`._ |
-| `request_ref` | The staff reference for the request (a quote, order or ticket number). Unique per organisation, which makes a repeated grant refuse |
-| `created_by` | The staff member who ran the command, as the provisioning tool already records `executedBy` |
+| `reason` | A closed list: `contract`, `pilot`, `demo`, `hardware_included`, `staff_exception` _Note, 2026-12-20: and `trial` since the trials build (migration 0029, DEC-52), written only by `--trial`._ _Note, 2026-12-28: and `payment` since the payment phase, built and not released, written only for a paid Stripe invoice; the staff tool refuses it as a `--reason`._ |
+| `request_ref` | The staff reference for the request (a quote, order or ticket number). Unique per organisation, which makes a repeated grant refuse. _Note, 2026-12-28: on a licence that a payment wrote it is the number of the Stripe invoice, or its id when it has no number that a reference can hold._ |
+| `created_by` | The staff member who ran the command, as the provisioning tool already records `executedBy`. _Note, 2026-12-28: `stripe` on a licence that a payment wrote._ |
 | `created_at` | |
 
 - **Several rows add up.** "100 screens until June" plus "20 more from March" is two rows. The limit is the sum of `screens` over the rows that count now.
 - **A row is never changed except its end.** More screens is a new row. Fewer screens is an ended row and a new one. So the history reads as it happened.
 - **Not in this phase:** `source`, `status`, `updated_at`. A later phase adds them with a default for the rows that exist.
-- **Who may do what.** `tinnox_migrator` (the staff tool) inserts and sets `ends_at`. `tinnox_app` may `SELECT` and nothing else. So a fault in the API cannot hand out a licence. No guard trigger is needed: privileges alone keep the writers apart.
+- **Who may do what.** `tinnox_migrator` (the staff tool) inserts and sets `ends_at`. `tinnox_app` may `SELECT` and nothing else. So a fault in the API cannot hand out a licence. No guard trigger is needed: privileges alone keep the writers apart. _Note, 2026-12-28: since the payment phase, built and not released, `tinnox_app` may also call `sec.licence_grant_paid`, which inserts a paid licence; see the note in section 3.5, item 3._
 
 ### 4.2 The state is worked out, not stored
 
@@ -173,7 +173,7 @@ It also returns: the screen limit (0 unless active); `activeUntil`, the instant 
 ### 4.3 The licence number
 
 - Format: `TNX-XXXX-XXXX`, eight characters of Crockford Base32 (no I, L, O or U) in two groups. About 40 bits, which is for uniqueness, not secrecy.
-- Made by the staff tool from the system's random source, with a retry on the unique constraint.
+- Made by the staff tool from the system's random source, with a retry on the unique constraint. _Note, 2026-12-28: for a licence that a payment writes, the API draws it in the same way._
 - It reveals nothing: a running number would show customers how many licences TINNOX has issued.
 - It is shorter than 32 characters, so the audit scan does not read it as a token (`scripts/lib/audit-row-scan.ts:27`).
 - It is never used to look anything up from outside. No route takes a licence number.
@@ -368,7 +368,7 @@ Each slice is built, tested and reviewed alone. Slices that touch the same files
 `docs/self-serve-signup-and-billing-design.md` (pull request 199, another session's, PROPOSED) proposes a phase 1 that is almost this work. Reading the code for this spec found these differences. They are for that design's owner to weigh; this file changes nothing there.
 
 - **The uncollected-claim gap is a bypass, not a race.** That design accepts "two claims a few seconds apart". In the code a claimed session lives at least two minutes and collection checks no limit, so many claims pass from one free licence. This spec closes it with `sec.screens_in_use`.
-- **The runtime role needs `SELECT` only** on the licence table in a staff-written phase. That design gives it `INSERT` and `UPDATE` with a guard, for Stripe rows that arrive later.
+- **The runtime role needs `SELECT` only** on the licence table in a staff-written phase. That design gives it `INSERT` and `UPDATE` with a guard, for Stripe rows that arrive later. _Note, 2026-12-28: the payment phase as built gives it neither, only the right to call one function that inserts a paid licence (DEC-50)._
 - **The holding screen cannot be built dormant in phase 1.** It needs the notice table to be tested, and its holding id must cover the manifest's content, because the manifest route answers "unchanged" by id alone (`apps/api/src/routes/player.ts:526-532`).
 - **The Owner proof it borrows from `fulfil` does not exist.** `fulfil` compares e-mail addresses and never checks a role (`scripts/lib/provision.ts:685-689`, `:734-738`).
 - **A new staff tool cannot simply be named in `AGENTS.md`.** The file is at its size limit.

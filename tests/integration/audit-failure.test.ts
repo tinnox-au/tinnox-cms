@@ -51,8 +51,11 @@ import {
 import { setFeature } from '../../scripts/lib/org-feature.ts';
 import {
   fulfil,
+  licenceCustomer,
   licenceEnd,
   licenceGrant,
+  licenceOffer,
+  licenceOfferWithdraw,
   mfaReset,
   sydneyDateOf,
   type LicenceGrantArgs,
@@ -88,8 +91,10 @@ import {
   lockedOrg,
   migratorUrl,
   newPairing,
+  offeredLicence,
   offRouteWriter,
   openCopyEpisode,
+  paidStripeInvoice,
   pairPlayer,
   pngBytes,
   pollPairing,
@@ -97,7 +102,9 @@ import {
   readyImage,
   repoRoot,
   sendHeartbeat,
+  sendStripeMessage,
   signIn,
+  startStripeStandIn,
   switchWayfinding,
   switchWebPages,
   webPageBody,
@@ -107,9 +114,11 @@ import {
   wayfindingTestMap,
   importWayfindingVersion,
   startTestApp,
+  stripeSettings,
   uploadBytes,
   versionOf,
   type Operator,
+  type StripeStandIn,
   type TestApp,
   type TestOrg,
 } from './support.ts';
@@ -161,6 +170,8 @@ const STAFF = 'sam.staff';
 let t: TestApp;
 /** A second application, whose clock a case may move without touching the sessions of `t`. */
 let clocked: TestApp;
+/** What answers both of them in Stripe's place. */
+let stripe: StripeStandIn;
 let org: TestOrg;
 let owner: Operator;
 let provisioning: MigratorPool;
@@ -312,6 +323,31 @@ function licenceFor(org: TestOrg, name: string): LicenceGrantArgs {
     executedBy: STAFF,
     contacts: { emails: ['licences@example.com'], confirmedWith: 'T-1' },
   };
+}
+
+/** An invented id of a customer in Stripe, as long as a real one. */
+const newCustomer = (): string => `cus_${randomBytes(7).toString('hex')}`;
+
+/** An organisation whose licence contact has confirmed the address, so that an offer may be written. */
+async function offeredOrg(name: string) {
+  const org = await createOrg(name, { tryOut: true });
+  await licenceContact(org, 'licences@example.com', t.ctx.now());
+  const at = { orgId: org.orgId, orgName: name, executedBy: STAFF };
+  /** Writes the organisation's one offer, which links its customer. */
+  const offer = () =>
+    licenceOffer(provisioning, directory({}), {
+      ...at,
+      plan: 'professional',
+      screens: 12,
+      interval: 'year',
+      amountCents: 528_000,
+      bankTransfer: false,
+      purchaseOrder: null,
+      start: null,
+      stripeCustomer: newCustomer(),
+      requestRef: 'Q-1',
+    });
+  return { at, offer };
 }
 
 /** Runs a provisioning command and says whether it committed. */
@@ -666,6 +702,18 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAudited: 'committed',
     };
   }),
+  // A paid Stripe invoice (docs/licence-stripe-design.md section 6.3). Stripe sends its message
+  // again after the failure, and the payment is not lost.
+  'org.licence_paid': via(route('POST', ROUTES.stripeWebhook), async () => {
+    const paying = await createOrg('Licence payment, audit failure');
+    const invoiceId = paidStripeInvoice(stripe, await offeredLicence(paying));
+    return {
+      attempt: () => status(sendStripeMessage(t, invoiceId)),
+      state: () => countOf('licence_grant', 'org_id', paying.orgId),
+      whenAuditFails: 500,
+      whenAudited: 200,
+    };
+  }),
   // The public confirmation of a licence contact (licence e-mail design section 3.2).
   'org.licence_contact_confirm': via(route('POST', ROUTES.licenceContactConfirm), async () => {
     const contact = await licenceContactWithLink(org, 'audit-failure@example.com');
@@ -759,6 +807,55 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
           }),
         ),
       state: () => rowOf('licence_grant', row?.id ?? ''),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  // The offers and the Stripe customer (licence payment design sections 4.1 and 4.2). The offer's
+  // row carries the customer it links: without the row neither is kept.
+  'org.licence_offer': via(OFF_ROUTE, async () => {
+    const { at, offer } = await offeredOrg('Licence offer, audit failure');
+    return {
+      attempt: () => command(offer),
+      state: async () => [
+        await countOf('licence_offer', 'org_id', at.orgId),
+        await countOf('billing_account', 'org_id', at.orgId),
+      ],
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  'org.licence_offer_withdraw': via(OFF_ROUTE, async () => {
+    const { at, offer } = await offeredOrg('Licence offer withdrawn, audit failure');
+    const { offerId } = await offer();
+    return {
+      attempt: () =>
+        command(() =>
+          licenceOfferWithdraw(provisioning, directory({}), {
+            ...at,
+            offerId,
+            requestRef: 'REQ-W1',
+          }),
+        ),
+      state: () => rowOf('licence_offer', offerId),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  'org.licence_customer': via(OFF_ROUTE, async () => {
+    const { at, offer } = await offeredOrg('Stripe customer, audit failure');
+    await offer();
+    const stripeCustomer = newCustomer();
+    return {
+      attempt: () =>
+        command(() =>
+          licenceCustomer(provisioning, directory({}), {
+            ...at,
+            stripeCustomer,
+            requestRef: 'REQ-K1',
+          }),
+        ),
+      state: () => countOf('billing_account', 'stripe_customer_id', stripeCustomer),
       whenAuditFails: 'failed',
       whenAudited: 'committed',
     };
@@ -1633,12 +1730,33 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
     whenAudited: 404,
     outcome: 'refusal_stands',
   })),
+  'org.licence_webhook_refused': via(route('POST', ROUTES.stripeWebhook), async () => ({
+    // A message that is not Stripe's, each in a window of its own, as a map link above.
+    attempt: async () => {
+      clocked.advanceClock(60 * 60 * 1000);
+      return status(
+        fetch(`${clocked.url}${ROUTES.stripeWebhook}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'stripe-signature': 't=1,v1=00' },
+          body: '{}',
+        }),
+      );
+    },
+    state: async () =>
+      (await administrator<{ n: number }>('SELECT count(*)::int AS n FROM public.licence_grant'))[0]
+        ?.n,
+    whenAuditFails: 400,
+    whenAudited: 400,
+    outcome: 'refusal_stands',
+  })),
 };
 
 beforeAll(async () => {
   // Web pages on (CMS-18), for the cases through the web page routes.
-  t = await startTestApp({ WEB_PAGES_ENABLED: 'true' });
-  clocked = await startTestApp();
+  stripe = await startStripeStandIn();
+  const stripePort = stripe.port;
+  t = await startTestApp({ WEB_PAGES_ENABLED: 'true', ...stripeSettings() }, 1000, { stripePort });
+  clocked = await startTestApp(stripeSettings(), 1000, { stripePort });
   (t.ctx as { idp: IdentityProvider }).idp = provider;
   org = await createOrg('Audit failure', { displayName: 'Olive Owner' });
   await switchWebPages(org, true);
@@ -1652,6 +1770,7 @@ afterAll(async () => {
   await provisioning.end();
   await clocked.close();
   await t.close();
+  await stripe.close();
 });
 
 const isMigrationOnly = (entry: Case | readonly Case[] | MigrationOnly): entry is MigrationOnly =>

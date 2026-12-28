@@ -2,6 +2,7 @@ import {
   AUDIT_ACTIONS,
   AUDIT_ACTOR_TYPES,
   AUDIT_RESULTS,
+  LICENCE_PAYMENT_REFUSALS,
   type AuditEventDto,
   type MemberNameDto,
 } from '@tinnox/contracts';
@@ -232,9 +233,9 @@ describe('describeActivity', () => {
         const description = describeActivity(event({ action, result, objectType: null }));
         expect(description.known, action).toBe(true);
         expect(description.text.length, action).toBeGreaterThan(3);
-        // Plain words: never the raw action, never a code name.
+        // Plain words: never the raw action, never a code name. A full stop ends a sentence.
         expect(description.text, action).not.toContain(action);
-        expect(description.text, action).not.toMatch(/[._]/);
+        expect(description.text, action).not.toMatch(/[._]\w/);
         expect(description.text.charAt(0), action).toMatch(/[A-Z]/);
       }
     }
@@ -798,6 +799,57 @@ describe('describeActivity', () => {
       ).text;
     expect(contacts(1, 2)).toBe('Licence contacts changed by TINNOX');
     expect(contacts(2, 0)).toBe('All licence contacts removed by TINNOX');
+  });
+
+  it('says that TINNOX added or withdrew an offer or corrected the Stripe customer, done and tried', () => {
+    const said = (
+      action: 'org.licence_offer' | 'org.licence_offer_withdraw' | 'org.licence_customer',
+      result: 'success' | 'failure' = 'success',
+    ) =>
+      describeActivity(
+        event({
+          action,
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          result,
+          detail: null,
+        }),
+      ).text;
+    expect(said('org.licence_offer')).toBe('Licence offer added by TINNOX');
+    expect(said('org.licence_offer_withdraw')).toBe('Licence offer withdrawn by TINNOX');
+    expect(said('org.licence_customer')).toBe('Stripe customer corrected by TINNOX');
+    expect(said('org.licence_offer', 'failure')).toBe('Adding a licence offer failed');
+    expect(said('org.licence_offer_withdraw', 'failure')).toBe(
+      'Withdrawing a licence offer failed',
+    );
+    expect(said('org.licence_customer', 'failure')).toBe('Correcting the Stripe customer failed');
+  });
+
+  it('says that a payment added a licence, and of one that added none that it came in and what TINNOX does', () => {
+    const said = (result: 'success' | 'denied', reason?: string) =>
+      describeActivity(
+        event({
+          action: 'org.licence_paid',
+          actorType: 'system',
+          actorId: null,
+          objectType: 'organization',
+          objectId: ID(7),
+          result,
+          detail: reason === undefined ? {} : { reason },
+        }),
+      ).text;
+    expect(said('success')).toBe('Licence added by a payment');
+    // The customer has paid: "refused" would read as if the money had not been taken.
+    for (const reason of LICENCE_PAYMENT_REFUSALS.filter((r) => r !== 'reference_taken'))
+      expect(said('denied', reason), reason).toBe(
+        'A payment came in, but no licence was added for it. TINNOX is checking.',
+      );
+    // It has paid and has the licence.
+    expect(said('denied', 'reference_taken')).toBe(
+      'A licence for this invoice is already on file. No second licence was written. TINNOX is checking.',
+    );
   });
 
   it('words a licence notice by its step, and never by the days of its kind', () => {

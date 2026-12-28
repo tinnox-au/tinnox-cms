@@ -5,7 +5,9 @@
  * list holds the newest 50, the screens in use come from sec.screens_in_use, and nothing of
  * another organisation or of the staff columns reaches the answer. Owners and Admins, and no
  * other role, also get the licence contacts and the notices sent (docs/licence-email-phase-
- * design.md section 6.6; decision 22, points 2 and 4).
+ * design.md section 6.6; decision 22, points 2 and 4). Every role reads until when a payment bought
+ * cover and what the next invoice buys (docs/licence-stripe-design.md sections 7.2 and 8.2), and
+ * nothing else of an offer.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
@@ -26,9 +28,11 @@ import {
   createDisplay,
   createOrg,
   fixtureLicenceNumber,
+  offeredLicence,
   pairPlayer,
   signIn,
   startTestApp,
+  stripeId,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -55,6 +59,8 @@ interface Arranged {
   readonly reason?: LicenceReason;
   readonly requestRef?: string;
   readonly createdBy?: string;
+  /** The offer whose invoice paid for it: then its reason is `payment`. */
+  readonly offerId?: string;
 }
 
 /** A licence from `from` to `to`, in milliseconds from `base`, with a number of its own. */
@@ -76,8 +82,9 @@ async function arrange(org: TestOrg, licences: readonly Arranged[]): Promise<voi
     for (const l of licences) {
       await client.query(
         `INSERT INTO licence_grant
-           (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+           (org_id, licence_number, plan, screens, starts_at, ends_at, reason, request_ref, created_by,
+            offer_id, stripe_invoice_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           org.orgId,
           l.number,
@@ -85,9 +92,11 @@ async function arrange(org: TestOrg, licences: readonly Arranged[]): Promise<voi
           l.screens ?? 10,
           l.startsAt,
           l.endsAt,
-          l.reason ?? 'contract',
+          l.reason ?? (l.offerId === undefined ? 'contract' : 'payment'),
           l.requestRef ?? `api-test-${randomUUID()}`,
           l.createdBy ?? 'api-test',
+          l.offerId ?? null,
+          l.offerId === undefined ? null : stripeId('in_'),
         ],
       );
     }
@@ -215,6 +224,8 @@ describe('GET /api/session: the licence summary', () => {
       screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: null,
+      paidUntil: null,
+      payInvoice: null,
       trial: false,
       holdFrom: null,
       held: false,
@@ -237,6 +248,8 @@ describe('GET /api/session: the licence summary', () => {
       screens: { limit: 0, inUse: 0, drop: null },
       activeUntil: null,
       lockedSince: iso(ended.endsAt),
+      paidUntil: null,
+      payInvoice: null,
       trial: false,
       holdFrom: null,
       held: false,
@@ -294,6 +307,8 @@ describe('GET /api/session: the licence summary', () => {
         screens: { limit: 0, inUse: 0, drop: null },
         activeUntil: null,
         lockedSince: iso(only.endsAt),
+        paidUntil: null,
+        payInvoice: null,
         trial: false,
         holdFrom: null,
         held: false,
@@ -333,6 +348,51 @@ describe('GET /api/session: the licence summary', () => {
     expect(ownNumbers).toHaveLength(1);
     expect(theirNumbers).toHaveLength(1);
     expect(theirNumbers).not.toContain(ownNumbers[0]);
+  });
+
+  it('says until when a payment bought cover and what the next invoice buys, the same for every role, and nothing of it to another organisation', async () => {
+    const org = await createOrg('Licence summary, paid', { tryOut: true });
+    const other = await createOrg('Licence summary, on paper');
+    const { offerId } = await offeredLicence(org, { interval: 'month' });
+    const answers = async () => {
+      const read = new Map<string, unknown>();
+      for (const role of ROLES) {
+        const member = role === 'owner' ? org : await addMember(org, role);
+        const { state, paidUntil, payInvoice } = await licenceOf(await signIn(t, member));
+        read.set(role, { state, paidUntil, payInvoice });
+      }
+      return Object.fromEntries(read);
+    };
+    const everyRole = (answer: object) =>
+      Object.fromEntries(ROLES.map((role) => [role, answer] as const));
+    expect(await answers()).toEqual(
+      everyRole({ state: 'tryout', paidUntil: null, payInvoice: 'month' }),
+    );
+
+    const paid = licence(Date.now(), -DAY, 5 * MINUTE, { offerId });
+    await arrange(org, [paid]);
+    const paidUntil = iso(paid.endsAt);
+    expect(await answers()).toEqual(everyRole({ state: 'active', paidUntil, payInvoice: 'month' }));
+    t.advanceClock(10 * MINUTE);
+    try {
+      // The cover has ended: the last day it was paid until stays.
+      expect(await answers()).toEqual(
+        everyRole({ state: 'locked', paidUntil, payInvoice: 'month' }),
+      );
+    } finally {
+      t.advanceClock(-10 * MINUTE);
+    }
+    expect(await licenceOf(await signIn(t, other))).toMatchObject({
+      state: 'active',
+      paidUntil: null,
+      payInvoice: null,
+    });
+
+    // A licence on paper that ends later: nothing is paid until that day, and TINNOX renews it.
+    await arrange(org, [licence(Date.now(), -DAY, 30 * DAY)]);
+    expect(await answers()).toEqual(
+      everyRole({ state: 'active', paidUntil: null, payInvoice: null }),
+    );
   });
 
   it('lists the newest 50 and works the state out from every licence', async () => {
@@ -470,13 +530,32 @@ describe('GET /api/session: the licence summary', () => {
   it('[B26.5] carries no staff column: exactly the keys of the contract', async () => {
     const org = await createOrg('Licence summary, staff columns', { tryOut: true });
     const now = Date.now();
+    // One on paper that has ended: while it counted, the next invoice would not renew it.
     await arrange(org, [
-      licence(now, -DAY, 30 * DAY, {
+      licence(now, -60 * DAY, -30 * DAY, {
         reason: 'hardware_included',
         requestRef: 'REQ-HIDDEN-4471',
         createdBy: 'sam.hidden',
       }),
     ]);
+    // A paid licence, its withdrawn offer and the one that follows it.
+    const terms = {
+      plan: 'custom',
+      screens: 4871,
+      interval: 'year',
+      amount_cents: 7_731_900,
+      bank_transfer: true,
+      purchase_order: 'PO-HIDDEN-9917',
+      created_by: 'kim.hidden',
+    };
+    const first = await offeredLicence(org, { ...terms, withdrawn_at: new Date(now - 5 * DAY) });
+    const { customerId } = await offeredLicence(org, {
+      ...terms,
+      follows_offer_id: first.offerId,
+      not_before: new Date(now + 3 * DAY),
+    });
+    const paid = licence(now, -DAY, 31 * DAY, { offerId: first.offerId });
+    await arrange(org, [paid]);
     const operator = await signIn(t, org);
     const display = await createDisplay(operator, org, 'Hidden display 7731');
     // A contact with a link out (its hash, expiry and count) and one confirmed; a sent parked
@@ -495,7 +574,25 @@ describe('GET /api/session: the licence summary', () => {
     await arrangeNotice(org, { kind: 'unreachable', sentAt: new Date(now - DAY) });
     const text = await sessionText(operator);
     const hiddenToken = await contactColumns(org);
+    await asMigratorIn(org.orgId, async (client) => {
+      const { rows } = await client.query<Record<string, unknown>>('SELECT * FROM licence_offer');
+      expect(rows).toHaveLength(2);
+      for (const [column, value] of rows.flatMap((row) => Object.entries(row))) {
+        // The interval is answered and the organisation is the session's own; a yes or a no and an
+        // empty column are words the answer has elsewhere, and its keys are held below.
+        if (column === 'interval' || column === 'org_id') continue;
+        if (value === null || typeof value === 'boolean') continue;
+        expect(text, column).not.toContain(JSON.stringify(value));
+      }
+      const invoices = await client.query<{ id: string }>(
+        'SELECT stripe_invoice_id AS id FROM licence_grant WHERE stripe_invoice_id IS NOT NULL',
+      );
+      expect(invoices.rows).toHaveLength(1);
+      expect(text).not.toContain(invoices.rows[0]?.id);
+    });
     for (const hidden of [
+      customerId,
+      'payment',
       'hardware_included',
       'REQ-HIDDEN-4471',
       'sam.hidden',
@@ -515,10 +612,13 @@ describe('GET /api/session: the licence summary', () => {
       'licences',
       'lockedSince',
       'notices',
+      'paidUntil',
+      'payInvoice',
       'screens',
       'state',
       'trial',
     ]);
+    expect(summary).toMatchObject({ paidUntil: iso(paid.endsAt), payInvoice: 'year' });
     expect(summary.contacts).toHaveLength(2);
     for (const contact of summary.contacts ?? []) {
       expect(Object.keys(contact).sort()).toEqual(['confirmed', 'email']);
@@ -528,7 +628,7 @@ describe('GET /api/session: the licence summary', () => {
       expect(Object.keys(notice).sort()).toEqual(['kind', 'screens', 'sentAt']);
     }
     expect(Object.keys(summary.screens).sort()).toEqual(['drop', 'inUse', 'limit']);
-    expect(summary.licences).toHaveLength(1);
+    expect(summary.licences).toHaveLength(2);
     for (const item of summary.licences) {
       expect(Object.keys(item).sort()).toEqual([
         'endsAt',

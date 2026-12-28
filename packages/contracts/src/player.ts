@@ -70,7 +70,13 @@ export type MediaUrlQuery = z.infer<typeof MediaUrlQuerySchema>;
 
 /** Field names that must be redacted wherever requests are logged. */
 export const REDACTED_QUERY_PARAMS = ['sig'] as const;
-export const REDACTED_HEADERS = ['authorization', 'cookie', 'set-cookie', 'x-csrf-token'] as const;
+export const REDACTED_HEADERS = [
+  'authorization',
+  'cookie',
+  'set-cookie',
+  'x-csrf-token',
+  'stripe-signature',
+] as const;
 
 export const HEARTBEAT_SCHEMA_VERSION = 1;
 /** Version 2: emergency messages (CMS-14). */

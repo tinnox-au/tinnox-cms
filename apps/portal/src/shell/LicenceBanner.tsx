@@ -25,8 +25,9 @@ const PAGES_WITH_PARKING_NOTICES: ReadonlySet<string> = new Set([LICENCE_PATH, '
  *
  * Its words are Guided entries (licenceBannerWords in lib/guidance.ts), read by the role's keys,
  * never by the role's name: the line for everyone, then, for a holder of content.write (whose
- * changes read-only stops), whom to ask, an action for a holder of member.manage (an Owner or an
- * Admin, who deal with TINNOX) and who can for the rest (an Editor). A Viewer reads the line alone.
+ * changes read-only stops), whom to ask, or to pay the invoice when that renews the licence (the
+ * session's payInvoice): an action for a holder of member.manage (an Owner or an Admin, who deal
+ * with TINNOX) and who can for the rest (an Editor). A Viewer reads the line alone.
  * Both reads are looks: the licence does not change who reads what.
  */
 export function LicenceBanner() {

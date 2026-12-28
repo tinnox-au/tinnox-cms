@@ -11,6 +11,8 @@ export * from './delivery-state.ts';
 export * from './permissions.ts';
 export * from './viewer-wording.ts';
 export * from './licence.ts';
+export * from './licence-payment.ts';
+export * from './licence-renewal.ts';
 export * from './licence-keys.ts';
 export * from './licence-notices.ts';
 export * from './holding.ts';

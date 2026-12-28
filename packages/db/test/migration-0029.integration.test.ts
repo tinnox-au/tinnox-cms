@@ -50,24 +50,30 @@ const EARLIER_REASONS = [
   'staff_exception',
 ] as const;
 const LICENCE_REASONS = [...EARLIER_REASONS, 'trial'] as const;
-expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<LicenceReason>();
+// 0043 adds 'payment' to the list; migration-0043.integration.test.ts pins the new list.
+expectTypeOf<(typeof LICENCE_REASONS)[number]>().toEqualTypeOf<Exclude<LicenceReason, 'payment'>>();
 const LICENCE_TRIAL_SCREENS_MAX = 5;
 /** 32 days of 24 hours, as an interval no time zone setting changes. */
 const TRIAL_TERM_MAX = "interval '768 hours'";
 
-/** What tinnox_app may read of a licence after 0029, and what it still may not. */
+/**
+ * What tinnox_app may read of a licence after 0029, and what it still may not. The upgrade applies
+ * the payment phase too: the offer of a paid licence is in the first list, its Stripe invoice in the
+ * second.
+ */
 const READABLE = [
   'created_at',
   'ends_at',
   'id',
   'licence_number',
+  'offer_id',
   'org_id',
   'plan',
   'reason',
   'screens',
   'starts_at',
 ] as const;
-const STAFF_ONLY = ['created_by', 'request_ref'] as const;
+const STAFF_ONLY = ['created_by', 'request_ref', 'stripe_invoice_id'] as const;
 
 let level: LevelDatabase | undefined;
 let migrator: pg.Client | undefined;
@@ -87,7 +93,10 @@ const a: Org = { orgId: testOrgId(BEFORE_ALERTS_A.org) };
 const b: Org = { orgId: testOrgId(B4.org) };
 
 const UNTOUCHED = {
-  licence_grant: 'SELECT to_jsonb(t) AS row FROM licence_grant t ORDER BY t.id',
+  // The upgrade also applies the later files: 0043 adds two columns, which are left out
+  // (migration-0043.integration.test.ts holds them), so the rest of the row compares whole.
+  licence_grant:
+    "SELECT to_jsonb(t) - 'offer_id' - 'stripe_invoice_id' AS row FROM licence_grant t ORDER BY t.id",
   organization: 'SELECT to_jsonb(t) AS row FROM organization t ORDER BY t.id',
 } as const;
 
@@ -242,10 +251,11 @@ describe('the constraints and the index, as the catalogue holds them', () => {
     return new Map(rows.map((r) => [r.name, r]));
   };
 
-  it('holds the reason list whole: the five earlier reasons and trial', async () => {
+  it('holds the reason list whole: the five earlier reasons and trial, and the payment of 0043', async () => {
+    const reasons = [...LICENCE_REASONS, 'payment'];
     expect((await checks()).get('licence_grant_reason_known')).toEqual({
       name: 'licence_grant_reason_known',
-      definition: `CHECK ((reason = ANY (ARRAY[${LICENCE_REASONS.map((r) => `'${r}'::text`).join(', ')}])))`,
+      definition: `CHECK ((reason = ANY (ARRAY[${reasons.map((r) => `'${r}'::text`).join(', ')}])))`,
       validated: true,
     });
   });
@@ -263,8 +273,9 @@ describe('the constraints and the index, as the catalogue holds them', () => {
         "CHECK (((reason <> 'trial'::text) OR ((ends_at - starts_at) <= '32 days'::interval)))",
       validated: true,
     });
-    // 0026's eight checks and the two new ones: nothing else was added or dropped.
-    expect(found.size).toBe(10);
+    // 0026's eight checks, the two new ones and the two of 0043 (licence_grant_payment and
+    // licence_grant_invoice_shape): nothing else was added or dropped.
+    expect(found.size).toBe(12);
   });
 
   it('[B26.7] holds one unique index over the trials that are not void, by organisation', async () => {
@@ -294,8 +305,7 @@ describe('the reason', () => {
   });
 
   it('refuses one that is not in the list', async () => {
-    // 'payment' is the Stripe design's, which a later migration adds.
-    for (const reason of ['payment', 'Trial', 'trial ', '']) {
+    for (const reason of ['Trial', 'trial ', '']) {
       expect(await pgViolation(granted(reasonsOrg, { reason })), reason).toEqual(
         refused('licence_grant_reason_known'),
       );
@@ -426,7 +436,7 @@ describe('what the runtime role can do with a licence after 0029', () => {
     return rows.map((r) => r.privilege_type);
   };
 
-  it('holds SELECT on nine columns, the reason now among them, and nothing else', async () => {
+  it('holds SELECT on ten columns, the reason and the offer of a paid licence among them, and nothing else', async () => {
     const { rows } = await clients().migrator.query<{ held: string }>(
       `SELECT CASE WHEN x.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(x.grantee)::text END
                 || ' ' || x.privilege_type || ' (' || a.attname || ')' AS held
@@ -434,14 +444,21 @@ describe('what the runtime role can do with a licence after 0029', () => {
        WHERE a.attrelid = 'public.licence_grant'::regclass AND NOT a.attisdropped
        ORDER BY 1`,
     );
-    expect(rows.map((r) => r.held)).toEqual(READABLE.map((c) => `tinnox_app SELECT (${c})`));
+    // 0043 gives tinnox_definer the columns that sec.licence_grant_paid reads and writes
+    // (migration-0043.integration.test.ts holds them), and no one else any.
+    expect(rows.map((r) => r.held).filter((held) => !held.startsWith('tinnox_definer '))).toEqual(
+      READABLE.map((c) => `tinnox_app SELECT (${c})`),
+    );
     expect(await tablePrivileges('tinnox_app')).toEqual([]);
   });
 
-  it('gives tinnox_definer and PUBLIC nothing on the table, as before', async () => {
+  it('gives tinnox_definer and PUBLIC nothing on the whole table, and tinnox_definer no change and no deletion', async () => {
     expect(await tablePrivileges('tinnox_definer')).toEqual([]);
     expect(await tablePrivileges('PUBLIC')).toEqual([]);
-    for (const statement of ['SELECT reason FROM licence_grant', 'SELECT 1 FROM licence_grant']) {
+    for (const statement of [
+      "UPDATE licence_grant SET reason = 'contract'",
+      'DELETE FROM licence_grant',
+    ]) {
       expect(await pgCode(asDefiner(clients().migrator, statement)), statement).toBe(
         PG.insufficientPrivilege,
       );

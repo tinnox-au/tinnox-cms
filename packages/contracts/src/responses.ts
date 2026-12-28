@@ -133,6 +133,8 @@ const json = (schema: z.ZodType, withoutJson: readonly number[] = []): ResponseC
   responseContract(schema, withoutJson);
 /** 204 with no body. */
 const noContent: ResponseContract = responseContract(null, [204]);
+/** 200 with no body: what Stripe takes as "received" (docs/licence-stripe-design.md section 6.3). */
+const received: ResponseContract = responseContract(null, [200]);
 /** 303 to the portal or the identity provider. */
 const redirect: ResponseContract = responseContract(null, [303]);
 /** The bytes of a stored object: the whole of it, a range of it, or 304 for a cached copy. */
@@ -257,6 +259,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`DELETE ${ROUTES.alertRecipientPattern}`]: noContent,
   [`POST ${ROUTES.alertRecipientConfirm}`]: noContent,
   [`POST ${ROUTES.licenceContactConfirm}`]: noContent,
+  [`POST ${ROUTES.stripeWebhook}`]: received,
 
   [`GET ${ROUTES.emergencyMessages}`]: json(EmergencyListResponseSchema),
   [`POST ${ROUTES.emergencyMessages}`]: json(EmergencyDetailSchema),

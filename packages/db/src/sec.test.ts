@@ -17,6 +17,7 @@ import {
   type OrgId,
   type OrgReadTx,
   type OrgTx,
+  type PaidLicence,
   type PreOrgTx,
   type StandaloneAuditEvent,
 } from './index.ts';
@@ -132,7 +133,7 @@ describe('auditStandalone (D2)', () => {
       await auditStandalone(db, withActor);
       // @ts-expect-error a standalone refusal has no object
       await auditStandalone(db, withObject);
-      // @ts-expect-error only the three refusals of StandaloneAuditEvent are in the union
+      // @ts-expect-error only the four refusals of StandaloneAuditEvent are in the union
       await auditStandalone(db, anotherAction);
       // @ts-expect-error a refused sign-in comes from nobody: the actor is anonymous
       await auditStandalone(db, asOperator);
@@ -148,8 +149,12 @@ describe('auditStandalone (D2)', () => {
     type Login = Extract<StandaloneAuditEvent, { action: 'auth.login' }>;
     type Rejected = Extract<StandaloneAuditEvent, { action: 'player.auth_rejected' }>;
     type LinkRejected = Extract<StandaloneAuditEvent, { action: 'wayfinding.link_rejected' }>;
+    type WebhookRefused = Extract<StandaloneAuditEvent, { action: 'org.licence_webhook_refused' }>;
     expectTypeOf<StandaloneAuditEvent['action']>().toEqualTypeOf<
-      'auth.login' | 'player.auth_rejected' | 'wayfinding.link_rejected'
+      | 'auth.login'
+      | 'player.auth_rejected'
+      | 'wayfinding.link_rejected'
+      | 'org.licence_webhook_refused'
     >();
     expectTypeOf<Login['actorType']>().toEqualTypeOf<'anonymous'>();
     expectTypeOf<Login['result']>().toEqualTypeOf<'denied' | 'failure'>();
@@ -157,6 +162,8 @@ describe('auditStandalone (D2)', () => {
     expectTypeOf<Rejected['result']>().toEqualTypeOf<'denied'>();
     expectTypeOf<LinkRejected['actorType']>().toEqualTypeOf<'anonymous'>();
     expectTypeOf<LinkRejected['result']>().toEqualTypeOf<'denied'>();
+    expectTypeOf<WebhookRefused['actorType']>().toEqualTypeOf<'anonymous'>();
+    expectTypeOf<WebhookRefused['result']>().toEqualTypeOf<'denied'>();
     expectTypeOf<StandaloneAuditEvent['actorId']>().toEqualTypeOf<null>();
     expectTypeOf<StandaloneAuditEvent['objectType']>().toEqualTypeOf<null>();
     expectTypeOf<StandaloneAuditEvent['objectId']>().toEqualTypeOf<null>();
@@ -296,19 +303,23 @@ describe('sessionRevokeUnaudited (CX-01 residual)', () => {
   });
 });
 
+/** A pool whose one connection answers each call of `sec.<name>` with `rows`. */
+function answeringPool(name: string, rows: readonly unknown[]): Pool {
+  const client = {
+    on: () => undefined,
+    removeListener: () => undefined,
+    query: (sql: string) => Promise.resolve({ rows: sql.includes(`sec.${name}(`) ? rows : [] }),
+    release: () => undefined,
+  };
+  return { connect: () => Promise.resolve(client) } as unknown as Pool;
+}
+
 describe('screensInUse', () => {
   /** screensInUse on a connection that answers its statement with `rows`. */
-  const counted = (rows: readonly unknown[]): Promise<number> => {
-    const client = {
-      on: () => undefined,
-      removeListener: () => undefined,
-      query: (sql: string) =>
-        Promise.resolve({ rows: sql.includes('sec.screens_in_use') ? rows : [] }),
-      release: () => undefined,
-    };
-    const pool = { connect: () => Promise.resolve(client) } as unknown as Pool;
-    return withOrg(pool, testOrgId(randomUUID()), (tx) => sec.screensInUse(tx, null));
-  };
+  const counted = (rows: readonly unknown[]): Promise<number> =>
+    withOrg(answeringPool('screens_in_use', rows), testOrgId(randomUUID()), (tx) =>
+      sec.screensInUse(tx, null),
+    );
 
   // The screen limit is judged on this count: read as 0, a missing one would let a claim past it.
   it('throws when the database answers no count or no row, never "none in use"', async () => {
@@ -316,6 +327,59 @@ describe('screensInUse', () => {
     const missing = 'sec.screens_in_use returned no count';
     await expect(counted([{ in_use: null }])).rejects.toThrow(missing);
     await expect(counted([])).rejects.toThrow(missing);
+  });
+});
+
+// What the function writes and refuses is in licence-grant-paid.integration.test.ts (../test). These
+// are answers it does not give: each is thrown, so that the transaction writes nothing.
+describe('licenceGrantPaid', () => {
+  /** What licenceGrantPaid makes of the function's answer `row`. */
+  const answered = (...rows: unknown[]): Promise<PaidLicence> =>
+    withOrg(answeringPool('licence_grant_paid', rows), testOrgId(randomUUID()), (tx) =>
+      sec.licenceGrantPaid(tx, {
+        offerId: randomUUID(),
+        customerId: 'cus_Test1',
+        invoiceId: 'in_Test1',
+        requestRef: 'A1B2C3-0007',
+        amountCents: 22_000,
+        currency: 'aud',
+        method: 'card',
+      }),
+    );
+  const row = {
+    outcome: 'written',
+    refusal: null,
+    licence_number: 'TNX-7K3M-9QWZ',
+    plan: 'professional',
+    screens: 5,
+    starts_at: new Date('2032-03-01T09:30+11:00'),
+    ends_at: new Date('2032-04-02T00:00+11:00'),
+  };
+
+  it.each(['licence_number', 'plan', 'screens', 'starts_at', 'ends_at'])(
+    'throws on a written licence with no %s',
+    async (column) => {
+      await expect(answered(row)).resolves.toMatchObject({ outcome: 'written' });
+      await expect(answered({ ...row, [column]: null })).rejects.toThrow(
+        /^unexpected licence_grant_paid answer|^expected a timestamp from the database$/,
+      );
+    },
+  );
+
+  it('throws on an outcome or a refusal that it does not know, and on no answer', async () => {
+    const refused = { ...row, outcome: 'refused', refusal: 'offer_unknown' };
+    await expect(answered(refused)).resolves.toEqual({
+      outcome: 'refused',
+      refusal: 'offer_unknown',
+    });
+    const unexpected = 'unexpected licence_grant_paid answer';
+    await expect(answered({ ...refused, refusal: 'offer_renews' })).rejects.toThrow(unexpected);
+    await expect(answered({ ...refused, refusal: 'toString' })).rejects.toThrow(unexpected);
+    await expect(answered({ ...refused, refusal: null })).rejects.toThrow(unexpected);
+    await expect(answered({ ...row, outcome: 'renewed' })).rejects.toThrow(unexpected);
+    const already = { ...row, outcome: 'already', licence_number: null };
+    await expect(answered(already)).rejects.toThrow(unexpected);
+    await expect(answered()).rejects.toThrow('sec.licence_grant_paid returned no row');
   });
 });
 
@@ -329,12 +393,13 @@ type Wrappers = typeof sec & typeof members;
 
 describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
   // A new wrapper lands in one of the four lists below, by what it needs.
-  it('what needs the organisation takes an OrgTx: the scoped audit writer, the claim, the cancel, the member revocation and the member SQL', () => {
+  it('what needs the organisation takes an OrgTx: the scoped audit writer, the claim, the cancel, the member revocation, the paid licence and the member SQL', () => {
     expectTypeOf<Taking<Wrappers, OrgTx>>().toEqualTypeOf<
       | 'auditScoped'
       | 'sessionRevokeMembership'
       | 'pairingClaim'
       | 'pairingCancelClaims'
+      | 'licenceGrantPaid'
       | 'lockOrgMembership'
       | 'membershipForCheck'
     >();
@@ -378,6 +443,7 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       | 'licenceContactByTokenHash'
       | 'playerUpdateTarget'
       | 'wayfindingLinkByTokenHash'
+      | 'billingOrgByCustomer'
     >();
   });
 
@@ -447,13 +513,13 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
   });
 });
 
-// AG-2.3 (adoption plan step 18, D25): the lookups that resolve a verified credential, a job or
-// a confirmation link name the organisation as an OrgId, and they are the runtime entry's only
-// source of one.
+// AG-2.3 (adoption plan step 18, D25): the lookups that resolve a verified credential, a job, a
+// confirmation link or a Stripe customer name the organisation as an OrgId, and they are the
+// runtime entry's only source of one.
 describe('the organisation a lookup names is an OrgId (AG-2.3)', () => {
   type Resolved<F> = F extends (...args: never[]) => Promise<infer R> ? NonNullable<R> : never;
 
-  it('the session, device, pairing, job, alert and confirmation lookups return one', () => {
+  it('the session, device, pairing, job, alert, confirmation and customer lookups return one', () => {
     expectTypeOf<Resolved<typeof sec.sessionByIdHash>['orgId']>().toEqualTypeOf<OrgId>();
     expectTypeOf<Resolved<typeof sec.sessionRevoke>['orgId']>().toEqualTypeOf<OrgId>();
     expectTypeOf<
@@ -474,6 +540,7 @@ describe('the organisation a lookup names is an OrgId (AG-2.3)', () => {
     expectTypeOf<Resolved<typeof sec.alertRecipientByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
     expectTypeOf<Resolved<typeof sec.licenceContactByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
     expectTypeOf<Resolved<typeof sec.wayfindingLinkByTokenHash>['orgId']>().toEqualTypeOf<OrgId>();
+    expectTypeOf<Resolved<typeof sec.billingOrgByCustomer>>().toEqualTypeOf<OrgId>();
   });
 
   it('a lookup by a subject the caller names proves no credential, and returns a plain string', () => {
@@ -508,5 +575,16 @@ describe('the organisation a lookup names is an OrgId (AG-2.3)', () => {
     // No row is no link: the route answers it as it answers every address that does not answer.
     const none = recordingPool([]);
     expect(await sec.wayfindingLinkByTokenHash(poolAsTx(databaseOn(none.pool)), hash)).toBeNull();
+  });
+
+  it('the Stripe customer lookup sends the customer’s id alone, and answers null for no row', async () => {
+    const ORG = '00000000-0000-4000-8000-000000000003';
+    const found = recordingPool([{ org_id: ORG }]);
+    expect(await sec.billingOrgByCustomer(poolAsTx(databaseOn(found.pool)), 'cus_Test1')).toBe(ORG);
+    expect(found.onPool).toEqual([
+      { text: 'SELECT org_id FROM sec.billing_org_by_customer($1)', values: ['cus_Test1'] },
+    ]);
+    const none = recordingPool([]);
+    expect(await sec.billingOrgByCustomer(poolAsTx(databaseOn(none.pool)), 'cus_Test1')).toBeNull();
   });
 });

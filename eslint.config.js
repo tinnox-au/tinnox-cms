@@ -113,7 +113,7 @@ const NO_HTML_SINK_CALLS = [
 // API, the media worker, the data fetcher and the server packages the API bundles
 // (OUTBOUND_SOURCES).
 const OUTBOUND_MESSAGE =
-  "Outbound calls need a data-location review (DEC-13, DEC-15). The approved clients are auth/oidc.ts (identity provider, through IdentityProvider) and mail.ts (SMTP through createMailer, DEC-37) in the API, and the data fetcher's one transport file (apps/data-fetcher/src/transport.ts, DEC-57); a new destination is reviewed first and then gets its own override in eslint.config.js.";
+  "Outbound calls need a data-location review (DEC-13, DEC-15). The approved clients are auth/oidc.ts (identity provider, through IdentityProvider), mail.ts (SMTP through createMailer, DEC-37) and billing/stripe.ts (Stripe, for billing only, through createStripe, CMS-100) in the API, and the data fetcher's one transport file (apps/data-fetcher/src/transport.ts, DEC-57); a new destination is reviewed first and then gets its own override in eslint.config.js.";
 const OUTBOUND_GLOBAL_NAMES = ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'];
 const NO_OUTBOUND_GLOBALS = {
   globals: OUTBOUND_GLOBAL_NAMES.map((name) => ({ name, message: OUTBOUND_MESSAGE })),
@@ -1727,16 +1727,24 @@ export const DB_ENTRIES = {
   },
 };
 
-// The entry of @tinnox/player-state beside its root: the contract suites that every
-// implementation of a store runs (docs/linux-player-build-plan.md, step 7). It imports vitest, so
-// only a test file may import it; the player's bundle and the supervisor's source never load it.
-const PLAYER_STATE_TESTING_MESSAGE =
-  "@tinnox/player-state/testing is for test files only: it holds the contract suites of StateStore and AssetStore and imports vitest. Import the schemas and the interfaces from '@tinnox/player-state', and the route tables from its state-routes and asset-routes entries.";
-/** The ban on that entry for the non-test files of a workspace that may import the package. */
-function playerStateEntryPatterns(dir) {
-  // A workspace that may not import @tinnox/player-state at all is told so by its layer row.
-  if (!IMPORT_LAYERS[dir].includes('player-state')) return [];
-  return [{ regex: '^@tinnox/player-state/testing(/|$)', message: PLAYER_STATE_TESTING_MESSAGE }];
+// The testing entries beside the root of two packages, by package. Only a test file may import one;
+// every other file is told what it holds and what to import instead.
+const TESTING_ENTRIES = {
+  // The contract suites that every implementation of a store runs (docs/linux-player-build-plan.md,
+  // step 7). It imports vitest: the player's bundle and the supervisor's source never load it.
+  'player-state':
+    "@tinnox/player-state/testing is for test files only: it holds the contract suites of StateStore and AssetStore and imports vitest. Import the schemas and the interfaces from '@tinnox/player-state', and the route tables from its state-routes and asset-routes entries.",
+  // The case table of the period a payment buys (docs/licence-stripe-design.md section 5.3), which
+  // the tests of the TypeScript rule and of the database's function share.
+  domain:
+    "@tinnox/domain/testing is for test files only: it holds the case table of the period a payment buys. Import the rule, paidPeriodOf, from '@tinnox/domain'.",
+};
+/** The bans on those entries for the non-test files of a workspace that may import the package. */
+function testingEntryPatterns(dir) {
+  // A workspace that may not import a package at all is told so by its layer row.
+  return Object.entries(TESTING_ENTRIES)
+    .filter(([name]) => IMPORT_LAYERS[dir].includes(name))
+    .map(([name, message]) => ({ regex: `^@tinnox/${name}/testing(/|$)`, message }));
 }
 
 /** The packages a workspace may import values from, and the ones it takes types from only. */
@@ -1786,6 +1794,8 @@ export const UNSCOPED_HELPER_FILES = {
     'not before the organisation is known, but across all of them: poolAsTx for mediaProcessingJobs, the queue of media waiting for validation; each job is then handled inside readOrg and changeAsJob',
   'apps/api/src/routes/map.ts':
     'before the organisation is known: poolAsTx for wayfindingLinkByTokenHash, which resolves the token of a public map link to its organisation, link and map (wayfinding step 2.3; accepted by Michael on 2026-12-19). The one caller of that wrapper: what it then reads of the organisation with readOrg is written out in that file: the published public map (title, starting place, public document, closures in force) and, never sent, the id of the version shown and the time zone of the site of the map',
+  'apps/api/src/routes/stripe-webhook.ts':
+    "before the organisation is known: poolAsTx for billingOrgByCustomer, which resolves the Stripe customer of a paid invoice to its organisation (docs/licence-stripe-design.md section 6.3). The one caller of that wrapper: the customer comes from Stripe's answer to our own key, never from the message (accepted by Michael on 2026-12-18). With readOrg it then reads the organisation's name alone, for an e-mail to staff",
 };
 const UNSCOPED_HELPERS = ['poolAsTx'];
 // SEC-2 (group B review): the wrappers of packages/db/src/sec.ts that work across organisations.
@@ -1800,6 +1810,10 @@ const UNSCOPED_HELPERS = ['poolAsTx'];
 // that organisation, not only its public map. So it is held here, as deviceByRegistrationId is: the
 // public map route (apps/api/src/routes/map.ts, wayfinding step 2.3) is its one caller, in
 // UNSCOPED_HELPER_FILES with its reason (review of step 2.1, docs/wayfinding-plan.md section 14.9).
+// billingOrgByCustomer (0043) is held for the same reason: the id of a Stripe customer is a name,
+// not a secret, and the OrgId it gives lets readOrg read anything of that organisation. The route
+// that takes Stripe's messages (apps/api/src/routes/stripe-webhook.ts) is its one caller
+// (docs/licence-stripe-design.md section 6.3).
 const CROSS_ORG_WRAPPERS = [
   'displayAlertOrgs',
   'mediaProcessingJobs',
@@ -1811,6 +1825,7 @@ const CROSS_ORG_WRAPPERS = [
   'playTotalPurge',
   'membershipByOidcSub',
   'wayfindingLinkByTokenHash',
+  'billingOrgByCustomer',
 ];
 
 // SCR-34 (adoption plan steps 19 and 20): changeOrg of @tinnox/db runs no change without a
@@ -1897,6 +1912,8 @@ export const PRE_ORG_CHANGE_FILES = {
     'pairing: a pairing session belongs to no organisation while it is created and polled, and its polling token is resolved to the organisation that claimed it inside the transaction that registers the display; a device has no role',
   'apps/api/src/routes/alert-recipients.ts':
     'the confirmation link of an alert address: its token is resolved to the organisation and recipient inside the transaction that confirms it, with no session',
+  'apps/api/src/routes/stripe-webhook.ts':
+    "the messages of Stripe about paid invoices: there is no session and no role. The organisation is the one whose Stripe customer the invoice has, looked up before the transaction with the customer that Stripe's answer to our own key names, never the message (accepted by Michael on 2026-12-18)",
   'scripts/lib/provision.ts':
     'the provisioning commands, run by TINNOX from a controlled host: each reads its member or invite, or (the licence commands) its organization row, as tinnox_definer and enters that organisation; there is no operator. licence-grant is also run, through grantLicence, by the development seed (scripts/seed.ts) on a development or test database',
   'scripts/lib/player-update.ts':
@@ -1905,6 +1922,20 @@ export const PRE_ORG_CHANGE_FILES = {
     'the org-feature command, run by TINNOX from a controlled host (CMS-18): it is given an organisation id on the command line, reads that organisation as tinnox_definer to learn that it exists, and enters it to set its feature flag; there is no operator, and the OrgId comes from that read, never from the argument',
 };
 const PRE_ORG_OPENERS = ['changePreOrg'];
+
+// licenceGrantPaid of @tinnox/db is the one way in which the API has a licence written, and the
+// database takes its caller's word for what Stripe says of the invoice
+// (docs/licence-stripe-design.md sections 5.1 and 5.2). So only the route that has read the invoice
+// back from Stripe may import it (decided by Michael on 2026-12-27): a list of its own, because lint
+// lets each file of UNSCOPED_HELPER_FILES import every wrapper of CROSS_ORG_WRAPPERS. It guards
+// against a slip only: code that means to can send the statement itself. Test files are outside the
+// rule. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT below; one with
+// another specifier is residual RES-15.
+export const PAID_LICENCE_FILES = {
+  'apps/api/src/routes/stripe-webhook.ts':
+    'the messages of Stripe about paid invoices: it calls licenceGrantPaid with what Stripe answered when the route read the invoice back with our own key, never with what the message says',
+};
+const PAID_LICENCE_WRITERS = ['licenceGrantPaid'];
 
 // D25: newOrgId (the '@tinnox/db/migrate' entry) names an organisation that is being created,
 // so it turns any string into an OrgId. Only these offline tools may import it, each with its
@@ -2131,7 +2162,7 @@ const OUTBOUND_SOURCES = [
   'packages/storage',
   'packages/delivery',
 ];
-// The two reviewed clients, each allowed in one file only.
+// The reviewed clients, each allowed in one file only.
 const OUTBOUND_CLIENTS = {
   // The identity provider (DEC-13): discovery, token exchange and logout, behind IdentityProvider.
   'openid-client': 'apps/api/src/auth/oidc.ts',
@@ -2139,6 +2170,10 @@ const OUTBOUND_CLIENTS = {
   // REVIEWED_SMTP_HOSTS (apps/api/src/config.ts), which only the provider review under DEC-13
   // adds to (D23).
   nodemailer: 'apps/api/src/mail.ts',
+  // Stripe, for billing only (DEC-13's exception, CMS-100): it reads invoices, at the host the
+  // library holds. Its data-location review is docs/licence-stripe-data-location-review.md, whose
+  // section 6 lists what must be settled before a customer's data goes there.
+  stripe: 'apps/api/src/billing/stripe.ts',
 };
 
 // The data fetcher's transport (docs/portal-v2/stage-c-outside-data-apps.md section 5.4): the one
@@ -2164,7 +2199,7 @@ function dataFetcherTransportPatterns() {
   return [
     {
       regex:
-        '^((node:)?(dgram|http|http2)|undici|axios|got|ky|node-fetch|cross-fetch|isomorphic-fetch|superagent|needle|request|ws|socket\\.io-client|aws-sdk|googleapis|openid-client|nodemailer|@(aws-sdk|smithy|google-cloud|azure|sendgrid)/[^/]+)(/|$)',
+        '^((node:)?(dgram|http|http2)|undici|axios|got|ky|node-fetch|cross-fetch|isomorphic-fetch|superagent|needle|request|ws|socket\\.io-client|aws-sdk|googleapis|openid-client|nodemailer|stripe|@(aws-sdk|smithy|google-cloud|azure|sendgrid)/[^/]+)(/|$)',
       allowTypeImports: true,
       message,
     },
@@ -2599,7 +2634,7 @@ const IMPORT_FACETS = [
       },
       ...(dir === 'packages/db' ? [] : [{ regex: '^pg(/|$)', message: pgMessage(dir) }]),
       ...dbEntryPatterns(dir),
-      ...playerStateEntryPatterns(dir),
+      ...testingEntryPatterns(dir),
       // Step 26: API source reads no constraint name; the constraints option maps one.
       ...(dir === 'apps/api'
         ? [{ regex: '^@tinnox/db$', importNames: ['violatedConstraint'], message: CONSTRAINT_READ }]
@@ -2623,7 +2658,7 @@ const IMPORT_FACETS = [
         regex: '^@tinnox/db$',
         importNames: CROSS_ORG_WRAPPERS,
         message:
-          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check, the licence notice job and the copy episodes job (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts). A new caller is added there with its reason, in its pull request.',
+          'This sec.* wrapper reads or changes every organisation (SEC-2): it names an OrgId the caller did not prove, or deletes across organisations with no audit row. A route reads its own organisation with readOrg(ctx.db, operatorOf(request).orgId, fn), and a player route resolves its device with verifyDeviceCredential (apps/api/src/auth/device.ts). Only the files of UNSCOPED_HELPER_FILES in eslint.config.js call these: the alert check, the licence notice job and the copy episodes job (displayAlertOrgs), the media pipeline (mediaProcessingJobs), the signed media URL of routes/player.ts (deviceByRegistrationId, after its signature is checked) and housekeeping (the purges). wayfindingLinkByTokenHash has one caller, the public map route (routes/map.ts), and billingOrgByCustomer one, the route that takes the messages of Stripe (routes/stripe-webhook.ts). A new caller is added there with its reason, in its pull request.',
       },
     ],
   },
@@ -2682,6 +2717,20 @@ const IMPORT_FACETS = [
         importNames: PRE_ORG_OPENERS,
         message:
           'changePreOrg is for a transaction that starts before the organisation is known (SCR-34): its enterOrg gives a handle that writes for any OrgId, with no permit and no role check. An operator change calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts, which checks the role again first, and returns { value, audit }; a read calls readOrg(ctx.db, orgId, fn) from @tinnox/db. If this file really resolves a credential to its organisation inside the transaction, add it to PRE_ORG_CHANGE_FILES in eslint.config.js with its reason, and say why in the pull request.',
+      },
+    ],
+  },
+  {
+    // The writer of a paid licence, outside the route that read the invoice back from Stripe.
+    only: DB_CALLERS,
+    files: [CODE_FILES],
+    ignores: [...TEST_FILES, ...Object.keys(PAID_LICENCE_FILES)],
+    patterns: [
+      {
+        regex: '^@tinnox/db$',
+        importNames: PAID_LICENCE_WRITERS,
+        message:
+          "licenceGrantPaid writes a licence on its caller's word about a paid Stripe invoice (docs/licence-stripe-design.md section 5.2), so only the route that read the invoice back from Stripe imports it (PAID_LICENCE_FILES in eslint.config.js). Staff write a licence with licence-grant (scripts/lib/provision.ts). A new caller is decided in its pull request, as a new entry of PAID_LICENCE_FILES with its reason.",
       },
     ],
   },
@@ -3030,7 +3079,7 @@ function importBoundaryBlocks() {
 // (`export const open = poolAsTx`).
 // Residual RES-18 in docs/security/controls.json.
 // Also not seen: an import() whose specifier is not a string literal (`import(name)`), which the
-// import rules of the six allow-lists do not see either.
+// import rules of the seven allow-lists do not see either.
 // Residual RES-15 in docs/security/controls.json.
 const GATED_NAMES = [
   ...UNSCOPED_HELPERS,
@@ -3038,6 +3087,7 @@ const GATED_NAMES = [
   ...PERMIT_MAKERS,
   ...STATEMENT_MAKERS,
   ...PRE_ORG_OPENERS,
+  ...PAID_LICENCE_WRITERS,
   'newOrgId',
   'changeAsJob',
 ];
@@ -3051,7 +3101,7 @@ const NO_GATED_REEXPORT = [
       `ExportAllDeclaration[source.value=${GATED_MODULE}]`,
     ].join(', '),
     message:
-      'Do not re-export a name the import rules hold to a list (CHK-6): poolAsTx and the cross-organisation sec.* wrappers (UNSCOPED_HELPER_FILES), issueWritePermit (WRITE_PERMIT_ISSUERS), issueAuditStatement (STATEMENT_ISSUERS), changePreOrg (PRE_ORG_CHANGE_FILES), newOrgId (NEW_ORG_ID_FILES) and changeAsJob (JOB_CHANGE_FILES), all in eslint.config.js. A re-export hands the name to files on no list. Import it in the file that calls it, and add that file to the list with its reason in its pull request; import the other names of @tinnox/db by name, not with export *.',
+      'Do not re-export a name the import rules hold to a list (CHK-6): poolAsTx and the cross-organisation sec.* wrappers (UNSCOPED_HELPER_FILES), issueWritePermit (WRITE_PERMIT_ISSUERS), issueAuditStatement (STATEMENT_ISSUERS), changePreOrg (PRE_ORG_CHANGE_FILES), licenceGrantPaid (PAID_LICENCE_FILES), newOrgId (NEW_ORG_ID_FILES) and changeAsJob (JOB_CHANGE_FILES), all in eslint.config.js. A re-export hands the name to files on no list. Import it in the file that calls it, and add that file to the list with its reason in its pull request; import the other names of @tinnox/db by name, not with export *.',
   },
   {
     selector: [
@@ -3061,7 +3111,7 @@ const NO_GATED_REEXPORT = [
       `ImportExpression[source.quasis.length=1][source.quasis.0.value.cooked=${GATED_MODULE}]`,
     ].join(', '),
     message:
-      "Import a name the import rules hold to a list under its own name, and @tinnox/db, @tinnox/db/migrate and the entry of the jobs (apps/api/src/jobs.ts) by name with a static import, not as a namespace and not with import() (CHK-6): the re-export check reads the name of what a file exports, and the import rules see only a static import, so an alias, a namespace or a dynamic import would carry poolAsTx, a cross-organisation sec.* wrapper, issueWritePermit, issueAuditStatement, changePreOrg, newOrgId or changeAsJob past them. Write `import { poolAsTx } from '@tinnox/db'` and call poolAsTx(...).",
+      "Import a name the import rules hold to a list under its own name, and @tinnox/db, @tinnox/db/migrate and the entry of the jobs (apps/api/src/jobs.ts) by name with a static import, not as a namespace and not with import() (CHK-6): the re-export check reads the name of what a file exports, and the import rules see only a static import, so an alias, a namespace or a dynamic import would carry poolAsTx, a cross-organisation sec.* wrapper, issueWritePermit, issueAuditStatement, changePreOrg, licenceGrantPaid, newOrgId or changeAsJob past them. Write `import { poolAsTx } from '@tinnox/db'` and call poolAsTx(...).",
   },
 ];
 
@@ -3547,7 +3597,7 @@ export default tseslint.config(
     },
   },
   {
-    // API source but its two entry points, which create the clock, and the two reviewed clients.
+    // API source but its two entry points, which create the clock, and the reviewed clients.
     files: ['apps/api/src/**/*.ts'],
     ignores: [
       ...TEST_FILES,

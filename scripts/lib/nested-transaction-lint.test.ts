@@ -64,6 +64,7 @@ describe('a transaction inside another (U-3)', { timeout: 30_000 }, () => {
     'apps/api/src/main.ts',
     'apps/api/src/config.ts',
     'apps/api/src/mail.ts',
+    'apps/api/src/billing/stripe.ts',
     'packages/db/src/fixture.ts',
     'packages/db/src/migrate.ts',
     'scripts/seed.ts',

@@ -58,13 +58,18 @@ export interface NoticeRecord {
 export interface NoticeFacts {
   /** Every licence of the organisation, in any order. */
   readonly grants: readonly LicenceGrant[];
+  /** The period of each of them that a payment wrote (its reason is `payment`), in any order. */
+  readonly paid: readonly Pick<LicenceGrant, 'startsAt' | 'endsAt'>[];
   /** Every `licence_notice` row of the organisation, in any order. */
   readonly notices: readonly NoticeRecord[];
   /** The screens in use now (for `drop`). */
   readonly inUse: number;
   /** The screens parked now (the parked-screens rule; empty unless active). */
   readonly parked: ReadonlySet<string>;
-  /** The licence that ends renews automatically: false for every licence until Stripe. */
+  /**
+   * The licence that ends renews automatically: false for every licence, a paid one too, because
+   * each payment buys one period (docs/licence-stripe-design.md sections 2.1 and 7.2).
+   */
   readonly renewsAutomatically: boolean;
   /** `LICENCE_HOLDS_OFF` (section 6.9): `held` and `parked_held` wait. */
   readonly holdsOff: boolean;
@@ -119,9 +124,9 @@ function kindOfGrant(grant: LicenceGrant): CoverKind {
 /**
  * The rule that decides the ending warnings at `now` (section 4.2): that of the licence whose end
  * is the end of cover; if several end then, the longest in Sydney days, and of two as long, the
- * yearly before the monthly before the trial. A trial is a licence of reason `trial`; a staff
- * licence shorter than LICENCE_YEARLY_MIN_DAYS is monthly; every other is yearly. Null unless
- * active.
+ * yearly before the monthly before the trial. A trial is a licence of reason `trial`; any other
+ * licence, staff's or a paid one, is monthly when it is shorter than LICENCE_YEARLY_MIN_DAYS and
+ * else yearly. Null unless active.
  */
 export function coverKindOf(grants: readonly LicenceGrant[], now: number): CoverKind | null {
   const { activeUntil } = licenceStateOf(grants, now);
@@ -257,7 +262,7 @@ export function dueNotices(facts: NoticeFacts, now: number): DueNotice[] {
     ) {
       due.push(orgNotice('drop', drop.at));
     }
-    if (renewedDue(facts.notices, state.activeUntil)) {
+    if (renewedDue(facts, state.activeUntil)) {
       due.push(orgNotice('renewed', state.activeUntil));
     }
     due.push(...parkedNotices(facts, now));
@@ -268,7 +273,7 @@ export function dueNotices(facts: NoticeFacts, now: number): DueNotice[] {
   return due;
 }
 
-/** The kinds whose `about` an end must pass for `renewed` (section 4.2). */
+/** The kinds whose e-mail tells the contacts of an end, their `about` (section 4.2). */
 const RENEWAL_BASIS: readonly LicenceNoticeKind[] = [
   'ending_60',
   'ending_14',
@@ -282,29 +287,48 @@ const RENEWAL_BASIS: readonly LicenceNoticeKind[] = [
   'renewed',
 ];
 
+/** What the last end the contacts were told of is worked out from. */
+type ToldFacts = Pick<NoticeFacts, 'grants' | 'paid' | 'notices'>;
+
 /**
- * `renewed` (section 4.2, item 7), checked while active: at least one ending, ended, hold or
- * renewed notice was sent, and `activeUntil` is later than the `about` of every one, so the end
- * has moved past the last end e-mailed about. Due at once. Every licence is staff-written until
- * the Stripe phase, whose receipted payments get no `renewed` (shared decision 8): that phase
- * adds the distinction.
+ * `renewed` (section 4.2, item 7), checked while active: `activeUntil` is later than the last end
+ * the contacts were told of (lastEndToldOf). Due at once. So a payment that carries the cover on
+ * gets none, because Stripe's receipt tells the customer of it (shared decision 8), and one that
+ * starts after a time without a licence gets one on the day it starts
+ * (docs/licence-stripe-design.md section 7.2), when it also ends after the last end they were told
+ * of (section 4.2, "Accepted for good").
  */
-function renewedDue(notices: readonly NoticeRecord[], activeUntil: number): boolean {
-  const last = lastEndNoticedOf(notices);
+function renewedDue(facts: ToldFacts, activeUntil: number): boolean {
+  const last = lastEndToldOf(facts);
   return last !== null && activeUntil > last;
 }
 
 /**
- * The last end e-mailed about (section 4.2): the latest `about` of the ending, ended, hold and
- * renewed notices sent, or null when none was. `renewed` is due once the end passes it, and its
- * e-mail states the screens from the latest licence end on file at or before it, or from now when
- * that end has passed (decision 25).
+ * The last end the contacts were told of (section 4.2), or null when no ending, ended, hold or
+ * renewed notice was sent. It is the latest `about` of those notices, moved on to the end of a paid
+ * licence that starts at or before it and carries another licence on, and on again from there:
+ * Stripe's receipt told the customer of that one. A paid licence that starts after a time without a
+ * licence moves nothing: it starts later than that end, or staff had ended the licence before it.
+ * Neither does a void one, whose end is not after its start.
+ *
+ * The one answer for the rule and for the e-mail's text: `renewed` is due once the end passes it,
+ * and its e-mail states the screens from the latest licence end on file at or before it, or from
+ * now when that end has passed (decision 25). If the text did not count a payment, the e-mail of
+ * the next staff licence would state today and the paid licence's screens, not that licence's own.
  */
-export function lastEndNoticedOf(notices: readonly NoticeRecord[]): number | null {
+export function lastEndToldOf({ grants, paid, notices }: ToldFacts): number | null {
   const abouts = notices
     .filter((n) => RENEWAL_BASIS.includes(n.kind) && n.sentAt !== null)
     .map((n) => n.about);
-  return abouts.length === 0 ? null : Math.max(...abouts);
+  if (abouts.length === 0) return null;
+  const carriesOn = (start: number) => grants.some((g) => g.startsAt < start && start <= g.endsAt);
+  return [...paid]
+    .sort((a, b) => a.startsAt - b.startsAt)
+    .reduce(
+      (last, { startsAt, endsAt }) =>
+        startsAt <= last && carriesOn(startsAt) ? Math.max(last, endsAt) : last,
+      Math.max(...abouts),
+    );
 }
 
 /** The item of `list` with the greatest `key`, or null when `list` is empty. */
@@ -322,11 +346,11 @@ function maxBy(
  * What a `renewed` notice sent at `at` announces (decision 23, 2b), for its name on the Licence
  * page, which has the licences on file today and not the notice's `about`: `trial` when the cover
  * at `at` is a trial's (staff moved its last day later); `after_trial` when the licence it
- * announces follows a trial; else `licence`. The e-mail reads the last end it e-mailed about
- * instead (apps/api/src/licence-notice-texts.ts), so the two can differ. The
- * licence it announces is the first that starts after `at`, or, when none does, the one that
- * counts at `at` and started last. It follows a trial when, of the licences that started before
- * it, the one that ends last is a trial. Void licences are skipped.
+ * announces follows a trial; else `licence`. The e-mail reads the last end the contacts were told
+ * of instead (apps/api/src/licence-notice-texts.ts), so the two can differ. The licence it
+ * announces is the first that starts after `at`, or, when none does, the one that counts at `at`
+ * and started last. It follows a trial when, of the licences that started before it, the one that
+ * ends last is a trial. Void licences are skipped.
  */
 export function renewalKindOf(
   grants: readonly LicenceGrant[],
@@ -406,7 +430,7 @@ function lockedNotices(facts: NoticeFacts, lockedSince: number, now: number): Du
  * two licences counts once it has ended by `now`, when it began before `H` as the periods before it
  * moved it: from its start, or from `sentAt` when that is later, to the start of the next licence,
  * in Sydney dates. One that began from `H` on moves nothing: the screen was held before it. An
- * ended period keeps its days, since staff write no licence into the past.
+ * ended period keeps its days, since no licence is ever written into the past.
  */
 export function parkedHoldFromOf(
   grants: readonly LicenceGrant[],
@@ -610,6 +634,24 @@ export function isStuckNotice(
     notices.some((n) => n.kind === notice.kind && n.about === day && n.sentAt === null);
   const yesterday = dayBefore(notice.about);
   return unsentOn(yesterday) && !unsentOn(dayBefore(yesterday));
+}
+
+/**
+ * Whether `notice` is the first "ends" warning about its end, whichever `ending_` kind it is: after
+ * a mail outage the first can be a later one. When it is handed over, TINNOX staff are told to send
+ * the next invoice of a customer who pays through Stripe (docs/licence-stripe-design.md section 9).
+ * `notices` are the organisation's rows as the run read them, before its own attempt, so a warning
+ * claimed but never handed over does not count.
+ */
+export function isFirstEndingNotice(
+  notice: Pick<NoticeRecord, 'kind' | 'about'>,
+  notices: readonly NoticeRecord[],
+): boolean {
+  const isEnding = (kind: LicenceNoticeKind) => kind.startsWith('ending_');
+  return (
+    isEnding(notice.kind) &&
+    !notices.some((n) => isEnding(n.kind) && n.about === notice.about && n.sentAt !== null)
+  );
 }
 
 /** A licence contact as the daily list reads it (section 3.2). Epoch milliseconds. */

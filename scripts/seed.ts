@@ -26,7 +26,7 @@
 // fixes the subject of each Keycloak test user and records it in .env as DEV_*_OIDC_SUB;
 // this script creates the matching membership rows. A subject without a membership cannot
 // sign in. Customers' members come from scripts/provision-member.ts instead.
-import type { LicencePlan, LicenceReason, Role } from '@tinnox/contracts';
+import type { LicencePlan, Role, StaffLicenceReason } from '@tinnox/contracts';
 import { unaudited, type OrgId, type OrgTx } from '@tinnox/db';
 import {
   changeOrgAsMigrator,
@@ -61,7 +61,7 @@ interface SeedLicence {
   readonly plan: LicencePlan;
   readonly screens: number;
   readonly until: string;
-  readonly reason: LicenceReason;
+  readonly reason: StaffLicenceReason;
   readonly requestRef: string;
   readonly executedBy: string;
   /** Its licence contact: a licence is never written without one (licence e-mail design 3.1). */

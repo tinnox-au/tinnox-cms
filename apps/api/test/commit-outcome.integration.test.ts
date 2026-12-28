@@ -74,6 +74,8 @@ import {
   faultHarness,
   imageItem,
   layoutZones,
+  offeredLicence,
+  paidStripeInvoice,
   pairPlayer,
   pngBytes,
   PORTAL_ORIGIN,
@@ -84,9 +86,12 @@ import {
   readyImage,
   registeredRoutes,
   replaceDocument,
+  sendStripeMessage,
   signedMediaUrl,
   signIn,
+  startStripeStandIn,
   startTestApp,
+  stripeSettings,
   switchWayfinding,
   switchWebPages,
   uploadBytes,
@@ -105,6 +110,7 @@ import {
   type Operator,
   type PairedPlayer,
   type StatementMatcher,
+  type StripeStandIn,
   type TestApp,
   type TestOrg,
 } from './support.ts';
@@ -237,6 +243,8 @@ const AT_AUDIT: StatementMatcher = (text) =>
 const faults = faultHarness();
 /** What the application logged, for the sign-out catch-all's log lines. */
 const logs = capturedLogs();
+/** What answers in Stripe's place. */
+let stripe: StripeStandIn;
 let t: TestApp;
 let org: TestOrg;
 let owner: Operator;
@@ -1294,6 +1302,27 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     },
     audits: ['org.licence_contact_confirm:success'],
   },
+  // A paid Stripe invoice (docs/licence-stripe-design.md section 6.3). Stripe sends its message
+  // again after any answer but a 2xx, so a lost answer is made good by the message itself.
+  'POST /api/billing/stripe-webhook': {
+    through: 'changePreOrg',
+    arrange: async () => {
+      const paying = await createOrg('Commit outcomes of a payment');
+      const invoiceId = paidStripeInvoice(stripe, await offeredLicence(paying));
+      const deliver = (): Promise<Response> => sendStripeMessage(t, invoiceId);
+      const state = (): Promise<unknown> => rowOf('licence_grant', invoiceId, 'stripe_invoice_id');
+      return {
+        send: deliver,
+        state,
+        afterUnknown: async () => {
+          const stored = await state();
+          expect((await deliver()).status).toBe(200);
+          expect(await state()).toEqual(stored);
+        },
+      };
+    },
+    audits: ['org.licence_paid:success'],
+  },
 
   'POST /player/pairing': {
     through: 'changePreOrg',
@@ -1545,7 +1574,9 @@ function faultOf(mode: Mode, at: StatementMatcher, rival: PoolClient | undefined
 
 beforeAll(async () => {
   // Web pages on (CMS-18), for the rows of the web page routes.
-  t = await startTestApp({ WEB_PAGES_ENABLED: 'true' }, 1000, {
+  stripe = await startStripeStandIn();
+  t = await startTestApp({ WEB_PAGES_ENABLED: 'true', ...stripeSettings() }, 1000, {
+    stripePort: stripe.port,
     wrapPool: faults.wrapPool,
     identityProvider: provider,
     logger: logs.logger,
@@ -1568,6 +1599,7 @@ afterEach(() => {
 afterAll(async () => {
   await admin.end();
   await t.close();
+  await stripe.close();
 });
 
 describe('the commit-outcome table has a row for every route that changes state (step 33)', () => {
@@ -2102,6 +2134,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     'POST /api/auth/logout': 200,
     'POST /api/alert-recipients/confirm': 204,
     'POST /api/licence-contacts/confirm': 204,
+    'POST /api/billing/stripe-webhook': 200,
     'POST /api/emergency-messages/:id/clear': 200,
     'POST /api/wayfinding/maps/:id/publish': 200,
     'POST /api/wayfinding/maps/:id/withdraw': 200,

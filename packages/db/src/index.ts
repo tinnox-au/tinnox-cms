@@ -52,12 +52,14 @@ export {
 export {
   alertRecipientByTokenHash,
   auditStandalone,
+  billingOrgByCustomer,
   deviceByRegistrationId,
   deviceByTokenHash,
   displayAlertOrgs,
   displaysInUse,
   heartbeatLogPurge,
   licenceContactByTokenHash,
+  licenceGrantPaid,
   loginStatePut,
   loginStateTake,
   MEDIA_PROCESSING_JOBS_CAP,
@@ -90,6 +92,8 @@ export {
   type LoginState,
   type MediaProcessingJob,
   type MembershipLookup,
+  type PaidInvoice,
+  type PaidLicence,
   type PairingClaimResult,
   type PairingCompleteResult,
   type PairingCreateResult,
@@ -107,6 +111,11 @@ export * from './listing.ts';
 export * from './sql.ts';
 export * from './members.ts';
 export * from './counted-limit.ts';
+export {
+  drawLicenceNumber,
+  LICENCE_NUMBER_DRAWS,
+  type LicenceNumberDraw,
+} from './licence-number.ts';
 export * from './session-lock.ts';
 export * from './constraints.ts';
 export * from './outcome.ts';

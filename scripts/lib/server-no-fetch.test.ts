@@ -1,7 +1,7 @@
 // The no-fetch check (CMS-18; docs/portal-v2/stage-c-web-pages.md section 4.3, threat W12;
 // control B7): the server stores a web page's address and never fetches or resolves it. Three
 // things are held here, by planted faults first and then over the real tree:
-//   1. the source of the API and the media worker uses no outbound request API outside the two
+//   1. the source of the API and the media worker uses no outbound request API outside the
 //      reviewed client files (the reader of ./server-no-fetch.ts, written apart from lint);
 //   2. lint's outbound rule (eslint.config.js) is in force at the files that handle the address,
 //      and no inline eslint-disable switches it off anywhere in that source;
@@ -31,14 +31,16 @@ import { resolvedConfig } from './lint-config.test-support.ts';
  * - nothing of `createRequire` any more: lint refuses the name in this source and the reader
  *   finds it, so a `require` under another name cannot be made;
  * - what a dependency does inside itself (SERVER_DEPENDENCIES judges each by reading its purpose,
- *   not its code), and what the two reviewed clients are asked to reach: the identity provider's
+ *   not its code), and what the reviewed clients are asked to reach: the identity provider's
  *   client and the mailer take their hosts from the deployment's settings (apps/api/src/config.ts),
- *   and nothing but review keeps a route from handing one a member's address;
+ *   Stripe's library holds its own, and nothing but review keeps a route from handing one a
+ *   member's address;
+ * - a library loaded by its path (`import x from '../../../node_modules/stripe/...'`);
  * - a process the media worker starts (its container has no network: `network_mode: none`);
  * - packages/db, packages/storage and packages/delivery, which lint's outbound rule covers and
  *   this reader does not walk (the design names the API and the worker).
  */
-const NOT_SEEN = 5;
+const NOT_SEEN = 6;
 
 const WEB_PAGE_ROUTE = 'apps/api/src/routes/web-pages.ts';
 const WORKER_FILE = 'apps/media-worker/src/worker.ts';
@@ -107,6 +109,9 @@ const FAULTS: readonly (readonly [string, string, RegExp])[] = [
     /client openid-client/,
   ],
   ['the mailer', "import { createTransport } from 'nodemailer';", /client nodemailer/],
+  ["Stripe's library", "import Stripe from 'stripe';", /client stripe/],
+  ["Stripe's library by import()", "const { Stripe } = await import('stripe');", /client stripe/],
+  ["Stripe's library passed on", "export * from 'stripe';", /client stripe/],
 ];
 
 describe('[B7] the reader of outbound request APIs (design 4.3, W12)', () => {
@@ -130,10 +135,11 @@ describe('[B7] the reader of outbound request APIs (design 4.3, W12)', () => {
     for (const [path, client] of Object.entries(REVIEWED_CLIENTS)) {
       expect(outboundFindings(path, `import * as client from '${client}';`)).toEqual([]);
       expect(outboundFindings(path, `import { x } from '${client}/lib/x.js';`)).toEqual([]);
-      const other = Object.values(REVIEWED_CLIENTS).find((name) => name !== client) ?? '';
-      expect(outboundFindings(path, `import * as client from '${other}';`)).toEqual([
-        `loads the client ${other}`,
-      ]);
+      for (const other of Object.values(REVIEWED_CLIENTS).filter((name) => name !== client)) {
+        expect(outboundFindings(path, `import * as client from '${other}';`)).toEqual([
+          `loads the client ${other}`,
+        ]);
+      }
       // Not fetch, and not Node's own modules, in the client files either.
       expect(outboundFindings(path, 'await fetch(url);')).toEqual(['uses the global fetch']);
       expect(outboundFindings(path, "import { request } from 'node:https';")).toEqual([
@@ -148,6 +154,7 @@ describe('[B7] the reader of outbound request APIs (design 4.3, W12)', () => {
       "import type { Socket } from 'node:net';",
       "import type { IncomingMessage } from 'node:http';",
       "import { type Agent } from 'node:https';",
+      "import type Stripe from 'stripe';",
       "import { randomUUID } from 'node:crypto';",
       "import { readFile } from 'node:fs/promises';",
       "import { z } from 'zod';",
@@ -197,6 +204,13 @@ describe('an inline disable of the outbound rule', () => {
   });
 });
 
+/**
+ * A static import or re-export from the package `client`, also one of types only. That opens no
+ * connection, so lint and the reader let it through: this alone keeps it to the client's file.
+ * Prettier keeps the quotes single.
+ */
+const takesFrom = (client: string): RegExp => new RegExp(`from '${client}(/[^']*)?'`);
+
 /** Every non-test TypeScript file under `dir`, as repository paths. */
 function sourceFiles(dir: string): string[] {
   return readdirSync(join(repoRoot, dir), { recursive: true, encoding: 'utf8' })
@@ -227,31 +241,38 @@ describe('the source of the API and the media worker (design 4.3)', { timeout: 3
       expect(files, path).toContain(path);
     }
     expect(files.filter((path) => path.includes('.test'))).toEqual([]);
-    expect(NOT_SEEN).toBe(5);
+    expect(NOT_SEEN).toBe(6);
   });
 
-  it('[B7] uses no outbound request API outside the two reviewed clients', () => {
+  it('[B7] uses no outbound request API outside the reviewed clients', () => {
     const findings = files.flatMap((path) =>
       outboundFindings(path, read(path)).map((finding) => `${path} ${finding}`),
     );
     expect(findings).toEqual([]);
   });
 
-  it('really holds the two clients where the allow-list says, so the allowance is not empty', () => {
+  it('really holds each client where the allow-list says, so the allowance is not empty', () => {
     for (const [path, client] of Object.entries(REVIEWED_CLIENTS)) {
       expect(read(path), path).toMatch(new RegExp(`from '${client}'`));
     }
     // And nowhere else: the one file each is the only one that names its package.
     for (const client of Object.values(REVIEWED_CLIENTS)) {
-      const users = files.filter((path) =>
-        new RegExp(`from '${client}(/[^']*)?'`).test(read(path)),
-      );
+      const users = files.filter((path) => takesFrom(client).test(read(path)));
       expect(users, client).toEqual(
         Object.entries(REVIEWED_CLIENTS)
           .filter(([, name]) => name === client)
           .map(([path]) => path),
       );
     }
+  });
+
+  it.each([
+    "import type Stripe from 'stripe';",
+    "import { type Stripe } from 'stripe';",
+    "export type { Stripe } from 'stripe';",
+  ])('would find %s in another file, though it opens no connection', (code) => {
+    expect(outboundFindings(WEB_PAGE_ROUTE, code)).toEqual([]);
+    expect(code).toMatch(takesFrom('stripe'));
   });
 
   it("lets the data fetcher's transport take its few names, and nothing more (DEC-57)", () => {
@@ -387,7 +408,7 @@ describe(
       expect(await flagged(path, "import { isIP } from 'node:net'; isIP('::1');")).toEqual([]);
     });
 
-    it('refuses fetch, Node’s network modules and the other client in each reviewed client file', async () => {
+    it('refuses fetch, Node’s network modules and the other clients in each reviewed client file', async () => {
       for (const [path, client] of Object.entries(REVIEWED_CLIENTS)) {
         expect(await flagged(path, `import * as client from '${client}';`)).toEqual([]);
         for (const [what, code] of LINTED) {
@@ -412,7 +433,7 @@ describe('the runtime dependencies of the server', () => {
     }
   });
 
-  it('hold no outbound client but the two reviewed ones, in the API alone', () => {
+  it('hold no outbound client but the reviewed ones, in the API alone', () => {
     const clients = Object.entries(SERVER_DEPENDENCIES).flatMap(([workspace, judged]) =>
       Object.entries(judged)
         .filter(([, reach]) => reach === 'client')

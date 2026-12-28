@@ -34,6 +34,11 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: true,
     why: 'An event before the organisation is known (a sign-in with no membership, a rejected device token) has no org_id, and the tenant policy refuses such a row to tinnox_app. Inserts one row and returns nothing.',
   },
+  'sec.billing_org_by_customer(text)': {
+    returns: 'TABLE(org_id uuid)',
+    crossOrg: true,
+    why: 'A message from Stripe names a customer and no organisation, so the organisation is unknown until the customer is found (0043; docs/licence-stripe-design.md section 6.3, step 4, item 9). A cross-organisation read of ids only: takes a Stripe customer id and returns the one organisation that staff linked it to, or no row. The id is no secret and proves nothing by itself: the route calls this with the customer of an invoice it has read back from Stripe.',
+  },
   'sec.device_by_registration_id(uuid)': {
     returns: DEVICE,
     crossOrg: true,
@@ -63,6 +68,12 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     returns: 'TABLE(org_id uuid, contact_id uuid)',
     crossOrg: true,
     why: 'A licence contact confirms its address from a link opened by someone with no session, so the organisation is unknown until the token is found (0035; docs/licence-email-phase-design.md section 5.3, item 22). A cross-organisation read of ids only: takes the SHA-256 of the token and returns the organisation and contact id of an unconfirmed contact whose link has not expired, never the address; unknown, used and expired tokens return no row.',
+  },
+  'sec.licence_grant_paid(uuid,text,text,text,bigint,text,text,text)': {
+    returns:
+      'TABLE(outcome text, refusal text, licence_number text, plan text, screens integer, starts_at timestamp with time zone, ends_at timestamp with time zone)',
+    crossOrg: false,
+    why: "Refuses to run without an organisation context, takes no organisation from its caller and names the context's own in every statement. A sec function because tinnox_app holds no write on licence_grant and reads nothing of an offer's terms: it writes the licence of one paid Stripe invoice, once, from an offer that staff wrote for that organisation and have not withdrawn, on the offer's plan and screens, never further ahead than its limit (0043; docs/licence-stripe-design.md sections 5.1 to 5.3, item 8). It takes the API's word that the invoice is paid: what a compromised API process could switch on with it is in section 10.2 (item 28). Returns the licence it wrote, the number of the one the invoice already has, or why it wrote none.",
   },
   'sec.login_state_put(bytea,text,text,text,integer)': {
     returns: 'void',

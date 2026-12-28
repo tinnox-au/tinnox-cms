@@ -334,7 +334,7 @@ Prices are VERIFIED_FULL_PAGE; sizing and volumes are INFERRED. The SMS unit rat
 Infrastructure is far below signage SaaS list prices. From 1 April 2026 Yodeck lists USD 8 to 16 per screen per month, and its own Australian list is AUD 13.00 to 25.00 per screen per month (VERIFIED_FULL_PAGE, Yodeck pricing-update help article, `research/round2/AV1-accounts-admin.md` row 35). Engineering and support, not hosting, are the real cost of ownership (INFERRED).
 
 **Compliance worklist, independent of provider (PROPOSED, R3).**
-- APP 1 privacy policy and a CMS data-location statement, separate from the website's privacy policy.
+- APP 1 privacy policy and a CMS data-location statement, separate from the website's privacy policy. It names Stripe, and what Stripe may hold outside Australia, before any customer's details go there (DEC-13).
 - Notifiable Data Breaches response plan (30-day assessment).
 - Essential Eight self-assessment targeting ML2 for TINNOX's corporate and admin environment.
 - Supplier security questionnaire pack (ISO 27001-aligned controls, pen test, audit logging, staff-access policy).

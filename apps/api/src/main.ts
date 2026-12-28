@@ -3,6 +3,12 @@
  * configuration from the process environment and, for the names config.ts lists, from the root
  * .env; it is never started with that whole file (D5 of the poteto pyramid plan). Refuses to
  * start on unsafe configuration (config.ts).
+ *
+ * With the argument `--check-settings` it judges the configuration as every start does, and one
+ * rule more (unheardPaymentsProblem in config.ts), and ends there: exit code 0, or 1 with the
+ * problems, before it opens the database or a port, writes a file or starts a timer. A release asks
+ * this of the new image before it stops the running server (docs/licence-stripe-design.md section
+ * 14, slice P9). Any other argument is ignored.
  */
 import {
   assertConnectionRole,
@@ -15,7 +21,14 @@ import { LocalObjectStorage } from '@tinnox/storage';
 import { runDisplayAlerts } from './alerts.ts';
 import { buildApp } from './app.ts';
 import { createIdentityProvider } from './auth/oidc.ts';
-import { ConfigError, loadConfig, runtimeEnv, type AppConfig } from './config.ts';
+import { createStripe } from './billing/stripe.ts';
+import {
+  ConfigError,
+  loadConfig,
+  runtimeEnv,
+  unheardPaymentsProblem,
+  type AppConfig,
+} from './config.ts';
 import type { AppContext } from './context.ts';
 import { runCopyEpisodes } from './copy-episodes.ts';
 import { purgePlayRecords, purgePlayTotals, runHousekeeping } from './housekeeping.ts';
@@ -34,16 +47,26 @@ const COPY_EPISODES_INTERVAL_MS = 60 * 1000;
 const MAP_COUNTS_INTERVAL_MS = 60 * 1000;
 
 async function main(): Promise<void> {
+  const checkOnly = process.argv.includes('--check-settings');
   let config: AppConfig;
+  let unheardPayments: string | null;
   try {
     config = loadConfig(runtimeEnv(process.env));
     assertConnectionRole(config.databaseUrl, 'tinnox_app');
+    // The one rule that is the check's alone: the start logs it, below, and goes on.
+    unheardPayments = unheardPaymentsProblem(config);
+    if (checkOnly && unheardPayments !== null) throw new ConfigError([unheardPayments]);
   } catch (error) {
     // Problem text names variables only, never values.
     const problems = error instanceof ConfigError ? error.problems : [(error as Error).message];
     console.error('TINNOX API configuration is not acceptable:');
     for (const problem of problems) console.error(`  - ${problem}`);
     process.exit(1);
+  }
+  if (checkOnly) {
+    // Nothing is open yet, so the process ends by itself, with exit code 0.
+    console.log('TINNOX API configuration is acceptable');
+    return;
   }
 
   const logger = createLogger(
@@ -100,6 +123,7 @@ async function main(): Promise<void> {
     idp: createIdentityProvider(config),
     media,
     mail: mailer,
+    stripe: createStripe(config.stripe),
     mapOpens: new MapOpenCounts(),
     now,
   };
@@ -195,6 +219,7 @@ async function main(): Promise<void> {
     staffEmails: config.licenceStaffEmails,
     production: config.nodeEnv === 'production',
     holdsOff: config.licenceHoldsOff,
+    stripe: config.stripe !== null,
     logger,
   };
   const licenceLoop = (): void => {
@@ -336,6 +361,7 @@ async function main(): Promise<void> {
       'LICENCE_STAFF_EMAILS is empty in production: licence notices are not sent, parked notices only close, and limited emergency messages are not e-mailed to staff',
     );
   }
+  if (unheardPayments !== null) logger.error(unheardPayments);
   if (config.licenceHoldsOff) logger.warn('LICENCE_HOLDS_OFF is on: no screen is held');
   licenceLoop();
   copiesLoop();

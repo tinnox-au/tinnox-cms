@@ -81,6 +81,7 @@ const IMPORT_BAN_PATHS = [
   'apps/api/src/config.ts',
   'apps/api/src/main.ts',
   'apps/api/src/mail.ts',
+  'apps/api/src/billing/stripe.ts',
 ] as const;
 
 const importOf = (name: string): string =>

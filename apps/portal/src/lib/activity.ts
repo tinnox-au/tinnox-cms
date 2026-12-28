@@ -307,7 +307,8 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Feature switch by TINNOX',
     icon: 'security',
   },
-  // CMS-105: TINNOX staff write the organisation's licences with the provisioning tool.
+  // CMS-105: TINNOX staff write the organisation's licences with the provisioning tool. The other
+  // writer, a paid Stripe invoice, has its own row: org.licence_paid, below.
   'org.licence_grant': {
     done: 'Licence added by TINNOX',
     attempt: 'Adding a licence',
@@ -316,6 +317,27 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
   'org.licence_end': {
     done: 'Licence end changed by TINNOX',
     attempt: 'Changing a licence end',
+    icon: 'security',
+  },
+  // The payment phase: what TINNOX staff agreed with the organisation, and whose invoices pay it.
+  'org.licence_offer': {
+    done: 'Licence offer added by TINNOX',
+    attempt: 'Adding a licence offer',
+    icon: 'security',
+  },
+  'org.licence_offer_withdraw': {
+    done: 'Licence offer withdrawn by TINNOX',
+    attempt: 'Withdrawing a licence offer',
+    icon: 'security',
+  },
+  'org.licence_customer': {
+    done: 'Stripe customer corrected by TINNOX',
+    attempt: 'Correcting the Stripe customer',
+    icon: 'security',
+  },
+  'org.licence_paid': {
+    done: 'Licence added by a payment',
+    attempt: 'Adding a licence for a payment',
     icon: 'security',
   },
   // The e-mail phase: TINNOX staff record who receives the licence notices.
@@ -364,6 +386,12 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
   'wayfinding.link_rejected': {
     done: 'Failing opens of wayfinding map links recorded',
     attempt: 'Opening a wayfinding map link',
+    icon: 'security',
+  },
+  // Written with no organisation too.
+  'org.licence_webhook_refused': {
+    done: 'Failing signatures of payment messages recorded',
+    attempt: 'Checking the signature of a payment message',
     icon: 'security',
   },
 };
@@ -583,6 +611,8 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
   const succeeded = event.result === 'success';
   let done = wording.done;
   let attempt = wording.attempt;
+  /** The whole sentence of an event that did not succeed, where the attempt and its result mislead. */
+  let otherwise: string | null = null;
   let subject = objectRef(event);
   let related: ActivityRef | null = null;
   let relatedLabel: string | null = null;
@@ -650,6 +680,16 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
       related = displayOf(event);
       break;
     }
+    case 'org.licence_paid':
+      // The customer has paid, and "refused" would read as if the money had not been taken. With
+      // `reference_taken` a licence with this invoice's number or id is there already.
+      if (event.result === 'denied') {
+        otherwise =
+          detailValue(event, 'reason') === 'reference_taken'
+            ? 'A licence for this invoice is already on file. No second licence was written. TINNOX is checking.'
+            : 'A payment came in, but no licence was added for it. TINNOX is checking.';
+      }
+      break;
     case 'pairing.complete':
       subject = displayOf(event);
       break;
@@ -844,9 +884,13 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'org.feature_set':
     case 'org.licence_grant':
     case 'org.licence_end':
+    case 'org.licence_offer':
+    case 'org.licence_offer_withdraw':
+    case 'org.licence_customer':
     case 'org.licence_contact_confirm':
     case 'org.licence_contact_confirm_issued':
     case 'org.licence_copies_seen':
+    case 'org.licence_webhook_refused':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':
@@ -863,7 +907,7 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
   }
 
   return {
-    text: succeeded ? done : `${attempt}${resultSuffix(event.result)}`,
+    text: succeeded ? done : (otherwise ?? `${attempt}${resultSuffix(event.result)}`),
     subject,
     related,
     relatedLabel: related === null ? null : relatedLabel,
