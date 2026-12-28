@@ -980,6 +980,7 @@ from: CMS-156
 
 **Notes**
 - 25 Dec: Kiosk: rows show name and level only. Phone: also category and code. The screen directory already shows the walking time, which would be the simplest difference.
+- 28 Dec: 28 Dec: the phone half goes to an outside agent (branch outsource/cms-181-same-name-places): 'near <place>' on places the page would list identically, emergency places left out. The kiosk half stays open here and needs a player release.
 
 ### CMS-182
 from: CMS-174
