@@ -1365,9 +1365,9 @@ const STRIDE_M = 0.5;
 /** More ways out than this within `lookM`, and the way to set off is not said. */
 const MAX_WAYS_OUT = 64;
 /**
- * How much of rooms one route's directions read: each corner from each point it is judged from,
- * and `ROOM_WORK` for each place whose rooms are looked up. What is left out past it is a way to
- * set off, never a turn. A corner shop at a crossing takes some hundreds.
+ * How much one route's directions spend on rooms: `ROOM_WORK` for each thing they look closer at,
+ * and one for each corner of its rooms from each point it is judged from. What is left out past it
+ * is a way to set off, never a turn. A corner shop at a crossing takes some hundreds of corners.
  */
 const MAX_ROOM_WORK = 500_000;
 const ROOM_WORK = 25_000;
@@ -1795,38 +1795,12 @@ function isByWays(ctx: Context, xy: Xy, level: number, from: Xy, ways: readonly 
 }
 
 /**
- * The outlines of the rooms a place near `from` could be, each corner to be read `readings`
- * times; null where that is more than is left of `roomWork`. What it takes is counted the same
- * whether the graph has worked it out before or not, so that a route always reads the same.
- */
-function roomsToJudge(
-  ctx: Context,
-  ref: string,
-  from: Xy,
-  readings: number,
-): readonly (readonly Xy[])[] | null {
-  const { graph, publicOnly, roomWork } = ctx;
-  if (roomWork.left < ROOM_WORK) return null;
-  roomWork.left -= ROOM_WORK;
-  const rooms = graph.roomOutlines(
-    graph.placeIndex(ref) ?? -1,
-    publicOnly ? 'public' : 'all',
-    from,
-    WAYFINDING_V2_DIRECTIONS.setOffAloneM,
-  );
-  const work = (rooms ?? []).reduce((sum, room) => sum + room.length, 0) * readings;
-  if (rooms === null || work > roomWork.left) return null;
-  roomWork.left -= work;
-  return rooms;
-}
-
-/**
  * What to set off by at the start of a leg whose first stretch is `stretchM` long, or null when
  * nothing near tells the route's way from every other. The side must be clear (`isClearly`) from
  * the path and from where the start stands, whichever of the first metres the person looks along,
  * and must not become the opposite one as they walk them, bends and all; and no other way out may
  * make it true (`couldSay`), so a person who took one can tell. Where the map draws rooms the
- * thing could be (`roomsToJudge`), all of that holds for the whole of them all: they can take this
+ * thing could be (`roomOutlines`), all of that holds for the whole of them all: they can take this
  * thing away, never make it one to set off by. Never by what the person cannot soon walk to
  * (`isByWays`), nor by a name the directions use for something else (`maySay`). Never for a start
  * that is a position: that may be further off than the thing is.
@@ -1861,16 +1835,28 @@ function setOffCue(
       !couldSay(OPPOSITE[side], shape, from, origins, own) &&
       !others.some((way) => couldSay(side, shape, from, origins, way));
     if (!tells({ xy, rooms: [] }) || !maySay(ctx, thing, said)) continue;
+    // The point tells the way. The thing is paid for before all that is read for it from here on.
+    if ((ctx.roomWork.left -= ROOM_WORK) < 0) continue;
     const { path, forward } = item(leg.pieces, 0);
     const ways = [...others];
     const gone = goneAlong(item(ctx.graph.edges, path), forward, from);
     waysOut(ctx, { edge: path, forward }, gone, 0, [], ways);
     if (!isByWays(ctx, xy, level, from, ways)) continue;
-    // The point tells the way. The rooms are asked for last: few things come this far.
-    const readings = [own, ...others].reduce((sum, way) => sum + way.length, 0);
     const rooms =
-      place === null ? [] : roomsToJudge(ctx, place.ref, from, readings * (origins.length + 1));
+      place === null
+        ? []
+        : ctx.graph.roomOutlines(
+            ctx.graph.placeIndex(place.ref) ?? -1,
+            ctx.publicOnly ? 'public' : 'all',
+            from,
+            d.setOffAloneM,
+          );
     if (rooms === null) continue;
+    // Counted the same whether the graph has kept them or not: a route always reads the same.
+    const readings = [own, ...others].flat().length * (origins.length + 1);
+    const work = rooms.reduce((sum, room) => sum + room.length, 0) * readings;
+    if (work > ctx.roomWork.left) continue;
+    ctx.roomWork.left -= work;
     const whole = own.every((point) =>
       origins.every((origin) =>
         rooms.every((room) => isAllOn(side, bearing(from, point), origin, room)),

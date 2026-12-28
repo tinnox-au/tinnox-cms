@@ -15,12 +15,12 @@ import { WAYFINDING_SHARED_AREAS } from './wayfinding-rooms.ts';
 //
 // The format names no room for a place, so it is worked out here. Where it is not sure which room
 // is the place's own, every one that could be is given, and the directions judge them together: a
-// room can only make them more careful. What an audience may not see is not there for it, neither
-// as a room nor as a place in one, so that nothing the public is told, or not told, depends on it.
+// room can only make them more careful. What an audience may not see is not there for it, so that
+// nothing the public is told, or not told, depends on it.
 //
 // Worked out when first asked for, and kept. Most graphs are never asked: a closure's effect, a
-// route with no words. The work for one place is bounded by counts, whatever the map: never by
-// what was asked before, nor by the order of a layer, so the same route always reads the same.
+// route with no words. For one place each corner of its level is read a few times, once for each
+// graph; the directions bound for how many places they ask.
 
 type Area = DeepReadonly<WayfindingAreaV2>;
 type Place = DeepReadonly<WayfindingPlaceV2>;
@@ -34,11 +34,6 @@ const ON_WALL_M = 0.05;
 const NEAR_DEGREES = 1e-5;
 /** More rooms than this around one place, and it is not worked out which it is. */
 const MAX_ROOMS_AROUND = 32;
-/**
- * The most corners read to find out whether other places stand in the rooms a place stands in: the
- * corners of each room for each place in its bounds. Past it they count as the place's own.
- */
-const MAX_CORNERS_READ = 250_000;
 
 /** An area that could be a place's own room, with its bounds in degrees. */
 interface Room {
@@ -48,26 +43,21 @@ interface Room {
   readonly south: number;
   readonly east: number;
   readonly north: number;
-  readonly corners: number;
-  /** The outer ring in metres, how many places its bounds hold, whether two stand in it: once asked for. */
+  /** The outer ring in metres, once asked for. */
   outline?: readonly Xy[];
-  bounded?: number;
-  crowded?: boolean;
 }
 
 /** What one level shows one audience. */
 interface Shown {
   readonly rooms: readonly Room[];
   readonly roomsNamed: ReadonlyMap<string, readonly Room[]>;
-  readonly places: readonly Place[];
   /** How many places have a name. */
   readonly named: ReadonlyMap<string, number>;
 }
 
 function roomOf(area: Area): Room {
-  const rings = area.geometry.coordinates;
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (const [lon, lat] of rings[0] ?? []) {
+  for (const [lon, lat] of area.geometry.coordinates[0] ?? []) {
     west = Math.min(west, lon);
     south = Math.min(south, lat);
     east = Math.max(east, lon);
@@ -81,7 +71,6 @@ function roomOf(area: Area): Room {
     south,
     east,
     north,
-    corners: rings.reduce((sum, ring) => sum + ring.length, 0),
   };
 }
 
@@ -128,35 +117,16 @@ export function wayfindingOutlines(
     );
   };
 
-  /** Whether two of the places stand in a room. */
-  const holdsTwo = (room: Room, places: readonly Place[]): boolean => {
-    let found = 0;
-    return places.some((place) => {
-      if (inBounds(room, place) && holds(room, place)) found += 1;
-      return found > 1;
-    });
-  };
-
   /**
-   * The rooms a place stands in that could be its own: those with its name; else those no other
-   * place stands in. Null for too many around it to say.
+   * The rooms a place stands in that could be its own: those with its name, else all of them. Null
+   * for too many around it to say.
    */
   const standsIn = (shown: Shown, place: Place, name: string): readonly Room[] | null => {
     const around = shown.rooms.filter((room) => inBounds(room, place));
     if (around.length > MAX_ROOMS_AROUND) return null;
     const inside = around.filter((room) => holds(room, place));
     const named = inside.filter((room) => room.name === name);
-    if (named.length > 0) return named;
-    let work = 0;
-    for (const room of inside) {
-      room.bounded ??= shown.places.filter((other) => inBounds(room, other)).length;
-      work += room.corners * room.bounded;
-    }
-    if (work > MAX_CORNERS_READ) return inside;
-    return inside.filter((room) => {
-      room.crowded ??= holdsTwo(room, shown.places);
-      return !room.crowded;
-    });
+    return named.length > 0 ? named : inside;
   };
 
   const levels = new Map<string, Shown>();
@@ -180,13 +150,13 @@ export function wayfindingOutlines(
       if (same === undefined) roomsNamed.set(room.name, [room]);
       else same.push(room);
     }
-    const places = map.places.features.filter(({ properties }) => seen(properties));
     const named = new Map<string, number>();
-    for (const { properties } of places) {
+    for (const { properties } of map.places.features) {
+      if (!seen(properties)) continue;
       const name = wayfindingPlaceNameKey(properties.name);
       named.set(name, (named.get(name) ?? 0) + 1);
     }
-    const shown: Shown = { rooms, roomsNamed, places, named };
+    const shown: Shown = { rooms, roomsNamed, named };
     levels.set(key, shown);
     return shown;
   };

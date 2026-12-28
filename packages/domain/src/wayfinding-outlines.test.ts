@@ -57,7 +57,7 @@ const ROOM = box(1, 2, 9, 8);
 const DRAWN = '1,2 9,2 9,8 1,8 1,2';
 
 describe('the rooms a place could be', () => {
-  it('is the one room the place stands in alone, whatever the room is called', () => {
+  it('is the room the place stands in, whatever the room is called', () => {
     expect(roomOf({ areas: [room('r', ROOM)], places: [shop()] })).toBe(DRAWN);
     expect(roomOf({ areas: [room('r', ROOM, { name: 'G.12' })], places: [shop()] })).toBe(DRAWN);
     expect(roomOf({ areas: [], places: [shop()] })).toBeNull();
@@ -90,11 +90,27 @@ describe('the rooms a place could be', () => {
     expect(roomOf({ areas: [hall, room('x', ROOM)], places: [shop()] })).toBe(`${HALL} | ${DRAWN}`);
   });
 
-  it('is not a room it shares with another place, unless the room has its name', () => {
+  it('is a room it shares with other places, whatever the room is called', () => {
     const stall = placeV2('q', 'g', 'food', 'Soup', [3, 3]);
-    expect(roomOf({ areas: [room('r', ROOM)], places: [shop(), stall] })).toBeNull();
-    const named = room('r', ROOM, { name: 'Shoes' });
-    expect(roomOf({ areas: [named], places: [shop(), stall] })).toBe(DRAWN);
+    for (const name of [null, 'Hall', 'Soup', 'Shoes']) {
+      expect(roomOf({ areas: [room('r', ROOM, { name })], places: [shop(), stall] })).toBe(DRAWN);
+    }
+  });
+
+  it('is found from whichever corner, and whichever way round, it is drawn', () => {
+    for (let n = 0; n < 4; n += 1) {
+      const corners = [...ROOM.slice(n), ...ROOM.slice(0, n)];
+      for (const ring of [corners, [...corners].reverse()]) {
+        for (const where of [
+          [1.2, 2.2],
+          [8.8, 2.2],
+          [8.8, 7.8],
+          [1.2, 7.8],
+        ] satisfies Metres[]) {
+          expect(roomOf({ areas: [room('r', ring)], places: [shop(where)] })).not.toBeNull();
+        }
+      }
+    }
   });
 
   it('is the one room of its name for a place that stands outside, in the corridor', () => {
@@ -116,12 +132,10 @@ describe('the rooms a place could be', () => {
     const NEAR = '20,2 28,2 28,8 20,8 20,2';
     const far = room('far', box(-40, 2, -35, 8), { name: 'Shoes' });
     const named = room('r', ROOM, { name: 'Shoes' });
-    // In a room of the name, in a hall alone, in a hall with another shop, in the corridor.
+    // In a room of the name, in a hall, in the corridor.
     expect(roomOf({ areas: [named, near, far], places: [shop()] })).toBe(`${DRAWN} | ${NEAR}`);
     const hall = room('r', ROOM, { name: 'Hall' });
     expect(roomOf({ areas: [hall, near, far], places: [shop()] })).toBe(`${DRAWN} | ${NEAR}`);
-    const stall = placeV2('q', 'g', 'food', 'Soup', [3, 3]);
-    expect(roomOf({ areas: [hall, near, far], places: [shop(), stall] })).toBe(NEAR);
     expect(roomOf({ areas: [named, near, far], places: [shop([12, 1])] })).toBe(
       `${DRAWN} | ${NEAR}`,
     );
@@ -168,15 +182,29 @@ describe('the rooms a place could be', () => {
       expect(roomOf({ areas: [room('r', ROOM)], places: [shop(where)] })).toBe(DRAWN);
       const both = roomOf({ areas: [room('r', ROOM), beside], places: [shop(where)] });
       expect(both).toBe(where[0] === 9 ? `${DRAWN} | 9,2 20,2 20,8 9,8 9,2` : DRAWN);
-      // Another place on the wall is in it as well.
-      const other = placeV2('q', 'g', 'atm', 'Cash', where);
-      expect(roomOf({ areas: [room('r', ROOM)], places: [shop(), other] })).toBeNull();
     }
-    // Up to 5 cm off it.
-    expect(roomOf({ areas: [room('r', ROOM)], places: [shop([9.03, 5])] })).toBe(DRAWN);
-    expect(roomOf({ areas: [room('r', ROOM)], places: [shop([9.07, 5])] })).toBeNull();
-    expect(roomOf({ areas: [room('r', ROOM)], places: [shop([5, 1.97])] })).toBe(DRAWN);
-    expect(roomOf({ areas: [room('r', ROOM)], places: [shop([5, 1.93])] })).toBeNull();
+    // Up to 5 cm off it, on each side.
+    for (const [on, off] of [
+      [
+        [9.03, 5],
+        [9.07, 5],
+      ],
+      [
+        [0.97, 5],
+        [0.93, 5],
+      ],
+      [
+        [5, 1.97],
+        [5, 1.93],
+      ],
+      [
+        [5, 8.03],
+        [5, 8.07],
+      ],
+    ] satisfies [Metres, Metres][]) {
+      expect(roomOf({ areas: [room('r', ROOM)], places: [shop(on)] })).toBe(DRAWN);
+      expect(roomOf({ areas: [room('r', ROOM)], places: [shop(off)] })).toBeNull();
+    }
   });
 
   it('is not the room around a hole the place stands in', () => {
@@ -197,16 +225,13 @@ describe('the rooms a place could be', () => {
     const secret = room('r', ROOM, { name: 'Shoes', ...hidden });
     expect(roomOf({ areas: [secret], places: [shop()] })).toBeNull();
     expect(roomOf({ areas: [secret], places: [shop()] }, 'all')).toBe(DRAWN);
-    // A hidden room over a public one, a hidden room of the name, a hidden place in the room, a
-    // hidden place of the name: the public one is the same with each and without it.
+    // A hidden room over a public one, a hidden room of the name, a hidden place of the name: the
+    // public one is the same with each and without it.
     const seen = room('seen', ROOM, { name: 'Shoes' });
-    const plain = room('plain', ROOM);
-    const inside = placeV2('q', 'g', 'office', 'Cash Office', [3, 3], hidden);
     const twin = placeV2('q', 'g', 'shop', 'Shoes', [-20, 1], hidden);
     for (const [layers, all] of [
       [{ areas: [seen, secret], places: [shop()] }, `${DRAWN} | ${DRAWN}`],
       [{ areas: [seen, secret], places: [shop([5, 1])] }, `${DRAWN} | ${DRAWN}`],
-      [{ areas: [plain], places: [shop(), inside] }, null],
       [{ areas: [seen], places: [shop([5, 1]), twin] }, DRAWN],
     ] as const) {
       const map = { areas: [...layers.areas], places: [...layers.places] };
@@ -275,45 +300,25 @@ describe('what it takes to find the rooms of a place', () => {
       ask: (place: number) => find(place, 'public', { x: 0, y: 0 }, 25),
     };
   }
-  /** A room round three sides of a yard, its long inner wall in steps, with `corners` corners. */
-  const horseshoe = (corners: number, more = {}): WayfindingAreaV2 => {
-    const steps = Array.from({ length: corners - 7 }, (_, n): Metres => [
-      -40 + (80 * n) / (corners - 8),
-      n % 2 === 0 ? -40 : -39.9,
-    ]);
-    return room(
-      'u',
-      [[-45, -45], [45, -45], [45, 45], [40, 45], ...steps.reverse(), [-40, 45], [-45, 45]],
-      more,
+  it('reads each corner of the level a few times for one place, and none again', () => {
+    // 32 rooms round each of 20 places, their ends in small steps: 20,000 corners.
+    const fine = (n: number): Metres[] => [
+      [-30 - n / 10, -5],
+      ...Array.from({ length: 621 }, (_, k): Metres => [30 + (k % 2) / 100, -5 + k / 62]),
+      [-30 - n / 10, 5],
+    ];
+    const rooms = Array.from({ length: 32 }, (_, n) => room(`f${String(n)}`, fine(n)));
+    const corners = 32 * 624;
+    const stalls = Array.from({ length: 20 }, (_, n) =>
+      placeV2(`p${String(n)}`, 'g', 'shop', `Stall ${String(n)}`, [n, 0]),
     );
-  };
-
-  it('counts other places in a room only while that is little work, and then takes it as its own', () => {
-    // 2,000 places in the yard, none of them in the room, and 50 that stand in it.
-    const yard = Array.from({ length: 2000 }, (_, n) =>
-      placeV2(`y${String(n)}`, 'g', 'shop', `Yard ${String(n)}`, [
-        -35 + (n % 50),
-        -30 + Math.floor(n / 50),
-      ]),
-    );
-    const shops = Array.from({ length: 50 }, (_, n) =>
-      placeV2(`s${String(n)}`, 'g', 'shop', `Shop ${String(n)}`, [-25 + n, -42]),
-    );
-    const fine = counted([horseshoe(5000)], [...shops, ...yard]);
-    for (let n = 0; n < 50; n += 1) expect(fine.ask(n)).toHaveLength(1);
-    // Each asks once whether it is in the room. All 2,050 for each corner were 20 million.
-    expect(fine.read()).toBeLessThan(50 * 5000 * 6);
-    const before = fine.read();
-    for (let n = 0; n < 50; n += 1) fine.ask(n);
-    // The outline alone is kept: nothing is read again.
-    expect(fine.read()).toBe(before);
-    // A room as a person draws it is worked out: it holds 50 shops, and is no one's own.
-    const plain = counted([horseshoe(20)], [...yard, ...shops]);
-    for (let n = 2000; n < 2050; n += 1) expect(plain.ask(n)).toEqual([]);
-    expect(plain.read()).toBeLessThan(250_000 * 4);
-    // The first shop is alone in it, and all of the yard is asked, once.
-    const alone = counted([horseshoe(20)], [...shops.slice(0, 1), ...yard]);
-    expect(alone.ask(0)).toHaveLength(1);
+    const level = counted(rooms, stalls);
+    for (let n = 0; n < 20; n += 1) expect(level.ask(n)).toHaveLength(32);
+    expect(level.read()).toBeGreaterThan(20 * corners);
+    expect(level.read()).toBeLessThan((20 * 5 + 2) * corners);
+    const before = level.read();
+    for (let n = 0; n < 20; n += 1) level.ask(n);
+    expect(level.read()).toBe(before);
   });
 
   it('gives up on a place with more rooms round it than anyone draws', () => {

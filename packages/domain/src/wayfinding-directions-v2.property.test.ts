@@ -1419,7 +1419,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         expect(named).toHaveLength(1);
         const thing = toDrawing(named[0]?.geometry.coordinates ?? [0, 0]);
         // Its rooms, of those this audience sees: with its name, all there are (none is 25 m off);
-        // without, those it stands in and nothing else does, unless one it stands in has its name.
+        // without, those it stands in, unless one of them has its name.
         // Their walls are read every quarter metre.
         const drawn = seen(map.areas.features).map(({ properties, geometry }) => ({
           name: properties.name,
@@ -1428,17 +1428,12 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         const isIn = (p: Metres, ring: readonly Metres[]) =>
           standsIn(p, ring) || ring.some((b, n) => n > 0 && offLine(p, ring[n - 1] ?? b, b) < 0.05);
         const stoodIn = drawn.filter(({ ring }) => isIn(thing, ring));
-        const alone = stoodIn.filter(
-          ({ ring }) =>
-            places.filter(({ geometry }) => isIn(toDrawing(geometry.coordinates), ring)).length ===
-            1,
-        );
         const ofName = drawn.filter(({ name }) => name === told[1]);
         const rings = [
           ...ofName,
           ...(stoodIn.some(({ name }) => name === told[1])
             ? []
-            : alone.filter((room) => !ofName.includes(room))),
+            : stoodIn.filter((room) => !ofName.includes(room))),
         ].map(({ ring }) => ring);
         const walls = rings.flatMap((ring) =>
           ring.flatMap((b, n): Metres[] => {
@@ -1537,7 +1532,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { numRuns: 1500 },
     );
-    // Mean 118 and 22, spread (standard deviation) 10 and 5, least 88 and 10, over 300 runs: far
+    // Mean 112 and 21, spread (standard deviation) 11 and 5, least 73 and 9, over 300 runs: far
     // from chance.
     expect(judged).toBeGreaterThan(60);
     expect(rooms).toBeGreaterThan(3);
@@ -1584,7 +1579,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { numRuns: 800 },
     );
-    // Mean 63, spread 8, least 40, over 300 runs.
+    // Mean 60, spread 8, least 41, over 300 runs.
     expect(cues).toBeGreaterThan(25);
   }, 30_000);
 });

@@ -2677,25 +2677,25 @@ For one thing at one step, a room can only take the sentence away: the point mus
 
 **Which rooms could be a place's own.** The format does not say, so it is worked out. These are judged together, so that a match in doubt makes the directions more careful, never less:
 
-1. of the rooms it stands in, those with its name; where none has it, those in which no other place stands;
+1. of the rooms it stands in, those with its name; where none has it, all of them, whoever else stands there;
 2. every room of its name that comes within 25 m of the person (`setOffAloneM`), wherever the place's point is. The 25 m are measured from where the person sets off on that level, which is the first point of the route there, to the nearest point of the room's bounds, a box drawn north to south: never further than the room itself;
 3. for a place with none by rule 1, the only room of its name on the level at any distance, when no other place there has that name (a shop whose point is in the corridor, at its door).
 
-A room of the name elsewhere never takes the place of the room the place stands in: a shop Shoes that stands in a room Hall is judged by Hall, with a room Shoes far away or without it. Before the review of this part only one sure room was judged. One shop drawn as two rooms, and a shop whose point stood in a kiosk, a niche or an atrium inside it, were then judged by the point or by the wrong room, and could be said of the wrong way.
+A room of the name elsewhere never takes the place of the room the place stands in: a shop Shoes that stands in a room Hall is judged by Hall, with a room Shoes far away or without it. Before the review of this part only one sure room was judged. One shop drawn as two rooms, and a shop whose point stood in a kiosk, a niche or an atrium inside it, were then judged by the point or by the wrong room, and could be said of the wrong way. The second review found one more: a room was passed over when another place stood in it too, so that a cash machine in a shop's unnamed room, or a neighbour 3 cm behind a wall, brought back a sentence that was false of the room.
 
 A place within 5 cm of a wall stands in the room, also of the wall of a hole. Corridors, lobbies, buildings, yards and car parks are never a place's own room. Of a room with a hole, the outer edge is judged.
 
 **When no room could be its own, the place is judged by its point, as in 14.67.** How often that is, for what the public sees:
 
-| Map | Places | With a room | No room, on a level that has rooms | No room, on a level with none but shared areas | Stands in a room, but it is shared with others |
-|---|---|---|---|---|---|
-| Demo centre | 120 | 56 | 33 | 31 | 0 |
-| Older centre | 147 | 83 | 33 | 31 | 0 |
-| Yard | 6 | 0 | 0 | 6 | 0 |
-| Building fixture | 7 | 1 | 1 | 5 | 0 |
-| Two-level test map | 7 | 0 | 0 | 7 | 0 |
+| Map | Places | With a room | No room, on a level that has rooms | No room, on a level with none but shared areas |
+|---|---|---|---|---|
+| Demo centre | 120 | 56 | 33 | 31 |
+| Older centre | 147 | 83 | 33 | 31 |
+| Yard | 6 | 0 | 0 | 6 |
+| Building fixture | 7 | 1 | 1 | 5 |
+| Two-level test map | 7 | 0 | 0 | 7 |
 
-The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk, a defibrillator and a first aid point.
+No place stands in a room without its name that another place stands in too. The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk, a defibrillator and a first aid point.
 
 **Leaving the sentence out where the level has rooms and the place matched none** was considered and is not done. For places it would change nothing in the five maps: every place a sentence names has a room. In a real map it would silence cash machines and desks, which have no room to draw. For "the exit", a door and not a place, it would take away 2,678 of the 46,531 sentences.
 
@@ -2703,44 +2703,49 @@ The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk,
 
 **Routes and steps are the same.** On every route of the five maps, for the public and the organisation, on foot, step-free and by car (158,512 routes, 1,129,606 steps), every step is equal to 14.67's. No sentence was dropped: the invented centres have no shop that wraps a corner beside a path.
 
-**The work is bounded, whatever the map.** All limits are counts, not time, so the same route reads the same on every device, and the second time as the first. Past a limit the thing is left out as a way to set off, or judged by more rooms; no turn is lost.
+**The work on rooms is bounded, whatever the map.** The limits are counts, not time, so the same route reads the same on every device, and the second time as the first. Past a limit the thing is left out as a way to set off; no turn is lost.
 
-| Limit | Value | Past it |
-|---|---|---|
-| Rooms whose bounds hold the place | 32 | the place is left out |
-| To find out whether others stand in its rooms: corners of each room, for each place in its bounds | 250,000 | the rooms count as its own |
-| For all directions of one route: each corner from each point it is judged from, and 25,000 for each place looked up | 500,000 | the place is left out |
+| Limit | Value |
+|---|---|
+| Rooms whose bounds hold the place | 32 |
+| For all directions of one route: 25,000 for each thing looked closer at, and 1 for each corner of its rooms from each point it is judged from | 500,000 |
 
-Whether a second place stands in a room is worked out once for each room, and stops at two; names are compared once for each level. Processor time before and after, on maps the checker accepts, on this computer:
+So one route looks closer at 20 things at most. That is also how often it reads walls to find the rooms a place stands in: each corner of the level a few times for each place, of the 100,000 the format allows, and only the first time, for the answer is kept with the graph. A thing is paid for before it is compared with the paths of its level, which is what costs most where many shops are near.
+
+Processor time for one route's directions, on maps the checker accepts, on this computer:
 
 | Map | 14.67 | One sure room, first / later | Now, first / later |
 |---|---|---|---|
-| A U-shaped room of 5,000 corners, 2,000 places in its yard, 50 shops near | 9 ms | 43,700 / 7 ms | 60 / 42 ms |
-| The same room and one shop | 0.4 ms | 34 / 27 ms | 42 / 26 ms |
-| A room of 90,000 corners and one shop | 0.4 ms | 388 / 384 ms | 19 / 0.3 ms |
-| A room of 90,000 corners, 5,000 places, 50 shops near | 10 ms | not finished in minutes | 76 / 11 ms |
+| A U-shaped room of 5,000 corners, 2,000 places in its yard, 50 shops near | 9 ms | 43,700 / 7 ms | 58 / 42 ms |
+| The same room and one shop | 0.4 ms | 34 / 27 ms | 36 / 24 ms |
+| A room of 90,000 corners and one shop | 0.3 ms | 388 / 384 ms | 12 / 0.3 ms |
+| A room of 90,000 corners, 5,000 places, 50 shops near | 10 ms | not finished in minutes | 79 / 11 ms |
+| 1,000 shops within 5 m, each in a room that does not fit, 60,000 path points on the level | 350 ms | 590 / 340 ms | 450 / 420 ms |
 
-Tests hold the limits by counting the corners read and the angles worked out, not by time.
+Tests hold the limits by counting the corners read, the angles and the distances worked out, not by time.
 
 **Time and memory on a large ordinary map.** Worked out when directions first need it, and kept with the graph; building the graph does none of it. Measured on one floor of 9,000 shops with 8 corners each (19,906 features, just under the format's 20,000), medians of three runs on a busy computer:
 
 | | Node | Chromium |
 |---|---|---|
-| Building the graph | 15 to 17 ms | 10 ms |
-| Directions as in 14.67 | 3.4 to 7.7 ms | 2.4 to 2.5 ms |
-| The first directions on a graph | 14 to 29 ms | 12 ms |
-| Later directions | 3.1 to 8.1 ms | 2.4 to 2.5 ms |
-| Memory kept after the first | 3.3 MB | 1.5 MB |
+| Building the graph | 13 to 14 ms | 9 to 10 ms |
+| Directions as in 14.67 | 3.4 to 4.2 ms | 2.4 ms |
+| The first directions on a graph | 13 to 15 ms | 12 ms |
+| Later directions | 3.3 to 4.0 ms | 2.5 to 2.6 ms |
+| Memory kept after the first | 3.2 MB | 1.2 to 1.5 MB |
 
-**Tests.** Fixed examples for a long front, a shop round a corner, one on both sides of a path, a shop drawn as two rooms, a shop whose point stands in another area (with no name, with another name, with another place in it), a shape with a hole, a set-off point inside a shape, a wall another way goes in through, an unsure room and a hidden room. The judge of 14.67 draws rooms too, with the thing's name, another or none, and a second room of the name now and then; it reads their walls every 25 cm. With the rules as they are now 120,000 drawings passed, and 60,000 more turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners.
+**Tests.** Fixed examples for a long front, a shop round a corner, one on both sides of a path, a shop drawn as two rooms, a shop whose point stands in another area (with no name, with another name, with another place in it), a shape with a hole, a set-off point inside a shape, a wall another way goes in through, a room shared with others and a hidden room. The judge of 14.67 draws rooms too, with the thing's name, another or none, and a second room of the name now and then; it reads their walls every 25 cm. With the rules as they are now 120,000 drawings passed, and 60,000 more turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners.
 
-Each rule and limit of this part was taken out or changed in turn, 63 faults, and a fixed example failed for each. That was not so before the review: which rooms count, the 30 degrees, the first metres, the view from the path, the 5 cm and a hole's wall were held only by the drawn maps, or by nothing. With rooms drawn fewer sentences are said, so the property test's floors are lower than 14.67's: 60 judged, 3 with a room and 25 turned, against means of 128, 21 and 68 over 300 runs.
+Each rule and limit of this part was taken out or changed in turn, 76 faults, and a fixed example failed for each. That was not so before the two reviews: which rooms count, the 30 degrees, the first metres, the view from the path, the 5 cm, a hole's wall, and the second of two rooms were held only by the drawn maps, or by nothing. With rooms drawn fewer sentences are said, so the property test's floors are lower than 14.67's: 60 judged, 3 with a room and 25 turned, against means of 112, 21 and 60 over 300 runs.
 
 **Known limits.**
 
 - A place with no room is still judged by its point.
+- A kiosk or a cash machine in a hall that is drawn as a room, and not as a lobby or a corridor, is judged by the whole hall, and so is rarely named: the step keeps the map. A map maker who draws the hall as a lobby gets the sentence back.
+- Where a room with the shop's name stands inside a room without it, only the named one is judged.
 - A lift or stairs drawn as a room that touches or surrounds the point where the person steps out loses its own sentence, because a wall underfoot is on every side. That is never false. But "with the lift behind you" is the main sentence of 14.67, and on a real or an imported map it may then be rare. To be looked at on the first real map.
 - A room with more corners than the limits allow silences its shop.
+- The limits are for the work on rooms. Finding what is near compares names pair by pair, as in 14.67: with 2,000 shops within 10 m that is about a second for each route. Not changed here.
 - The room is as true as the map. The other limits of 14.67 stand.
 
 **On kiosks** this shows after the next player release, with 14.67. No version number is changed here.
