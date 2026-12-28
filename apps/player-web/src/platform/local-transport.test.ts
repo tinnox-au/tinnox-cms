@@ -405,6 +405,12 @@ describe('the device platform', () => {
     expect(browserPlatform.manifestVersion).toBe(9);
   });
 
+  it('a Chrome tab may try to play sound: Chrome itself says no', async () => {
+    Object.assign(globalThis, { __API_ORIGIN__: 'http://127.0.0.1:9' });
+    const { browserPlatform } = await import('./browser-platform.ts');
+    expect(await browserPlatform.web.features()).toMatchObject({ sound: true });
+  });
+
   it('fails its first read when the supervisor is not running, and says to try again', async () => {
     const port = await freePort();
     const platform = createDevicePlatform(new LocalTransport(`http://127.0.0.1:${port}`));

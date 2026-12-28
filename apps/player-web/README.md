@@ -437,12 +437,14 @@ counter and nothing else.
   zone is heard: the main one, or the first with a video when the main one has none, of the
   layout on screen, also one that a schedule names.
 - All videos with sound go through one Web Audio output (`platform/sound-output.ts`), opened
-  when sound is first wanted; a muted screen opens none. A video is unmuted only while that
+  when sound is first wanted and kept until the session ends; a screen whose sound was never on
+  opens none. A video is unmuted only while that
   output is seen to run, because a video with sound stands still when its output does. A browser
   that refuses sound is asked again at each new video, and the heartbeat says `blocked`; so does
-  a device whose image does not list `sound-1`. When the output stops, or a video with sound
-  stands still for 1.5 s, the video plays on muted in a new element, and a new output is tried
-  after 10 s. `src/sound.process.test.ts` runs the built player in Chromium, where sound is
+  a device whose image does not list `sound-1`. When the output stops, the video is muted
+  and plays on, and a new output is tried after 10 s; once that runs, the video goes on with sound
+  in a new element. A video that stands still for 1.5 s after it had sound goes on muted in a new
+  element at once. `src/sound.process.test.ts` runs the built player in Chromium, where sound is
   refused and where it is allowed.
 - A one-item playlist repeats.
 - Shuffle (v2): each round plays every item once in a new Fisher-Yates order; a new round

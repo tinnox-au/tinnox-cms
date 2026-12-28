@@ -61,6 +61,7 @@ const MESSAGE = {
   remainingMs: 60_000,
 };
 
+const DAY_MS = 86_400_000;
 /** One pixel, as a PNG. */
 const PIXEL = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -146,6 +147,8 @@ interface Opened {
   version4: boolean;
   /** The device has the file of `broken` again. */
   mended: boolean;
+  /** By how many days the server's clock is ahead, which the player follows. */
+  daysOn: number;
   /** Every error the player reported. */
   readonly errors: unknown[];
   /** What the last version 4 report said of the sound. */
@@ -220,7 +223,7 @@ async function open(
         accepted: true,
         ignoredReason: null,
         desiredPublicationId: null,
-        serverTime: new Date().toISOString(),
+        serverTime: new Date(Date.now() + opened.daysOn * DAY_MS).toISOString(),
         nextHeartbeatInMs: 1_000,
         emergency: opened.emergency ? MESSAGE : null,
         ...(report.schemaVersion >= 4 && { sound: opened.sound }),
@@ -305,6 +308,17 @@ async function open(
         super(options);
         log.push('output: made');
         outputs.push(this);
+        const { destination } = this;
+        const source = this.createMediaElementSource.bind(this);
+        this.createMediaElementSource = (video) => {
+          const node = source(video);
+          const connect = node.connect.bind(node) as (to: AudioNode) => AudioNode;
+          node.connect = ((to: AudioNode) => {
+            if (to === destination) note(video, 'sent to the output');
+            return connect(to);
+          }) as typeof node.connect;
+          return node;
+        };
         if (dead) void stop(this);
       }
     };
@@ -336,6 +350,7 @@ async function open(
     sound,
     version4: true,
     mended: false,
+    daysOn: 0,
     errors: [],
     said: () => said,
     ask,
@@ -387,7 +402,7 @@ describe.concurrent('a Chrome where sound is refused', () => {
     expect(log.filter((entry) => entry === 'output: made').length).toBeGreaterThan(1);
     const videos = log.filter((entry) => entry !== 'output: made');
     expect(videos.slice(0, 9)).toEqual([...SILENT_TURN, ...SILENT_TURN, ...SILENT_TURN]);
-    expect(videos.filter((entry) => /pause|muted = false/.test(entry))).toEqual([]);
+    expect(videos.filter((entry) => /pause|muted = false|sent to/.test(entry))).toEqual([]);
     expect(at.errors).toEqual([]);
   }, 60_000);
 
@@ -414,7 +429,7 @@ describe.concurrent.each<Autoplay>(['refused', 'allowed'])(
         ...SILENT_TURN,
         ...SILENT_TURN,
       ]);
-      expect(await at.log()).not.toContain('output: made');
+      expect((await at.log()).filter((entry) => entry.includes('output'))).toEqual([]);
       expect(at.said()).toBe('muted');
       expect(at.errors).toEqual([]);
     }, 60_000);
@@ -430,15 +445,17 @@ describe.concurrent('a Chrome where sound is allowed', () => {
     await at.until('zone 0: ended', 5);
     const log = await at.log();
     expect(log.filter((entry) => entry === 'output: made')).toHaveLength(1);
+    // The page has no other way to the speakers: a video is unmuted only once it is on this one.
     const heard = log.slice(log.indexOf('zone 0: muted = false') + 2);
     const turn = [
       'unseen: muted = true',
       'unseen: play',
       'zone 0: volume = 0.25',
+      'zone 0: sent to the output',
       'zone 0: muted = false',
       'zone 0: ended',
     ];
-    expect(heard.slice(0, 10)).toEqual([...turn, ...turn]);
+    expect(heard.slice(0, 12)).toEqual([...turn, ...turn]);
     expect(at.errors).toEqual([]);
   }, 60_000);
 
@@ -465,7 +482,7 @@ describe.concurrent('a Chrome where sound is allowed', () => {
     await expect.poll(at.said, SOON).toBe('blocked');
     await at.until('zone 0: ended', 3);
     expect((await at.log()).slice(0, 6)).toEqual([...SILENT_TURN, ...SILENT_TURN]);
-    expect(await at.log()).not.toContain('output: made');
+    expect((await at.log()).filter((entry) => entry.includes('output'))).toEqual([]);
     expect(at.said()).toBe('blocked');
     expect(at.errors).toEqual([]);
   }, 60_000);
@@ -487,6 +504,7 @@ describe.concurrent('a Chrome where sound is allowed', () => {
     const at = await open(test, 'allowed', ON, [{ ...video, durationMs: 60_000 }]);
     await at.ask(LOOPED);
     await expect.poll(at.heard, SOON).toEqual([['active-layer', 0.25]]);
+    await at.ask('globalThis.first = document.querySelector("video")');
     await at.ask('breakOutput()');
     await expect.poll(at.heard, SOON).toEqual([]);
     await expect.poll(() => at.ask<boolean>(MOVES), { timeout: 5_000, interval: 300 }).toBe(true);
@@ -498,6 +516,9 @@ describe.concurrent('a Chrome where sound is allowed', () => {
       .toBe(2);
     for (let i = 0; i < 6; i += 1) expect(await at.ask(MOVES)).toBe(true);
     expect(await at.heard()).toEqual([]);
+    // All this in the same element: muted, it does not need the output it was sent to.
+    expect(await at.ask('first === document.querySelector("video")')).toBe(true);
+    expect((await at.log()).filter((entry) => entry === 'unseen: play')).toHaveLength(1);
     await at.ask('mendOutput()');
     await expect.poll(at.heard, { timeout: 35_000 }).toEqual([['active-layer', 0.25]]);
     expect(at.errors).toEqual([]);
@@ -560,20 +581,29 @@ describe.concurrent('a screen with zones, where sound is allowed', () => {
     expect((await at.log()).filter((e) => e === 'zone 2: muted = false')).toEqual([]);
   }, 60_000);
 
-  it('lets no zone be heard behind the full-screen fault screen, and gives the sound back after it', async (test) => {
-    const { expect } = test;
-    const at = await open(test, 'allowed', ON, [broken, video], {
-      zones: [zone(MAIN), zone(BANDS[0])],
-    });
-    const fault = at.page.getByText('The published content cannot be played');
-    await fault.waitFor();
-    await expect.poll(at.said, SOON).toBe('on');
-    await at.until('output: made');
-    await at.until('zone 1: ended', 3);
-    expect((await at.log()).filter((entry) => entry.endsWith('muted = false'))).toEqual([]);
-    // The zone looks again every 30 s, and the picture is there now.
-    at.mended = true;
-    await fault.waitFor({ state: 'hidden', timeout: 40_000 });
-    await expect.poll(at.heard, SOON).toEqual([['zone-1-active-layer', 0.25]]);
-  }, 90_000);
+  it.for<{ readonly until: string; readonly change: Partial<Opened> }>([
+    { until: 'can be shown again', change: { mended: true } },
+    { until: 'has nothing to show any more', change: { daysOn: 3 } },
+  ])(
+    'lets no zone be heard behind the full-screen fault screen, until the main zone $until',
+    { timeout: 90_000 },
+    async ({ change }, test) => {
+      const { expect } = test;
+      const tomorrow = new Date(Date.now() + DAY_MS).toISOString().slice(0, 16);
+      const dated = { ...broken, availableFrom: null, availableUntil: tomorrow };
+      const at = await open(test, 'allowed', ON, [dated, video], {
+        zones: [zone(MAIN), zone(BANDS[0])],
+      });
+      const fault = at.page.getByText('The published content cannot be played');
+      await fault.waitFor();
+      await expect.poll(at.said, SOON).toBe('on');
+      await at.until('output: made');
+      await at.until('zone 1: ended', 3);
+      expect((await at.log()).filter((entry) => entry.endsWith('muted = false'))).toEqual([]);
+      // The zone looks again every 30 s.
+      Object.assign(at, change);
+      await fault.waitFor({ state: 'hidden', timeout: 40_000 });
+      await expect.poll(at.heard, SOON).toEqual([['zone-1-active-layer', 0.25]]);
+    },
+  );
 });

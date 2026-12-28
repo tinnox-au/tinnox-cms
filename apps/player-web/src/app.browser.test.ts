@@ -33,6 +33,7 @@ import {
 } from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
 import { ScreenSound } from './core/sound.ts';
+import { EmergencyLayer } from './ui/emergency-layer.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
 import type { PlatformWeb } from './core/web.ts';
 import type {
@@ -686,6 +687,23 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     expect(document.querySelector('[data-testid="content"]')?.firstElementChild).toBe(item);
     expect(app.phase).toBe('playing');
     expect(s.reports.every((r) => r.schemaVersion === 4)).toBe(true);
+    await app.reset();
+  }, 30_000);
+
+  it('silences the videos for a message that cannot be drawn, and gives their sound back after it', async () => {
+    const s = server();
+    const { app, overlay } = await playing();
+    const draw = vi.spyOn(EmergencyLayer.prototype, 'show').mockReturnValue(false);
+    const hold = vi.spyOn(ScreenSound.prototype, 'hold');
+    const release = vi.spyOn(ScreenSound.prototype, 'release');
+    s.message = MESSAGE;
+    await vi.waitFor(() => expect(draw).toHaveBeenCalled(), { timeout: 5_000 });
+    expect(overlay().hidden).toBe(true);
+    expect(hold).toHaveBeenLastCalledWith('message');
+    release.mockClear();
+    s.message = null;
+    await vi.waitFor(() => expect(release).toHaveBeenCalledWith('message'), { timeout: 5_000 });
+    draw.mockRestore();
     await app.reset();
   }, 30_000);
 

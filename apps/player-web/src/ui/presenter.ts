@@ -52,8 +52,9 @@ import { createWebFrame, type WebFrame } from './web-frame.ts';
 /** Longest wait for an item to become displayable before it is skipped. */
 const READY_TIMEOUT_MS = 15_000;
 /**
- * Longest wait for `play()` to answer, once a video can play. It answers in milliseconds, or, when
- * the sound output is broken, perhaps never (docs/linux-player-sound.md section 5).
+ * Longest wait for `play()` to answer, once a video can play. It answers in milliseconds. A guard:
+ * the one that never answered was a second `play()` of an element that had had sound, on a broken
+ * output (docs/linux-player-sound.md section 5), and only new, muted elements are started here.
  */
 const PLAY_LIMIT_MS = 5_000;
 

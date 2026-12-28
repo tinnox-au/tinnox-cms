@@ -127,7 +127,6 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
-| CMS-180 | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | Michael 28 Dec | #415 | 28 Dec |
 
 ## Done, last 14 days
 
@@ -141,6 +140,7 @@ None.
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
 | CMS-207 | 28 Dec | Wayfinding gap 1a: a Share this route button on the phone page | #384 |
+| CMS-180 | 28 Dec | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | #415 |
 | CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
 | CMS-218 | 27 Dec | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | - |
 | CMS-211 | 27 Dec | Wayfinding gap 1e: add a place in the map editor (not a defibrillator, first aid or assembly point yet) | #389 |
@@ -972,6 +972,9 @@ from: CMS-156
 - 28 Dec: Points 2 and 4 of plan 14.55 are done in pull request 410: an error in the finished map now names the customer's file and feature, and a one-way or timed ramp, stairs or escalator no longer leaves its door a two-way entrance. Points 1 and 3 are still open and are for Michael to decide
 - 28 Dec: Michael agreed to both recommendations on 28 Dec: a room, door or other feature that names the venue as its floor is refused with a clear message; one bad optional name no longer refuses the whole map, it is left out and counted in the import report
 
+**Evidence**
+Merged 28 Dec 2026 with all checks green: all four open points of plan 14.55 are settled, points 2 and 4 in #410 and points 1 and 3 in #415; only invented archives were tested, and the import has no caller yet
+
 ### CMS-181
 from: CMS-156
 
@@ -1302,6 +1305,8 @@ from: CMS-17
 - 27 Dec: On the bench Pi videos send sound to HDMI without a click, also after a pulled cable. Nobody has listened yet: needs a television with speakers or wired earphones. Results: docs/linux-player-sound.md (402, merged).
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
 - 28 Dec: Being built now: the Sound tab and Mute button in the portal (row 3). Then the player step (row 5) and the Linux image (row 6a).
+- 28 Dec: Player step (row 5) is in pull request 419, open and not merged: the player follows the sound setting, every screen stays muted by default. Two independent reviews and Michael's yes to the text of the two residuals of DEC-59 are still to come. Nobody has listened to a screen yet.
+- 28 Dec: Portal step (row 3): pull request 420, reviewed once, open and not merged.
 
 ### CMS-243
 from: CMS-218
@@ -1315,6 +1320,8 @@ from: CMS-243
 
 **Notes**
 - 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.
+- 28 Dec: 28 Dec: pull request 406 is merged (directions say which way to set off). The second part, 408 (a shop's shape), is in independent review. The card stays open until both are in; both go in before the next player release.
+- 28 Dec: Review of 408: nothing wrong is new, but two ways to draw a shop are still said wrongly (two rooms of one name; its point in another area) and an extreme map could hang the page. Being fixed in 408 before it is merged.
 
 ### CMS-245
 

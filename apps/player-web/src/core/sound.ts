@@ -8,8 +8,10 @@
 // (docs/linux-player-sound.md section 4).
 //
 // The picture comes first. A video that is not muted stands still, and says nothing, when its
-// output does not run; a muted one always plays. So a video is unmuted only while the output is
-// seen to run, and muted as soon as it is not. A muted screen opens no output and has no timer.
+// output does not run; a muted one plays on, also when the output it was sent to is gone. So a
+// video is unmuted only while the output is seen to run, and muted as soon as it is not. A screen
+// whose sound was never on opens no output and has no timer; one that is muted later keeps both
+// until the session ends.
 import type { DisplaySound, Manifest, ReportedSound } from '@tinnox/contracts';
 
 /** The setting until the server has sent one, and when it can no longer send any. */
