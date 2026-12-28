@@ -1,0 +1,267 @@
+# What a player image needs that no package's dependency says: what is opened by name while a program
+# runs, what units and scripts start, and the few such names that are not on the image; and what a
+# Raspberry Pi 5 boots and drives its hardware with. Read at every build by postbuild50-check-contents
+# and, the last three sections, postbuild60-check-pi5 in recipe/hooks; ci.sh reads [chromium-opens] too
+# (check-opens.sh).
+#
+# Each line: the build it is for (both, field or test), then its section's words. `#` starts a comment.
+#
+# In the two sections `-opens`, the class comes first: `required` is needed on a sign; `present` is on
+# the image and nobody has shown that a sign needs it; `absent` is not on it. A build that lacks a
+# required or a present one is refused, so nothing takes one away unseen.
+#
+# Every `absent` line, and every line of [nss-absent] and [exec-absent], is an exception: a name that
+# leads nowhere, reviewed on the images of 24 December 2026; accepted by: open, Michael.
+
+[dlopen]
+# A library as the dynamic linker finds it, or a path (`*` stands for a version).
+#
+# Mesa: the GBM backend, the driver of the GPU, and the EGL and GLES libraries. Without one of them
+# the compositor or Chromium draws in software, and says so only in its log
+both   /usr/lib/aarch64-linux-gnu/gbm/dri_gbm.so
+both   /usr/lib/aarch64-linux-gnu/libgallium-*.so
+both   libEGL_mesa.so.0
+both   libGLESv2.so.2
+# Chromium's own files, which it opens from its folder
+both   /usr/lib/chromium/chromium
+both   /usr/lib/chromium/chrome_crashpad_handler
+both   /usr/lib/chromium/resources.pak
+both   /usr/lib/chromium/chrome_100_percent.pak
+both   /usr/lib/chromium/chrome_200_percent.pak
+both   /usr/lib/chromium/icudtl.dat
+both   /usr/lib/chromium/v8_context_snapshot.bin
+both   /usr/lib/chromium/snapshot_blob.bin
+both   /usr/lib/chromium/locales/en-US.pak
+both   /usr/lib/chromium/libEGL.so
+both   /usr/lib/chromium/libGLESv2.so
+# NSS, Chromium's certificate store: its two cryptographic modules
+both   libsoftokn3.so
+both   libfreeblpriv3.so
+# The compositor's input: libinput's device quirks and the keyboard rules
+both   /usr/share/libinput/*.quirks
+both   /usr/share/X11/xkb/rules/evdev
+
+[systemd-opens]
+# What systemd's shared library says it opens (its .note.dlopen): every use it names has a line here,
+# and every line is a name it uses. A use whose library is missing is left out with a warning at most.
+#
+# SocketBindAllow= and SocketBindDeny= of our units: without it they do nothing (RES-105)
+both   required  libbpf.so.1
+# journalctl's filters
+both   required  libpcre2-8.so.0
+# Loading kernel modules
+both   required  libkmod.so.2
+# Reading compressed journals and files
+both   required  libzstd.so.1
+both   required  liblz4.so.1
+both   required  liblzma.so.5
+# There because another package needs them: encrypted disks, core dumps, names with other than ASCII
+# letters, and PKCS #11 tokens
+both   present   libcryptsetup.so.12
+both   present   libelf.so.1
+both   present   libidn2.so.0
+both   present   libp11-kit.so.0
+# FIDO2 tokens: the test build's SSH has the library
+test   present   libfido2.so.1
+field  absent    libfido2.so.1
+# Core dumps' stack traces, disk images in archives, password quality, QR codes, a TPM (three),
+# systemd-networkd's NAT, and sealed journals: nothing here uses them
+both   absent    libdw.so.1
+both   absent    libarchive.so.13
+both   absent    libpwquality.so.1
+both   absent    libqrencode.so.4
+both   absent    libtss2-esys.so.0
+both   absent    libtss2-rc.so.0
+both   absent    libtss2-mu.so.0
+both   absent    libip4tc.so.2
+both   absent    libgcrypt.so.20
+
+[chromium-opens]
+# Every library name in Chromium's program that it does not need to start, and every library in its
+# folder. The build holds the required and the present ones; ci.sh also wants each name to have a line
+# here, and an absent one to be absent.
+#
+# ANGLE's two entry points
+both   required  libEGL.so
+both   required  libGLESv2.so
+# ANGLE reads with it which GPU there is
+both   required  libpci.so.3
+# glibc's own files service
+both   required  libnss_files.so.2
+# SwiftShader, which draws WebGL and Vulkan without a GPU, its driver list and the Vulkan loader
+both   present   libvk_swiftshader.so
+both   present   vk_swiftshader_icd.json
+both   present   libvulkan.so.1
+# Files for developers of Vulkan programs, which Debian packs into Chromium's folder
+both   present   libVkICD_mock_icd.so
+both   present   libVkLayer_khronos_validation.so
+both   present   libvulkan.so.1.TOC
+# The system's EGL and GLES
+both   present   libEGL.so.1
+both   present   libGLESv2.so.2
+# GTK, Kerberos, X11 and glibc's compat service: there through other packages. The kiosk uses Wayland
+both   present   libgtk-3.so.0
+both   present   libgdk-3.so.0
+both   present   libgdk_pixbuf-2.0.so.0
+both   present   libgssapi_krb5.so.2
+both   present   libX11-xcb.so.1
+both   present   libXcursor.so.1
+both   present   libxcb-dri3.so.0
+both   present   libxcb-present.so.0
+both   present   libxcb-sync.so.1
+both   present   libnss_compat.so.2
+# NSS's built-in root certificates
+both   present   libnssckbi.so
+# Other names of OpenGL, EGL and Vulkan, and other makers' drivers and debuggers
+both   absent    libEGL_test.so
+both   absent    libGL.so
+both   absent    libGL.so.1
+both   absent    libGLX_nvidia.so.0
+both   absent    libgallium_dri.so
+both   absent    libglapi.so.0
+both   absent    libmali.so
+both   absent    librenderdoc.so
+both   absent    libtegrav4l2.so
+both   absent    libvulkan.so
+both   absent    libvulkan_freedreno.so
+both   absent    libvulkan_intel.so
+both   absent    libvulkan_radeon.so
+both   absent    libxcb-glx.so.0
+# The other name of libpci.so.3, for programs that are built against it
+both   absent    libpci.so
+# Other makers' Kerberos, GTK 4, and a desktop's launcher
+both   absent    libgssapi.so.1
+both   absent    libgssapi.so.2
+both   absent    libgssapi.so.4
+both   absent    libgtk-4.so.1
+both   absent    libunity.so.4
+both   absent    libunity.so.6
+both   absent    libunity.so.9
+# Screen capture, speech and translation: a sign does none of them
+both   absent    libpipewire-0.3.so.0
+both   absent    libspeechd.so.2
+both   absent    libsoda.so
+both   absent    libtranslatekit.so
+
+[nss-absent]
+# Services that /etc/nsswitch.conf names and that have no library: Debian's own file names them for
+# whoever installs one, and glibc goes on to the next service.
+both   db
+both   nis
+
+[programs]
+# Found as systemd finds a program, or by its path.
+#
+# What grows /data at the first boot, and the checks of the file systems before they are mounted
+both   growpart
+both   sfdisk
+both   resize2fs
+both   /usr/lib/systemd/systemd-growfs
+both   fsck.ext4
+both   fsck.vfat
+both   findmnt
+both   udevadm
+# The compositor's unit, the firewall and the web window
+both   chvt
+both   ip
+both   nft
+both   wget
+# The checks on a device and of ci.sh
+both   pgrep
+both   pkill
+# The initramfs: mkinitramfs falls back to gzip without it
+both   zstd
+
+[exec-absent]
+# A unit, and a program it starts that is not there.
+#
+# Quotas: these run only for a file system mounted with quotas, and none is
+both   /usr/lib/systemd/system/quotaon-root.service  /usr/sbin/quotaon
+both   /usr/lib/systemd/system/quotaon@.service      /usr/sbin/quotaon
+# Runs only when an administrator has written that file
+both   /usr/lib/systemd/system/rc-local.service      /etc/rc.local
+# Ends a splash screen first, if there is one; the line's `-` lets it fail
+both   /usr/lib/systemd/system/emergency.service     plymouth
+both   /usr/lib/systemd/system/rescue.service        plymouth
+
+[boot]
+# A file at the top of the boot partition. The device trees, the overlays and the VideoCore files are
+# also held against the packages that bring them; cmdline.txt and config.txt have checks of their own
+# (preimage90-check-cmdline, preimage91-check-configtxt).
+#
+# What the bootloader loads, and what overlayroot needs to be in
+both   kernel_2712.img
+both   initramfs_2712
+# The licence of Raspberry Pi's boot files
+both   LICENCE.broadcom
+# What an installer copies to tinnox-setup.txt
+both   tinnox-setup.example.txt
+# The device tree of every board with this kernel's chip: the Pi 5 (its chip has two revisions), the
+# Compute Module 5 and its Lite, on the CM5's and the CM4's IO board, and the Pi 500. By name, because
+# a path filter that takes one from the kernel package takes it from the boot partition too, where the
+# comparison of the two sees nothing
+both   bcm2712-rpi-5-b.dtb
+both   bcm2712d0-rpi-5-b.dtb
+both   bcm2712-d-rpi-5-b.dtb
+both   bcm2712-rpi-cm5-cm5io.dtb
+both   bcm2712-rpi-cm5-cm4io.dtb
+both   bcm2712-rpi-cm5l-cm5io.dtb
+both   bcm2712-rpi-cm5l-cm4io.dtb
+both   bcm2712-rpi-500.dtb
+
+[modules]
+# A module of the image's one kernel, or one that is built into it. Many are loaded by nothing that
+# says so when they are missing. To be completed from `lsmod` on the bench Pi.
+#
+# The read-only root
+both   overlay
+# The firewall: what its rules load, as the shipped kernel did in QEMU
+both   nf_tables
+both   nft_ct
+both   nf_conntrack
+both   nfnetlink
+both   nf_defrag_ipv4
+both   nf_defrag_ipv6
+both   ipv6
+# The display, the GPU and HDMI
+both   vc4
+both   v3d
+both   cec
+both   drm_kms_helper
+both   snd_soc_hdmi_codec
+# Wi-Fi. The driver asks for its chip maker's half, cyw or wcc, by name: no list of dependencies has it
+both   brcmfmac
+both   brcmfmac-cyw
+both   brcmfmac-wcc
+both   brcmutil
+both   cfg80211
+both   rfkill
+# A touch panel, and input made by a program (pi-touch-gestures.sh)
+both   hid_multitouch
+both   uinput
+# The fan
+both   pwm_fan
+# HEVC in hardware
+both   rpi_hevc_dec
+both   v4l2_mem2mem
+# File systems in user space, and the device mapper
+both   fuse
+both   dm_mod
+
+[firmware]
+# What the Wi-Fi driver loads, by the board's name, for the three boards of the bcm2712 device trees; a
+# link must lead to a file. A missing one shows only in the kernel's log.
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-model-b.bin
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-model-b.txt
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-model-b.clm_blob
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.bin
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.txt
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,5-compute-module.clm_blob
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,500.bin
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,500.txt
+both   /usr/lib/firmware/brcm/brcmfmac43455-sdio.raspberrypi,500.clm_blob
+# The radio rules of each country, and their signature
+both   /usr/lib/firmware/regulatory.db
+both   /usr/lib/firmware/regulatory.db.p7s
+# The driver's options, which are Raspberry Pi's: no roaming by the chip, no handshake in its firmware
+both   /usr/lib/modprobe.d/rpi-brcmfmac.conf

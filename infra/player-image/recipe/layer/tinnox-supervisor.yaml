@@ -116,8 +116,12 @@ mmdebstrap:
     - libstdc++6
     # The web window's root service, its lease and the kiosk session's helpers are Python
     # scripts with no module outside the standard library (README.md section 20). Named here
-    # because nothing else need bring it (today netplan does).
+    # because nothing else need bring it (today netplan.io and cloud-guest-utils depend on it).
     - python3
+    # web-window's check before the page opens runs GNU wget, with its options.
+    - wget
+    # systemd loads libbpf for SocketBindAllow= and SocketBindDeny=, and only warns without it.
+    - libbpf1
   customize-hooks:
     # The supervisor's own system user: no password, no login shell, no home, no group but its
     # own, and not the kiosk's. It owns /data/releases, /data/update and /data/player (mode 0700),

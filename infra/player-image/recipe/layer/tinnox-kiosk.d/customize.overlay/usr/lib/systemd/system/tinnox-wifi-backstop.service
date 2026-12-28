@@ -1,10 +1,10 @@
 [Unit]
 Description=TINNOX: bring a blocked Wi-Fi profile up again, and recover a stuck Wi-Fi chip
 Documentation=file:/usr/libexec/tinnox/wifi-backstop
-# README.md sections 15.1 and 15.3. A shell loop that asks NetworkManager every 30 s (nmcli) and
-# the journal for the Wi-Fi chip's fault lines (journalctl -k), and does nothing while Wi-Fi is
-# connected, or on a device with no Wi-Fi profile (a field device whose tinnox-setup.txt names no
-# network, README.md section 18). Root, because NetworkManager lets root bring any profile up and
+# README.md sections 15.1 and 15.3. A shell loop that asks NetworkManager every 30 s (nmcli) and,
+# only while Wi-Fi is not connected on a device with a Wi-Fi profile (a field device whose
+# tinnox-setup.txt names no network has none, README.md section 18), the journal for the chip's
+# fault lines (journalctl -k). Root, because NetworkManager lets root bring any profile up and
 # systemd lets root start tinnox-wifi-driver@, which reloads the driver; it has no capability and
 # reaches nothing but the system bus.
 After=NetworkManager.service

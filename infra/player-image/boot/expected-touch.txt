@@ -1,0 +1,3 @@
+# What test-boot.sh expects of a touch kiosk's image (build.sh with TINNOX_TOUCH) in place of
+# expected-web.txt: it has no web window, so no unit of it.
+unit tinnox-web-request.path: not-found, inactive (dead), result success

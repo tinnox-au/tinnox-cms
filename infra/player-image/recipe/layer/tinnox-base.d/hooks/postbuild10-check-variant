@@ -148,9 +148,12 @@ done
 [[ $(readlink "$fs/etc/systemd/system/ctrl-alt-del.target" || true) == /dev/null ]] || fail "ctrl-alt-del.target is not masked"
 grep -qx 'CtrlAltDelBurstAction=none' "$fs/usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" ||
    fail "seven presses of Ctrl+Alt+Del would restart the device (CtrlAltDelBurstAction)"
-burst=$(grep -lsE '^[[:space:]]*CtrlAltDelBurstAction[[:space:]]*=' "$fs/etc/systemd/system.conf" "$fs"/etc/systemd/system.conf.d/* \
-   "$fs"/usr/lib/systemd/system.conf.d/* | grep -vxF "$fs/usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" || true)
+burst=$(grep -lsE '^[[:space:]]*CtrlAltDelBurstAction[[:space:]]*=' "$fs/etc/systemd/system.conf" \
+   "$fs"/{etc,run,usr/local/lib,usr/lib}/systemd/system.conf.d/* | grep -vxF "$fs/usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" || true)
 [[ -z $burst ]] || fail "another systemd configuration sets CtrlAltDelBurstAction: ${burst//$fs/}"
+for dir in etc run usr/local/lib; do
+   [[ ! -e $fs/$dir/systemd/system.conf.d/50-tinnox-kiosk.conf ]] || fail "/$dir/systemd/system.conf.d/50-tinnox-kiosk.conf hides the kiosk's drop-in for Ctrl+Alt+Del"
+done
 # The compositor brings tty1 forward before it starts (14.8).
 if ! grep -qx 'ExecStartPre=-+/usr/bin/chvt 1' "$fs/usr/lib/systemd/system/tinnox-compositor.service" || [[ ! -x $fs/usr/bin/chvt ]]; then
    fail "tinnox-compositor.service does not bring tty1 forward (chvt 1)"
@@ -159,11 +162,16 @@ grep -qx 'XKB_DEFAULT_OPTIONS=srvrkeys:none' "$fs/usr/share/tinnox/labwc/environ
    fail "labwc keeps the Ctrl+Alt+F1 to F12 virtual terminal switch"
 default=$(readlink "$fs/etc/systemd/system/default.target" || readlink "$fs/usr/lib/systemd/system/default.target" || true)
 [[ ${default##*/} == graphical.target ]] || fail "the default target is not graphical.target"
-url_re='(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?'
+url_re='(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?|http://127\.0\.0\.1:[0-9]{1,5})(/[A-Za-z0-9._~%/-]*)?'
 if [[ $(grep -c '^TINNOX_PLAYER_URL=' "$fs/data/tinnox/player.conf" || true) != 1 ]] ||
    ! grep -Eqx "TINNOX_PLAYER_URL=$url_re" "$fs/data/tinnox/player.conf"; then
    fail "/data/tinnox/player.conf does not hold one valid TINNOX_PLAYER_URL"
 fi
+# kiosk-browser judges the address by the same rule at every start: its test is these two lines.
+# shellcheck disable=SC1003,SC2016 # kiosk-browser's line, unexpanded
+url_test='    elif ! printf '\''%s\n'\'' "$url" | grep -Eqx \'
+[[ $(grep -FxA1 -- "$url_test" "$fs/usr/libexec/tinnox/kiosk-browser") == "$url_test"$'\n'"      '$url_re'; then" ]] ||
+   fail "kiosk-browser's rule for the address is not the one the build checks"
 # Chromium's managed and recommended policies (H1 and M1 of the step 3 review). Chromium
 # ignores a file that is not valid JSON, so the file is parsed; tinnox-kiosk.json holds exactly
 # the keys below at exactly their values, and there is no other policy file (G2 of
@@ -289,7 +297,7 @@ expected='exec /usr/lib/chromium/chromium \
   --ozone-platform=wayland \
   --use-angle=gles \
   --enable-gpu-rasterization \
-  --disable-pings \
+  --no-pings \
   --media-router=0 \
   --disable-extensions \
   --disable-background-networking \
@@ -325,6 +333,11 @@ url="data:text/html;base64,$(printf '\''%s'\'' "$page" | base64 -w 0)"' ]] ||
 [[ $(grep -vE '^[[:space:]]*#' "$browser_script" |
    grep -cE '/chromium/chromium|/bin/chromium|\./chromium|(^|[^A-Za-z0-9_./-])chromium([^A-Za-z0-9_/-]|$)') == 1 ]] ||
    fail "kiosk-browser starts Chromium in more than one place"
+# Its waits and its crash-loop brake count the time since boot: NTP moves the clock (14.1).
+[[ $(grep -vE '^[[:space:]]*#' "$browser_script" | grep -cw date) == 0 ]] ||
+   fail "kiosk-browser reads the clock, which NTP moves, instead of the time since boot"
+[[ $(grep -vE '^[[:space:]]*#' "$browser_script" | grep -oE '\blast=[^[:space:];]*' | sort -u) == last=-60 ]] ||
+   fail "kiosk-browser's crash-loop brake would count the first start after a boot as a quick one (last=-60)"
 # Where a flag could be given to Chromium: its own flag files and wrapper, the units and
 # scripts that start it, the kiosk's configuration, and the kiosk's home and configuration on
 # /data.
@@ -348,7 +361,7 @@ early=$(grep -rlsE '^[^#]*[[:space:]]/data([/[:space:]]|$)' "$fs/etc/tmpfiles.d"
 declare -A data_needs=([tinnox-compositor]='/data/kiosk /data/tinnox' [tinnox-browser]='/data/kiosk /data/tinnox')
 [[ ! -f $fs/usr/lib/systemd/system/tinnox-supervisor.service ]] ||
    data_needs[tinnox-supervisor]='/data/releases /data/update /data/player'
-[[ ! -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]] ||
+[[ ${IGconf_layer_hardening:-} != tinnox-hardening ]] ||
    data_needs[tinnox-journal-and-clock]='/data/log/journal /data/system/timesync'
 for unit in "${!data_needs[@]}"; do
    for d in ${data_needs[$unit]}; do
@@ -449,6 +462,13 @@ done
 # hides one.
 declare -A starts=([tinnox-browser]=/usr/libexec/tinnox/kiosk-browser
    [tinnox-compositor]='/usr/bin/labwc --config-dir /usr/share/tinnox/labwc')
+# A file's lines but its comments, as systemd reads them: a carriage return or a zero byte ends a line too.
+settings() { tr '\r\0' '\n' < "$1" | sed -E '/^[[:space:]]*([#;]|$)/d'; }
+# Of the files named on standard input, those with one of these settings in such a line, however it is
+# written: with spaces, or with its value on the next line, after a backslash.
+that_set() { local f; while IFS= read -r f; do [[ -z $(settings "$f" | grep -wE "$1" || true) ]] || echo "$f"; done; }
+# What the units' sandbox drop-ins set, and what opens again a path those lines close.
+own_sandbox='NoNewPrivileges|RestrictSUIDSGID|Protect[A-Za-z]*|ReadWrite(Paths|Directories)'
 remount='Root(Directory|Image)|Bind(ReadOnly)?Paths|TemporaryFileSystem|MountImages|ExtensionImages|ExtensionDirectories|Inaccessible(Paths|Directories)'
 for unit_policy in tinnox-browser:stop tinnox-compositor:continue; do
    unit=${unit_policy%%:*} policy=${unit_policy#*:}
@@ -478,6 +498,13 @@ for unit_policy in tinnox-browser:stop tinnox-compositor:continue; do
    ! grep -qE "^[[:space:]]*($remount)[[:space:]]*=" "$file" || fail "$unit.service puts something over the file system it reads"
    start_again=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" -type f ! -name "$unit.service" -exec grep -lsE "^[[:space:]]*(ExecStart|$remount)[[:space:]]*=" {} + || true)
    [[ -z $start_again ]] || fail "a drop-in changes what $unit.service starts or reads: ${start_again//$fs/}"
+   # Its sandbox (README.md 16.6) is set in one drop-in, whose lines are held below. And no two of the
+   # drop-ins have one name: systemd reads one of them alone, and one in /etc for every TINNOX unit goes
+   # before the unit's own in /usr/lib. Not seen: a command with a "+", which runs outside the sandbox.
+   sandbox_again=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" -type f ! -path "$file.d/50-tinnox-sandbox.conf" | that_set "$own_sandbox")
+   [[ -z $sandbox_again ]] || fail "another file sets the sandbox of $unit.service: ${sandbox_again//$fs/}"
+   twice=$(find "${oom_dirs[@]}" "${read_by_systemd[@]}" -type f ! -name "$unit.service" -printf '%f\n' | sort | uniq -d)
+   [[ -z $twice ]] || fail "two drop-ins of $unit.service have one name, and one hides the other: $twice"
 done
 
 # Both builds: no pointer is drawn unless kiosk_pointer is y (README.md section 14.9). With n,
@@ -506,12 +533,9 @@ else
    others=$(find "$cursors/cursors" -mindepth 1 ! -name default ! -lname default)
    [[ -z $others ]] || fail "the cursor theme tinnox-none holds another image: ${others//$fs/}"
    # Nothing names another theme: one XCURSOR_ line of each in labwc's environment, and no other
-   # drop-in of the browser or the compositor sets XCURSOR_ (nor one of the same name hides ours).
+   # drop-in of the browser or the compositor sets XCURSOR_ (one that hides ours is refused above).
    [[ $(grep -c '^XCURSOR_' "$labwc_env") == 2 ]] || fail "labwc's environment sets XCURSOR_ more than once"
-   for dir in etc/systemd/system run/systemd/system usr/local/lib/systemd/system; do
-      [[ ! -e $fs/$dir/tinnox-browser.service.d/50-tinnox-no-pointer.conf ]] || fail "/$dir/tinnox-browser.service.d/50-tinnox-no-pointer.conf hides the browser's cursor theme"
-   done
-   cursor_undo=$(grep -lsE 'XCURSOR_' "$fs"/{etc,usr/lib,usr/local/lib}/systemd/system/tinnox-{browser,compositor}.service.d/* |
+   cursor_undo=$(grep -lsE 'XCURSOR_' "$fs"/{etc,run,usr/lib,usr/local/lib}/systemd/system/tinnox-{browser,compositor}.service.d/* |
       grep -vxF "$no_pointer" || true)
    [[ -z $cursor_undo ]] || fail "another drop-in of the kiosk units sets XCURSOR_: ${cursor_undo//$fs/}"
 fi
@@ -580,27 +604,31 @@ nm_drop=$fs/usr/lib/systemd/system/NetworkManager.service.d/50-tinnox-known-prof
 pre=$(grep -lsE '^[[:space:]]*ExecStartPre[[:space:]]*=' "$fs"/{etc,run,usr/local/lib,usr/lib}/systemd/system/NetworkManager.service.d/* \
    "$fs"/{etc,run,usr/local/lib}/systemd/system/NetworkManager.service | grep -vxF "$nm_drop" || true)
 [[ -z $pre ]] || fail "another drop-in of NetworkManager.service sets ExecStartPre=: ${pre//$fs/}"
+for dir in etc run usr/local/lib; do
+   hides=/$dir/systemd/system/NetworkManager.service.d/${nm_drop##*/}
+   [[ ! -e $fs$hides ]] || fail "$hides hides the drop-in that runs nm-known-profiles"
+done
 # The backstop for a blocked Wi-Fi profile (15.1): enabled, and its script executable.
 [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-wifi-backstop.service && -x $fs/usr/libexec/tinnox/wifi-backstop ]] ||
    fail "tinnox-wifi-backstop.service is not enabled, or its script is missing"
 # Its mode file (15.3) outlives a restart of the service: without it a restarted backstop takes a
 # driver without WPA3 for one with it, and never returns to WPA3. Each of the two settings is set
-# once, as reviewed, and systemd reads no other file for the unit: no unit of its name elsewhere,
-# and no drop-in of its own, of a prefix of its name or of its type.
+# once, as reviewed, and systemd reads no other file for the unit.
 backstop_unit=$fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
 for line in RuntimeDirectory=tinnox-wifi-backstop RuntimeDirectoryPreserve=yes; do
    [[ $(grep -cE "^[[:space:]]*${line%%=*}[[:space:]]*=" "$backstop_unit") == 1 ]] && grep -qx "$line" "$backstop_unit" ||
       fail "tinnox-wifi-backstop.service does not keep its mode file across a restart (${line%%=*})"
 done
-backstop_dirs=()
-for d in /etc/systemd/system /etc/systemd/system.control /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system; do
-   [[ ! -d $fs$d ]] || backstop_dirs+=("$fs$d")
-done
-backstop_files=$(find "${backstop_dirs[@]}" \( -path '*/tinnox-wifi-backstop.service.d/*' -o -path '*/tinnox-wifi-.service.d/*' \
-   -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' -o -name tinnox-wifi-backstop.service \) ! -path '*.wants/*' |
-   sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
-[[ $backstop_files == '/usr/lib/systemd/system/tinnox-wifi-backstop.service ' ]] ||
-   fail "systemd would read another file for tinnox-wifi-backstop.service: $backstop_files"
+# For a unit named tinnox-<a>-<b>.service, systemd reads its one file, which is no link: no unit of
+# its name elsewhere, no link that gives it another name (whose drop-ins would apply too), and no
+# drop-in of its own, of a prefix of its name or of its type, in any folder of units.
+one_unit_file() {
+   local names=(-name "$1" -o -lname "$1" -o -lname "*/$1") d files
+   for d in "$1.d" "${1%-*}-.service.d" tinnox-.service.d service.d; do names+=(-o -name "$d" -o -path "*/$d/*"); done
+   files=$(find "${oom_dirs[@]}" \( "${names[@]}" \) ! -path '*.wants/*' | sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
+   [[ $files == "/usr/lib/systemd/system/$1 " && ! -L $fs/usr/lib/systemd/system/$1 ]] || fail "systemd would read another file for $1: $files"
+}
+one_unit_file tinnox-wifi-backstop.service
 # Its driver reload (15.3, CMS-75): a template only the backstop starts, never enabled, whose one
 # privilege is loading modules, running the script that takes reload or wpa2 only.
 driver_unit=$fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
@@ -622,32 +650,60 @@ if [[ $IGconf_tinnox_variant == field ]]; then
       on "tinnox_hardening_$piece" || fail "hardening_$piece is not y; the field build has every piece of step 4"
    done
 fi
-# The kernel settings of step 4 (16.3, 16.5, 16.6), and nothing in /etc that changes them.
+# The kernel settings of step 4 (16.3, 16.5, 16.6), and nothing that changes them in any folder
+# systemd-sysctl reads. Of two files with the same name it takes the first of /etc, /run,
+# /usr/local/lib and /usr/lib alone: ours is hidden by one of its name, even empty or a dead link.
+for f in "$fs"/usr/lib/sysctl.d/50-tinnox-*.conf; do
+   for dir in etc run usr/local/lib; do
+      hides=/$dir/sysctl.d/${f##*/}
+      [[ ! -e $fs$hides && ! -L $fs$hides ]] || fail "$hides hides step 4's file of that name in /usr/lib/sysctl.d"
+   done
+done
 declare -A sysctls=([kernel.panic]=10 [kernel.sysrq]=0 [kernel.dmesg_restrict]=1
+   [fs.protected_symlinks]=1 [fs.protected_hardlinks]=1 [fs.protected_fifos]=1 [fs.protected_regular]=2
    ['net.ipv4.conf.*.accept_redirects']=0 ['net.ipv4.conf.*.secure_redirects']=0
-   ['net.ipv6.conf.*.accept_redirects']=0)
+   ['net.ipv6.conf.*.accept_redirects']=0
+   ['net.ipv4.conf.*.rp_filter']=2 ['net.ipv4.conf.*.accept_source_route']=0)
 for key in "${!sysctls[@]}"; do
    grep -qxF "$key = ${sysctls[$key]}" "$fs"/usr/lib/sysctl.d/50-tinnox-*.conf ||
       fail "/usr/lib/sysctl.d does not set $key = ${sysctls[$key]}"
-   # systemd-sysctl applies the files in the order of their names, the later winning; a file
-   # named before ours (systemd's 50-default.conf sets kernel.sysrq) is overridden by it.
-   for f in "$fs"/etc/sysctl.conf "$fs"/etc/sysctl.d/*.conf "$fs"/usr/lib/sysctl.d/*.conf; do
-      [[ -f $f ]] || continue
-      name=${f##*/}
-      [[ $f != "$fs/etc/sysctl.conf" ]] || name=99-sysctl.conf
-      [[ $name == 50-tinnox-* || ! $name > 50-tinnox- ]] && [[ $f != "$fs"/etc/* || $name != 50-tinnox-* ]] && continue
-      # The key as written, or any form of it that names one interface (eth0, all, default)
-      # or another glob.
-      pattern=${key//./[./]}
-      pattern=${pattern//\*/[^.\/=[:space:]]+}
-      if grep -qsE "^[[:space:]]*-?${pattern}[[:space:]]*=" "$f"; then
-         fail "${f#"$fs"} sets $key after step 4's setting"
-      fi
-   done
 done
+# The keys a sysctl file's lines name, each written kernel/sysrq. systemd-sysctl takes dots or slashes, more of
+# them than needed too, and a "-" first: before "key = value" it changes nothing here, and a bare
+# -key drops an earlier line for that key.
+sysctl_keys() { settings "$1" | sed -E 's/=.*//; s/^[[:space:]]*-?[[:space:]]*//; s/[[:space:]]+$//; s#[./]+#/#g; s#^/##; s#/$##'; }
+# Ours hold those settings and nothing else: one more line, in one of them or in a file named like
+# them, would be read as step 4's own.
+extra=$(for f in "$fs"/usr/lib/sysctl.d/50-tinnox-*.conf; do settings "$f"; done |
+   grep -vxF -f <(for key in "${!sysctls[@]}"; do echo "$key = ${sysctls[$key]}"; done) || true)
+[[ -z $extra ]] || fail "/usr/lib/sysctl.d/50-tinnox-*.conf hold a line that is not one of step 4's settings: $extra"
+for f in "$fs"/etc/sysctl.conf "$fs"/{etc,run,usr/local/lib,usr/lib}/sysctl.d/*.conf; do
+   [[ -f $f && $f != "$fs"/usr/lib/sysctl.d/50-tinnox-* ]] || continue
+   name=${f##*/}
+   [[ $f != "$fs/etc/sysctl.conf" ]] || name=99-sysctl.conf
+   keys=$(sysctl_keys "$f")
+   while IFS= read -r set; do
+      [[ $set != *[*?[]* ]] || fail "a sysctl file sets keys by a glob, which could reach step 4's: ${f#"$fs"}"
+      for key in "${!sysctls[@]}"; do
+         # The key itself, or for a key with a glob any form of it that names one interface (eth0, all,
+         # default, eth0.100).
+         # shellcheck disable=SC2053 # a pattern on purpose
+         [[ $set == ${key//.//} ]] || continue
+         # systemd-sysctl applies the files in the order of their names, the later winning, so ours
+         # overrides a plain key of an earlier file. Not one interface's: whatever its file is called,
+         # a line that names it, with a value or as a bare -key, takes it out of our glob (sysctl.d(5)).
+         [[ ! $name > 50-tinnox- ]] || fail "${f#"$fs"} sets $key after step 4's setting"
+         [[ $key != *\** ]] || fail "${f#"$fs"} names an interface of $key, which wins over step 4's glob"
+      done
+   done <<< "$keys"
+done
+# Nor in the credential that systemd-sysctl reads after every file (sysctl.extra; its unit imports
+# sysctl.* from these folders).
+credential=$(find "$fs"/{etc,run,usr/local/lib,usr/lib}/credstore{,.encrypted} -name 'sysctl.*' 2> /dev/null || true)
+[[ -z $credential ]] || fail "a credential gives systemd-sysctl more settings, which win over step 4's: ${credential//$fs/}"
 # No emergency or rescue shell without a password (SYSTEMD_SULOGIN_FORCE lets sulogin in with a
 # locked root account), in a drop-in or a unit anywhere systemd reads one.
-force=$(grep -rlsIF 'SYSTEMD_SULOGIN_FORCE' "$fs/etc/systemd" "$fs/usr/lib/systemd" "$fs/run" || true)
+force=$(grep -rlsIF 'SYSTEMD_SULOGIN_FORCE' "$fs/etc/systemd" "$fs/usr/lib/systemd" "$fs/usr/local/lib/systemd" "$fs/run" || true)
 [[ -z $force ]] || fail "something sets SYSTEMD_SULOGIN_FORCE: ${force//$fs/}"
 # Never a machine identity or a random seed in the image: every device flashed from it would
 # share them (README.md 16.2). An empty /etc/machine-id, as rpi-image-gen leaves it, is not a
@@ -656,32 +712,75 @@ force=$(grep -rlsIF 'SYSTEMD_SULOGIN_FORCE' "$fs/etc/systemd" "$fs/usr/lib/syste
 [[ ! -e $fs/var/lib/dbus/machine-id || -L $fs/var/lib/dbus/machine-id ]] ||
    fail "/var/lib/dbus/machine-id holds an identity"
 [[ ! -e $fs/var/lib/systemd/random-seed ]] || fail "the image carries a random seed"
+# Nor anything of the machine that built it. mmdebstrap copies the build machine's
+# /etc/resolv.conf and /etc/hostname into the root (its setup step). The name is the image's own
+# (bdebstrap writes it last). The resolver file is tinnox-base's (hooks/cleanup10-resolv-conf): a
+# regular file, root's, comments only, so that no program's lookup goes to a name server until a
+# network gives one (README.md 20.6; tinnox-firewall-sets does not read the file). The hook
+# puts a regular file there whatever was there, which is right only while NetworkManager is the
+# one that writes it: it writes over a regular file and leaves a link alone, and it writes at all
+# only with no rc-manager or dns setting and no resolvconf program to hand the name servers to.
+[[ -f $fs/etc/hostname && ! -L $fs/etc/hostname && $(< "$fs/etc/hostname") == "$IGconf_device_hostname" ]] ||
+   fail "/etc/hostname is not the image's name $IGconf_device_hostname"
+resolv=$fs/etc/resolv.conf
+[[ -f $resolv && ! -L $resolv ]] || fail "/etc/resolv.conf is not a regular file"
+[[ $(stat -c '%u %g %a' "$resolv") == '0 0 644' ]] || fail "/etc/resolv.conf is not root's with mode 0644"
+setting=$(grep -anvE '^(#.*)?$' "$resolv" | head -n 1 | cut -d: -f1 || true)
+[[ -z $setting ]] ||
+   fail "/etc/resolv.conf holds a line that is not a comment (line $setting): the image names no name server, search domain or resolver option"
+told=$(grep -lsE '^[[:space:]]*(rc-manager|dns)[[:space:]]*=' "$fs/etc/NetworkManager/NetworkManager.conf" \
+   "$fs"/etc/NetworkManager/conf.d/* "$fs"/run/NetworkManager/conf.d/* "$fs"/usr/lib/NetworkManager/conf.d/* | head -n 1 || true)
+[[ -z $told ]] || fail "${told#"$fs"} sets rc-manager or dns: NetworkManager must write /etc/resolv.conf by itself"
+[[ ! -e $fs/usr/sbin/resolvconf && ! -L $fs/usr/sbin/resolvconf ]] ||
+   fail "/usr/sbin/resolvconf is installed: NetworkManager would hand it the name servers and not write /etc/resolv.conf"
 [[ -L $fs/etc/systemd/system/sysinit.target.wants/tinnox-journal-trim.service ]] ||
    fail "tinnox-journal-trim.service is not enabled"
 # Nothing refreshes package lists or backs up the package database by itself (16.7).
 for unit in apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer; do
    [[ $(readlink "$fs/etc/systemd/system/$unit" || true) == /dev/null ]] || fail "$unit is not masked"
 done
+# The kernel and the initramfs the firmware loads are the ones late/customize90-image-record recorded
+# when both were finished: nothing changed or rebuilt either since.
+record=/usr/share/tinnox/image
+[[ -s $fs$record/boot.sha256 ]] || fail "no $record/boot.sha256, the record of the boot partition's kernel and initramfs"
+[[ $(cd "$fs/boot/firmware" && sha256sum kernel_2712.img initramfs_2712) == "$(< "$fs$record/boot.sha256")" ]] ||
+   fail "the boot partition's kernel_2712.img and initramfs_2712 are not the ones $record/boot.sha256 records"
 if on tinnox_hardening_overlay; then
+   # The root's copy of the initramfs is the same file. Only the field build may be without one, and
+   # only when the record of what was removed names it.
+   mapfile -t copies < <(find "$fs/boot" -maxdepth 1 -name 'initrd.img-*')
+   for initrd in "${copies[@]}"; do
+      cmp -s "$initrd" "$fs/boot/firmware/initramfs_2712" ||
+         fail "/boot/firmware/initramfs_2712 is not ${initrd#"$fs"}"
+   done
+   if ((${#copies[@]} == 0)); then
+      [[ $IGconf_tinnox_variant == field ]] || fail "no initramfs in /boot; only the field build may be without the root's copy"
+      for modules in "$fs"/usr/lib/modules/*; do
+         cut -f 1 "$fs$record/removed-paths" | grep -qxF "/boot/initrd.img-${modules##*/}" ||
+            fail "no initramfs in /boot, and $record/removed-paths does not name /boot/initrd.img-${modules##*/}"
+      done
+   fi
    # overlayroot in the initramfs the firmware loads, with the overlay module; its own
    # configuration leaves the choice to the kernel command line.
-   initrd=$(find "$fs/boot" -maxdepth 1 -name 'initrd.img-*' | head -n 1)
-   [[ -n $initrd ]] || fail "no initramfs in /boot"
-   cmp -s "$initrd" "$fs/boot/firmware/initramfs_2712" ||
-      fail "/boot/firmware/initramfs_2712 is not ${initrd#"$fs"}"
-   contents=$(chroot "$fs" lsinitramfs "${initrd#"$fs"}") || fail "cannot list ${initrd#"$fs"}"
+   contents=$(chroot "$fs" lsinitramfs /boot/firmware/initramfs_2712) || fail "cannot list /boot/firmware/initramfs_2712"
    grep -qx 'usr/scripts/init-bottom/overlayroot\|scripts/init-bottom/overlayroot' <<< "$contents" ||
       fail "the initramfs has no overlayroot script"
    grep -Eq '(^|/)overlay\.ko(\.[a-z]+)?$' <<< "$contents" || fail "the initramfs has no overlay module"
-   # overlayroot's script runs grep and head, which an initramfs has only from busybox.
+   # The commands the two scripts take from busybox, by name: without grep overlayroot's leaves the
+   # root writable (it runs head only in its encrypted mode); the others make the machine identity.
    grep -Eq '^(usr/)?bin/busybox$' <<< "$contents" || fail "the initramfs has no busybox (overlayroot needs its grep)"
-   grep -qx 'overlayroot=""' "$fs/etc/overlayroot.conf" ||
-      fail "/etc/overlayroot.conf sets overlayroot itself; the kernel command line must decide"
-   [[ ! -e $fs/etc/overlayroot.local.conf ]] || fail "/etc/overlayroot.local.conf exists"
+   for need in grep:overlayroot head:overlayroot tr:tinnox-machine-id cut:tinnox-machine-id sha256sum:tinnox-machine-id; do
+      grep -Eq "^(usr/)?s?bin/${need%:*}\$" <<< "$contents" || fail "the initramfs has no ${need%:*} (${need#*:} needs it)"
+   done
+   # overlayroot's script runs its configuration as shell: Debian's two settings and nothing else.
+   [[ $(grep -vE '^(#|$)' "$fs/etc/overlayroot.conf") == $'overlayroot_cfgdisk="disabled"\noverlayroot=""' ]] ||
+      fail "/etc/overlayroot.conf's settings are not exactly Debian's two (overlayroot_cfgdisk=\"disabled\", overlayroot=\"\"); the kernel command line must decide"
+   ! grep -qx 'conf/conf.d/overlayroot' <<< "$contents" ||
+      fail "the initramfs holds /conf/conf.d/overlayroot; the kernel command line must decide"
+   [[ ! -e $fs/etc/overlayroot.local.conf && ! -L $fs/etc/overlayroot.local.conf ]] || fail "/etc/overlayroot.local.conf exists"
    # The machine identity, from the board's serial number, written into the overlay (16.2).
    grep -qx 'scripts/init-bottom/tinnox-machine-id' <<< "$contents" ||
       fail "the initramfs has no tinnox-machine-id script"
-   grep -Eq '^(usr/)?s?bin/sha256sum$' <<< "$contents" || fail "the initramfs has no sha256sum (tinnox-machine-id needs it)"
 fi
 journald=$fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
 # What it keeps and how often it syncs to the card (README.md 16.4; SyncIntervalSec pinned since CMS-77:
@@ -707,14 +806,31 @@ done
    fail "/data/system/timesync is missing or not systemd-timesync's"
 watchdog=$fs/usr/lib/systemd/system.conf.d/50-tinnox-watchdog.conf
 if on tinnox_hardening_watchdog; then
-   grep -qx 'RuntimeWatchdogSec=15s' "$watchdog" || fail "the hardware watchdog is not RuntimeWatchdogSec=15s"
-   # Anything else that sets it would decide instead (systemd reads /etc after /usr/lib).
-   others=$(grep -rlsE '^[[:space:]]*RuntimeWatchdogSec=' "$fs/etc/systemd/system.conf" "$fs/etc/systemd/system.conf.d" \
-      "$fs/usr/lib/systemd/system.conf.d" | grep -vxF "$watchdog" || true)
-   [[ -z $others ]] || fail "something else sets RuntimeWatchdogSec=: ${others//$fs/}"
+   [[ $(settings "$watchdog") == $'[Manager]\nRuntimeWatchdogSec=15s\nRebootWatchdogSec=2min' ]] ||
+      fail "the hardware watchdog is not RuntimeWatchdogSec=15s and RebootWatchdogSec=2min alone"
+   # A file of the same name hides ours, as above, and anything else that sets it, its device or what
+   # comes before it acts could decide instead, in every folder systemd reads.
+   for dir in etc run usr/local/lib; do
+      hides=/$dir/systemd/system.conf.d/50-tinnox-watchdog.conf
+      [[ ! -e $fs$hides && ! -L $fs$hides ]] || fail "$hides hides the watchdog's drop-in"
+   done
+   others=$(find "$fs"/{etc,run,usr/local/lib,usr/lib}/systemd/system.conf{,.d} -type f ! -path "$watchdog" 2> /dev/null |
+      that_set '(Runtime|Reboot|Shutdown|KExec)?Watchdog(Sec|PreSec|PreGovernor|Device)' || true)
+   [[ -z $others ]] || fail "something else sets the hardware watchdog: ${others//$fs/}"
 else
    [[ ! -e $watchdog ]] || fail "the watchdog is switched off but its configuration is installed"
 fi
+# None of the settings files read above, for the kiosk and for step 4, is a link, nor a unit's
+# drop-in, nor a folder of them: an absolute link would be read here on the build host, not in the
+# image, and one that leads nowhere still hides the file of its name, which the tests above for such
+# a file (-e) do not see. (A unit folder itself is held with the OOMPolicy above; other links in it,
+# a mask or what is wanted at boot, are normal.)
+linked=$(for dir in etc run usr/local usr/local/lib usr/lib; do
+   find "$fs/$dir"{,/udev,/NetworkManager,/systemd} -maxdepth 0 -type l
+   find "$fs/$dir"/{sysctl.conf,sysctl.d,modprobe.d,credstore{,.encrypted},udev/rules.d,NetworkManager/{NetworkManager.conf,conf.d}} \
+      "$fs/$dir"/systemd/{{system,logind,journald}.conf{,.d},system/*.d} -type l
+done 2> /dev/null || true)
+[[ -z $linked ]] || fail "a settings file is a link, which the checks do not follow: ${linked//$fs/}"
 if on tinnox_hardening_firewall; then
    cmp -s "$fs/etc/nftables.conf" "$fs/usr/share/tinnox/nftables.conf" || fail "/etc/nftables.conf is not the TINNOX rule set"
    [[ -L $fs/etc/systemd/system/sysinit.target.wants/nftables.service ]] || fail "nftables.service is not enabled"
@@ -836,21 +952,64 @@ add rule inet tinnox input udp dport 5353 accept' ]] || fail "the test build's f
    # build host checks it and keeps nothing: -c).
    chroot "$fs" nft -c -f /etc/nftables.conf || fail "nft does not accept /etc/nftables.conf (above)"
    # The four sets that follow the network are kept by tinnox-firewall-sets.service (README.md
-   # 20.6): enabled, root's one fixed program with one capability, and nothing else of its unit
-   # anywhere. Without it neither browser resolves a name.
+   # 20.6): enabled, root's one fixed program with one capability in the supervisor's sandbox: the
+   # unit's lines are exactly these, comments aside, and systemd reads no other file for it. Without
+   # it neither browser resolves a name.
    sets=$fs/usr/lib/systemd/system/tinnox-firewall-sets.service
    [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-firewall-sets.service ]] || fail "tinnox-firewall-sets.service is not enabled"
    [[ $(stat -c '%u %g %a' "$fs/usr/libexec/tinnox/firewall-sets") == '0 0 755' ]] || fail "/usr/libexec/tinnox/firewall-sets is not root's with mode 0755"
-   for line in 'ExecStart=/usr/libexec/tinnox/firewall-sets' 'Restart=always' 'StartLimitIntervalSec=0' 'After=nftables.service' 'PartOf=nftables.service' \
-      'CapabilityBoundingSet=CAP_NET_ADMIN' 'NoNewPrivileges=yes' 'IPAddressDeny=any'; do
-      grep -qxF -- "$line" "$sets" || fail "tinnox-firewall-sets.service lacks the line $line"
-   done
-   [[ $(grep -cE '^(Exec[A-Za-z]*|User|Group|Environment[A-Za-z]*)=' "$sets") == 1 ]] || fail "tinnox-firewall-sets.service runs more than its one command, or not as root"
-   others=$(find "$fs/etc/systemd" "$fs/usr/lib/systemd/system" "$fs/usr/local/lib/systemd" -path '*tinnox-firewall-sets.service*' ! -path '*.wants/*' 2> /dev/null |
-      grep -vxF "$sets" || true)
-   [[ -z $others ]] || fail "another unit file or drop-in for tinnox-firewall-sets.service: ${others//$fs/}"
+   expected='[Unit]
+Description=TINNOX firewall: the sets that follow the network
+Documentation=file:/usr/libexec/tinnox/firewall-sets
+After=nftables.service
+PartOf=nftables.service
+StartLimitIntervalSec=0
+[Service]
+Type=exec
+ExecStart=/usr/libexec/tinnox/firewall-sets
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectKernelModules=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+KeyringMode=private
+SystemCallFilter=@system-service
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077
+[Install]
+WantedBy=multi-user.target'
+   [[ $(settings "$sets") == "$expected" ]] ||
+      fail "tinnox-firewall-sets.service is not the reviewed unit: $(diff <(printf '%s\n' "$expected") <(settings "$sets") | tr '\n' ' ')"
+   one_unit_file tinnox-firewall-sets.service
    [[ $(chroot "$fs" /usr/bin/python3 -I /usr/libexec/tinnox/firewall-sets usage 2>&1 || true) == '<3>firewall-sets: usage: firewall-sets' ]] ||
       fail "firewall-sets does not run on the image's Python"
+   # The name servers it lets port 53 out to are NetworkManager's, from its two files in /run, and
+   # never /etc/resolv.conf's (README.md 20.6): these are all the paths its code names, comments
+   # aside. A path put together from parts is not seen here; the boot test tries the file itself.
+   named=$(sed 's/^[[:space:]]*#.*//' "$fs/usr/libexec/tinnox/firewall-sets" | grep -oE "[\"'][^\"']*/[A-Za-z.][^\"']*[\"']" | LC_ALL=C sort -u || true)
+   [[ $named == '"/run/NetworkManager/no-stub-resolv.conf"
+"/run/NetworkManager/resolv.conf"
+"/usr/sbin/ip"
+"/usr/sbin/nft"
+"/usr/sbin:/usr/bin"' ]] || fail "firewall-sets names other files than ip, nft and NetworkManager's two resolver files in /run: ${named//$'\n'/ }"
    for tool in /usr/sbin/ip /usr/sbin/nft; do
       [[ -x $fs$tool ]] || fail "no $tool for firewall-sets"
    done
@@ -869,10 +1028,17 @@ if on tinnox_hardening_kiosk_lockdown; then
 else
    [[ ! -e $fs/etc/systemd/system/user@$kiosk_uid.service ]] || fail "hardening_kiosk_lockdown is n but user@$kiosk_uid.service is masked"
 fi
+# Each sandbox drop-in holds its reviewed lines and nothing else (README.md 16.6). No other file
+# changes the two units' (held with their OOMPolicy above); for the service manager this is not
+# read, because it does not run: the field build requires its mask.
+declare -A sandboxes=(
+   [tinnox-browser]=$'\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectKernelLogs=yes\nProtectControlGroups=yes'
+   [tinnox-compositor]=$'\nProtectKernelModules=yes\nProtectKernelLogs=yes' ["user@$kiosk_uid"]='')
 for unit in tinnox-browser tinnox-compositor "user@$kiosk_uid"; do
    sandbox=$fs/usr/lib/systemd/system/$unit.service.d/50-tinnox-sandbox.conf
    if on tinnox_hardening_sandbox; then
-      grep -qx 'NoNewPrivileges=yes' "$sandbox" || fail "$unit.service is not sandboxed (NoNewPrivileges=yes)"
+      [[ $(settings "$sandbox") == $'[Service]\nNoNewPrivileges=yes\nRestrictSUIDSGID=yes'"${sandboxes[$unit]}" ]] ||
+         fail "$unit.service is not sandboxed as reviewed: $(settings "$sandbox" | tr '\n' ' ')"
    else
       [[ ! -e $sandbox ]] || fail "the sandbox is switched off but $unit.service still has it"
    fi

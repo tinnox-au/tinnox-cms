@@ -1,0 +1,11 @@
+# What test-boot.sh --overlay-off expects in place of the "overlay " lines of
+# expected-common.txt: the documented way back (overlayroot=disabled in cmdline.txt,
+# README.md 16.10) gives the card's own root, writable, and systemd-remount-fs runs. Every
+# other expected line must hold as it is; boot/judge.sh fails the run otherwise, and also when
+# one of the "overlay " lines still reads as with the overlay on.
+overlay root: / is ext4 partition 2 rw,relatime,errors=remount-ro,commit=30
+overlay write: a file written to / lands on the card (ext4 partition 2)
+overlay lower: no /media/root-ro
+overlay log: overlayroot disabled (per kernel cmdline)
+overlay module: not loaded
+overlay remount: systemd-remount-fs.service is loaded, active (exited), result success

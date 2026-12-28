@@ -1,0 +1,27 @@
+#!/bin/bash
+# The image names no name server of its own (infra/player-image/README.md 20.6).
+#
+# mmdebstrap copies the build machine's /etc/resolv.conf into the root at its setup step, "to
+# allow network access from within": here the build container's, Docker's file, with the name
+# server (and, on some machines, the search domain) of whichever machine built the image. Nothing
+# asks a name inside the root: apt runs outside it, and the two builtin hooks that would install
+# into it (customize20-packages, customize50-cryptroot) have nothing to do for this recipe. Left
+# in, the file is the device's /etc/resolv.conf at every boot until NetworkManager has a
+# connection, and every program's lookups go to an address the build machine chose (all but the
+# two browsers': tinnox-firewall-sets does not read this file).
+#
+# So, in the cleanup phase, after every customize hook of every layer: a regular file with
+# comments only. A regular file, because that is what NetworkManager (rc-manager "symlink", its
+# own choice on this image) writes over when a network gives it a name server; a link it would
+# leave alone, and tinnox-web.service sees /etc/resolv.conf but not the system's /run. Removed
+# first: a write through a link would land outside the root. postbuild10-check-variant holds the
+# result, and that NetworkManager is still the one that writes the file.
+set -euo pipefail
+fs=$1
+rm -f "$fs/etc/resolv.conf"
+printf '%s\n' \
+   '# The TINNOX player image names no name server of its own (infra/player-image/README.md,' \
+   '# section 20.6). NetworkManager writes this file when a network gives it one.' \
+   > "$fs/etc/resolv.conf"
+chown 0:0 "$fs/etc/resolv.conf"
+chmod 0644 "$fs/etc/resolv.conf"

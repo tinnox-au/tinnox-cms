@@ -1,0 +1,14 @@
+# What test-boot.sh expects of a test image beside expected-common.txt (the rules are there).
+
+# The SSH server with its host key kept on /data, and the mDNS responder.
+unit ssh.service: loaded, active (running), result success
+unit tinnox-ssh-hostkeys.service: loaded, active (exited), result success
+unit avahi-daemon.service: loaded, active (running), result success
+exposure tinnox-ssh-hostkeys.service: 9.6
+
+# The rule set with the test build's two lines more (SSH and mDNS let in), counted and
+# hashed as expected-field.txt says, and what listens: SSH, the supervisor on loopback, and
+# avahi's four UDP sockets.
+firewall: 119 lines, SHA-256 0048d1ee1ed9566ef206a6261c6b9b8ef91aa1dad232f7788eaa16ac356a246b
+tcp listeners: 0.0.0.0:22 127.0.0.1:7421 [::]:22
+udp sockets: *:(a port the kernel chose) *:5353 0.0.0.0:(a port the kernel chose) 0.0.0.0:5353

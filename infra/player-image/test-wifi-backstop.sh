@@ -31,6 +31,7 @@ cat > /stubs/sleep << 'EOF'
 #!/bin/sh
 t=$(($(cat /s/tick) + 1)); echo "$t" > /s/tick
 case " $(cat /s/drop) " in *" $t "*) rm -f /s/fixed; [ -e /s/after ] && cp /s/after /s/fix ;; esac
+[ "$t" -lt "$(cat /s/profile-at)" ] || rm -f /s/no-profile
 if [ "$t" -gt "$(cat /s/max)" ]; then kill -TERM "$PPID"; fi
 exit 0
 EOF
@@ -38,12 +39,15 @@ cat > /stubs/date << 'EOF'
 #!/bin/sh
 echo $((1000000 + $(cat /s/tick) * 30))
 EOF
-# The kernel's lines of this tick, as the device logs them; only when asked as the backstop asks.
+# The kernel's lines of this tick, as the device logs them; only when asked as the backstop asks,
+# and since the tick before: an older line (from while wlan0 was connected) is none of this check's.
 cat > /stubs/journalctl << 'EOF'
 #!/bin/sh
 case "$*" in "-k -q -o cat --no-pager --since @"[0-9]*) ;; *) echo "journalctl stub: unexpected arguments: $*" >&2; exit 3 ;; esac
-[ -e /s/gone ] && exit 0
+echo asked >> /s/asked
 t=$(cat /s/tick)
+[ "${*##*@}" = $((1000000 + (t - 1) * 30)) ] || echo "since-${*##*@}@$t" >> /s/log
+[ -e /s/gone ] && exit 0
 case $(cat /s/fault) in
    wpa3) [ "$(cat /s/driver)" = reload ] || { echo 'kernel: another line'; exit 0; } ;;
 esac
@@ -93,8 +97,9 @@ failed=0
 # fails, the driver stays as it was), gone (no wlan0 after the first reload), or gone@N (no wlan0
 # after the first reload at tick N or later)> <expected log>
 # Set before it: MODE (the mode file at start, and the driver's), NO_WPA3 (a 64-digit key),
-# NO_PROFILE, DROP (ticks at which a connection is lost), AFTER (the fix from the first drop on),
-# WANT_MODE (the mode file required at the end).
+# NO_PROFILE, PROFILE_AT (the tick from which NetworkManager has the profile after all), DROP (ticks
+# at which a connection is lost), AFTER (the fix from the first drop on), WANT_MODE (the mode file
+# required at the end), QUIET (the journal may not be asked at all).
 scenario() {
    local name=$1 max=$2 got
    rm -rf /s/* /run/tinnox /run/tinnox-wifi-backstop
@@ -104,6 +109,7 @@ scenario() {
    echo "${MODE:-reload}" > /s/driver; echo "${DROP:-}" > /s/drop
    [ -n "${AFTER:-}" ] && echo "$AFTER" > /s/after
    [ -n "${NO_PROFILE:-}" ] && touch /s/no-profile
+   echo "${PROFILE_AT:-9999}" > /s/profile-at
    if [ -n "${NO_WPA3:-}" ]; then mkdir -p /run/tinnox; echo x > /run/tinnox/wifi-no-wpa3; fi
    [ -n "${MODE:-}" ] && echo "$MODE" > /run/tinnox-wifi-backstop/mode
    # In the background, so that bash does not report the kill that ends the run.
@@ -114,6 +120,8 @@ scenario() {
       echo "FAIL: $name: the backstop stopped at tick $(cat /s/tick), before the last"; sed 's/^/  | /' /s/out; failed=1
    elif [ -n "${WANT_MODE:-}" ] && [ "$(cat /run/tinnox-wifi-backstop/mode 2> /dev/null)" != "$WANT_MODE" ]; then
       echo "FAIL: $name: the mode file holds '$(cat /run/tinnox-wifi-backstop/mode 2> /dev/null)', not '$WANT_MODE'"; failed=1
+   elif [ -n "${QUIET:-}" ] && [ -e /s/asked ]; then
+      echo "FAIL: $name: the journal was asked $(wc -l < /s/asked) times"; failed=1
    elif [ "$got" = "$6" ]; then
       echo "pass: $name: ${6:-(nothing)}"
    else
@@ -121,7 +129,7 @@ scenario() {
    fi
 }
 
-scenario 'connected: nothing' 20 100 none none ''
+QUIET=1 scenario 'connected: nothing' 20 100 none none ''
 scenario 'still trying, no fault: nothing (NetworkManager is at it)' 20 50 none none ''
 scenario 'blocked profile (15.1): rounds after 2, 4 and 8 more minutes' 40 30 none none 'up@4 up@12 up@28'
 scenario 'blocked profile, brought up' 20 30 none up 'up@4'
@@ -135,9 +143,11 @@ WANT_MODE=wpa2 scenario 'WPA3 stuck, cleared only without WPA3 (a network with b
 scenario 'scans failing (a warm reboot): reloads, never WPA2' 30 30 scan none 'up@4 reload@8 up@8 reload@12 up@12 reload@16 up@16 reload@24 up@24'
 scenario 'no wlan0 after a reload, no more lines: the reloads go on' 30 50 sae gone 'up@4 reload@8 up@8 reload@12 up@12 reload@16 up@16 reload@24 up@24'
 scenario 'the chip goes quiet, the profile stays blocked: the rounds of 15.1 take over' 30 30 stops none 'up@4 reload@8 up@8 up@15 up@23'
-NO_PROFILE=1 scenario 'no Wi-Fi profile: nothing, faults or not' 20 30 sae none ''
+QUIET=1 NO_PROFILE=1 scenario 'no Wi-Fi profile: nothing, faults or not' 20 30 sae none ''
 NO_WPA3=1 scenario 'a 64-digit key: WPA2 at once, then nothing while connected' 10 100 none none 'wpa2@0'
 NO_WPA3=1 scenario 'a 64-digit key, stuck: the reloads keep WPA3 off' 30 50 sae none 'wpa2@0 up@4 wpa2@8 up@8 wpa2@12 up@12 wpa2@16 up@16 wpa2@24 up@24'
+NO_WPA3=1 NO_PROFILE=1 PROFILE_AT=3 DROP=4 WANT_MODE=wpa2 scenario 'a 64-digit key, no profile seen until check 3: WPA2 then, once' 30 50 none wpa2 'wpa2@3'
+NO_WPA3=1 NO_PROFILE=1 PROFILE_AT=3 scenario 'a 64-digit key, no profile seen until check 3, when wlan0 is connected: nothing' 10 100 none none ''
 NO_WPA3=1 NO_PROFILE=1 scenario 'a 64-digit key and no profile: nothing' 10 30 none none ''
 WANT_MODE=reload scenario 'a network with WPA3 only, WPA3 stuck: WPA3 again after 4, 8, 16, 32 and 32 minutes without it' 266 50 wpa3 none \
    'up@4 reload@8 up@8 reload@12 up@12 wpa2@16 up@16 reload@24 up@24 up@28 reload@32 up@32 reload@36 up@36 wpa2@40 up@40 reload@56 up@56 up@60 reload@64 up@64 reload@68 up@68 wpa2@72 up@72 reload@104 up@104 up@108 reload@112 up@112 reload@116 up@116 wpa2@120 up@120 reload@184 up@184 up@188 reload@192 up@192 reload@196 up@196 wpa2@200 up@200 reload@264 up@264'
