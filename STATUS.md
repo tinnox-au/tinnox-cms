@@ -1306,6 +1306,7 @@ from: CMS-17
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
 - 28 Dec: Being built now: the Sound tab and Mute button in the portal (row 3). Then the player step (row 5) and the Linux image (row 6a).
 - 28 Dec: Player step (row 5) is in pull request 419, open and not merged: the player follows the sound setting, every screen stays muted by default. Two independent reviews and Michael's yes to the text of the two residuals of DEC-59 are still to come. Nobody has listened to a screen yet.
+- 28 Dec: Portal step (row 3): pull request 420, reviewed once, open and not merged.
 
 ### CMS-243
 from: CMS-218
