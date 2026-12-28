@@ -402,6 +402,7 @@ describe('the audit trail of the stage A routes', () => {
     // Schedules: ids and a count, in lower case whatever the request used; the
     // assignment is recorded with the schedule as it is with a playlist.
     const weekly = {
+      layoutId: null,
       days: [true, true, true, true, true, false, false],
       start: '09:00',
       end: '17:00',

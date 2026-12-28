@@ -18,6 +18,7 @@ import {
   failureText,
   isInUseRefusal,
   mergeDeleteRetry,
+  moreNamesLine,
   refusalNames,
   screenWording,
 } from './playlistsListActions.ts';
@@ -223,6 +224,19 @@ describe('a playlist that was not deleted', () => {
     expect(deletedToast(['Foyer loop'])).toBe('“Foyer loop” was deleted');
     expect(deletedToast(['a', 'b'])).toBe('2 playlists deleted');
     expect(duplicatedToast('Copy of Foyer loop')).toBe('Duplicated as “Copy of Foyer loop”');
+  });
+});
+
+describe('the names a refusal leaves out', () => {
+  it('counts them, one or several', () => {
+    expect(moreNamesLine(5, 6)).toBe('and 1 more');
+    expect(moreNamesLine(5, 12)).toBe('and 7 more');
+  });
+
+  it('says nothing when all are named, when the count is older, or when none is named', () => {
+    expect(moreNamesLine(5, 5)).toBeNull();
+    expect(moreNamesLine(2, 1)).toBeNull();
+    expect(moreNamesLine(0, 12)).toBeNull();
   });
 });
 

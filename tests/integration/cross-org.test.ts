@@ -24,6 +24,7 @@ import {
   heartbeatBody,
   importWayfindingVersion,
   licenceContact,
+  layoutEvent,
   layoutZones,
   newPairing,
   pairPlayer,
@@ -201,14 +202,17 @@ describe('organisation isolation through the API', () => {
         },
       }),
     );
-    const schedule = await createSchedule(operator, 'Isolation week', published.playlistId, [
-      scheduleEvent(published.playlistId),
-    ]);
     const layout = await createLayout(
       operator,
       'Isolation split',
       layoutZones(published.playlistId, published.playlistId),
     );
+    // The schedule names the layout in an event (CMS-203), so every probe of this file that
+    // asks for another organisation's layout asks for one that is in use.
+    const schedule = await createSchedule(operator, 'Isolation week', published.playlistId, [
+      scheduleEvent(published.playlistId),
+      layoutEvent(layout.id, '18:00', '20:00'),
+    ]);
     const inviteId = await created(
       await operator.fetch('/api/invites', {
         method: 'POST',
@@ -895,6 +899,50 @@ describe('organisation isolation through the API', () => {
         );
       }
     }
+    // So is naming A's layout in an event of a schedule of B's own (CMS-203): the answer is the
+    // one an id that was never issued gets, word for word, on a new schedule and on a replaced
+    // one. A's layout is in use by A's schedule, and a second one of A's is not: no difference.
+    const spare = await createLayout(
+      alice,
+      'Isolation spare',
+      layoutZones(a.playlistId, a.playlistId),
+    );
+    const answerTo = async (layoutId: string, method: 'POST' | 'PUT'): Promise<unknown> => {
+      const json = {
+        name: 'mine',
+        defaultPlaylistId: b.playlistId,
+        events: [scheduleEvent(b.playlistId), layoutEvent(layoutId)],
+      };
+      const response =
+        method === 'POST'
+          ? await bob.fetch('/api/schedules', { method, json })
+          : await replaceDocument(bob, `/api/schedules/${b.scheduleId}`, json);
+      const { requestId: _requestId, ...error } = await expectError(response, 'validation_failed');
+      return error;
+    };
+    for (const method of ['POST', 'PUT'] as const) {
+      const neverIssued = await answerTo(randomUUID(), method);
+      expect(neverIssued).toEqual({
+        code: 'validation_failed',
+        message: 'A layout in this schedule does not exist or was deleted.',
+        details: [{ path: 'events.1.layoutId', message: 'The layout was not found.' }],
+      });
+      expect(await answerTo(a.layoutId, method)).toEqual(neverIssued);
+      expect(await answerTo(a.layoutId.toUpperCase(), method)).toEqual(neverIssued);
+      expect(await answerTo(spare.id, method)).toEqual(neverIssued);
+    }
+    // And deleting A's layout: the 404 of an id never issued, in use or not, and both stay.
+    const deleteOf = async (layoutId: string): Promise<unknown> => {
+      const response = await bob.fetch(`/api/layouts/${layoutId}`, { method: 'DELETE' });
+      const { requestId: _requestId, ...error } = await expectError(response, 'not_found');
+      return error;
+    };
+    const unknownDelete = await deleteOf(randomUUID());
+    expect(await deleteOf(a.layoutId)).toEqual(unknownDelete);
+    expect(await deleteOf(spare.id)).toEqual(unknownDelete);
+    expect((await alice.fetch(`/api/layouts/${a.layoutId}`)).status).toBe(200);
+    // A's own delete of the spare one works, so the snapshot below is of what it was before.
+    expect((await alice.fetch(`/api/layouts/${spare.id}`, { method: 'DELETE' })).status).toBe(204);
     // So is naming A's playlist in a layout of B's own, as its main zone or as the band:
     // exactly the answer to an unknown id.
     for (const zones of [
@@ -1434,6 +1482,11 @@ describe('organisation isolation through the API', () => {
       path,
       message: 'The playlist was not found.',
     });
+    // And the schedule routes the event whose layout they did not find (CMS-203).
+    const LAYOUT_NOT_FOUND = (path: string): Detail => ({
+      path,
+      message: 'The layout was not found.',
+    });
     // A web page's fallback image that is not a ready image of the caller's library (CMS-18).
     const FALLBACK_REFUSED: Details = [
       { path: 'fallbackMediaId', message: 'Choose a ready image from your library.' },
@@ -1906,6 +1959,13 @@ describe('organisation isolation through the API', () => {
             events: [scheduleEvent(x.playlistId)],
           }),
         ),
+        invalid([LAYOUT_NOT_FOUND('events.0.layoutId')], (x) =>
+          as('POST', '/api/schedules', {
+            name: 'mine',
+            defaultPlaylistId: b.playlistId,
+            events: [layoutEvent(x.layoutId)],
+          }),
+        ),
       ),
       'GET /api/schedules/:id': probes(
         notFound((x) => as('GET', `/api/schedules/${x.scheduleId}`)),
@@ -1932,6 +1992,14 @@ describe('organisation isolation through the API', () => {
             name: 'mine',
             defaultPlaylistId: b.playlistId,
             events: [scheduleEvent(x.playlistId)],
+            expectedUpdatedAt: await versionOf(caller, `/api/schedules/${b.scheduleId}`),
+          }),
+        ),
+        invalid([LAYOUT_NOT_FOUND('events.0.layoutId')], async (x) =>
+          as('PUT', `/api/schedules/${b.scheduleId}`, {
+            name: 'mine',
+            defaultPlaylistId: b.playlistId,
+            events: [layoutEvent(x.layoutId)],
             expectedUpdatedAt: await versionOf(caller, `/api/schedules/${b.scheduleId}`),
           }),
         ),

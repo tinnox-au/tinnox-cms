@@ -64,7 +64,7 @@ const TWINS_FILE = 'tests/integration/twins-registers.ts';
 
 let pool: Pool;
 let migrator: pg.Client;
-let org: TestOrg & { readonly playlistId: string };
+let org: TestOrg & { readonly playlistId: string; readonly layoutId: string };
 
 beforeAll(async () => {
   const url = process.env['TEST_DATABASE_URL'];
@@ -79,13 +79,14 @@ beforeAll(async () => {
   migrator = new pg.Client({ connectionString: migratorUrl() });
   await migrator.connect();
   const created = await createOrg('Twins');
-  const playlistId = await withOrg(pool, created.orgId, async (tx) => {
-    const { rows } = await tx.query<{ id: string }>(
-      "INSERT INTO playlist (org_id, name) VALUES (app_org_id(), 'Twins') RETURNING id",
-    );
-    return rows[0]?.id ?? '';
-  });
-  org = { ...created, playlistId };
+  const named = (table: 'playlist' | 'layout') =>
+    withOrg(pool, created.orgId, async (tx) => {
+      const { rows } = await tx.query<{ id: string }>(
+        `INSERT INTO ${table} (org_id, name) VALUES (app_org_id(), 'Twins') RETURNING id`,
+      );
+      return rows[0]?.id ?? '';
+    });
+  org = { ...created, playlistId: await named('playlist'), layoutId: await named('layout') };
 });
 afterAll(async () => {
   await pool.end();
@@ -264,17 +265,27 @@ const windowPair: Pair<Window, Window> = {
 /** A days literal as the schedule routes send it, with NULL for an entry the contract refused. */
 const daysLiteral = (days: Rule['days']) =>
   `{${days.map((d) => (d === null ? 'NULL' : d ? 't' : 'f')).join(',')}}`;
-const schedulePair: Pair<Rule[], Rule[]> = {
+/** An event as a request names it, and as the database stores it: a rule with the ids it shows. */
+type EventRow = Omit<Rule, 'shows'> & {
+  readonly playlistId: string | null;
+  readonly layoutId: string | null;
+};
+const eventRow = ({ shows, ...rule }: Rule): EventRow => ({
+  playlistId: shows === 'playlist' || shows === 'both' ? org.playlistId : null,
+  layoutId: shows === 'layout' || shows === 'both' ? org.layoutId : null,
+  ...rule,
+});
+const schedulePair: Pair<Rule[], EventRow[]> = {
   name: 'schedule events',
   parse: (input) => {
     const result = ScheduleInputSchema.safeParse({
       name: 'Twin',
       defaultPlaylistId: org.playlistId,
-      events: input.map((rule) => ({ playlistId: org.playlistId, ...rule })),
+      events: input.map(eventRow),
     });
     return result.success ? { ok: true, value: result.data.events } : { ok: false };
   },
-  refusedValue: (input) => input,
+  refusedValue: (input) => input.map(eventRow),
   // As the schedule routes write them (apps/api/src/routes/schedules.ts).
   store: async (tx, events) => {
     const { rows } = await tx.query<{ id: string }>(
@@ -284,16 +295,18 @@ const schedulePair: Pair<Rule[], Rule[]> = {
     );
     await tx.query(
       `INSERT INTO schedule_event
-         (schedule_id, position, org_id, playlist_id, days, start_time, end_time,
+         (schedule_id, position, org_id, playlist_id, layout_id, days, start_time, end_time,
           start_date, end_date)
-       SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.days::boolean[],
+       SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.layout_id, t.days::boolean[],
               t.start_time, t.end_time, t.start_date, t.end_date
-       FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::date[], $7::date[])
-            WITH ORDINALITY AS t(playlist_id, days, start_time, end_time, start_date, end_date,
-                                 ordinal)`,
+       FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[], $6::text[], $7::date[],
+                   $8::date[])
+            WITH ORDINALITY AS t(playlist_id, layout_id, days, start_time, end_time, start_date,
+                                 end_date, ordinal)`,
       [
         rows[0]?.id,
-        events.map(() => org.playlistId),
+        events.map((event) => event.playlistId),
+        events.map((event) => event.layoutId),
         events.map((event) => daysLiteral(event.days)),
         events.map((event) => event.start),
         events.map((event) => event.end),
@@ -426,7 +439,7 @@ describe('twins generators: self-checks', () => {
     ).toEqual([]);
   });
 
-  it('schedules land on 50 and 51 events, empty rules, 24:00 and 00:00, a newline, bad days, and dates in and out of order and range', () => {
+  it('schedules land on 50 and 51 events, empty rules, 24:00 and 00:00, a newline, bad days, dates in and out of order and range, and a playlist, a layout, both and neither', () => {
     const anyRule = (holds: (rule: Rule) => boolean) => (events: Rule[]) => events.some(holds);
     expect(
       landsOn(eventsArb, 2000, {
@@ -450,6 +463,10 @@ describe('twins generators: self-checks', () => {
         'last day before the first': anyRule(
           (r) => r.startDate !== null && r.endDate !== null && r.endDate < r.startDate,
         ),
+        'a layout, accepted': (e) =>
+          schedulePair.parse(e).ok && e.some((r) => r.shows === 'layout'),
+        'both contents': anyRule((r) => r.shows === 'both'),
+        'neither content': anyRule((r) => r.shows === 'neither'),
         'a day in year 999 or 10000': anyRule((r) => /^(0999|10000)-/.test(r.startDate ?? '')),
       }),
     ).toEqual([]);
@@ -555,6 +572,9 @@ const EDGES = {
     [{ ...VALID_RULE, startDate: '1000-01-01', endDate: '9999-12-31' }],
     [{ ...VALID_RULE, startDate: '0999-12-31' }],
     [{ ...VALID_RULE, endDate: '10000-01-01' }],
+    [{ ...VALID_RULE, shows: 'layout' }],
+    [{ ...VALID_RULE, shows: 'both' }],
+    [{ ...VALID_RULE, shows: 'neither' }],
     Array.from({ length: 51 }, () => VALID_RULE),
   ],
   'layout zones': [

@@ -1,6 +1,6 @@
 /**
  * Schedules (stage B, slice 3): a named timetable with a default playlist and an
- * ordered list of weekly events. A schedule is an editable draft, as a playlist
+ * ordered list of weekly events, each of which shows a playlist or a layout (CMS-203). A schedule is an editable draft, as a playlist
  * is: a push copies everything a player needs into an immutable publication
  * (../publishing.ts), so editing or deleting a schedule never changes what a
  * display is playing.
@@ -73,20 +73,26 @@ async function loadScheduleDto(tx: OrgReadTx, id: string): Promise<ScheduleDto |
   const row = schedule.rows[0];
   if (row === undefined) return null;
   // node-postgres returns boolean[] as a JavaScript array.
+  // An event shows a playlist or a layout, exactly one (schedule_event_one_content): the other
+  // side of each LEFT JOIN is null. Both are read under the tenant policy.
   const events = await tx.query<{
-    playlist_id: string;
-    playlist_name: string;
+    playlist_id: string | null;
+    playlist_name: string | null;
+    layout_id: string | null;
+    layout_name: string | null;
     days: boolean[];
     start_time: string;
     end_time: string;
     start_date: string | null;
     end_date: string | null;
   }>(
-    `SELECT e.playlist_id, p.name AS playlist_name, e.days, e.start_time, e.end_time,
+    `SELECT e.playlist_id, p.name AS playlist_name, e.layout_id, l.name AS layout_name,
+            e.days, e.start_time, e.end_time,
             to_char(e.start_date, 'YYYY-MM-DD') AS start_date,
             to_char(e.end_date, 'YYYY-MM-DD') AS end_date
      FROM schedule_event e
-     JOIN playlist p ON p.id = e.playlist_id AND p.org_id = e.org_id
+     LEFT JOIN playlist p ON p.id = e.playlist_id AND p.org_id = e.org_id
+     LEFT JOIN layout l ON l.id = e.layout_id AND l.org_id = e.org_id
      WHERE e.schedule_id = $1 AND e.org_id = app_org_id()
      ORDER BY e.position`,
     [id],
@@ -94,7 +100,14 @@ async function loadScheduleDto(tx: OrgReadTx, id: string): Promise<ScheduleDto |
   return {
     ...scheduleFacts(row),
     events: events.rows.map((event) => ({
-      playlist: { id: event.playlist_id, name: event.playlist_name },
+      playlist:
+        event.playlist_id === null || event.playlist_name === null
+          ? null
+          : { id: event.playlist_id, name: event.playlist_name },
+      layout:
+        event.layout_id === null || event.layout_name === null
+          ? null
+          : { id: event.layout_id, name: event.layout_name },
       days: event.days,
       start: event.start_time,
       end: event.end_time,
@@ -139,6 +152,50 @@ async function assertDatesAllowed(
   );
 }
 
+/**
+ * Refuses a layout in an event while MANIFEST_V9_ENABLED is off (CMS-203), unless the schedule to
+ * replace already holds one: then the save may keep, change or remove it. Read under the lock the
+ * replacement holds. The push is the gate that matters (the planner, and createPublication behind
+ * it); this keeps a schedule nobody can push from being made.
+ */
+async function assertLayoutsAllowed(
+  tx: OrgTx,
+  replacingId: string | null,
+  events: ScheduleInput['events'],
+): Promise<void> {
+  const details = events.flatMap((event, n) =>
+    event.layoutId === null
+      ? []
+      : [
+          {
+            path: `events.${n}.layoutId`,
+            message: 'An event cannot show a layout yet: layouts in schedules are not switched on.',
+          },
+        ],
+  );
+  if (details.length === 0) return;
+  if (replacingId !== null) {
+    const { rows } = await tx.query<{ held: boolean }>(
+      `SELECT EXISTS (SELECT FROM schedule_event
+                      WHERE schedule_id = $1 AND org_id = app_org_id()
+                        AND layout_id IS NOT NULL) AS held`,
+      [replacingId],
+    );
+    if (rows[0]?.held === true) return;
+  }
+  throw new HttpError(
+    'validation_failed',
+    'Events cannot show a layout yet: layouts in schedules will be switched on once the players are updated.',
+    { details },
+  );
+}
+
+/** The two release switches a save asks: MANIFEST_V8_ENABLED and MANIFEST_V9_ENABLED. */
+interface SaveSwitches {
+  readonly dates: boolean;
+  readonly layouts: boolean;
+}
+
 /** The schedule a PUT replaces, and the version its edit started from (D24). */
 interface Replacing {
   readonly id: string;
@@ -147,8 +204,7 @@ interface Replacing {
 
 /**
  * Writes the whole schedule: a new one (`replacing` null) or a replacement of `replacing.id`,
- * refused with 409 stale when the stored version is not the one it names. `datesEnabled` is
- * MANIFEST_V8_ENABLED.
+ * refused with 409 stale when the stored version is not the one it names.
  * Returns null when the schedule to replace does not exist. The audit event travels with the
  * DTO, so the caller returns it as the change.
  */
@@ -157,7 +213,7 @@ async function saveSchedule(
   session: OperatorSession,
   replacing: Replacing | null,
   input: ScheduleInput,
-  datesEnabled: boolean,
+  switches: SaveSwitches,
 ): Promise<Change<ScheduleDto> | null> {
   const id = replacing?.id ?? null;
   if (replacing !== null) {
@@ -167,28 +223,53 @@ async function saveSchedule(
     const live = await lockAtVersion(tx, 'schedule', replacing.id, replacing.expectedUpdatedAt);
     if (!live) return null;
   }
-  if (!datesEnabled) await assertDatesAllowed(tx, id, input.events);
+  if (!switches.layouts) await assertLayoutsAllowed(tx, id, input.events);
+  if (!switches.dates) await assertDatesAllowed(tx, id, input.events);
 
   // Identifiers compare without regard to letter case and the database answers in
   // lower case. Lowered once here; only these values are used from here on.
   const defaultPlaylistId = input.defaultPlaylistId.toLowerCase();
   const events = input.events.map((event) => ({
     ...event,
-    playlistId: event.playlistId.toLowerCase(),
+    playlistId: event.playlistId?.toLowerCase() ?? null,
+    layoutId: event.layoutId?.toLowerCase() ?? null,
   }));
+
+  // Every layout must exist, in this organisation: the tenant policy hides every other one, so
+  // another organisation's id reads exactly as an id that was never issued (DEC-35). Held until
+  // commit, so none can be deleted under the write. Before the playlists: every path takes
+  // rows in the order schedule, layout, playlist (docs/portal-v2/schedule-layouts.md 4.4).
+  const layoutIds = [...new Set(events.flatMap((event) => event.layoutId ?? []))];
+  if (layoutIds.length > 0) {
+    const found = await tx.query<{ id: string }>(
+      'SELECT id FROM layout WHERE org_id = app_org_id() AND id = ANY($1::uuid[]) FOR SHARE',
+      [layoutIds],
+    );
+    const seen = new Set(found.rows.map((row) => row.id));
+    const gone = events.flatMap((event, n) =>
+      event.layoutId === null || seen.has(event.layoutId) ? [] : [`events.${n}.layoutId`],
+    );
+    if (gone.length > 0) {
+      throw new HttpError(
+        'validation_failed',
+        'A layout in this schedule does not exist or was deleted.',
+        { details: gone.map((path) => ({ path, message: 'The layout was not found.' })) },
+      );
+    }
+  }
 
   // Every playlist must be live. Held until commit, so none can be deleted under the write.
   const live = await tx.query<{ id: string }>(
     `SELECT id FROM playlist
      WHERE org_id = app_org_id() AND deleted_at IS NULL AND id = ANY($1::uuid[]) FOR SHARE`,
-    [[...new Set([defaultPlaylistId, ...events.map((event) => event.playlistId)])]],
+    [[...new Set([defaultPlaylistId, ...events.flatMap((event) => event.playlistId ?? [])])]],
   );
   const known = new Set(live.rows.map((row) => row.id));
   // Dotted paths, as parseInput names every other field of this body (ScheduleInputSchema).
   const missing = [
     ...(known.has(defaultPlaylistId) ? [] : ['defaultPlaylistId']),
     ...events.flatMap((event, n) =>
-      known.has(event.playlistId) ? [] : [`events.${n}.playlistId`],
+      event.playlistId === null || known.has(event.playlistId) ? [] : [`events.${n}.playlistId`],
     ),
   ];
   if (missing.length > 0) {
@@ -234,13 +315,14 @@ async function saveSchedule(
     // A two-dimensional array cannot go through unnest, so the days travel as text literals.
     await tx.query(
       `INSERT INTO schedule_event
-         (schedule_id, position, org_id, playlist_id, days, start_time, end_time,
+         (schedule_id, position, org_id, playlist_id, layout_id, days, start_time, end_time,
           start_date, end_date)
-       SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.days::boolean[],
-              t.start_time, t.end_time, t.start_date, t.end_date
-       FROM unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::date[], $7::date[])
-            WITH ORDINALITY AS t(playlist_id, days, start_time, end_time, start_date, end_date,
-                                 ordinal)`,
+       SELECT $1, (t.ordinal - 1)::int, app_org_id(), t.playlist_id, t.layout_id,
+              t.days::boolean[], t.start_time, t.end_time, t.start_date, t.end_date
+       FROM unnest($2::uuid[], $8::uuid[], $3::text[], $4::text[], $5::text[], $6::date[],
+                   $7::date[])
+            WITH ORDINALITY AS t(playlist_id, layout_id, days, start_time, end_time, start_date,
+                                 end_date, ordinal)`,
       [
         scheduleId,
         events.map((event) => event.playlistId),
@@ -249,6 +331,7 @@ async function saveSchedule(
         events.map((event) => event.end),
         events.map((event) => event.startDate),
         events.map((event) => event.endDate),
+        events.map((event) => event.layoutId),
       ],
     );
   }
@@ -278,11 +361,22 @@ const playlistDeletedMeanwhile = (): HttpError =>
     'conflict',
     'A playlist in this schedule was deleted meanwhile. Reload and try again.',
   );
-const PLAYLIST_GONE = {
+/**
+ * A layout went away between the check in `saveSchedule` and the write. The share lock taken at
+ * the check makes that impossible; the foreign key is the last line behind it, and answers as a
+ * conflict instead of a 500.
+ */
+const layoutDeletedMeanwhile = (): HttpError =>
+  new HttpError(
+    'conflict',
+    'A layout in this schedule was deleted meanwhile. Reload and try again.',
+  );
+const CONTENT_GONE = {
   schedule_default_playlist_fk: playlistDeletedMeanwhile,
   schedule_default_playlist_guard: playlistDeletedMeanwhile,
   schedule_event_playlist_fk: playlistDeletedMeanwhile,
   schedule_event_playlist_guard: playlistDeletedMeanwhile,
+  schedule_event_layout_fk: layoutDeletedMeanwhile,
 } as const satisfies ConstraintAnswers;
 
 const scheduleInUse = (message: string, details?: { path: string; message: string }[]): HttpError =>
@@ -296,6 +390,10 @@ const ASSIGNED_MEANWHILE = {
 
 export function registerScheduleRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { db } = ctx;
+  const switches: SaveSwitches = {
+    dates: ctx.config.manifestV8Enabled,
+    layouts: ctx.config.manifestV9Enabled,
+  };
 
   // shortcut: no pagination, the list is capped at ABSOLUTE.maxListItems; page it when an organisation has more schedules than that.
   app.get(ROUTES.schedules, async (request): Promise<ScheduleListResponse> => {
@@ -324,11 +422,11 @@ export function registerScheduleRoutes(app: FastifyInstance, ctx: AppContext): v
       ctx,
       request,
       async (tx) => {
-        const saved = await saveSchedule(tx, session, null, input, ctx.config.manifestV8Enabled);
+        const saved = await saveSchedule(tx, session, null, input, switches);
         if (saved === null) throw new Error('created schedule is not visible');
         return saved;
       },
-      { constraints: PLAYLIST_GONE },
+      { constraints: CONTENT_GONE },
     );
     void reply.code(201);
     return dto;
@@ -357,12 +455,12 @@ export function registerScheduleRoutes(app: FastifyInstance, ctx: AppContext): v
       request,
       async (tx) => {
         const saved = found(
-          await saveSchedule(tx, session, replacing, input, ctx.config.manifestV8Enabled),
+          await saveSchedule(tx, session, replacing, input, switches),
           'The schedule',
         );
         return saved;
       },
-      { constraints: PLAYLIST_GONE },
+      { constraints: CONTENT_GONE },
     );
   });
 

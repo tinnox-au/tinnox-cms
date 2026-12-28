@@ -1,5 +1,5 @@
 import type { PlaylistSummaryDto } from '@tinnox/contracts';
-import { guidanceText, SCHEDULE_EVENT_BELOW, SCHEDULE_EVENT_ENDED } from '../../lib/guidance.ts';
+import { guidanceText, SCHEDULE_EVENT_BELOW } from '../../lib/guidance.ts';
 import { WEEKDAYS } from '../../lib/screenDetail.ts';
 import {
   endsNextDay,
@@ -9,8 +9,9 @@ import {
 } from '../../lib/schedules.ts';
 import { ArrowDown, ArrowUp, CircleExclamationPoint, Trash } from '../../ui/icons.ts';
 import { Checkbox, Field, Icon, IconButton, StatusPill, TextInput } from '../../ui/index.ts';
-import { PlaylistSelect } from '../shared/index.ts';
+import { EventContentField } from './EventContentField.tsx';
 import './schedules.css';
+import { useEventContent } from './useEventContent.ts';
 import { useEventDates } from './useEventDates.ts';
 
 export interface ScheduleEventRowProps {
@@ -24,6 +25,8 @@ export interface ScheduleEventRowProps {
   readonly knownNames: ReadonlyMap<string, string>;
   /** The first and last day are shown (`offersEventDates`). */
   readonly withDates: boolean;
+  /** The choice of a layout is shown (`offersEventLayouts`). */
+  readonly withLayouts: boolean;
   /** A save is running, or the role may not change schedules: nothing can be changed. */
   readonly disabled: boolean;
   /** The role may not change schedules: no move or remove buttons. */
@@ -45,8 +48,8 @@ function ErrorText({ id, message }: { readonly id: string; readonly message: str
 
 /**
  * One weekly event of the schedule editor: a fieldset named "Event N", so every control in it
- * has a name of its own however many events the page holds. In tab order: the playlist and
- * the link to it, the days, start and end, first and last day, then move up, move down and
+ * has a name of its own however many events the page holds. In tab order: what it shows (the
+ * choice of kind, the picker and the link to what is chosen), the days, start and end, first and last day, then move up, move down and
  * remove (not shown read-only).
  */
 export function ScheduleEventRow({
@@ -57,6 +60,7 @@ export function ScheduleEventRow({
   playlists,
   knownNames,
   withDates,
+  withLayouts,
   disabled,
   readOnly,
   onChange,
@@ -72,8 +76,17 @@ export function ScheduleEventRow({
   const nextDay = endsNextDay(event);
   const timeInvalid = errors?.time !== undefined || undefined;
   const lastRunId = `${testId}-${event.key}-last-run`;
-  const dates = useEventDates({ event, index, errors, disabled, onChange });
+  const dates = useEventDates({ event, index, errors, disabled, readOnly, onChange });
   const { notes } = dates;
+  const content = useEventContent({
+    event,
+    errors,
+    playlists,
+    knownNames,
+    offered: withLayouts,
+    disabled,
+    onChange,
+  });
 
   const dateErrorId = (field: 'startDate' | 'endDate') => `${testId}-${event.key}-${field}-error`;
   const dateField = (field: 'startDate' | 'endDate', label: string, suffix: string) => (
@@ -142,22 +155,7 @@ export function ScheduleEventRow({
           )}
         </legend>
 
-        <Field label="Playlist" error={errors?.playlistId}>
-          {(control) => (
-            <PlaylistSelect
-              control={control}
-              value={event.playlistId}
-              playlists={playlists}
-              knownNames={knownNames}
-              disabled={disabled}
-              testId={`${testId}-playlist`}
-              openTestId={`${testId}-open`}
-              onChange={(playlistId) => {
-                onChange({ playlistId }, 'playlistId');
-              }}
-            />
-          )}
-        </Field>
+        <EventContentField content={content} testId={testId} />
 
         <fieldset className="tx-field tx-schedule-event__days">
           <legend className="tx-field__label">Days</legend>
@@ -262,9 +260,9 @@ export function ScheduleEventRow({
             {notes.lastRun}
           </p>
         )}
-        {notes.ended && (
+        {dates.endedNote !== null && (
           <p className="tx-field__hint" data-testid={`${testId}-ended`}>
-            {guidanceText(SCHEDULE_EVENT_ENDED, !readOnly)}
+            {dates.endedNote}
           </p>
         )}
         {notes.belowOthers && (

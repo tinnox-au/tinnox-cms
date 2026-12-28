@@ -3,12 +3,13 @@ import {
   ExpectedUpdatedAtSchema,
   LocalDateSchema,
   LocalTimeSchema,
+  LayoutIdSchema,
   PlaylistIdSchema,
   ScheduleIdSchema,
   UtcTimestampSchema,
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
-import { PlaylistRefSchema } from './refs.ts';
+import { LayoutRefSchema, PlaylistRefSchema } from './refs.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 
 // Imports only ids, limits, refs and text, so manifest.ts and display.ts can import this file
@@ -182,14 +183,35 @@ export function withinWorkingHours(hours: Hours, wall: WallClock): boolean {
 /**
  * One weekly event of a schedule in a request body. Both dates are named, null for none: the
  * whole schedule is replaced, so a client that does not know them is refused instead of clearing
- * them.
+ * them. For the same reason `playlistId` and `layoutId` are both named (CMS-203): the event shows
+ * a playlist or a layout, exactly one, and the other is null. A client that does not know
+ * `layoutId` is refused instead of turning a layout's event into something else.
  */
 export const ScheduleEventInputSchema = z
-  .object({ playlistId: PlaylistIdSchema, ...scheduleRuleShape, ...scheduleDatesShape })
+  .object({
+    playlistId: PlaylistIdSchema.nullable(),
+    layoutId: LayoutIdSchema.nullable(),
+    ...scheduleRuleShape,
+    ...scheduleDatesShape,
+  })
   .strict()
   .superRefine((event, ctx) => {
     checkScheduleRule(event, ctx);
     checkScheduleDates(event, ctx);
+    if (event.playlistId === null && event.layoutId === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['playlistId'],
+        message: 'An event shows a playlist or a layout: choose one.',
+      });
+    }
+    if (event.playlistId !== null && event.layoutId !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['layoutId'],
+        message: 'An event shows a playlist or a layout, not both.',
+      });
+    }
   });
 export type ScheduleEventInput = z.infer<typeof ScheduleEventInputSchema>;
 
@@ -209,10 +231,11 @@ const scheduleInputShape = {
  * Overlapping events are allowed.
  *
  * On PUT an absent `description` is left as it is; null or an empty string clears it (as the
- * playlist PUT). An unknown or deleted playlist answers 400.
+ * playlist PUT). An unknown or deleted playlist answers 400, and so does a layout that is unknown
+ * or was deleted.
  *
  * A refusal of this body names its fields with dots, as the API joins zod paths: `name`,
- * `description`, `defaultPlaylistId`, `events.3.playlistId`, `events.3.days`, `events.3.start`,
+ * `description`, `defaultPlaylistId`, `events.3.playlistId`, `events.3.layoutId`, `events.3.days`, `events.3.start`,
  * `events.3.end`, `events.3.startDate`, `events.3.endDate` (the event index counts from 0). The API's own playlist check and the portal's
  * mapping use the same strings. The bracket form (`events[n].playlist`) belongs to push issues
  * only (`PushIssueSchema`).
@@ -230,8 +253,14 @@ export const ScheduleReplaceSchema = z
   .strict();
 export type ScheduleReplace = z.infer<typeof ScheduleReplaceSchema>;
 
+/** An event as stored: the playlist or the layout it shows, exactly one; the other is null. */
 export const ScheduleEventDtoSchema = z
-  .object({ playlist: PlaylistRefSchema, ...scheduleRuleShape, ...scheduleDatesShape })
+  .object({
+    playlist: PlaylistRefSchema.nullable(),
+    layout: LayoutRefSchema.nullable(),
+    ...scheduleRuleShape,
+    ...scheduleDatesShape,
+  })
   .strict();
 export type ScheduleEventDto = z.infer<typeof ScheduleEventDtoSchema>;
 
