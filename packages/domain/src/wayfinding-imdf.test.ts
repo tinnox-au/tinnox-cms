@@ -1108,8 +1108,24 @@ describe('importImdf: hostile input', () => {
     if (first === undefined) throw new Error('no level');
     (first.properties as Record<string, unknown>).ordinal = 0;
     const result = refused(imdfArchive(files));
-    expect(result.issues[0]?.path[0]).toBe('draft');
+    expect(result.issues[0]?.path).toEqual(['level', 'features', 1, 'properties', 'ordinal']);
     expect(result.issues[0]?.message).toBe('two levels of one building never share an ordinal');
+  });
+
+  it('reports the archive index even when an earlier level was left out of the draft', () => {
+    const files = imdfFilesFixture();
+    const first = files.level?.[1];
+    if (first === undefined) throw new Error('no level');
+    (first.properties as Record<string, unknown>).ordinal = 0;
+    files.level?.unshift({
+      ...first,
+      id: uuid(900),
+      properties: { ...(first.properties as object), building_ids: [uuid(901)] },
+    });
+    expect(refused(imdfArchive(files)).issues.map((issue) => issue.path)).toEqual([
+      ['level', 'features', 0, 'properties', 'building_ids'],
+      ['level', 'features', 2, 'properties', 'ordinal'],
+    ]);
   });
 });
 
@@ -2119,6 +2135,69 @@ describe('review round 2: traversals, walkways, levels (N2, N3, N4, N6, N7)', ()
     const kept = mainDoorOf([through(743, {})]);
     expect(kept.entrances).toEqual([`${uuid(743)} forward`]);
     expect(dropped(kept.report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(0);
+  });
+
+  const upstairs = { id: IMDF_ID.walkway1, feature_type: 'unit' };
+
+  it.each(['ramp', 'stairs', 'escalator'])(
+    'a one-way %s relationship keeps its direction and gives the door no two-way entrance',
+    (category) => {
+      const files = imdfFilesFixture();
+      files.relationship = [through(744, { category, destination: upstairs })];
+      const { draft, report } = imported(imdfArchive(files));
+      expect(draft.connectors.features).toMatchObject([
+        { properties: { ref: uuid(744), kind: category, direction: 'forward' } },
+      ]);
+      expect(find(draft.places.features, IMDF_ID.entrance).properties.kind).toBe('entrance');
+      expect(dropped(report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(1);
+    },
+  );
+
+  it.each(['ramp', 'stairs', 'escalator'])(
+    'a timed %s relationship guards the door even when dropped',
+    (category) => {
+      const { entrances, place, report } = mainDoorOf([
+        through(745, {
+          category,
+          direction: 'undirected',
+          origin: mainDoor[0],
+          intermediary: null,
+          destination: upstairs,
+          hours: 'Mo-Fr 08:00-17:00',
+        }),
+      ]);
+      expect(entrances).toEqual([]);
+      expect(place).toBe(true);
+      expect(dropped(report, IMDF_DROPPED.relationshipHours)).toBe(1);
+      expect(dropped(report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(1);
+    },
+  );
+
+  it('keeps the automatic entrance for an untimed two-way ramp', () => {
+    const { entrances, report } = mainDoorOf([
+      through(746, { category: 'ramp', direction: 'undirected', destination: upstairs }),
+    ]);
+    expect(entrances).toEqual([`${IMDF_ID.entrance} both`]);
+    expect(dropped(report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(0);
+  });
+
+  it('counts a newly guarded entrance against the same format limits as before', () => {
+    const files = imdfFilesFixture();
+    const max = WAYFINDING_V2_LIMITS.maxConnectors;
+    files.relationship = Array.from({ length: max }, (_, n) =>
+      through(1000 + n, { category: 'ramp', destination: upstairs }),
+    );
+    expect(refused(imdfArchive(files)).issues).toEqual([
+      { path: [], message: `a map has 0 to ${max} connectors, this one has ${max + 1}` },
+    ]);
+    // A dropped traversal already excluded this door from the count before the change.
+    const alreadyGuarded = [through(747, { origin: null }), ...files.relationship];
+    const kept = imported(imdfArchive({ ...files, relationship: alreadyGuarded }));
+    expect(kept.draft.connectors.features).toHaveLength(max);
+    files.relationship.pop();
+    const { draft, report } = imported(imdfArchive(files));
+    expect(draft.connectors.features).toHaveLength(max - 1);
+    expect(dropped(report, IMDF_DROPPED.entranceOfDroppedTraversal)).toBe(1);
   });
 
   it('an escalator between openings stands at the openings, whatever is named first', () => {
