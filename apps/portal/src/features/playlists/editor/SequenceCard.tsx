@@ -322,7 +322,13 @@ export function SequenceCard({
                 {loopLengthLabel(draft, limits)}
               </span>
             </p>
-            <Button size="sm" icon={Play} onClick={onPreview} aria-haspopup="dialog">
+            <Button
+              size="sm"
+              icon={Play}
+              onClick={onPreview}
+              aria-haspopup="dialog"
+              disabled={locked && !readOnly}
+            >
               Preview
             </Button>
           </>
