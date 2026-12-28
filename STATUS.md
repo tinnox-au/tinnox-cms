@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 248
+next_id: 249
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -86,6 +86,7 @@ None.
 | CMS-6 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | Michael 28 Dec | - | 28 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 28 Dec |
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
+| CMS-248 | Duplicate a schedule from the Schedules list: the copy keeps the default playlist, events, days, times and dates, and is assigned to no screen | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
