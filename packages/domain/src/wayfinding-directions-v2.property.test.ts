@@ -1406,7 +1406,8 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { numRuns: 1500 },
     );
-    expect(judged).toBeGreaterThan(150);
+    // Mean 174, spread (standard deviation) 13, least 138, over 300 runs: far from chance.
+    expect(judged).toBeGreaterThan(100);
     expect(ways).toBeGreaterThan(judged);
     expect(Object.keys(sides).sort()).toEqual([
       'ahead of you',
@@ -1447,6 +1448,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { numRuns: 800 },
     );
-    expect(cues).toBeGreaterThan(70);
+    // Mean 94, spread 9, least 69, over 300 runs.
+    expect(cues).toBeGreaterThan(45);
   }, 30_000);
 });

@@ -2965,7 +2965,8 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       const clash = map(null, bend);
       expect(clash.said).toContain('Go outside through the exit.');
       expect(clash.said).not.toContain('set off with');
-      expect(map('East Exit', bend).said).not.toContain('set off with');
+      for (const name of ['East Exit', 'Exits', 'Way Out'])
+        expect(map(name, bend).said).not.toContain('set off with');
     }
     expect(map(null, true).needsMap).toBe(true);
     // A door with other words is not taken for it.
@@ -3304,6 +3305,11 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
         ({ kind }) => kind === 'continue',
       )?.text;
     expect(from('foot')).toBe(RIGHT_OF('Stairs A'));
+    // At those stairs, but named for them and not their name.
+    const foot = map.places.features.find(({ properties }) => properties.ref === 'foot');
+    if (foot !== undefined) foot.properties.name = 'Stairs A Cafe';
+    expect(from('foot')).toBe(TO_EAST);
+    if (foot !== undefined) foot.properties.name = 'Stairs A';
     // The same name on that floor, but not at those stairs.
     for (const { properties, geometry } of map.places.features) {
       if (properties.ref === 'foot') geometry.coordinates = at(-12, 1);
@@ -3340,6 +3346,57 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       if (properties.level === 'b') properties.name = 'Corner Cups';
     }
     expect(stepsOn(graphOf(lane), route)[2]?.needsMap).toBe(true);
+  });
+
+  it('weighs the name of a path, a level or a building only when it is the same', () => {
+    const cups = (what: 'path' | 'level' | 'building', name: string) => {
+      const map = upstairs({ places: [shopAt('cups', 'Corner Cups', [1, -1.5])], stairs: null });
+      for (const { properties } of map.paths.features)
+        if (what === 'path' && properties.level === 'b') properties.name = name;
+      for (const { properties } of map.levels.features)
+        if (what === 'level' && properties.ref === 'b') properties.name = name;
+      for (const { properties } of map.buildings.features)
+        if (what === 'building') properties.name = name;
+      const steps = stepsOn(graphOf(map), {
+        from: place('from'),
+        to: place('east'),
+        profile: WALK,
+      });
+      expect(textsOf(steps).join(' ')).toContain(name);
+      return steps.find(({ kind }) => kind === 'continue')?.needsMap;
+    };
+    for (const what of ['path', 'level', 'building'] as const) {
+      expect([what, cups(what, 'Corner Cups')]).toEqual([what, true]);
+      expect([what, cups(what, 'Corner Cups Walk')]).toEqual([what, false]);
+    }
+  });
+
+  it('takes a name with "The" before it for the same name', () => {
+    const terrace = (name: string) => shopAt('terrace', name, [1, -1.5]);
+    // "Set off with The Terrace on your right and walk about 40 metres along The Terrace."
+    for (const [cafe, lane] of [
+      ['The Terrace', 'The Terrace'],
+      ['The Terrace', 'Terrace'],
+      ['Terrace', 'The Terrace'],
+    ] as const) {
+      const map = upstairs({ places: [terrace(cafe)] });
+      for (const { properties } of map.paths.features)
+        if (properties.level === 'b') properties.name = lane;
+      expect(setOff(map, 'east')).toEqual([
+        `Walk about 40 metres along ${lane} to a right turn.`,
+        true,
+      ]);
+    }
+    // Two of them near by: neither tells which.
+    const second = shopAt('second', 'The Terrace', [-1, 2]);
+    expect(setOff(upstairs({ places: [terrace('Terrace'), second] }), 'east')).toEqual([
+      TO_EAST,
+      true,
+    ]);
+    expect(setOff(upstairs({ places: [terrace('Tea Room'), second] }), 'east')).toEqual([
+      RIGHT_OF('Tea Room'),
+      false,
+    ]);
   });
 
   it('may name the same thing in another step, but not as what the sentence leads to', () => {
@@ -3425,6 +3482,28 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
     ]);
   });
 
+  it('counts the ways out of a crossing that the start stands on', () => {
+    // Outside the corner of two ways. Going north the information desk is on the right too; going
+    // north-west it is behind.
+    const info = placeV2('info', 'b', 'information', 'Info', [10.6, -2]);
+    const crossing = (other: Metres) => {
+      const map = hall({
+        door: { audience: 'hidden' },
+        places: [placeV2('kiosk', 'b', 'kiosk', 'Directory', [9.6, -0.4]), info],
+      });
+      map.paths.features.splice(0, 1, way([10, 0], [30, 0]), way([10, 0], other));
+      return start(map, 'shop', { from: place('kiosk') });
+    };
+    expect(crossing([4, 15])).toEqual([
+      'From Directory on Level 0 of Main, set off with Info on your right and walk about 20 metres to a left turn.',
+      false,
+    ]);
+    expect(crossing([10, 30])).toEqual([
+      'From Directory on Level 0 of Main, walk about 20 metres to a left turn.',
+      true,
+    ]);
+  });
+
   it('calls only a door everyone may leave by the exit, whoever asks', () => {
     const asked = (map: WayfindingMapV2, more: Partial<WayfindingRouteRequestV2> = {}) =>
       start(map, 'shop', { audience: 'all', ...more })[1];
@@ -3456,6 +3535,20 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       'No entry',
       'Do not enter',
       'Tenants only',
+      'Evacuation Door',
+      'Employees',
+      'Personnel',
+      'Crew',
+      'Tradespeople',
+      'Private',
+      'No exit',
+      'Do not exit',
+      'Do not use',
+      'Do not open',
+      'Service Door',
+      'Loading Dock',
+      'Deliveries',
+      'Delivery Door',
     ]) {
       expect([name, asked(hall({ door: { name } }))]).toEqual([name, true]);
       const sign = placeV2('sign', 'b', 'entrance', name, [0.5, 1]);
