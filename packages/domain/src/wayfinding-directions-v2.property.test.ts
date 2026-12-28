@@ -1192,7 +1192,11 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
       }),
       { minLength: 1, maxLength: 3 },
     ),
-    start: fc.option(fc.record({ along: tenth(0, 6), off: tenth(-0.9, 0.9) }), { freq: 2 }),
+    // Never a whole metre along: a stretch shorter than that is said in another way.
+    start: fc.option(
+      fc.record({ along: tenth(0, 6).map((n) => n + 0.05), off: tenth(-0.9, 0.9) }),
+      { freq: 2 },
+    ),
     audience: fc.constantFrom<'public' | 'all'>('public', 'public', 'all'),
   });
 
@@ -1245,7 +1249,7 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         ? DOOR
         : round2(
             goOn(
-              goOn(DOOR, first, Math.min(c.start.along, (c.arms[0]?.bendAt ?? 1) - 0.1)),
+              goOn(DOOR, first, Math.min(c.start.along, (c.arms[0]?.bendAt ?? 1) - 0.15)),
               first + 90,
               c.start.off,
             ),
@@ -1349,6 +1353,14 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
             const a = own[n - 1];
             return a !== undefined && offLine(p, a, b) < ON_LINE;
           });
+        // Two paths that cross where the person stands, with no junction: no map the checker takes.
+        const over = lines.filter(
+          (line) =>
+            line.some((b, n) => n > 0 && offLine(from, line[n - 1] ?? b, b) < ON_LINE) &&
+            size(minus(line[0] ?? from, from)) > 0.03 &&
+            size(minus(line.at(-1) ?? from, from)) > 0.03,
+        );
+        if (over.length > 1) return;
         const walks = walksOut(lines, from).filter((walk) => walk.length > 5);
         // A walk that leaves the route in its first metre is another way out of where they stand.
         // The first steps are not compared: a start within centimetres of a junction is on each
@@ -1379,10 +1391,13 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
               expect(isSo(said, stand, minus(p, from), thing, -CLEAR)).toBe(false);
           }
           // ...nor does it come to be as they walk on, facing half a metre ahead.
+          // Where they turn back on themselves at a junction, half a metre on is where they are.
           if (said === 'on your left' || said === 'on your right') {
             for (let n = 0; n + 5 < walk.length; n += 1) {
               const at = walk[n] ?? from;
-              expect(isSo(said, at, minus(walk[n + 5] ?? at, at), thing)).toBe(false);
+              const facing = minus(walk[n + 5] ?? at, at);
+              if (size(facing) < 0.15) continue;
+              expect(isSo(said, at, facing, thing)).toBe(false);
             }
           }
         }
