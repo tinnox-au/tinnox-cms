@@ -1393,3 +1393,6 @@ from: CMS-181
 
 ### CMS-251
 from: CMS-6
+
+**Notes**
+- 28 Dec: A person does this. Pull request 425 has a five-step list of what to try first, and 37 smaller observations still open; the first is that playlist and screen previews do not give the text of a message.
