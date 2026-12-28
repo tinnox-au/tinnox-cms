@@ -361,6 +361,55 @@ describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
     ).toEqual([]);
   });
 
+  /** The map moved, without a fit, until the middle of this symbol is at that height, clear of the side. */
+  const bringTo = async (map: MapLibreMap, name: string, x: number, y: number) => {
+    const [lon = 0, lat = 0] = placeCalled(name).geometry.coordinates;
+    map.jumpTo({ center: [lon, lat], zoom: 20 });
+    await mapAtRest(map);
+    const here = middle(named(name));
+    map.panBy([here.x - x, here.y - y], { animate: false });
+    await mapAtRest(map);
+    return named(name);
+  };
+  const metFrom = async (map: MapLibreMap) => {
+    await toThePlaces(map);
+    const met: string[] = [];
+    await alongAll(({ title }) => (met.push(title), null), 1);
+    return met;
+  };
+
+  // A symbol has its own middle there, in sight, where a shop's label has only its name.
+  it.each(['Main Entrance', 'Stairs A'])(
+    'may be a symbol under the line for no internet, at the foot of the map: %s',
+    async (name) => {
+      offline();
+      const map = await open();
+      const line = byId('offline-note').getBoundingClientRect();
+      const foot = map.getContainer().getBoundingClientRect().bottom;
+      expect(foot - line.bottom).toBeGreaterThan(8);
+      const symbol = await bringTo(map, name, line.left + 100, (line.bottom + foot) / 2);
+      expect(isUnder(symbol, byId('offline-note'))).toBe(false);
+      expect(await metFrom(map)).toContain(name);
+    },
+  );
+
+  // The emergency symbols are drawn over both.
+  it.each([
+    [390, 844, 'offline-tag'],
+    [1280, 800, 'offline-note'],
+  ])('may be an emergency symbol over a line for no internet, at %i by %i', async (w, h, id) => {
+    await page.viewport(w, h);
+    offline();
+    const map = await open();
+    const { left, top, right, bottom } = byId(id).getBoundingClientRect();
+    const symbol = await bringTo(map, 'First Aid', (left + right) / 2, (top + bottom) / 2);
+    const box = symbol.getBoundingClientRect();
+    expect([box.left > left, box.right < right, box.top > top, box.bottom < bottom]).toEqual(
+      Array(4).fill(true),
+    );
+    expect(await metFrom(map)).toContain('First Aid');
+  });
+
   // On a narrow screen the few words lie over the map's top, and go with it: no scrolling parts
   // them from a place, and what they cover is where they are drawn.
   it.each([

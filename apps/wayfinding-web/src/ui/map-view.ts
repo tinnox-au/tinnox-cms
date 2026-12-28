@@ -671,13 +671,15 @@ export function createMapView(
     const from = container.getBoundingClientRect();
     const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
     const below = Math.max(0, scrollHeight - clientHeight - scrollTop);
-    const notes = boxesOf('offline-note').map(({ left, top, right }) => ({
+    const notes = boxesOf('offline-note').map(({ left, top, right, bottom }) => ({
       left: left - from.left,
       top: top - from.top + below,
       right: right - from.left,
-      // The strip under it as well: a label with its middle there has its badge under the sentence.
-      bottom: Infinity,
+      bottom: bottom - from.top + below,
     }));
+    // For a shop the strip under it as well: a label with its middle there has its badge under the
+    // sentence. A symbol there is in sight.
+    const notesOfShop = notes.map((note) => ({ ...note, bottom: Infinity }));
     const [tag] = boxesOf('offline-tag');
     const isUnderTag = (element: HTMLElement) => {
       const { left, top, right, bottom } = element.getBoundingClientRect();
@@ -702,7 +704,7 @@ export function createMapView(
         x <= container.clientWidth &&
         y >= 0 &&
         y <= container.clientHeight &&
-        ![...over, ...(emergency ? [] : notes)].some(
+        ![...over, ...(emergency ? [] : label.widthM === null ? notes : notesOfShop)].some(
           (box) => x > box.left && x < box.right && y > box.top && y < box.bottom,
         ) &&
         (emergency || !isUnderTag(label.marker.element));
