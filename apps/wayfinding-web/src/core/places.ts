@@ -4,6 +4,7 @@ import {
   WAYFINDING_V2_PLACE_KINDS,
   isWayfindingEmergencyKind,
   wayfindingEmergencyLabel,
+  wayfindingPlaceNameKey,
   wayfindingRefKey,
   type WayfindingCategoryV2,
   type WayfindingCoordinate,
@@ -283,7 +284,8 @@ function nearestLandmark(
 function withLandmarks(places: readonly PlaceEntry[]): readonly PlaceEntry[] {
   const hinted = new Map<PlaceEntry, PlaceEntry>();
   for (const level of grouped(places, (p) => p.levelRef).values()) {
-    const names = grouped(level, (p) => p.name.toLowerCase());
+    // Names that look the same on the page are the same name here.
+    const names = grouped(level, (p) => wayfindingPlaceNameKey(p.name));
     if (names.size === level.length) continue;
     const landmarks: PlaceEntry[] = [];
     const twins: PlaceEntry[][] = [];

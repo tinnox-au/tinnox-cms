@@ -205,6 +205,48 @@ describe('landmarks for places listed alike', () => {
     ).toEqual(['Ground', 'Ground', 'Ground · near Bean Theory']);
   });
 
+  it('gives none of three twins the landmark all three share', () => {
+    expect(
+      details(twin(1, 0), twin(2, 4), twin(3, 8), place('Shared', 'library', at(2, 0))),
+    ).toEqual(['Ground', 'Ground', 'Ground']);
+  });
+
+  it.each([
+    ['a doubled space', 'Food Court', 'Food  Court'],
+    ['a no-break space', 'Food Court', 'Food\u00a0Court'],
+    ['a composed accent', 'Cafe\u0301', 'Caf\u00e9'],
+  ])('takes names that look the same for one name: %s', (_, one, other) => {
+    const twins = [twin(1, 0), twin(2, 100)];
+    const marks = [place('West', 'gate', at(3, 0)), place('East', 'gate', at(97, 0))];
+    twins[0]!.properties.name = one;
+    twins[1]!.properties.name = other;
+    expect(details(...twins, ...marks).sort()).toEqual([
+      'Ground · near East',
+      'Ground · near West',
+    ]);
+    // As landmarks, the two would send both twins to the same words.
+    const same = [place(one, 'cafe', at(1, 0)), place(other, 'cafe', at(99, 0))];
+    same[1]!.properties.ref = 'other';
+    expect(details(twin(1, 0), twin(2, 100), ...same)).toEqual(['Ground', 'Ground']);
+  });
+
+  it('looks in the box beyond when a landmark there can only tie', () => {
+    const metre = 1 / geometry.distanceBetweenM([0, 0], [0, 1]);
+    const here = twin(1, 0);
+    here.geometry.coordinates = [0, 0];
+    const north = (name: string, metres: number) => place(name, 'office', [0, metres * metre]);
+    const marks = [
+      ...[10, 20, 30, 40, 45].map((m, n) => north(n === 0 ? 'Beta' : `South ${String(m)}`, -m)),
+      ...[10, 20, 30, 40, 45].map((m, n) => north(n === 0 ? 'Alpha' : `North ${String(m)}`, m)),
+    ];
+    const names = (flip: 1 | -1) => {
+      for (const mark of marks) mark.geometry.coordinates[1] *= flip;
+      return details(here, twin(2, 5000), ...marks);
+    };
+    expect(names(1)[0]).toBe('Ground · near Alpha');
+    expect(names(-1)[0]).toBe('Ground · near Alpha');
+  });
+
   it('uses straight-line metres, including 50 m but nothing further', () => {
     // Start at latitude zero to put a landmark exactly on the boundary, without rounding.
     const metre = 1 / geometry.distanceBetweenM([0, 0], [0, 1]);
