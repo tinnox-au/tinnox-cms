@@ -69,6 +69,8 @@ export const SESSION_LIMITS = Object.freeze({
   staleAfterMs: 10_000,
   /** A fix whose accuracy radius is larger than this is "GPS is weak", and never "arrived". */
   weakAccuracyM: 30,
+  /** The furthest place the position is described by. */
+  nearPlaceM: 30,
   /**
    * A fix whose accuracy radius is larger than this is too rough to use: no route starts from it
    * and it never says "arrived". With Precise Location off, iOS gives a deliberately blurred
@@ -290,8 +292,8 @@ export interface SessionState {
   readonly mode: TravelMode;
   /** The vehicle's height in metres, asked once; null until given. */
   readonly heightM: number | null;
-  /** True when the height given is too low to be a vehicle's: it was probably not in metres. */
-  readonly heightTooLow: boolean;
+  /** What was wrong with the height when its field was left; null while it is typed. */
+  readonly heightFault: HeightFault | null;
   /** The level the map shows, by reference. */
   readonly shownLevel: string | null;
   /** The step highlighted on the map, an index into the route's steps. */
@@ -339,6 +341,8 @@ export type SessionEvent =
   | { readonly type: 'mode_chosen'; readonly mode: TravelMode; readonly at?: number }
   /** The vehicle's height as typed; null or anything but a usable height clears it. */
   | { readonly type: 'height_set'; readonly heightM: number | null; readonly at?: number }
+  /** The height's field was left, with this wrong with what is in it. */
+  | { readonly type: 'height_left'; readonly fault: HeightFault | null }
   | { readonly type: 'level_shown'; readonly ref: string }
   | { readonly type: 'step_selected'; readonly index: number | null }
   /** The driver asked for the position (or the page came back and started watching again). */
@@ -368,7 +372,7 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   nearest: null,
   mode: 'walk',
   heightM: null,
-  heightTooLow: false,
+  heightFault: null,
   shownLevel: null,
   selectedStep: null,
   routeKey: null,
@@ -505,6 +509,9 @@ export function isArrival(
   );
 }
 
+/** Nothing typed, no number, or a height this map has no routes for. */
+export type HeightFault = 'blank' | 'malformed' | 'range';
+
 /** No vehicle is lower than this: a height under it was probably not typed in metres. */
 export const MIN_VEHICLE_HEIGHT_M = 1.5;
 
@@ -518,23 +525,26 @@ export function usableHeight(heightM: number | null): number | null {
     : null;
 }
 
-/** True for a height above 0 and below `MIN_VEHICLE_HEIGHT_M`: asked in the wrong unit, maybe. */
-export function heightTooLow(heightM: number | null): boolean {
-  return (
-    heightM !== null && Number.isFinite(heightM) && heightM > 0 && heightM < MIN_VEHICLE_HEIGHT_M
-  );
-}
-
 /**
  * A height as typed: "4.2", "4,2" or " 4.20 " in metres, or null for empty text, zero and
  * anything that is not a plain decimal number (no units, no exponent). Whether it is a usable
- * height is for `usableHeight` and `heightTooLow`.
+ * height is for `usableHeight`.
  */
 export function parseHeightText(text: string): number | null {
   const plain = text.trim().replace(',', '.');
   if (!/^\d{1,2}(?:\.\d{1,3})?$|^\.\d{1,3}$/.test(plain)) return null;
   const value = Number(plain);
   return value > 0 ? value : null;
+}
+
+/** What is wrong with a height as typed; null for one that is used. */
+export function heightFault(text: string): HeightFault | null {
+  if (text.trim() === '') return 'blank';
+  if (usableHeight(parseHeightText(text)) !== null) return null;
+  const digits = text.trim().replace(',', '.');
+  return /^\d*\.?\d+$/.test(digits) && usableHeight(Number(digits)) === null
+    ? 'range'
+    : 'malformed';
 }
 
 function profileOf(mode: TravelMode, heightM: number | null): WayfindingProfileV2 | null {
@@ -957,7 +967,7 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
           fallbackRef: site.kiosk?.ref ?? null,
           destinationRef: null,
           nearest: null,
-          heightTooLow: false,
+          heightFault: null,
           // A map of roads alone has no path to walk: it opens on the vehicle's route.
           mode: site.walkable ? 'walk' : 'vehicle',
           shownLevel: site.opening?.ref ?? null,
@@ -1047,12 +1057,13 @@ export function reduceSession(state: SessionState, event: SessionEvent): Session
       return event.mode === state.mode
         ? state
         : withPlan(withWaysOf({ ...state, mode: event.mode }, state, event.at), state);
+    case 'height_left':
+      return { ...state, heightFault: event.fault };
     case 'height_set': {
       const heightM = usableHeight(event.heightM);
-      const tooLow = heightTooLow(event.heightM);
-      return heightM === state.heightM && tooLow === state.heightTooLow
+      return heightM === state.heightM && state.heightFault === null
         ? state
-        : withPlan(withWaysOf({ ...state, heightM, heightTooLow: tooLow }, state, event.at), state);
+        : withPlan(withWaysOf({ ...state, heightM, heightFault: null }, state, event.at), state);
     }
     case 'level_shown': {
       const level = levelOf(state.site, event.ref);
@@ -1185,6 +1196,13 @@ export interface SessionView {
   readonly positionAlert: string | null;
   /** Accuracy and age of the last fix. Not announced: it changes every second. */
   readonly positionDetail: string | null;
+  /** What is wrong with the vehicle's height, for its field; null when nothing is. */
+  readonly heightError: string | null;
+  /**
+   * Where the dot is, by the nearest place of the level on screen, as parts; null with no dot, a
+   * poor position or no place near. Not announced: it changes as the visitor walks.
+   */
+  readonly positionNear: readonly TextPart[] | null;
   /** What the wake lock means for the screen, once the position is asked for. */
   readonly wakeLockNote: string | null;
   readonly startRef: string | null;
@@ -1401,9 +1419,14 @@ export function noRouteWords(
   return partsText(noRouteParts(reason, end, context));
 }
 
-/** Said when a vehicle's height is asked for, and when what was typed cannot be one. */
+/** Said while a vehicle's height is needed. What is wrong with one is said at its field, once. */
 const HEIGHT_ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
-const HEIGHT_TOO_LOW = 'Is that in metres? A vehicle is at least 1.5 m high.';
+/** Said at the field. Never that another height would do: a route for it would be a wrong one. */
+const HEIGHT_FAULTS: Readonly<Record<HeightFault, string>> = {
+  blank: 'Enter the height of your vehicle in metres, for example 4.2.',
+  malformed: 'That is not a height in metres. Write only a number, for example 4.2.',
+  range: `This map has routes only for vehicles from ${MIN_VEHICLE_HEIGHT_M} to ${WAYFINDING_V2_LIMITS.maxHeightM} m high. Check that the height is in metres. For any other vehicle, ask the staff before you drive.`,
+};
 
 /** Said where the nearest of a kind cannot be worked out from the phone's position. */
 const POSITION_NOT_USED = 'Your position could not be used. Choose where you are.';
@@ -1433,9 +1456,7 @@ function nearestParts(
       state.start === null
         ? 'Choose where you are.'
         : profileOf(state.mode, state.heightM) === null
-          ? state.heightTooLow
-            ? HEIGHT_TOO_LOW
-            : HEIGHT_ASKED
+          ? HEIGHT_ASKED
           : origin !== null
             ? // A place was named from a position, and none can be for these ways: not a wait.
               POSITION_NOT_USED
@@ -1538,7 +1559,7 @@ function planParts(state: SessionState, now: number): { status: Parts; detail: P
     case 'needs_height':
       return {
         status: routeTo,
-        detail: P(state.heightTooLow ? HEIGHT_TOO_LOW : HEIGHT_ASKED),
+        detail: P(HEIGHT_ASKED),
       };
     case 'needs_position':
       return {
@@ -1648,9 +1669,42 @@ function planParts(state: SessionState, now: number): { status: Parts; detail: P
   }
 }
 
+/**
+ * The dot in words, for who does not see it. Only a distance: a way there is the route's to say. By
+ * the deciding fix, so that one borderline fix does not take the words away.
+ */
+function nearWords(
+  site: Site,
+  { fix: newest, decidingFix }: SessionState,
+  level: LevelEntry,
+  now: number,
+): Parts | null {
+  if (newest === null || isStale(newest, now) || isIndoors(site, newest, level.ref)) return null;
+  const fix = decidingFix ?? newest;
+  if (fix.accuracyM > SESSION_LIMITS.weakAccuracyM) return null;
+  const key = wayfindingRefKey(level.ref);
+  const [nearest] = site.places
+    .filter((place) => wayfindingRefKey(place.levelRef) === key)
+    .map(({ name, lon, lat }) => ({
+      name,
+      awayM: distanceBetweenM([lon, lat], [fix.lon, fix.lat]),
+    }))
+    .sort((a, b) => a.awayM - b.awayM);
+  if (nearest === undefined || nearest.awayM > SESSION_LIMITS.nearPlaceM) return null;
+  return P(
+    nearest.awayM <= fix.accuracyM
+      ? 'Your position is at or near '
+      : `Your position is about ${formatMetres(nearest.awayM)} from `,
+    N(nearest.name),
+    `, give or take ${formatMetres(fix.accuracyM)}.`,
+    ...(site.levels.length > 1 ? [' GPS does not show which level you are on.'] : []),
+  );
+}
+
 const NO_DRAWING: LevelDrawing = Object.freeze({ routeLines: [], changePoints: [], step: null });
 
-export function viewSession(state: SessionState, now: number): SessionView {
+/** `mapDrawn` is false where the page has no map: no level is then on screen, and no dot. */
+export function viewSession(state: SessionState, now: number, mapDrawn = true): SessionView {
   const { status, detail } = statusParts(state, now);
   const position = positionLines(state, now);
   const site = state.site;
@@ -1669,8 +1723,19 @@ export function viewSession(state: SessionState, now: number): SessionView {
     wayfindingRefKey(shown.ref) === wayfindingRefKey(positionLevel)
       ? state.fix
       : null;
+  const wordsLevel = mapDrawn && fix === null ? null : levelOf(site, positionLevel ?? null);
   const indoors =
     site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
+  const marker: MarkerView | null =
+    fix === null
+      ? null
+      : {
+          lon: fix.lon,
+          lat: fix.lat,
+          accuracyM: fix.accuracyM,
+          stale: isStale(fix, now),
+          indoors: site !== null && isIndoors(site, fix, positionLevel ?? null),
+        };
   const route = plan.kind === 'route' ? plan : null;
   const longer = withStepsM(plan);
   return {
@@ -1690,7 +1755,12 @@ export function viewSession(state: SessionState, now: number): SessionView {
       (state.tracking === 'on' && indoors && state.fix !== null && !isStale(state.fix, now)
         ? 'You are indoors. GPS is not reliable inside a building.'
         : null),
+    heightError: state.heightFault === null ? null : HEIGHT_FAULTS[state.heightFault],
     positionDetail: position.detail,
+    positionNear:
+      site === null || wordsLevel === null || state.tracking !== 'on'
+        ? null
+        : nearWords(site, state, wordsLevel, now),
     wakeLockNote: wakeLockNote(state),
     startRef: startPlace?.ref ?? null,
     startName: start?.kind === 'gps' ? 'Your position' : (startPlace?.name ?? null),
@@ -1721,16 +1791,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
                 ? null
                 : stepOnLevel(route.steps[state.selectedStep], shown.ref),
           },
-    marker:
-      fix === null
-        ? null
-        : {
-            lon: fix.lon,
-            lat: fix.lat,
-            accuracyM: fix.accuracyM,
-            stale: isStale(fix, now),
-            indoors: site !== null && isIndoors(site, fix, positionLevel ?? null),
-          },
+    marker,
     trail:
       fix === null || state.trail.length < 2
         ? []

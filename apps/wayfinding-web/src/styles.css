@@ -353,7 +353,8 @@ button:disabled {
   margin-top: 0.5rem;
 }
 
-.height-field label {
+.height-field label,
+.search-label {
   display: block;
   margin: 0.25rem 0;
   font-size: 0.9375rem;
@@ -370,6 +371,19 @@ button:disabled {
   background: var(--bg);
   color: var(--fg);
   font: inherit;
+}
+
+.height-field input[aria-invalid] {
+  border: 2px solid var(--warn-fg);
+}
+
+.height-error {
+  margin: 0.375rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-weight: 600;
 }
 
 /* The map, with the level pills over it. */
@@ -431,7 +445,7 @@ button:disabled {
 }
 
 .map-message {
-  margin: 0;
+  margin: 0.5rem 0 0;
   padding: 0.75rem 1rem;
   background: var(--panel);
 }
@@ -510,9 +524,28 @@ button:disabled {
   box-shadow: 0 -4px 14px var(--shadow);
 }
 
+/* No map to lie over. */
+.map-panel[hidden] + .sheet {
+  margin-top: 0;
+}
+
 /* The sheet lies over the map's lowest 1.125rem: the zoom buttons stand clear of it. */
 .map .maplibregl-ctrl-bottom-right {
   bottom: 1.125rem;
+}
+
+/*
+ * The map itself with the keyboard's focus. An outline round it would be cut off with the rest of
+ * what leaves its box, so the ring is drawn inside, over the drawing, and in two colours that
+ * stand out from one another, whatever part of the map is under them.
+ */
+.map:has(.maplibregl-canvas:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 1.125rem;
+  border: 3px solid var(--focus);
+  box-shadow: inset 0 0 0 2px var(--bg);
+  pointer-events: none;
 }
 
 .status {
@@ -721,9 +754,13 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Clear of the ring round the box. */
+.search-label {
+  margin: 0.625rem 0 0.5rem;
+}
+
 .search-field {
   position: relative;
-  margin-top: 0.625rem;
 }
 
 .search-icon {
@@ -745,11 +782,6 @@ button:disabled {
   background: var(--panel);
   color: var(--fg);
   font: inherit;
-}
-
-.picker-search::placeholder {
-  color: var(--muted);
-  opacity: 1;
 }
 
 /* Two columns while each is 8.5rem or more, never three; one where they would be narrower. */
@@ -989,11 +1021,6 @@ button:disabled {
   display: block;
 }
 
-/* No map to lie over. */
-.map-head:has(~ .map[hidden]) .offline-tag {
-  display: none;
-}
-
 /* "About this map": a quiet panel at the foot of the sheet. */
 .about {
   margin-top: 0.75rem;
@@ -1131,17 +1158,21 @@ button:disabled {
     background: var(--page);
   }
 
+  /*
+   * The sheet scrolls in what the rest of the panel leaves it, and that is never less than 8rem:
+   * with large text the panel is then taller than the screen, and the page scrolls, the map with it.
+   */
   .app {
     display: grid;
     grid-template-columns: 24rem minmax(0, 1fr);
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(8rem, 1fr) auto;
     grid-template-areas:
       'masthead map'
       'trip map'
       'sheet map'
       'actions map';
-    height: 100vh;
-    height: 100dvh;
+    min-height: 100vh;
+    min-height: 100dvh;
   }
 
   .masthead {
@@ -1152,6 +1183,11 @@ button:disabled {
     grid-area: trip;
     padding: 1rem 1rem 0;
     background: var(--bg);
+  }
+
+  /* In wide letters the three ways of travelling need a little of the panel's margin for one row. */
+  .chips {
+    margin-right: -0.75rem;
   }
 
   .map-panel {
@@ -1166,6 +1202,8 @@ button:disabled {
 
   .sheet {
     grid-area: sheet;
+    /* Its row is what is left over, and never as tall as all it holds. */
+    contain: size;
     margin: 0;
     overflow-y: auto;
     border: 0;
@@ -1174,7 +1212,8 @@ button:disabled {
   }
 
   /* Beside the map here, not over its foot. */
-  .map .maplibregl-ctrl-bottom-right {
+  .map .maplibregl-ctrl-bottom-right,
+  .map:has(.maplibregl-canvas:focus-visible)::after {
     bottom: 0;
   }
 
@@ -1228,6 +1267,8 @@ button:disabled {
   }
 
   .offline-note {
+    position: sticky;
+    bottom: 1rem;
     z-index: 1;
     grid-area: map;
     place-self: end start;

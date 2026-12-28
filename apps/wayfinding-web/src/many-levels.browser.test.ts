@@ -49,7 +49,14 @@ it.each([
       checked: checked.checked,
       warnings: [],
     },
-    { createMapView: () => ({ show: vi.fn(), recentre: vi.fn(), focusStep: vi.fn() }) },
+    {
+      createMapView: () => ({
+        show: vi.fn(),
+        recentre: vi.fn(),
+        focusStep: vi.fn(),
+        setChoosable: vi.fn(),
+      }),
+    },
   );
   await vi.waitFor(() => expect(document.querySelectorAll('.level')).toHaveLength(30));
 

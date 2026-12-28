@@ -45,8 +45,20 @@
   align-items: center;
   gap: 0.125rem;
   max-width: 6.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
   pointer-events: none;
   text-align: center;
+  /* What scrolls to it leaves its ring in sight. */
+  scroll-margin: 6px;
+}
+
+/* The page's own ring, with a second colour inside it: the map under it can be of any colour. */
+.map-shop:focus-visible,
+.map-amenity:focus-visible {
+  border-radius: 0.25rem;
+  box-shadow: 0 0 0 3px var(--bg);
 }
 
 /* A shop's label is no wider than its shop (map-view.ts sets the room for the zoom). */
@@ -81,6 +93,10 @@
   background: var(--map-fill, var(--map-default-fill));
   box-shadow: 0 0 0 1.5px var(--map-ink, var(--map-default-ink));
   font-size: 0.9rem;
+}
+
+.map-letters::before {
+  content: attr(data-letters);
 }
 
 .map-shop__logo {

@@ -40,6 +40,7 @@ import {
   NOT_A_SHOP,
   ROUTE_ARROW_IMAGE,
   routeColours,
+  STEP_ARROW_IMAGE,
   SHOP_DOOR_M,
   wayfindingStyle,
   type Palette,
@@ -115,7 +116,12 @@ export interface MapView {
   recentre(view: SessionView): void;
   /** Fits the map to the chosen step's line, when it is on the level on screen. */
   focusStep(view: SessionView): void;
+  /** Which places a press can choose now: the buttons of the others say that they cannot be. */
+  setChoosable(choosable: (ref: string) => boolean): void;
 }
+
+/** How far the ring round what has the focus reaches, in pixels: its offset and its width. */
+const FOCUS_RING_PX = 6;
 
 /** Room kept between a shop's label and its walls, in pixels. */
 const LABEL_INSET_PX = 8;
@@ -213,17 +219,21 @@ export function createMapView(
     if (!drawn) onFailed?.();
   });
   view.addControl(zoomControl(), 'bottom-right');
-  // The arrow along the route, drawn in code: the style names no sprite, so nothing is fetched.
-  const addArrow = () => {
-    if (!view.hasImage(ROUTE_ARROW_IMAGE)) {
-      view.addImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing), {
-        pixelRatio: 2,
-      });
+  // The arrows along the route and the chosen step, drawn in code: the style names no sprite, so
+  // nothing is fetched.
+  const arrowImages = () => {
+    const { casing, stepArrow } = routeColours(palette());
+    return [
+      [ROUTE_ARROW_IMAGE, drawRouteArrow(casing)],
+      [STEP_ARROW_IMAGE, drawRouteArrow(stepArrow)],
+    ] as const;
+  };
+  const addArrows = () => {
+    for (const [id, image] of arrowImages()) {
+      if (!view.hasImage(id)) view.addImage(id, image, { pixelRatio: 2 });
     }
   };
-  view.on('styleimagemissing', (event: { id: string }) => {
-    if (event.id === ROUTE_ARROW_IMAGE) addArrow();
-  });
+  view.on('styleimagemissing', addArrows);
 
   // Every place has a marker (a shop's badge and name, or an amenity's symbol), its text set with
   // textContent, needing no glyphs; only those of the level on screen are shown, by the size of
@@ -281,6 +291,16 @@ export function createMapView(
       shown: null,
     });
     onMap.addTo(view);
+    // Enter, Space or a screen reader: a finger or a mouse presses the map (below), which must not
+    // take this for a press on what is drawn at its corner.
+    marker.element.addEventListener('click', (event) => {
+      event.stopPropagation();
+      onPlaceTapped(place.properties.ref);
+    });
+    marker.element.addEventListener('keydown', (event) => goAlong(event, marker.element));
+    marker.element.addEventListener('focus', () => {
+      if (!keeping) bringIntoSight(marker.element);
+    });
   }
   const placesOnLevel = new Map<string, number>();
   for (const label of labels.values()) {
@@ -350,12 +370,12 @@ export function createMapView(
     });
   };
   /**
-   * The padding for a route, with room for its start's name beside a line for no internet, as far
-   * as the map has it. The name is taken as it will be drawn: as large as the phone's letters make
-   * it at the zoom of the fit. The destination comes first: the trip's card names the start.
+   * The padding for a route, with room for the names of its two ends beside a line for no internet,
+   * as far as the map has it. A name is taken as it will be drawn: as large as the phone's letters
+   * make it at the zoom of the fit. The destination comes first: the trip's card names the start.
    */
   const routePadding = (target: SessionView, bounds: Bounds): Insets => {
-    const inset = padding();
+    let inset = padding();
     const from = container.getBoundingClientRect();
     const lines = offlineLines()
       .filter((line) => boxesMeet(line, from))
@@ -365,31 +385,37 @@ export function createMapView(
         right: right - from.left,
         bottom: bottom - from.top,
       }));
-    const start =
-      target.startRef === null ? undefined : labels.get(wayfindingRefKey(target.startRef));
-    if (lines.length === 0 || start === undefined || target.shownLevelRef === null) return inset;
-    if (start.levelKey !== wayfindingRefKey(target.shownLevelRef)) return inset;
-    const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
-    const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
-      padding: { ...inset, left, right },
-      bearing: 0,
-      maxZoom: ROUTE_MAX_ZOOM,
-    })?.zoom;
-    if (zoom === undefined) return inset;
-    const [[west, south], [east, north]] = bounds;
-    const perDegree = (512 * 2 ** zoom) / 360;
-    setLabels(target, zoom);
-    const { offsetWidth: wide, offsetHeight: high } = start.marker.element;
-    setLabels(target);
-    // Where the start is once the map is fitted, from the map's top left.
-    const [lon, lat] = start.anchor;
-    const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
-    const y =
-      (inset.top + from.height - inset.bottom) / 2 -
-      ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
-    const up = start.widthM === null ? y : y - high / 2;
-    const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
-    return roomBeside(inset, shiftClear(name, lines, from.height), from.height);
+    if (lines.length === 0 || target.shownLevelRef === null) return inset;
+    const shownLevel = wayfindingRefKey(target.shownLevelRef);
+    for (const ref of [target.destinationRef, target.startRef]) {
+      const end = ref === null ? undefined : labels.get(wayfindingRefKey(ref));
+      if (end?.levelKey !== shownLevel) continue;
+      const [left, right] = [inset.left + ROUTE_SIDE_ROOM, inset.right + ROUTE_SIDE_ROOM];
+      const zoom = view.cameraForBounds(asLngLatBounds(bounds), {
+        padding: { ...inset, left, right },
+        bearing: 0,
+        maxZoom: ROUTE_MAX_ZOOM,
+      })?.zoom;
+      if (zoom === undefined) return inset;
+      const [[west, south], [east, north]] = bounds;
+      const perDegree = (512 * 2 ** zoom) / 360;
+      let [wide, high] = [0, 0];
+      keepFocus(false, () => {
+        setLabels(target, zoom);
+        ({ offsetWidth: wide, offsetHeight: high } = end.marker.element);
+        setLabels(target);
+      });
+      // Where this end is once the map is fitted, from the map's top left.
+      const [lon, lat] = end.anchor;
+      const x = (left + from.width - right) / 2 + (lon - (west + east) / 2) * perDegree;
+      const y =
+        (inset.top + from.height - inset.bottom) / 2 -
+        ((lat - (south + north) / 2) * perDegree) / Math.cos((lat * Math.PI) / 180);
+      const up = end.widthM === null ? y : y - high / 2;
+      const name = { left: x - wide / 2, top: up, right: x + wide / 2, bottom: up + high };
+      inset = roomBeside(inset, shiftClear(name, lines, from.height), from.height);
+    }
+    return inset;
   };
   // True while the view is the page's own fit, not one the visitor panned or zoomed: then a
   // change of the map's size fits again.
@@ -501,10 +527,11 @@ export function createMapView(
   };
 
   /**
-   * What the zoom buttons, the level pills and the sheet cover, in pixels of the map, for the
-   * symbols, whose middles are SIGN_MIDDLE_PX under the places they are reckoned by.
+   * What the zoom buttons, the level pills and the sheet cover, in pixels of the map, `up` from
+   * where it is: for the symbols, whose middles are SIGN_MIDDLE_PX under the places they are
+   * reckoned by.
    */
-  const coveredForSigns = (): LabelBox[] => {
+  const covered = (up: number): LabelBox[] => {
     const from = container.getBoundingClientRect();
     return [
       container.querySelector('.map-zoom'),
@@ -515,9 +542,9 @@ export function createMapView(
       const { left, top, right, bottom } = node.getBoundingClientRect();
       return {
         left: left - from.left,
-        top: top - from.top - SIGN_MIDDLE_PX,
+        top: top - from.top - up,
         right: right - from.left,
-        bottom: bottom - from.top - SIGN_MIDDLE_PX,
+        bottom: bottom - from.top - up,
       };
     });
   };
@@ -579,7 +606,7 @@ export function createMapView(
     const placed = placeSigns(
       signs,
       spots.filter(({ rank }) => rank < 0),
-      signs.length === 0 ? [] : coveredForSigns(),
+      signs.length === 0 ? [] : covered(SIGN_MIDDLE_PX),
     );
     const placedById = new Map(placed.map((spot) => [spot.id, spot]));
     for (const { id, x, y } of signs) {
@@ -618,11 +645,116 @@ export function createMapView(
     }
   };
 
+  /** Where a label that is shown is drawn, in pixels of the map: its badge, or its symbol. */
+  const spotOf = (label: Label): { readonly x: number; readonly y: number } => {
+    const point = view.project(label.anchor);
+    const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
+    return { x: point.x + label.moved[0], y: point.y + label.moved[1] + down };
+  };
+
+  // The places on the map with a keyboard: one of those in sight is the stop of the Tab key, and
+  // the arrow keys go to the next to that side.
+  let tabStop: HTMLElement | null = null;
+  const setTabStop = (element: HTMLElement | null) => {
+    if (tabStop !== null) tabStop.tabIndex = -1;
+    tabStop = element;
+    if (tabStop !== null) tabStop.tabIndex = 0;
+  };
+  const inSight = () => {
+    const over = covered(0);
+    // The line for no internet covers what is not an emergency symbol. Held at the screen's foot, it
+    // comes down with the page: what it covers at the page's end cannot be brought clear of it.
+    const from = container.getBoundingClientRect();
+    const { scrollHeight, clientHeight, scrollTop } = document.documentElement;
+    const below = Math.max(0, scrollHeight - clientHeight - scrollTop);
+    const lines = offlineLines().map(({ left, top, right, bottom }) => ({
+      left: left - from.left,
+      top: top - from.top + below,
+      right: right - from.left,
+      bottom: bottom - from.top + below,
+    }));
+    return [...labels.values()].flatMap((label) => {
+      if (label.shown === null || label.shown === 'none') return [];
+      const spot = spotOf(label);
+      const { x } = spot;
+      // Any other symbol hangs from its place as well, and is tapped there (below).
+      const hangs = label.widthM === null && !isWayfindingEmergencyKind(label.kind);
+      const y = spot.y + (hangs ? SIGN_MIDDLE_PX : 0);
+      const seen =
+        x >= 0 &&
+        x <= container.clientWidth &&
+        y >= 0 &&
+        y <= container.clientHeight &&
+        ![...over, ...(isWayfindingEmergencyKind(label.kind) ? [] : lines)].some(
+          (box) => x > box.left && x < box.right && y > box.top && y < box.bottom,
+        );
+      return seen ? [{ element: label.marker.element, x, y }] : [];
+    });
+  };
+  const goAlong = (event: KeyboardEvent, from: HTMLElement) => {
+    const [axis, step] =
+      event.key === 'ArrowRight'
+        ? (['x', 1] as const)
+        : event.key === 'ArrowLeft'
+          ? (['x', -1] as const)
+          : event.key === 'ArrowDown'
+            ? (['y', 1] as const)
+            : event.key === 'ArrowUp'
+              ? (['y', -1] as const)
+              : [null, 0];
+    if (axis === null || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    // The map would pan.
+    event.preventDefault();
+    event.stopPropagation();
+    const other = axis === 'x' ? 'y' : 'x';
+    const order = inSight().sort((a, b) => a[axis] - b[axis] || a[other] - b[other]);
+    const next = order[order.findIndex(({ element }) => element === from) + step]?.element;
+    if (next === undefined) return;
+    setTabStop(next);
+    next.focus({ preventScroll: true });
+  };
+  /** The page scrolled so that a place with the focus is seen, whatever of the map is not. */
+  const bringIntoSight = (element: HTMLElement) => {
+    container.scrollIntoView({ block: 'nearest' });
+    // The map can be taller than the screen, and is then not moved by that.
+    element.scrollIntoView({ block: 'nearest' });
+    if (element.classList.contains('is-emergency')) return;
+    const box = element.getBoundingClientRect();
+    const line = offlineLines().find((over) => boxesMeet(over, box));
+    if (line !== undefined) window.scrollBy(0, box.bottom + FOCUS_RING_PX - line.top);
+  };
+  let keeping = false;
+  /**
+   * Sets labels, and keeps the focus of one of them. Who had it is read first: a browser takes it
+   * from a hidden element as soon as the page is laid out. A place that is gone gives it to the
+   * map; with the map at rest, one that is out of sight does as well, and one in sight is the stop
+   * of the Tab key.
+   */
+  const keepFocus = (atRest: boolean, set: () => void) => {
+    const held = [...labels.values()].find(
+      ({ marker }) => marker.element === document.activeElement,
+    )?.marker.element;
+    set();
+    const seen = atRest ? inSight().map(({ element }) => element) : [];
+    if (held !== undefined) {
+      const gone = held.hidden || (atRest && !seen.includes(held));
+      const holder = gone ? view.getCanvas() : held;
+      keeping = true;
+      if (document.activeElement !== holder) holder.focus({ preventScroll: true });
+      keeping = false;
+    }
+    if (!atRest) return;
+    const stop = held ?? tabStop;
+    setTabStop(seen.find((element) => element === stop) ?? seen[0] ?? null);
+  };
+  const relabel = (target: SessionView, atRest: boolean) =>
+    keepFocus(atRest, () => setLabels(target));
+
   const draw = (target: SessionView) => {
     const live = view.getSource<GeoJSONSource>(LIVE_SOURCE);
     if (live === undefined) return;
     if (target.shownLevelRef !== null && target.shownLevelRef !== drawnLevel) {
-      const data = levelFeatures(map, target.shownLevelRef);
+      const data = levelFeatures(map, target.shownLevelRef, placeOfArea);
       for (const name of LEVEL_SOURCES) {
         // The collections are built by levelFeatures as plain GeoJSON.
         void view.getSource<GeoJSONSource>(name)?.setData(data[name]);
@@ -643,10 +775,7 @@ export function createMapView(
     for (const [id, label] of labels) {
       if (label.shown === null || label.shown === 'none') continue;
       if (onLine && !isWayfindingEmergencyKind(label.kind)) continue;
-      const point = view.project(label.anchor);
-      const down = isWayfindingEmergencyKind(label.kind) ? SIGN_MIDDLE_PX : 0;
-      const [x, y] = [point.x + label.moved[0], point.y + label.moved[1] + down];
-      spots.push({ id, x, y, rank: 0 });
+      spots.push({ id, ...spotOf(label), rank: 0 });
     }
     const tapped = spotAt(spots, event.point.x, event.point.y);
     const marker = tapped === null ? undefined : labels.get(tapped);
@@ -677,7 +806,7 @@ export function createMapView(
     else if (autoFitted && latest !== null) fit(latest);
   }).observe(container);
 
-  /** The layers and the arrow in the colours of the scheme as it is; nothing with no style. */
+  /** The layers and the arrows in the colours of the scheme as it is; nothing with no style. */
   const repaint = () => {
     if (!styleReady) return;
     for (const [layer, paint] of Object.entries(layerPaint(palette()))) {
@@ -686,18 +815,18 @@ export function createMapView(
         view.setPaintProperty(layer, name as PaintPropertyName, value as PaintPropertyValue);
       }
     }
-    if (view.hasImage(ROUTE_ARROW_IMAGE)) {
-      view.updateImage(ROUTE_ARROW_IMAGE, drawRouteArrow(routeColours(palette()).casing));
+    for (const [id, image] of arrowImages()) {
+      if (view.hasImage(id)) view.updateImage(id, image);
     }
   };
   /** The style is there: what was asked of the map meanwhile is drawn. */
   const onStyleReady = () => {
     styleReady = true;
-    addArrow();
+    addArrows();
     repaint();
     if (latest !== null) {
       draw(latest);
-      setLabels(latest);
+      relabel(latest, true);
     }
     runPendingFit();
   };
@@ -716,19 +845,21 @@ export function createMapView(
     if (labelFrame !== 0) return;
     labelFrame = requestAnimationFrame(() => {
       labelFrame = 0;
-      if (latest !== null) setLabels(latest);
+      if (latest === null) return;
+      relabel(latest, false);
     });
   });
 
   // And once the map has come to rest, for the emergency symbols that something then covers.
   view.on('moveend', () => {
-    if (latest !== null) setLabels(latest);
+    if (latest === null) return;
+    relabel(latest, true);
   });
 
   // A name is measured to be fitted in its shop, so what was measured before the stylesheet came
   // is measured again: else names lie on one another until the visitor zooms.
   stylesheet.addEventListener('load', () => {
-    if (latest !== null) setLabels(latest);
+    if (latest !== null) relabel(latest, !view.isMoving());
   });
 
   darkQuery.addEventListener('change', repaint);
@@ -754,7 +885,7 @@ export function createMapView(
       latest = next;
       if (styleReady) draw(next);
       showDot(next.marker);
-      setLabels(next);
+      relabel(next, !view.isMoving());
     },
     recentre(next) {
       fit(next);
@@ -768,6 +899,12 @@ export function createMapView(
         fitTo(bounds, ROUTE_MAX_ZOOM);
         autoFitted = false;
       });
+    },
+    setChoosable(choosable) {
+      for (const { marker, ref } of labels.values()) {
+        if (choosable(ref)) marker.element.removeAttribute('aria-disabled');
+        else marker.element.setAttribute('aria-disabled', 'true');
+      }
     },
   };
 }

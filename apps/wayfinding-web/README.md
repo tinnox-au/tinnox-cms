@@ -151,8 +151,9 @@ keyboard, or a screen reader.
   come and go; it goes to the first step's level only when the start, the destination or the
   way of travelling changes. North is always up; names appear on the map when zoomed in,
   and a start and destination always. A tap on a place's marker, or inside a shop, chooses it:
-  as the start while the start's picker is open, else as the destination. The lists remain the
-  way to choose by keyboard or screen reader: a marker takes no focus.
+  as the start while the start's picker is open, else as the destination. The markers are
+  buttons too: one stop of the Tab key, the arrow keys between those in sight, Enter or a screen
+  reader's press to choose. A finger or a mouse on one is the map's (it pans from there too).
 - **Directions**: the route's steps as an ordered list, each rendered from the directions'
   `parts` (our words as text, each name from the map in its own bold, quoted element, so a name
   never reads as an instruction; never HTML), with the level it is on. Choosing a step shows its
@@ -161,7 +162,7 @@ keyboard, or a screen reader.
 - **Choose your route**: "Where are you?" (search by name or code, browse by type, and "Use my
   position (GPS)" when a level is outdoors) and "Where are you going?" (the same, without the
   kiosks); then "How are you travelling?": Walking, Avoid steps (step-free), or Vehicle, which
-  asks for the height once, in metres (under 1.5 m it asks "Is that in metres?" and waits). A map of roads alone opens on Vehicle. The page
+  asks for the height once, in metres (one that is no number, or not from 1.5 to 10 m, is said at the field once it is left). A map of roads alone opens on Vehicle. The page
   never routes a vehicle of unknown height. With exactly one kiosk it is the start until another
   is chosen. The driving safety notice is at the top of the page while Vehicle is the way of
   travelling, and hidden from someone on foot.
@@ -396,8 +397,10 @@ Caddy profile, Remove Profile. On the Mac, deleting
   (`offline.browser.test.ts`), and says that it still works and is not to be reloaded, where that
   moves nothing that can be pressed: after everything on the page, and over the map, where a tap on it
   chooses nothing that it hides.
-- **Accessibility** (CMS-209): `a11y.browser.test.ts` scans the page's main states with axe. The
-  rules and what each scan covers are in `tests/README.md`.
+- **Accessibility** (CMS-209, CMS-243): `a11y.browser.test.ts` scans the page's main states with
+  axe and goes through the page with the Tab key: each stop in sight, with its ring drawn
+  (`focus.test-support.ts`). The rules and what each scan covers are in `tests/README.md`; what an
+  audit found, and what is left, in plan 14.66.
 - **The deployed host** (step 2.6): `{$MAP_HOST}` of `infra/deploy/Caddyfile` serves the public
   build from the web image and forwards exactly `/map/v1/*` to the API. It sends the whole policy
   and the other headers on every answer of the page and its files, the worker's file and a 404
