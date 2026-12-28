@@ -3574,7 +3574,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve Stripe's items as recommended, with the small version (S) first?\": \"approve all\" (docs/licence-stripe-design.md section 13, item 28); and 2026-12-24 chat, asked \"Do you take all fourteen as recommended, or only some?\": \"Accept all recommendations\" (the words of item 28 changed that day); and 2026-12-26 chat, asked \"Do you approve both texts, on behalf of TINNOX and with the option for customers who refuse Stripe: \"Approve both\", or tell me what to change?\": \"Approve both\" (told that one unpaid period can follow another until staff withdraw the offer); and 2026-12-27 chat, \"Take all nine\" (the last three sentences, on blocking the staff commands and how to end it); and 2026-12-28 chat, \"Take all thirteen\" (in the last sentence, that the server's ports are closed first)",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-stripe-design.md:738",
+      "source": "docs/licence-stripe-design.md:740",
       "controls": [
         "B26.10"
       ],
@@ -3591,7 +3591,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve Stripe's items as recommended, with the small version (S) first?\": \"approve all\" (docs/licence-stripe-design.md section 13, item 29); and 2026-12-28 chat, \"Take all thirteen\" (two sentences new that day: that whoever makes the key reads its rights back, and the invoice that is opened again, and then voided, after its licence)",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-stripe-design.md:739",
+      "source": "docs/licence-stripe-design.md:741",
       "controls": [
         "B26.10"
       ],
@@ -3608,7 +3608,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-18 chat, asked \"Approve Stripe's items as recommended, with the small version (S) first?\": \"approve all\" (docs/licence-stripe-design.md section 13, item 30); and 2026-12-24 chat, asked \"Do you take all fourteen as recommended, or only some?\": \"Accept all recommendations\" (the withdrawn offer, and the customer linked to no organisation); and 2026-12-27 chat, \"Take all ten\" (the reference a licence already has; and, for an invoice that names no offer, an e-mail only when its customer is known: section 6.3 of the design, approved on 2026-12-18, had such an invoice ignored); and 2026-12-28 chat, \"Take all thirteen\" (new that day: as cases of this residual, an invoice that names no offer, one that reads back as not paid, whose message Stripe is asked to repeat, and one whose licence is in another organisation; what a payment leaves in another organisation's activity log; and that the e-mail is tried once), \"Take all three\" (narrower words for what a payment leaves in that log)",
       "acceptedOn": "2026-12-18",
-      "source": "docs/licence-stripe-design.md:740",
+      "source": "docs/licence-stripe-design.md:742",
       "controls": [
         "B26.10"
       ],

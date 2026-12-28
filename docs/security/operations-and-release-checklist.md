@@ -807,6 +807,7 @@ The licence payment phase (`docs/licence-stripe-design.md`, its smaller version 
 - **No real customer goes into Stripe** before every line of "Before the first real customer" in section 8.13 is met.
 - **One offer for the same screens at a time.** Never write one by the month and one by the year for the customer to choose from. A customer who pays by the month has one offer for all its screens.
 - **One open invoice for each offer.** An old unpaid invoice still buys a whole month or year whenever it is paid, so void it before you send another.
+- **Before you void an invoice, look in `licence-list`.** When a licence has its number, the invoice was paid and opened again: do not void it, and do what the end of "A refund" says.
 - **Money goes back only with a credit note** ("A refund", below, which names the one exception).
 - **To send a message again:** in the Stripe Dashboard, find the `invoice.paid` message of that invoice and send it to the CMS again. Stripe allows this for 15 days (sandbox). Never do it for a payment that was or will be refunded in full (giving back the difference of an invoice made out for too much, below, is another matter): one that was refused because it came too early is taken when its message comes again later.
 - **From an invoice to `licence-list`:** the invoice's customer in Stripe has the organisation's id in its metadata.
@@ -1201,7 +1202,7 @@ CMS-200. It needs the release of section 8.6 and may be the same one. No migrati
 
 **Switch payments off.**
 
-1. In the Stripe Dashboard, void every open invoice of an offer. One that is paid while payments are off gives no licence: grant it by hand (section 7.8).
+1. In the Stripe Dashboard, void every open invoice of an offer, but not one whose number a licence has (the rule about voiding in section 7.8). One that is paid while payments are off gives no licence: grant it by hand (section 7.8).
 2. Delete all of the `STRIPE_` parameters and release. With only some of them deleted the release is refused. It worked when the message of an invoice that has its licence, sent again in Stripe, is answered with 404.
 3. Switch the endpoint off in the Stripe Dashboard. Until then Stripe sends each message again for three days.
 4. Go through the dated list. While an offer is open, the portal and the e-mails go on telling its customer to pay an invoice from Stripe, and the staff reminder no longer comes. For each open offer whose licence ends before payments are back: write to the customer, withdraw the offer, send TINNOX's own invoice, and grant by hand when the money is there.

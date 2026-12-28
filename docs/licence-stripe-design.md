@@ -671,6 +671,8 @@ Not asked as a question of its own, only told to him: the limit adds the lead fi
 - When a payment was taken off a paid invoice, the licence runs on while TINNOX holds the money, and ends only when no money pays for it. A payment that cannot go back on its invoice is refunded itself, the one exception to D2 (7.4; the runbook's section 7.8, the end of "A refund").
 - RES-164 says more narrowly what a payment leaves in another organisation's activity log: only one that names an offer of that organisation leaves more than the reason.
 
+**Asked after the pull request was open, 28 December.** One more staff rule. He answered "Take both" (the other point was not of this phase). Fable 5.2 had not seen it. **DECIDED:** before staff void an invoice they look in `licence-list`. When a licence has its number, the invoice was paid and opened again: it is not voided, and the end of "A refund" says what to do (the rules of the runbook's section 7.8).
+
 **Already decided.** On 2026-12-18 Michael approved all sixteen shared decisions of the later licence phases ("Approve all", given twice that day), each as the decision sheet recommends (section 11.2). The parts of the items below that they settle are marked **DECIDED**; he approved the rest of items 0 to 34 the same day ("approve all", above), with three exceptions: item 3 and the words of item 1 were decided on 26 December; the parts marked 2026-12-24 were decided that day; and what is marked as still to go to him is not decided. Item 35 is DECIDED (26 December). Items 36 to 38 are open.
 
 **0. Which size first.**
