@@ -5,7 +5,7 @@ import type {
   WayfindingVersionDto,
 } from '@tinnox/contracts';
 import { useCallback, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
@@ -68,6 +68,7 @@ import { DeleteMapDialog } from './DeleteMapDialog.tsx';
 import { ExportMapDialog } from './ExportMapDialog.tsx';
 import { ImportMapDialog } from './ImportMapDialog.tsx';
 import { LinkCodeDialog } from './LinkCodeDialog.tsx';
+import { LinkOpensReport } from './LinkOpensReport.tsx';
 import { MapClosures } from './MapClosures.tsx';
 import { MapScreensNotice } from './MapScreensNotice.tsx';
 import { MapDetailsDialog } from './MapDetailsDialog.tsx';
@@ -116,6 +117,8 @@ function changeNote(before: string | null, after: MapView): string {
 export function WayfindingMapPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const showOpens = params.get('opens') === 'day';
   const toast = useToast();
   const session = useSession();
   const on = session.features.wayfinding;
@@ -622,24 +625,52 @@ export function WayfindingMapPage() {
         <Card as="section" flush aria-labelledby="wayfinding-links-title">
           <CardHeader
             id="wayfinding-links-title"
-            title="Links"
-            description="Each link is an address with a code to print. Its opens are counted per day, with no detail of who opened it."
+            title={showOpens ? 'Opens by day' : 'Links'}
+            description={
+              showOpens
+                ? 'Days follow the map’s site time zone, or UTC without a site. Days with no opens are not listed. Revoked links are included.'
+                : 'Each link is an address with a code to print. Its opens are counted per day, with no detail of who opened it.'
+            }
             actions={
-              canLink ? (
+              <>
                 <Button
                   size="sm"
-                  icon={Plus}
                   onClick={() => {
-                    setMakingLink(map);
+                    setParams(showOpens ? {} : { opens: 'day' }, { replace: true });
                   }}
-                  data-testid="wayfinding-make-link"
                 >
-                  Make link
+                  {showOpens ? 'Back to links' : 'Opens by day'}
                 </Button>
-              ) : undefined
+                {!showOpens && canLink && (
+                  <Button
+                    size="sm"
+                    icon={Plus}
+                    onClick={() => {
+                      setMakingLink(map);
+                    }}
+                    data-testid="wayfinding-make-link"
+                  >
+                    Make link
+                  </Button>
+                )}
+              </>
             }
           />
-          {links.length === 0 ? (
+          {showOpens ? (
+            map.siteId !== null && sites.state.status === 'loading' ? (
+              <p className="tx-wf-card-note" role="status">
+                Loading site time zone…
+              </p>
+            ) : map.siteId !== null && sites.state.status === 'error' ? (
+              <ErrorNotice
+                error={sites.state.error}
+                title="The site time zone could not be loaded"
+                onRetry={sites.reload}
+              />
+            ) : (
+              <LinkOpensReport mapId={map.id} zone={siteZone ?? 'UTC'} />
+            )
+          ) : links.length === 0 ? (
             <p className="tx-wf-card-note" data-testid="wayfinding-no-links">
               {guidanceText(MAP_NO_LINKS, mayLink)}
             </p>
@@ -653,7 +684,7 @@ export function WayfindingMapPage() {
               rowTestId={(link) => `wayfinding-link-${link.id}`}
             />
           )}
-          {links.length > 0 && published === null && (
+          {!showOpens && links.length > 0 && published === null && (
             <p className="tx-wf-card-note">
               No version is published, so every link answers that the map cannot be found.
             </p>

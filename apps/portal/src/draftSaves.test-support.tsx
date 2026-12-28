@@ -505,6 +505,9 @@ function serveScreenPage(held: HeldReads<unknown>) {
   vi.mocked(api.patchWorkingHours).mockImplementation(
     (...args) => held.read(...args) as Promise<DisplayDto>,
   );
+  vi.mocked(api.patchDisplaySound).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
 }
 const screenPage = (tab: string | null) => ({
   path: '/screens/:id',
@@ -515,6 +518,11 @@ const screenPage = (tab: string | null) => ({
   answer: (args: readonly unknown[]) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
   unsaved: (screen: RenderResult) => screen.getByTestId('screen-detail-unsaved').query() !== null,
   guard: 'unsaved' as const,
+});
+/** The answer of `PATCH /api/displays/:id/sound`: the screen with the sent part of its sound. */
+const soundAnswer = (args: readonly unknown[]): DisplayDto => ({
+  ...DISPLAY,
+  sound: { ...DISPLAY.sound, ...bodyOf(args, 1) },
 });
 const tabAwayAndBack = (tab: string) => async (screen: RenderResult) => {
   await screen.getByRole('tab', { name: 'Overview' }).click();
@@ -1357,6 +1365,58 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,
       awayAndBack: tabAwayAndBack('Alerts'),
+    },
+    {
+      ...screenPage('sound'),
+      form: 'mute',
+      name: 'the screen page: Sound tab, turning sound on',
+      patch: { sends: ['muted'], movedUnder: HELD_PICK },
+      field: (screen) => screen.getByTestId('screen-detail-sound-on'),
+      formRoot: (screen) => screen.getByTestId('screen-detail-sound'),
+      // The volume is a form of its own.
+      freeWhilePending: ['[data-testid="screen-detail-volume"]'],
+      // The switch saves as it is pressed. Muting sends the same form by a POST with no body
+      // (features/displays/detail/SoundTab.test.tsx).
+      sentByChange: true,
+      change: (screen) => screen.getByTestId('screen-detail-sound-on').click(),
+      changeAgain: (screen) => screen.getByTestId('screen-detail-sound-on').click(),
+      read: (screen) => valueOf(screen.getByTestId('screen-detail-sound-on')),
+      saveButton: (screen) => screen.getByTestId('screen-detail-sound-on'),
+      answer: soundAnswer,
+      unsaved: (screen) => screen.getByText('The sound was not turned on').query() !== null,
+      failureTitle: 'The sound was not turned on',
+      // A setting that was not stored is not shown as set: a screen would seem to have sound.
+      afterFailure: () => 'false',
+      rereads: { endpoint: 'getDisplay' },
+      refreshesPush: false,
+      guard: 'pending',
+      awayAndBack: tabAwayAndBack('Sound'),
+    },
+    {
+      ...screenPage('sound'),
+      form: 'volume',
+      name: 'the screen page: Sound tab, the volume',
+      patch: { sends: ['volume'], movedUnder: HELD_PICK },
+      field: (screen) => screen.getByTestId('screen-detail-volume'),
+      formRoot: (screen) => screen.getByTestId('screen-detail-sound'),
+      // Sound on and off is a form of its own, so a volume on its way never holds back a mute.
+      freeWhilePending: ['[data-testid="screen-detail-sound-on"]'],
+      // The slider saves once it is let go.
+      sentByChange: true,
+      change: (screen) =>
+        userEvent.type(screen.getByTestId('screen-detail-volume'), '{ArrowRight}'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('screen-detail-volume'), '{ArrowRight}'),
+      read: (screen) => valueOf(screen.getByTestId('screen-detail-volume')),
+      saveButton: (screen) => screen.getByTestId('screen-detail-volume'),
+      answer: soundAnswer,
+      unsaved: (screen) => screen.getByText('The volume was not saved').query() !== null,
+      failureTitle: 'The volume was not saved',
+      afterFailure: () => String(DISPLAY.sound.volume),
+      rereads: { endpoint: 'getDisplay' },
+      refreshesPush: false,
+      guard: 'pending',
+      awayAndBack: tabAwayAndBack('Sound'),
     },
     {
       ...screenPage(null),

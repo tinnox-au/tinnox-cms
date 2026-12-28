@@ -48,6 +48,7 @@ import {
   WayfindingClosureListResponseSchema,
   WayfindingLinkDtoSchema,
   WayfindingLinkListResponseSchema,
+  WayfindingLinkOpensResponseSchema,
   WayfindingMapDtoSchema,
   WayfindingMapListResponseSchema,
   WayfindingMapScreensResponseSchema,
@@ -64,6 +65,7 @@ import {
   type DisplayCreateInput,
   type DisplayDto,
   type DisplayPatch,
+  type DisplaySound,
   type EmergencyDetail,
   type EmergencyListResponse,
   type EmergencyTriggerRequest,
@@ -116,6 +118,8 @@ import {
   type WayfindingClosureListResponse,
   type WayfindingLinkCreate,
   type WayfindingLinkDto,
+  type WayfindingLinkOpensQuery,
+  type WayfindingLinkOpensResponse,
   type WayfindingMapCreate,
   type WayfindingMapDto,
   type WayfindingMapPatch,
@@ -215,6 +219,10 @@ export interface Endpoints {
     from: Pick<DisplayDto, 'id' | 'workingHours'>,
     patch: ChangedFields<Pick<DisplayPatch, 'workingHours'>>,
   ): Promise<DisplayDto>;
+  /** The screen's sound: `muted`, `volume` or both. No push: the player takes it as it reports. */
+  patchDisplaySound(id: string, patch: ChangedFields<DisplaySound>): Promise<DisplayDto>;
+  /** Mutes the screen. Its own route, because it works after the licence has lapsed too. */
+  muteDisplay(id: string): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -319,6 +327,16 @@ export interface Endpoints {
   withdrawWayfindingMap(mapId: string, versionId: string): Promise<WayfindingMapDto>;
   /** Every link of the map, revoked ones too, oldest first. */
   listWayfindingLinks(mapId: string, signal?: AbortSignal): Promise<WayfindingLinkDto[]>;
+  getWayfindingLinkOpens(
+    mapId: string,
+    range: WayfindingLinkOpensQuery,
+    signal?: AbortSignal,
+  ): Promise<WayfindingLinkOpensResponse>;
+  getWayfindingLinkOpensExport(
+    mapId: string,
+    range: WayfindingLinkOpensQuery,
+    signal?: AbortSignal,
+  ): Promise<Blob>;
   createWayfindingLink(mapId: string, input: WayfindingLinkCreate): Promise<WayfindingLinkDto>;
   /** Revokes a link for good (`map.link`): its printed code stops working. */
   revokeWayfindingLink(id: string): Promise<WayfindingLinkDto>;
@@ -535,6 +553,15 @@ export function createEndpoints(client: ApiClient): Endpoints {
         DisplayDtoSchema,
       );
     },
+    patchDisplaySound(id, patch) {
+      return client.request(
+        { method: 'PATCH', path: ROUTES.displaySound(id), body: patch },
+        DisplayDtoSchema,
+      );
+    },
+    muteDisplay(id) {
+      return client.request({ method: 'POST', path: ROUTES.displayMute(id) }, DisplayDtoSchema);
+    },
     claimPairing(displayId, code) {
       return client.request(
         { method: 'POST', path: ROUTES.displayClaim(displayId), body: { code } },
@@ -718,6 +745,20 @@ export function createEndpoints(client: ApiClient): Endpoints {
           WayfindingLinkListResponseSchema,
         )
       ).items;
+    },
+    getWayfindingLinkOpens(mapId, { from, to }, signal) {
+      const query = new URLSearchParams({ from, to }).toString();
+      return client.request(
+        get(`${ROUTES.wayfindingMapLinkOpens(mapId)}?${query}`, signal),
+        WayfindingLinkOpensResponseSchema,
+      );
+    },
+    getWayfindingLinkOpensExport(mapId, { from, to }, signal) {
+      const query = new URLSearchParams({ from, to }).toString();
+      return client.requestBlob({
+        ...get(`${ROUTES.wayfindingMapLinkOpensExport(mapId)}?${query}`, signal),
+        headers: { accept: 'text/csv, application/json' },
+      });
     },
     createWayfindingLink(mapId, input) {
       return client.request(

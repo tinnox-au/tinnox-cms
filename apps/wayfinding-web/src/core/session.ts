@@ -1671,7 +1671,8 @@ function planParts(state: SessionState, now: number): { status: Parts; detail: P
 
 /**
  * The dot in words, for who does not see it. Only a distance: a way there is the route's to say. By
- * the deciding fix, so that one borderline fix does not take the words away.
+ * the deciding fix, so that one borderline fix does not take the words away; nothing when either
+ * it or the newest is old or indoors.
  */
 function nearWords(
   site: Site,
@@ -1679,8 +1680,10 @@ function nearWords(
   level: LevelEntry,
   now: number,
 ): Parts | null {
-  if (newest === null || isStale(newest, now) || isIndoors(site, newest, level.ref)) return null;
+  if (newest === null) return null;
   const fix = decidingFix ?? newest;
+  if ([fix, newest].some((one) => isStale(one, now) || isIndoors(site, one, level.ref)))
+    return null;
   if (fix.accuracyM > SESSION_LIMITS.weakAccuracyM) return null;
   const key = wayfindingRefKey(level.ref);
   const [nearest] = site.places
