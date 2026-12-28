@@ -699,6 +699,22 @@ describe('endpoints: changes', () => {
       ],
       [
         'PATCH',
+        ROUTES.displaySound(DISPLAY),
+        { volume: 40 },
+        display,
+        (api) => api.patchDisplaySound(DISPLAY, changed({ volume: 40 })),
+        display,
+      ],
+      [
+        'POST',
+        ROUTES.displayMute(DISPLAY),
+        undefined,
+        display,
+        (api) => api.muteDisplay(DISPLAY),
+        display,
+      ],
+      [
+        'PATCH',
         ROUTES.display(DISPLAY),
         // Replaced whole, so sent with the hours they were edited from (D24).
         { workingHours: null, expectedWorkingHours: MONDAY_ONLY },

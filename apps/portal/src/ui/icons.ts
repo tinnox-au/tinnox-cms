@@ -109,6 +109,7 @@ export {
   UserPlus,
   UserRound,
   Users,
+  VolumeX,
   // Status
   CircleCheck,
   CircleDashed,

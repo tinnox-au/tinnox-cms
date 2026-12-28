@@ -29,7 +29,7 @@ Allow **about 3 hours** for the whole plan. Sections 1 to 10 are the core journe
 - The **player** pairing screen says "open the display", while the portal says "screen". Known wording mismatch.
 - The README "Walkthrough" section uses old names ("Displays", "Publish to display"). This plan uses the current names.
 - The player shows **no "updating" indicator** while it downloads new content. Progress is visible only in the portal (Overview tab) and in the player's diagnostics overlay.
-- **Video always plays muted.** This is by design.
+- **Screens play video without sound.** The player cannot take a sound setting yet; the screen page's **Sound** tab says so for each screen (T10.6). The preview in Media starts muted by design.
 - Tabs and settings marked **Planned** (Advanced, Stock, Web page, Document, Audio) do nothing. They are not in scope.
 - In the development mode used here, the player has **no offline reload**: if you reload the player page while its network is off, it will not load. Keep playing without reloading. (Offline reload exists only in the production build, `npm run start:built`.)
 - Status in the portal is what the **player software** reported. It is evidence, not proof of what a physical screen shows. The portal says so in several places on purpose.
@@ -214,7 +214,7 @@ Expected:
 
 Open `h264.mp4`.
 
-- [ ] The video preview starts muted, with the note "Starts muted. Screens always play video without sound."
+- [ ] The video preview starts muted, with the note "Starts muted. A screen plays video without sound unless sound is on for that screen."
 - [ ] Under Playback it says a video always plays for its own length (there is no duration field).
 
 ### T4.5 Folders and tags
@@ -536,6 +536,20 @@ Expected:
 
 - [ ] The screen page's **More** menu (next to Push to this screen) offers **Refresh status**, **Pair a different player**, **Revoke player** and **Delete screen**. Do not delete `Reception TV`: T15.4 deletes other screens.
 
+### T10.6 Sound tab and Mute
+
+No player takes the setting yet, so nothing is heard in this test. It checks what the portal says and stores. The player of `Reception TV` must be running.
+
+- [ ] Open the **Sound** tab. **Play videos with sound** is off, **Volume** is 50, and there is no **Mute** in the page's header.
+- [ ] Above them: "This player cannot take a sound setting yet", and that sound turned on here starts by itself after a player update.
+- [ ] Turn **Play videos with sound** on. There is no Save: the toast reads "Sound setting saved: on" and, under it, that this player cannot take a sound setting yet. The notice now says that videos play without sound although sound is on here. The Push state does not change.
+- [ ] A **Mute** button is in the header now, and stays there on every tab. Press it on the **Overview** tab: toast "Sound setting saved: muted", and the button is gone.
+- [ ] Drag **Volume** to another value and let go: one toast, "Volume saved: …". Reload the page: the value is kept.
+- [ ] With the keyboard only: Tab to the slider, press the right arrow five times and wait a moment: one toast, not five.
+- [ ] Turn sound on again and set **Volume** to 0: the header's **Mute** goes, because volume 0 counts as muted. Set it back to 50 and press **Mute**.
+- [ ] Close the player's window and wait two minutes: the notice reads "This screen is not reporting". Open the player again.
+- [ ] The audit log lists each change of the sound for `Reception TV`.
+
 ---
 
 ## 11. Schedules
@@ -838,7 +852,7 @@ Four people are seeded in "TINNOX Internal", one per role: `operator` (Owner, "D
 - [ ] The header shows no **Push to screens** button; while screens have changes waiting it shows a chip "N screens waiting" that leads to the dashboard. The dashboard has no **Get set up** card.
 - [ ] Media has no **Add media**; Playlists, Schedules, Layouts and Apps have no create button and no delete in their row menus; Screens has no **Add screen**, no row menu and no selection, so no **Delete** in a selection bar.
 - [ ] Opening a playlist shows "You can view this playlist. Editors make changes." with no Save; nothing on the page can be changed. A media file, an app, a schedule and a layout say the same for their kind.
-- [ ] On a screen's page there is no **Push to this screen** and no Pair, Revoke or **Delete screen** (the **More** menu offers only **Refresh status**); the Canvas, Pairing, Tags, Working hours and Alerts tabs are read-only with a one-line note. Pressing Enter in the Canvas tab's Width changes nothing.
+- [ ] On a screen's page there is no **Push to this screen** and no Pair, Revoke or **Delete screen** (the **More** menu offers only **Refresh status**); the Canvas, Sound, Pairing, Tags, Working hours and Alerts tabs are read-only with a one-line note, and there is no **Mute**, also while sound is on. Pressing Enter in the Canvas tab's Width changes nothing.
 - [ ] Opening http://localhost:5173/screens/new and http://localhost:5173/users shows **Your role doesn't allow this** with **Go to dashboard**. The account menu has no **Users**.
 - [ ] The audit log reads "Content and screen events in this organisation: who changed what, and when.", and its Category list has no "Sign-in and sign-out", "Security", "Invites" or "People".
 

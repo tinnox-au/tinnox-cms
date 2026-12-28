@@ -9,7 +9,7 @@
 // days, are the exception: `patchWorkingHours` sends the hours they were edited from.
 //
 // patchOf is the only maker of a ChangedFields, and every PATCH method of apps/portal/src/api
-// (patchDisplay, patchWorkingHours, patchMedia, patchTag, patchApp, patchWebPage, patchMember,
+// (patchDisplay, patchDisplaySound, patchWorkingHours, patchMedia, patchTag, patchApp, patchWebPage, patchMember,
 // renameFolder) takes nothing else,
 // so a body written by hand does not compile; the API client's PATCH request takes no other body
 // (RequestOptions, api/client.ts), so neither does an endpoint added later. A cast to ChangedFields is refused by lint (NO_BRAND_CAST in

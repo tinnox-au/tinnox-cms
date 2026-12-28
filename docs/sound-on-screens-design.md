@@ -1,6 +1,6 @@
 # Sound on screens (CMS-242)
 
-Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull requests 1, 2 and 4 of section 13 are built: the setting, heartbeat version 4 on the server, and the player's groundwork, switched off. No player sends version 4 yet, so every screen still plays without sound.
+Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull requests 1 to 4 of section 13 are built: the setting, heartbeat version 4 on the server, the portal's Sound tab and Mute, and the player's groundwork, switched off. No player sends version 4 yet, so every screen still plays without sound.
 
 Read at `origin/main` `56cd9a16`; the table in section 2 at `933949c6`, with copied players merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
@@ -160,7 +160,7 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 |---|---|---|---|
 | 1 | Built: the setting: migration, two routes, audit action, screen data; the new decision | `db/migrations`, `packages/contracts`, `packages/domain`, `apps/api`, the words for the new action in `apps/portal/src/lib/activity.ts` | Michael's answers |
 | 2 | Built: heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
-| 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
+| 3 | Built: portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
 | 4 | Built: player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Merged: pull request 395. A layout that a schedule names (378, merged) needs the one-zone rule too |
 | 5 | Player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
 | 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |

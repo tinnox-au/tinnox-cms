@@ -1,5 +1,5 @@
 /**
- * The screen page's seven settings tabs at phone width, which the page scans
+ * The screen page's eight settings tabs at phone width, which the page scans
  * (pages.a11y.test.tsx) open but do not measure. Wrapped onto three rows, the selection's
  * underline sat on one row and the hairline under another; in a narrow card the tabs are one
  * row that scrolls sideways in its own strip (styles/controls.css):
@@ -9,14 +9,17 @@
  * - a page opened on a later tab (`?tab=alerts`) shows that tab inside the strip;
  * - the arrow keys still move along the tabs and bring the next one into view.
  *
+ * Beside the tabs, one check of the header: Mute leaves room for "Unsaved changes".
+ *
  * From a tablet the card has room and the tabs keep to one row that does not scroll.
  * The page is opened in the real application frame, as in phoneLayout.phone.test.tsx.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
-import { apiClient } from '../../../api/index.ts';
-import { box, open } from '../../../appFrame.test-support.tsx';
+import { api, apiClient } from '../../../api/index.ts';
+import { box, one, open } from '../../../appFrame.test-support.tsx';
+import { display } from '../../../dialogScans.test-support.tsx';
 import { ID } from '../../../lib/mediaLibrary.test-support.ts';
 import { serveOrganisation } from '../../../pageScans.test-support.tsx';
 import { sessionFor } from '../../../session/session.test-support.tsx';
@@ -88,7 +91,7 @@ describe('screen settings tabs on a phone', () => {
       await setPageWidth(width);
       const list = await openTabs(`/screens/${ID(1)}?tab=alerts`);
       const tabs = tabsOf(list);
-      expect(tabs).toHaveLength(7);
+      expect(tabs).toHaveLength(8);
 
       const rows = new Set(tabs.map((tab) => Math.round(box(tab).top)));
       expect(rows.size, 'every tab on one row').toBe(1);
@@ -103,8 +106,8 @@ describe('screen settings tabs on a phone', () => {
         'the page does not scroll sideways',
       ).toBeLessThanOrEqual(width);
 
-      // Opened on Alerts, the sixth tab: the strip has scrolled to show it.
-      const alerts = tabs[5];
+      // Opened on Alerts, the seventh tab: the strip has scrolled to show it.
+      const alerts = tabs[6];
       if (alerts === undefined) throw new Error('no Alerts tab');
       expect(alerts).toHaveAttribute('aria-selected', 'true');
       expect(list.scrollLeft, 'scrolled along to the selected tab').toBeGreaterThan(0);
@@ -112,7 +115,7 @@ describe('screen settings tabs on a phone', () => {
 
       // The arrow keys move along the row, and the tab they reach is scrolled into view.
       await userEvent.type(page.getByRole('tab', { name: 'Alerts' }), '{End}');
-      const advanced = tabs[6];
+      const advanced = tabs[7];
       if (advanced === undefined) throw new Error('no Advanced tab');
       await expect.element(advanced).toHaveFocus();
       await expect.poll(() => inView(list, advanced), { message: 'Advanced in view' }).toBe(true);
@@ -123,6 +126,24 @@ describe('screen settings tabs on a phone', () => {
       await expect.poll(() => inView(list, overview), { message: 'Overview in view' }).toBe(true);
     });
   }
+
+  it('leaves room in the header for "Unsaved changes" beside Mute at 320 px', async () => {
+    vi.mocked(api.getDisplay).mockResolvedValue(
+      display(1, { name: 'Lobby', sound: { muted: false, volume: 50 } }),
+    );
+    await setPageWidth(320);
+    await openTabs(`/screens/${ID(1)}`);
+    await userEvent.type(page.getByTestId('screen-detail-name'), ' hall');
+    const unsaved = page.getByTestId('screen-detail-unsaved');
+    await expect.element(unsaved).toBeVisible();
+    const status = one('.tx-page-header__status');
+    expect(status.scrollWidth, '"Unsaved changes" is not cut').toBeLessThanOrEqual(
+      status.clientWidth,
+    );
+    await expect.element(page.getByRole('button', { name: 'Mute this screen' })).toBeVisible();
+    // Its icon alone is drawn; its name stays.
+    await expect.element(page.getByRole('link', { name: 'Playback report' })).toBeVisible();
+  });
 
   it('keep to one row that does not scroll on a tablet', async () => {
     await setPageWidth(820, 1180);

@@ -47,6 +47,7 @@ export interface ScreenDetailTab {
 export const SCREEN_DETAIL_TABS = [
   { id: 'overview', label: 'Overview', plannedStage: null },
   { id: 'canvas', label: 'Canvas', plannedStage: null },
+  { id: 'sound', label: 'Sound', plannedStage: null },
   { id: 'pairing', label: 'Pairing', plannedStage: null },
   { id: 'tags', label: 'Tags', plannedStage: null },
   { id: 'working-hours', label: 'Working hours', plannedStage: null },
@@ -60,6 +61,7 @@ export type ScreenDetailTabId = (typeof SCREEN_DETAIL_TABS)[number]['id'];
 export const SCREEN_DETAIL_OPEN_TABS = [
   'overview',
   'canvas',
+  'sound',
   'pairing',
   'tags',
   'working-hours',

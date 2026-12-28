@@ -623,11 +623,43 @@
 
 .tx-screen-detail-tags,
 .tx-screen-detail-hours,
+.tx-screen-detail-sound,
 .tx-screen-detail-alerts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
   max-inline-size: 560px;
+}
+
+/* The Sound tab's slider, as tall as the other fields, with its value beside it. */
+.tx-screen-detail-volume {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  inline-size: 100%;
+}
+
+.tx-screen-detail-volume > input {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  block-size: var(--h-lg);
+  margin: 0;
+  border-radius: var(--r-sm);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.tx-screen-detail-volume__value {
+  flex: none;
+  min-inline-size: 3ch;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-screen-detail-steps {
+  display: grid;
+  gap: var(--s-1);
+  padding-inline-start: var(--s-5);
 }
 
 /* One day of the Working hours tab: the day, then its two times; they wrap on a phone. */

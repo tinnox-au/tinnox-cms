@@ -40,6 +40,7 @@ import {
   type PageVariant,
 } from './pageScans.test-support.tsx';
 import { expectSelectionBarFits, PHONE_WIDTH } from './ui/selectionBar.test-support.ts';
+import { display } from './dialogScans.test-support.tsx';
 import { BUILD_META_NAME } from './lib/buildId.ts';
 import { app, ID } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES } from './routes.manifest.ts';
@@ -252,6 +253,31 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       (edge.element() as HTMLElement).focus();
       await expect.element(edge).toHaveAttribute('data-aimed', 'true');
       await expectAccessible(`page layout editor, edge in use (${scheme})`);
+    });
+  }
+
+  // The screen page's Sound tab with the most it shows: Mute in the header, the switch, the slider,
+  // and the steps for a browser that refuses sound (CMS-242).
+  for (const scheme of SCHEMES) {
+    it(`the screen page's Sound tab, sound on and refused (${scheme})`, async () => {
+      await emulateColorScheme(scheme);
+      vi.mocked(api.getDisplay).mockResolvedValue(
+        display(1, { name: 'Lobby', sound: { muted: false, volume: 50 } }),
+      );
+      const status = await api.getDisplayStatus(ID(1));
+      vi.mocked(api.getDisplayStatus).mockResolvedValue({
+        ...status,
+        playerSoftware: { kind: 'browser', version: '0.9.0' },
+        reportedSound: 'blocked',
+      });
+      const screen = await render(
+        <SessionProvider>
+          <SignedIn at={`/screens/${ID(1)}?tab=sound`} />
+        </SessionProvider>,
+      );
+      await expect.element(screen.getByTestId('screen-detail-sound-allow')).toBeVisible();
+      await expect.element(screen.getByTestId('screen-detail-mute')).toBeVisible();
+      await expectAccessible(`page screen, Sound tab (${scheme})`);
     });
   }
 
