@@ -525,6 +525,7 @@ describe("the licence's limits in the send panel (shared decision 5, parked scre
     parkedFrom: null,
     holdFrom: null,
     playerSoftware: null,
+    reportedSound: null,
     asOf: '2026-11-14T03:00:00.000Z',
   });
 

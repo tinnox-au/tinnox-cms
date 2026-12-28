@@ -51,6 +51,7 @@ import { PlaybackReportResponseSchema } from './playback.ts';
 import {
   HeartbeatResponseV1Schema,
   HeartbeatResponseV2Schema,
+  HeartbeatResponseV4Schema,
   ManifestResponseSchema,
   MediaUrlsResponseSchema,
 } from './player.ts';
@@ -292,10 +293,11 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`GET ${ROUTES.playerManifest}`]: json(ManifestResponseSchema, [204, 304]),
   [`POST ${ROUTES.playerMediaUrls}`]: json(MediaUrlsResponseSchema),
   [`GET ${ROUTES.playerMediaPattern}`]: playerFile,
-  // In the version of the request (docs/player-protocol-v1.md section 8). Both are strict, so a
-  // reply is one or the other; which one a request gets is held by the integration tests.
+  // In the version of the request (docs/player-protocol-v1.md section 8); version 3 gets the version
+  // 2 reply. Each is strict, so a reply is exactly one of them; which one a request gets is held by
+  // the integration tests.
   [`POST ${ROUTES.playerHeartbeat}`]: json(
-    z.union([HeartbeatResponseV1Schema, HeartbeatResponseV2Schema]),
+    z.union([HeartbeatResponseV1Schema, HeartbeatResponseV2Schema, HeartbeatResponseV4Schema]),
   ),
   // 404 (the error envelope) when no update is offered to the display.
   [`GET ${ROUTES.playerUpdate}`]: json(PlayerUpdatePointerSchema),

@@ -104,6 +104,7 @@ function view(n: number, change: Partial<DeliveryStatusView> = {}): DeliveryStat
     parkedFrom: null,
     holdFrom: null,
     playerSoftware: null,
+    reportedSound: null,
     asOf: T,
     ...change,
   };

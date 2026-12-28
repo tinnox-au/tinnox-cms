@@ -6,7 +6,12 @@ import {
   UtcTimestampSchema,
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
-import { PlayerErrorSchema, PlayerStateSchema, StagingPhaseSchema } from './player.ts';
+import {
+  PlayerErrorSchema,
+  PlayerStateSchema,
+  ReportedSoundSchema,
+  StagingPhaseSchema,
+} from './player.ts';
 
 /**
  * Single headline for the portal. Derived only from stored facts:
@@ -122,6 +127,13 @@ export const DeliveryStatusViewSchema = z
      * still has its time.
      */
     playerSoftware: PlayerSoftwareSchema.nullable(),
+    /**
+     * What the current player last said of its sound (docs/sound-on-screens-design.md section 3), in
+     * a heartbeat of version 4 or later. Null without a report, and for a player whose last report
+     * was of an older version: it cannot take the screen's sound setting. The setting itself is
+     * `sound` of the display.
+     */
+    reportedSound: ReportedSoundSchema.nullable(),
     /** Server time the view was computed. */
     asOf: UtcTimestampSchema,
   })

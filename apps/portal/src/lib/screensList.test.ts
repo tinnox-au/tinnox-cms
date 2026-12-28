@@ -96,6 +96,7 @@ function view(displayId: string, change: Partial<DeliveryStatusView> = {}): Deli
     parkedFrom: null,
     holdFrom: null,
     playerSoftware: null,
+    reportedSound: null,
     asOf: '2026-11-14T03:10:00.000Z',
     ...change,
   };
