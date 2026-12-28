@@ -44,8 +44,10 @@ vi.mock('../../../shell/EditorPage.tsx', async () => {
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T = '2026-12-28T03:00:00.000Z';
+/** `seconds` after T, on the server's clock. */
+const at = (seconds: number) => new Date(Date.parse(T) + seconds * 1000).toISOString();
 
-const display = (sound: DisplayDto['sound']): DisplayDto => ({
+const display = (sound: DisplayDto['sound'], updatedAt = T): DisplayDto => ({
   id: ID(1),
   siteId: ID(900),
   name: 'Lobby',
@@ -65,7 +67,7 @@ const display = (sound: DisplayDto['sound']): DisplayDto => ({
   assignedSchedule: null,
   assignedLayout: null,
   createdAt: T,
-  updatedAt: T,
+  updatedAt,
 });
 
 /** A screen that reports now, with what its player says of its sound. */
@@ -131,13 +133,15 @@ function Held({
 
 async function open(options: {
   readonly sound: DisplayDto['sound'];
-  readonly status?: DeliveryStatusView;
+  /** `failed`: every read of the status fails. */
+  readonly status?: DeliveryStatusView | 'failed';
   readonly role?: Role;
   readonly licence?: LicenceSummary;
   readonly tab?: string;
   readonly onReload?: () => void;
 }) {
-  getDisplayStatus.mockResolvedValue(options.status ?? status(null));
+  if (options.status === 'failed') getDisplayStatus.mockRejectedValue(new Error('no answer'));
+  else getDisplayStatus.mockResolvedValue(options.status ?? status(null));
   listTags.mockResolvedValue([]);
   const router = createMemoryRouter(
     [
@@ -166,6 +170,24 @@ const headerMute = (screen: Screen) =>
   screen.getByTestId('editor-page-actions').getByRole('button', { name: 'Mute this screen' });
 const toastText = (screen: Screen, text: string | RegExp) =>
   screen.getByRole('region', { name: 'Notifications' }).getByText(text);
+/** Reads the status now, as the 5 s poll does. */
+async function refreshStatus(screen: Screen): Promise<void> {
+  await screen.getByRole('button', { name: 'More actions for Lobby' }).click();
+  await screen.getByRole('menuitem', { name: 'Refresh status' }).click();
+}
+
+/** Moves the slider through `values` and ends with the events the browser gives for that. */
+function drag(slider: HTMLInputElement, values: readonly number[], end: readonly string[]): void {
+  for (const value of values) {
+    // The element's own setter: React's would take the value for one it has set itself.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      slider,
+      String(value),
+    );
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  for (const name of end) slider.dispatchEvent(new Event(name, { bubbles: true }));
+}
 
 afterEach(() => {
   vi.resetAllMocks();
@@ -185,12 +207,12 @@ describe('Mute in the page’s header', () => {
     await expect.element(headerMute(screen)).not.toBeInTheDocument();
   });
 
-  it('hands its focus to the next action of the header when it goes', async () => {
+  it('hands its focus to the page when it goes, so that a second Enter opens nothing', async () => {
     muteDisplay.mockResolvedValue(display(MUTED));
     const screen = await open({ sound: ON, status: status('on') });
     await userEvent.type(headerMute(screen), '{Enter}');
     await expect.element(headerMute(screen)).not.toBeInTheDocument();
-    await expect.element(screen.getByRole('link', { name: 'Playback report' })).toHaveFocus();
+    await expect.element(screen.getByRole('main')).toHaveFocus();
   });
 
   it('is not there while the screen is muted, or its volume is 0', async () => {
@@ -200,6 +222,25 @@ describe('Mute in the page’s header', () => {
       expect(headerMute(screen).query()).toBeNull();
       await screen.unmount();
     }
+  });
+
+  it('is offered when nobody knows whether sound was turned on', async () => {
+    patchDisplaySound.mockRejectedValue(
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'The server could not be reached.',
+        fromApi: false,
+      }),
+    );
+    muteDisplay.mockResolvedValue(display(MUTED));
+    const screen = await open({ sound: MUTED });
+    await screen.getByRole('switch').click();
+    await expect.element(screen.getByText('The change could not be confirmed')).toBeVisible();
+    await expect.element(screen.getByRole('switch')).not.toBeChecked();
+    await headerMute(screen).click();
+    expect(muteDisplay).toHaveBeenCalledExactlyOnceWith(ID(1));
+    await expect.element(headerMute(screen)).not.toBeInTheDocument();
   });
 
   it('says on another tab that a mute was refused, and stays', async () => {
@@ -245,7 +286,7 @@ describe('the Sound tab', () => {
     await expect.element(report(screen)).toHaveAttribute('data-case', 'too_old');
     await expect
       .element(report(screen))
-      .toMatchTextContent('If sound is turned on here, it starts by itself after a player update.');
+      .toMatchTextContent('Sound turned on here starts by itself after a player update.');
     await screen.getByRole('switch', { name: /^Play videos with sound/ }).click();
     expect(patchDisplaySound).toHaveBeenCalledExactlyOnceWith(ID(1), { muted: false });
     await expect.element(report(screen)).toMatchTextContent('although sound is on here');
@@ -265,13 +306,57 @@ describe('the Sound tab', () => {
     await expect.element(screen.getByRole('switch')).toHaveFocus();
   });
 
+  it('does not say "Muted" on a report from before the player heard of the change', async () => {
+    // Sound was turned on a moment ago, and the player's last report does not know it yet.
+    muteDisplay.mockResolvedValue(display(MUTED, at(5)));
+    const screen = await open({ sound: ON, status: status('muted') });
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'waiting');
+    await headerMute(screen).click();
+    await expect.element(toastText(screen, 'Waiting for the screen.')).toBeVisible();
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'waiting');
+    // Two heartbeats later the report was made after the reply that muted the player.
+    getDisplayStatus.mockResolvedValue({ ...status('muted'), lastHeartbeatAt: at(30) });
+    await refreshStatus(screen);
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
+  });
+
+  it('reads the screen again when an older answer comes last, rather than show it', async () => {
+    const onReload = vi.fn<() => void>();
+    let answerVolume: (saved: DisplayDto) => void = () => undefined;
+    patchDisplaySound.mockImplementation((_id, patch) =>
+      'volume' in patch
+        ? new Promise((resolve) => {
+            answerVolume = resolve;
+          })
+        : Promise.resolve(display({ muted: false, volume: 51 }, at(2))),
+    );
+    const screen = await open({ sound: MUTED, onReload });
+    await userEvent.type(screen.getByRole('slider'), '{ArrowRight}');
+    await expect.poll(() => patchDisplaySound.mock.calls.length).toBe(1);
+    await screen.getByRole('switch').click();
+    await expect.element(headerMute(screen)).toBeVisible();
+    answerVolume(display({ muted: true, volume: 51 }, at(1)));
+    await expect.poll(() => onReload.mock.calls.length).toBe(1);
+    await expect.element(screen.getByRole('switch')).toBeChecked();
+    await expect.element(headerMute(screen)).toBeVisible();
+  });
+
+  it('says with a volume of 0 that the sound is on at volume 0, and offers no Mute', async () => {
+    patchDisplaySound.mockResolvedValue(display({ muted: false, volume: 0 }));
+    const screen = await open({ sound: { muted: true, volume: 0 } });
+    await screen.getByRole('switch').click();
+    await expect.element(toastText(screen, /^Sound setting saved: on, at volume 0/)).toBeVisible();
+    await expect.element(screen.getByText(/^0 is silent\./)).toBeVisible();
+    expect(headerMute(screen).query()).toBeNull();
+  });
+
   it('saves the volume once after several arrow keys, and leaves the mute alone', async () => {
     patchDisplaySound.mockResolvedValue(display({ muted: true, volume: 53 }));
     const screen = await open({ sound: MUTED });
     const slider = screen.getByRole('slider', { name: 'Volume' });
     await userEvent.type(slider, '{ArrowRight}{ArrowRight}{ArrowRight}');
     await expect.element(slider).toHaveValue('53');
-    await expect.element(toastText(screen, 'Volume saved: 53')).toBeVisible();
+    await expect.element(toastText(screen, /^Volume saved: 53/)).toBeVisible();
     expect(patchDisplaySound).toHaveBeenCalledExactlyOnceWith(ID(1), { volume: 53 });
     await expect.element(slider).toHaveFocus();
   });
@@ -282,6 +367,36 @@ describe('the Sound tab', () => {
     await userEvent.type(screen.getByRole('slider'), '{ArrowRight}');
     await screen.getByRole('tab', { name: 'Overview' }).click();
     await expect.poll(() => patchDisplaySound.mock.calls).toEqual([[ID(1), { volume: 51 }]]);
+  });
+
+  it('sends the volume at once when the slider is left, so that leaving the page asks', async () => {
+    patchDisplaySound.mockReturnValue(new Promise(() => undefined));
+    const screen = await open({ sound: MUTED });
+    await userEvent.type(screen.getByRole('slider'), '{ArrowRight}');
+    await screen.getByRole('link', { name: 'All screens' }).click();
+    await expect.element(screen.getByTestId('leave-dialog')).toBeVisible();
+    expect(patchDisplaySound).toHaveBeenCalledExactlyOnceWith(ID(1), { volume: 51 });
+  });
+
+  it('sends a drag that ends where it began, for which the browser gives no "change"', async () => {
+    patchDisplaySound.mockResolvedValue(display({ muted: true, volume: 70 }));
+    const screen = await open({ sound: MUTED });
+    const slider = screen.getByRole('slider').element() as HTMLInputElement;
+    // To 70 and let go; taken up again at once, to 80 and back to 70.
+    drag(slider, [60, 70], ['pointerup', 'change']);
+    drag(slider, [80, 70], ['pointerup']);
+    await expect.element(toastText(screen, /^Volume saved: 70/)).toBeVisible();
+    expect(patchDisplaySound).toHaveBeenCalledExactlyOnceWith(ID(1), { volume: 70 });
+  });
+
+  it('takes a swipe that scrolls the page for no change of the volume', async () => {
+    const screen = await open({ sound: MUTED });
+    const slider = screen.getByRole('slider');
+    // What Chromium sends when a finger lands on the slider and then moves up or down the page.
+    drag(slider.element() as HTMLInputElement, [90], ['pointercancel', 'change']);
+    await expect.element(slider).toHaveValue('50');
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(patchDisplaySound).not.toHaveBeenCalled();
   });
 
   it('sends nothing for a slider that is back where it was', async () => {
@@ -299,9 +414,40 @@ describe('the Sound tab', () => {
     await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
     expect(onReload).not.toHaveBeenCalled();
     getDisplayStatus.mockResolvedValue(status('on'));
-    await screen.getByRole('button', { name: 'More actions for Lobby' }).click();
-    await screen.getByRole('menuitem', { name: 'Refresh status' }).click();
+    await refreshStatus(screen);
     await expect.poll(() => onReload.mock.calls.length).toBe(1);
+  });
+
+  it('reads it again too when that report was old at first', async () => {
+    const onReload = vi.fn<() => void>();
+    const screen = await open({ sound: MUTED, status: status('muted'), onReload });
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
+    getDisplayStatus.mockResolvedValue({ ...status('on'), stale: true });
+    await refreshStatus(screen);
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'not_reporting');
+    expect(onReload).not.toHaveBeenCalled();
+    getDisplayStatus.mockResolvedValue(status('on'));
+    await refreshStatus(screen);
+    await expect.poll(() => onReload.mock.calls.length).toBe(1);
+  });
+
+  it('announces what the player reports, politely', async () => {
+    const screen = await open({ sound: ON, status: status('on') });
+    await expect
+      .element(
+        screen.getByRole('status').filter({ hasText: 'The player reports that sound is on' }),
+      )
+      .toBeVisible();
+  });
+
+  it('says when the status could not be read, and offers to try again', async () => {
+    const screen = await open({ sound: ON, status: 'failed' });
+    await expect
+      .element(screen.getByText('What the player reports could not be loaded'))
+      .toBeVisible();
+    // The setting can still be changed, and muted.
+    await expect.element(screen.getByRole('switch')).toBeChecked();
+    await expect.element(headerMute(screen)).toBeVisible();
   });
 
   it('gives the steps for a browser that refuses sound, with the warning about web pages', async () => {

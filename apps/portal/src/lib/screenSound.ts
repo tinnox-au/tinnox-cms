@@ -1,4 +1,5 @@
-import type { DeliveryStatusView, DisplaySound } from '@tinnox/contracts';
+import type { DeliveryStatusView, DisplayDto, DisplaySound } from '@tinnox/contracts';
+import { guidanceLine, SOUND_REPORTED_ON } from './guidance.ts';
 import type { WriteErrorWords } from './writeFailure.ts';
 
 /**
@@ -20,7 +21,8 @@ export function soundIsOn(sound: DisplaySound): boolean {
  * - `not_reporting_silent`: its last report came from a player that takes no setting, and plays
  *   without sound: "may still play sound" would be wrong.
  * - `too_old`: it reports, and its player takes no setting yet.
- * - `waiting`: the report does not fit the setting yet.
+ * - `waiting`: the report does not fit the setting yet, or is too early to prove that the player
+ *   follows it (`provenFrom`).
  * - `blocked`, `muted`, `on`: the report.
  */
 export type SoundCase =
@@ -34,14 +36,42 @@ export type SoundCase =
   | 'muted'
   | 'on';
 
-export function soundCaseOf(sound: DisplaySound, view: DeliveryStatusView): SoundCase {
+/** Whether the player reports what is set. `blocked` was told to play sound, and could not. */
+function reportFits(sound: DisplaySound, view: DeliveryStatusView): boolean {
+  return soundIsOn(sound) === (view.reportedSound !== 'muted');
+}
+
+/** The longest time between two heartbeats (13.5 to 16.5 s; section 2), rounded up. */
+const HEARTBEAT_GAP_MS = 17_000;
+
+/**
+ * From which time of the server (ms) on a report proves that the player follows the change to
+ * `saved`; null for a change that turned the sound neither on nor off. A report older than the
+ * change never does. When the last report fits the new setting already, as after "on" and at once
+ * "mute", neither does the next one: it was sent before its reply brought the change.
+ */
+export function soundProvenFrom(
+  before: DisplaySound,
+  saved: Pick<DisplayDto, 'sound' | 'updatedAt'>,
+  view: DeliveryStatusView | null,
+): number | null {
+  if (soundIsOn(before) === soundIsOn(saved.sound)) return null;
+  const fitsAlready = view === null || reportFits(saved.sound, view);
+  return Date.parse(saved.updatedAt) + (fitsAlready ? HEARTBEAT_GAP_MS : 0);
+}
+
+export function soundCaseOf(
+  sound: DisplaySound,
+  view: DeliveryStatusView,
+  provenFrom: number | null,
+): SoundCase {
   const { reportedSound } = view;
   if (!view.paired) return 'no_player';
   if (view.lastHeartbeatAt === null) return 'no_report';
   if (view.stale) return reportedSound === null ? 'not_reporting_silent' : 'not_reporting';
   if (reportedSound === null) return 'too_old';
-  // `blocked` is a player that was told to play sound and could not.
-  if (soundIsOn(sound) !== (reportedSound !== 'muted')) return 'waiting';
+  if (!reportFits(sound, view)) return 'waiting';
+  if (provenFrom !== null && Date.parse(view.lastHeartbeatAt) < provenFrom) return 'waiting';
   return reportedSound;
 }
 
@@ -53,7 +83,9 @@ export interface SoundReport {
   readonly text: string;
 }
 
-const REPORTS: { readonly [K in Exclude<SoundCase, 'too_old'>]: Omit<SoundReport, 'case'> } = {
+const REPORTS: {
+  readonly [K in Exclude<SoundCase, 'too_old' | 'on'>]: Omit<SoundReport, 'case'>;
+} = {
   no_player: {
     tone: 'info',
     title: 'No player is paired with this screen',
@@ -89,16 +121,26 @@ const REPORTS: { readonly [K in Exclude<SoundCase, 'too_old'>]: Omit<SoundReport
     title: 'Muted',
     text: 'The player reports that it plays videos without sound.',
   },
-  on: {
-    tone: 'info',
-    title: 'The player reports that sound is on',
-    text: 'TINNOX CMS cannot tell whether anybody hears it: check the screen’s speakers and its own volume.',
-  },
 };
 
-/** What the page says of the screen's sound, from the setting and the player's last report. */
-export function soundReport(sound: DisplaySound, view: DeliveryStatusView): SoundReport {
-  const found = soundCaseOf(sound, view);
+/**
+ * What the page says of the screen's sound, from the setting and the player's last report.
+ * `mayAct`: the reader may set the sound, so is told what to check.
+ */
+export function soundReport(
+  sound: DisplaySound,
+  view: DeliveryStatusView,
+  { provenFrom, mayAct }: { readonly provenFrom: number | null; readonly mayAct: boolean },
+): SoundReport {
+  const found = soundCaseOf(sound, view, provenFrom);
+  if (found === 'on') {
+    return {
+      case: found,
+      tone: 'info',
+      title: 'The player reports that sound is on',
+      text: guidanceLine(SOUND_REPORTED_ON, mayAct),
+    };
+  }
   if (found !== 'too_old') return { case: found, ...REPORTS[found] };
   // Sound that starts by itself, months after somebody set it, must not come as a surprise: both
   // texts say so before the switch is used and after.
@@ -113,13 +155,14 @@ export function soundReport(sound: DisplaySound, view: DeliveryStatusView): Soun
         case: found,
         tone: 'info',
         title: 'This player cannot take a sound setting yet',
-        text: 'It plays videos without sound. If sound is turned on here, it starts by itself after a player update.',
+        text: 'It plays videos without sound. Sound turned on here starts by itself after a player update.',
       };
 }
 
 /** The toast of a change that was stored: what is set, never that the screen follows already. */
 export function soundSavedText(sound: DisplaySound): string {
-  return soundIsOn(sound) ? 'Sound setting saved: on' : 'Sound setting saved: muted';
+  if (sound.muted) return 'Sound setting saved: muted';
+  return sound.volume > 0 ? 'Sound setting saved: on' : 'Sound setting saved: on, at volume 0';
 }
 
 /** Said in the Sound tab and in the layout editor (section 4). */

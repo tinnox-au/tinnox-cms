@@ -25,6 +25,8 @@ import type { MuteForm, VolumeForm } from './useScreenDrafts.ts';
 
 export interface SoundTabProps {
   readonly sound: DisplaySound;
+  /** From when on a report proves the last change made here (`soundProvenFrom`). */
+  readonly provenFrom: number | null;
   readonly status: LoadState<DeliveryStatusView>;
   readonly onReloadStatus: () => void;
   /** Kept by the page, so a save outlives the tab (FCX-03). The header's Mute uses `mute` too. */
@@ -42,6 +44,7 @@ export interface SoundTabProps {
  */
 export function SoundTab({
   sound,
+  provenFrom,
   status,
   onReloadStatus,
   mute,
@@ -60,7 +63,13 @@ export function SoundTab({
         ) : (
           <ReadOnlyNote>Editors change this screen’s sound.</ReadOnlyNote>
         ))}
-      <PlayerSound sound={sound} status={status} onReload={onReloadStatus} canChange={!readOnly} />
+      <PlayerSound
+        sound={sound}
+        provenFrom={provenFrom}
+        status={status}
+        onReload={onReloadStatus}
+        canChange={!readOnly}
+      />
       <WriteErrorNotice
         failure={mute.failure}
         {...muteWords(mute.draft)}
@@ -79,7 +88,7 @@ export function SoundTab({
         <>
           <Switch
             label="Play videos with sound"
-            hint="Every screen is silent until this is turned on. It needs no push."
+            hint="Off on every new screen. A change needs no push."
             checked={!muted}
             aria-disabled={mute.locked || undefined}
             aria-busy={mute.pending || undefined}
@@ -104,11 +113,13 @@ export function SoundTab({
 /** What the player reports of its sound, and what to do where its browser refuses it. */
 function PlayerSound({
   sound,
+  provenFrom,
   status,
   onReload,
   canChange,
 }: {
   readonly sound: DisplaySound;
+  readonly provenFrom: number | null;
   readonly status: LoadState<DeliveryStatusView>;
   readonly onReload: () => void;
   readonly canChange: boolean;
@@ -130,7 +141,7 @@ function PlayerSound({
       />
     );
   }
-  const report = soundReport(sound, status.data);
+  const report = soundReport(sound, status.data, { provenFrom, mayAct: canChange });
   return (
     <>
       {status.refreshError !== null && (
@@ -194,52 +205,69 @@ const SETTLE_MS = 400;
 
 /**
  * The volume. It is sent when the slider is let go, or a moment after the last arrow key, and at
- * once when the tab closes before that. After a failure it shows what is stored.
+ * once when the slider is left or its tab closes before that. After a failure it shows what is
+ * stored.
  */
 function VolumeField({ stored, form }: { readonly stored: number; readonly form: VolumeForm }) {
   /** Where the slider was moved to, until that is sent. */
   const [moved, setMoved] = useState<number | null>(null);
   const value = moved ?? (form.pending ? form.draft : stored);
   const slider = useRef<HTMLInputElement>(null);
-  const send = useEffectEvent((volume: number) => {
+  const send = useEffectEvent(() => {
+    if (moved === null) return;
     setMoved(null);
-    if (volume !== stored && form.edit(volume)) form.submit();
+    if (moved !== stored && form.edit(moved)) form.submit();
+  });
+  const forget = useEffectEvent(() => {
+    setMoved(null);
   });
   useEffect(() => {
     const element = slider.current;
     if (element === null) return;
     let timer: number | undefined;
-    let unsent: number | null = null;
-    const flush = () => {
-      window.clearTimeout(timer);
-      if (unsent === null) return;
-      const volume = unsent;
-      unsent = null;
-      send(volume);
-    };
-    // The browser's own `change`, which React does not give for a slider (its onChange is `input`):
-    // it comes when a drag ends, and after each arrow key.
-    const onLetGo = () => {
-      unsent = element.valueAsNumber;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(flush, SETTLE_MS);
-    };
-    const onMove = () => {
+    const hold = () => {
       window.clearTimeout(timer);
     };
-    element.addEventListener('change', onLetGo);
-    element.addEventListener('input', onMove);
+    const sendNow = () => {
+      hold();
+      send();
+    };
+    const sendSoon = () => {
+      hold();
+      timer = window.setTimeout(send, SETTLE_MS);
+    };
+    // A swipe that starts on the slider and turns out to scroll the page: the browser has moved
+    // the slider to the finger already, and nobody meant it.
+    const onScroll = () => {
+      hold();
+      forget();
+    };
+    // The browser's own `change`, which React does not give for a slider (its onChange is
+    // `input`), comes after each arrow key and when a drag ends, but not when a drag ends where it
+    // began: hence `pointerup` too. On `blur`, so that a click on a link finds the save on its way,
+    // and the page asks before it is left.
+    const listeners = {
+      input: hold,
+      change: sendSoon,
+      pointerup: sendSoon,
+      pointercancel: onScroll,
+      blur: sendNow,
+    };
+    for (const [name, listener] of Object.entries(listeners)) {
+      element.addEventListener(name, listener);
+    }
     return () => {
-      element.removeEventListener('change', onLetGo);
-      element.removeEventListener('input', onMove);
-      flush();
+      for (const [name, listener] of Object.entries(listeners)) {
+        element.removeEventListener(name, listener);
+      }
+      sendNow();
     };
   }, []);
 
   return (
     <Field
       label="Volume"
-      hint="100 is the file’s own level: a screen can only play it quieter. The change is saved when you let go of the slider. Players do not report their volume."
+      hint="0 is silent. 100 is the file’s own level: a screen can only play it quieter. The change is saved when you let go of the slider. Players do not report their volume."
     >
       {(control) => (
         <div className="tx-screen-detail-volume">

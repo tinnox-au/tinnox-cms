@@ -6,6 +6,7 @@ import type {
   Rotation,
   WorkingHours,
 } from '@tinnox/contracts';
+import { useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { assignedContent, assignmentPatch, type ContentRef } from '../../../lib/assignedContent.ts';
@@ -30,7 +31,7 @@ import {
   storedCanvasFields,
   type CanvasFields,
 } from '../../../lib/screenDetailCanvas.ts';
-import { soundReport, soundSavedText } from '../../../lib/screenSound.ts';
+import { soundProvenFrom, soundReport, soundSavedText } from '../../../lib/screenSound.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
 import { tagDeltaBetween } from '../../../lib/tagColours.ts';
 import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
@@ -76,6 +77,8 @@ export interface ScreenDrafts {
   /** Two forms, so that a volume on its way never holds back a mute. */
   readonly mute: MuteForm;
   readonly volume: VolumeForm;
+  /** From when on a report proves the last change of the sound made here (lib/screenSound.ts). */
+  readonly soundProvenFrom: number | null;
   /**
    * The five forms with a Save of their own: the ones the header calls "Unsaved changes". A
    * picked content or a typed code is not, as before: leaving asks only while it is being sent.
@@ -348,11 +351,18 @@ export function useScreenDrafts({
     },
   });
 
-  /** What was stored, and beside it what the player says: the screen may not follow, or not yet. */
-  const soundSaved = (message: string, sound: DisplaySound) => {
+  const [provenFrom, setProvenFrom] = useState<number | null>(null);
+  /** Says what was stored, and beside it what the player does: it may not follow, or not yet. */
+  const soundSaved = (message: string, saved: DisplayDto, before: DisplaySound) => {
+    const from = soundProvenFrom(before, saved, status) ?? provenFrom;
+    setProvenFrom(from);
     toast.success(
       message,
-      status === null ? undefined : { detail: `${soundReport(sound, status).title}.` },
+      status === null
+        ? undefined
+        : {
+            detail: `${soundReport(saved.sound, status, { provenFrom: from, mayAct: true }).title}.`,
+          },
     );
   };
 
@@ -375,9 +385,9 @@ export function useScreenDrafts({
             (patch) => api.patchDisplaySound(base.id, patch),
             base,
           ),
-    onSaved: (saved) => {
+    onSaved: (saved, { base }) => {
       onChanged(saved);
-      soundSaved(soundSavedText(saved.sound), saved.sound);
+      soundSaved(soundSavedText(saved.sound), saved, base.sound);
     },
     reread: onReread,
   });
@@ -395,9 +405,10 @@ export function useScreenDrafts({
         (patch) => api.patchDisplaySound(base.id, patch),
         base,
       ),
-    onSaved: (saved) => {
+    onSaved: (saved, { base }) => {
       onChanged(saved);
-      toast.success(`Volume saved: ${String(saved.sound.volume)}`);
+      // The volume can turn sound on too, from 0, so this says what the player does as well.
+      soundSaved(`Volume saved: ${String(saved.sound.volume)}`, saved, base.sound);
     },
     reread: onReread,
   });
@@ -412,6 +423,7 @@ export function useScreenDrafts({
     pairing,
     mute,
     volume,
+    soundProvenFrom: provenFrom,
     forms: [details, canvas, tags, workingHours, alerts],
     all: [details, canvas, tags, workingHours, alerts, content, pairing, mute, volume],
   };

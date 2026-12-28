@@ -50,7 +50,14 @@ export interface ScreenTabsProps {
    */
   readonly drafts: Pick<
     ScreenDrafts,
-    'canvas' | 'mute' | 'volume' | 'pairing' | 'tags' | 'workingHours' | 'alerts'
+    | 'canvas'
+    | 'mute'
+    | 'volume'
+    | 'soundProvenFrom'
+    | 'pairing'
+    | 'tags'
+    | 'workingHours'
+    | 'alerts'
   >;
   /** A tag being created in the Tags tab's picker, kept by the page with the drafts. */
   readonly newTag: NewTagForm;
@@ -122,6 +129,7 @@ function TabContent(props: ScreenTabsProps) {
       return (
         <SoundTab
           sound={props.display.sound}
+          provenFrom={props.drafts.soundProvenFrom}
           status={props.status}
           onReloadStatus={props.onReloadStatus}
           mute={props.drafts.mute}

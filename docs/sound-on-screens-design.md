@@ -69,14 +69,17 @@ The player cannot know whether the television is muted or has speakers, whether 
 
 | Case | What it says |
 |---|---|
-| No player, or not reporting | "This screen is not reporting. It keeps the last setting it received, and may still play sound." |
+| No player, or none that has reported yet | That, and nothing about the sound |
+| Not reporting | "This screen is not reporting. It keeps the last setting it received, and may still play sound." When its last report was below version 4: such a player plays videos without sound |
 | Report below version 4 | This player cannot take a sound setting yet. If sound is on, it starts by itself after a player update |
-| Setting and report differ (volume 0 counts as muted) | "Waiting for the screen. This normally takes less than 30 seconds." |
+| Setting and report differ (volume 0 counts as muted), or the report is too early to prove the last change | "Waiting for the screen. This normally takes less than 30 seconds." |
 | `blocked` | "The browser on this screen does not allow sound. Videos play without it." Then what to do (section 9) |
 | `muted` | "Muted. The player reports that it plays videos without sound." |
-| `on` | "The player reports that sound is on. TINNOX CMS cannot tell whether anybody hears it: check the screen's speakers and its own volume." |
+| `on` | "The player reports that sound is on. TINNOX CMS cannot tell whether anybody hears it: check the screen's speakers and its own volume." (The last part only for a person who may change the sound) |
 
 A change of volume alone is not confirmed: the report carries no volume.
+
+**A report can be too early.** A heartbeat says what the player did before its reply. After "on" and, some seconds later, "mute", the last report may still say `muted` while the screen plays. So a report from before a change proves nothing, and when the last report fits the new setting already, neither does the next one (`soundProvenFrom` in `apps/portal/src/lib/screenSound.ts`). The page that made the change knows this; one that is opened or reloaded in those seconds shows the player's last report.
 
 ## 4. Several zones
 

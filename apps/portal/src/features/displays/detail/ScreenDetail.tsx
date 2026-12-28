@@ -111,7 +111,10 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   const reported = status.state.status === 'ready' ? status.state.data : null;
 
   const changed = (next: DisplayDto) => {
-    onChanged({ display: next, site });
+    // Two forms can be on their way at once, and their answers can cross: an older one would put
+    // back what the newer change replaced (a screen shown as muted that is on).
+    if (Date.parse(next.updatedAt) < Date.parse(display.updatedAt)) onReload();
+    else onChanged({ display: next, site });
   };
 
   // ---- Pairing and revoking change the player, so the status is read at once ----
@@ -150,12 +153,13 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   // is read again: else this page would wait for a report that never comes, and offer no Mute for
   // a screen that somebody else turned on.
   const reportedSound = reported?.reportedSound ?? null;
+  const reportIsStale = reported?.stale ?? true;
   const rereadIfOther = useEffectEvent(() => {
-    if (reported !== null && soundCaseOf(display.sound, reported) === 'waiting') onReload();
+    if (reported !== null && soundCaseOf(display.sound, reported, null) === 'waiting') onReload();
   });
   useEffect(() => {
     rereadIfOther();
-  }, [reportedSound]);
+  }, [reportedSound, reportIsStale]);
 
   const dirty = drafts.forms.some((draft) => draft.dirty);
   // A tag created in the Tags tab's picker joins the tags draft. Kept here with the other drafts:
@@ -205,7 +209,9 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
 
   const [deleting, setDeleting] = useState<ScreenToDelete | null>(null);
   const canReadReport = useCan('report.read');
-  const offersMute = canMute && soundIsOn(display.sound);
+  // Also while it is not known whether sound was turned on: a mute may be repeated at will.
+  const offersMute =
+    canMute && (soundIsOn(display.sound) || drafts.mute.failure?.kind === 'unconfirmed');
 
   return (
     <EditorPage
@@ -243,7 +249,11 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     >
       <div className="tx-stack">
         {refreshError !== null && (
-          <ErrorNotice error={refreshError} title="The screen could not be refreshed" />
+          <ErrorNotice
+            error={refreshError}
+            title="The screen could not be refreshed"
+            onRetry={onReload}
+          />
         )}
         {/* The header's Mute works on every tab; the Sound tab shows its failure itself. */}
         {tab !== 'sound' && (

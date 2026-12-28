@@ -6,8 +6,8 @@ import type { MuteForm } from './useScreenDrafts.ts';
 
 /**
  * Mutes the screen from the page's header, on every tab, while its sound is on. It goes once the
- * screen is muted: focus that was on it moves to the header's next action, or to the page's `main`,
- * so it never falls to the document.
+ * screen is muted: focus that was on it moves to the page's `main`, so it never falls to the
+ * document, and a second Enter opens nothing.
  */
 export function MuteButton({ form }: { readonly form: MuteForm }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -16,8 +16,7 @@ export function MuteButton({ form }: { readonly form: MuteForm }) {
     // A layout effect's cleanup runs before React takes the button out, so it still has the focus.
     return () => {
       if (button === null || document.activeElement !== button) return;
-      const next = button.nextElementSibling;
-      (next instanceof HTMLElement ? next : mainLandmark())?.focus({ preventScroll: true });
+      mainLandmark()?.focus({ preventScroll: true });
     };
   }, []);
   return (

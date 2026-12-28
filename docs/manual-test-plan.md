@@ -541,12 +541,13 @@ Expected:
 No player takes the setting yet, so nothing is heard in this test. It checks what the portal says and stores. The player of `Reception TV` must be running.
 
 - [ ] Open the **Sound** tab. **Play videos with sound** is off, **Volume** is 50, and there is no **Mute** in the page's header.
-- [ ] Above them: "This player cannot take a sound setting yet", and that sound turned on here starts by itself after a player update.
+- [ ] Above them: "This player cannot take a sound setting yet", and "Sound turned on here starts by itself after a player update."
 - [ ] Turn **Play videos with sound** on. There is no Save: the toast reads "Sound setting saved: on" and, under it, that this player cannot take a sound setting yet. The notice now says that videos play without sound although sound is on here. The Push state does not change.
 - [ ] A **Mute** button is in the header now, and stays there on every tab. Press it on the **Overview** tab: toast "Sound setting saved: muted", and the button is gone.
 - [ ] Drag **Volume** to another value and let go: one toast, "Volume saved: …". Reload the page: the value is kept.
-- [ ] With the keyboard only: Tab to the slider, press the right arrow five times and wait a moment: one toast, not five.
-- [ ] Turn sound on again and set **Volume** to 0: the header's **Mute** goes, because volume 0 counts as muted. Set it back to 50 and press **Mute**.
+- [ ] With the keyboard only: Tab to the slider, press the right arrow quickly five times and wait a moment: one toast, not five.
+- [ ] On a phone (or a touch screen), scroll the page with a finger that starts on the slider: the volume does not change.
+- [ ] Turn sound on again and set **Volume** to 0: the header's **Mute** goes, because volume 0 is silent. Set it back to 50 and press **Mute**.
 - [ ] Close the player's window and wait two minutes: the notice reads "This screen is not reporting". Open the player again.
 - [ ] The audit log lists each change of the sound for `Reception TV`.
 
@@ -640,6 +641,7 @@ Open **Layouts**.
 
 - [ ] The **Zones** card shows two fieldsets **Main zone** and **Band**, then **Band height (%)** at 15 with the hint about the content area. Each fieldset has a Playlist select, an **Open playlist** link, a **Choose media or apps** button, four edges (**Left**, **Right**, **Top**, **Bottom**, in per cent) and a size line, and an **Actions for …** button beside it. **Undo** and **Redo** sit in the Preview card's header.
 - [ ] The **Preview** card draws two outlined boxes on a landscape frame, labelled "Main zone: Main loop" and "Band: Ticker band". **Preview on** switches to Portrait and to `Reception TV`.
+- [ ] The help under the zones says which zone is heard on a screen with sound on: the main zone, or, if its playlist holds no video, the first zone whose playlist does.
 - [ ] Set Band height to `4`: the preview keeps the last valid zones. Press **Save**: the field shows "Enter a whole number from 5 to 50." and nothing is saved. Set `25`: the band grows in the preview. Set it back to `15`.
 - [ ] Type `33.33` in the band's **Top**: the Band height field goes and the band is called **Zone 2**; set the main zone's **Bottom** to `33.33` too and the size lines read 100 × 66.67 % and 100 × 33.33 %. From the main zone's actions choose **Split into columns** (a third zone appears, focus on its Playlist select), choose a playlist for it, then **Remove zone** on it, then **Undo**: the third zone comes back with its playlist. Press **Undo** until the band is at 15 % again: Band height comes back.
 - [ ] Type `90` in the band's **Top** and leave the field: a black gap opens under the main zone. **Actions for Zone 2** shows **Fill width** disabled with "No gap on either side"; choose **Fill height**: Top reads `85` again, the gap closes, focus is back on the actions button, and Band height comes back at 15. Both Fill items are now disabled. **Undo** brings the gap back.
