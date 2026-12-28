@@ -432,11 +432,13 @@ describe('the schedule editor’s week calendar', () => {
   it('follows unsaved times, priority and default playlist, and leaves out an unfinished event', async () => {
     const { screen, radio } = await open(scheduleOf(ON_LAYOUT, ON_PLAYLIST));
     const calendar = screen.getByRole('region', { name: 'Week calendar' });
-    const warning = screen.getByTestId('schedule-event-1').getByText(/can never play/);
+    const warning = screen
+      .getByTestId('schedule-event-1')
+      .getByText(/plays only when they have nothing to show/);
     await expect.element(warning).toBeVisible();
     await expect
       .element(screen.getByTestId('schedule-event-1'))
-      .toHaveAccessibleDescription(/can never play/);
+      .toHaveAccessibleDescription(/plays only when they have nothing to show/);
     await expect
       .element(
         calendar.getByRole('link', {
@@ -504,7 +506,7 @@ describe('the schedule editor’s week calendar', () => {
     await expect.element(screen.getByRole('region', { name: 'Events' })).toHaveFocus();
     expect(window.location.href).toBe(address);
     await expect.element(screen.getByTestId('schedule-event-2-ended')).toBeVisible();
-    expect(screen.getByText(/can never play/).query()).toBeNull();
+    expect(screen.getByText(/plays only when they have nothing to show/).query()).toBeNull();
     expect(screen.getByTestId('schedule-save').query()).toBeNull();
     await expect.element(screen.getByTestId('schedule-event-0-playlist')).toBeDisabled();
   });

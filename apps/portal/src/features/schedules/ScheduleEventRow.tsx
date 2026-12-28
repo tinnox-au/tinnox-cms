@@ -167,7 +167,7 @@ export function ScheduleEventRow({
         {warningId !== undefined && (
           <p className="tx-schedule-event__warning" id={warningId}>
             <Icon icon={CircleExclamationPoint} size={16} />
-            This event can never play. Events above it cover all its times.
+            Events above this one cover all its times. It plays only when they have nothing to show.
           </p>
         )}
 

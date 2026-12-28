@@ -632,7 +632,7 @@ export const PAGE_SCANS = {
     ready: (screen) => [
       heading('Weekday schedule')(screen),
       screen.getByRole('link', { name: /Layout 1.*Hides event 5/ }).first(),
-      screen.getByText(/This event can never play/),
+      screen.getByText(/plays only when they have nothing to show/),
     ],
   },
 
