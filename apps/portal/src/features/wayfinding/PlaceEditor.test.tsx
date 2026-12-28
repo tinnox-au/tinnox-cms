@@ -3,26 +3,30 @@
  * member uses it: find a place, change it in the fields, by the keyboard or on the picture, see
  * every change and what it does to others, and save, also when somebody else saved first.
  */
-import type { WayfindingVersionDto } from '@tinnox/contracts';
+import { HEADERS, type WayfindingVersionDto } from '@tinnox/contracts';
+import { wayfindingMapMetres } from '@tinnox/domain';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { userEvent, type Locator } from 'vitest/browser';
+import { page as browserPage, userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import {
   emulateColorScheme,
   expectAccessible,
   usePortalDocument,
 } from '../../a11y.test-support.ts';
-import { ApiRequestError } from '../../api/client.ts';
+import { ApiRequestError, createApiClient } from '../../api/client.ts';
+import { createEndpoints } from '../../api/endpoints.ts';
 import { wayfindingApp } from '../../lib/mediaLibrary.test-support.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { ACTIVE_LICENCE, LOCKED_LICENCE, sessionFor } from '../../session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from '../../shell/ShellContext.ts';
 import '../../styles/index.css';
+import { checkForEditing } from '../../lib/wayfinding.ts';
 import { checkDraft } from '../../lib/wayfindingPlaces.ts';
 import { touch, withTouch } from '../../touchScreen.test-support.ts';
 import { ToastProvider } from '../../ui/index.ts';
 import {
+  inventedHall,
   inventedMap,
   withRoom,
   wayfindingLink,
@@ -1147,5 +1151,346 @@ describe('the version it starts from', () => {
     const off = await open(false);
     await expect.poll(textOf(off.getByTestId('places-nothing'))).toContain('not switched on');
     expect(api.getWayfindingVersionDocument).not.toHaveBeenCalled();
+  });
+});
+
+/** An invented plan, drawn afresh so the browser reads real PNG and JPEG files. */
+async function planFile(type = 'image/png', width = 400, height = 200) {
+  const canvas = new OffscreenCanvas(width, height);
+  const pen = canvas.getContext('2d');
+  if (pen === null) throw new Error('no canvas');
+  pen.lineWidth = 4;
+  pen.strokeRect(4, 4, width - 8, height - 8);
+  pen.strokeRect(4, 4, width / 3, height / 3);
+  return new File(
+    [await canvas.convertToBlob({ type })],
+    'local-only.' + (type === 'image/png' ? 'png' : 'jpg'),
+    { type },
+  );
+}
+
+const underlay = (screen: Screen) =>
+  screen.getByTestId('places-picture').element().querySelector('image');
+
+/** Bypass the picker's type filter and keep even a 20 MB test file inside the browser. */
+function pickFile(input: HTMLInputElement, file: File) {
+  const data = new DataTransfer();
+  data.items.add(file);
+  input.files = data.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(input.files).toHaveLength(0);
+}
+
+async function loadPlan(screen: Screen, type?: string) {
+  await expect.element(screen.getByTestId('places-picture')).toBeVisible();
+  const file = screen.getByTestId('floor-plan-file');
+  const previous = underlay(screen)?.getAttribute('href');
+  await userEvent.upload(file, await planFile(type));
+  await expect.poll(() => underlay(screen)?.getAttribute('href')).toMatch(/^blob:/);
+  await expect.poll(() => underlay(screen)?.getAttribute('href')).not.toBe(previous);
+  expect((file.element() as HTMLInputElement).files).toHaveLength(0);
+  const image = underlay(screen);
+  if (image === null) throw new Error('no picture');
+  return image;
+}
+
+describe('a floor plan under the drawing', () => {
+  usePortalDocument();
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('fits inside the outline below the rooms, then moves, sizes and turns by keyboard', async () => {
+    serve([[DRAFT, withRoom(inventedMap(), 'Office')]]);
+    const screen = await open();
+    await expect
+      .element(screen.getByText(/The picture stays in this browser\. It is not saved or sent\./))
+      .toBeVisible();
+    const image = await loadPlan(screen);
+    const svg = screen.getByTestId('places-picture').element();
+    expect(svg.firstElementChild).toBe(image);
+    expect(getComputedStyle(image).pointerEvents).toBe('none');
+    const level = svg.querySelector('path')?.getBBox();
+    expect(image.width.baseVal.value).toBeCloseTo(level?.width ?? 0, 1);
+    expect(image.height.baseVal.value).toBeCloseTo(image.width.baseVal.value / 2);
+    const original = image.getAttribute('transform');
+    const right = screen.getByRole('spinbutton', { name: 'Right (m)' });
+    await userEvent.type(right, '{ArrowUp}{ArrowUp}');
+    await expect.element(right).toHaveValue('0.2');
+    await screen.getByRole('spinbutton', { name: 'Down (m)' }).fill('-3.5');
+    const width = screen.getByRole('spinbutton', { name: 'Width (m)' });
+    await width.fill('0');
+    await expect.element(width).toHaveAttribute('aria-invalid', 'true');
+    await width.fill('80');
+    await screen.getByRole('spinbutton', { name: 'Rotation (°)' }).fill('30');
+    await userEvent.type(screen.getByRole('slider', { name: /Opacity/ }), '{End}');
+    const centre = image.transform.baseVal.getItem(0).matrix;
+    expect(centre.e).toBeCloseTo(0.2);
+    expect(centre.f).toBeCloseTo(-3.5);
+    expect(image.transform.baseVal.getItem(1).angle).toBeCloseTo(30);
+    expect(image.width.baseVal.value).toBe(80);
+    expect(image.height.baseVal.value).toBe(40);
+    expect(image.getAttribute('opacity')).toBe('1');
+    await expectAccessible('wayfinding places, floor plan controls');
+    await screen.getByRole('button', { name: /Increase picture right/ }).click();
+    await screen.getByRole('button', { name: 'Fit to level' }).click();
+    expect(image.getAttribute('transform')).toBe(original);
+    await expect.element(right).toHaveValue('0');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('keeps the opacity control inside the card with wider text on a narrow phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browserPage.viewport(320, innerHeight);
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await loadPlan(screen);
+      const slider = screen.getByRole('slider', { name: /Opacity/ });
+      await userEvent.type(slider, '{End}');
+      const label = slider.element().closest('label');
+      const controls = label?.closest('.tx-places-plan');
+      if (!label || !controls) throw new Error('missing floor plan controls');
+      label.style.letterSpacing = '0.12em';
+      expect(controls.scrollWidth).toBeLessThanOrEqual(controls.clientWidth);
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
+  });
+
+  it('matches picture, map, picture, map with the mouse, even over a place', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    const image = await loadPlan(screen);
+    const width = image.width.baseVal.value;
+    const match = screen.getByRole('button', { name: 'Match two points' });
+    await match.click();
+    await press(screen, 'kiosk', -20, 0);
+    await expect.element(screen.getByText(/2 of 4/)).toBeVisible();
+    await emulateColorScheme('dark');
+    try {
+      await expectAccessible('wayfinding places, matching a floor plan (dark)');
+    } finally {
+      await emulateColorScheme(null);
+    }
+    await press(screen, 'kiosk', 0, 0);
+    await press(screen, 'kiosk', 20, 0);
+    await expect.element(screen.getByText(/4 of 4/)).toBeVisible();
+    await press(screen, 'kiosk', 0, 60);
+    await expect.element(screen.getByText('Picture lined up.')).toBeVisible();
+    expect(image.width.baseVal.value / width).toBeCloseTo(1.5, 1);
+    expect(image.transform.baseVal.getItem(1).angle).toBeCloseTo(90);
+    await expect.element(screen.getByTestId('places-none-chosen')).toBeVisible();
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+
+    // The next clicks, drag and add belong to the map again.
+    await press(screen, 'kiosk', 0, 0);
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('Visitor kiosk');
+    drag(screen, 'kiosk', -12, 0);
+    await expect.poll(textOf(screen.getByTestId('places-changes'))).toContain('Position: moved');
+    await screen.getByTestId('places-add').click();
+    await press(screen, 'kiosk', 24, 0);
+    await expect.element(screen.getByTestId('place-name')).toHaveValue('');
+    expect(screen.getByTestId('places-changes').getByRole('listitem').elements()).toHaveLength(2);
+  });
+
+  it('refuses a miss or points too close on either layer, with a retry and a way out', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    const image = await loadPlan(screen);
+    const original = image.getAttribute('transform');
+    await screen.getByRole('button', { name: 'Match two points' }).click();
+    await screen.getByTestId('places-picture').click({ position: { x: 2, y: 2 } });
+    await expect.element(screen.getByText(/Click inside the floor plan/)).toBeVisible();
+    for (const dx of [
+      [0, 20, 1, 40],
+      [0, 20, 40, 21],
+    ]) {
+      for (const x of dx) await press(screen, 'kiosk', x, 0);
+      await expect.element(screen.getByText(/too close together/)).toBeVisible();
+      expect(image.getAttribute('transform')).toBe(original);
+    }
+    await screen.getByRole('button', { name: 'Cancel matching' }).click();
+    await expect.element(screen.getByRole('button', { name: 'Match two points' })).toBeVisible();
+  });
+
+  it('keeps a picture on each level, hides, replaces and removes it, and releases the rest on leaving', async () => {
+    serve([[DRAFT, inventedHall()]]);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const screen = await open();
+    const level = screen.getByTestId('places-level');
+    await level.selectOptions('G');
+    const ground = (await loadPlan(screen)).getAttribute('href');
+    await screen.getByRole('spinbutton', { name: 'Right (m)' }).fill('4');
+    await screen.getByRole('button', { name: 'Hide picture' }).click();
+    expect(underlay(screen)).toBeNull();
+    await level.selectOptions('1');
+    const upper = (await loadPlan(screen, 'image/jpeg')).getAttribute('href');
+    await level.selectOptions('G');
+    expect(underlay(screen)).toBeNull();
+    await screen.getByRole('button', { name: 'Show picture' }).click();
+    expect(underlay(screen)?.getAttribute('href')).toBe(ground);
+    await expect.element(screen.getByRole('spinbutton', { name: 'Right (m)' })).toHaveValue('4');
+    expect(revoke).not.toHaveBeenCalled();
+    const replacement = (await loadPlan(screen)).getAttribute('href');
+    expect(revoke.mock.calls).toEqual([[ground]]);
+    await screen.getByRole('button', { name: 'Remove picture' }).click();
+    expect(underlay(screen)).toBeNull();
+    expect(revoke.mock.calls).toEqual([[ground], [replacement]]);
+    await level.selectOptions('1');
+    expect(underlay(screen)?.getAttribute('href')).toBe(upper);
+    await screen.getByRole('link', { name: /Map 1/ }).click();
+    await expect.element(screen.getByText(/Landed on/)).toBeVisible();
+    expect(revoke.mock.calls).toEqual([[ground], [replacement], [upper]]);
+  });
+
+  it('refuses other types, too many bytes, either side over 8192, and unreadable pictures without losing the old one', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    const held = (await loadPlan(screen)).getAttribute('href');
+    const input = screen.getByTestId('floor-plan-file').element() as HTMLInputElement;
+    const create = vi.spyOn(URL, 'createObjectURL');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const refuse = async (file: File, message: RegExp) => {
+      pickFile(input, file);
+      await expect
+        .poll(() => revoke.mock.calls)
+        .toEqual(
+          create.mock.results.map((result) => [result.type === 'return' ? result.value : null]),
+        );
+      await expect.element(screen.getByText(message)).toBeVisible();
+      expect(underlay(screen)?.getAttribute('href')).toBe(held);
+    };
+    for (const type of ['image/svg+xml', 'application/pdf', 'image/webp']) {
+      await refuse(new File(['other'], 'wrong', { type }), /Choose a PNG or JPEG picture/);
+    }
+    const png = { type: 'image/png' };
+    await refuse(new File([new Uint8Array(20_000_001)], 'large.png', png), /20 MB or less/);
+    await refuse(await planFile('image/png', 8193, 1), /8192 pixels wide or high/);
+    await refuse(await planFile('image/jpeg', 1, 8193), /8192 pixels wide or high/);
+    await refuse(new File(['<svg/>'], 'renamed.png', png), /could not be read/);
+    await refuse(
+      new File([new Uint8Array([255, 216, 255])], 'broken.jpg', { type: 'image/jpeg' }),
+      /could not be read/,
+    );
+  });
+
+  it('accepts both limits exactly and fits a tall picture to the height of the level', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await expect.element(screen.getByTestId('places-picture')).toBeVisible();
+    const tall = await planFile('image/png', 32, 8192);
+    const exact = new File([tall, new Uint8Array(20_000_000 - tall.size)], 'tall.png', {
+      type: tall.type,
+    });
+    pickFile(screen.getByTestId('floor-plan-file').element() as HTMLInputElement, exact);
+    const height = screen
+      .getByTestId('places-picture')
+      .element()
+      .querySelector('path')
+      ?.getBBox().height;
+    await expect.poll(() => underlay(screen)?.height.baseVal.value).toBeCloseTo(height ?? 0, 1);
+  });
+
+  it('discards a late read and clears pictures even if the browser keeps the page for Back', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    const original = (await loadPlan(screen)).getAttribute('href');
+    const create = vi.spyOn(URL, 'createObjectURL');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    let finish: (() => void) | undefined;
+    const slow = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const decode = vi.spyOn(HTMLImageElement.prototype, 'decode').mockReturnValueOnce(slow);
+    await userEvent.upload(screen.getByTestId('floor-plan-file'), await planFile());
+    await expect.poll(() => decode.mock.calls.length).toBe(1);
+    const pending = create.mock.results[0];
+    if (pending?.type !== 'return') throw new Error('expected a pending picture');
+    const latest = (await loadPlan(screen, 'image/jpeg')).getAttribute('href');
+    expect(revoke.mock.calls).toEqual([[pending.value], [original]]);
+    finish?.();
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => {
+        resolve();
+      }),
+    );
+    expect(underlay(screen)?.getAttribute('href')).toBe(latest);
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    await expect.poll(() => underlay(screen)).toBeNull();
+    expect(revoke.mock.calls).toEqual([[pending.value], [original], [latest]]);
+  });
+
+  it('keeps the floor plan private through a real place move and save', async () => {
+    serve([[DRAFT, yard()]]);
+    const screen = await open();
+    await expect.element(screen.getByTestId('places-picture')).toBeVisible();
+    // Exercise the real import endpoint and client, stopping only at the browser transport.
+    const network = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json(sessionFor('editor')))
+      .mockResolvedValue(Response.json(wayfindingVersion(3), { status: 201 }));
+    const client = createApiClient({ onUnauthenticated: () => undefined });
+    await client.loadSession();
+    api.importWayfindingVersion.mockImplementation(createEndpoints(client).importWayfindingVersion);
+    vi.clearAllMocks();
+    const other = [
+      vi.spyOn(XMLHttpRequest.prototype, 'send'),
+      vi.spyOn(navigator, 'sendBeacon'),
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined),
+      vi.spyOn(IDBFactory.prototype, 'open'),
+      vi.spyOn(IDBObjectStore.prototype, 'add'),
+      vi.spyOn(IDBObjectStore.prototype, 'put'),
+      ...(['log', 'warn', 'info', 'error', 'debug'] as const).map((key) => vi.spyOn(console, key)),
+    ];
+    const address = window.location.href;
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const image = await loadPlan(screen);
+    const url = image.getAttribute('href');
+    await screen.getByRole('spinbutton', { name: 'Right (m)' }).fill('17.321');
+    await screen.getByRole('spinbutton', { name: 'Rotation (°)' }).fill('-34.567');
+    await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+    await expect.element(screen.getByTestId('places-save-state')).toHaveTextContent('Saved');
+    await expect
+      .element(screen.getByTestId('places-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    const canLeave = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(canLeave()).toBe(true);
+    expect(window.location.href).toBe(address);
+    for (const call of Object.values(api)) expect(call).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+    for (const spy of other) expect(spy).not.toHaveBeenCalled();
+
+    await choose(screen, /Visitor kiosk/);
+    await screen.getByTestId('place-east').fill('-1');
+    await expect.element(screen.getByTestId('places-save')).not.toHaveAttribute('aria-disabled');
+    expect(canLeave()).toBe(false);
+    await screen.getByTestId('places-save').click();
+    await expect.element(screen.getByText(/Landed on/)).toBeVisible();
+    expect(network).toHaveBeenCalledOnce();
+    const [path, init] = network.mock.calls[0] ?? [];
+    expect(path).toBe(`/api/wayfinding/maps/${WID(101)}/versions?versionsSeen=1`);
+    expect(init?.method).toBe('POST');
+    expect(init?.headers).toEqual({
+      accept: 'application/json',
+      'content-type': 'application/json',
+      [HEADERS.csrf]: sessionFor('editor').csrfToken,
+    });
+    // Every byte of the JSON is accounted for by a fresh copy with just that one move.
+    const expected = checkForEditing(inventedMap()).checked.map;
+    const metres = wayfindingMapMetres(expected);
+    const places = expected.places.features.map((place) => {
+      if (place.properties.ref !== 'kiosk') return place;
+      const from = metres.pointOf(place.geometry.coordinates);
+      const coordinates = metres.coordinateOf({ ...from, eastM: from.eastM - 1 });
+      return { ...place, geometry: { ...place.geometry, coordinates } };
+    });
+    if (typeof init?.body !== 'string') throw new Error('expected a JSON map');
+    expect(JSON.parse(init.body)).toEqual({
+      ...expected,
+      places: { ...expected.places, features: places },
+    });
+    for (const spy of other) expect(spy).not.toHaveBeenCalled();
+    expect(revoke.mock.calls).toEqual([[url]]);
   });
 });
