@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 250
+next_id: 251
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -85,6 +85,7 @@ None.
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | Michael 28 Dec | - | 28 Dec |
 | CMS-224 | Wayfinding gap 5a: draw and change walking paths in the map editor (the largest piece; design note first) | Michael 28 Dec | - | 28 Dec |
 | CMS-249 | Media library: add several selected files to a playlist at once, in one save | Michael 28 Dec | - | 28 Dec |
+| CMS-250 | Wayfinding: tell two places of one name on the same level apart in the touch kiosk's list, with the next player release | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
@@ -1382,3 +1383,6 @@ Duplicate in the Schedules row menu makes an unassigned copy; reviewed, tested w
 
 **Notes**
 - 28 Dec: Scope: portal only, the library's selection bar, one save of the playlist, all files or none. No new route, permission, audit action or migration. Branch outsource/cms-249-add-files-to-playlist.
+
+### CMS-250
+from: CMS-181
