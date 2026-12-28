@@ -12,7 +12,14 @@
 #          test build, a plain root for the field build) whose private
 #          keys are deleted too, and a placeholder file host, then the touch kiosk's bench image
 #          (README.md section 21), which no release ever packages, then the release packaging as a
-#          dry run.
+#          dry run. Each image is tested as it was built: a large media file through its Chromium
+#          (check-large-media.sh), its own kernel and system in QEMU (test-boot.sh; the field image
+#          once more with the overlay off), its kiosk on an in-memory screen (test-kiosk.sh; of the
+#          bench image that alone). And the build guards refuse the newer planted faults
+#          (test-guards.sh --only). The time of each part is printed when it ends, and all at the end.
+#          TINNOX_PACKAGE_NAMES=notice (for a pull request that changes nothing of the image) makes a
+#          package more or less than the reviewed names (recipe/policy), and a library that
+#          Chromium opens by name and nobody reviewed, a warning, not a failure.
 #          TINNOX_CHECK_PR_HEAD (set by the workflow on a pull request) names the pull request's
 #          head in the notes, since GitHub checks out its merge commit.
 # release  TINNOX_RELEASE_TAG must be a tag player-image-v<version> on HEAD, HEAD must be on
@@ -21,15 +28,20 @@
 #          one SSH public key line (the key that may log in to it). Both with the committed
 #          trust files (trust/ here), the file host TINNOX_FILE_HOST (https; never a .invalid
 #          host, nor this machine) and the factory release's sequence TINNOX_FACTORY_SEQUENCE,
-#          both of which must be set. The field image refuses a development root in them
-#          (README.md 19.4).
+#          both of which must be set; TINNOX_PACKAGE_NAMES must not be. The field image refuses a
+#          development root in the trust files (README.md 19.4). Each image is tested as in check
+#          mode, but the boot with the overlay off and the planted faults, which are check mode's.
 #
 # Neither mode puts a Wi-Fi profile in an image, whatever local/wifi.env holds, and both use
 # the default host name. Out, here (git ignores out/):
 #   out/ci/release/   what a release attaches: per image <name>.img.gz, its .sha256, its
-#                     package manifest and its inspection; and SHA256SUMS of every file
+#                     package manifest, its inspection and the packaged paths it is without;
+#                     and SHA256SUMS of every file
 #   out/ci/notes.md   the release notes
-#   out/ci/metadata/  what a pull request keeps: the notes and every release file but the images
+#   out/ci/metadata/  what a pull request keeps (keep-metadata.sh): the notes, every release file
+#                     but the images, and <name>.tests.txt, a line per assertion of the image's tests
+#   out/ci/texts/     what this script itself wrote of that, before keep-metadata.sh judged it
+# What the tests leave, screenshots and the guest's log among it, stays in out/tests/<build>/.
 # Runs on macOS's own bash 3.2; needs Docker, git, gzip, ssh-keygen and sha256sum or shasum.
 set -euo pipefail
 
@@ -61,9 +73,24 @@ else
   fail "needs sha256sum or shasum"
 fi
 
+# The time of each part, for the limit of the workflow's job: printed as it ends, and in a list last.
+started=$(date +%s)
+part_started=$started
+times=''
+took() { # what has just ended
+  local now line
+  now=$(date +%s)
+  line=$(printf '%3d min %02d s  %s' $(((now - part_started) / 60)) $(((now - part_started) % 60)) "$1")
+  part_started=$now
+  times="$times$line
+"
+  echo "ci.sh: time: $line"
+}
+
 ci="$here/out/ci"
 release="$ci/release"
-metadata="$ci/metadata"
+metadata="$ci/metadata" # the workflow uploads it, also of a failed run: only keep-metadata.sh writes there
+texts="$ci/texts"
 keys=$(mktemp -d "${TMPDIR:-/tmp}/tinnox-ci-key.XXXXXX")
 trap 'rm -rf "$keys"' EXIT
 chmod 700 "$keys"
@@ -80,6 +107,21 @@ node_sha256=$(sed -n 's/^node_sha256=//p' "$node_pin")
 node_major_minor=$(sed -n "s/^export const IMAGE_NODE = '\([0-9]*\.[0-9]*\)';\$/\1/p" "$here/../../scripts/player-release/tree.ts")
 printf '%s' "$node_sha256" | grep -Eq '^[0-9a-f]{64}$' || fail "$node_pin has no node_sha256= line"
 [ -n "$node_major_minor" ] || fail "scripts/player-release/tree.ts has no IMAGE_NODE line"
+
+# The rule for an image whose packages, or whose Chromium's library names, are not the reviewed ones
+# (recipe/policy, check-names.sh, check-opens.sh): it stops this script. The workflow may set TINNOX_PACKAGE_NAMES=notice for a pull request that changes
+# nothing of the image, which then only gets a warning for what the archive changed.
+names_notice=''
+if [ "$mode" = release ]; then
+  # Never for a release, whatever its value: what builds one cannot be told to let a difference pass.
+  [ -z "${TINNOX_PACKAGE_NAMES+set}" ] || fail "TINNOX_PACKAGE_NAMES is set; a release is held to the reviewed package names, always"
+else
+  case ${TINNOX_PACKAGE_NAMES:-} in
+    '') ;;
+    notice) names_notice=--notice ;;
+    *) fail "TINNOX_PACKAGE_NAMES must be notice or not set; it is '$TINNOX_PACKAGE_NAMES'" ;;
+  esac
+fi
 
 if [ "$mode" = release ]; then
   # The settings of a release first, before anything of git is asked, so that each refusal can be
@@ -148,12 +190,13 @@ else
 fi
 
 rm -rf "$ci"
-mkdir -p "$release" "$metadata"
+mkdir -p "$release" "$metadata" "$texts"
 # Check mode: the Wi-Fi backstop's decisions first, without a device (README.md 15.3), and the web
 # window's units started under a real systemd, which no build check does (README.md 20.14).
 if [ "$mode" = check ]; then
   "$here/test-wifi-backstop.sh"
   "$here/test-web-units.sh"
+  took "the Wi-Fi backstop's and the web window's units"
 fi
 
 # What the inspection (read by build.sh from the finished image file) must say of a variant.
@@ -180,6 +223,81 @@ bash -n "$here/pi-touch-bench.sh" || fail "pi-touch-bench.sh does not parse"
 bash -n "$here/pi-touch-gestures.sh" || fail "pi-touch-gestures.sh does not parse"
 "$here/pi-touch-gestures.sh" --check || fail "pi-touch-gestures.sh plays something a touch panel cannot do"
 
+# The size budget, recipe/policy/size.budget. Report only for now: check-size.sh refuses nothing,
+# and what it finds past a warning or a limit goes into the notes.
+judge_size() { # a directory of out/, then its compressed image once there is one
+  "$here/check-size.sh" "$1" "$here/out/$1/inspection.txt" ${2:+"$2"}
+}
+
+# The packages: the names are the reviewed ones; the manifest, which is published, is the image's own
+# dpkg record; and dpkg leaves out of the image what the build's trim layers say, by their files, and
+# nothing else. mmdebstrap writes the filters into the one file 99mmdebstrap.
+notes_names=''
+judge_packages() { # a directory of out/
+  local inspection="$here/out/$1/inspection.txt" said filters file=none
+  # shellcheck disable=SC2086 # nothing, or the one word --notice
+  said=$("$here/check-names.sh" $names_notice "$1" "$here/out/$1/manifest" "$inspection") ||
+    fail "the $1 image's packages are not the reviewed ones"
+  printf '%s\n' "$said"
+  case $said in
+    ::warning*) notes_names="$notes_names
+- The $1 image's packages are not the reviewed names: ${said##*::}" ;;
+  esac
+  grep -qE "^package manifest: equals the image's dpkg status \([0-9]+ packages\)\$" "$inspection" ||
+    fail "the $1 image's manifest is not the packages in the image"
+  filters=$("$here/expected-filters.sh" "$1") || fail "the $1 image's trim layers have no list of filters"
+  [ -z "$filters" ] || file=99mmdebstrap
+  [ "$(sed -n 's/^dpkg filter: //p' "$inspection")" = "${filters:-none}" ] ||
+    fail "the $1 image's dpkg filters are not the ones of its trim layers (expected-filters.sh $1)"
+  [ "$(sed -n 's/^dpkg configuration file: //p' "$inspection")" = "$file" ] ||
+    fail "the $1 image's dpkg configuration folder holds other files than its trim layers make: $file"
+}
+
+# The libraries that Chromium opens by name, as the build recorded them: each has its reviewed class.
+opens_differ=no
+judge_opens() { # a directory of out/
+  local said
+  # shellcheck disable=SC2086 # nothing, or the one word --notice
+  said=$("$here/check-opens.sh" $names_notice "$1" "$here/out/$1/chromium-opens.actual") ||
+    fail "the libraries the $1 image's Chromium opens by name are not the reviewed ones"
+  printf '%s\n' "$said"
+  case $said in
+    ::warning*) opens_differ=yes notes_names="$notes_names
+- The libraries the $1 image's Chromium opens by name are not the reviewed ones: ${said##*::}" ;;
+  esac
+}
+
+# What a Pi 5 starts from: the boot partition's files, the VideoCore ones among them, and config.txt
+# as recipe/policy/config.txt.reviewed has it (inspect-image.sh takes its lines the same way).
+judge_boot() { # a directory of out/
+  local config
+  grep -qE '^boot partition files: [0-9]+, as the kernel package and the recipe give them$' "$here/out/$1/inspection.txt" ||
+    fail "the $1 image's boot partition holds other files than its kernel package and the recipe give"
+  config=$(grep -vE '^(#|[[:space:]]*$)' "$here/recipe/policy/config.txt.reviewed")
+  expect "$1" 'VideoCore boot firmware on the boot partition: 17 files' \
+    "config.txt reviewed lines: $(printf '%s\n' "$config" | grep -c .), SHA-256 $(printf '%s\n' "$config" | sha256 | cut -d' ' -f1)"
+}
+
+# A test of a finished image. Its container has out/<build> read-only and no network, and writes to
+# out/tests/<build>/ alone; from there only the verdicts are kept, also of a test that fails.
+run_test() { # a directory of out/, the test's name for its files, then the test
+  local build=$1 kind=$2 results="$here/out/tests/$1" rc=0
+  shift 2
+  "$@" || rc=$?
+  if [ "$rc" -eq 0 ] || [ -f "$results/$kind.tests.txt" ]; then
+    { echo "== $kind" && cat "$results/$kind.tests.txt"; } >> "$texts/tinnox-player-$build-$label.tests.txt"
+    "$here/keep-metadata.sh" "$texts" "$metadata" ||
+      fail "what the $build image's test '$kind' left is not kept; the test ended with status $rc"
+  fi
+  if [ "$rc" -ne 0 ]; then
+    # What the guest reported, for a run whose files nobody can fetch. It holds made-up setup values
+    # only: ci.sh builds no image with a Wi-Fi profile.
+    [ ! -f "$results/$kind.report.txt" ] || sed 's/^/report: /' "$results/$kind.report.txt"
+    fail "the $build image fails its test '$kind' (${1##*/})"
+  fi
+  took "$build: test '$kind'"
+}
+
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it
   trust_dir=''
@@ -197,6 +315,14 @@ for variant in $variants; do
     ! grep -q 'brcmfmac.feature_disable' "$here/out/field/inspection.txt" ||
       fail "the field image's kernel command line turns the Wi-Fi driver's WPA3 off"
   fi
+  judge_size "$variant"
+  judge_packages "$variant"
+  judge_opens "$variant"
+  # How the file systems were made: the boot volume as recipe/image/tinnox-data/genimage.cfg.in asks,
+  # and the ext4 features, which mke2fs takes from the build container's own /etc/mke2fs.conf.
+  ext4_features='has_journal ext_attr resize_inode dir_index orphan_file filetype extent 64bit flex_bg metadata_csum_seed sparse_super large_file dir_nlink extra_isize metadata_csum'
+  expect "$variant" 'boot volume: FAT32, 4096-byte clusters' \
+    "root file system features: $ext4_features" "data file system features: $ext4_features"
   expect "$variant" 'present  /usr/lib/systemd/system/tinnox-grow-data.service'
   # Both builds have the kiosk session, enabled at boot, with no remote debugging port
   # (README.md section 14).
@@ -213,7 +339,7 @@ for variant in $variants; do
     'policy IncognitoModeAvailability: 1' 'policy BrowserGuestModeEnabled: false' \
     'policy BrowserAddPersonEnabled: false' 'policy TaskManagerEndProcessEnabled: false' \
     '  graphical.target.wants/tinnox-compositor.service'
-  grep -Eq '^TINNOX_PLAYER_URL=(https://|http://(127\.0\.0\.1|\[::1\])[:/])' "$here/out/$variant/inspection.txt" ||
+  grep -Eq '^TINNOX_PLAYER_URL=(https://|http://127\.0\.0\.1:)' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image has no valid player address"
   # The supervisor and the device player of step 11, with step 12's watchdog actions (README.md
   # section 17), started by the launcher of step 15 (section 19): the files, built for the test
@@ -426,10 +552,13 @@ for variant in $variants; do
   # the firewall loaded at boot with inbound dropped.
   expect "$variant" 'read-only root: overlayroot=tmpfs:recurse=0' \
     'initramfs on the boot partition: the root file system /boot/initrd.img (same SHA-256)' \
+    'boot partition kernel and initramfs: as recorded on the root file system (SHA-256)' \
+    'trims in force: none' 'removed after installation: none' \
     'boot partition: defaults,ro,noatime,umask=0077,errors=remount-ro' \
     'bind mount: /data/log/journal on /var/log/journal (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
     'bind mount: /data/system/timesync on /var/lib/systemd/timesync (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
     '/etc/machine-id size: 0' \
+    '/etc/resolv.conf: regular, mode 0644, owner 0:0, settings: 0' \
     'system.conf.d/50-tinnox-watchdog.conf: RuntimeWatchdogSec=15s' \
     'journald.conf.d/50-tinnox-journal.conf: SystemMaxUse=64M' \
     'journald.conf.d/50-tinnox-journal.conf: SystemKeepFree=256M' \
@@ -443,9 +572,15 @@ for variant in $variants; do
     '  sysinit.target.wants/tinnox-journal-trim.service' \
     'sysctl.d/50-tinnox-panic.conf: kernel.panic = 10' 'sysctl.d/50-tinnox-kernel.conf: kernel.sysrq = 0' \
     'sysctl.d/50-tinnox-kernel.conf: kernel.dmesg_restrict = 1' \
+    'sysctl.d/50-tinnox-kernel.conf: fs.protected_symlinks = 1' \
+    'sysctl.d/50-tinnox-kernel.conf: fs.protected_hardlinks = 1' \
+    'sysctl.d/50-tinnox-kernel.conf: fs.protected_fifos = 1' \
+    'sysctl.d/50-tinnox-kernel.conf: fs.protected_regular = 2' \
     'sysctl.d/50-tinnox-network.conf: net.ipv4.conf.*.accept_redirects = 0' \
     'sysctl.d/50-tinnox-network.conf: net.ipv4.conf.*.secure_redirects = 0' \
     'sysctl.d/50-tinnox-network.conf: net.ipv6.conf.*.accept_redirects = 0' \
+    'sysctl.d/50-tinnox-network.conf: net.ipv4.conf.*.rp_filter = 2' \
+    'sysctl.d/50-tinnox-network.conf: net.ipv4.conf.*.accept_source_route = 0' \
     '  icmp type redirect drop' '  icmpv6 type mld-listener-query ip6 saddr fe80::/10 accept' \
     'user@kiosk.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     '  icmp type echo-request accept' \
@@ -541,17 +676,44 @@ for variant in $variants; do
   expect "$variant" 'rpi-eeprom-update.service: masked' \
     'rpi-eeprom-update.service enabled by: none' \
     'staged bootloader update on the boot partition: none'
+  judge_boot "$variant"
   # No Wi-Fi profile: the line after the heading is "  none".
   awk 'next_line { ok = ($0 == "  none"); next_line = 0; seen = 1 }
        /^Wi-Fi profiles/ { next_line = 1 }
        END { exit !(seen && ok) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image has a Wi-Fi profile"
+  took "$variant: the build and what its inspection says"
   # The image's Chromium, started by its own kiosk-browser with the profile, the cache and the
   # settings in RAM, stores a 64 MiB asset and plays it from the supervisor without writing it to
   # the card again; with the runtime directory too small, kiosk-browser falls back to /data
   # (README.md 17.6; CMS-62, CMS-59, CMS-77).
   "$here/check-large-media.sh" "$variant"
+  took "$variant: a large media file"
+  run_test "$variant" boot "$here/test-boot.sh" "$variant"
+  # The way back to a writable root (README.md 16.10), and the boot test's own negative.
+  if [ "$mode" = check ] && [ "$variant" = field ]; then
+    run_test field boot-overlay-off "$here/test-boot.sh" field --overlay-off
+  fi
+  run_test "$variant" kiosk "$here/test-kiosk.sh" "$variant"
 done
+
+# The build guards still refuse what they must: every planted fault whose refusal is held to a text,
+# on the two images above. The whole list, with what the scripts refuse before a build, stays by hand
+# (README.md 19.7). A new prefix of test-guards.sh joins this line, or that script stops. Not run in
+# one case: a pull request that does not touch the image (TINNOX_PACKAGE_NAMES=notice), when the
+# archive has changed the libraries that Chromium opens by name. test-guards.sh runs check-opens.sh,
+# which knows no notice there, on its copies without a fault, and would fail for what is only a
+# warning here. A changed package name does not reach it: it never runs check-names.sh on them.
+if [ "$mode" = check ]; then
+  if [ "$opens_differ" = no ]; then
+    "$here/test-guards.sh" --only step4,initramfs,pkg,priv,dangling,units,paths,content,pi5,watchdog,access,eeprom,packages,session,keys,pointer,network,surface,files,smoke,service,window,card
+  else
+    echo "ci.sh: the planted faults are not run: Chromium opens a library by a name that is not reviewed yet"
+    notes_names="$notes_names
+- The planted faults of the build guards (test-guards.sh) were not run: they need the reviewed names of Chromium's libraries."
+  fi
+  took 'the planted faults'
+fi
 
 # The touch kiosk's bench image (CMS-118, README.md section 21): the test build with
 # TINNOX_TOUCH=bench, in check mode only, through the same guards. Its inspection must show what
@@ -567,9 +729,16 @@ if [ "$mode" = check ]; then
     'absent   /usr/share/tinnox/web/policy/tinnox-web.json' 'user tinnox-web: none' \
     'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
     'present  /usr/sbin/sshd'
+  judge_size test-touch-bench
+  judge_packages test-touch-bench
+  judge_opens test-touch-bench
+  judge_boot test-touch-bench
   [ -f "$here/out/test-touch-bench/tinnox-player-test-touch-bench.img" ] || fail "the touch image has another name than tinnox-player-test-touch-bench.img"
-  cp "$here/out/test-touch-bench/inspection.txt" "$metadata/tinnox-player-test-touch-bench-$label.inspection.txt"
-  cp "$here/out/test-touch-bench/manifest" "$metadata/tinnox-player-test-touch-bench-$label.manifest.txt"
+  cp "$here/out/test-touch-bench/inspection.txt" "$texts/tinnox-player-test-touch-bench-$label.inspection.txt"
+  cp "$here/out/test-touch-bench/manifest" "$texts/tinnox-player-test-touch-bench-$label.manifest.txt"
+  cp "$here/out/test-touch-bench/excluded-paths.txt" "$texts/tinnox-player-test-touch-bench-$label.excluded-paths.txt"
+  took 'test-touch-bench: the build and what its inspection says'
+  run_test test-touch-bench kiosk "$here/test-kiosk.sh" test-touch-bench
 fi
 
 # The release packaging. A dry run in check mode: only `gh release create` (the workflow's last
@@ -590,7 +759,14 @@ for variant in $variants; do
   (cd "$release" && sha256 "$name.img.gz" > "$name.img.gz.sha256")
   cp "$here/out/$variant/manifest" "$release/$name.manifest.txt"
   cp "$here/out/$variant/inspection.txt" "$release/$name.inspection.txt"
+  cp "$here/out/$variant/excluded-paths.txt" "$release/$name.excluded-paths.txt"
   size=$(wc -c < "$release/$name.img.gz" | tr -d ' ')
+  sized=$(judge_size "$variant" "$release/$name.img.gz") || {
+    printf '%s\n' "$sized"
+    exit 1
+  }
+  printf '%s\n' "$sized"
+  past=$(printf '%s\n' "$sized" | sed -nE "s/^size budget: $variant: ((WARNING|FAIL): .*)/- Size budget: \\1/p")
   if [ "$variant" = test ]; then
     holds="Holds the SSH public key below (key-only SSH, user \`tinnox\`, sudo without a password), mDNS; no Wi-Fi profile. Development on our own network only, over Ethernet: never at a site"
     key="Authorised key: \`$(ssh-keygen -lf "$keys/authorized.pub")\`"
@@ -606,7 +782,9 @@ ${holds}.
 - Compressed: $size bytes, SHA-256 \`$(cut -d' ' -f1 "$release/$name.img.gz.sha256")\`
 - Image after decompression: SHA-256 \`$raw\`
 ${key:+- $key
+}${past:+$past
 }"
+  took "$variant: compressed, and read back"
 done
 
 (cd "$release" && sha256 -- * > "$ci/SHA256SUMS" && mv "$ci/SHA256SUMS" SHA256SUMS)
@@ -635,19 +813,24 @@ Raspberry Pi 5 player images built from $source on $built by
 flash a card: \`infra/player-image/README.md\` (sections 3 and 12) at the commit built.
 
 Debian and Raspberry Pi package versions are not pinned: each \`*.manifest.txt\` is the record of
-what an image holds. \`SHA256SUMS\` lists every file of this release.
-$notes_images
+what an image holds, less the paths in its \`*.excluded-paths.txt\`. \`SHA256SUMS\` lists every
+file of this release.
+${notes_names:+$notes_names
+}$notes_images
 EOF
 
+cp "$ci/notes.md" "$texts/notes.md"
+(cd "$release" && for f in *; do printf '%s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done) > "$texts/files.txt"
 # A pull request keeps everything but the images.
-for f in "$release"/*; do
-  case $f in *.img.gz) ;; *) cp "$f" "$metadata/" ;; esac
-done
-cp "$ci/notes.md" "$metadata/notes.md"
-(cd "$release" && for f in *; do printf '%s %s\n' "$(wc -c < "$f" | tr -d ' ')" "$f"; done) > "$metadata/files.txt"
+"$here/keep-metadata.sh" "$texts" "$metadata"
+"$here/keep-metadata.sh" "$release" "$metadata"
 
 echo
 cat "$ci/notes.md"
+echo
+part_started=$started
+took 'all of it'
+printf 'ci.sh: time of each part:\n%s' "$times"
 echo
 echo "ci.sh: $mode done. Release files in $release:"
 cat "$metadata/files.txt"

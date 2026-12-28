@@ -52,6 +52,10 @@ mmdebstrap:
     - e2fsprogs
     # growpart, for tinnox-grow-data.service
     - cloud-guest-utils
+    # The initramfs's compressor: without the program, mkinitramfs falls back to gzip.
+    - zstd
+    # sfdisk, which growpart calls.
+    - fdisk
   customize-hooks:
     # The mount point. (An overlay directory named data/ would be ignored by the repository's
     # .gitignore.)

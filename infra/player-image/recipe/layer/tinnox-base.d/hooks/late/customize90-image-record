@@ -1,0 +1,22 @@
+#!/bin/bash
+# What this image is, recorded in it for the checks after this one (root's, 0644, in
+# /usr/share/tinnox/image):
+#   trims          the trim layers of this build (tinnox-trim-*), one name a line; empty with none
+#   removed-paths  what a hook deleted after the packages were installed, one line each: the path,
+#                  its package or `generated`, and the trim, with a tab between; empty with none
+#   boot.sha256    the kernel and the initramfs the firmware loads, for `sha256sum -c` in
+#                  /boot/firmware
+# A late hook: rpi-image-gen's own customize60-initramfs-tools builds the initramfs for the last time
+# after every ordinary hook. postbuild10-check-variant refuses an image whose files are not these.
+set -euo pipefail
+
+fs=$1
+record=$fs/usr/share/tinnox/image
+install -d -m 0755 "$record"
+for layer in "${!IGconf_layer_@}"; do
+   [[ ${!layer} != tinnox-trim-* ]] || printf '%s\n' "${!layer}"
+done | LC_ALL=C sort > "$record/trims"
+touch "$record/removed-paths"
+(cd "$fs/boot/firmware" && sha256sum kernel_2712.img initramfs_2712) > "$record/boot.sha256"
+chown 0:0 "$record"/{trims,removed-paths,boot.sha256}
+chmod 0644 "$record"/{trims,removed-paths,boot.sha256}

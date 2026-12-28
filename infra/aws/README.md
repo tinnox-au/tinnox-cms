@@ -12,7 +12,7 @@ CloudShell: `tinnox-account` from `account.yml` (the trail is recording, the bud
 at US$250 a month), `tinnox-cms-test` from `environment.yml` (server, release document),
 `tinnox-cms-test-database` from `database.yml` (PostgreSQL 17.9),
 `tinnox-cms-test-identity` from `identity.yml` (an empty user pool) and
-`tinnox-cms-delivery` from `delivery.yml` (four empty image repositories, the GitHub
+`tinnox-cms-delivery` from `delivery.yml` (four empty image repositories; five once the stack is updated for the data fetcher, section 6; the GitHub
 identity provider, the deploy role). Stack termination protection is on for all five, and
 the server's termination protection too. `bootstrap.sh test` has run: the three database
 roles and the database `tinnox` exist, and the settings are in Parameter Store. The
@@ -57,7 +57,7 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 | `environment.yml` | `tinnox-cms-test` | Network, the server with its fixed address and data disk, its role, log group, nightly disk snapshots, weekly patching, the key for secrets, the release document, the upload alarm (section 6), optional DNS records | US$26 |
 | `database.yml` | `tinnox-cms-test-database` | RDS PostgreSQL 17, one zone (the server's), 7 days of backups, in subnets with no route to the internet | US$21 |
 | `identity.yml` | `tinnox-cms-test-identity` | Cognito user pool with an authenticator app required, the sign-in pages, the API's app client | US$0 |
-| `delivery.yml` | `tinnox-cms-delivery` | Four image repositories, the GitHub identity provider, the deploy role | under US$1 |
+| `delivery.yml` | `tinnox-cms-delivery` | Five image repositories (the fifth, for the data fetcher, exists once the stack is updated: section 6), the GitHub identity provider, the deploy role | under US$1 |
 | `account.yml` | `tinnox-account` | For the whole account, not the CMS alone: a CloudTrail trail of management events from every Region into its own bucket (kept a year), and a monthly budget that e-mails a warning | cents |
 | `release-files.yml` | `tinnox-cms-test-release-files` | The Linux device player's file host (DEC-39, U4): a private, versioned bucket and a CloudFront distribution on `player-releases.test.tinnox-one.com.au`, with a function that refuses a listing | cents |
 | `release-signing.yml` | `tinnox-cms-production-release-signing` | The Linux device player's production release key (DEC-39, U1, U6; CMS-68): an Ed25519 key in KMS that never leaves it, and the role the signing workflow takes, the only principal that may sign with it. Created on 9 December 2026 | about US$1 |
@@ -494,7 +494,7 @@ this repository, must be finished with all four jobs green, and there must be at
 one. A missing, unfinished, skipped, cancelled or failed run refuses, naming the commit.
 After a refusal for a missing run, run CI on `main` by hand (Actions, CI, Run workflow),
 or re-run the failed jobs, then start Deploy again. Then a reviewer of the deployment
-environment `test` approves it. The job builds four images for the commit (API, web, media worker and the release
+environment `test` approves it. The job builds four images for the commit, and a fifth, the data fetcher's, once its repository exists (API, web, media worker and the release
 image, which is the API's code with the migrations, `infra/deploy/compose.yml` and
 `infra/deploy/release.sh`) with `infra/deploy/build-image.sh`, the command CI's shipped-image
 job uses for the API, release and worker images it tests on arm64 (CMS-39), pushes them, and starts the release document
@@ -635,29 +635,91 @@ carries that text, or the page names a link Cognito does not show yet.
   later, install the new file by hand on the server; changing the template alone does not
   rerun the set-up.
 - **Before weather is switched on in an environment** (CMS-3;
-  `docs/portal-v2/stage-c-outside-data-apps.md` sections 5.4 and 6), once per server and again
-  after the server is replaced:
+  `docs/portal-v2/stage-c-outside-data-apps.md` sections 5.4 and 6), once per server, again
+  after the server is replaced, and again for a release that changes the firewall's files
+  (step 2 and "Weather, once it is on"). **Only with a release that has
+  `data-fetcher/tinnox-data-fetcher.service` in its release directory.** The first release
+  that carried the data fetcher did not: with it, Docker itself restarted the container, also
+  on a replaced server before any firewall was there. With such a release
+  `WEATHER_APP_ENABLED` must not be set on any server, the test server included.
   1. Update the delivery stack (`delivery.yml`), which adds the `tinnox-cms/data-fetcher`
      repository; the next Deploy run then pushes the image.
   2. On the server, as root, run `data-fetcher/install.sh` from the newest release directory
      under `/var/lib/tinnox/releases/`. It installs nftables, loads the firewall around the data
-     fetcher and makes Docker require it from Docker's next start. If that unit ever fails at
-     a boot, no container starts, the API included, until it is repaired:
-     `systemctl status tinnox-data-fetcher-firewall`.
+     fetcher and installs the unit that starts the data fetcher's container. It does not touch
+     Docker, and nothing of Docker or the CMS depends on what it installs.
   3. Store the provider's key as the SecureString parameter
-     `/tinnox-cms/<environment>/data-fetcher/WEATHER_API_KEY`. It is the data fetcher's only
-     parameter and never goes under `.../api/`.
+     `/tinnox-cms/<environment>/data-fetcher/WEATHER_API_KEY`, encrypted with the key
+     `alias/tinnox-cms-<environment>-secrets` like every other secret here. It is the data
+     fetcher's only parameter and never goes under `.../api/`. In CloudShell, so that the value
+     is in no command line and no history:
+     ```
+     read -rs VALUE
+     aws ssm put-parameter --name /tinnox-cms/<environment>/data-fetcher/WEATHER_API_KEY \
+       --type SecureString --key-id alias/tinnox-cms-<environment>-secrets --value "$VALUE"
+     unset VALUE
+     ```
+     Without `--key-id` AWS encrypts with the account's default key, which is not the key
+     that protects this environment's secrets in the shared account. With any other key the
+     server cannot read the parameter, and the release stops after it has removed the data
+     fetcher and before anything else stops.
   4. Set `WEATHER_APP_ENABLED=true` under `.../api/` and release. The release refuses to go on,
      before anything stops, if the environment is not `test`, or if the rules loaded in the
-     server's firewall are not this release's. Every release first removes the data fetcher's
-     old container, so weather pauses for the length of a release. It starts the data fetcher by itself after
-     everything else is up, and runs the data fetcher's own self-test. If that fails, the data
-     fetcher's container is removed and the release ends with an error; the API and the rest
-     stay up.
+     server's firewall are not this release's. Every release first removes the data fetcher.
+     After everything else is up it makes the container anew, runs the data fetcher's own
+     self-test in a one-off container, and only then has the server's unit start it. If the
+     test fails, the container is removed and the release ends with an error; the API and the
+     rest stay up.
   The test server is the only environment where this is done until the firewall is proven
   there and Michael has seen the result: `release.sh` refuses the switch anywhere else
-  (`WEATHER_ENVIRONMENTS`). To switch weather off, set the parameter to `false` or delete it
-  and release: the data fetcher's container is removed.
+  (`WEATHER_ENVIRONMENTS`).
+- **Weather, once it is on:**
+  - **After a release**, a place shows weather again when its turn in the rota comes: up to
+    30 minutes. Every release removes the data fetcher and makes it anew, with no readings.
+  - **To switch it off**, set the parameter to exactly `false` or delete it, and release: the
+    unit is disabled and the container removed. Any other value (`off`, `False`) refuses the
+    release and leaves the data fetcher running as it was.
+  - **To change the provider's key** (after a leak, or for the paid plan), write the new value
+    to the parameter with the command of step 3 and `--overwrite` added, still with
+    `--key-id alias/tinnox-cms-<environment>-secrets`, and **release**; a release of the same
+    commit is enough. Restarting the container does not take a new key: the settings file is
+    written by a release only.
+  - **A release that changes the firewall's files.** A release with weather on compares seven
+    files of its `data-fetcher/` folder with the server's copies (`firewall.nft`,
+    `addresses.sh`, `loaded-rules.sh` and the four unit files), and refuses if one differs,
+    also in a comment only. By then it has removed the data fetcher; the API and the rest stay
+    on the old release, and there is no weather. Its message names the remedy: run
+    `data-fetcher/install.sh` from that release's directory on the server (step 2), then
+    release again. `install.sh` ends by running the two-minute job once, which starts a data
+    fetcher whose unit is enabled and that is not running.
+  - **To go back to a release from before the data fetcher had a unit of the server** (before
+    pull request 392), first switch weather off with the release that is running now
+    (`WEATHER_APP_ENABLED=false`, release), and only then release the older commit. The older
+    release does not know `tinnox-data-fetcher.service`: released directly, it leaves that
+    unit enabled with no container, trying a start every half minute until a newer release
+    disables it. That is noise in the journal only, and nothing runs unproved, but with
+    weather still on the older release also refuses, after it has removed the data fetcher.
+    `systemctl disable --now tinnox-data-fetcher.service` ends the noise by hand.
+  - **Docker never starts the data fetcher by itself.** Only `tinnox-data-fetcher.service`
+    does, after it has compared the firewall's loaded rules with their file; it starts it again
+    after a crash, and at a boot. `systemctl status tinnox-data-fetcher` says how it is, and
+    `journalctl -u tinnox-data-fetcher` why a start was refused: the rule comparison's one
+    sentence, or Docker's "No such container". Nothing the container itself prints is there
+    (`docker logs tinnox-cms-data-fetcher` has that).
+  - **The firewall unit** (`tinnox-data-fetcher-firewall`) can be reloaded, restarted or
+    stopped without touching Docker or the CMS: stopping it stops the data fetcher only, and
+    restarting it restarts the data fetcher. To load the rules again,
+    `systemctl reload tinnox-data-fetcher-firewall` or run `install.sh` again. Every two
+    minutes a job (`tinnox-data-fetcher-addresses`) compares the loaded rules with their file
+    and loads them again if they differ; if it cannot, it stops the data fetcher. The same job
+    brings a stopped firewall unit back, and starts the data fetcher again when its unit is
+    enabled and not running and the rules hold. So a firewall stopped by hand is back within
+    about two minutes, with the data fetcher; to keep both down, switch weather off by a
+    release. `journalctl -u tinnox-data-fetcher-addresses` says what the job did. The job runs
+    also when the firewall unit has failed, and it never starts Docker: while
+    `docker.service` is stopped by a person it starts and stops nothing.
+  - **To take the firewall away**, switch weather off by a release first, then
+    `systemctl disable --now tinnox-data-fetcher.service tinnox-data-fetcher-addresses.timer tinnox-data-fetcher-firewall.service`.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
   release or an image names it.
@@ -755,7 +817,11 @@ before it removes the old one, and the data disk cannot be attached to both, so:
 4. Check `/var/log/tinnox-bootstrap.log` on the new server: on a replacement the stack
    does not wait for the set-up.
 5. Deploy again. The new server has an empty `/etc/tinnox`, and the old containers are
-   still defined on the data disk with the settings of the last deployment.
+   still defined on the data disk with the settings of the last deployment. Docker starts
+   them again by itself, all but the data fetcher: its unit and its firewall were on the old
+   system disk, and without them it stays stopped. Where weather is on, run
+   `data-fetcher/install.sh` on the new server before this deploy ("Before weather is switched
+   on", step 2), or the deploy refuses to go on.
 6. Update the stack with `TerminationProtection` true.
 
 The fixed address moves to the new server. Certificates and media are on the data disk.
@@ -813,7 +879,7 @@ What stays behind on purpose, and keeps costing until removed by hand:
   person is a new subject; to use the old pool again it must be imported into the new
   stack;
 - for the delivery stack: every image repository must be emptied before it can be deleted
-  (four once the stack is updated: `api`, `web`, `media-worker`, `release`);
+  (five once the stack is updated: `api`, `web`, `media-worker`, `release`, `data-fetcher`);
 - for the production release key: the KMS key (US$1 a month) and its alias, until its
   deletion is scheduled in the KMS console;
 - for the release file host: the bucket, with every version of every file. Deleting the
@@ -871,13 +937,17 @@ What stays behind on purpose, and keeps costing until removed by hand:
 ## 9. Unverified pending runtime
 
 - The data fetcher's firewall (CMS-3) has run in a sandbox of network namespaces on a
-  developer's machine (`infra/deploy/data-fetcher/firewall-check.sh`), never on a server.
-  Open until the test server: that Amazon Linux 2023 has `nftables` to install and loads
-  these rules; that they stand beside Docker's own rules as in the sandbox; that the unit
-  loads before Docker at a boot and Docker does not start without it; from which address
-  Docker's resolver sends a container's DNS questions on; how many addresses the weather
-  provider's name answers with and how often they change; and the memory the four
-  containers really use together on a 2 GiB server.
+  developer's machine and on GitHub's Linux runner (`infra/deploy/data-fetcher/firewall-check.sh`),
+  never on a server. Open until the test server: that Amazon Linux 2023 has `nftables` to
+  install and loads these rules; that they stand beside Docker's own rules as in the sandbox;
+  that Docker leaves a container with restart "no" stopped when the daemon or the server
+  starts, and that `tinnox-data-fetcher.service` starts it after the firewall; whether
+  Docker carries a published port to the server itself or rewrites it to the edge's container
+  (the self-test tries a port published for nobody as well, so either way is judged); from
+  which address Docker's resolver sends a container's DNS questions on; how many addresses
+  the weather provider's name answers with and how often they change; what the distribution's
+  own `nftables.service` does if somebody starts it; and the memory the four containers
+  really use together on a 2 GiB server.
 - The CI guard of Deploy (CMS-66) has run against the real API from a developer's
   machine (a green commit with board commits on top passed; a red commit and another ref
   were refused), not yet inside a Deploy run: the job's token with `actions: read`, and
@@ -899,7 +969,7 @@ What stays behind on purpose, and keeps costing until removed by hand:
   the wrong attributes and a role with an unexpected membership. `bootstrap.sh` then ran
   against AWS once and succeeded; RDS accepts SCRAM verifiers.
 - The first release (25 November) settled: GitHub takes the deploy role (the subject
-  `…:environment:test` is right), pushes to the four repositories and may start the
+  `…:environment:test` is right), pushes to the repositories (four then; five once the data fetcher's is added) and may start the
   release document on the tagged server; the document and `release.sh` run under Systems
   Manager; the migrations and the `sec.*` functions apply on RDS; the API connects with
   its stored password over verified TLS and reports ready; Caddy obtains certificates.

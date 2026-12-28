@@ -43,6 +43,7 @@ import {
 } from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
+import { LayoutScheduleUse } from './LayoutScreens.tsx';
 import './layouts.css';
 
 const loadLayouts = (signal: AbortSignal) => api.listLayouts(signal);
@@ -141,9 +142,12 @@ export function LayoutsPage() {
       nowrap: true,
       priority: 2,
       cell: (layout) => (
-        <span className={layout.assignedDisplayCount === 0 ? 'tx-muted' : undefined}>
-          {assignedScreensLabel(layout.assignedDisplayCount)}
-        </span>
+        <>
+          <span className={layout.assignedDisplayCount === 0 ? 'tx-muted' : undefined}>
+            {assignedScreensLabel(layout.assignedDisplayCount)}
+          </span>
+          <LayoutScheduleUse count={layout.scheduleCount} />
+        </>
       ),
     },
     {

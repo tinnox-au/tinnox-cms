@@ -1,0 +1,28 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-debian
+# X-Env-Layer-Category: distribution
+# X-Env-Layer-Desc: Debian 13 (trixie) for the TINNOX player: arm64 only, and no
+#  recommended or suggested packages, stated here and left in the image's own
+#  apt configuration.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: locale-base
+# X-Env-Layer-Provides: debian-base
+# METAEND
+---
+# rpi-image-gen's debian-trixie-arm64-multi-minbase without its second architecture (armhf) and
+# without its locale-gen, which installs the package locales: every service runs in C.UTF-8, which
+# libc-bin brings. Its debian-trixie-arm64 is not used: it adds linux-sysctl-defaults, which lets
+# every user open ICMP sockets, and path filters of its own.
+mmdebstrap:
+  architectures:
+    - arm64
+  mode: auto
+  variant: minbase
+  suite: trixie
+  mirrors:
+    - ${IGTOP}/templates/debian/apt/trixie.sources
+  # mmdebstrap installs none while it builds, and says so nowhere on the image. With these an
+  # `apt install` on a test device installs none either. Held by postbuild50-check-contents.
+  aptopts:
+    - APT::Install-Recommends "false"
+    - APT::Install-Suggests "false"

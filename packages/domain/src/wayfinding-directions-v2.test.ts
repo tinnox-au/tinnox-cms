@@ -2647,7 +2647,7 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       // Within 25 m of where the person stands, at a bend of the corridor.
       for (const { properties, geometry } of map.connectors.features) {
         if (properties.ref === 'other') {
-          geometry.coordinates = geometry.coordinates.map(() => at(20, 0)) as never;
+          geometry.coordinates = geometry.coordinates.map(() => at(20, 0));
         }
       }
       for (const { properties, geometry } of map.paths.features) {

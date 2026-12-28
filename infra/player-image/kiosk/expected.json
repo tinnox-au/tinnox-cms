@@ -1,0 +1,70 @@
+{
+  "kiosk": {
+    "window": "1280x720",
+    "devicePixelRatio": 1,
+    "fonts": {
+      "system-ui": 1071.16,
+      "Arial": 974.63,
+      "monospace": 1117.41
+    },
+    "canPlayType": {
+      "h264": "probably",
+      "hevc": "",
+      "vp9": "probably",
+      "av1": "probably",
+      "aac": "probably"
+    },
+    "webgl": null,
+    "webgl2": null,
+    "clip": {
+      "recorder": "video/mp4;codecs=avc1.42E01E",
+      "recorded": true,
+      "played": "ended",
+      "size": "320x240",
+      "lastFrame": "magenta"
+    },
+    "screenshot": "1280x720",
+    "quadrants": ["red", "green", "blue", "yellow"],
+    "mapped": {
+      "libEGL_mesa.so": true,
+      "libgallium-": true,
+      "libLLVM.so": true,
+      "libz3.so": true,
+      "libvk_swiftshader.so": false
+    }
+  },
+  "web-window": {
+    "window": "1280x720",
+    "devicePixelRatio": 1,
+    "fonts": {
+      "system-ui": 1071.16,
+      "Arial": 974.63,
+      "monospace": 1117.41
+    },
+    "canPlayType": {
+      "h264": "probably",
+      "hevc": "",
+      "vp9": "probably",
+      "av1": "probably",
+      "aac": "probably"
+    },
+    "webgl": null,
+    "webgl2": null,
+    "clip": {
+      "recorder": "video/mp4;codecs=avc1.42E01E",
+      "recorded": true,
+      "played": "ended",
+      "size": "320x240",
+      "lastFrame": "magenta"
+    },
+    "screenshot": "1280x720",
+    "quadrants": ["red", "green", "blue", "yellow"],
+    "mapped": {
+      "libEGL_mesa.so": false,
+      "libgallium-": false,
+      "libLLVM.so": false,
+      "libz3.so": false,
+      "libvk_swiftshader.so": false
+    }
+  }
+}

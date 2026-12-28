@@ -1,0 +1,14 @@
+# What test-boot.sh expects of a field image beside expected-common.txt (the rules are there).
+
+# No SSH server, no mDNS responder.
+unit ssh.service: not-found, inactive (dead), result success
+unit tinnox-ssh-hostkeys.service: not-found, inactive (dead), result success
+unit avahi-daemon.service: not-found, inactive (dead), result success
+
+# The rule set as nft lists it: the line count and the SHA-256 of its text without the packet
+# counters and without the elements of the four sets the network fills (local4, local6,
+# resolvers4, resolvers6: probe.sh's firewall_text), so the line is the same whatever name
+# servers a network gives. Nothing listens but the supervisor, on loopback.
+firewall: 117 lines, SHA-256 e12a62f66065e83de76c453ad97b669919360bedfef9154878c01a6bdbd3f683
+tcp listeners: 127.0.0.1:7421
+udp sockets: none

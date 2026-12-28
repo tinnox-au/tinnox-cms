@@ -1,0 +1,12 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when what is installed is not what ../policy allows (its README says what each file
+# there holds): the packages by dpkg's own record; the files that run with more rights than who
+# starts them; what the packages hold and the image does not, or holds changed, and the licences;
+# anything that leads to nothing (a library, a program, a link, a font); and what is
+# enabled. One of rpi-image-gen's source tree hooks: it runs after every layer's own postbuild
+# hooks, from this directory, on both builds and whatever trims are on.
+set -euo pipefail
+
+# After the file system, test-guards.sh may give `--only <section>`; rpi-image-gen gives nothing more.
+exec python3 -I lib/contents.py check "$IGconf_tinnox_variant" ../policy "$@"

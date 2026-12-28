@@ -5,7 +5,7 @@
 #
 # The address is the line TINNOX_PLAYER_URL=<address> of /data/tinnox/player.conf, read
 # line by line and never run; if there are several, the last one wins (the image holds one).
-# It must be https, or http to 127.0.0.1 or [::1] (the
+# It must be https, or http to 127.0.0.1 with a port (the
 # supervisor of step 11). When the file or the address is missing or not valid, the reason
 # goes to the journal and the screen says that the player is not set up; nothing else is
 # opened. Since step 14 the same holds when the device setup refused the installer's
@@ -59,8 +59,8 @@ else
     if [ -z "$url" ]; then
       problem="$conf has no TINNOX_PLAYER_URL"
     elif ! printf '%s\n' "$url" | grep -Eqx \
-      '(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?'; then
-      problem="TINNOX_PLAYER_URL in $conf is not https, or http to 127.0.0.1 or [::1], or holds a character not allowed"
+      '(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?|http://127\.0\.0\.1:[0-9]{1,5})(/[A-Za-z0-9._~%/-]*)?'; then
+      problem="TINNOX_PLAYER_URL in $conf is not https, or http to 127.0.0.1 with a port, or holds a character not allowed"
     fi
   fi
 fi
@@ -120,8 +120,9 @@ case $url in
     port=${url#http://127.0.0.1:}
     port=${port%%/*}
     ;;
-  http://127.0.0.1/*) port=80 ;;
+  # The rule above takes no other http address: only one on 127.0.0.1 with its port.
 esac
+uptime_s() { cut -d. -f1 /proc/uptime; } # seconds since boot, which NTP does not move
 if [ -n "$port" ]; then
   # Decimal, whatever leading zeros the address has.
   port=$(printf '%s' "$port" | sed 's/^0*\([0-9]\)/\1/')
@@ -129,7 +130,6 @@ if [ -n "$port" ]; then
     /usr/bin/wget --quiet --no-hsts --no-proxy --tries=1 --timeout=2 --output-document=/dev/null \
       "http://127.0.0.1:$port/local/health"
   }
-  uptime_s() { cut -d. -f1 /proc/uptime; }
   deadline=$(($(uptime_s) + 60))
   until health && sleep 1 && health; do
     if [ "$(uptime_s)" -ge "$deadline" ]; then
@@ -186,16 +186,16 @@ rm -rf -- /data/kiosk/.pki || log 4 "could not remove /data/kiosk/.pki"
 rm -f -- "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket" ||
   log 4 "could not remove Chromium's lock from $profile; Chromium may refuse the profile"
 
-# The crash-loop brake. A run shorter than 60 s counts as a quick exit; after three in a
-# row, wait 30 s before each further start. One run of a minute or more ends it.
+# The crash-loop brake, by the time since boot: a run under 60 s is a quick exit; after three in a row,
+# wait 30 s before each further start; a longer run ends it. last=-60: a boot's first start is not quick.
 starts=$XDG_RUNTIME_DIR/kiosk-browser.starts
-last=0
+last=-60
 quick=0
 if [ -r "$starts" ]; then
   read -r last quick < "$starts" || true
-  case "$last$quick" in *[!0-9]* | '') last=0 quick=0 ;; esac
+  case "$last$quick" in *[!0-9]* | '') last=-60 quick=0 ;; esac
 fi
-if [ $(($(date +%s) - last)) -lt 60 ]; then
+if [ $(($(uptime_s) - last)) -lt 60 ]; then
   quick=$((quick + 1))
 else
   quick=0
@@ -205,14 +205,14 @@ if [ "$quick" -ge 3 ]; then
   sleep 30
 fi
 # Best effort: a brake that cannot write its counter must not keep Chromium from starting.
-printf '%s %s\n' "$(date +%s)" "$quick" 2> /dev/null > "$starts" ||
+printf '%s %s\n' "$(uptime_s)" "$quick" 2> /dev/null > "$starts" ||
   log 4 "cannot write $starts; the crash-loop brake is off for this start"
 
 # Chromium itself, not Debian's /usr/bin/chromium: that wrapper sources every file in
 # /etc/chromium.d, where Raspberry Pi's build turns on remote extensions
 # (--enable-remote-extensions, --load-extension) and any package could add a flag. The flags
 # it would add that matter here are given below: --use-angle=gles (its default on this build),
-# --enable-gpu-rasterization, --disable-pings and --media-router=0 (Debian's default-flags), and
+# --enable-gpu-rasterization, --media-router=0, --no-pings (its --disable-pings is no switch) and
 # --disable-dev-shm-usage when /dev/shm has less than 3.8 GB free (its dev-shm check).
 shm=''
 if [ "$(findmnt -bnr -o avail -T /dev/shm 2> /dev/null || echo 0)" -lt 4080218931 ]; then
@@ -242,7 +242,7 @@ exec /usr/lib/chromium/chromium \
   --ozone-platform=wayland \
   --use-angle=gles \
   --enable-gpu-rasterization \
-  --disable-pings \
+  --no-pings \
   --media-router=0 \
   --disable-extensions \
   --disable-background-networking \

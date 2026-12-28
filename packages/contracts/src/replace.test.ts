@@ -49,6 +49,7 @@ const DOCUMENTS: readonly [
       events: [
         {
           playlistId: U(2),
+          layoutId: null,
           days: EVERY_DAY,
           start: '09:00',
           end: '17:00',

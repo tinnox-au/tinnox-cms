@@ -40,7 +40,7 @@ import {
   type PerAxis,
   type Side,
 } from './layoutGeometry.ts';
-import { matchesSearch, type SortAccessors, type SortState } from './listView.ts';
+import { countLabel, matchesSearch, type SortAccessors, type SortState } from './listView.ts';
 import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 import { parseStepperValue } from './stepper.ts';
 
@@ -953,6 +953,26 @@ export function layoutSummaryLabel(layout: Pick<LayoutDto, 'zones'>): string {
   const shape =
     percent === null ? `${String(layout.zones.length)} zones` : `Band ${String(percent)}%`;
   return `Main zone: ${layout.zones[0]?.playlist.name ?? ''} · ${shape}`;
+}
+
+/** "Used by 2 schedules", beside what is said of the screens; null for none. */
+export function usedBySchedulesLabel(scheduleCount: number): string | null {
+  return scheduleCount <= 0 ? null : `Used by ${countLabel(scheduleCount, 'schedule')}`;
+}
+
+/**
+ * Beside the screens whose sizes the editor works with, which are those that have the layout
+ * assigned (`assignedDisplayCount`): a screen that gets it through a schedule is not among them.
+ * Null for no schedule.
+ */
+export function layoutScheduleNote(
+  scheduleCount: number,
+  assignedDisplayCount: number,
+): string | null {
+  if (scheduleCount <= 0) return null;
+  const used = assignedDisplayCount > 0 ? 'Also used by' : 'Used by';
+  const whose = scheduleCount === 1 ? 'Its' : 'Their';
+  return `${used} ${countLabel(scheduleCount, 'schedule')}. ${whose} screens are not listed here; zone sizes on them are checked at the push.`;
 }
 
 export const LAYOUT_SORT_ACCESSORS: SortAccessors<LayoutDto> = {

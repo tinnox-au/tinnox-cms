@@ -6,8 +6,12 @@
 #   local4, local6          the prefixes this device is connected to: the network of every address
 #                           it has, and every route with no gateway. Neither browser may send to
 #                           them, whatever kind of address the site uses.
-#   resolvers4, resolvers6  the name servers the network gave (the nameserver lines of the resolver
-#                           files NetworkManager writes). Port 53 is let out to them alone.
+#   resolvers4, resolvers6  the name servers the network gave (the nameserver lines of the two
+#                           files NetworkManager writes in /run). Port 53 is let out to them alone.
+#
+# /etc/resolv.conf is not read, though NetworkManager writes the same servers there: on a card
+# whose overlay is off that file is still the last network's at the next start. The two in /run
+# are not there before NetworkManager has a connection, and then both sets are empty.
 #
 # Run by tinnox-firewall-sets.service as root, for as long as the device runs. It waits on the
 # kernel's own notices of a changed address or route (a netlink socket, whose messages are only a
@@ -35,7 +39,7 @@ import time
 
 IP = "/usr/sbin/ip"
 NFT = "/usr/sbin/nft"
-RESOLVER_FILES = ("/etc/resolv.conf", "/run/NetworkManager/resolv.conf", "/run/NetworkManager/no-stub-resolv.conf")
+RESOLVER_FILES = ("/run/NetworkManager/resolv.conf", "/run/NetworkManager/no-stub-resolv.conf")
 # RTMGRP_LINK, RTMGRP_IPV4_IFADDR, RTMGRP_IPV4_ROUTE, RTMGRP_IPV6_IFADDR, RTMGRP_IPV6_ROUTE
 NETLINK_GROUPS = 0x1 | 0x10 | 0x40 | 0x100 | 0x400
 POLL_S = 2

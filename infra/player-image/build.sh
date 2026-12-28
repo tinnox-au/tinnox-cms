@@ -80,14 +80,25 @@ esac
 
 out="$here/out/$name"
 # The build writes here and is moved to $out only when it succeeded, so a failed build keeps
-# the last good image.
-staging="$here/out/.$name.new"
+# the last good image. The directory is this run's own (its process id is in the name), so a
+# second build started here cannot take it away; what a killed run left is removed first.
+staging="$here/out/.$name.new.$$"
 container="tinnox-player-image-$variant-$$"
 mkdir -p "$here/out"
+for old in "$here/out/.$name.new."[0-9]* "$here/out/.inputs.$name."[0-9]*; do
+  [ -d "$old" ] || continue
+  pid=${old##*.}
+  # Two ways to see a live build: kill -0 fails on another user's, and ps may not be installed.
+  if [ "$pid" = $$ ] || ! { kill -0 "$pid" 2> /dev/null || ps -p "$pid" > /dev/null 2>&1; }; then
+    echo "build.sh: removing $old, which a killed build left"
+    rm -rf "$old"
+  fi
+done
 # What the container reads from the Mac: the public key and the Wi-Fi file, copied here so
-# that only these two files are shared with it, read-only.
-inputs=$(mktemp -d "$here/out/.inputs.XXXXXX")
-chmod 700 "$inputs"
+# that only these two files are shared with it, read-only. Named as the directory above is, so
+# that the loop above removes the copy of the Wi-Fi file that a killed build left here.
+inputs="$here/out/.inputs.$name.$$"
+mkdir -m 700 "$inputs"
 
 # On any exit (success, failure, Ctrl+C): stop the container if it still runs, remove what it
 # left in the work volume (the file system holds the Wi-Fi password and the key), the inputs
@@ -97,10 +108,13 @@ cleanup() {
   trap - EXIT INT TERM
   if [ "$ran" = yes ]; then
     docker rm -f "$container" > /dev/null 2>&1 || true
-    # The container's own cleanup does not run when it is killed.
-    docker run --rm --volume "$volume:/work" --env "VARIANT=$variant" "$builder" \
-      bash -c 'rm -rf /work/"$VARIANT"/chroot-* /work/"$VARIANT"/image-* /work/"$VARIANT"/deploy-*' \
-      > /dev/null 2>&1 || true
+    # The container's own cleanup does not run when it is killed. Under the build's lock (below),
+    # and not at all when another build of the variant holds it: what is there is that build's.
+    # Status 125 is docker's own: it could not start the builder (its id is gone, see below).
+    docker run --rm --volume "$volume:/work" "$builder" flock -n "/work/.lock-$variant" \
+      -c "rm -rf /work/$variant/chroot-* /work/$variant/image-* /work/$variant/deploy-*" \
+      > /dev/null 2>&1 || [ $? -ne 125 ] ||
+      echo "build.sh: docker could not run the builder, so what this build left in the volume $volume stays until the next build of $variant removes it" >&2
   fi
   rm -rf "$inputs" "$staging"
 }
@@ -247,10 +261,16 @@ mkdir "$inputs/inspect"
 cp "$here/inspect-image.sh" "$here/inspect-policy.py" "$inputs/inspect/"
 
 echo "build.sh: building the builder image $builder"
-docker build --quiet --tag "$builder" - < "$here/Dockerfile" > /dev/null
+# From here on $builder is the id that `docker build` prints, and the build and the wipe run that:
+# another checkout with another Dockerfile can give the name to its own builder at any moment.
+# Without the provenance record that buildx adds by default the id is that of the layers, so every
+# build of this Dockerfile from the same cache prints the same one. The name stays, because an id
+# that no name holds is no image any more where Docker keeps its images in containerd's store:
+# `docker run` then ends with "No such image" and status 125, and the build with it.
+builder=$(BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker build --quiet --tag "$builder" - < "$here/Dockerfile")
 
-rm -rf "$staging"
-mkdir -p "$staging"
+# Its owner's only while the image in it is unfinished: the test image holds the Wi-Fi password.
+mkdir -m 700 "$staging"
 echo "build.sh: building the $name image $version"
 # In the background with `wait`, so that Ctrl+C runs the cleanup at once: bash runs a trap
 # only after its foreground command ends, and the container ignores the interrupt.
@@ -267,6 +287,11 @@ docker run --rm --privileged --name "$container" \
   "$builder" bash -c '
     set -euo pipefail
     work=/work/$VARIANT
+    # One build of a variant at a time on this machine, whichever checkout it comes from: they
+    # share the work directory, and clean would remove what the other is building. The kernel
+    # drops the lock when the container ends, however it ends.
+    exec 9> "/work/.lock-$VARIANT"
+    flock -n 9 || { echo "build.sh: another build of $VARIANT is running" >&2; exit 75; }
     # The tools rpi-image-gen builds for itself are kept between builds; the file system, the
     # image and its outputs never are, whether the build succeeds or not.
     clean() { rm -rf "$work"/chroot-* "$work"/image-* "$work"/deploy-*; }
@@ -292,7 +317,41 @@ docker run --rm --privileged --name "$container" \
     if [ "$WIFI_SAE" = on ]; then
       rm "$recipe/layer/tinnox-test-access.d/for/linux-base/cmdline.d/60-brcmfmac-no-sae"
     fi
-    ./rpi-image-gen build -S "$recipe" -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
+    log=$(mktemp /tmp/tinnox-build.XXXXXX)
+    ./rpi-image-gen build -S "$recipe" -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES 2>&1 | tee "$log"
+    # The build guards are hooks, and a hook that the runner of rpi-image-gen passes over does not stop
+    # the build: a file that is not executable, or whose name has more than letters, digits and
+    # hyphens, is a warning; a name without a phase, a link to nothing or to a folder, a folder the
+    # runner does not read and a layer that no config names any more are not even that. So the log
+    # must hold the line of the runner for every hook file of the recipe. (One that ends with an
+    # error stops the build by itself.) Left out are only the hooks of a layer that no config but the
+    # one of the other variant names. A hooks folder that is a link is read as the runner reads it
+    # (-L), a link to a folder inside one counts as a hook itself (-xtype l), and a warning of the
+    # runner about any other hook, one of rpi-image-gen itself too, is a refusal.
+    other="test"
+    [ "$VARIANT" = field ] || other="field"
+    hooks=$(find -L "$recipe" -path "*/hooks/*" \( ! -type d -o -xtype l \) ! -path "$recipe/hooks/lib/*" ! -name .DS_Store | sort)
+    count=0
+    missing=0
+    while IFS= read -r hook; do
+      path=${hook#"$recipe"/}
+      layer=$(basename "${path%%.d/hooks/*}")
+      named_in=$(grep -lE "^ +[a-z0-9_]+: +$layer\$" "$recipe"/config/tinnox-*.yaml || true)
+      if [ "$named_in" = "$recipe/config/tinnox-$other.yaml" ]; then
+        echo "build.sh: the hook $path is for the $other build only"
+      elif grep -qF "runner: ${hook%/*} [run ${hook##*/}] " "$log"; then
+        count=$((count + 1))
+      else
+        echo "build.sh: the hook $path was not run: is it executable, does its name begin with a phase and have only letters, digits and hyphens, is it in a folder the runner reads, and does a config name its layer?" >&2
+        missing=$((missing + 1))
+      fi
+    done <<< "$hooks"
+    [ "$missing" = 0 ] || exit 1
+    if grep -E "runner: .* \[(ignored|skipped)[, ]" "$log" >&2; then
+      echo "build.sh: the runner passed over a hook (above)" >&2
+      exit 1
+    fi
+    echo "build.sh: every hook of the recipe for the $VARIANT build was run ($count)"
     # Nothing may come from PyPI (the Dockerfile makes pip index-free): its HTTP cache stays empty.
     if find "$work" -path "*pip-cache/http*" -type f | grep -q .; then
       echo "build.sh: pip downloaded something" >&2
@@ -302,7 +361,8 @@ docker run --rm --privileged --name "$container" \
     image=$(echo "$deploy"/*.img)
     [ -f "$image" ] || { echo "build.sh: no image in $deploy" >&2; exit 1; }
     cp --sparse=always "$deploy"/* /out/
-    cp "$work"/image-*/layout.env /out/
+    # The partition identifiers, and what recipe/hooks/preimage80-record-contents wrote beside them.
+    cp "$work"/image-*/{layout.env,*.actual,excluded-paths.txt} /out/
 
     # What the image holds, read from the image file itself (inspect-image.sh), and its
     # /opt/tinnox, which build.sh then runs the image check on.
@@ -334,6 +394,7 @@ rm -rf "$staging/.opt-tinnox" "$staging/.image-check"
 if [ "$variant" = test ]; then
   chmod 600 "$staging"/*.img
 fi
+chmod 755 "$staging"
 rm -rf "$out"
 mv "$staging" "$out"
 

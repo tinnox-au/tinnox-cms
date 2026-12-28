@@ -183,6 +183,7 @@ const SCHEDULE: ScheduleDto = {
   events: [
     {
       playlist: { id: ID(9), name: 'Ticker' },
+      layout: null,
       days: [true, true, true, true, true, false, false],
       start: '07:00',
       end: '11:00',
@@ -192,6 +193,7 @@ const SCHEDULE: ScheduleDto = {
     // Over, whenever the scans run; the one after it can still play.
     {
       playlist: { id: ID(9), name: 'Ticker' },
+      layout: null,
       days: [true, true, true, true, true, true, true],
       start: '22:00',
       end: '02:00',
@@ -200,11 +202,22 @@ const SCHEDULE: ScheduleDto = {
     },
     {
       playlist: { id: ID(9), name: 'Ticker' },
+      layout: null,
       days: [true, true, true, true, true, true, true],
       start: '18:00',
       end: '00:30',
       startDate: null,
       endDate: '2099-12-31',
+    },
+    // A layout, so the page offers the choice of what each event shows.
+    {
+      playlist: null,
+      layout: { id: ID(1), name: 'Layout 1' },
+      days: [true, true, true, true, true, true, true],
+      start: '12:00',
+      end: '13:00',
+      startDate: null,
+      endDate: null,
     },
   ],
 };

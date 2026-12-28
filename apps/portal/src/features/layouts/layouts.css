@@ -239,6 +239,13 @@
   }
 }
 
+.tx-layout-screens__schedules {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 .tx-layout-editor__help {
   max-inline-size: 62ch;
   margin: 0;

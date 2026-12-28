@@ -12,7 +12,7 @@
 #  persistent bind mounts are written by recipe/image/tinnox-data's layout
 #  hook, which reads the same switches. Both builds of L4 use it.
 # X-Env-Layer-Version: 1.0.0
-# X-Env-Layer-Requires: tinnox-base,tinnox-kiosk
+# X-Env-Layer-Requires: tinnox-base,tinnox-kiosk,tinnox-supervisor
 #
 # X-Env-VarPrefix: tinnox
 #
@@ -71,12 +71,16 @@ mmdebstrap:
     # installs for its overlay file system (README.md 16.1). Its initramfs hook adds the overlay
     # module and its init-bottom script.
     - overlayroot
-    # overlayroot's initramfs script runs grep, head and other commands that only busybox
-    # provides in an initramfs (initramfs-tools copies it in with BUSYBOX=auto, as on Raspberry
-    # Pi OS). Without it the script fails and the root stays writable: seen in QEMU on
-    # 3 December 2026 (README.md 16.9).
+    # What the initramfs takes from busybox: grep and head for overlayroot (head only in its
+    # encrypted mode, unused here), and tr, cut and sha256sum for tinnox-machine-id. Without grep
+    # the root stays writable: seen in QEMU on 3 December 2026 (README.md 16.9). initramfs-tools
+    # copies it in with BUSYBOX=auto, as on Raspberry Pi OS.
     - busybox
     - nftables
+    # ip, which firewall-sets runs.
+    - iproute2
+    # firewall-sets is a Python script.
+    - python3
   customize-hooks:
     # The switches: a piece that is off loses its files here.
     - |-

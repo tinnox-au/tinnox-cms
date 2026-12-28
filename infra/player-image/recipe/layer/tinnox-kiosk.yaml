@@ -6,7 +6,7 @@
 #  Chromium full screen on the player address, each a systemd unit that is
 #  restarted when it exits. The address is read from one file on /data
 #  (/data/tinnox/player.conf), which this layer writes with player_url.
-#  Both builds of L4 use it.
+#  Both builds of L4 use it. Also the Wi-Fi recovery (README.md 15).
 # X-Env-Layer-Version: 1.0.0
 # X-Env-Layer-Requires: tinnox-base
 #
@@ -14,10 +14,10 @@
 #
 # X-Env-Var-player_url:
 # X-Env-Var-player_url-Desc: The address Chromium opens, written to
-#  /data/tinnox/player.conf: https, or http to 127.0.0.1 or [::1] only.
+#  /data/tinnox/player.conf: https, or http to 127.0.0.1 with a port only.
 #  The kiosk-browser script checks the same rule at every start.
 # X-Env-Var-player_url-Required: y
-# X-Env-Var-player_url-Valid: regex:^(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$
+# X-Env-Var-player_url-Valid: regex:^(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?|http://127\.0\.0\.1:[0-9]{1,5})(/[A-Za-z0-9._~%/-]*)?$
 # X-Env-Var-player_url-Set: y
 #
 # X-Env-Var-kiosk_keys: n
@@ -69,6 +69,10 @@ mmdebstrap:
     - fonts-liberation
     # kiosk-browser asks the supervisor's health check before Chromium starts (step 11).
     - wget
+    # chvt, which tinnox-compositor.service runs before labwc.
+    - kbd
+    # Chromium opens libpci.so.3 by that name (ANGLE's GPU detection), with no dependency.
+    - libpci3
   customize-hooks:
     # The kiosk user: a system account with no password (`!`), no login shell, no sudo, no
     # SSH key and no supplementary group. Its device access is the seat's: logind gives the

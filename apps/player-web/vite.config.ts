@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => {
     preview: { host: '127.0.0.1', port: 5174, strictPort: true, headers: { ...SECURITY_HEADERS } },
     build: {
       outDir: outDirFor(platform),
-      sourcemap: true,
+      sourcemap: platform === 'device' ? 'hidden' : true,
       target: 'es2023',
       rolldownOptions: {
         input,

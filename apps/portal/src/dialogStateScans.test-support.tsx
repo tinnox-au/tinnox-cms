@@ -279,6 +279,15 @@ const WRITES: readonly Write[] = [
       'Reception',
     ]),
   },
+  {
+    scan: 'delete layout dialog, in a schedule',
+    endpoint: 'deleteLayout',
+    send: click('Delete layout'),
+    inUse: inUse('layout_in_use', 'This layout is used by a schedule.', 'schedule', [
+      'Shop week',
+      'Weekend',
+    ]),
+  },
   { scan: 'delete app dialog', endpoint: 'deleteApp', send: click('Delete app') },
   {
     scan: 'delete web page dialog',

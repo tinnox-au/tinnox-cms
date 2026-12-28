@@ -104,7 +104,9 @@ export interface ScheduleInput {
   readonly name: string;
   readonly defaultPlaylistId: string;
   readonly events: readonly {
-    readonly playlistId: string;
+    /** Exactly one of the two is an id; a `layoutId` left out is sent as null. */
+    readonly playlistId: string | null;
+    readonly layoutId?: string | null;
     readonly days: readonly boolean[];
     /** HH:mm in the screen's site zone; an end of 24:00 is midnight. */
     readonly start: string;
@@ -145,6 +147,11 @@ export function bandLayout(
       { playlistId: bandPlaylistId, x: 0, y: 10_000 - band, width: 10_000, height: band },
     ],
   };
+}
+
+/** The body the API takes: every event names both `playlistId` and `layoutId`. */
+function scheduleBody(input: ScheduleInput): ScheduleInput {
+  return { ...input, events: input.events.map((event) => ({ layoutId: null, ...event })) };
 }
 
 export interface StatusView {
@@ -354,14 +361,14 @@ export class OperatorApi {
   }
 
   async createSchedule(input: ScheduleInput): Promise<{ id: string }> {
-    const response = await this.post('/api/schedules', input);
+    const response = await this.post('/api/schedules', scheduleBody(input));
     expect(response.status(), await response.text()).toBe(201);
     return (await response.json()) as { id: string };
   }
 
   /** Replaces the whole schedule: its name, default playlist and events. */
   async replaceSchedule(id: string, input: ScheduleInput): Promise<void> {
-    const response = await this.replace(`/api/schedules/${id}`, input);
+    const response = await this.replace(`/api/schedules/${id}`, scheduleBody(input));
     expect(response.status(), await response.text()).toBe(200);
   }
 

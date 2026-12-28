@@ -2,6 +2,7 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { useCallback } from 'react';
 import { api } from '../../../api/index.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
+import { scheduleLayoutIds, schedulePlaylistIds } from '../../../lib/schedules.ts';
 import {
   anyHoldsWebPage,
   playlistHoldsWebPage,
@@ -30,7 +31,7 @@ interface OthersRead {
  * On a rotated screen or one with a content area, says that a web page in its content is shown
  * inside the player's page (CMS-18 section 3, frame mode), where sites that refuse to be framed
  * do not work. The page already reads the assigned playlist in full; for a schedule or a layout
- * the other playlists it names are judged by the playlist summaries' `holdsWebPage`, read only
+ * the other playlists it names, those of the layouts its events show too, are judged by the playlist summaries' `holdsWebPage`, read only
  * for such a screen. Until that is known, or when it cannot be read, nothing is said: the notice
  * is advice, and the add and edit form of a web page says the same in general. Every answer is
  * tagged with the schedule or layout it was read for, and is used only for that assignment and
@@ -50,7 +51,14 @@ export function WebPageOnScreenNote({ display, assigned }: WebPageOnScreenNotePr
         scheduleId !== null
           ? api
               .getSchedule(scheduleId, signal)
-              .then((s) => [s.defaultPlaylist.id, ...s.events.map((e) => e.playlist.id)])
+              .then(async (schedule) =>
+                schedulePlaylistIds(
+                  schedule,
+                  await Promise.all(
+                    scheduleLayoutIds(schedule).map((id) => api.getLayout(id, signal)),
+                  ),
+                ),
+              )
           : layoutId !== null
             ? api.getLayout(layoutId, signal).then((l) => l.zones.map((z) => z.playlist.id))
             : [],

@@ -174,6 +174,29 @@
   vertical-align: middle;
 }
 
+/* The two pickers in one cell, as high as the higher one: a change of kind moves nothing below. */
+.tx-schedule-event__pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tx-schedule-event__pickers > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+.tx-schedule-event__pickers > [data-off] {
+  visibility: hidden;
+}
+
+/* As wide as the playlist select it takes the place of; a long name is cut. */
+.tx-playlist-select > .tx-schedule-event__layout {
+  flex: 1 1 220px;
+  justify-content: space-between;
+  min-inline-size: 0;
+  max-inline-size: 480px;
+}
+
 /*
  * The days are one row of seven where it fits, each day as wide as its box and name, 12 px
  * apart (the event is a size container for the narrower layouts below). Flow-wrapped, the week

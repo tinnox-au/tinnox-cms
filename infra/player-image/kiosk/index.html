@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Kiosk test</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+    .quadrant {
+      position: absolute;
+      width: 50%;
+      height: 50%;
+    }
+    #panel {
+      position: absolute;
+      left: 25%;
+      top: 25%;
+      width: 50%;
+      height: 50%;
+      overflow: hidden;
+      background: #202020;
+      color: #fff;
+    }
+    #panel p {
+      margin: 0.3em;
+      font-size: 24px;
+      white-space: nowrap;
+    }
+    .measure {
+      position: absolute;
+      visibility: hidden;
+      font-size: 64px;
+      white-space: nowrap;
+    }
+  </style>
+  <body>
+    <!-- The four quadrants test-kiosk.sh looks for in the screenshot (kiosk/expected.json,
+         "quadrants"), one colour each, and over their inner corners a panel with what a person
+         compares by eye in two screenshots: a line in each font and the played clip. -->
+    <div class="quadrant" style="left: 0; top: 0; background: #ff0000"></div>
+    <div class="quadrant" style="right: 0; top: 0; background: #00ff00"></div>
+    <div class="quadrant" style="left: 0; bottom: 0; background: #0000ff"></div>
+    <div class="quadrant" style="right: 0; bottom: 0; background: #ffff00"></div>
+    <div id="panel">
+      <p style="font-family: system-ui">system-ui: TINNOX kiosk 0123456789</p>
+      <p style="font-family: Arial">Arial: TINNOX kiosk 0123456789</p>
+      <p style="font-family: monospace">monospace: TINNOX kiosk 0123456789</p>
+      <canvas id="source" width="320" height="240" hidden></canvas>
+    </div>
+  </body>
+  <script>
+    // test-kiosk.sh's page (the script's header says what the test is for). Chromium of a built
+    // image loads it from the test's own server on 127.0.0.1, under the image's labwc on an
+    // in-memory screen, and the page sends one report of what this browser can do.
+    // kiosk/in-container.sh adds what it sees from outside (the screenshot's four colours, the
+    // mapped libraries) and compares the whole with kiosk/expected.json. `report` is compared,
+    // key by key; `notes` is kept beside it for a person and never compared (it holds version
+    // numbers and sizes).
+    const report = {};
+    const notes = { userAgent: navigator.userAgent };
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    // The width of one fixed string at 64 px, to a hundredth of a pixel, in three families:
+    // system-ui and monospace, which the image's fontconfig gives DejaVu Sans and DejaVu Sans
+    // Mono today, and Arial, which it gives Liberation Sans. A family that resolves to another
+    // font file gives another width.
+    const TEXT = 'TINNOX kiosk 0123456789 WMgij';
+    report.fonts = {};
+    for (const family of ['system-ui', 'Arial', 'monospace']) {
+      const span = document.createElement('span');
+      span.className = 'measure';
+      span.style.fontFamily = family;
+      span.textContent = TEXT;
+      document.body.append(span);
+      report.fonts[family] = Math.round(span.getBoundingClientRect().width * 100) / 100;
+      span.remove();
+    }
+
+    // What the browser says it can decode. '' is no.
+    const probe = document.createElement('video');
+    report.canPlayType = {
+      h264: probe.canPlayType('video/mp4; codecs="avc1.42E01E"'),
+      hevc: probe.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'),
+      vp9: probe.canPlayType('video/webm; codecs="vp09.00.10.08"'),
+      av1: probe.canPlayType('video/mp4; codecs="av01.0.05M.08"'),
+      aac: probe.canPlayType('audio/mp4; codecs="mp4a.40.2"'),
+    };
+
+    // WebGL: null when the browser gives no context, which is today's recorded truth in both
+    // modes (kiosk/expected.json); 'context' when it gives one. Why, and from which renderer, is
+    // a note.
+    for (const kind of ['webgl', 'webgl2']) {
+      const canvas = document.createElement('canvas');
+      let why = '';
+      canvas.addEventListener('webglcontextcreationerror', (event) => {
+        why = event.statusMessage;
+      });
+      const gl = canvas.getContext(kind);
+      report[kind] = gl ? 'context' : null;
+      if (gl) {
+        const info = gl.getExtension('WEBGL_debug_renderer_info');
+        notes[kind] = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+      } else {
+        notes[kind] = why;
+      }
+    }
+
+    // An H.264 clip with no sample file and no encoder shipped for the test: ten frames of a
+    // canvas, recorded by the browser's own MediaRecorder as MP4, then played to its end in a
+    // <video> element as the player plays a video. Every frame is magenta with a white bar that
+    // moves, so the last frame, drawn back to a canvas, must be magenta at a point the bar
+    // never reaches.
+    const FRAMES = 10;
+    const TYPE = 'video/mp4;codecs=avc1.42E01E';
+    const record = async () => {
+      const source = document.getElementById('source');
+      const context = source.getContext('2d');
+      const draw = (frame) => {
+        context.fillStyle = '#ff00ff';
+        context.fillRect(0, 0, 320, 240);
+        context.fillStyle = '#ffffff';
+        context.fillRect(frame * 32, 0, 32, 120);
+      };
+      draw(0);
+      const stream = source.captureStream(0);
+      const recorder = new MediaRecorder(stream, { mimeType: TYPE });
+      const chunks = [];
+      recorder.ondataavailable = (event) => chunks.push(event.data);
+      const stopped = new Promise((resolve, reject) => {
+        recorder.onstop = resolve;
+        recorder.onerror = (event) => reject(new Error('recorder: ' + event.error));
+      });
+      recorder.start();
+      for (let frame = 0; frame < FRAMES; frame += 1) {
+        draw(frame);
+        stream.getVideoTracks()[0].requestFrame();
+        await pause(100);
+      }
+      recorder.stop();
+      await stopped;
+      return new Blob(chunks, { type: 'video/mp4' });
+    };
+    const play = (blob) =>
+      new Promise((resolve, reject) => {
+        const video = document.createElement('video');
+        video.muted = true;
+        video.playsInline = true;
+        video.style.cssText = 'margin: 0.3em; height: 40%';
+        document.getElementById('panel').append(video);
+        video.onended = () => resolve(video);
+        video.onerror = () => reject(new Error('video: ' + video.error.message));
+        video.src = URL.createObjectURL(blob);
+        video.play().catch(reject);
+      });
+    const clip = async () => {
+      report.clip = { recorder: MediaRecorder.isTypeSupported(TYPE) ? TYPE : null };
+      if (!report.clip.recorder) return;
+      const blob = await record();
+      notes.clipBytes = blob.size;
+      report.clip.recorded = blob.size > 0;
+      const video = await play(blob);
+      report.clip.played = 'ended';
+      report.clip.size = video.videoWidth + 'x' + video.videoHeight;
+      const quality = video.getVideoPlaybackQuality();
+      notes.videoFrames = quality.totalVideoFrames;
+      notes.droppedFrames = quality.droppedVideoFrames;
+      const back = document.createElement('canvas');
+      back.width = 320;
+      back.height = 240;
+      const context = back.getContext('2d');
+      context.drawImage(video, 0, 0, 320, 240);
+      const [red, green, blue] = context.getImageData(160, 200, 1, 1).data;
+      notes.lastFramePixel = [red, green, blue];
+      report.clip.lastFrame = red > 200 && green < 56 && blue > 200 ? 'magenta' : 'another colour';
+    };
+
+    // The window is the whole output: Chromium is in kiosk mode and labwc shows it full screen.
+    // A page can be running a moment before the compositor has made its window that size, so
+    // this is asked last, and waits up to 10 s for it.
+    const fullScreen = async () => {
+      for (let tries = 0; tries < 100; tries += 1) {
+        if (innerWidth === screen.width && innerHeight === screen.height) break;
+        await pause(100);
+      }
+      report.window = innerWidth + 'x' + innerHeight;
+      report.devicePixelRatio = devicePixelRatio;
+    };
+
+    // One report, whatever happened: a step that fails or does not end in 40 s is in it by name.
+    Promise.race([
+      clip(),
+      pause(40000).then(() => {
+        throw new Error('the clip was not recorded and played within 40 s');
+      }),
+    ])
+      .catch((error) => {
+        report.failed = String(error && error.message ? error.message : error);
+      })
+      .then(fullScreen)
+      .then(() =>
+        fetch('/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ report, notes }),
+        }),
+      );
+  </script>
+</html>

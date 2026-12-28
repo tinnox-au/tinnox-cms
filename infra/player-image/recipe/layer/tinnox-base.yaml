@@ -6,10 +6,8 @@
 #  firmware, as Raspberry Pi OS 64-bit is made, with NetworkManager for
 #  Ethernet and Wi-Fi as on Raspberry Pi OS. Both builds of L4 use it.
 # X-Env-Layer-Version: 1.0.0
-# X-Env-Layer-Requires: debian-trixie-arm64-multi-minbase,
+# X-Env-Layer-Requires: tinnox-debian,
 #  rpi-debian-trixie,
-#  rpi-misc-utils,
-#  rpi-essential-base,
 #  rpi-misc-skel,
 #  systemd-min,
 #  systemd-timesyncd,
@@ -30,6 +28,8 @@
 mmdebstrap:
   packages:
     - wpasupplicant
+    # pgrep and pkill, which check-large-media.sh and pi-checks.sh run.
+    - procps
   customize-hooks:
     # No bootloader update without a person (README.md section 13). rpisec.eepromupd: n in
     # tinnox-common.yaml leaves the unit disabled; the mask makes an enable by anything later

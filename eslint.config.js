@@ -2723,10 +2723,16 @@ const IMPORT_FACETS = [
     ],
   },
   {
-    // CMS-187: what the layout editor does is apart from its look, so a new design replaces the
-    // components and keeps the hooks and the rules. Not seen: words, or a class name in a string.
+    // CMS-187: what the layout and the schedule editor do is apart from their look, so a new design
+    // replaces the components and keeps the hooks and the rules. Not seen: words, or a class name in
+    // a string.
     only: ['apps/portal'],
-    files: ['apps/portal/src/features/layouts/use*.ts', 'apps/portal/src/lib/layout*.ts'],
+    files: [
+      'apps/portal/src/features/layouts/use*.ts',
+      'apps/portal/src/lib/layout*.ts',
+      'apps/portal/src/features/schedules/use*.ts',
+      'apps/portal/src/lib/schedule*.ts',
+    ],
     ignores: TEST_FILES,
     patterns: [
       {
@@ -2734,7 +2740,7 @@ const IMPORT_FACETS = [
         regex:
           '(^|/)ui(/|$)|\\.css(\\?|$)|(^|/)shared(/index(\\.[cm]?[jt]s)?)?$|^(?!.*/(PushContext|AuthenticatedSession)\\.tsx$).*\\.tsx$',
         message:
-          'The logic of the layout editor imports no component and no stylesheet (CMS-187): return what a screen shows, or take a callback, and let LayoutEditor.tsx and the components beside it draw it.',
+          'The logic of the layout and the schedule editor imports no component and no stylesheet (CMS-187): return what a screen shows, or take a callback, and let LayoutEditor.tsx, ScheduleEditor.tsx and the components beside them draw it.',
       },
     ],
   },
