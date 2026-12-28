@@ -50,6 +50,7 @@ import { usePush } from '../../push/PushContext.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
 import type { DragSource } from './dragSource.ts';
 import { LibraryCard } from './LibraryCard.tsx';
+import { PlaylistPreviewDialog } from './PlaylistPreviewDialog.tsx';
 import { ProblemSummary } from './ProblemSummary.tsx';
 import { PushCard, usePushCardAssign } from './PushCard.tsx';
 import { SequenceCard } from './SequenceCard.tsx';
@@ -120,6 +121,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const saving = form.pending;
   // The push card's "Assign to screens", kept here: the card is inside the page (FCX-03).
   const assign = usePushCardAssign(saved);
+  const [preview, setPreview] = useState<readonly DraftItem[] | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
   const dragSource = useRef<DragSource | null>(null);
@@ -369,6 +371,9 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             onMoveToSlot={moveToSlot}
             onRemove={remove}
             onChangeItem={changeItem}
+            onPreview={() => {
+              setPreview(draft.items.map((item) => withCurrentMedia(item, mediaById)));
+            }}
             onAnnounce={announce}
             readOnly={readOnly}
             locked={form.locked}
@@ -399,6 +404,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
         </div>
       </div>
 
+      <PlaylistPreviewDialog items={preview} onClose={() => setPreview(null)} />
       <DiscardChangesDialog
         open={confirmDiscard}
         savedName={saved.name}

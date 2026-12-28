@@ -207,6 +207,12 @@
   flex: 1 1 240px;
 }
 
+.tx-playlist-editor-sequence > .tx-card__header > .tx-card__actions {
+  block-size: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 /* The library's only action is an icon button, narrow enough to share the title's line at every
    width: the heading takes what is left rather than asking for 240 px, all of a 320 px phone. */
 .tx-playlist-editor-library > .tx-card__header > .tx-card__heading {
@@ -903,4 +909,59 @@
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
+}
+
+/* ---------- Playlist preview ---------- */
+
+.tx-playlist-preview .tx-screen-detail-stage {
+  /* Leave room for the selector, time and controls on a short phone, even in portrait. */
+  --tx-screen-detail-frame-max: clamp(144px, 100dvh - 464px, 360px);
+}
+
+.tx-playlist-preview__media {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.tx-playlist-preview__media[data-fit='cover'] {
+  object-fit: cover;
+}
+
+.tx-playlist-preview__card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: min(var(--s-2), 3cqh);
+  padding: min(var(--s-4), 3cqmin);
+  text-align: center;
+  color: var(--on-accent);
+  font-size: min(15px, 11cqw, 14cqh);
+  line-height: 1.25;
+}
+
+.tx-playlist-preview__card strong {
+  max-inline-size: 100%;
+  font-size: 1.25em;
+}
+
+@container (max-height: 135px) or (max-width: 100px) {
+  .tx-playlist-preview__card svg {
+    display: none;
+  }
+}
+
+.tx-playlist-preview__controls {
+  justify-content: center;
+}
+
+.tx-playlist-preview__progress {
+  flex: 1;
+  min-inline-size: 0;
+  accent-color: var(--accent);
 }
