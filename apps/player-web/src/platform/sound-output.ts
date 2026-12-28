@@ -22,7 +22,6 @@ export function openSoundOutput(onChange: () => void): SoundOutput {
       };
     },
     close: () => {
-      context.removeEventListener('statechange', onChange);
       context.close().catch(() => undefined);
     },
   };

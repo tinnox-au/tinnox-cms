@@ -585,6 +585,7 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
   interface Report {
     readonly schemaVersion: number;
     readonly emergency?: { id: string } | null;
+    readonly sound?: string;
     readonly errors: { code: string; message: string; publicationId: string | null }[];
   }
 
@@ -638,7 +639,10 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
   }
 
   /** A paired player playing one long item, and the elements a viewer would look at. */
-  async function playing(state = new MemoryStateStore()) {
+  async function playing(
+    state = new MemoryStateStore(),
+    web?: NonNullable<Parameters<typeof fakePlatform>[0]['web']>,
+  ) {
     state.active ??= {
       manifest: makeManifestV3([makeAppItem(3_600_000)]),
       activatedAt: '2026-11-14T02:00:00.000Z',
@@ -647,6 +651,7 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
       retryMs: null,
       opens: [() => Promise.resolve(state)],
       assets: new MemoryAssetStore(),
+      ...(web && { web }),
     });
     const { app } = mount(platform);
     await app.boot();
@@ -689,6 +694,31 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     expect(s.reports.every((r) => r.schemaVersion === 4)).toBe(true);
     await app.reset();
   }, 30_000);
+
+  it.each([
+    [true, 'on'],
+    [false, 'blocked'],
+    // The device has not answered.
+    [null, 'blocked'],
+  ])(
+    'says of its sound, when the image can play it: %s, that it is %s',
+    async (sound, said) => {
+      const s = server();
+      s.sound = { muted: false, volume: 50 };
+      const features = { window: false, frame: false, touch: null, sound };
+      const { app } = await playing(new MemoryStateStore(), {
+        window: null,
+        features: () => Promise.resolve(features),
+      });
+      await vi.waitFor(() => expect(s.reports.length).toBeGreaterThanOrEqual(3), {
+        timeout: 8_000,
+      });
+      expect(s.reports[0]?.sound).toBe('muted');
+      expect(s.reports.at(-1)?.sound).toBe(said);
+      await app.reset();
+    },
+    30_000,
+  );
 
   it('silences the videos for a message that cannot be drawn, and gives their sound back after it', async () => {
     const s = server();

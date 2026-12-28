@@ -14,7 +14,7 @@ Read at `origin/main` `56cd9a16`. Tested with the root file system of the field 
 | Is a web page in a frame then heard too? | **Yes**, although the player withholds `autoplay` from it by name |
 | Can it be kept silent? | **Yes**, in three ways (section 3) |
 | Is ALSA alone enough for HDMI? | **Every part is in the image**, and on the bench Pi Chromium ran the HDMI sound card. That it is heard is still open |
-| Can stereo and 5.1 videos follow each other? | **Not as the player plays videos today:** one of them is silent, with no error. One shared output in the page avoids it (section 4) |
+| Can stereo and 5.1 videos follow each other? | **Only through one shared output** (section 4); otherwise one of them is silent, with no error. The player has that output since 0.14.0, not yet tried on the Pi with the player itself |
 | Does Chromium find the right HDMI port? | **No.** It takes the first sound card. The image has to choose, once a screen is there (section 4) |
 | Does the sound card run again after a pulled cable? | **On the same port, yes,** by itself, with a rescue in the page. On the other port, by the script's code, only after the browser's next start (section 5) |
 | Is PipeWire an alternative? | **Not without giving something up:** Debian ships it as services of the user's own service manager, and the image masks that for the kiosk user on purpose (`infra/player-image/README.md` 20.7) |

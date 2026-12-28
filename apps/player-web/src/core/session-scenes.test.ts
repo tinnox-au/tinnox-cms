@@ -420,6 +420,10 @@ describe('the change of scene (CMS-203)', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     expect(w.stage.at(-1)).toBe(`${id(next, 1)} | ${id(next, 2)}`);
 
+    // The event is over, and the default playlist has the whole screen again.
+    await vi.advanceTimersByTimeAsync(3_700_000);
+    expect(w.stage.at(-1)).toBe([0, 1, 2].map((index) => id(next, index)).join('+'));
+
     w.activate(null);
     w.session.wake();
     await vi.advanceTimersByTimeAsync(1_000);

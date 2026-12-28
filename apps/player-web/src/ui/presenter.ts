@@ -947,7 +947,7 @@ export class DomPresenter implements Presenter {
 
     follow(video);
     const ready = start(video, 0).then(async (started) => {
-      if (started || disposed) return;
+      if (started) return;
       const element = videoElement();
       follow(element);
       swap(element);

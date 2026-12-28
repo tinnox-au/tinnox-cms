@@ -101,13 +101,14 @@ class FakeVideo {
 
 /** The sound of a screen that plays `views`, set to `setting`, and time that passes for it. */
 function screen(setting: DisplaySound | null = ON, views = zones([VIDEO])) {
-  const how = { refused: false, dead: false, none: false };
+  const how = { refused: false, dead: false, none: false, asked: 0 };
   const outputs: FakeOutput[] = [];
   const videos: FakeVideo[] = [];
   let nowMs = 1_000;
   let tick: (() => void) | null = null;
   const sound = new ScreenSound({
     open: (onChange) => {
+      how.asked += 1;
       if (how.none) throw new TypeError('no Web Audio');
       const output = new FakeOutput(how, onChange);
       outputs.push(output);
@@ -382,6 +383,8 @@ describe('a screen that may not play sound', () => {
     at.pass(5_000);
     expect(video.muting).toEqual([]);
     expect(at.sound.state).toBe('blocked');
+    // Not asked at every look.
+    expect(at.how.asked).toBe(1);
   });
 
   it('plays a video on without sound when the browser refuses that video, and says so', () => {
@@ -402,6 +405,8 @@ describe('a screen that may not play sound', () => {
 describe('a busy device', () => {
   it('does not take an output for broken because two looks at it came at once', () => {
     const at = heard();
+    // Long after it was opened.
+    at.pass(5_000);
     at.look();
     at.look();
     at.pass(SOUND_TICK_MS);
@@ -420,6 +425,37 @@ describe('a busy device', () => {
     at.pass(SOUND_TICK_MS);
     expect(video.muted).toBe(false);
     expect(at.outputs).toHaveLength(1);
+  });
+});
+
+describe('an output that is well', () => {
+  it('is not taken for broken when a video has ended and the next one is late', () => {
+    const at = heard();
+    Object.assign(at.shown.video, { ended: true, paused: true });
+    at.pass(5_000);
+    expect(at.outputs).toHaveLength(1);
+    expect(at.shown).toMatchObject({ replaced: 0, video: { muting: [false] } });
+  });
+
+  it('stays open when a video stands still that is muted by now', () => {
+    const at = heard();
+    at.sound.set(OFF);
+    at.shown.video.stuck = true;
+    at.pass(5_000);
+    expect(at.shown.replaced).toBe(1);
+    expect(at.outputs[0]!.closed).toBe(false);
+  });
+
+  it('stays open when a video fails that was given up already', () => {
+    const at = heard();
+    const { turn } = at.shown;
+    at.shown.video.stuck = true;
+    at.pass(STILL_MS);
+    // Its replacement is heard, through a new output.
+    at.pass(2 * SOUND_RETRY_MS);
+    expect(at.shown.video.muted).toBe(false);
+    expect(turn.failed()).toBe(false);
+    expect(at.outputs.at(-1)!.closed).toBe(false);
   });
 });
 

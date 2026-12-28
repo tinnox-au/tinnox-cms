@@ -162,20 +162,72 @@ it('goes on with the replacement when the video fails while that starts', async 
   p.stage.dispose();
 });
 
-it('fails the item at once when the video has failed and its replacement does not start either', async () => {
+it.each([null, 3])(
+  'keeps the video when its replacement does not start (error of the video: %s)',
+  async (code) => {
+    const p = await shown();
+    const { finished } = await p.show();
+    const [video] = p.videos;
+    if (code !== null) Object.defineProperty(video, 'error', { value: { code } });
+    const play = vi
+      .spyOn(HTMLMediaElement.prototype, 'play')
+      .mockRejectedValueOnce(new DOMException('no', 'AbortError'));
+    p.at.again();
+    await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+    const replacement = play.mock.contexts[0] as HTMLVideoElement;
+    play.mockRestore();
+    // One that has failed fails its item at once; one that plays goes on to its end.
+    if (code === null) await finished;
+    else await expect(finished).rejects.toThrow('video playback stopped with media error 3');
+    expect(replacement.getAttribute('src')).toBeNull();
+    expect(p.root.querySelector('video')).toBe(video);
+    expect(p.videos).toHaveLength(1);
+    p.stage.dispose();
+  },
+);
+
+it('leaves a video that has ended meanwhile alone', async () => {
   const p = await shown();
   const { finished } = await p.show();
-  const [video] = p.videos;
-  Object.defineProperty(video, 'error', { value: { code: 3 } });
-  const play = vi
-    .spyOn(HTMLMediaElement.prototype, 'play')
-    .mockRejectedValueOnce(new DOMException('no', 'AbortError'));
+  let answer = (): void => undefined;
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementationOnce(
+    () =>
+      new Promise((done) => {
+        answer = done;
+      }),
+  );
   p.at.again();
-  await expect(finished).rejects.toThrow('video playback stopped with media error 3');
+  await finished;
+  const replacement = play.mock.contexts[0] as HTMLVideoElement;
   play.mockRestore();
+  answer();
+  await vi.waitFor(() => expect(replacement.getAttribute('src')).toBeNull(), { timeout: 5_000 });
+  expect(p.root.querySelector('video')).toBe(p.videos[0]);
   expect(p.videos).toHaveLength(1);
   p.stage.dispose();
 });
+
+it('fails the item for an error of the replacement itself', async () => {
+  const p = await shown();
+  const { finished } = await p.show();
+  p.at.again();
+  await vi.waitFor(() => expect(p.videos).toHaveLength(2), { timeout: 5_000 });
+  p.videos[1]!.dispatchEvent(new Event('error'));
+  await expect(finished).rejects.toThrow('video playback stopped with media error');
+  p.stage.dispose();
+});
+
+it('is a failed item when a second element gives no answer to play() either', async () => {
+  const play = vi
+    .spyOn(HTMLMediaElement.prototype, 'play')
+    .mockImplementation(() => new Promise(() => undefined));
+  const p = await shown();
+  await expect(p.show()).rejects.toThrow('the video could not be started');
+  expect(play).toHaveBeenCalledTimes(2);
+  play.mockRestore();
+  expect(p.root.querySelector('video')).toBeNull();
+  p.stage.dispose();
+}, 20_000);
 
 it('does not wait for ever for play(): the video starts in a new element', async () => {
   const play = vi

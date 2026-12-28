@@ -216,7 +216,6 @@ export class ScreenSound {
   }
 
   #again(turn: Turn): void {
-    if (!turn.video.muted) turn.video.muted = true;
     this.#drop(turn);
     turn.again();
   }

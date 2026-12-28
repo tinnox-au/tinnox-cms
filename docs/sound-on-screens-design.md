@@ -23,8 +23,8 @@ Read at `origin/main` `56cd9a16`; the table in section 2 at `933949c6`, with cop
 | Version | Report | Reply |
 |---|---|---|
 | 2 | version 1 and `emergency` | version 1 and `emergency` |
-| 3, copied players, sent today | version 2 and `run` | the version 2 reply |
-| **4, sound** | version 3 and `sound: "on" \| "muted" \| "blocked"` | the version 2 reply and `sound: { muted, volume }`, never null |
+| 3, copied players | version 2 and `run` | the version 2 reply |
+| **4, sound**, sent since player 0.14.0 | version 3 and `sound: "on" \| "muted" \| "blocked"` | the version 2 reply and `sound: { muted, volume }`, never null |
 
 A heartbeat goes out every 13.5 to 16.5 s. Emergency messages use the same path: 8.4 s in the middle, 15.5 s at worst, on one development machine (`docs/portal-v2/stage-c-emergency.md` section 5.3).
 
@@ -162,7 +162,7 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 | 2 | Built: heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
 | 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
 | 4 | Built: player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Merged: pull request 395. A layout that a schedule names (378, merged) needs the one-zone rule too |
-| 5 | Built: player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
+| 5 | Built: player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below. Still open: the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
 | 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |
 | 6b | Only when a customer needs it: sound together with web pages in frames (option C); W8 | `infra/player-image`, `docs` | 6a and a yes from Michael |
 | 7 | Proof: an end-to-end test of a mute in the middle of a video | `tests/e2e` | 3 and 5 |
