@@ -99,6 +99,7 @@ function status(displayId: string, change: Partial<DeliveryStatusView> = {}): De
     parkedFrom: null,
     holdFrom: null,
     playerSoftware: null,
+    reportedSound: null,
     asOf: T,
     ...change,
   };

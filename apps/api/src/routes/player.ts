@@ -21,6 +21,7 @@ import { createHash } from 'node:crypto';
 import cors from '@fastify/cors';
 import {
   ABSOLUTE,
+  HEARTBEAT_SCHEMA_VERSION_V4,
   IdParamSchema,
   ManifestSchema,
   MediaIdSchema,
@@ -35,9 +36,11 @@ import {
   ROUTES,
   manifestEtag,
   publicationIdFromEtag,
+  type DisplaySound,
   type EmergencyHeartbeatMessage,
   type HeartbeatResponse,
   type HeartbeatResponseV2,
+  type HeartbeatResponseV4,
   type ManifestResponse,
   type MediaUrlsResponse,
   type PairingCreateResponse,
@@ -840,7 +843,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   app.post(
     local(ROUTES.playerHeartbeat),
     { bodyLimit: ABSOLUTE.maxHeartbeatBodyBytes, config: credentialLimit(120) },
-    async (request): Promise<HeartbeatResponse | HeartbeatResponseV2> => {
+    async (request): Promise<HeartbeatResponse | HeartbeatResponseV2 | HeartbeatResponseV4> => {
       const device = await authenticate(request);
       const receivedAt = ctx.now();
 
@@ -999,6 +1002,21 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         }
         const acknowledged = acknowledgedEmergencyId(claimed, (id) => knownToTarget.has(id));
 
+        // The screen's sound (CMS-242; docs/sound-on-screens-design.md section 2), for a report of
+        // version 4 or later. Read after the row lock as the message is, so a report that waited is
+        // not answered with a setting from before its wait, and read for an ignored report too:
+        // otherwise a mute would never reach one of two copied players.
+        let sound: DisplaySound | null = null;
+        if (report.schemaVersion >= HEARTBEAT_SCHEMA_VERSION_V4) {
+          const { rows } = await tx.query<DisplaySound>(
+            `SELECT sound_muted AS muted, sound_volume AS volume FROM display
+             WHERE id = $1 AND org_id = app_org_id()`,
+            [device.displayId],
+            { prepared: true },
+          );
+          sound = found(rows[0], 'The display');
+        }
+
         // The write takes effect only while this credential's registration is still the active
         // one (D8). A request past its credential lookup finishes its transaction, so the
         // registration may have been revoked since: by an operator, a reset, or a newer claim of
@@ -1020,7 +1038,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
                  reported_emergency_id = $11, reported_schema_version = $12,
                  recent_runs = $13::uuid[], recent_runs_at = $14::timestamptz[],
                  run_returns = $15, run_returns_since = $16,
-                 copies_first_seen_at = $17, copies_last_seen_at = $18,
+                 copies_first_seen_at = $17, copies_last_seen_at = $18, reported_sound = $19,
                  copies_recorded_for = CASE WHEN reporting_registration_id = $2
                                             THEN copies_recorded_for END,
                  copies_alerted_for = CASE WHEN reporting_registration_id = $2
@@ -1044,6 +1062,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
               acknowledged,
               report.schemaVersion,
               ...runValues(runs),
+              s.sound,
             ],
             { prepared: true },
           );
@@ -1077,8 +1096,11 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         // A report that stored nothing, not even its run, lost its registration between the
         // credential lookup and the write. The message was read just before that; it is not handed
         // to a credential now known to be revoked. The player's next request answers 401, which
-        // clears everything it shows.
-        if (!runStored) emergency = null;
+        // clears everything it shows. Nor is the setting: it is told to be silent.
+        if (!runStored) {
+          emergency = null;
+          if (sound !== null) sound = { muted: true, volume: 0 };
+        }
         // History is diagnostic only. Ignored reports (stale or replayed seq, or one whose
         // registration is no longer active) are not kept, and stored ones are sampled to at most
         // one row per display per interval, so a player cannot grow the table faster than that.
@@ -1116,10 +1138,15 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           nextHeartbeatInMs: limits.heartbeatIntervalSeconds * 1000,
         };
         // The answer is in the version of the request: a version 1 player refuses a reply with a
-        // field it does not know, so `emergency` is sent to a report of version 2 or later.
+        // field it does not know, so `emergency` is sent to a report of version 2 or later, and
+        // `sound` to one of version 4 or later.
         return {
           value: {
-            reply: v2OrLater ? { ...reply, emergency } : reply,
+            reply: {
+              ...reply,
+              ...(v2OrLater ? { emergency } : {}),
+              ...(sound === null ? {} : { sound }),
+            },
             // How near a screen comes to the threshold, for the pilot of copied players. Up to the
             // threshold only: two copies would write a line for nearly every report after it.
             returned:

@@ -1032,6 +1032,7 @@ describe('ScreensList: parked screens (docs/licence-parked-screens-design.md sec
     parkedFrom: null,
     holdFrom: null,
     playerSoftware: null,
+    reportedSound: null,
     asOf: T,
     ...change,
   });
