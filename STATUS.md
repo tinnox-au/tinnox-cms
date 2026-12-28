@@ -52,7 +52,6 @@ None.
 | CMS-213 | Wayfinding gap 2b: several stops in one route on the phone, one leg at a time with a Next stop button | proposed | - | 27 Dec |
 | CMS-216 | Wayfinding gap 2e: draw rooms and shops in the map editor | proposed | - | 27 Dec |
 | CMS-217 | Wayfinding gap 2f: remove places in the editor, and add places from a CSV list | proposed | - | 27 Dec |
-| CMS-219 | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | proposed | - | 27 Dec |
 | CMS-220 | Wayfinding gap 3b: a place kind for emergency exits and emergency phones (format change and a player release) | proposed | - | 27 Dec |
 | CMS-221 | Wayfinding gap 4a: opening hours and a short description of a place on the phone (migration and a public answer change) | proposed | - | 27 Dec |
 | CMS-222 | Wayfinding gap 4b: shop logos on the phone, PNG first (upload, migration and a public route; short design first) | proposed | - | 27 Dec |
@@ -135,6 +134,7 @@ None.
 | CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-246 | 28 Dec | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | #412 |
 | CMS-245 | 28 Dec | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | #413 |
+| CMS-219 | 28 Dec | Wayfinding gap 3a: report of how often each link is opened, by day, with a CSV (nothing new is collected) | #418 |
 | CMS-215 | 28 Dec | Wayfinding gap 2d: a floor plan picture to trace over in the map editor; it stays in the browser and is never sent | #409 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
@@ -1226,6 +1226,9 @@ Audit report posted as a comment on pull request 390: the phone page does not me
 
 ### CMS-219
 from: CMS-206
+
+**Evidence**
+Merged after review: the report and its CSV passed the isolation, role and page tests on the merged tree, and planted faults were caught
 
 ### CMS-220
 from: CMS-206

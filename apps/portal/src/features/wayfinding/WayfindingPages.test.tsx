@@ -52,6 +52,8 @@ const api = vi.hoisted(() => ({
   getWayfindingVersionDocument: vi.fn(),
   listWayfindingVersions: vi.fn(),
   listWayfindingLinks: vi.fn(),
+  getWayfindingLinkOpens: vi.fn(),
+  getWayfindingLinkOpensExport: vi.fn(),
   createWayfindingMap: vi.fn(),
   patchWayfindingMap: vi.fn(),
   deleteWayfindingMap: vi.fn(),
@@ -66,6 +68,8 @@ const api = vi.hoisted(() => ({
 }));
 const openPush = vi.hoisted(() => vi.fn<PushContextValue['openPush']>());
 vi.mock('../../api/index.ts', () => ({ api }));
+const saveCsv = vi.hoisted(() => vi.fn());
+vi.mock('../reports/saveCsv.ts', () => ({ saveCsv }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
   Page: ({
@@ -430,6 +434,132 @@ describe('a map’s page by role (W4: only Admin and Owner publish)', () => {
     await expect.element(screen.getByText('Main entrance sign')).toBeVisible();
     await expect.element(screen.getByText('42 opens')).toBeVisible();
     expect(document.body.textContent).not.toContain(LINK_TOKEN);
+  });
+});
+
+describe('opens by day', () => {
+  const tooLarge = new ApiRequestError({
+    status: 422,
+    code: 'report_too_large',
+    message: 'Choose a shorter date range.',
+    fromApi: true,
+  });
+  const row = { day: '2026-12-15', linkId: OLD.id, label: OLD.label, opens: 17 };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-30T15:00:00Z')); // Already the 31st in Melbourne.
+    serve();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('lets a Viewer read the last 30 site days, change dates and save the same range as CSV', async () => {
+    serve({ ...MAP, siteId: WID(7) });
+    api.listSites.mockResolvedValue([
+      { id: WID(7), name: 'Station', timezone: 'Australia/Melbourne' },
+    ]);
+    api.getWayfindingLinkOpens.mockResolvedValue({ rows: [row] });
+    const file = new Blob(['invented CSV']);
+    api.getWayfindingLinkOpensExport.mockResolvedValue(file);
+    const screen = await openMap('viewer');
+    await expect.element(screen.getByText('42 opens')).toBeVisible();
+    expect(api.getWayfindingLinkOpens).not.toHaveBeenCalled();
+    await screen.getByRole('button', { name: 'Opens by day' }).click();
+    const table = screen.getByRole('table', { name: 'Opens by day' });
+    await expect.element(table.getByText('Old gate sign')).toBeVisible();
+    await expect.element(table.getByText('17')).toBeVisible();
+    await expect.element(screen.getByText(/site time zone, or UTC without a site/)).toBeVisible();
+    expect(api.getWayfindingLinkOpens).toHaveBeenCalledWith(
+      MAP.id,
+      { from: '2026-12-02', to: '2026-12-31' },
+      expect.any(AbortSignal),
+    );
+    await screen.getByLabelText('From').fill('2026-10-01');
+    await screen.getByLabelText('To').fill('2026-12-15');
+    const range = { from: '2026-10-01', to: '2026-12-15' };
+    await screen.getByRole('button', { name: 'Download CSV' }).click();
+    expect(api.getWayfindingLinkOpens).toHaveBeenLastCalledWith(
+      MAP.id,
+      range,
+      expect.any(AbortSignal),
+    );
+    expect(api.getWayfindingLinkOpensExport).toHaveBeenCalledWith(
+      MAP.id,
+      range,
+      expect.any(AbortSignal),
+    );
+    await expect
+      .poll(() => saveCsv.mock.calls)
+      .toEqual([['link-opens-2026-10-01-to-2026-12-15.csv', file]]);
+    await screen.getByRole('button', { name: 'Back to links' }).click();
+    await expect.element(screen.getByText('42 opens')).toBeVisible();
+  });
+
+  it('defaults to UTC without a site, shows loading and empty states, and blocks invalid ranges', async () => {
+    let finish: () => void = () => undefined;
+    api.getWayfindingLinkOpens.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve({ rows: [] });
+      }),
+    );
+    const screen = await openMap('viewer', false);
+    await screen.getByRole('button', { name: 'Opens by day' }).click();
+    await expect.element(screen.getByText('Loading opens…')).toBeVisible();
+    await expect.element(screen.getByLabelText('From')).toHaveValue('2026-12-01');
+    await expect.element(screen.getByLabelText('To')).toHaveValue('2026-12-30');
+    finish();
+    await expect.element(screen.getByText('No links were opened on these dates.')).toBeVisible();
+    api.getWayfindingLinkOpens.mockClear();
+    await screen.getByLabelText('To').fill('2026-11-30');
+    await expect.element(screen.getByText(/on or after the start date/)).toBeVisible();
+    await screen.getByLabelText('To').fill('2027-03-03');
+    await expect.element(screen.getByText(/up to 92 days/)).toBeVisible();
+    expect(api.getWayfindingLinkOpens).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Download CSV' }).query()).toBeNull();
+  });
+
+  it('retries a failed load, pages through rows and shows a size refusal for either format', async () => {
+    const rows = Array.from({ length: 11 }, (_, i) => ({
+      ...row,
+      linkId: WID(i + 10),
+      label: `Sign ${String(i + 1)}`,
+    }));
+    api.getWayfindingLinkOpens.mockRejectedValue(new Error('Offline'));
+    const screen = await openMap('viewer');
+    await screen.getByRole('button', { name: 'Opens by day' }).click();
+    await expect.element(screen.getByText('The report could not be loaded')).toBeVisible();
+    api.getWayfindingLinkOpens.mockResolvedValue({ rows });
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    await expect.element(screen.getByText('Sign 11')).toBeVisible();
+    api.getWayfindingLinkOpensExport.mockRejectedValue(tooLarge);
+    await screen.getByRole('button', { name: 'Download CSV' }).click();
+    await expect.element(screen.getByText('Choose a shorter date range.')).toBeVisible();
+    expect(saveCsv).not.toHaveBeenCalled();
+    api.getWayfindingLinkOpens.mockRejectedValue(tooLarge);
+    await screen.getByLabelText('From').fill('2026-11-01');
+    await expect.element(screen.getByText('This report is too large')).toBeVisible();
+    expect(screen.getByText('Sign 11').query()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Try again' }).query()).toBeNull();
+  });
+
+  it('drops a pending download when the dates change', async () => {
+    api.getWayfindingLinkOpens.mockResolvedValue({ rows: [row] });
+    let finish: () => void = () => undefined;
+    api.getWayfindingLinkOpensExport.mockReturnValue(
+      new Promise((resolve) => {
+        finish = () => resolve(new Blob(['stale CSV']));
+      }),
+    );
+    const screen = await openMap('viewer');
+    await screen.getByRole('button', { name: 'Opens by day' }).click();
+    await screen.getByRole('button', { name: 'Download CSV' }).click();
+    await screen.getByLabelText('From').fill('2026-12-03');
+    finish();
+    await expect.element(screen.getByRole('button', { name: 'Download CSV' })).toBeEnabled();
+    expect(saveCsv).not.toHaveBeenCalled();
   });
 });
 

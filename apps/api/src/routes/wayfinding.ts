@@ -38,9 +38,12 @@
  */
 import {
   IdParamSchema,
+  PLAYBACK_CSV_BOM,
+  PLAYBACK_CSV_CONTENT_TYPE,
   ROUTES,
   WAYFINDING_IMPORTS_PER_MINUTE,
   WayfindingImportQuerySchema,
+  WAYFINDING_LINK_OPENS_MAX_ROWS,
   WAYFINDING_LINKS_PER_MINUTE,
   WAYFINDING_LINKS_PER_ORG_MAX,
   WAYFINDING_MAP_FIELDS,
@@ -50,6 +53,7 @@ import {
   WAYFINDING_VERSIONS_PER_MAP_MAX,
   WAYFINDING_VERSIONS_PER_ORG_MAX,
   WayfindingLinkCreateSchema,
+  WayfindingLinkOpensQuerySchema,
   WayfindingLinkRevokeRequestSchema,
   WayfindingMapCreateSchema,
   WayfindingMapPatchSchema,
@@ -58,6 +62,8 @@ import {
   WayfindingWithdrawRequestSchema,
   type WayfindingLinkDto,
   type WayfindingLinkListResponse,
+  type WayfindingLinkOpensResponse,
+  type WayfindingLinkOpensRow,
   type WayfindingMapDto,
   type WayfindingMapField,
   type WayfindingMapListResponse,
@@ -70,9 +76,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { changeAsOperator } from '../auth/permissions.ts';
 import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
+import { csvLine } from '../csv.ts';
 import { accept, refuse, type Decision } from '../db-helpers.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
-import { createInFlightLimit } from '../in-flight.ts';
+import { createInFlightLimit, type InFlightLimit } from '../in-flight.ts';
+import { memberRate, REPORT_IN_FLIGHT, reportBusy } from '../report-limits.ts';
 import { randomToken } from '../security.ts';
 import {
   checkImportInWorker,
@@ -290,6 +298,7 @@ export function registerWayfindingRoutes(app: FastifyInstance, ctx: AppContext):
   registerImport(app, ctx);
   registerPublishing(app, ctx);
   registerLinks(app, ctx);
+  registerLinkOpens(app, ctx);
 }
 
 /** The maps themselves, and the screens that show one. */
@@ -882,4 +891,70 @@ function registerLinks(app: FastifyInstance, ctx: AppContext): void {
       };
     });
   });
+}
+
+/** Both formats read the same bounded result, including revoked links. No token is read. */
+function registerLinkOpens(app: FastifyInstance, ctx: AppContext): void {
+  const reports = createInFlightLimit(REPORT_IN_FLIGHT);
+  const exports = createInFlightLimit(REPORT_IN_FLIGHT);
+
+  async function linkOpens(request: FastifyRequest, limit: InFlightLimit) {
+    const session = operatorOf(request);
+    const { id } = parseInput(IdParamSchema, request.params, 'address');
+    const { from, to } = parseInput(WayfindingLinkOpensQuerySchema, request.query, 'query');
+    const release = limit.acquire(session.membershipId);
+    if (release === null) throw reportBusy();
+    try {
+      return await readOrg(ctx.db, session.orgId, async (tx) => {
+        found(await loadMap(tx, id), MAP);
+        // The counter already assigned the site day. The extra row detects overflow before
+        // either response starts, even when many links share a label.
+        const { rows } = await tx.query<WayfindingLinkOpensRow>(
+          `SELECT d.day::text AS day, l.id AS "linkId", l.label, d.opens
+           FROM wayfinding_link l
+           JOIN wayfinding_link_day d ON d.link_id = l.id AND d.org_id = l.org_id
+           WHERE l.map_id = $1 AND l.org_id = app_org_id()
+             AND d.day BETWEEN $2::date AND $3::date AND d.opens > 0
+           ORDER BY d.day DESC, l.label, l.id
+           LIMIT $4`,
+          [id, from, to, WAYFINDING_LINK_OPENS_MAX_ROWS + 1],
+        );
+        if (rows.length > WAYFINDING_LINK_OPENS_MAX_ROWS) {
+          throw new HttpError(
+            'report_too_large',
+            `This report has more than ${WAYFINDING_LINK_OPENS_MAX_ROWS.toLocaleString('en-AU')} rows. Choose a shorter date range.`,
+          );
+        }
+        return { rows, from, to };
+      });
+    } finally {
+      release();
+    }
+  }
+
+  app.get(
+    ROUTES.wayfindingMapLinkOpensPattern,
+    { config: memberRate(ctx) },
+    async (request): Promise<WayfindingLinkOpensResponse> => {
+      const { rows } = await linkOpens(request, reports);
+      return { rows };
+    },
+  );
+
+  app.get(
+    ROUTES.wayfindingMapLinkOpensExportPattern,
+    { config: memberRate(ctx) },
+    async (request, reply) => {
+      const { rows, from, to } = await linkOpens(request, exports);
+      const file =
+        PLAYBACK_CSV_BOM +
+        csvLine(['Date', 'Link', 'Opens']) +
+        rows.map(({ day, label, opens }) => csvLine([day, label, opens])).join('');
+      return reply
+        .header('content-type', PLAYBACK_CSV_CONTENT_TYPE)
+        .header('content-disposition', `attachment; filename="link-opens-${from}-to-${to}.csv"`)
+        .header('cache-control', 'no-store')
+        .send(file);
+    },
+  );
 }

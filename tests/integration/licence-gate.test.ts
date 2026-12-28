@@ -448,6 +448,8 @@ const OWN_READS: Readonly<Record<string, keyof World>> = {
   'GET /api/wayfinding/maps/:id': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/links': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/link-opens': 'wayfindingMapId',
+  'GET /api/wayfinding/maps/:id/link-opens/export': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/screens': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/closures': 'wayfindingMapId',
   'GET /api/wayfinding/maps/:id/versions/:versionId/document': 'wayfindingMapId',
@@ -745,7 +747,7 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
     'answers every read of a %s organisation exactly as an active organisation’s: reads are never refused for a licence',
     async (which) => {
       const { owner } = which === 'fresh' ? fresh : lapsed;
-      expect(READS).toHaveLength(44);
+      expect(READS).toHaveLength(46);
       const wrong: string[] = [];
       for (const [method, pattern] of READS) {
         const path = pattern
@@ -773,7 +775,8 @@ describe('the read-only rule of every write row (licence spec 6.1)', () => {
           own === undefined
             ? pattern
             : pattern.replace(':id', world[own]).replace(':versionId', world.wayfindingVersionId);
-        const answer = await answerOf(await owner.fetch(path, { method }));
+        const query = pattern.includes('/link-opens') ? '?from=2026-12-01&to=2026-12-31' : '';
+        const answer = await answerOf(await owner.fetch(path + query, { method }));
         const active =
           own === undefined ? await answerOf(await activeOwner.fetch(path, { method })) : '200';
         if (answer !== active)

@@ -16,7 +16,7 @@ import type { Role } from '@tinnox/contracts';
  * wayfinding map routes (CMS-116; an Editor writes maps, links and
  * closures, an Admin publishes), the 5
  * Wayfinding app routes (CMS-117; an Editor writes them, as apps) and the 2 of a screen's sound
- * (CMS-242; an Editor writes them): 100 in all.
+ * (CMS-242; an Editor writes them), plus 2 for daily link opens (CMS-219): 102 in all.
  * session-csrf.test.ts fails when the application serves an operator route that is not listed
  * here, so a new route cannot skip the role checks unnoticed; it probes the
  * session, CSRF and Origin checks of every route from the application's own inventory.
@@ -111,6 +111,8 @@ export const OPERATOR_ROUTE_PATTERNS: readonly (readonly [string, string])[] = [
   ['POST', '/api/wayfinding/maps/:id/publish'],
   ['POST', '/api/wayfinding/maps/:id/withdraw'],
   ['GET', '/api/wayfinding/maps/:id/links'],
+  ['GET', '/api/wayfinding/maps/:id/link-opens'],
+  ['GET', '/api/wayfinding/maps/:id/link-opens/export'],
   ['GET', '/api/wayfinding/maps/:id/screens'],
   ['POST', '/api/wayfinding/maps/:id/links'],
   ['POST', '/api/wayfinding/links/:id/revoke'],
