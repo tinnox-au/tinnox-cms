@@ -126,7 +126,6 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | Michael 26 Dec | #368 | 26 Dec |
 | CMS-203 | Schedules: an event can show a layout (design first, then build after manifest version 8 is on main) | Michael 27 Dec | #378 | 27 Dec |
 | CMS-205 | Media worker: try our own smaller ffprobe (MP4 reader and H.264 only), with a weekly check for new ffmpeg fixes | Michael 27 Dec | #391 | 27 Dec |
-| CMS-181 | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | Michael 28 Dec | #424 | 28 Dec |
 | CMS-6 | Screen-reader listening pass (VoiceOver or NVDA) on the portal before customers rely on it; start with the schedule editor | Michael 28 Dec | #425 | 28 Dec |
 
 ## Done, last 14 days
@@ -144,6 +143,7 @@ None.
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
 | CMS-207 | 28 Dec | Wayfinding gap 1a: a Share this route button on the phone page | #384 |
+| CMS-181 | 28 Dec | Wayfinding: tell two places of one name on the same level apart in the kiosk's and the phone's lists | #424 |
 | CMS-180 | 28 Dec | Wayfinding: settle the open points of plan 14.55 before the IMDF import is offered to anyone | #415 |
 | CMS-240 | 27 Dec | Player: a push no longer cuts the first picture of its own playlist short | #387 |
 | CMS-218 | 27 Dec | Wayfinding gap 2g: accessibility audit of the phone page (WCAG 2.2 AA) with a report; a person does the VoiceOver and TalkBack passes | - |
@@ -993,6 +993,9 @@ from: CMS-156
 - 28 Dec: 28 Dec: the phone half goes to an outside agent (branch outsource/cms-181-same-name-places): 'near <place>' on places the page would list identically, emergency places left out. The kiosk half stays open here and needs a player release.
 - 28 Dec: Review of pull request 424: the phone half holds against an independent judge on 6,000 random maps. Names that look the same now count as one. Kiosk half stays open and needs a player release.
 - 28 Dec: Phone half merged in pull request 424. What is left: the touch kiosk's list, which needs a player release.
+
+**Evidence**
+Phone half merged with all checks green; the kiosk half is CMS-250
 
 ### CMS-182
 from: CMS-174
