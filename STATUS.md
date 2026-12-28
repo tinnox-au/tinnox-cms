@@ -1388,5 +1388,8 @@ Duplicate in the Schedules row menu makes an unassigned copy; reviewed, tested w
 ### CMS-250
 from: CMS-181
 
+**Notes**
+- 28 Dec: The kiosk's rows show name and level only. The phone's rule ('near <landmark>') is in docs/wayfinding-plan.md section 14.71. The screen directory already shows the walking time, which would be the simplest difference.
+
 ### CMS-251
 from: CMS-6
