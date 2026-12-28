@@ -2,6 +2,7 @@ import {
   WAYFINDING_EMERGENCY_HEADING,
   WAYFINDING_EMERGENCY_KINDS,
   WAYFINDING_V2_PLACE_KINDS,
+  isWayfindingEmergencyKind,
   wayfindingEmergencyLabel,
   wayfindingRefKey,
   type WayfindingCategoryV2,
@@ -14,7 +15,14 @@ import {
   type CheckedWayfindingMap,
 } from '@tinnox/domain';
 import { CATEGORY_NAMES, CATEGORY_ORDER } from './categories.ts';
-import { distanceToEdgeM, pointInPolygon, type Rings } from './geometry.ts';
+import {
+  boundsOf,
+  distanceBetweenM,
+  distanceToEdgeM,
+  pointInPolygon,
+  type Bounds,
+  type Rings,
+} from './geometry.ts';
 
 // The levels and places of a checked (public) map as the page lists them: the level picker and
 // the places by category. The search over them is the domain's (wayfinding-search.ts). Everything is text, so it works with no map.
@@ -128,6 +136,8 @@ export interface PlaceEntry {
    * that of the area it stands in or at the door of (`categoryFromAreas`); null when neither has one.
    */
   readonly category: WayfindingCategoryV2 | null;
+  /** A nearby place that tells this row apart from another otherwise listed just like it. */
+  readonly landmark?: string;
 }
 
 /** The areas with a category, by level: what a place with none of its own takes its category from. */
@@ -176,11 +186,150 @@ function categoryFromAreas(
   return nearest?.category ?? null;
 }
 
+const LANDMARK_KINDS: readonly WayfindingPlaceKindV2[] = [
+  'shop',
+  'food',
+  'cafe',
+  'library',
+  'information',
+  'room',
+  'office',
+  'entrance',
+  'gate',
+  'dock',
+  'weighbridge',
+];
+const LANDMARK_M = 50;
+const MAX_TWINS = 20;
+
+const placeOrder = (a: PlaceEntry, b: PlaceEntry) =>
+  byName.compare(a.name, b.name) || byName.compare(a.ref, b.ref);
+
+function comesFirst(a: PlaceEntry, b: PlaceEntry): boolean {
+  // The list's numeric sort can tie even on different references, e.g. "room-1" and "room-01".
+  const order = placeOrder(a, b);
+  return order === 0 ? a.ref < b.ref : order < 0;
+}
+
+function grouped(places: readonly PlaceEntry[], keyOf: (place: PlaceEntry) => string) {
+  const groups = new Map<string, [PlaceEntry, ...PlaceEntry[]]>();
+  for (const place of places) {
+    const key = keyOf(place);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [place]);
+    else group.push(place);
+  }
+  return groups;
+}
+
+type LandmarkTree =
+  { box: Bounds; places: PlaceEntry[] } | { box: Bounds; low: LandmarkTree; high: LandmarkTree };
+
+/** Split a level's landmarks at the median until each box holds only a few to measure. */
+function landmarkTree(places: PlaceEntry[]): LandmarkTree | null {
+  const box = boundsOf(places.map<WayfindingCoordinate>((p) => [p.lon, p.lat]));
+  if (box === null) return null;
+  if (places.length <= 8) return { box, places };
+  const [[west, south], [east, north]] = box;
+  if (west === east && south === north) {
+    // All landmarks at one point always tie. Keep only the winner.
+    return { box, places: [places.reduce((a, b) => (comesFirst(a, b) ? a : b))] };
+  }
+  const axis = east - west > north - south ? 'lon' : 'lat';
+  places.sort((a, b) => a[axis] - b[axis]);
+  const mid = Math.floor(places.length / 2);
+  const low = landmarkTree(places.slice(0, mid));
+  const high = landmarkTree(places.slice(mid));
+  return low === null || high === null ? null : { box, low, high };
+}
+
+function nearestLandmark(
+  tree: LandmarkTree,
+  twin: PlaceEntry,
+  metresPerDegree: { lon: number; lat: number },
+): PlaceEntry | null {
+  const here: WayfindingCoordinate = [twin.lon, twin.lat];
+  let best: PlaceEntry | null = null;
+  let limit = LANDMARK_M;
+
+  // A lower bound on the distance to any place in this box.
+  function gap([[west, south], [east, north]]: Bounds) {
+    const dx = Math.max(west - twin.lon, 0, twin.lon - east);
+    const dy = Math.max(south - twin.lat, 0, twin.lat - north);
+    return Math.hypot(dx * metresPerDegree.lon, dy * metresPerDegree.lat);
+  }
+
+  function visit(node: LandmarkTree) {
+    if ('places' in node) {
+      for (const place of node.places) {
+        const metres = distanceBetweenM(here, [place.lon, place.lat]);
+        if (metres < limit || (metres === limit && (best === null || comesFirst(place, best)))) {
+          best = place;
+          limit = metres;
+        }
+      }
+      return;
+    }
+    // Try the nearer box first. Only look in the other if it could beat or tie the best.
+    const low = gap(node.low.box);
+    const high = gap(node.high.box);
+    if (Math.min(low, high) <= limit) visit(low <= high ? node.low : node.high);
+    if (Math.max(low, high) <= limit) visit(low <= high ? node.high : node.low);
+  }
+  visit(tree);
+  return best;
+}
+
+function withLandmarks(places: readonly PlaceEntry[]): readonly PlaceEntry[] {
+  const hinted = new Map<PlaceEntry, PlaceEntry>();
+  for (const level of grouped(places, (p) => p.levelRef).values()) {
+    const names = grouped(level, (p) => p.name.toLowerCase());
+    if (names.size === level.length) continue;
+    const landmarks: PlaceEntry[] = [];
+    const twins: PlaceEntry[][] = [];
+    for (const named of names.values()) {
+      // Uniqueness counts every public kind, even those we never name as a landmark.
+      if (named.length === 1) {
+        const [only] = named;
+        if (LANDMARK_KINDS.includes(only.kind)) landmarks.push(only);
+        continue;
+      }
+      for (const group of grouped(named, placeDetail).values()) {
+        if (group.length < 2 || group.length > MAX_TWINS) continue;
+        const ordinary = group.filter((p) => !isWayfindingEmergencyKind(p.kind));
+        if (ordinary.length > 0) twins.push(ordinary);
+      }
+    }
+    if (twins.length === 0) continue;
+    const tree = landmarkTree(landmarks);
+    if (tree === null) continue;
+    // A degree of longitude is shortest at the level's greatest absolute latitude. Round
+    // down so a box can never be ruled out by round-off. Only the exact distances decide.
+    const maxLatitude = level.reduce((max, p) => Math.max(max, Math.abs(p.lat)), 0);
+    const metresPerDegree = {
+      lon: Math.floor(distanceBetweenM([0, maxLatitude], [1, maxLatitude])),
+      lat: distanceBetweenM([0, 0], [0, 1]),
+    };
+    for (const group of twins) {
+      // A shared nearest landmark distinguishes none of the places that chose it.
+      const chosen = new Map<PlaceEntry, PlaceEntry | null>();
+      for (const twin of group) {
+        const mark = nearestLandmark(tree, twin, metresPerDegree);
+        if (mark !== null) chosen.set(mark, chosen.has(mark) ? null : twin);
+      }
+      for (const [mark, twin] of chosen) {
+        if (twin !== null) hinted.set(twin, { ...twin, landmark: mark.name });
+      }
+    }
+  }
+  return hinted.size === 0 ? places : places.map((place) => hinted.get(place) ?? place);
+}
+
 /** Every place of the map, sorted by name (as people count) and then by reference. */
 export function placeEntries(map: PublicMap, levels: readonly LevelEntry[]): readonly PlaceEntry[] {
   const labels = new Map(levels.map((level) => [wayfindingRefKey(level.ref), level.label]));
   const areas = categorisedAreas(map);
-  return map.places.features
+  const places = map.places.features
     .map(({ geometry, properties }): PlaceEntry => {
       const point = geometry.coordinates;
       const level = wayfindingRefKey(properties.level);
@@ -198,12 +347,13 @@ export function placeEntries(map: PublicMap, levels: readonly LevelEntry[]): rea
         category,
       };
     })
-    .sort((a, b) => byName.compare(a.name, b.name) || byName.compare(a.ref, b.ref));
+    .sort(placeOrder);
+  return withLandmarks(places);
 }
 
 /**
  * The line under a place's name: what an emergency place is, its level, its category's name, and
- * its code.
+ * its code, then a landmark when needed to tell it apart.
  */
 export function placeDetail(place: PlaceEntry): string {
   return [
@@ -211,6 +361,7 @@ export function placeDetail(place: PlaceEntry): string {
     place.levelLabel,
     place.category === null ? null : CATEGORY_NAMES[place.category],
     place.code,
+    place.landmark === undefined ? null : `near ${place.landmark}`,
   ]
     .filter((part): part is string => part !== null)
     .join(' · ');

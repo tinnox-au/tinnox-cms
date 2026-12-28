@@ -2,6 +2,7 @@
 // page's own index.html and styles, in headless Chromium.
 // The test browser's provider: it gives `cdp()` the Chrome DevTools Protocol's `send`.
 import type {} from '@vitest/browser-playwright';
+import type { WayfindingMapV2 } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import demoText from '../dev-map-v2/shopping-centre.json?raw';
@@ -17,8 +18,8 @@ import { createMapView } from './ui/map-view.ts';
 const TOKEN = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO-_';
 
 /** The shopping centre test site as a link opens it. */
-const centre = (): LinkLoad => {
-  const checked = checkSite({ kind: 'v2', document: JSON.parse(centreText) as unknown });
+const centre = (document: unknown = JSON.parse(centreText)): LinkLoad => {
+  const checked = checkSite({ kind: 'v2', document });
   if (!checked.ok) throw new Error('test-site/shopping-centre.json no longer passes the checker');
   return {
     kind: 'link',
@@ -64,6 +65,53 @@ const byId = (id: string): HTMLElement => {
 const seen = (el: HTMLElement): boolean => el.checkVisibility() && el.getClientRects().length > 0;
 
 afterEach(() => document.body.replaceChildren());
+
+it('shows each twin’s hint once in search and wraps it in the row and destination card', async ({
+  onTestFinished,
+}) => {
+  const map = JSON.parse(centreText) as WayfindingMapV2;
+  const landmark = 'WrenAndWillow'.repeat(8);
+  for (const { properties } of map.places.features) {
+    if (properties.ref === 'atm-g-2') {
+      properties.name = 'Toilets';
+      properties.kind = 'toilet';
+    }
+    if (properties.ref === 'shop-g-s05') properties.name = landmark;
+  }
+  await page.viewport(320, 640);
+  document.documentElement.style.fontSize = '150%';
+  document.body.style.fontFamily = "Verdana, 'DejaVu Sans', sans-serif";
+  onTestFinished(() => {
+    document.documentElement.style.removeProperty('font-size');
+    document.body.style.removeProperty('font-family');
+  });
+  startWhole(centre(map));
+  await page.getByRole('searchbox').fill('Toilets');
+  const detail = `Ground · near ${landmark}`;
+  const row = page.getByRole('button', { name: `Toilets ${detail}`, exact: true });
+  await expect.element(row).toHaveAccessibleName(`Toilets ${detail}`);
+  await expect
+    .element(
+      page.getByRole('button', {
+        name: 'Toilets Ground · near Lantern Lane Pharmacy',
+        exact: true,
+      }),
+    )
+    .toBeVisible();
+
+  const wraps = (line: Element) => {
+    expect(line.textContent).toBe(detail);
+    const text = document.createRange();
+    text.selectNodeContents(line);
+    expect(text.getClientRects().length).toBeGreaterThan(1);
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+    expect(document.documentElement.scrollWidth).toBe(320);
+  };
+  wraps(row.element().querySelector('.place-meta')!);
+  await row.click();
+  expect(byId('destination-name').textContent).toBe('Toilets');
+  wraps(byId('destination-detail'));
+});
 
 describe('a step-free route much longer than the way with steps', () => {
   const between = (a: string, b: string, stepFree: 0 | 1) =>
