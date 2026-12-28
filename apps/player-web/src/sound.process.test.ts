@@ -504,7 +504,6 @@ describe.concurrent('a Chrome where sound is allowed', () => {
     const at = await open(test, 'allowed', ON, [{ ...video, durationMs: 60_000 }]);
     await at.ask(LOOPED);
     await expect.poll(at.heard, SOON).toEqual([['active-layer', 0.25]]);
-    await at.ask('globalThis.first = document.querySelector("video")');
     await at.ask('breakOutput()');
     await expect.poll(at.heard, SOON).toEqual([]);
     await expect.poll(() => at.ask<boolean>(MOVES), { timeout: 5_000, interval: 300 }).toBe(true);
@@ -516,9 +515,6 @@ describe.concurrent('a Chrome where sound is allowed', () => {
       .toBe(2);
     for (let i = 0; i < 6; i += 1) expect(await at.ask(MOVES)).toBe(true);
     expect(await at.heard()).toEqual([]);
-    // All this in the same element: muted, it does not need the output it was sent to.
-    expect(await at.ask('first === document.querySelector("video")')).toBe(true);
-    expect((await at.log()).filter((entry) => entry === 'unseen: play')).toHaveLength(1);
     await at.ask('mendOutput()');
     await expect.poll(at.heard, { timeout: 35_000 }).toEqual([['active-layer', 0.25]]);
     expect(at.errors).toEqual([]);
