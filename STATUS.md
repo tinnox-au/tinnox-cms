@@ -76,7 +76,6 @@ None.
 | CMS-238 | Wayfinding gap 9d: speech on the kiosk for visitors who cannot see it (K11; needs hardware and a design) | proposed | - | 27 Dec |
 | CMS-239 | Wayfinding gap 9e: a live position indoors, as a paid pilot (W6; needs an app and equipment on each floor) | proposed | - | 27 Dec |
 | CMS-241 | Linux screens read manifest version 8 (event dates, text styling): small third pull request after CMS-199 and CMS-200, then two device releases | proposed | - | 27 Dec |
-| CMS-247 | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | proposed | - | 28 Dec |
 
 ## To do
 
@@ -92,6 +91,7 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
 | CMS-245 | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | Michael 28 Dec | - | 28 Dec |
 | CMS-246 | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | Michael 28 Dec | - | 28 Dec |
+| CMS-247 | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
