@@ -2596,3 +2596,70 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **Not verified:** a screen reader (VoiceOver, TalkBack), Safari on a real phone, and a person who uses either. By hand in Playwright's WebKit: a drag, a click, a tap and the keyboard on a place, and a tap that leaves the height.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field, storage or change of the content policy.
+
+### 14.67 Which way to set off, in words (CMS-244, 28 December 2026)
+
+**Asked for.** Finding F1 of the accessibility audit of the phone page (first comment on pull request 390): some steps said "Walk about 15 metres to a right turn" and nothing of which way to start, so a person who cannot see the map could not begin. Michael, 28 December 2026: "Yes, fix them". Built by Opus 5.6. 14.66 has the audit's other findings.
+
+**What is said now.** One thing within 5 m of where the person sets off, and the side it is on: "Set off with Stairs A on your right and walk about 15 metres to a right turn." "From East Entrance on Ground of Demo Shopping Centre, set off with the exit behind you and walk about 90 metres to a left turn." The side is "on your left", "on your right", "ahead of you" or "behind you". The rest of the sentence is what it was.
+
+**The things, in this order.**
+
+1. The place that bears the name of the lift or stairs the person just took.
+2. The nearest other place of the kinds directions already name as landmarks.
+3. "The exit": a door on this level that leads outside, when it is the only door within 25 m and everyone may leave by it. A door that is hidden or leads to a hidden level is a staff door, and is not the exit for staff either. Nor is one that may only be come in by, one with a step for a route that avoids steps, one too low for the vehicle, or one whose name, or the name of a place at it, says it is not for everyone ("Emergency exit", "Staff entrance", "Goods In", "No entry", "Tenants only"). The format has no field for that last case, so a list of words decides it, by whole words.
+
+"The exit" names a thing to set off by; it never sends anyone to it. A door that is **closed for a time** is still named: it still stands there. A closed path still counts as a way out, and so does a one-way path the person may not take, because they can see it.
+
+**When it is said.** Only where it is true of the route's way by 15 degrees or more, and false by 15 degrees or more of every other way out this audience can see. "Left" is so 45 to 135 degrees round, "ahead" within 15 of straight on, "behind" within 15 of straight back. The route's way is followed for its first 5 m, or to the turn the sentence ends at, bends and all, and the thing may not come to be on the other hand in them. Each other way is followed for its first 5 m and through any junction in them, so a thing a person would pass on that side counts against it. A junction less than a metre on is part of where the person stands. The step keeps `needsMap`, its old sentence and the page's warning when:
+
+- nothing qualifies, or the words would fit another way too;
+- the name, or a longer name that holds it, stands twice within 25 m, or two lifts there could be meant by it (two with that name, or with none);
+- the directions use the same name, or one that holds it, for something else, in any step: "set off with the exit behind you and walk about 60 metres to the exit" would name two doors. A leading "The" does not count, and "the exit" could be any "Exits" or "Way out". What has no name counts by the word it is called by. The name of a path, a level or a building refuses only when it is the very same: "set off with the exit behind you and walk about 15 metres along West Exit" is true and sends nobody wrong, and refusing it would put about 350 steps back to the map. The same thing may be named again in a later step, but not as what the sentence itself leads to;
+- the thing is near only through a wall: the paths a person can walk in their first 5 m come 3 m less near to it, or more, than some other path does. That is the distance a route already allows between a place and the path it may end on;
+- the thing is less than 1 m away. An imported map often draws a lift's place on the lift's own point: that lift is passed over, and the next thing is tried;
+- the start is a position, not a place: GPS may be off by more than the thing's distance.
+
+The route's start is never used, nor its destination, but for one case: the destination is the lift or stairs the person just came out of ("Set off with Lift A on your left and walk about 1 metre").
+
+**Nothing is said from the way a person comes out of a lift, a door or an escalator.** The format gives none of them a facing direction, and the demo's escalators have one point for both levels.
+
+**Counts**, for every route between two public places. "Steps" are those with `needsMap`.
+
+| Map | Travelling | Routes | Routes with such a step, before | After | Steps, before | After |
+|---|---|---|---|---|---|---|
+| Demo centre (`dev-map-v2`) | Walking | 14,280 | 2,587 | 76 | 2,665 | 76 |
+| Demo centre | Avoid steps | 14,280 | 2,550 | 0 | 2,602 | 0 |
+| Older centre (`test-site`) | Walking | 21,462 | 10,020 | 166 | 10,183 | 166 |
+| Older centre | Avoid steps | 21,462 | 7,781 | 2 | 7,921 | 2 |
+| Building fixture | Walking | 30 | 3 | 3 | 3 | 3 |
+| Two-level test map | Walking | 30 | 4 | 4 | 4 | 4 |
+
+The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift, 76 after an escalator and 286 at a start on the path; its 2,602 with "Avoid steps" were 2,366 after a lift and 236 at a start. The yard, and vehicles on every map, had none and have none.
+
+**What still needs the map.** Four steps in the older centre start at one of its entrances and go to "West Exit": "the exit behind you" could be taken for it. Every other step left in the two centres is one after an escalator with no place near it. A map maker can settle the escalators today by adding a place for the escalator beside the path. A facing direction on a connector's points would settle them in every map. It is a new field of the format, so it is not built; whether to add it is for Michael.
+
+**Every other step reads as before.** The module before and after was run on every route of the five maps, for the public and the organisation, on foot, step-free and by car: 158,512 routes, 1,129,606 steps. Only steps that had `needsMap` changed, and in those only the words above were added.
+
+**Speed.** Looked for only on a step that would need the map. On a level of 15,000 places the directions of a route of 1,500 paths took a median of 3.4 to 9.1 ms, against 1.6 to 3.9 ms before, on a computer busy with other work.
+
+**Tests.** A fixed example for each rule, and a property test with a judge of its own: it reads the drawing, walks every other way out ten centimetres at a time, and holds that the sentence is true of the right way and of no other. It holds the 15 degrees both ways. It ran on 240,000 drawings beyond the ones each run draws, and found that a corner between two readings half a metre apart could be missed by a degree or two; corners are read now. The same drawings turned, mirrored, and without what is hidden give the same steps, with left and right swapped when mirrored. Each rule was taken out in turn, and each word of the door list, 103 changes in all, and a fixed example failed each time. The property test counts how many sentences it judged; those floors are more than five spreads below the mean of 300 runs (174 and 94), so that chance does not turn a run red.
+
+**The independent review** (28 December 2026, at `1763448d6`) wrote a judge of its own first and found no wrong or ambiguous sentence on both centres and on more than 100,000 random maps. It found one Medium and three Low, all corrected here: a cue could bear the name of another thing the directions lead to; a thing could be near only through a wall; door words were missing ("Goods entrance", "Contractors", "No entry"); and eight planted faults passed the fixed examples, among them the rule that keeps a hidden lift from being noticed. The property test's own judge was also too strict, about once in 90,000 drawings, on maps the checker refuses, and is corrected.
+
+**The second review** (28 December 2026, at `53a76f27a`) found those fixed and again no wrong direction. Corrected after it: the property test's floors were so close to the mean that about one run in 40 was red by chance; "The Terrace" and "Terrace" were two names; and some rules and door words had no fixed example.
+
+**Known limits.**
+
+- **Until the second pull request of CMS-244, a place is judged by its point, not by its shape.** A shop that wraps a corner, or stands on both sides of a path, can be said to be on one side when part of it is on another. The graph the directions read holds no outlines; the second pull request brings them. CMS-244 stays open until both are in, and both go in before the next player release and before any customer's map. In the two invented centres no sentence is wrong for this: of 23,127 public sentences, 21,793 name a place with a room, and each of those rooms lies wholly on the side that is said.
+- A door that is not for everyone is known by hiding it, or by English words in its name. One called only "Door 7" is taken for an exit.
+- It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
+- A fork 1 to 5 m on, and a path drawn near but not joined, are treated as directions already treat them: the fork is said when the person comes to it, and the path is not a way out.
+- A wall is known only by the paths beside it. A shop beside no nearer path is taken as in reach.
+- What the public may not see is not weighed. A staff corridor that a visitor can see with their eyes is a way out the directions do not know of.
+
+**On kiosks** the sentence shows after the next player release. No version number is changed here.
+
+**Not verified:** a person who follows the directions without the map, a screen reader, and a real building's map.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
