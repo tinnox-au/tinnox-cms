@@ -29,6 +29,18 @@ Give people enough time to read each item and keep important details in view.
 
 ![Three items in Sequence. Each shows its time, fit and arrows for changing the order. The video has a fixed length.](images/sequence.png)
 
+## Preview the playlist
+
+Watch the list on your computer before you save or send it. The preview includes changes you haven’t saved. It sends nothing to a screen. A **Viewer** can use it too.
+
+1. In **Sequence**, select **Preview**. The items play in order with the sound off, then start again.
+2. Under **Preview on**, choose **Landscape**, **Portrait**, **Square** or one of your screens.
+3. Use **Pause**, **Previous**, **Next** and **Restart** to check an item again. If your computer is set to reduce motion, select **Play** to start.
+4. Read **Left out of the preview** if it appears. It names each item that can’t play now and says why, such as a file outside its [availability dates](media.md#set-the-dates-when-a-file-can-play).
+5. Close the preview. Make any changes in **Sequence**.
+
+The preview ignores **Shuffle**, schedules and working hours. Some items, such as web pages, show a card that says **Not shown in the preview**. Check those on a real screen.
+
 ## Save your work
 
 Keep the new order and times for the next push.
