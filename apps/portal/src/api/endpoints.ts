@@ -132,6 +132,7 @@ import { z } from 'zod';
 import { layoutCopy, type LayoutOriginal } from '../lib/layoutCopy.ts';
 import type { ChangedFields } from '../lib/patchOf.ts';
 import { playbackQueryString } from '../lib/playbackReport.ts';
+import { scheduleCopy, type ScheduleOriginal } from '../lib/scheduleCopy.ts';
 import type { ApiClient } from './client.ts';
 import { PortalPlaylistListResponseSchema, type PortalPlaylistSummary } from './playlistSummary.ts';
 
@@ -407,6 +408,8 @@ export interface Endpoints {
   listSchedules(signal?: AbortSignal): Promise<ScheduleSummaryDto[]>;
   getSchedule(id: string, signal?: AbortSignal): Promise<ScheduleDto>;
   createSchedule(input: ScheduleInput): Promise<ScheduleDto>;
+  /** A new schedule made of `original` as just read, assigned to no display. */
+  duplicateSchedule(original: ScheduleOriginal): Promise<ScheduleDto>;
   /**
    * The whole schedule, edited from `from`. Leaving `description` out keeps the stored one; null
    * clears it. 409 `stale` when the schedule was saved since `from` was read (D24).
@@ -870,6 +873,12 @@ export function createEndpoints(client: ApiClient): Endpoints {
     createSchedule(input) {
       return client.request(
         { method: 'POST', path: ROUTES.schedules, body: input },
+        ScheduleDtoSchema,
+      );
+    },
+    duplicateSchedule(original) {
+      return client.request(
+        { method: 'POST', path: ROUTES.schedules, body: scheduleCopy(original) },
         ScheduleDtoSchema,
       );
     },

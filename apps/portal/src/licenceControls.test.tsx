@@ -139,7 +139,7 @@ function serveRemovedPerson() {
 
 /** The lists whose row menu offers "Edit" while the editor it opens can be changed. */
 const EDITED_LISTS = [
-  ['a schedule', '/schedules', 'Schedule 1', ['Edit', 'Delete']],
+  ['a schedule', '/schedules', 'Schedule 1', ['Edit', 'Duplicate', 'Delete']],
   ['a layout', '/layouts', 'Layout 1', ['Edit', 'Duplicate', 'Delete']],
   ['an app', '/apps', 'Clock 1', ['Edit', 'Delete']],
 ] as const;

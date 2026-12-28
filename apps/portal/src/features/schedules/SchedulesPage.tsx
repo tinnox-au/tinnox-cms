@@ -1,4 +1,4 @@
-import type { ScheduleSummaryDto } from '@tinnox/contracts';
+import type { ScheduleDto, ScheduleSummaryDto } from '@tinnox/contracts';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
@@ -13,9 +13,10 @@ import {
   filterScheduleList,
   SCHEDULE_SORT_ACCESSORS,
 } from '../../lib/schedules.ts';
+import { duplicatedWords } from '../../lib/writeFailure.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { CalendarDays, Ellipsis, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
+import { CalendarDays, Copy, Ellipsis, Plus, RefreshCw, SearchX, Trash } from '../../ui/icons.ts';
 import {
   Button,
   DataTable,
@@ -31,8 +32,15 @@ import {
   SearchField,
   Truncate,
   useToast,
+  WriteErrorNotice,
 } from '../../ui/index.ts';
-import { EditMenuItem, elementByTestId, Guidance, rowByTestId } from '../shared/index.ts';
+import {
+  EditMenuItem,
+  elementByTestId,
+  Guidance,
+  rowByTestId,
+  useDuplicate,
+} from '../shared/index.ts';
 import { CreateScheduleDialog } from './CreateScheduleDialog.tsx';
 import { DeleteScheduleDialog } from './DeleteScheduleDialog.tsx';
 import './schedules.css';
@@ -42,8 +50,8 @@ const NO_SCHEDULES: readonly ScheduleSummaryDto[] = [];
 
 /**
  * The schedules list (docs/portal-v2/stage-b.md, slice 3, section 7): search, sorting in the
- * browser, per schedule Edit and Delete, and "Create schedule", which asks for a name and a
- * default playlist and opens the editor.
+ * browser, per schedule Edit, Duplicate and Delete, and "Create schedule", which asks for a
+ * name and a default playlist and opens the editor.
  */
 // shortcut: no grid, bulk selection or pagination; add when an organisation has over 100 schedules.
 export function SchedulesPage() {
@@ -72,6 +80,14 @@ export function SchedulesPage() {
     setRefreshFrom(state);
     reload();
   };
+
+  const duplication = useDuplicate<ScheduleSummaryDto, ScheduleDto>({
+    // The list can be out of date and has only the event count.
+    read: (schedule) => api.getSchedule(schedule.id),
+    copy: (schedule: ScheduleDto) => api.duplicateSchedule(schedule),
+    editorOf: (id) => `/schedules/${id}`,
+    reread: reload,
+  });
 
   const now = new Date();
   // Default playlist, Events and Screens leave together (priority 3): the name cell then says
@@ -166,17 +182,30 @@ export function SchedulesPage() {
         />
       )}
     >
-      <EditMenuItem to={`/schedules/${schedule.id}`} />
-      <MenuSeparator />
-      <MenuItem
-        icon={Trash}
-        tone="danger"
-        onSelect={() => {
-          setDeleteTarget(schedule);
-        }}
-      >
-        Delete
-      </MenuItem>
+      <EditMenuItem to={`/schedules/${schedule.id}`} readOnly={!canCreate} />
+      {canCreate && (
+        <MenuItem
+          icon={Copy}
+          disabled={duplication.isDuplicating(schedule)}
+          onSelect={() => {
+            duplication.duplicate(schedule);
+          }}
+        >
+          Duplicate
+        </MenuItem>
+      )}
+      {canDelete && <MenuSeparator />}
+      {canDelete && (
+        <MenuItem
+          icon={Trash}
+          tone="danger"
+          onSelect={() => {
+            setDeleteTarget(schedule);
+          }}
+        >
+          Delete
+        </MenuItem>
+      )}
     </Menu>
   );
 
@@ -286,6 +315,13 @@ export function SchedulesPage() {
           </div>
         </div>
 
+        {duplication.failed !== null && (
+          <WriteErrorNotice
+            failure={duplication.failed.failure}
+            {...duplicatedWords(duplication.failed.name)}
+            onDismiss={duplication.dismiss}
+          />
+        )}
         {ready && state.refreshError !== null && (
           <ErrorNotice
             error={state.refreshError}
@@ -316,8 +352,8 @@ export function SchedulesPage() {
             rowId={(schedule) => schedule.id}
             sort={sort}
             onSortChange={setSort}
-            // Edit alone is the name's link: no menu without Delete.
-            rowActions={canDelete ? rowMenu : undefined}
+            // Edit alone is the name's link: no menu without another action.
+            rowActions={canCreate || canDelete ? rowMenu : undefined}
             rowTestId={(schedule) => `schedules-row-${schedule.id}`}
             loading={loading || refreshing}
             empty={

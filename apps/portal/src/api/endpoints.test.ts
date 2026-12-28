@@ -663,6 +663,12 @@ describe('endpoints: the playback report (CMS-16)', () => {
 
 describe('endpoints: changes', () => {
   it('sends each change with its method, path, body and the CSRF token', async () => {
+    const copiedSchedule = {
+      ...schedule,
+      id: ID(2),
+      name: 'Copy of Opening hours',
+      assignedDisplayCount: 0,
+    };
     const cases: [
       string,
       string,
@@ -865,6 +871,14 @@ describe('endpoints: changes', () => {
         (api) =>
           api.createSchedule({ name: 'Opening hours', defaultPlaylistId: PLAYLIST, events: [] }),
         { ...schedule, events: [] },
+      ],
+      [
+        'POST',
+        ROUTES.schedules,
+        { ...scheduleInput, name: 'Copy of Opening hours' },
+        copiedSchedule,
+        (api) => api.duplicateSchedule(schedule),
+        copiedSchedule,
       ],
       [
         'PUT',
