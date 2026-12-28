@@ -339,6 +339,7 @@ from: CMS-32
 - 19 Dec: PR 217 runs the End-to-end suite in parts on separate runners, so its slowest job can meet the time limit of D14; D14 amended there (the End-to-end job now runs if: always() behind its parts). Whether the scheduled runs from before the parts count towards step 37 is Michael's call.
 - 23 Dec: 23 Dec: green first-attempt nightlies since the 19 Dec failure (all four copies failed): 20 and 21 Dec; no scheduled End-to-end run on 22 Dec. Before it, 13 green nights 6-18 Dec. Twenty in a row is not met yet.
 - 28 Dec: 8 of 20 scheduled runs in a row green at first attempt since the failure of 19 Dec (UTC). If every night passes, the twentieth is on the morning of 9 Jan 2027 (Melbourne). The slowest job in those runs took about 22 minutes.
+- 28 Dec: Corrects the 23 Dec note: on 19 Dec one Clock test failed in one nightly copy, which turned all three nightly copies red; the End-to-end job itself passed. No night was missed on 22 Dec, that run started late.
 
 ### CMS-59
 from: CMS-42
