@@ -853,6 +853,7 @@ Both dialogs (apps and web pages) open clean on the same row and still show a ne
 - 27 Dec, Michael ("Accept with guard"): F41's eight unit-alias list lines are accepted as read, with a guard that NetworkManager's two dispatcher folders hold no script. Taking the dispatcher off the image is not decided.
 - 28 Dec: PR 404 open, part 1 (main line S01-S19, kiosk and tools lanes); all checks passed on GitHub. Contents lane done. Main line (removals), web and setup lanes still run locally; part 2 follows.
 - 28 Dec: Michael, 28 Dec: finish the running lanes on Opus 5.6, then pause; resume when the Fable allowance resets on 3 Jan. Resume order is in the build ledger.
+- 28 Dec: PR 404 (part 1) merged 28 Dec. Part 2 is still on local branches.
 
 ### CMS-165
 from: CMS-161
