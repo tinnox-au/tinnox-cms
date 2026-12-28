@@ -417,13 +417,13 @@ describe('countedReturn', () => {
 });
 
 describe('runOf', () => {
-  it('reads the run of version 3 in lower case, and none from versions 1 and 2', () => {
+  it('reads the run of versions 3 and 4 in lower case, and none from versions 1 and 2', () => {
     const v1 = heartbeat();
     expect(runOf(v1)).toBeNull();
     expect(runOf({ ...v1, schemaVersion: 2, emergency: null })).toBeNull();
     const upper = 'ABCDEF01-0000-4000-8000-00000000000A';
-    expect(runOf({ ...v1, schemaVersion: 3, emergency: null, run: upper })).toBe(
-      upper.toLowerCase(),
-    );
+    const v3 = { ...v1, schemaVersion: 3, emergency: null, run: upper } as const;
+    expect(runOf(v3)).toBe(upper.toLowerCase());
+    expect(runOf({ ...v3, schemaVersion: 4, sound: 'on' })).toBe(upper.toLowerCase());
   });
 });

@@ -4,9 +4,11 @@ import {
   DEFAULT_LIMITS,
   HEARTBEAT_SCHEMA_VERSION_V2,
   HEARTBEAT_SCHEMA_VERSION_V3,
+  HEARTBEAT_SCHEMA_VERSION_V4,
   HeartbeatV1Schema,
   HeartbeatV2Schema,
   HeartbeatV3Schema,
+  HeartbeatV4Schema,
   manifestEtag,
   type CapabilityProfile,
   type Manifest,
@@ -42,6 +44,8 @@ function saidVersion(report: unknown): unknown {
 /** The report by the schema of the version it says it is (normalizeStatus). */
 function parseHeartbeat(report: unknown) {
   switch (saidVersion(report)) {
+    case HEARTBEAT_SCHEMA_VERSION_V4:
+      return HeartbeatV4Schema.safeParse(report);
     case HEARTBEAT_SCHEMA_VERSION_V3:
       return HeartbeatV3Schema.safeParse(report);
     case HEARTBEAT_SCHEMA_VERSION_V2:
@@ -99,7 +103,7 @@ export function createBrowserRoute(
       return { kind: 'pull', etag: manifestEtag(manifest.publicationId), manifest };
     },
     normalizeStatus(report: unknown): NormalizeStatusResult {
-      // Version 2 or 3 is read only from a body that says it is that version. Everything else, a
+      // Versions 2 to 4 are read only from a body that says it is that version. Everything else, a
       // body with no version or an unknown one included, is read as version 1 and gets the
       // answer it always got: an old player sees no change, not even in the text of a refusal.
       const parsed = parseHeartbeat(report);

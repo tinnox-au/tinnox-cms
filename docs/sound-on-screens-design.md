@@ -1,8 +1,8 @@
 # Sound on screens (CMS-242)
 
-Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull request 1 of section 13, the setting, is built; no player receives it yet.
+Status: **AGREED by Michael on 27 December 2026**, all seven recommendations of section 12, as DEC-59 (`docs/decisions-2026-11.md`), which replaces part A of DEC-43 for the sound of videos. Pull requests 1, 2 and 4 of section 13 are built: the setting, heartbeat version 4 on the server, and the player's groundwork, switched off. No player sends version 4 yet, so every screen still plays without sound.
 
-Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence-copied-players-635ddc` at `c5baaed9`, not merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
+Read at `origin/main` `56cd9a16`; the table in section 2 at `933949c6`, with copied players merged. The first draft was checked against the code by a separate reviewer, and corrected. Section 8 was rewritten after that, from a test by the Raspberry Pi session.
 
 **The design.** Each screen gets one mute state and one volume. Every screen is silent until somebody turns its sound on. The setting travels in the heartbeat reply, as emergency messages do, so a mute works within about 17 seconds on a screen that is reporting, also in the middle of a video, with no push. One zone of a layout is heard. An emergency message silences the video. The portal shows what the player reports, never that anybody hears it.
 
@@ -22,40 +22,46 @@ Read at `origin/main` `56cd9a16`. "Copied players" is the branch `claude/licence
 
 | Version | Report | Reply |
 |---|---|---|
-| 2, today | version 1 and `emergency` | version 1 and `emergency` |
-| 3, copied players | version 2 and `run` | the version 2 reply |
+| 2 | version 1 and `emergency` | version 1 and `emergency` |
+| 3, copied players, sent today | version 2 and `run` | the version 2 reply |
 | **4, sound** | version 3 and `sound: "on" \| "muted" \| "blocked"` | the version 2 reply and `sound: { muted, volume }`, never null |
 
 A heartbeat goes out every 13.5 to 16.5 s. Emergency messages use the same path: 8.4 s in the middle, 15.5 s at worst, on one development machine (`docs/portal-v2/stage-c-emergency.md` section 5.3).
 
-**Places that test for exactly version 2.** Copied players opens most of them to "2 or later". Version 4 still needs its own step in each:
+**Places that depend on the heartbeat version**, read at `933949c6`, after copied players was merged (pull request 405). Lines are of that commit:
 
-| Place on `main` | After copied players | Version 4 needs |
-|---|---|---|
-| `packages/delivery/src/browser/browser-route.ts:30` | A case each for 2 and 3; anything else is read as version 1 | A case for 4, or every version 4 report is refused |
-| `apps/api/src/routes/player.ts:950`, `:1074` | "2 or later" | `sound` in the reply to version 4 only |
-| `packages/contracts/src/responses.ts:294` | Unchanged: replies of version 1 and 2 | The new reply, or every API test of it fails |
-| `apps/player-web/src/platform/api.ts:497` | "2 or later" reads the version 2 reply | Its own reply schema: the version 2 schema refuses the whole reply because of `sound` |
-| `apps/player-web/src/core/heartbeat.ts:219` | 3 goes to 2, **anything else to 1** | Steps 4, 3, 2, 1. Otherwise a refused 4 falls to 1 and loses emergency messages for an hour |
-| `apps/player-web/src/app.ts:851`, `:1260` | "2 or later" | The sound step, and the diagnostics text |
+| Place | What copied players built | Version 4 needs | Where |
+|---|---|---|---|
+| `packages/delivery/src/browser/browser-route.ts:44` | A case each for 3 and 2; anything else is read as version 1 | A case for 4, or every version 4 report is refused | Pull request 2, built |
+| `apps/api/src/routes/player.ts:969`, `:1122` | "2 or later" gets the emergency message | `sound` in the reply to version 4 or later only | Pull request 2, built |
+| `packages/contracts/src/responses.ts:298` | Unchanged: the replies of versions 1 and 2; version 3 gets that of 2 | The new reply, or every API test of it fails | Pull request 2, built |
+| `apps/player-web/src/platform/api.ts:498` | "2 or later" reads the version 2 reply | Its own reply schema: the version 2 schema refuses the whole reply because of `sound` | Pull request 5 |
+| `apps/player-web/src/core/heartbeat.ts:44`, `:77`, `:228` | The versions a player speaks are 1 to 3; 3 is what it starts with | 4 in the type, in the report it builds and as the start | Pull request 5 |
+| `apps/player-web/src/core/heartbeat.ts:49` | The reply is that of version 1 or 2 | The version 4 reply too, or `sound` does not reach the app | Pull request 5 |
+| `apps/player-web/src/core/heartbeat.ts:287` | A refused 3 goes to 2, **anything else to 1** | Steps 4, 3, 2, 1. Otherwise a refused 4 falls to 1 and loses emergency messages for an hour | Pull request 5 |
+| `apps/player-web/src/core/heartbeat.ts:121` | The note for a refused version knows 3, and calls anything else 2 | Its own words for 4: sound is off, messages go on | Pull request 5 |
+| `apps/player-web/src/app.ts:867`, `:1268` | "2 or later" follows the message; the diagnostics know 3 and 2, and call anything else 1 | The sound step, and the diagnostics text for 4 | Pull request 5 |
+| `tests/e2e/20-emergency-journey.spec.ts:774` | Expects version 3 of a real player | Expects 4 | Pull request 5 |
+
+Three more places need nothing: the run is read from any report that has one (`packages/domain/src/copy-detection.ts:63`), the emergency message a report names from any but version 1 (`packages/domain/src/delivery-state.ts:164`), and the list of screens an emergency message reached asks only whether the version is below 2 (`apps/api/src/routes/emergency.ts:190`).
 
 **Rules for the build:**
-- A report ignored for an old sequence number still gets the setting, as it gets the emergency message. Otherwise a mute never reaches one of two copied players. A report whose registration has ended gets "muted".
+- A report ignored for an old sequence number still gets the setting, as it gets the emergency message. Otherwise a mute never reaches one of two copied players. A report whose registration has ended gets "muted", with volume 0.
 - A player whose reports are no longer accepted in version 4 goes silent, because the CMS could not mute it. It asks for version 4 again after an hour. So a rollback of the API, or a stray `400` on the way, can silence a screen for up to an hour after it is over.
 - The API is deployed before any player that sends version 4.
-- Reports from the Linux image update (CMS-196) also want a new version. Whichever is merged second takes 5 and carries the fields of 4.
+- Reports from the Linux image update (CMS-196) also want a new version. It takes 5 and carries the fields of 4.
 
-**What `muted: true` in the manifest now means.** Proposed text for `docs/player-protocol-v1.md`: *"`muted` is always `true` and says nothing about a screen's sound. A player keeps every video silent until the `sound` field of a version 4 heartbeat reply allows sound, and then follows the latest such reply."* The manifest, its versions and the publish check for audio do not change.
+**What `muted: true` in the manifest now means.** The text in `docs/player-protocol-v1.md` section 5: *"`muted` is always `true` and says nothing about a screen's sound. A player keeps every video silent until the `sound` field of a version 4 heartbeat reply allows sound, and then follows the latest such reply, within the limits named there."* The manifest, its versions and the publish check for audio do not change.
 
 ## 3. What the screen reports
 
 | Report | Meaning |
 |---|---|
-| `on` | The setting has sound on, and the browser has not refused it so far |
+| `on` | The setting has sound on, and the browser has not refused it so far. An emergency message or the fault screen (section 5) does not change the word |
 | `muted` | The setting is muted, or its volume is 0, or no setting has arrived yet |
 | `blocked` | The setting has sound on, and the browser refused the last try, or the Linux image cannot play sound. The video plays on without sound |
 
-- **Stored** as `display_delivery.reported_sound`, whose table grant already covers it. It is read only from a version 4 report of the screen's current player. Its check is the closed list alone: one tied to the version column would refuse every heartbeat after a rollback of the API.
+- **Stored** as `display_delivery.reported_sound`, whose table grant already covers it. It is read only from a version 4 report of the screen's current player. Its check is the closed list alone: one tied to the version column would refuse every heartbeat after a rollback of the API. The screen's status gives it to the portal as `reportedSound`, `null` below version 4.
 - **An old Linux image** hides its own mute flag from the page. After a visitor's touch it would report `on` and be silent. So an image that can play sound says so by a feature name (`sound-1`, as `touch-1` does), and the player reports `blocked` without it.
 - **A refusal must never stop a video.** Today it fails the item (`apps/player-web/src/ui/presenter.ts:871`). The player starts every video muted, as today, and unmutes it in the moment it is shown, so the next video is never heard while it is prepared. Unmuting a video that may not have sound pauses it with no error, so the player checks after each unmute, and if needed mutes it, plays on and reports `blocked`. Each new video tries again.
 
@@ -152,10 +158,10 @@ The portal shows these steps when a browser player reports `blocked`, with one w
 
 | # | Pull request | Touches | Waits for |
 |---|---|---|---|
-| 1 | The setting: migration, two routes, audit action, screen data; the new decision | `db/migrations`, `packages/contracts`, `packages/domain`, `apps/api`, the words for the new action in `apps/portal/src/lib/activity.ts` | Michael's answers |
-| 2 | Heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
+| 1 | Built: the setting: migration, two routes, audit action, screen data; the new decision | `db/migrations`, `packages/contracts`, `packages/domain`, `apps/api`, the words for the new action in `apps/portal/src/lib/activity.ts` | Michael's answers |
+| 2 | Built: heartbeat version 4: contract, reply, reported state with its migration, status, protocol text | `db/migrations`, `packages/contracts`, `packages/delivery`, `packages/domain`, `apps/api`, `docs/player-protocol-v1.md` | 1; copied players merged. Not beside CMS-196 |
 | 3 | Portal: Sound tab, Mute in the header, one line in the layout editor, and "Screens always play video without sound" in Media | `apps/portal`, `docs/manual-test-plan.md` | 2 |
-| 4 | Player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Written: pull request 395. To merge: pull request 393 and copied players change the same files, so one at a time. A layout that a schedule names (378, merged) needs the one-zone rule too |
+| 4 | Built: player groundwork, switched off: one zone heard, live volume and mute, playing on after a refusal, silence under a message (session `sound-player`) | `apps/player-web` | Merged: pull request 395. A layout that a schedule names (378, merged) needs the one-zone rule too |
 | 5 | Player: sends version 4, follows the reply, reports its state, `blocked` without `sound-1`; one shared sound output, with a test of what happens when a browser refuses sound; the other points below; the residual for an offline screen | `apps/player-web`, the feature name in `packages/player-state` and `apps/player-supervisor` | 2 and 4 |
 | 6a | A Linux image with sound and without web pages in frames: sound allowed, `sound-1`, changed build checks (session `sound-linux-pi`) | `infra/player-image` | CMS-164 merged; question 3; Michael's word on the checks |
 | 6b | Only when a customer needs it: sound together with web pages in frames (option C); W8 | `infra/player-image`, `docs` | 6a and a yes from Michael |
@@ -168,4 +174,4 @@ The portal shows these steps when a browser player reports `blocked`, with one w
   - A video behind the full-screen fault screen is silent (section 5).
   - AC-3, E-AC-3 and ALAC sound plays silent on the Linux player, with no error, so the report says `on`.
 - **Release order:** the API with the portal, then the player, then the image on the bench Pi, where a person listens. No release switch is needed: the portal says when a player cannot take the setting yet.
-- **Migration numbers:** take one only when the pull request is ready. The setting is 0039.
+- **Migration numbers:** take one only when the pull request is ready. The setting is 0039, the reported state 0042.

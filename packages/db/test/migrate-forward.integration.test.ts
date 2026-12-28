@@ -897,6 +897,18 @@ describe('what each migration did to the seeded rows', () => {
     expect(stored.map((row) => row.display_id)).toContain(display);
   });
 
+  it('0042 gives no display from before it a reported sound, and keeps the report seed-0042 planted', async () => {
+    const { display } = BEFORE_ALERTS_A;
+    const stored = await rows<{ display_id: string }>(
+      `SELECT display_id, reported_schema_version, reported_sound FROM display_delivery
+       WHERE reported_sound IS NOT NULL OR display_id = $1`,
+      [display],
+    );
+    expect(stored).toEqual([
+      { display_id: display, reported_schema_version: 4, reported_sound: 'on' },
+    ]);
+  });
+
   it('0032 adds up the records from before it, and its trigger those seed-0032 planted after it', async () => {
     for (const [table, block] of [
       ['play_quarter', '15 minutes'],

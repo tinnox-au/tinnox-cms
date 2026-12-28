@@ -149,6 +149,8 @@ describe('the emergency message a report acknowledges (CMS-14)', () => {
     expect(claimedEmergencyId(v2({ id: id.toUpperCase() }))).toBe(id);
     expect(claimedEmergencyId(v3(null))).toBeNull();
     expect(claimedEmergencyId(v3({ id: id.toUpperCase() }))).toBe(id);
+    const v4 = { ...v3({ id: id.toUpperCase() }), schemaVersion: 4, sound: 'on' } as Heartbeat;
+    expect(claimedEmergencyId(v4)).toBe(id);
   });
 
   it('a claim counts only for a message that targets the display', () => {
@@ -529,6 +531,38 @@ describe('buildDeliveryStatusView', () => {
       'updating',
     );
     expect(summary({ reported: idle, now: at('2026-11-14T00:20:00.000Z') }).summary).toBe('stale');
+  });
+
+  it('says what the current player reports of its sound, in version 4 only', () => {
+    const v3 = {
+      ...heartbeat({ seq: 2 }),
+      schemaVersion: 3,
+      emergency: null,
+      run: ID.regB,
+    } as const;
+    const after = (report: Heartbeat) =>
+      reduceHeartbeat(reported, {
+        registrationId: ID.regA,
+        report,
+        receivedAt: at('2026-11-14T00:09:55.000Z'),
+      }).state;
+    for (const sound of ['on', 'muted', 'blocked'] as const) {
+      const state = after({ ...v3, schemaVersion: 4, sound });
+      const view = summary({ reported: state });
+      expect(DeliveryStatusViewSchema.safeParse(view).success).toBe(true);
+      expect(view.reportedSound).toBe(sound);
+      // An older version after it says nothing of sound, so what was said before is not kept.
+      const back = reduceHeartbeat(state, {
+        registrationId: ID.regA,
+        report: { ...v3, seq: 3 },
+        receivedAt: now,
+      });
+      expect(back.state.sound).toBeNull();
+      // Nor is a replaced player's word the new player's.
+      expect(summary({ reported: state, activeRegistrationId: ID.regB }).reportedSound).toBeNull();
+    }
+    expect(summary({ reported: after(v3) }).reportedSound).toBeNull();
+    expect(summary({}).reportedSound).toBeNull();
   });
 
   it('does not present a revoked player report as the current state', () => {

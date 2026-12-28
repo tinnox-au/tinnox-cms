@@ -144,6 +144,7 @@ const statusView = (o: Record<string, unknown> = {}) => ({
   parkedFrom: null,
   holdFrom: null,
   playerSoftware: null,
+  reportedSound: null,
   asOf: NOW,
   ...o,
 });
@@ -866,6 +867,19 @@ describe('displays', () => {
     const { parkedFrom: _from, ...withoutFrom } = statusView();
     expect(list(withoutParked)).toBe(false);
     expect(list(withoutFrom)).toBe(false);
+  });
+
+  it('says of each display what its player reports of its sound, and nothing else (CMS-242)', () => {
+    const list = (view: Record<string, unknown>) =>
+      ok(DeliveryStatusListResponseSchema, { items: [view] });
+    for (const reportedSound of ['on', 'muted', 'blocked', null]) {
+      expect(list(statusView({ reportedSound })), String(reportedSound)).toBe(true);
+    }
+    for (const reportedSound of ['off', '', true, { muted: true }]) {
+      expect(list(statusView({ reportedSound })), JSON.stringify(reportedSound)).toBe(false);
+    }
+    const { reportedSound: _sound, ...without } = statusView();
+    expect(list(without)).toBe(false);
   });
 
   it('says of each display whether it is held, and its hold day (e-mail phase, section 6.6)', () => {

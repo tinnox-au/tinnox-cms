@@ -5,8 +5,10 @@
  */
 import {
   ABSOLUTE,
+  HEARTBEAT_SCHEMA_VERSION_V4,
   PlayerErrorSchema,
   PlayerStateSchema,
+  ReportedSoundSchema,
   StagingPhaseSchema,
   type DeliveryStatusView,
   type Rect,
@@ -68,12 +70,14 @@ interface DeliveryRow {
   player_state: string | null;
   staging: unknown;
   last_errors: unknown;
+  reported_schema_version: number | null;
+  reported_sound: string | null;
   last_heartbeat_at: Date | null;
 }
 
 export const DELIVERY_COLUMNS = `desired_publication_id, desired_at, reporting_registration_id, last_seq,
   downloaded_publication_id, active_publication_id, active_item_index, player_state, staging,
-  last_errors, last_heartbeat_at`;
+  last_errors, reported_schema_version, reported_sound, last_heartbeat_at`;
 
 /** Maps a display_delivery row onto the domain's ReportedState, re-validating stored JSON. */
 export function reportedStateOf(row: DeliveryRow | undefined): ReportedState {
@@ -87,12 +91,16 @@ export function reportedStateOf(row: DeliveryRow | undefined): ReportedState {
       playerState: null,
       staging: null,
       errors: [],
+      sound: null,
       lastHeartbeatAt: null,
     };
   }
   const staging = StoredStagingSchema.safeParse(row.staging);
   const errors = z.array(PlayerErrorSchema).safeParse(row.last_errors);
   const state = PlayerStateSchema.safeParse(row.player_state);
+  // Only beside the version that carries it: an API from before 0042 leaves the column as it was.
+  const saysSound = (row.reported_schema_version ?? 1) >= HEARTBEAT_SCHEMA_VERSION_V4;
+  const sound = ReportedSoundSchema.safeParse(saysSound ? row.reported_sound : null);
   return {
     registrationId: row.reporting_registration_id,
     lastSeq: row.last_seq === null ? null : bigintToNumber(row.last_seq),
@@ -102,6 +110,7 @@ export function reportedStateOf(row: DeliveryRow | undefined): ReportedState {
     playerState: state.success ? state.data : null,
     staging: staging.success ? staging.data : null,
     errors: errors.success ? errors.data : [],
+    sound: sound.success ? sound.data : null,
     lastHeartbeatAt: isoOrNull(row.last_heartbeat_at),
   };
 }
@@ -173,7 +182,8 @@ export async function loadStatusViews(
     `SELECT d.id AS display_id, pr.id AS registration_id,
             dd.desired_publication_id, dd.desired_at, dd.reporting_registration_id, dd.last_seq,
             dd.downloaded_publication_id, dd.active_publication_id, dd.active_item_index,
-            dd.player_state, dd.staging, dd.last_errors, dd.last_heartbeat_at,
+            dd.player_state, dd.staging, dd.last_errors, dd.reported_schema_version,
+            dd.reported_sound, dd.last_heartbeat_at,
             h.version AS reported_version
      FROM display d
      LEFT JOIN player_registration pr
