@@ -91,7 +91,6 @@ None.
 | CMS-195 | Tool that deletes a departed customer's data (90 + 90 days, started by staff): design first, then build, before the first external customer | Michael 26 Dec | - | 26 Dec |
 | CMS-245 | Schedules: a week calendar in the schedule editor (view only): what plays when, overlaps, and events that can never play | Michael 28 Dec | - | 28 Dec |
 | CMS-246 | Playlists: a preview in the portal that plays the playlist in order, with its real times, at the shape of a chosen screen | Michael 28 Dec | - | 28 Dec |
-| CMS-247 | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | Michael 28 Dec | - | 28 Dec |
 
 ## In progress
 
@@ -137,6 +136,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-247 | 28 Dec | User guide for customers: step-by-step help for the portal, with screenshots of invented data; where it is published is decided later | #411 |
 | CMS-214 | 28 Dec | Wayfinding gap 2c: a 3D look of the map on the phone; a half-day trial first (reverses the plan's 'no 3D') | #400 |
 | CMS-209 | 28 Dec | Wayfinding gap 1c: an automatic accessibility check of the phone page on every change | #390 |
 | CMS-208 | 28 Dec | Wayfinding gap 1b: the phone page says when there is no internet and that the open map still works, with a test that cuts the network | #388 |
@@ -1310,3 +1310,8 @@ from: CMS-243
 
 **Notes**
 - 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.
+
+### CMS-247
+
+**Evidence**
+Customer user guide in docs/user-guide on main: eleven pages with pictures of invented data, checked against the portal's code; live first sign-in steps not yet tried with a new account
