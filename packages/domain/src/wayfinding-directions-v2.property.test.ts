@@ -1176,6 +1176,10 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         readonly reach: readonly [west: number, south: number, east: number, north: number];
         readonly wing: Metres | null;
         readonly hidden: boolean;
+        /** What the room is called: as the thing is, nothing, or something else. */
+        readonly called: 'same' | 'nothing' | 'other';
+        /** A second room of the thing's name, this far from it. */
+        readonly second: Metres | null;
       } | null;
     }[];
     /** From a place beside the first way, this far along it and off it; null to come by the lift. */
@@ -1214,6 +1218,8 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
             reach: fc.tuple(reachArb, reachArb, reachArb, reachArb),
             wing: fc.option(fc.tuple(tenth(0.5, 4), tenth(-9, 9)), { freq: 1 }),
             hidden: fc.integer({ min: 0, max: 5 }).map((n) => n === 0),
+            called: fc.constantFrom('same', 'same', 'nothing', 'other'),
+            second: fc.option(fc.tuple(tenth(-9, 9), tenth(-9, 9)), { freq: 1 }),
           }),
           { freq: 2 },
         ),
@@ -1313,9 +1319,25 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
           ? []
           : [
               areaV2(`r${String(n)}`, 'u', 'shop', roomCorners(thing), {
-                name: thing.name,
+                name: { same: thing.name, nothing: null, other: 'Hall' }[thing.room.called],
                 audience: thing.room.hidden ? 'hidden' : 'public',
               }),
+              ...(thing.room.second === null
+                ? []
+                : [
+                    areaV2(
+                      `s${String(n)}`,
+                      'u',
+                      'shop',
+                      box(
+                        thing.at[0] + thing.room.second[0],
+                        thing.at[1] + thing.room.second[1],
+                        thing.at[0] + thing.room.second[0] + 1.5,
+                        thing.at[1] + thing.room.second[1] + 1.5,
+                      ).map(round2),
+                      { name: thing.name },
+                    ),
+                  ]),
             ],
       ),
       places: [
@@ -1396,26 +1418,39 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         const named = places.filter((place) => place.properties.name === told[1]);
         expect(named).toHaveLength(1);
         const thing = toDrawing(named[0]?.geometry.coordinates ?? [0, 0]);
-        // Its room: the only one this audience sees that has its name and that it stands in. Its
-        // walls are read every quarter metre.
-        const around = seen(map.areas.features)
-          .filter(({ properties }) => properties.name === told[1])
-          .map(({ geometry }) => (geometry.coordinates[0] ?? []).map(toDrawing))
-          .filter(
-            (ring) =>
-              standsIn(thing, ring) ||
-              ring.some((b, n) => n > 0 && offLine(thing, ring[n - 1] ?? b, b) < 0.05),
-          );
-        const ring = around.length === 1 ? (around[0] ?? []) : [];
-        const walls = ring.flatMap((b, n): Metres[] => {
-          const a = ring[n - 1];
-          if (a === undefined) return [];
-          const parts = Math.max(1, Math.ceil(size(minus(b, a)) / 0.25));
-          return Array.from({ length: parts }, (_, k): Metres => [
-            a[0] + ((b[0] - a[0]) * k) / parts,
-            a[1] + ((b[1] - a[1]) * k) / parts,
-          ]);
-        });
+        // Its rooms, of those this audience sees: with its name, all there are (none is 25 m off);
+        // without, those it stands in and nothing else does, unless one it stands in has its name.
+        // Their walls are read every quarter metre.
+        const drawn = seen(map.areas.features).map(({ properties, geometry }) => ({
+          name: properties.name,
+          ring: (geometry.coordinates[0] ?? []).map(toDrawing),
+        }));
+        const isIn = (p: Metres, ring: readonly Metres[]) =>
+          standsIn(p, ring) || ring.some((b, n) => n > 0 && offLine(p, ring[n - 1] ?? b, b) < 0.05);
+        const stoodIn = drawn.filter(({ ring }) => isIn(thing, ring));
+        const alone = stoodIn.filter(
+          ({ ring }) =>
+            places.filter(({ geometry }) => isIn(toDrawing(geometry.coordinates), ring)).length ===
+            1,
+        );
+        const ofName = drawn.filter(({ name }) => name === told[1]);
+        const rings = [
+          ...ofName,
+          ...(stoodIn.some(({ name }) => name === told[1])
+            ? []
+            : alone.filter((room) => !ofName.includes(room))),
+        ].map(({ ring }) => ring);
+        const walls = rings.flatMap((ring) =>
+          ring.flatMap((b, n): Metres[] => {
+            const a = ring[n - 1];
+            if (a === undefined) return [];
+            const parts = Math.max(1, Math.ceil(size(minus(b, a)) / 0.25));
+            return Array.from({ length: parts }, (_, k): Metres => [
+              a[0] + ((b[0] - a[0]) * k) / parts,
+              a[1] + ((b[1] - a[1]) * k) / parts,
+            ]);
+          }),
+        );
         if (walls.length > 0) rooms += 1;
         const from = toDrawing(step.point);
         const stands = [
@@ -1455,10 +1490,10 @@ describe('describeWayfindingRouteV2: the way to set off, judged on the drawing',
         for (const p of along.filter(aHalfMetreOff)) {
           for (const stand of stands)
             expect(isSo(said, stand, minus(p, from), thing, CLEAR)).toBe(true);
-          // Of its room no wall is on the other hand, or out past what "ahead" and "behind" are;
-          // and they do not stand in it.
+          // Of its rooms no wall is on the other hand, or out past what "ahead" and "behind" are;
+          // and they do not stand in one.
           for (const stand of stands) {
-            if (walls.length > 0) expect(standsIn(stand, ring)).toBe(false);
+            expect(rings.some((ring) => standsIn(stand, ring))).toBe(false);
             const off = walls.filter((wall) => {
               if (said === 'ahead of you' || said === 'behind you')
                 return !isSo(said, stand, minus(p, from), wall, -0.01);

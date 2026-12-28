@@ -601,6 +601,8 @@ interface Context {
   readonly landmarkGrids: Map<number, MetreGrid>;
   /** Per level, the junctions (nodes with three or more ways the audience sees), in a grid. */
   readonly junctionGrids: Map<number, MetreGrid>;
+  /** What is left of `MAX_ROOM_WORK` for these directions. */
+  readonly roomWork: { left: number };
 }
 
 const sameCoordinate = (a: Readonly<WayfindingCoordinate>, b: Readonly<WayfindingCoordinate>) =>
@@ -1362,6 +1364,13 @@ interface Cue {
 const STRIDE_M = 0.5;
 /** More ways out than this within `lookM`, and the way to set off is not said. */
 const MAX_WAYS_OUT = 64;
+/**
+ * How much of rooms one route's directions read: each corner from each point it is judged from,
+ * and `ROOM_WORK` for each place whose rooms are looked up. What is left out past it is a way to
+ * set off, never a turn. A corner shop at a crossing takes some hundreds.
+ */
+const MAX_ROOM_WORK = 500_000;
+const ROOM_WORK = 25_000;
 /** Float noise never moves an angle across a threshold (45 degrees is a common one). */
 const SAME_ANGLE_DEG = 1e-6;
 
@@ -1522,35 +1531,38 @@ function isAllOn(side: WayfindingSideV2, look: number, from: Xy, outline: readon
   });
 }
 
-/**
- * Whether a person at `from` who looks along `look` could say that `thing`, or any part of a wall
- * of its room, is on `side`. A wall they stand at is on every side.
- */
-function couldSee(
-  side: WayfindingSideV2,
-  { xy, outline }: CueThing,
-  look: number,
-  from: Xy,
-): boolean {
-  if (couldBe(side, turnBetween(look, bearing(from, xy)))) return true;
-  return (outline ?? []).some((corner, n, corners) => {
-    const before = corners[n - 1];
-    if (before === undefined) return false;
-    if (nearestOnSegment(from, before, corner).distance < CLOSE_M) return true;
-    const first = bearing(from, before);
-    return couldBe(side, turnBetween(look, first), turnBetween(first, bearing(from, corner)));
-  });
+/** Where a thing is: its point, and the outline of each room it could be. */
+interface Shape {
+  readonly xy: Xy;
+  readonly rooms: readonly (readonly Xy[])[];
 }
 
 /**
- * Whether a person who goes a way could say that `thing`, or a part of its room, is on `side`:
+ * Whether a person at `from` who looks along `look` could say that a thing, or any part of a wall
+ * of its rooms, is on `side`. A wall they stand at is on every side.
+ */
+function couldSee(side: WayfindingSideV2, { xy, rooms }: Shape, look: number, from: Xy): boolean {
+  if (couldBe(side, turnBetween(look, bearing(from, xy)))) return true;
+  return rooms.some((room) =>
+    room.some((corner, n) => {
+      const before = room[n - 1];
+      if (before === undefined) return false;
+      if (nearestOnSegment(from, before, corner).distance < CLOSE_M) return true;
+      const first = bearing(from, before);
+      return couldBe(side, turnBetween(look, first), turnBetween(first, bearing(from, corner)));
+    }),
+  );
+}
+
+/**
+ * Whether a person who goes a way could say that `thing`, or a part of its rooms, is on `side`:
  * as they set off (from any of `origins`, whichever of the first metres they look along), or, for
- * left and right, as they pass it. A thing, or a corner of its room, on the way itself is passed on
+ * left and right, as they pass it. A thing, or a corner of a room, on the way itself is passed on
  * either side.
  */
 function couldSay(
   side: WayfindingSideV2,
-  thing: CueThing,
+  thing: Shape,
   from: Xy,
   origins: readonly Xy[],
   way: readonly Xy[],
@@ -1559,7 +1571,7 @@ function couldSay(
     origins.some((origin) => couldSee(side, thing, bearing(from, point), origin)),
   );
   if (settingOff || side === 'ahead' || side === 'behind') return settingOff;
-  const parts = [thing.xy, ...(thing.outline ?? [])];
+  const parts = [thing.xy, ...thing.rooms.flat()];
   return way.some((next, n) => {
     const point = way[n - 1] ?? from;
     return (
@@ -1611,8 +1623,6 @@ interface CueThing {
   readonly place: Cue['place'];
   readonly connector: Cue['connector'];
   readonly xy: Xy;
-  /** The corners of its own room, where the map draws one that is surely its own; else null. */
-  readonly outline: readonly Xy[] | null;
   /** 0 for what the person just came by, 1 for another place, 2 for the exit. */
   readonly rank: number;
   readonly distance: number;
@@ -1678,7 +1688,6 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
       place: { ref, name },
       connector: meant[0]?.connector.ref ?? null,
       xy,
-      outline: graph.roomOutline(graph.placeIndex(ref) ?? -1, ctx.publicOnly ? 'public' : 'all'),
       rank: came ? 0 : 1,
       distance: distanceM(xy, from),
       key: wayfindingRefKey(ref),
@@ -1713,7 +1722,6 @@ function cueThings(ctx: Context, legIndex: number, level: number, from: Xy): Cue
         place: null,
         connector: door.connector.ref,
         xy: door.xy,
-        outline: null,
         rank: 2,
         distance: distanceM(door.xy, from),
         key: '',
@@ -1787,14 +1795,41 @@ function isByWays(ctx: Context, xy: Xy, level: number, from: Xy, ways: readonly 
 }
 
 /**
+ * The outlines of the rooms a place near `from` could be, each corner to be read `readings`
+ * times; null where that is more than is left of `roomWork`. What it takes is counted the same
+ * whether the graph has worked it out before or not, so that a route always reads the same.
+ */
+function roomsToJudge(
+  ctx: Context,
+  ref: string,
+  from: Xy,
+  readings: number,
+): readonly (readonly Xy[])[] | null {
+  const { graph, publicOnly, roomWork } = ctx;
+  if (roomWork.left < ROOM_WORK) return null;
+  roomWork.left -= ROOM_WORK;
+  const rooms = graph.roomOutlines(
+    graph.placeIndex(ref) ?? -1,
+    publicOnly ? 'public' : 'all',
+    from,
+    WAYFINDING_V2_DIRECTIONS.setOffAloneM,
+  );
+  const work = (rooms ?? []).reduce((sum, room) => sum + room.length, 0) * readings;
+  if (rooms === null || work > roomWork.left) return null;
+  roomWork.left -= work;
+  return rooms;
+}
+
+/**
  * What to set off by at the start of a leg whose first stretch is `stretchM` long, or null when
  * nothing near tells the route's way from every other. The side must be clear (`isClearly`) from
  * the path and from where the start stands, whichever of the first metres the person looks along,
  * and must not become the opposite one as they walk them, bends and all; and no other way out may
- * make it true (`couldSay`), so a person who took one can tell. Where the thing has a room, all of
- * that holds for the whole of it: it can take a cue away and never gives one. Never by what the
- * person cannot soon walk to (`isByWays`), nor by a name the directions use for something else
- * (`maySay`). Never for a start that is a position: that may be further off than the thing is.
+ * make it true (`couldSay`), so a person who took one can tell. Where the map draws rooms the
+ * thing could be (`roomsToJudge`), all of that holds for the whole of them all: they can take this
+ * thing away, never make it one to set off by. Never by what the person cannot soon walk to
+ * (`isByWays`), nor by a name the directions use for something else (`maySay`). Never for a start
+ * that is a position: that may be further off than the thing is.
  */
 function setOffCue(
   ctx: Context,
@@ -1815,29 +1850,33 @@ function setOffCue(
   const own = strides(read.line, Math.min(d.lookM, stretchM));
   const level = leg.level.index;
   for (const thing of cueThings(ctx, legIndex, level, from)) {
-    const { place, connector, xy, outline } = thing;
+    const { place, connector, xy } = thing;
     if (origins.some((origin) => distanceM(origin, xy) < d.setOffFromM)) continue;
     const angles = own.flatMap((point) =>
       origins.map((origin) => turnBetween(bearing(from, point), bearing(origin, xy))),
     );
     const side = sideAt(item(angles, 0));
     if (!angles.every((angle) => isClearly(side, angle))) continue;
-    if (
-      outline !== null &&
-      !own.every((point) =>
-        origins.every((origin) => isAllOn(side, bearing(from, point), origin, outline)),
-      )
-    ) {
-      continue;
-    }
-    if (couldSay(OPPOSITE[side], thing, from, origins, own)) continue;
-    if (others.some((way) => couldSay(side, thing, from, origins, way))) continue;
-    if (!maySay(ctx, thing, said)) continue;
+    const tells = (shape: Shape) =>
+      !couldSay(OPPOSITE[side], shape, from, origins, own) &&
+      !others.some((way) => couldSay(side, shape, from, origins, way));
+    if (!tells({ xy, rooms: [] }) || !maySay(ctx, thing, said)) continue;
     const { path, forward } = item(leg.pieces, 0);
     const ways = [...others];
     const gone = goneAlong(item(ctx.graph.edges, path), forward, from);
     waysOut(ctx, { edge: path, forward }, gone, 0, [], ways);
     if (!isByWays(ctx, xy, level, from, ways)) continue;
+    // The point tells the way. The rooms are asked for last: few things come this far.
+    const readings = [own, ...others].reduce((sum, way) => sum + way.length, 0);
+    const rooms =
+      place === null ? [] : roomsToJudge(ctx, place.ref, from, readings * (origins.length + 1));
+    if (rooms === null) continue;
+    const whole = own.every((point) =>
+      origins.every((origin) =>
+        rooms.every((room) => isAllOn(side, bearing(from, point), origin, room)),
+      ),
+    );
+    if (!whole || (rooms.length > 0 && !tells({ xy, rooms }))) continue;
     return { place, connector, side };
   }
   return null;
@@ -2503,6 +2542,7 @@ export function describeWayfindingRouteV2(
     endPlaces,
     landmarkGrids: new Map(),
     junctionGrids: new Map(),
+    roomWork: { left: MAX_ROOM_WORK },
   };
   checkRoute(ctx);
 

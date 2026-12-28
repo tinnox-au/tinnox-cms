@@ -2668,24 +2668,26 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 
 **Asked for.** The review of 14.67: a shop that wraps a corner, or stands on both sides of a path, could be said to be on one side by its point while part of it is on another. Built by Opus 5.6.
 
-**What changed.** Where the map draws a room that is surely the place's own, the whole room is judged, not only its point:
+**What changed.** Where the map draws rooms that could be the place's own, all of every one of them is judged, not only the place's point:
 
-- on the route's way, all of the room must be on the hand that is said, or no wider than "ahead" and "behind" are (30 degrees each way);
-- on every other visible way out, no part of any wall may be where a person could say the same.
+- on the route's way, all of each room must be on the hand that is said, or no wider than "ahead" and "behind" are (30 degrees each way);
+- on every other visible way out, no part of any wall of any of them may be where a person could say the same.
 
-A room can only take a sentence away. The next thing near is then tried, by the order of 14.67, and if none fits the step keeps `needsMap` and its old sentence. The way itself, its distance and its turns never depend on a room.
+For one thing at one step, a room can only take the sentence away: the point must have told the way first. The next thing near is then tried, by the order of 14.67, and if none fits the step keeps `needsMap` and its old sentence. For the directions as a whole that is not so: a name that is not said at one step is free at a later one. When a room takes Hats from step 1, step 3 may say Hats Outlet, which 14.67 left out as too like it; that sentence is judged by itself and is true. The way itself, its distance and its turns never depend on a room.
 
-**Which room is a place's own.** The format does not say, so it is worked out, and only a sure answer counts:
+**Which rooms could be a place's own.** The format does not say, so it is worked out. These are judged together, so that a match in doubt makes the directions more careful, never less:
 
-1. of the rooms it stands in, the only one with its name;
-2. else the only room it stands in, when no other place stands there;
-3. else, for a place that stands in none, the only room of its name on the level, when no other place there has that name (a shop whose point is in the corridor, at its door).
+1. of the rooms it stands in, those with its name; where none has it, those in which no other place stands;
+2. every room of its name that comes within 25 m of the person (`setOffAloneM`), wherever the place's point is. The 25 m are measured from where the person sets off on that level, which is the first point of the route there, to the nearest point of the room's bounds, a box drawn north to south: never further than the room itself;
+3. for a place with none by rule 1, the only room of its name on the level at any distance, when no other place there has that name (a shop whose point is in the corridor, at its door).
 
-A place within 5 cm of a wall stands in the room. Corridors, lobbies, buildings, yards and car parks are never a place's own room. Of a room with a hole, the outer edge counts.
+A room of the name elsewhere never takes the place of the room the place stands in: a shop Shoes that stands in a room Hall is judged by Hall, with a room Shoes far away or without it. Before the review of this part only one sure room was judged. One shop drawn as two rooms, and a shop whose point stood in a kiosk, a niche or an atrium inside it, were then judged by the point or by the wrong room, and could be said of the wrong way.
 
-**When no room is sure, the place is judged by its point, as in 14.67.** How often that is, for what the public sees:
+A place within 5 cm of a wall stands in the room, also of the wall of a hole. Corridors, lobbies, buildings, yards and car parks are never a place's own room. Of a room with a hole, the outer edge is judged.
 
-| Map | Places | With a sure room | No room, on a level that has rooms | No room, on a level with none but shared areas | A room there, but not sure |
+**When no room could be its own, the place is judged by its point, as in 14.67.** How often that is, for what the public sees:
+
+| Map | Places | With a room | No room, on a level that has rooms | No room, on a level with none but shared areas | Stands in a room, but it is shared with others |
 |---|---|---|---|---|---|
 | Demo centre | 120 | 56 | 33 | 31 | 0 |
 | Older centre | 147 | 83 | 33 | 31 | 0 |
@@ -2695,27 +2697,50 @@ A place within 5 cm of a wall stands in the room. Corridors, lobbies, buildings,
 
 The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk, a defibrillator and a first aid point.
 
-**Leaving the sentence out where the level has rooms and the place matched none** was considered and is not done. For places it would change nothing in the five maps: every place a sentence names has a sure room. In a real map it would silence cash machines and desks, which have no room to draw. For "the exit", a door and not a place, it would take away 2,678 of the 46,531 sentences.
+**Leaving the sentence out where the level has rooms and the place matched none** was considered and is not done. For places it would change nothing in the five maps: every place a sentence names has a room. In a real map it would silence cash machines and desks, which have no room to draw. For "the exit", a door and not a place, it would take away 2,678 of the 46,531 sentences.
 
-**What the public may not see** does not exist for a public answer: a hidden room is no outline, and a hidden room or place does not make another room unsure. 71,544 routes gave the same steps from the whole map and from the map with everything hidden taken out.
+**What the public may not see** does not exist for a public answer: a hidden room is no outline, and a hidden room or place does not change which other rooms are judged, nor what is left of the limits below. 71,544 routes gave the same steps from the whole map and from the map with everything hidden taken out.
 
 **Routes and steps are the same.** On every route of the five maps, for the public and the organisation, on foot, step-free and by car (158,512 routes, 1,129,606 steps), every step is equal to 14.67's. No sentence was dropped: the invented centres have no shop that wraps a corner beside a path.
 
-**Time and memory.** Worked out when directions first need it, and kept with the graph; building the graph does none of it. Measured on one floor of 9,000 shops with 8 corners each (19,906 features, just under the format's 20,000), medians of three runs on a very busy computer (on a quieter one Node took about half as long):
+**The work is bounded, whatever the map.** All limits are counts, not time, so the same route reads the same on every device, and the second time as the first. Past a limit the thing is left out as a way to set off, or judged by more rooms; no turn is lost.
+
+| Limit | Value | Past it |
+|---|---|---|
+| Rooms whose bounds hold the place | 32 | the place is left out |
+| To find out whether others stand in its rooms: corners of each room, for each place in its bounds | 250,000 | the rooms count as its own |
+| For all directions of one route: each corner from each point it is judged from, and 25,000 for each place looked up | 500,000 | the place is left out |
+
+Whether a second place stands in a room is worked out once for each room, and stops at two; names are compared once for each level. Processor time before and after, on maps the checker accepts, on this computer:
+
+| Map | 14.67 | One sure room, first / later | Now, first / later |
+|---|---|---|---|
+| A U-shaped room of 5,000 corners, 2,000 places in its yard, 50 shops near | 9 ms | 43,700 / 7 ms | 60 / 42 ms |
+| The same room and one shop | 0.4 ms | 34 / 27 ms | 42 / 26 ms |
+| A room of 90,000 corners and one shop | 0.4 ms | 388 / 384 ms | 19 / 0.3 ms |
+| A room of 90,000 corners, 5,000 places, 50 shops near | 10 ms | not finished in minutes | 76 / 11 ms |
+
+Tests hold the limits by counting the corners read and the angles worked out, not by time.
+
+**Time and memory on a large ordinary map.** Worked out when directions first need it, and kept with the graph; building the graph does none of it. Measured on one floor of 9,000 shops with 8 corners each (19,906 features, just under the format's 20,000), medians of three runs on a busy computer:
 
 | | Node | Chromium |
 |---|---|---|
-| Building the graph | 27 to 31 ms | 10 to 12 ms |
-| Directions as in 14.67 | 6.2 to 7.9 ms | 2.5 to 3.0 ms |
-| The first directions on a graph | 30 to 36 ms | 15 to 16 ms |
-| Later directions | 6.8 to 7.7 ms | 2.5 ms |
-| Memory kept after the first | 1.6 to 2.1 MB | 1.0 to 1.4 MB |
+| Building the graph | 15 to 17 ms | 10 ms |
+| Directions as in 14.67 | 3.4 to 7.7 ms | 2.4 to 2.5 ms |
+| The first directions on a graph | 14 to 29 ms | 12 ms |
+| Later directions | 3.1 to 8.1 ms | 2.4 to 2.5 ms |
+| Memory kept after the first | 3.3 MB | 1.5 MB |
 
-**Tests.** Examples for a long front, a shop round a corner, one on both sides of a path, a shape with a hole, a set-off point inside a shape, a wall another way goes in through, an unsure room and a hidden room. The judge of 14.67 now draws rooms too, and reads their walls every 25 cm: 360,000 drawings passed before the corrections of 14.67's review came in, and 120,000 after, with 60,000 more turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners. Each rule was taken out in turn and a test failed. With rooms drawn fewer sentences are said, so the property test's floors are lower than 14.67's: 60 judged, 3 with a room and 25 turned, against means of 118, 22 and 63 over 300 runs.
+**Tests.** Fixed examples for a long front, a shop round a corner, one on both sides of a path, a shop drawn as two rooms, a shop whose point stands in another area (with no name, with another name, with another place in it), a shape with a hole, a set-off point inside a shape, a wall another way goes in through, an unsure room and a hidden room. The judge of 14.67 draws rooms too, with the thing's name, another or none, and a second room of the name now and then; it reads their walls every 25 cm. With the rules as they are now 120,000 drawings passed, and 60,000 more turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners.
+
+Each rule and limit of this part was taken out or changed in turn, 56 faults, and a fixed example failed for each. That was not so before the review: which rooms count, the 30 degrees, the first metres, the view from the path, the 5 cm and a hole's wall were held only by the drawn maps, or by nothing. With rooms drawn fewer sentences are said, so the property test's floors are lower than 14.67's: 60 judged, 3 with a room and 25 turned, against means of 128, 21 and 68 over 300 runs.
 
 **Known limits.**
 
-- A place with no sure room is still judged by its point.
+- A place with no room is still judged by its point.
+- A lift or stairs drawn as a room that touches or surrounds the point where the person steps out loses its own sentence, because a wall underfoot is on every side. That is never false. But "with the lift behind you" is the main sentence of 14.67, and on a real or an imported map it may then be rare. To be looked at on the first real map.
+- A room with more corners than the limits allow silences its shop.
 - The room is as true as the map. The other limits of 14.67 stand.
 
 **On kiosks** this shows after the next player release, with 14.67. No version number is changed here.
