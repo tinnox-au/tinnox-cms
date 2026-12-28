@@ -604,6 +604,7 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'navigation drawer': 'Navigation, no write.',
   'discard playlist changes dialog': 'A question, no write.',
   'discard playlist changes dialog after a stale save': 'A question, no write.',
+  'playlist preview': 'Plays the draft locally. It has no write or save states.',
   'leave without saving dialog': 'A question, no write.',
   'leave while uploading dialog': 'A question, no write.',
   'pages of a document item':
