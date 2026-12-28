@@ -7,6 +7,7 @@ import {
   type Heartbeat,
   type PlayerError,
   type PlayerState,
+  type ReportedSound,
   type StagingPhase,
   type WorkingHours,
 } from '@tinnox/contracts';
@@ -29,6 +30,8 @@ export interface ReportedState {
   readonly playerState: PlayerState | null;
   readonly staging: StagingState | null;
   readonly errors: readonly PlayerError[];
+  /** What a report of version 4 or later says of the player's sound; null for an older version. */
+  readonly sound: ReportedSound | null;
   /** Server receive time (ISO 8601 UTC) of the last accepted report. */
   readonly lastHeartbeatAt: string | null;
 }
@@ -42,13 +45,14 @@ export const EMPTY_REPORTED_STATE: ReportedState = Object.freeze({
   playerState: null,
   staging: null,
   errors: Object.freeze<PlayerError[]>([]),
+  sound: null,
   lastHeartbeatAt: null,
 });
 
 export interface HeartbeatEvent {
   /** Registration authenticated by the device credential, never taken from the body. */
   readonly registrationId: string;
-  /** Any version: the fields the reducer stores are those of every version. */
+  /** Any version. The fields the reducer stores are those of every version, but for `sound` (4). */
   readonly report: Heartbeat;
   /** Server clock at receipt. */
   readonly receivedAt: Date;
@@ -87,6 +91,7 @@ export function reduceHeartbeat(current: ReportedState, event: HeartbeatEvent): 
       playerState: r.playerState,
       staging: r.staging === null ? null : { ...r.staging },
       errors: r.errors.map((e) => ({ ...e })),
+      sound: 'sound' in r ? r.sound : null,
       lastHeartbeatAt: event.receivedAt.toISOString(),
     },
   };
@@ -353,6 +358,7 @@ export function buildDeliveryStatusView(input: StatusViewInput): DeliveryStatusV
       reportIsCurrent && input.reportedVersion !== null
         ? playerSoftwareOf(input.reportedVersion)
         : null,
+    reportedSound: reported.sound,
     asOf: input.now.toISOString(),
   };
 }

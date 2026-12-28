@@ -520,6 +520,7 @@ function parkedStatus(displayId: string): DeliveryStatusView {
     parkedFrom: null,
     holdFrom: null,
     playerSoftware: null,
+    reportedSound: null,
     asOf: T,
   };
 }
