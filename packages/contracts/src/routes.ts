@@ -210,6 +210,11 @@ export const ROUTES = Object.freeze({
   /** GET: the map's links, revoked ones too. POST: make one (map.link; refused 409 while switched off). */
   wayfindingMapLinksPattern: '/api/wayfinding/maps/:id/links',
   wayfindingMapLinks: (id: string) => `/api/wayfinding/maps/${enc(id)}/links`,
+  /** GET: opens per link and site day, including revoked links (org.read). */
+  wayfindingMapLinkOpensPattern: '/api/wayfinding/maps/:id/link-opens',
+  wayfindingMapLinkOpens: (id: string) => `/api/wayfinding/maps/${enc(id)}/link-opens`,
+  wayfindingMapLinkOpensExportPattern: '/api/wayfinding/maps/:id/link-opens/export',
+  wayfindingMapLinkOpensExport: (id: string) => `/api/wayfinding/maps/${enc(id)}/link-opens/export`,
   /** GET: the screens whose current publication holds a version of the map (`org.read`). */
   wayfindingMapScreensPattern: '/api/wayfinding/maps/:id/screens',
   wayfindingMapScreens: (id: string) => `/api/wayfinding/maps/${enc(id)}/screens`,

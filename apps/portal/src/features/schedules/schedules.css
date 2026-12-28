@@ -283,3 +283,222 @@
     padding: var(--s-4);
   }
 }
+
+/* ---------- Week calendar ---------- */
+
+.tx-week .tx-card__actions,
+.tx-week__key > * {
+  min-inline-size: 0;
+}
+
+.tx-week__navigation {
+  justify-content: space-between;
+  column-gap: var(--s-4);
+}
+
+.tx-week__skip,
+.tx-week__key > span,
+.tx-week__block strong,
+.tx-week__overlap,
+.tx-schedule-event__warning {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+
+.tx-week__skip {
+  min-block-size: 32px;
+  margin-inline-start: auto;
+}
+
+.tx-week__key {
+  gap: var(--s-2) var(--s-5);
+  margin-block: var(--s-2) var(--s-4);
+}
+
+.tx-week__key > span:first-child {
+  display: block;
+}
+
+.tx-week__swatch {
+  display: inline-block;
+  inline-size: 22px;
+  block-size: 14px;
+  vertical-align: -2px;
+  margin-inline-end: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+
+.tx-week__omitted,
+.tx-schedule-event__warning {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+.tx-week__omitted {
+  margin-block-end: var(--s-3);
+}
+
+.tx-week__days {
+  display: none;
+}
+
+/* The first row holds the dates. The remaining tracks grow together across all seven
+   columns so even adjacent one-minute events have separate, readable targets. */
+.tx-week__grid {
+  --hours: 50px;
+  display: grid;
+  grid-template-columns: var(--hours) repeat(7, minmax(0, 1fr));
+  grid-template-rows: auto var(--tx-tracks) 8px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.tx-week__grid::before {
+  content: '';
+  grid-column: 2 / -1;
+  grid-row: 2 / -2;
+  background: var(--surface-2);
+  border-inline-end: 1px solid var(--line);
+}
+
+.tx-week__hour {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  grid-column: 1 / -1;
+  grid-row: var(--tx-row);
+  block-size: 16px;
+  margin-block: -8px;
+  color: var(--ink-2);
+}
+
+.tx-week__hour::after {
+  content: '';
+  flex: auto;
+  border-block-start: 1px solid var(--line);
+  margin-inline-start: auto;
+  max-inline-size: calc(100% - var(--hours));
+}
+
+.tx-week__day {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-column: var(--tx-column);
+  grid-row: 1 / -2;
+  border-inline-start: 1px solid var(--line);
+}
+
+.tx-week__day h3 {
+  grid-row: 1;
+  padding: var(--s-2) var(--s-1) var(--s-3);
+  text-align: center;
+  font-size: 13px;
+  text-wrap: balance;
+}
+
+.tx-week__day h3[aria-current] {
+  color: var(--link);
+  border-block-end: 2px solid currentColor;
+}
+
+.tx-week__block {
+  --colour: var(--link);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  grid-row: var(--tx-from) / var(--tx-to);
+  margin: 2px;
+  padding: var(--s-1);
+  border-inline-start: 3px solid var(--colour);
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--colour) 12%, var(--surface));
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.tx-week__block[data-kind='layout'] {
+  --colour: var(--tag-violet);
+}
+
+.tx-week__block strong {
+  font-size: 13px;
+}
+
+.tx-week__block strong .tx-icon {
+  color: var(--colour);
+}
+
+.tx-week__block:is(:hover, :focus-visible) {
+  z-index: 1;
+  background: color-mix(in srgb, var(--colour) 20%, var(--surface));
+}
+
+.tx-week__block:is(:hover, :focus-visible) bdi {
+  text-decoration: underline;
+}
+
+.tx-week__overlap {
+  margin-block-start: var(--s-1);
+  font-weight: 600;
+}
+
+@container (max-width: 96px) {
+  .tx-week__block strong {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+}
+
+@media (width < 760px) {
+  .tx-week__days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    margin-block-end: var(--s-5);
+  }
+
+  .tx-week__days .tx-button {
+    min-inline-size: 0;
+    padding: 0;
+    border-radius: var(--r-sm);
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .tx-week__days .tx-button__label {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .tx-week__days [aria-pressed='true'] strong {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .tx-week__key {
+    column-gap: var(--s-3);
+  }
+
+  .tx-week__key > span:first-child {
+    flex-basis: 100%;
+  }
+
+  .tx-week__grid {
+    grid-template-columns: var(--hours) minmax(0, 1fr);
+  }
+
+  .tx-week__day {
+    grid-column: 2;
+  }
+
+  .tx-week__day[data-selected='false'],
+  .tx-week__day h3 {
+    display: none;
+  }
+}

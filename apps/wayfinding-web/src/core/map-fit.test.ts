@@ -128,4 +128,11 @@ describe('the room made for a start’s name beside a line', () => {
     // Its share is all it has already: nothing is added, and nothing taken.
     expect(roomBeside(insets, 20, 300)).toEqual(insets);
   });
+
+  it('takes the part of the map under the screen as room at the foot, never at the top', () => {
+    const bottom = 800 - 0.4 * (800 - 300) - insets.top;
+    expect(roomBeside(insets, -400, 800, 300)).toEqual({ ...insets, bottom });
+    // At the top it would push what is fitted down, under the screen's foot.
+    expect(roomBeside(insets, 400, 800, 300)).toEqual(roomBeside(insets, 400, 800));
+  });
 });

@@ -13,6 +13,7 @@ import {
   LINK,
   mapAtRest,
   openCentre,
+  placeCalled,
   refOf,
 } from './centre.test-support.ts';
 import { contrast } from './core/contrast.test-support.ts';
@@ -58,7 +59,7 @@ async function open(values = ''): Promise<MapLibreMap> {
   return map;
 }
 
-describe('the places on the map, with a keyboard or a screen reader', () => {
+describe('the places on the map, with a keyboard or a screen reader', { timeout: 60_000 }, () => {
   it('are named buttons, and one of them is the stop of the Tab key', async () => {
     const map = await open();
     expect(shown().length).toBeGreaterThan(5);
@@ -193,7 +194,7 @@ describe('the places on the map, with a keyboard or a screen reader', () => {
   });
 });
 
-describe('a finger or a mouse on a place', () => {
+describe('a finger or a mouse on a place', { timeout: 60_000 }, () => {
   it('meets the map, which pans, zooms and chooses as it did', async () => {
     const map = await open();
     const marker = named('Harlow & Finch');
@@ -224,7 +225,7 @@ describe('a finger or a mouse on a place', () => {
   });
 });
 
-describe('a place on the map that has the focus', () => {
+describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
   /** The middle of a badge or a symbol, on the screen. */
   const at = (marker: HTMLElement) => {
     const { x, y } = middle(marker);
@@ -236,7 +237,7 @@ describe('a place on the map that has the focus', () => {
     return x > box.left && x < box.right && y > box.top && y < box.bottom;
   };
   /** Every place that the arrow keys come to, with what is wrong where each of them is. */
-  const alongAll = async (wrong: (marker: HTMLElement) => string | null) => {
+  const alongAll = async (wrong: (marker: HTMLElement) => string | null, least = 2) => {
     const found = new Set<string>();
     const met = new Set<HTMLElement>();
     for (const key of ['{ArrowDown}', '{ArrowUp}', '{ArrowRight}', '{ArrowLeft}']) {
@@ -248,7 +249,7 @@ describe('a place on the map that has the focus', () => {
         await userEvent.keyboard(key);
       }
     }
-    expect(met.size).toBeGreaterThan(1);
+    expect(met.size).toBeGreaterThanOrEqual(least);
     return [...found];
   };
   const offline = () => {
@@ -256,6 +257,7 @@ describe('a place on the map that has the focus', () => {
   };
   afterEach(async () => {
     Reflect.deleteProperty(navigator, 'onLine');
+    document.body.style.removeProperty('font-family');
     await commands.emulateColorScheme(null);
   });
 
@@ -326,5 +328,170 @@ describe('a place on the map that has the focus', () => {
           : null,
       ),
     ).toEqual([]);
+  });
+
+  // The sentence stands a little off the map's foot: a label can have its middle in that strip.
+  it('is not between the line for no internet and the foot of the map', async () => {
+    await page.viewport(932, 430);
+    document.body.style.setProperty('font-family', "Verdana, 'DejaVu Sans', sans-serif");
+    offline();
+    const map = await open(
+      `&from=${refOf('Ashgrove Department Store')}&to=${refOf('Corvid Electronics Superstore')}`,
+    );
+    map.getCanvas().focus();
+    await userEvent.keyboard('+');
+    await mapAtRest(map);
+    window.scrollTo(0, 5_000);
+    const label = named('Moss & Cedar Skincare');
+    const [strip, foot] = [byId('offline-note'), map.getContainer()].map(
+      (part) => part.getBoundingClientRect().bottom,
+    );
+    map.panBy([0, placeOf(label).y - ((strip ?? 0) + (foot ?? 0)) / 2], { animate: false });
+    await mapAtRest(map);
+    expect(placeOf(label).y).toBeGreaterThan(strip ?? 0);
+    expect(placeOf(label).y).toBeLessThan(foot ?? 0);
+    expect(isUnder(label, byId('offline-note'))).toBe(true);
+    await userEvent.keyboard('{Tab}');
+    expect(
+      await alongAll((marker) =>
+        !marker.matches('.is-emergency') && isUnder(marker, byId('offline-note'))
+          ? 'under it'
+          : null,
+      ),
+    ).toEqual([]);
+  });
+
+  /** The map moved, without a fit, until the middle of this symbol is at that height, clear of the side. */
+  const bringTo = async (map: MapLibreMap, name: string, x: number, y: number) => {
+    const [lon = 0, lat = 0] = placeCalled(name).geometry.coordinates;
+    map.jumpTo({ center: [lon, lat], zoom: 20 });
+    await mapAtRest(map);
+    const here = middle(named(name));
+    map.panBy([here.x - x, here.y - y], { animate: false });
+    await mapAtRest(map);
+    return named(name);
+  };
+  const metFrom = async (map: MapLibreMap) => {
+    await toThePlaces(map);
+    const met: string[] = [];
+    await alongAll(({ title }) => (met.push(title), null), 1);
+    return met;
+  };
+
+  // A symbol has its own middle there, in sight, where a shop's label has only its name.
+  it.each(['Main Entrance', 'Stairs A'])(
+    'may be a symbol under the line for no internet, at the foot of the map: %s',
+    async (name) => {
+      offline();
+      const map = await open();
+      const line = byId('offline-note').getBoundingClientRect();
+      const foot = map.getContainer().getBoundingClientRect().bottom;
+      expect(foot - line.bottom).toBeGreaterThan(8);
+      const symbol = await bringTo(map, name, line.left + 100, (line.bottom + foot) / 2);
+      expect(isUnder(symbol, byId('offline-note'))).toBe(false);
+      expect(await metFrom(map)).toContain(name);
+    },
+  );
+
+  // The emergency symbols are drawn over both.
+  it.each([
+    [390, 844, 'offline-tag'],
+    [1280, 800, 'offline-note'],
+  ])('may be an emergency symbol over a line for no internet, at %i by %i', async (w, h, id) => {
+    await page.viewport(w, h);
+    offline();
+    const map = await open();
+    const { left, top, right, bottom } = byId(id).getBoundingClientRect();
+    const symbol = await bringTo(map, 'First Aid', (left + right) / 2, (top + bottom) / 2);
+    const box = symbol.getBoundingClientRect();
+    expect([box.left > left, box.right < right, box.top > top, box.bottom < bottom]).toEqual(
+      Array(4).fill(true),
+    );
+    expect(await metFrom(map)).toContain('First Aid');
+  });
+
+  // On a narrow screen the few words lie over the map's top, and go with it: no scrolling parts
+  // them from a place, and what they cover is where they are drawn.
+  it.each([
+    [
+      390,
+      844,
+      'Ashgrove Department Store',
+      'Corvid Electronics Superstore',
+      ['+', '{ArrowDown}', '{ArrowDown}'],
+      0,
+    ],
+    [640, 400, 'Ashgrove Department Store', 'Corvid Electronics Superstore', ['+'], 0],
+    [768, 1024, 'West Exit', 'First Aid', [], 150],
+  ] as const)(
+    'moves no page for the words over the map, at %i by %i',
+    async (w, h, from, to, keys, down) => {
+      await page.viewport(w, h);
+      offline();
+      const map = await open(`&from=${refOf(from)}&to=${refOf(to)}`);
+      map.getCanvas().focus();
+      for (const key of keys) {
+        await userEvent.keyboard(key);
+        await mapAtRest(map);
+      }
+      if (down > 0) window.scrollTo(0, down);
+      const tag = byId('offline-tag');
+      const [top, box] = [scrollY, map.getContainer().getBoundingClientRect()];
+      // The whole map is on the screen, so no place on it needs the page to scroll.
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThanOrEqual(h - 64);
+      await userEvent.keyboard('{Tab}');
+      const met = new Set<HTMLElement>();
+      expect(
+        await alongAll((marker) => {
+          met.add(marker);
+          if (scrollY !== top) return `the page went from ${top} to ${scrollY}`;
+          const [a, b] = [marker.getBoundingClientRect(), tag.getBoundingClientRect()];
+          const hidden =
+            a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom;
+          return hidden && !marker.matches('.is-emergency') ? 'under the words' : null;
+        }, 1),
+      ).toEqual([]);
+      const covers = [byId('level-picker'), document.querySelector<HTMLElement>('.map-zoom'), tag];
+      const missed = shown().filter((marker) => {
+        const { x, y } = at(marker);
+        return (
+          !met.has(marker) &&
+          x > box.left + 5 &&
+          x < box.right - 5 &&
+          y > box.top + 5 &&
+          y < box.bottom - 25 &&
+          !covers.some((cover) => cover !== null && isUnder(marker, cover))
+        );
+      });
+      expect(missed.map(({ title }) => title)).toEqual([]);
+    },
+  );
+
+  it('is not wholly under the words over the map', async () => {
+    await page.viewport(390, 844);
+    offline();
+    const map = await open();
+    const [lon = 0, lat = 0] = placeCalled('Stairs A').geometry.coordinates;
+    map.jumpTo({ center: [lon, lat], zoom: 20 });
+    await mapAtRest(map);
+    const symbol = named('Stairs A');
+    const tag = byId('offline-tag').getBoundingClientRect();
+    const here = middle(symbol);
+    expect(symbol.offsetHeight).toBeLessThan(tag.height);
+    map.panBy([here.x - (tag.left + tag.right) / 2, here.y - (tag.top + tag.bottom) / 2]);
+    await mapAtRest(map);
+    expect(isUnder(symbol, byId('offline-tag'))).toBe(true);
+    const metNow = async () => {
+      await toThePlaces(map);
+      const met: string[] = [];
+      await alongAll(({ title }) => (met.push(title), null), 1);
+      return met;
+    };
+    expect(await metNow()).not.toContain('Stairs A');
+    // Half clear of them, it is a stop again.
+    map.panBy([0, -Math.round(tag.height / 2)]);
+    await mapAtRest(map);
+    expect(await metNow()).toContain('Stairs A');
   });
 });

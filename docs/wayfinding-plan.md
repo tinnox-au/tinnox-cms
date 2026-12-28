@@ -2353,9 +2353,9 @@ Format 1 was the map of stage 1A: three GeoJSON files of roads, places and areas
 **To settle before the IMDF import is offered to anyone** (it has no caller today, so none of these reaches a customer):
 
 1. A feature may name the venue's id as its level when the import adds the venue as the ground outside (`assemble` in `packages/domain/src/wayfinding-imdf.ts`). Refusing it refuses an archive that is accepted today.
-2. Problems of the finished draft carry `draft.` paths whose index is the draft's, not the archive file's (`finish`): a member cannot find the feature from them.
+2. Problems of the finished draft carry `draft.` paths whose index is the draft's, not the archive file's (`finish`): a member cannot find the feature from them. (Later note, 28 December 2026: settled by CMS-180, pull request 410. Such a problem names the archive's file and the feature's index in it, found by the id the draft kept; for a feature made of several records, that of the record the id came from. One with no single source, such as a limit across files, has the archive as a whole as its path.)
 3. One bad optional name (a direction mark, a line break, 121 characters) refuses a whole archive. Taking it as "no name" and counting it would be kinder; Michael's to decide.
-4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance.
+4. A one-way ramp, stairs or escalator that names a door does not guard that door: only a traversal does. R10 still makes the door a two-way entrance. (Later note, 28 December 2026: settled by CMS-180, pull request 410. A one-way or timed ramp, stairs or escalator now guards each door it names, also when it is dropped itself, as a traversal does: the door stays a place, gets no two-way entrance from R10, and is counted once. That entrance still counts towards the format's limits, so no archive is accepted or refused that was not before. **The limit:** a one-way or timed moving walkway or lift that names a door does not guard it, and R10 may still make that door a two-way entrance. Tested on invented archives only. Points 1 and 3 are settled by pull request 415, merged the same day.)
 
 **A sentence that was never true of format 2, corrected.** The kiosk's design said the checker refuses place names that look the same (`docs/wayfinding-kiosk-design.md`, the table of hostile maps). Only the format 1 schema compared the names of places; format 2 accepts two places of one name, before this removal as after, and a site with several toilets needs it to. The row now says what the code does and what tells two such rows apart: the level, the minutes and the arrow in the screen's directory; the level alone in the kiosk's Find list; the level, the category and the code on the phone. Not told apart: two places of one name on one level in the kiosk's list, and on the phone when they also share their category and have no code; a visitor then sees which is which only on the map, after choosing one. No behaviour changed.
 
@@ -2575,7 +2575,7 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 | F5: Enter on a step scrolled the step away | Only a press with a finger or a mouse brings the map into view |
 | F6: the places on the map were pictures no keyboard or screen reader could choose | They are named buttons: one stop of the Tab key, the arrow keys between those in sight, Enter, Space or a screen reader's press to choose, through the handler of a tap. One that goes (zoom, level) gives the focus to the map. A finger or a mouse never meets them (`pointer-events: none`): it is the map's, so a drag, a pinch or a tap that starts on one is as before |
 | F7: shops with no badge were told from the floor by 1.40:1 and 1.99:1 | The edge of an area that a tap chooses a place in has 3:1 or more from its fill and from the floor, at the scale the map opens at. A dark anchor tenant on the light map is its own edge |
-| F8: the dot had no words | "Your position is about 12 m from “Main Gate”, give or take 5 m. GPS does not show which level you are on." For screen readers alone, as `#level-shown` is: the dot is there for who sees it, and a line that comes and goes above the emergency buttons and the steps would move them. Only with the position's level on screen (or no map at all), a place within 30 m, and an accuracy of 30 m or better by the deciding fix, so that one weak fix does not take the words away; not of an old position or one indoors. Not announced, and no way to go: a straight line is no path. It is in no address, share, log or store |
+| F8: the dot had no words | "Your position is about 12 m from “Main Gate”, give or take 5 m. GPS does not show which level you are on." For screen readers alone, as `#level-shown` is: the dot is there for who sees it, and a line that comes and goes above the emergency buttons and the steps would move them. Only with the position's level on screen (or no map at all), a place within 30 m, and an accuracy of 30 m or better by the deciding fix, so that one weak fix does not take the words away; not when that fix or the newest is over 10 s old or indoors. Not announced, and no way to go: a straight line is no path. It is in no address, share, log or store |
 | F9: two notices no screen reader spoke | One status region, there and empty from the start, for "The map cannot be drawn…" and the note on the screen turning off. The age of the position is outside it |
 | F10: the level buttons lay over the notice that there is no map | With no map, the map's part of the page is hidden with its level buttons, and the notice is in the sheet |
 | F11: "Search by name or code" was cut in its box | It is the label, seen over the box, and wraps; the box holds no words |
@@ -2589,10 +2589,96 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 
 **From the review of b2d144b1** (two Medium, four Low, all fixed with a test that failed first). Medium: on a map taller than the screen the arrow keys gave the focus to a place off it; the page now scrolls to the place itself, clear of the sentence for no internet. Medium: F8's line was seen, and pushed "Nearest defibrillator" 46 px up and down as fixes came; it now takes no room. Low: a place under the sentence for no internet was a stop of the keyboard; now only an emergency symbol, which is drawn over it, or a place that scrolling brings clear. Low: a wrong height was answered as an empty field after Enter, and after another way of travelling and back. Low: with no destination nothing announced it; its field has a live region of its own, and the status no longer changes with it, so it is said once. Low: with no map the position was not said after a route indoors. The ring of a place was asked about too: orange is 2.97:1 from the pink of a shop, but the band inside the ring is 3:1 or more from the ring in both schemes, and a test now holds that.
 
-**Wide letters.** The first form, with 11rem, was red in CI: in the letters of its Linux the three ways of travelling take two rows, and the page was 852 px tall on a screen of 768 or 800. On a wide screen they now reach 0.75rem into the panel's margin, which keeps them in one row, and the least height is 8rem. The shorter page showed a fault that main has too: with text at 150 % in wide letters, the name of the destination (Main Gate) was 8 px under the sentence for no internet, for the fit made room only for the start's name. It now makes it for both, the destination first. With wide letters forced on the page, every test file that CMS-243 changes passes but one older case: a level called "WWWWWWWW", at 390 by 844 with text at 125 %, puts the tag for no internet 0.8 px past the map's edge. Left.
+**From the second review of pull request 407** (one Medium, three Low; the pull request was merged while it ran, so a second one fixes them). Medium: the page took the few words for no internet, which lie over the top of a narrow screen's map and move with it, for the sentence held at a wide screen's foot. It scrolled to part a place from them, which nothing can, 67 to 79 px and more at each return, and West Exit, in clear sight, was no stop. Now only the sentence makes the page scroll, and a place wholly under the few words is no stop; one partly under them is, with the rest of it and of its ring in sight. Low: the position in words was that of the deciding fix, but only the newest was asked whether it was old or indoors; now both are. Low: no test held that a wrong height is said after another way of travelling with no Enter first; one does. Low: on a map taller than the screen (driving, text at 150 %, wide letters) Main Gate was 15 to 31 px under the sentence, for the part of the map below the screen counted as room the fit had used up. It no longer does when room is made at the map's foot. Found by walking the rules of the first review again, at eight sizes from 320 by 568 to 1280 by 800, with and without internet and from several places on the page: on a phone on its side in wide letters, a shop's label with its middle in the strip between the sentence and the map's foot was a stop with its badge under the sentence; now it is none. A symbol there (an entrance, stairs) is in sight and stays a stop. **The limit:** at 1024 by 768 with that text and those letters the sentence is 345 px tall and as wide as most of the map, and both names of that way still lie under it.
+
+**Wide letters.** The first form, with 11rem, was red in CI: in the letters of its Linux the three ways of travelling take two rows, and the page was 852 px tall on a screen of 768 or 800. On a wide screen they now reach 0.75rem into the panel's margin, which keeps them in one row, and the least height is 8rem. The shorter page showed a fault that main has too: with text at 150 % in wide letters, the name of the destination (Main Gate) was 8 px under the sentence for no internet, for the fit made room only for the start's name. It now makes it for both, the destination first, as far as the map has the room (the limit is below). With wide letters forced on the page, every test file that CMS-243 changes passes but one older case: a level called "WWWWWWWW", at 390 by 844 with text at 125 %, puts the tag for no internet 0.8 px past the map's edge. Left.
 
 **Left, as the audit left them.** O1: moving the map without a drag is by the zoom buttons and the arrow keys; four buttons to pan would say so. O2: on the ground floor at 390 by 844 the end of the defibrillator's name is under "Zoom in"; its symbol is not, and the list has it.
 
 **Not verified:** a screen reader (VoiceOver, TalkBack), Safari on a real phone, and a person who uses either. By hand in Playwright's WebKit: a drag, a click, a tap and the keyboard on a place, and a tap that leaves the height.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field, storage or change of the content policy.
+
+### 14.67 Which way to set off, in words (CMS-244, 28 December 2026)
+
+**Asked for.** Finding F1 of the accessibility audit of the phone page (first comment on pull request 390): some steps said "Walk about 15 metres to a right turn" and nothing of which way to start, so a person who cannot see the map could not begin. Michael, 28 December 2026: "Yes, fix them". Built by Opus 5.6. 14.66 has the audit's other findings.
+
+**What is said now.** One thing within 5 m of where the person sets off, and the side it is on: "Set off with Stairs A on your right and walk about 15 metres to a right turn." "From East Entrance on Ground of Demo Shopping Centre, set off with the exit behind you and walk about 90 metres to a left turn." The side is "on your left", "on your right", "ahead of you" or "behind you". The rest of the sentence is what it was.
+
+**The things, in this order.**
+
+1. The place that bears the name of the lift or stairs the person just took.
+2. The nearest other place of the kinds directions already name as landmarks.
+3. "The exit": a door on this level that leads outside, when it is the only door within 25 m and everyone may leave by it. A door that is hidden or leads to a hidden level is a staff door, and is not the exit for staff either. Nor is one that may only be come in by, one with a step for a route that avoids steps, one too low for the vehicle, or one whose name, or the name of a place at it, says it is not for everyone ("Emergency exit", "Staff entrance", "Goods In", "No entry", "Tenants only"). The format has no field for that last case, so a list of words decides it, by whole words.
+
+"The exit" names a thing to set off by; it never sends anyone to it. A door that is **closed for a time** is still named: it still stands there. A closed path still counts as a way out, and so does a one-way path the person may not take, because they can see it.
+
+**When it is said.** Only where it is true of the route's way by 15 degrees or more, and false by 15 degrees or more of every other way out this audience can see. "Left" is so 45 to 135 degrees round, "ahead" within 15 of straight on, "behind" within 15 of straight back. The route's way is followed for its first 5 m, or to the turn the sentence ends at, bends and all, and the thing may not come to be on the other hand in them. Each other way is followed for its first 5 m and through any junction in them, so a thing a person would pass on that side counts against it. A junction less than a metre on is part of where the person stands. The step keeps `needsMap`, its old sentence and the page's warning when:
+
+- nothing qualifies, or the words would fit another way too;
+- the name, or a longer name that holds it, stands twice within 25 m, or two lifts there could be meant by it (two with that name, or with none);
+- the directions use the same name, or one that holds it, for something else, in any step: "set off with the exit behind you and walk about 60 metres to the exit" would name two doors. A leading "The" does not count, and "the exit" could be any "Exits" or "Way out". What has no name counts by the word it is called by. The name of a path, a level or a building refuses only when it is the very same: "set off with the exit behind you and walk about 15 metres along West Exit" is true and sends nobody wrong, and refusing it would put about 350 steps back to the map. The same thing may be named again in a later step, but not as what the sentence itself leads to;
+- the thing is near only through a wall: the paths a person can walk in their first 5 m come 3 m less near to it, or more, than some other path does. That is the distance a route already allows between a place and the path it may end on;
+- the thing is less than 1 m away. An imported map often draws a lift's place on the lift's own point: that lift is passed over, and the next thing is tried;
+- the start is a position, not a place: GPS may be off by more than the thing's distance.
+
+The route's start is never used, nor its destination, but for one case: the destination is the lift or stairs the person just came out of ("Set off with Lift A on your left and walk about 1 metre").
+
+**Nothing is said from the way a person comes out of a lift, a door or an escalator.** The format gives none of them a facing direction, and the demo's escalators have one point for both levels.
+
+**Counts**, for every route between two public places. "Steps" are those with `needsMap`.
+
+| Map | Travelling | Routes | Routes with such a step, before | After | Steps, before | After |
+|---|---|---|---|---|---|---|
+| Demo centre (`dev-map-v2`) | Walking | 14,280 | 2,587 | 76 | 2,665 | 76 |
+| Demo centre | Avoid steps | 14,280 | 2,550 | 0 | 2,602 | 0 |
+| Older centre (`test-site`) | Walking | 21,462 | 10,020 | 166 | 10,183 | 166 |
+| Older centre | Avoid steps | 21,462 | 7,781 | 2 | 7,921 | 2 |
+| Building fixture | Walking | 30 | 3 | 3 | 3 | 3 |
+| Two-level test map | Walking | 30 | 4 | 4 | 4 | 4 |
+
+The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift, 76 after an escalator and 286 at a start on the path; its 2,602 with "Avoid steps" were 2,366 after a lift and 236 at a start. The yard, and vehicles on every map, had none and have none.
+
+**What still needs the map.** Four steps in the older centre start at one of its entrances and go to "West Exit": "the exit behind you" could be taken for it. Every other step left in the two centres is one after an escalator with no place near it. A map maker can settle the escalators today by adding a place for the escalator beside the path. A facing direction on a connector's points would settle them in every map. It is a new field of the format, so it is not built; whether to add it is for Michael.
+
+**Every other step reads as before.** The module before and after was run on every route of the five maps, for the public and the organisation, on foot, step-free and by car: 158,512 routes, 1,129,606 steps. Only steps that had `needsMap` changed, and in those only the words above were added.
+
+**Speed.** Looked for only on a step that would need the map. On a level of 15,000 places the directions of a route of 1,500 paths took a median of 3.4 to 9.1 ms, against 1.6 to 3.9 ms before, on a computer busy with other work.
+
+**Tests.** A fixed example for each rule, and a property test with a judge of its own: it reads the drawing, walks every other way out ten centimetres at a time, and holds that the sentence is true of the right way and of no other. It holds the 15 degrees both ways. It ran on 240,000 drawings beyond the ones each run draws, and found that a corner between two readings half a metre apart could be missed by a degree or two; corners are read now. The same drawings turned, mirrored, and without what is hidden give the same steps, with left and right swapped when mirrored. Each rule was taken out in turn, and each word of the door list, 103 changes in all, and a fixed example failed each time. The property test counts how many sentences it judged; those floors are more than five spreads below the mean of 300 runs (174 and 94), so that chance does not turn a run red.
+
+**The independent review** (28 December 2026, at `1763448d6`) wrote a judge of its own first and found no wrong or ambiguous sentence on both centres and on more than 100,000 random maps. It found one Medium and three Low, all corrected here: a cue could bear the name of another thing the directions lead to; a thing could be near only through a wall; door words were missing ("Goods entrance", "Contractors", "No entry"); and eight planted faults passed the fixed examples, among them the rule that keeps a hidden lift from being noticed. The property test's own judge was also too strict, about once in 90,000 drawings, on maps the checker refuses, and is corrected.
+
+**The second review** (28 December 2026, at `53a76f27a`) found those fixed and again no wrong direction. Corrected after it: the property test's floors were so close to the mean that about one run in 40 was red by chance; "The Terrace" and "Terrace" were two names; and some rules and door words had no fixed example.
+
+**Known limits.**
+
+- **Until the second pull request of CMS-244, a place is judged by its point, not by its shape.** A shop that wraps a corner, or stands on both sides of a path, can be said to be on one side when part of it is on another. The graph the directions read holds no outlines; the second pull request brings them. CMS-244 stays open until both are in, and both go in before the next player release and before any customer's map. In the two invented centres no sentence is wrong for this: of 23,127 public sentences, 21,793 name a place with a room, and each of those rooms lies wholly on the side that is said.
+- A door that is not for everyone is known by hiding it, or by English words in its name. One called only "Door 7" is taken for an exit.
+- It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
+- A fork 1 to 5 m on, and a path drawn near but not joined, are treated as directions already treat them: the fork is said when the person comes to it, and the path is not a way out.
+- A wall is known only by the paths beside it. A shop beside no nearer path is taken as in reach.
+- What the public may not see is not weighed. A staff corridor that a visitor can see with their eyes is a way out the directions do not know of.
+
+**On kiosks** the sentence shows after the next player release. No version number is changed here.
+
+**Not verified:** a person who follows the directions without the map, a screen reader, and a real building's map.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
+
+### 14.69 A floor plan picture behind "Edit places" (CMS-215, 28 December 2026)
+
+**What a member does.** In "Edit places", one PNG or JPEG for each level, drawn under its rooms, paths and places, to see where a place belongs. It starts in the middle of the level's outline, as large as fits, at half opacity and in its own proportions. It is lined up by two points: a point of the picture and the same point of the map, twice, which scales, turns and moves it without bending it. Or by numbers, with the keyboard alone: how far its middle is from the level's and its width, in metres, and its clockwise turn, in degrees. It can be faded, hidden, fitted again, replaced or removed. Another level has its own.
+
+**It stays in the browser.** The picture is no part of the map. Lining it up is no change: "Changes", "Save" and the warning of unsaved changes do not see it, and a save sends the map alone. It is held in memory, drawn from an address the browser makes for it, and gone once the member leaves or reloads the page; that address is given back when the picture is replaced or removed and when the editor closes. The name of its file is not read.
+
+| Limit | Value |
+|---|---|
+| Kinds of file | PNG and JPEG, by their first bytes too; no SVG and no PDF |
+| Size | 20 MB (20,000,000 bytes), and 8192 pixels a side |
+| Two points to match | At least 8 CSS pixels apart, on the picture and on the map |
+| A file that is refused | The picture that was there stays |
+
+**Tests.** The matching as a function of its own, and the editor in Chromium with invented plans: the controls by keyboard, touch as the browser emulates it, and accessibility scans in light and dark. One test holds that choosing, moving and turning a picture sends nothing, stores nothing and changes nothing, and that a save after it holds only the place that was moved; it failed with each of four faults put in on purpose.
+
+**Not tested:** a real phone, a screen reader, Safari, Firefox, and a picture of the full 8192 by 8192 pixels.

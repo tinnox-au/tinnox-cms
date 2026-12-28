@@ -22,6 +22,7 @@ import { guidanceText, SCHEDULE_DEFAULT_HINT } from '../../lib/guidance.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
+import { scheduleCalendar } from '../../lib/scheduleCalendar.ts';
 import {
   firstEventControl,
   MAX_SCHEDULE_EVENTS,
@@ -69,6 +70,7 @@ import { PlaylistSelect } from '../shared/index.ts';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
 import { DeleteScheduleDialog } from './DeleteScheduleDialog.tsx';
 import { ScheduleEventRow } from './ScheduleEventRow.tsx';
+import { ScheduleWeek } from './ScheduleWeek.tsx';
 import './schedules.css';
 
 export const SCHEDULES_BACK = { to: '/schedules', label: 'Schedules' } as const;
@@ -79,12 +81,17 @@ export interface ScheduleEditorProps {
   readonly playlists: readonly PlaylistSummaryDto[];
 }
 
-/** The names of the playlists a schedule uses, for a select whose list does not hold one. */
-function usedPlaylistNames(schedule: ScheduleDto): ReadonlyMap<string, string> {
+/** Prefer the current names, keeping the saved ones for playlists outside the capped list. */
+function usedPlaylistNames(
+  schedule: ScheduleDto,
+  playlists: readonly PlaylistSummaryDto[],
+): ReadonlyMap<string, string> {
   return new Map(
-    [schedule.defaultPlaylist, ...schedule.events.flatMap((event) => event.playlist ?? [])].map(
-      (playlist) => [playlist.id, playlist.name],
-    ),
+    [
+      schedule.defaultPlaylist,
+      ...schedule.events.flatMap((event) => event.playlist ?? []),
+      ...playlists,
+    ].map((playlist) => [playlist.id, playlist.name]),
   );
 }
 
@@ -105,7 +112,6 @@ const scheduleChanged = (draft: ScheduleDraft, schedule: ScheduleDto): boolean =
  * no Cancel or Save, no adding, moving or removing events, nothing submits; Delete stays for a
  * role that holds `content.delete`.
  */
-// shortcut: no warning for an event that can never play because events above it cover its times; add a week summary if operators report hidden events.
 export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const toast = useToast();
   const push = usePush();
@@ -177,7 +183,8 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const saving = form.pending;
 
   const options = useMemo(() => playlistsByName(playlists), [playlists]);
-  const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
+  const knownNames = useMemo(() => usedPlaylistNames(saved, playlists), [saved, playlists]);
+  const calendar = useMemo(() => scheduleCalendar(draft.events), [draft.events]);
 
   const entries = scheduleErrorEntries(errors, draft);
   const full = draft.events.length >= MAX_SCHEDULE_EVENTS;
@@ -388,6 +395,13 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
           </div>
         )}
 
+        <ScheduleWeek
+          calendar={calendar}
+          draft={draft}
+          playlistNames={knownNames}
+          saving={saving}
+        />
+
         <div className="tx-editor">
           <div className="tx-schedule-editor__side">
             <Card as="section" aria-labelledby={`${baseId}-details`}>
@@ -466,7 +480,12 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
             </Card>
           </div>
 
-          <Card as="section" aria-labelledby={`${baseId}-events`}>
+          <Card
+            as="section"
+            id="schedule-events"
+            tabIndex={-1}
+            aria-labelledby={`${baseId}-events`}
+          >
             <CardHeader id={`${baseId}-events`} title="Events" size="title" />
             <div className="tx-schedule-editor__help">
               {scheduleHelp(withDates, withLayouts).map((text, index) => (
@@ -489,6 +508,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
                     index={index}
                     count={draft.events.length}
                     event={event}
+                    alwaysHidden={calendar.alwaysHidden.has(index)}
                     errors={errors.events.get(event.key)}
                     playlists={options}
                     knownNames={knownNames}

@@ -13,6 +13,7 @@ beforeEach(() => page.viewport(390, 844));
 afterEach(() => {
   Reflect.deleteProperty(navigator, 'onLine');
   document.body.style.removeProperty('font-family');
+  document.documentElement.style.removeProperty('overflow-anchor');
 });
 
 /** The page with a phone whose fixes the test gives; the position is asked for. */
@@ -242,6 +243,20 @@ describe('the height of a vehicle', () => {
     expect(error().checkVisibility()).toBe(false);
   });
 
+  it('is said after another way of travelling with no Enter before it', async () => {
+    await drive();
+    await userEvent.type(field(), '1.2');
+    for (const value of ['walk', 'vehicle']) {
+      expect(error().checkVisibility()).toBe(false);
+      const way = document.querySelector(`input[value="${value}"]`)?.closest('label');
+      if (!way) throw new Error('no way to travel');
+      await userEvent.click(way);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(error().checkVisibility()).toBe(true);
+    expect(error().textContent).toContain('from 1.5 to 10 m high');
+  });
+
   it.each([
     ['no destination', ''],
     ['a destination', `&from=${refOf('Main Gate')}&to=${refOf('Loading Dock')}`],
@@ -265,12 +280,16 @@ describe('the height of a vehicle', () => {
     const button = document.querySelector<HTMLElement>('#destination-picker .category-button');
     if (button === null) throw new Error('no button');
     button.scrollIntoView({ block: 'center' });
+    // Else Chromium scrolls the page to keep the button in its place, which not every browser does.
+    document.documentElement.style.setProperty('overflow-anchor', 'none');
     const top = () => button.getBoundingClientRect().top;
     const before = top();
     const during: number[] = [];
     let pressed = 0;
     button.addEventListener('click', () => (pressed += 1));
-    button.addEventListener('mousedown', () => requestAnimationFrame(() => during.push(top())));
+    // At the end of the press, before the click, wherever the button is by then. With no frame waited
+    // for: a busy computer may draw none while the button is down.
+    document.addEventListener('mouseup', () => during.push(top()), { capture: true, once: true });
     await userEvent.click(button, { delay: 200 });
     expect(during).toEqual([before]);
     // The press was the button's.

@@ -210,16 +210,16 @@ const SCHEDULE: ScheduleDto = {
       startDate: null,
       endDate: '2099-12-31',
     },
-    // A layout, so the page offers the choice of what each event shows.
-    {
+    // The first layout hides the second, exercising the calendar and the warning in the list.
+    ...['Layout 1', 'Layout 2'].map((name, index) => ({
       playlist: null,
-      layout: { id: ID(1), name: 'Layout 1' },
+      layout: { id: ID(index + 1), name },
       days: [true, true, true, true, true, true, true],
       start: '12:00',
       end: '13:00',
       startDate: null,
       endDate: null,
-    },
+    })),
   ],
 };
 
@@ -442,8 +442,7 @@ export type ScannedRole = (typeof SCANNED_ROLES)[number];
 export const MID_WIDTH = 768;
 
 /**
- * The pages scanned at MID_WIDTH, one for each layout the portal has: the dashboard, a list, a
- * list with the media grid, an editor, a details page with tabs, a form page and the settings.
+ * One page per layout at MID_WIDTH, including the schedule editor’s seven-column week.
  * The other pages share these layouts, and the whole table takes a second suite's time.
  */
 export const MID_WIDTH_PAGES = [
@@ -451,6 +450,7 @@ export const MID_WIDTH_PAGES = [
   '/media',
   '/playlists',
   '/playlists/:id',
+  '/schedules/:id',
   '/screens/:id',
   '/screens/new',
   '/settings',
@@ -630,7 +630,11 @@ export const PAGE_SCANS = {
   '/schedules/:id': {
     at: `/schedules/${ID(1)}`,
     name: 'schedule editor',
-    ready: heading('Weekday schedule'),
+    ready: (screen) => [
+      heading('Weekday schedule')(screen),
+      screen.getByRole('link', { name: /Layout 1.*Hides event 5/ }).first(),
+      screen.getByText(/plays only when they have nothing to show/),
+    ],
   },
 
   '/screens': {
@@ -705,6 +709,51 @@ export const PAGE_SCANS = {
 
   '/*': { at: '/no-such-page', name: 'page not found', ready: heading('Page not found') },
 } satisfies { readonly [P in PagePath]: PageScan };
+
+const mapScan = PAGE_SCANS['/apps/wayfinding/:id'];
+export const LINK_OPENS_SCANS: readonly (PageScan & { serve: () => void })[] = [
+  {
+    name: 'wayfinding link opens',
+    serve: () =>
+      vi.mocked(api.getWayfindingLinkOpens).mockResolvedValue({
+        rows: [{ day: '2026-12-15', linkId: WID(301), label: 'West entrance', opens: 17 }],
+      }),
+    ready: (screen: PageLocators) => screen.getByText('West entrance'),
+  },
+  {
+    name: 'wayfinding link opens, loading',
+    serve: () =>
+      vi.mocked(api.getWayfindingLinkOpens).mockImplementation(() => new Promise(() => undefined)),
+    ready: (screen: PageLocators) => screen.getByText('Loading opens…'),
+  },
+  {
+    name: 'wayfinding link opens, empty',
+    serve: () => vi.mocked(api.getWayfindingLinkOpens).mockResolvedValue({ rows: [] }),
+    ready: (screen: PageLocators) => screen.getByText('No links were opened on these dates.'),
+  },
+  {
+    name: 'wayfinding link opens, error',
+    serve: () => vi.mocked(api.getWayfindingLinkOpens).mockRejectedValue(new Error('Offline')),
+    ready: (screen: PageLocators) => screen.getByText('The report could not be loaded'),
+  },
+  {
+    name: 'wayfinding link opens, too large',
+    serve: () =>
+      vi.mocked(api.getWayfindingLinkOpens).mockRejectedValue(
+        new ApiRequestError({
+          status: 422,
+          code: 'report_too_large',
+          message: 'Choose a shorter date range.',
+          fromApi: true,
+        }),
+      ),
+    ready: (screen: PageLocators) => screen.getByText('This report is too large'),
+  },
+].map((scan) => ({
+  ...scan,
+  at: `${mapScan.at}?opens=day&from=2026-12-01&to=2026-12-31`,
+  features: mapScan.features,
+}));
 
 const SCHEMES = ['light', 'dark'] as const;
 const scanOf = (path: PagePath): PageScan => PAGE_SCANS[path];
@@ -1068,6 +1117,7 @@ export const DIRECTORY_PAGE_SCANS: readonly DirectoryPageScan[] = [
  * MID_WIDTH: what the allow-list check of shellScreens.a11y.test.tsx reads.
  */
 export const PAGE_SCAN_NAMES: readonly string[] = [
+  ...LINK_OPENS_SCANS.flatMap((scan) => SCHEMES.map((scheme) => pageScanName(scan, scheme))),
   ...Object.values<PageScan>(PAGE_SCANS).flatMap((scan) =>
     SCHEMES.map((scheme) => pageScanName(scan, scheme)),
   ),

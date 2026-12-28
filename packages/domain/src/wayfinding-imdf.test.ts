@@ -1006,11 +1006,11 @@ describe('importImdf: hostile input', () => {
   it('never repeats the input in a message, and stops at the limit of problems', () => {
     const files = imdfFilesFixture();
     const long = 'x'.repeat(5_000_000);
-    files.unit = Array.from({ length: 500 }, (_, n) =>
-      imdfFeature('unit', uuid(5_000 + n), imdfBox(0, 0, 1, 1), {
-        category: 'room',
+    files.occupant = Array.from({ length: 500 }, (_, n) =>
+      imdfFeature('occupant', uuid(5_000 + n), null, {
+        category: 'shopping',
         name: { en: long },
-        level_id: IMDF_ID.ground,
+        anchor_id: IMDF_ID.anchor,
       }),
     );
     const result = refused(imdfArchive(files));
@@ -1127,6 +1127,87 @@ describe('importImdf: hostile input', () => {
       ['level', 'features', 2, 'properties', 'ordinal'],
     ]);
   });
+
+  it.each(['unit', 'opening'])('refuses a %s whose level is the venue', (type) => {
+    // The import adds the venue as the ground outside only when no level is that ground.
+    for (const outdoor of [false, true]) {
+      const files = imdfFilesFixture();
+      const feature = files[type]?.[0];
+      const ground = files.level?.[0];
+      if (feature === undefined || ground === undefined) throw new Error('no feature');
+      (feature.properties as Record<string, unknown>).level_id = IMDF_ID.venue;
+      if (outdoor) {
+        files.level?.push({
+          ...ground,
+          id: uuid(910),
+          properties: { ...(ground.properties as object), outdoor: true, building_ids: null },
+        });
+      }
+      expect(refused(imdfArchive(files)).issues).toEqual([
+        {
+          path: [type, 'features', 0, 'properties', 'level_id'],
+          message: 'this is the id of the venue: name one of the levels of the archive',
+        },
+      ]);
+    }
+  });
+
+  const BAD_NAMES = [
+    ['a line break', 'Hall\nA'],
+    ['a direction mark', 'Hall \u202eA'],
+    ['121 characters', 'x'.repeat(121)],
+    ['a broken character', 'Hall \ud800'],
+  ] as const;
+
+  it.each(BAD_NAMES)('leaves out an optional name with %s, and counts it', (_what, text) => {
+    for (const [type, id] of [
+      ['building', IMDF_ID.building],
+      ['unit', IMDF_ID.walkway],
+      ['opening', IMDF_ID.entrance],
+      ['amenity', IMDF_ID.atm],
+    ] as const) {
+      const named = (name: unknown) => {
+        const files = imdfFilesFixture();
+        const feature = files[type]?.find((one) => one.id === id);
+        if (feature === undefined) throw new Error(`no ${type}`);
+        (feature.properties as Record<string, unknown>).name = name;
+        return imported(imdfArchive(files));
+      };
+      const bad = named({ en: text });
+      const none = named(null);
+      expect(bad.draft).toEqual(none.draft);
+      expect(dropped(bad.report, IMDF_DROPPED.optionalName)).toBe(1);
+      expect(dropped(none.report, IMDF_DROPPED.optionalName)).toBe(0);
+    }
+  });
+
+  it.each(BAD_NAMES)('still refuses a required name with %s', (_what, text) => {
+    for (const type of ['level', 'occupant']) {
+      const files = imdfFilesFixture();
+      const feature = files[type]?.[0];
+      if (feature === undefined) throw new Error(`no ${type}`);
+      (feature.properties as Record<string, unknown>).name = { en: text };
+      const { issues } = refused(imdfArchive(files));
+      expect(issues.map((issue) => issue.path)).toEqual([
+        [type, 'features', 0, 'properties', 'name'],
+      ]);
+      expect(issues[0]?.message).not.toContain('Hall');
+    }
+  });
+
+  it('still refuses an optional name that is not a label at all', () => {
+    const files = imdfFilesFixture();
+    const unit = files.unit?.[0];
+    if (unit === undefined) throw new Error('no unit');
+    (unit.properties as Record<string, unknown>).name = 'Hall';
+    expect(refused(imdfArchive(files)).issues[0]?.path).toEqual([
+      'unit',
+      'features',
+      0,
+      'properties',
+      'name',
+    ]);
+  });
 });
 
 type WayfindingCoordinateLike = readonly [number, number];
@@ -1135,7 +1216,7 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
   // Each of these took from seconds to minutes, or a gigabyte, before the limits; each must
   // now be refused or finish well under a second. The bound asserted is 1 s: real headroom on
   // a loaded machine, where they take tens of milliseconds.
-  const quick = (run: () => unknown) => {
+  const quick = <T>(run: () => T): T => {
     const started = workedMs();
     const result = run();
     expect(workedMs() - started).toBeLessThan(1_000);
@@ -1148,6 +1229,23 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
     }
     return files;
   };
+
+  it('leaves out five hundred optional names of five million characters', () => {
+    const files = imdfFilesFixture();
+    const long = 'x'.repeat(5_000_000);
+    files.unit?.push(
+      ...Array.from({ length: 500 }, (_, n) =>
+        imdfFeature('unit', uuid(5_000 + n), imdfBox(0, 0, 1, 1), {
+          category: 'room',
+          name: { en: long },
+          level_id: IMDF_ID.ground,
+        }),
+      ),
+    );
+    const archive = imdfArchive(files);
+    const { report } = quick(() => imported(archive));
+    expect(dropped(report, IMDF_DROPPED.optionalName)).toBe(500);
+  });
 
   it('more levels than a map holds, each naming one building fifty times, is refused unread', () => {
     const files = bare();
@@ -1177,9 +1275,7 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
     (level.properties as Record<string, unknown>).building_ids = new Array<string>(100).fill(
       IMDF_ID.building,
     );
-    const { report, draft } = quick(() => imported(imdfArchive(files))) as ReturnType<
-      typeof imported
-    >;
+    const { report, draft } = quick(() => imported(imdfArchive(files)));
     expect(dropped(report, IMDF_DROPPED.extraBuilding)).toBe(0);
     expect(find(draft.levels.features, IMDF_ID.ground).properties.building).toBe(IMDF_ID.building);
     // More different ids in one list than the limit is refused.
@@ -1244,9 +1340,7 @@ describe('importImdf: bounded work on hostile input (review H1)', () => {
         anchor_id: uuid(400_000 + n),
       }),
     );
-    const { draft, report } = quick(() => imported(imdfArchive(files))) as ReturnType<
-      typeof imported
-    >;
+    const { draft, report } = quick(() => imported(imdfArchive(files)));
     expect(draft.places.features.filter((p) => p.properties.code !== null)).toEqual([]);
     expect(dropped(report, IMDF_DROPPED.code)).toBe(1_000);
   });
@@ -1478,11 +1572,11 @@ describe('importImdf and exportImdf: audience fails closed (review M5, M6, L3, L
 
   it('says in its own words that a name is too long', () => {
     const files = imdfFilesFixture();
-    const building = files.building?.[0];
-    const shop = files.unit?.[1];
-    if (building === undefined || shop === undefined) throw new Error('no feature');
+    const level = files.level?.[0];
+    const shop = files.occupant?.[0];
+    if (level === undefined || shop === undefined) throw new Error('no feature');
     const long = { en: 'n'.repeat(WAYFINDING_V2_LIMITS.maxNameLength + 1) };
-    (building.properties as Record<string, unknown>).name = long;
+    (level.properties as Record<string, unknown>).name = long;
     (shop.properties as Record<string, unknown>).name = long;
     const sentence = `text here can be at most ${WAYFINDING_V2_LIMITS.maxNameLength} characters`;
     expect(refused(imdfArchive(files)).issues.map((issue) => issue.message)).toEqual([
