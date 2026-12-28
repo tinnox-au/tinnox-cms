@@ -166,6 +166,18 @@ describe('ScreenDetail: discarding changes', () => {
       await expect.element(screen.getByTestId(`screen-detail-${form}-save`)).toHaveFocus();
     },
   );
+
+  it('leaves focus in the field when typing the old name back takes Discard away', async () => {
+    const { screen } = await renderDetail('editor');
+    const name = screen.getByTestId('screen-detail-name');
+    const old = (name.element() as HTMLInputElement).value;
+    await name.fill('Foyer');
+    const discard = screen.getByRole('button', { name: /^Discard/ });
+    await expect.element(discard).toBeVisible();
+    await name.fill(old);
+    await expect.element(discard).not.toBeInTheDocument();
+    await expect.element(name).toHaveFocus();
+  });
 });
 
 describe('ScreenDetail: "Delete screen"', () => {

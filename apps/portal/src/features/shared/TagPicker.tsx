@@ -79,9 +79,22 @@ export function TagPicker({
     );
   };
 
+  const focusAfterLastChip = () => {
+    // On a touch screen the search field would open the keyboard over the list, as in `Dialog`.
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const next =
+      showList && touch
+        ? picker.current
+        : picker.current?.querySelector<HTMLElement>(
+            showList ? '[role="combobox"]' : 'button[aria-expanded]',
+          );
+    next?.focus();
+  };
+
   return (
     <div
       ref={picker}
+      tabIndex={-1}
       id={id}
       className={cx('tx-shared-tagpicker', className)}
       role="group"
@@ -109,13 +122,7 @@ export function TagPicker({
                     : {
                         onRemove: () => {
                           // ChipList handles neighbours, but leaves with the last chip.
-                          if (chosen.length === 1) {
-                            picker.current
-                              ?.querySelector<HTMLElement>(
-                                showList ? '[role="combobox"]' : 'button[aria-expanded]',
-                              )
-                              ?.focus();
-                          }
+                          if (chosen.length === 1) focusAfterLastChip();
                           onChange(value.filter((other) => other !== tag.id));
                         },
                         removeLabel: `Remove tag ${tag.name}`,

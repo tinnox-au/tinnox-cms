@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider, useParams } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../../api/client.ts';
 import { heldReads, type HeldReads } from '../../../hooks/heldReads.test-support.ts';
 import { wizardPath } from '../../../lib/screenWizard.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
@@ -65,6 +66,11 @@ const PLAYLIST: PlaylistSummaryDto = {
   updatedAt: T,
 };
 
+const ASSIGNED: DisplayDto = {
+  ...DISPLAY,
+  assignedPlaylist: { id: PLAYLIST.id, name: PLAYLIST.name },
+};
+
 const PUSH: PushContextValue = {
   plan: null,
   planError: null,
@@ -121,16 +127,41 @@ afterEach(() => {
 });
 
 it.each(['button', 'row'])('focuses Finish after assigning from the %s', async (from) => {
-  patchDisplay.mockResolvedValue({
-    ...DISPLAY,
-    assignedPlaylist: { id: PLAYLIST.id, name: PLAYLIST.name },
-  });
+  patchDisplay.mockResolvedValue(ASSIGNED);
   const screen = await openContentStep();
   await answerPlaylists([PLAYLIST]);
   const row = screen.getByRole('radio', { name: /Foyer loop/ });
   await row.click();
   if (from === 'row') await userEvent.type(row, '{Enter}');
   else await screen.getByRole('button', { name: 'Assign playlist' }).click();
+  await expect.element(screen.getByTestId('screen-wizard-finish')).toBeVisible();
+  await expect.element(screen.getByTestId('screen-wizard-finish')).toHaveFocus();
+});
+
+it('leaves focus where the person went during the save', async () => {
+  const saves = heldReads<DisplayDto>();
+  patchDisplay.mockImplementation(() => saves.read());
+  const screen = await openContentStep();
+  await answerPlaylists([PLAYLIST]);
+  await screen.getByRole('radio', { name: /Foyer loop/ }).click();
+  await screen.getByRole('button', { name: 'Assign playlist' }).click();
+  await expect.poll(() => saves.all()).toHaveLength(1);
+  const back = screen.getByRole('button', { name: 'Back' });
+  back.element().focus();
+  saves.all()[0]?.answer(ASSIGNED);
+  await expect.element(screen.getByTestId('screen-wizard-finish')).toBeVisible();
+  await expect.element(back).toHaveFocus();
+});
+
+it('focuses Finish when the answer was lost and the screen then reads as assigned', async () => {
+  const screen = await openContentStep();
+  await answerPlaylists([PLAYLIST]);
+  getDisplay.mockResolvedValue(ASSIGNED);
+  patchDisplay.mockRejectedValue(
+    new ApiRequestError({ status: 0, code: 'network_error', message: 'Lost.', fromApi: false }),
+  );
+  await screen.getByRole('radio', { name: /Foyer loop/ }).click();
+  await screen.getByRole('button', { name: 'Assign playlist' }).click();
   await expect.element(screen.getByTestId('screen-wizard-finish')).toBeVisible();
   await expect.element(screen.getByTestId('screen-wizard-finish')).toHaveFocus();
 });

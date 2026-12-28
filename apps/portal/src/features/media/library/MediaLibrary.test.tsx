@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
+import { ApiRequestError } from '../../../api/client.ts';
 import type { UploadHandle, UploadOutcome } from '../../../api/upload.ts';
 import { heldReads } from '../../../hooks/heldReads.test-support.ts';
 import { ID, media } from '../../../lib/mediaLibrary.test-support.ts';
@@ -80,13 +81,13 @@ afterEach(() => {
 });
 
 describe('MediaLibrary: keyboard focus', () => {
-  it('returns focus to Search media when Clear removes the selection bar', async () => {
+  it('returns focus to the ticked file when Clear removes the selection bar', async () => {
     const screen = await renderLibrary([]);
     await screen.getByRole('checkbox', { name: 'Select file-5.png' }).click();
     const bar = screen.getByRole('region', { name: 'Selected files' });
     await bar.getByRole('button', { name: 'Clear' }).click();
     await expect.element(bar).not.toBeInTheDocument();
-    await expect.element(screen.getByTestId('media-library-search')).toHaveFocus();
+    await expect.element(screen.getByRole('checkbox', { name: 'Select file-5.png' })).toHaveFocus();
   });
 
   it.each(['cancel', 'create'])(
@@ -134,6 +135,60 @@ describe('MediaLibrary: keyboard focus', () => {
       await expect.element(dialog.getByRole('button', { name: 'Choose files' })).toHaveFocus();
     },
   );
+});
+
+describe('MediaLibrary: focus that is elsewhere, or on an unconfirmed upload', () => {
+  it.each([
+    ['Done', 'Done'],
+    ['Cancel upload of Banner.png', 'Choose files'],
+  ])('with focus on %s as the answer is lost, ends on %s', async (from, to) => {
+    const uploads = heldReads<UploadOutcome>();
+    uploadMedia.mockImplementation(() => ({ done: uploads.read(), cancel: () => undefined }));
+    const screen = await renderLibrary([]);
+    await screen.getByTestId('media-library-add').click();
+    const dialog = screen.getByRole('dialog');
+    await userEvent.upload(
+      dialog.getByTestId('media-library-file-input'),
+      new File(['image'], 'Banner.png', { type: 'image/png' }),
+    );
+    const start = dialog.getByRole('button', { name: from });
+    await expect.element(start).toBeVisible();
+    start.element().focus();
+    uploads.all()[0]?.answer({
+      kind: 'unknown',
+      error: new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'Lost.',
+        fromApi: false,
+      }),
+    });
+    const again = dialog.getByRole('button', { name: /^Upload again/ });
+    await expect.element(again).toBeVisible();
+    await expect.element(dialog.getByRole('button', { name: to })).toHaveFocus();
+    await again.click();
+    await expect.element(dialog.getByRole('button', { name: 'Choose files' })).toHaveFocus();
+  });
+
+  it('leaves focus where the person went while the new folder was being created', async () => {
+    const created = heldReads<FolderDto>();
+    createFolder.mockImplementation(() => created.read());
+    const screen = await renderLibrary([ARCHIVE]);
+    await screen.getByRole('checkbox', { name: 'Select file-5.png' }).click();
+    await screen.getByTestId('media-library-bulk-move').click();
+    const dialog = screen.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'New folder' }).click();
+    const name = dialog.getByRole('textbox', { name: 'Name of the new folder' });
+    await userEvent.type(name, 'Banners{Enter}');
+    await expect.poll(() => created.all()).toHaveLength(1);
+    const elsewhere = dialog.getByRole('button', { name: 'Cancel' }).last();
+    elsewhere.element().focus();
+    listFolders.mockResolvedValue([ARCHIVE, BANNERS]);
+    created.all()[0]?.answer(BANNERS);
+    await expect.element(name).not.toBeInTheDocument();
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await expect.element(elsewhere).toHaveFocus();
+  });
 });
 
 describe('MediaLibrary: folders', () => {

@@ -97,10 +97,12 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
   useLayoutEffect(() => {
     if (busy || assigning.current === null) return;
     // Finish replaces Assign. Leave focus alone if the person moved on during the save.
-    if (assignedId === assigning.current && document.activeElement === document.body) {
+    // A save whose answer was lost shows as assigned only once the screen has been read again.
+    if (assignedId !== assigning.current) return;
+    assigning.current = null;
+    if (document.activeElement === document.body) {
       elementByTestId('screen-wizard-finish')()?.focus();
     }
-    assigning.current = null;
   }, [assignedId, busy]);
 
   const assign = () => {

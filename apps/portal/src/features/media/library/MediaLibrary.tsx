@@ -788,7 +788,6 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             label="Selected files"
             onClear={() => {
               setChosen(NONE_SELECTED);
-              elementByTestId('media-library-search')()?.focus();
             }}
           >
             {canWrite && (

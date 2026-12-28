@@ -229,13 +229,13 @@ describe('ScreensList: "No playlist" for one screen', () => {
 });
 
 describe('ScreensList: what each role is offered', () => {
-  it('returns focus to Search screens when Clear removes the selection bar', async () => {
+  it('returns focus to the ticked row when Clear removes the selection bar', async () => {
     const screen = await renderList('editor');
     await screen.getByRole('checkbox', { name: 'Select Lobby' }).click();
     const bar = screen.getByRole('region', { name: 'Selected screens' });
     await bar.getByRole('button', { name: 'Clear' }).click();
     await expect.element(bar).not.toBeInTheDocument();
-    await expect.element(screen.getByTestId('screens-search')).toHaveFocus();
+    await expect.element(screen.getByRole('checkbox', { name: 'Select Lobby' })).toHaveFocus();
   });
 
   it('offers an Owner "Add screen", the row menu and selection', async () => {
