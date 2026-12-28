@@ -358,7 +358,7 @@ const VIEWER_WALK = {
 } satisfies Record<PagePath, ViewerMeets>;
 
 /** The screen page's tabs the walk opens; Advanced is planned and holds nothing yet. */
-const SCREEN_TABS = ['Canvas', 'Pairing', 'Tags', 'Working hours', 'Alerts'] as const;
+const SCREEN_TABS = ['Canvas', 'Sound', 'Pairing', 'Tags', 'Working hours', 'Alerts'] as const;
 
 /**
  * States the walk opens beyond one page per route: a failed file (SCR-19), an app whose colours

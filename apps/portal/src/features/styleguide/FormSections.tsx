@@ -250,7 +250,7 @@ export function FormSectionDemo() {
                 checked={muted}
                 onChange={setMuted}
                 label="Mute video"
-                hint="Stage A players always play without sound."
+                hint="A screen is silent until its sound is turned on."
                 disabled
               />
             </FormSection>

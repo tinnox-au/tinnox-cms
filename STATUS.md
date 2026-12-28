@@ -1200,6 +1200,10 @@ from: CMS-206
 ### CMS-213
 from: CMS-206
 
+**Notes**
+- 28 Dec: First add four fixed tests that the last review of 408 found missing (the code is right). 1: a hidden place, or one on another level, never decides whether a room's name is the only one on its level.
+- 28 Dec: The other three tests: the exit pays the work limit too; a thing pays only after its point tells the way; the corners of every room count, not only the first. Then the claim on tests in plan 14.68 is true.
+
 ### CMS-214
 from: CMS-206
 
@@ -1305,8 +1309,8 @@ from: CMS-17
 - 27 Dec: Michael agreed to all seven recommendations of the design (docs/sound-on-screens-design.md, section 12).
 - 27 Dec: Michael, "Yes to all": one shared sound output in the player; a video behind the full-screen error screen is silent.
 - 28 Dec: Merged, not released: design 394, Linux proposal 396 and 402, player groundwork 395, sound setting 397, the setting sent to the players 414. Every screen is muted.
-- 28 Dec: Portal step (row 3): pull request 420, reviewed, green, waits for Michael's yes.
-- 28 Dec: Player step (row 5): pull request 419, both reviews done, merges after 420. Waits for Michael's yes to the two residuals of DEC-59.
+- 28 Dec: Portal step (row 3), the Sound tab and Mute button: pull request 420, merged with all checks green, not released.
+- 28 Dec: Player step (row 5): pull request 419, both reviews done. Michael agreed to the merge; it is being brought up to date with main. The two residuals of DEC-59 are not recorded yet.
 - 28 Dec: Then the Linux image with sound (row 6a) and the end-to-end test (row 7).
 - 27 Dec: On the bench Pi videos send sound to HDMI, also after a pulled cable (docs/linux-player-sound.md). Nobody has listened yet: needs a television with speakers or wired earphones.
 - 27 Dec: Before sound goes live: add the AAC decoder back to our ffprobe (CMS-205), so that a damaged AAC header is noticed.
@@ -1326,6 +1330,7 @@ from: CMS-243
 - 28 Dec: Two pull requests: 406 (the cues), then place outlines in the routing graph, so that a shop on both sides of a path is never a cue. Both before the next player release and before any customer's map.
 - 28 Dec: 28 Dec: pull request 406 is merged (directions say which way to set off). The second part, 408 (a shop's shape), is in independent review. The card stays open until both are in; both go in before the next player release.
 - 28 Dec: Review of 408: nothing wrong is new, but two ways to draw a shop are still said wrongly (two rooms of one name; its point in another area) and an extreme map could hang the page. Being fixed in 408 before it is merged.
+- 28 Dec: Last review of 408 agrees to the merge: no false sentence in 19,965 on random maps, both centres equal. It is merged when its checks pass. Four missing tests are noted on CMS-213.
 
 ### CMS-245
 

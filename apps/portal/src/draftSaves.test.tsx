@@ -377,6 +377,7 @@ type PatchMethod = {
  */
 const PATCH_METHODS = [
   'patchDisplay',
+  'patchDisplaySound',
   'patchWorkingHours',
   'patchMedia',
   'patchTag',

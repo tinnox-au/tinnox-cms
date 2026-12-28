@@ -72,9 +72,9 @@ export const KEY_LICENCE: { readonly [K in PermissionKey]: KeyLicence } =
 export const MIXED_KEY_REMOVALS: {
   readonly [K in PermissionKey]?: readonly string[];
 } = /* @__PURE__ */ Object.freeze({
-  // ScreensList and SummaryCard (delete a screen), TagsPage (delete a tag). Muting a screen is no
-  // removal, but is never refused for a licence either: staff must be able to stop the noise
-  // (docs/sound-on-screens-design.md section 7). The portal has no control for it yet.
+  // ScreensList and SummaryCard (delete a screen), TagsPage (delete a tag). ScreenDetail (mute a
+  // screen): no removal, but never refused for a licence either: staff must be able to stop the
+  // noise (docs/sound-on-screens-design.md section 7).
   'screen.setup': [
     'DELETE /api/displays/:id',
     'DELETE /api/tags/:id',

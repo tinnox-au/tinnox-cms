@@ -4030,6 +4030,56 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
     expect(setOff(shops(20), 'east')).toEqual([TO_EAST, true]);
   });
 
+  it('counts the exit among the 20 things, too', () => {
+    // The shops are refused by the room they stand in, which reaches over the corridor.
+    const shops = (count: number) =>
+      upstairs({
+        places: Array.from({ length: count }, (_, n) =>
+          shopAt(`s${String(n)}`, `Shop ${String(n)}`, [-0.3 + n / 100, 1.5]),
+        ),
+        areas: [areaV2('r', 'b', 'shop', box(-9, -2, 9, 6))],
+        connectors: [
+          connectorV2('door', 'entrance', [
+            ['out', [0, -2.9]],
+            ['b', [0, -2.9]],
+          ]),
+        ],
+        stairs: null,
+      });
+    expect(setOff(shops(18), 'east')).toEqual([RIGHT_OF('the exit'), false]);
+    expect(setOff(shops(19), 'east')).toEqual([TO_EAST, true]);
+  });
+
+  it('does not count a thing whose point does not tell the way', () => {
+    // Who goes north could say the same of each of these shops, and not of the last.
+    const map = upstairs({
+      places: [
+        ...Array.from({ length: 25 }, (_, n) =>
+          shopAt(`s${String(n)}`, `Shop ${String(n)}`, [-0.3 + n / 100, 1.5]),
+        ),
+        shopAt('good', 'Good', [0.3, -4]),
+      ],
+      paths: [way([0, 0], [0, 40])],
+      stairs: null,
+    });
+    expect(setOff(map, 'east')).toEqual([RIGHT_OF('Good'), false]);
+  });
+
+  it('counts the corners of every room of a shop', () => {
+    const rooms = (count: number) => {
+      const shop = bigShop(fineFront(3000));
+      const areas = Array.from({ length: count }, (_, n) =>
+        areaV2(`r${String(n)}`, 'b', 'shop', fineFront(3000), { name: 'Big Shop' }),
+      );
+      return readings(upstairs({ ...shop, areas }));
+    };
+    // Three are 360,000 of the 475,000 readings there are. Thirty are not read at all.
+    expect(rooms(3).said).toBe(LEFT_OF_IT[0]);
+    const many = rooms(30);
+    expect(many.said).toBe(TO_EAST);
+    expect(many.angles).toBeLessThan(1000);
+  });
+
   it('compares 20 places with the paths of the level, however many shops are near by', () => {
     // Every shop's room reaches over the corridor. A path of so many points is far off.
     const lengths = (points: number) => {
@@ -4066,6 +4116,26 @@ describe('describeWayfindingRouteV2: the way to set off', () => {
       }
     };
     expect((lengths(8000) - lengths(3000)) / 5000).toBe(20);
+  });
+
+  it('judges a shop by the one room of its name, whatever hidden or upstairs place has it too', () => {
+    // It stands in no room. The room is on the other side of the corridor, over 25 m on.
+    const shoes = (...others: WayfindingPlaceV2[]) =>
+      upstairs({
+        places: [shopAt('shoes', 'Shoes', [1, 3]), ...others],
+        areas: [areaV2('r', 'b', 'shop', box(27, -8, 34, -3), { name: 'Shoes' })],
+        stairs: null,
+      });
+    const hidden = shopAt('twin', 'Shoes', [30, 3], { audience: 'hidden' });
+    const below = placeV2('twin', 'a', 'shop', 'Shoes', [30, 3]);
+    for (const others of [[], [hidden], [below]]) {
+      expect(setOff(shoes(...others), 'east')).toEqual([TO_EAST, true]);
+    }
+    // One that is seen on the level may be the one whose room it is: then the point counts.
+    expect(setOff(shoes(shopAt('twin', 'Shoes', [30, 3])), 'east')).toEqual([
+      'Set off with Shoes on your left and walk about 40 metres to a right turn.',
+      false,
+    ]);
   });
 
   it('is the same to the public with a hidden room and without it', () => {
