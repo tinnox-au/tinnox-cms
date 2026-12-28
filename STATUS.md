@@ -968,6 +968,7 @@ from: CMS-156
 **Notes**
 - 25 Dec: Also, from the review of 350: a broken file in which a room and a door share one id can leave the door without its entrance (wayfinding-imdf.ts:1965).
 - 28 Dec: The 25 Dec note on a room and a door that share one id needs no fix: the import already refuses an archive that uses an id twice, in any of its files, so that case never reaches the doors. Points 2 and 4 of plan 14.55 are with an outside agent; points 1 and 3 are for Michael to decide
+- 28 Dec: Points 2 and 4 of plan 14.55 are done in pull request 410: an error in the finished map now names the customer's file and feature, and a one-way or timed ramp, stairs or escalator no longer leaves its door a two-way entrance. Points 1 and 3 are still open and are for Michael to decide
 
 ### CMS-181
 from: CMS-156
