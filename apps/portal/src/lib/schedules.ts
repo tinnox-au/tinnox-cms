@@ -11,6 +11,7 @@ import {
   LocalDateSchema,
   type PlaylistSummaryDto,
   type ScheduleDto,
+  type ScheduleEventInput,
   type ScheduleInput,
   type ScheduleSummaryDto,
   type WallClock,
@@ -245,7 +246,7 @@ export function schedulePlaylistIds(
 // ---------------------------------------------------------------------------
 // The dates of an event (docs/portal-v2/schedule-event-dates.md)
 
-const DAY_MS = 86_400_000;
+export const DAY_MS = 86_400_000;
 
 /** A date field's day as UTC midnight; null for an empty, half-typed or impossible one. */
 function dayOf(date: string): number | null {
@@ -253,7 +254,7 @@ function dayOf(date: string): number | null {
 }
 
 /** 0 is Monday, as in `days`; 1 January 1970 was a Thursday. */
-function weekdayOf(day: number): number {
+export function weekdayOf(day: number): number {
   return (((day / DAY_MS + 3) % 7) + 7) % 7;
 }
 
@@ -492,6 +493,23 @@ function hasErrors(errors: ScheduleErrors): boolean {
   );
 }
 
+function eventInput(event: ScheduleEventDraft): ScheduleEventInput {
+  return {
+    playlistId: event.kind === 'playlist' ? event.playlistId : null,
+    layoutId: event.kind === 'layout' ? (event.layout?.id ?? null) : null,
+    days: [...event.days],
+    start: event.start,
+    end: storedEnd(event.end),
+    startDate: event.startDate === '' ? null : event.startDate,
+    endDate: event.endDate === '' ? null : event.endDate,
+  };
+}
+
+/** The calendar can show a complete event even while another field prevents a save. */
+export function completeEvent(event: ScheduleEventDraft): ScheduleEventInput | null {
+  return eventProblems(event) === null ? eventInput(event) : null;
+}
+
 /**
  * Checks the draft and builds the whole schedule for the API, or every message to show. The
  * description is always sent (the trimmed text, or null when blank), so clearing the field
@@ -517,15 +535,7 @@ export function validateScheduleDraft(draft: ScheduleDraft): ScheduleDraftResult
       name: draft.name.trim(),
       description: descriptionToSave(draft.description),
       defaultPlaylistId: draft.defaultPlaylistId,
-      events: draft.events.map((event) => ({
-        playlistId: event.kind === 'playlist' ? event.playlistId : null,
-        layoutId: event.kind === 'layout' ? (event.layout?.id ?? null) : null,
-        days: [...event.days],
-        start: event.start,
-        end: storedEnd(event.end),
-        startDate: event.startDate === '' ? null : event.startDate,
-        endDate: event.endDate === '' ? null : event.endDate,
-      })),
+      events: draft.events.map(eventInput),
     },
   };
 }

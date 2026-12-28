@@ -373,3 +373,169 @@ describe('what a schedule event shows', () => {
     },
   );
 });
+
+describe('the schedule editor’s week calendar', () => {
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 30, 12));
+    await page.viewport(1280, 900);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows Monday first and navigates across the year without changing the draft', async () => {
+    const { screen } = await open(scheduleOf(ON_PLAYLIST));
+    const calendar = screen.getByRole('region', { name: 'Week calendar' });
+    const days = () => calendar.getByRole('heading', { level: 3 }).all();
+    expect(days()).toHaveLength(7);
+    await expect.element(days()[0]!).toHaveAccessibleName('Monday 28 Dec 2026');
+    await expect.element(days()[6]!).toHaveAccessibleName('Sunday 3 Jan 2027');
+    await calendar.getByRole('button', { name: 'Previous week' }).click();
+    await expect.element(days()[0]!).toHaveAccessibleName('Monday 21 Dec 2026');
+    const next = calendar.getByRole('button', { name: 'Next week' });
+    await next.click();
+    await userEvent.type(next, '{Enter}', { skipClick: true });
+    await expect.element(days()[0]!).toHaveAccessibleName('Monday 4 Jan 2027');
+    await calendar.getByRole('button', { name: 'This week' }).click();
+    await expect.element(days()[0]!).toHaveAccessibleName('Monday 28 Dec 2026');
+    await expect
+      .element(screen.getByTestId('schedule-save-state'))
+      .toHaveAttribute('data-dirty', 'false');
+  });
+
+  it('keeps every column aligned with the hour labels when a short event grows to fit its name', async () => {
+    await page.viewport(768, 1024);
+    const { screen } = await open(
+      scheduleOf(
+        {
+          ...ON_LAYOUT,
+          start: '08:59',
+          end: '09:00',
+          days: [true, false, false, false, false, false, false],
+        },
+        ON_PLAYLIST,
+      ),
+    );
+    const calendar = screen.getByRole('region', { name: 'Week calendar' });
+    const hour = calendar.getByText('09:00', { exact: true }).element().getBoundingClientRect();
+    const blocks = calendar.getByRole('link', { name: /Playlist Lunch/ }).all();
+    expect(blocks).toHaveLength(7);
+    for (const block of blocks) {
+      const { top } = block.element().getBoundingClientRect();
+      expect(top).toBeGreaterThanOrEqual(hour.top);
+      expect(top).toBeLessThanOrEqual(hour.bottom);
+    }
+  });
+
+  it('follows unsaved times, priority and default playlist, and leaves out an unfinished event', async () => {
+    const { screen, radio } = await open(scheduleOf(ON_LAYOUT, ON_PLAYLIST));
+    const calendar = screen.getByRole('region', { name: 'Week calendar' });
+    const warning = screen.getByTestId('schedule-event-1').getByText(/can never play/);
+    await expect.element(warning).toBeVisible();
+    await expect
+      .element(screen.getByTestId('schedule-event-1'))
+      .toHaveAccessibleDescription(/can never play/);
+    await expect
+      .element(
+        calendar.getByRole('link', {
+          name: /Monday .*Layout Menu and ticker.*Hides event 2.*Playlist Lunch/,
+        }),
+      )
+      .toBeVisible();
+    await screen.getByTestId('schedule-event-0-end').fill('10:15');
+    expect(warning.query()).toBeNull();
+    await expect
+      .element(
+        calendar.getByRole('link', { name: /Monday .*Event 2, Playlist Lunch 10:15 to 17:00/ }),
+      )
+      .toBeVisible();
+    await screen.getByTestId('schedule-event-1-up').click();
+    await expect
+      .element(
+        calendar.getByRole('link', {
+          name: /Monday .*Playlist Lunch.*Hides event 2.*Layout Menu and ticker/,
+        }),
+      )
+      .toBeVisible();
+    await radio('Layout').click();
+    await expect.element(calendar.getByText(/Unfinished event 1 left out/)).toBeVisible();
+    await expect
+      .element(
+        calendar.getByRole('link', {
+          name: /Monday .*Event 2, Layout Menu and ticker 09:00 to 10:15/,
+        }),
+      )
+      .toBeVisible();
+    expect(calendar.getByRole('link', { name: /Playlist Lunch/ }).query()).toBeNull();
+    await screen.getByTestId('schedule-default-playlist').selectOptions('Lunch');
+    await expect
+      .element(
+        calendar.getByText('Monday 28 Dec 2026, 10:15 to 24:00, default playlist, Lunch.', {
+          exact: true,
+        }),
+      )
+      .toBeInTheDocument();
+    expect(replaceSchedule).not.toHaveBeenCalled();
+  });
+
+  it('moves keyboard and pointer focus to the right row, including for a Viewer', async () => {
+    const { screen } = await open(
+      scheduleOf({ ...ON_PLAYLIST, start: '22:00', end: '02:00' }, ON_LAYOUT, {
+        ...ON_LAYOUT,
+        endDate: '2026-12-10',
+      }),
+      { role: 'viewer' },
+    );
+    const calendar = screen.getByRole('region', { name: 'Week calendar' });
+    const night = calendar.getByRole('link', {
+      name: /Monday .*Event 1, Playlist Lunch 00:00 to 02:00/,
+    });
+    const address = window.location.href;
+    night.element().focus();
+    await userEvent.type(night, '{Enter}', { skipClick: true });
+    await expect.element(screen.getByTestId('schedule-event-0')).toHaveFocus();
+    await calendar
+      .getByRole('link', { name: /Wednesday .*Event 2, Layout Menu and ticker/ })
+      .click();
+    await expect.element(screen.getByTestId('schedule-event-1')).toHaveFocus();
+    await calendar.getByRole('link', { name: 'Go to events' }).click();
+    await expect.element(screen.getByRole('region', { name: 'Events' })).toHaveFocus();
+    expect(window.location.href).toBe(address);
+    await expect.element(screen.getByTestId('schedule-event-2-ended')).toBeVisible();
+    expect(screen.getByText(/can never play/).query()).toBeNull();
+    expect(screen.getByTestId('schedule-save').query()).toBeNull();
+    await expect.element(screen.getByTestId('schedule-event-0-playlist')).toBeDisabled();
+  });
+
+  it('shows just the selected day on a phone and keeps adjacent short blocks separate', async () => {
+    await page.viewport(320, 800);
+    const { screen } = await open(
+      scheduleOf(
+        { ...ON_PLAYLIST, end: '09:01' },
+        {
+          ...ON_LAYOUT,
+          start: '09:01',
+          end: '09:02',
+          layout: { id: MENU.id, name: 'L'.repeat(120) },
+        },
+      ),
+    );
+    const calendar = screen.getByRole('region', { name: 'Week calendar' });
+    const blocks = () => calendar.getByRole('link', { name: /Event [12],/ }).all();
+    expect(blocks()).toHaveLength(2);
+    await expect.element(blocks()[0]!).toHaveAccessibleName(/Wednesday 30 Dec 2026/);
+    await calendar.getByRole('button', { name: 'Sun 3 Jan 2027' }).click();
+    const [first, second] = blocks();
+    await expect.element(first!).toHaveAccessibleName(/Sunday 3 Jan 2027/);
+    expect(first!.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      second!.element().getBoundingClientRect().top,
+    );
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth,
+    );
+    await calendar.getByRole('button', { name: 'This week' }).click();
+    await expect.element(blocks()[0]!).toHaveAccessibleName(/Wednesday 30 Dec 2026/);
+  });
+});

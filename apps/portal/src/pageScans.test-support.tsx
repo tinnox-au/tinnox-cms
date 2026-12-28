@@ -209,16 +209,16 @@ const SCHEDULE: ScheduleDto = {
       startDate: null,
       endDate: '2099-12-31',
     },
-    // A layout, so the page offers the choice of what each event shows.
-    {
+    // The first layout hides the second, exercising the calendar and the warning in the list.
+    ...['Layout 1', 'Layout 2'].map((name, index) => ({
       playlist: null,
-      layout: { id: ID(1), name: 'Layout 1' },
+      layout: { id: ID(index + 1), name },
       days: [true, true, true, true, true, true, true],
       start: '12:00',
       end: '13:00',
       startDate: null,
       endDate: null,
-    },
+    })),
   ],
 };
 
@@ -441,8 +441,7 @@ export type ScannedRole = (typeof SCANNED_ROLES)[number];
 export const MID_WIDTH = 768;
 
 /**
- * The pages scanned at MID_WIDTH, one for each layout the portal has: the dashboard, a list, a
- * list with the media grid, an editor, a details page with tabs, a form page and the settings.
+ * One page per layout at MID_WIDTH, including the schedule editor’s seven-column week.
  * The other pages share these layouts, and the whole table takes a second suite's time.
  */
 export const MID_WIDTH_PAGES = [
@@ -450,6 +449,7 @@ export const MID_WIDTH_PAGES = [
   '/media',
   '/playlists',
   '/playlists/:id',
+  '/schedules/:id',
   '/screens/:id',
   '/screens/new',
   '/settings',
@@ -629,7 +629,11 @@ export const PAGE_SCANS = {
   '/schedules/:id': {
     at: `/schedules/${ID(1)}`,
     name: 'schedule editor',
-    ready: heading('Weekday schedule'),
+    ready: (screen) => [
+      heading('Weekday schedule')(screen),
+      screen.getByRole('link', { name: /Layout 1.*Hides event 5/ }).first(),
+      screen.getByText(/This event can never play/),
+    ],
   },
 
   '/screens': {

@@ -20,6 +20,7 @@ export interface ScheduleEventRowProps {
   /** How many events the list holds. */
   readonly count: number;
   readonly event: ScheduleEventDraft;
+  readonly alwaysHidden: boolean;
   readonly errors: ScheduleEventErrors | undefined;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
@@ -56,6 +57,7 @@ export function ScheduleEventRow({
   index,
   count,
   event,
+  alwaysHidden,
   errors,
   playlists,
   knownNames,
@@ -78,6 +80,7 @@ export function ScheduleEventRow({
   const lastRunId = `${testId}-${event.key}-last-run`;
   const dates = useEventDates({ event, index, errors, disabled, readOnly, onChange });
   const { notes } = dates;
+  const warningId = alwaysHidden && !notes.ended ? `${testId}-hidden` : undefined;
   const content = useEventContent({
     event,
     errors,
@@ -145,7 +148,13 @@ export function ScheduleEventRow({
 
   return (
     <li className="tx-schedule-event">
-      <fieldset className="tx-schedule-event__fields" data-testid={testId}>
+      <fieldset
+        className="tx-schedule-event__fields"
+        id={testId}
+        tabIndex={-1}
+        aria-describedby={warningId}
+        data-testid={testId}
+      >
         <legend className="tx-schedule-event__legend">
           Event {number}{' '}
           {notes.ended && (
@@ -154,6 +163,13 @@ export function ScheduleEventRow({
             </StatusPill>
           )}
         </legend>
+
+        {warningId !== undefined && (
+          <p className="tx-schedule-event__warning" id={warningId}>
+            <Icon icon={CircleExclamationPoint} size={16} />
+            This event can never play. Events above it cover all its times.
+          </p>
+        )}
 
         <EventContentField content={content} testId={testId} />
 
