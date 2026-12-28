@@ -62,6 +62,7 @@ async function holder(): Promise<number | undefined> {
     `SELECT l.pid FROM pg_locks l,
        LATERAL (SELECT hashtextextended($1, 0) AS k) h
      WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+       AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
        AND l.classid = ((h.k >> 32) & 4294967295)::oid
        AND l.objid = (h.k & 4294967295)::oid`,
     [KEY],
