@@ -77,7 +77,7 @@ export interface ScreenDrafts {
   /** Two forms, so that a volume on its way never holds back a mute. */
   readonly mute: MuteForm;
   readonly volume: VolumeForm;
-  /** From when on a report proves the last change of the sound made here (lib/screenSound.ts). */
+  /** From when on a report proves the last change of the sound shown here (lib/screenSound.ts). */
   readonly soundProvenFrom: number | null;
   /**
    * The five forms with a Save of their own: the ones the header calls "Unsaved changes". A
@@ -351,11 +351,18 @@ export function useScreenDrafts({
     },
   });
 
+  // Kept from the screen as it is shown, not from the answer of a save: after a lost answer the
+  // change comes with the next read of the screen.
+  const [previous, setPrevious] = useState(display);
   const [provenFrom, setProvenFrom] = useState<number | null>(null);
+  if (previous !== display) {
+    setPrevious(display);
+    const from = soundProvenFrom(previous.sound, display, status);
+    if (from !== null) setProvenFrom(from);
+  }
   /** Says what was stored, and beside it what the player does: it may not follow, or not yet. */
   const soundSaved = (message: string, saved: DisplayDto, before: DisplaySound) => {
     const from = soundProvenFrom(before, saved, status) ?? provenFrom;
-    setProvenFrom(from);
     toast.success(
       message,
       status === null

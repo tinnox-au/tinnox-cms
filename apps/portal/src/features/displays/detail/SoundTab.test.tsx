@@ -109,13 +109,16 @@ const PUSH: PushContextValue = {
 const ON = { muted: false, volume: 50 };
 const MUTED = { muted: true, volume: 50 };
 
+/** A read of the screen again: what it brings, or nothing new. */
+type Reload = () => DisplayDto | undefined;
+
 /** The page with the screen it holds, as DisplayDetailPage keeps it. */
 function Held({
   sound,
   onReload,
 }: {
   readonly sound: DisplayDto['sound'];
-  readonly onReload: () => void;
+  readonly onReload: Reload;
 }) {
   const [data, setData] = useState({ display: display(sound), site: null });
   return (
@@ -123,7 +126,10 @@ function Held({
       data={data}
       refreshError={null}
       back={{ to: '/screens', label: 'All screens' }}
-      onReload={onReload}
+      onReload={() => {
+        const next = onReload();
+        if (next !== undefined) setData({ display: next, site: null });
+      }}
       onChanged={({ display: next }) => {
         setData({ display: next, site: null });
       }}
@@ -138,7 +144,7 @@ async function open(options: {
   readonly role?: Role;
   readonly licence?: LicenceSummary;
   readonly tab?: string;
-  readonly onReload?: () => void;
+  readonly onReload?: Reload;
 }) {
   if (options.status === 'failed') getDisplayStatus.mockRejectedValue(new Error('no answer'));
   else getDisplayStatus.mockResolvedValue(options.status ?? status(null));
@@ -320,8 +326,31 @@ describe('the Sound tab', () => {
     await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
   });
 
+  it('does not say it either when the answer to the mute was lost', async () => {
+    muteDisplay.mockRejectedValue(
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'The server could not be reached.',
+        fromApi: false,
+      }),
+    );
+    // The server did mute, which the read after the lost answer brings.
+    const screen = await open({
+      sound: ON,
+      status: status('muted'),
+      onReload: () => (muteDisplay.mock.calls.length > 0 ? display(MUTED, at(5)) : undefined),
+    });
+    await headerMute(screen).click();
+    await expect.element(screen.getByRole('switch')).not.toBeChecked();
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'waiting');
+    getDisplayStatus.mockResolvedValue({ ...status('muted'), lastHeartbeatAt: at(30) });
+    await refreshStatus(screen);
+    await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
+  });
+
   it('reads the screen again when an older answer comes last, rather than show it', async () => {
-    const onReload = vi.fn<() => void>();
+    const onReload = vi.fn<Reload>();
     let answerVolume: (saved: DisplayDto) => void = () => undefined;
     patchDisplaySound.mockImplementation((_id, patch) =>
       'volume' in patch
@@ -409,7 +438,7 @@ describe('the Sound tab', () => {
   });
 
   it('reads the screen again when the player follows a change made elsewhere', async () => {
-    const onReload = vi.fn<() => void>();
+    const onReload = vi.fn<Reload>();
     const screen = await open({ sound: MUTED, status: status('muted'), onReload });
     await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
     expect(onReload).not.toHaveBeenCalled();
@@ -419,7 +448,7 @@ describe('the Sound tab', () => {
   });
 
   it('reads it again too when that report was old at first', async () => {
-    const onReload = vi.fn<() => void>();
+    const onReload = vi.fn<Reload>();
     const screen = await open({ sound: MUTED, status: status('muted'), onReload });
     await expect.element(report(screen)).toHaveAttribute('data-case', 'muted');
     getDisplayStatus.mockResolvedValue({ ...status('on'), stale: true });

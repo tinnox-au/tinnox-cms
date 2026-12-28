@@ -79,7 +79,7 @@ The player cannot know whether the television is muted or has speakers, whether 
 
 A change of volume alone is not confirmed: the report carries no volume.
 
-**A report can be too early.** A heartbeat says what the player did before its reply. After "on" and, some seconds later, "mute", the last report may still say `muted` while the screen plays. So a report from before a change proves nothing, and when the last report fits the new setting already, neither does the next one (`soundProvenFrom` in `apps/portal/src/lib/screenSound.ts`). The page that made the change knows this; one that is opened or reloaded in those seconds shows the player's last report.
+**A report can be too early.** A heartbeat says what the player did before its reply. After "on" and, some seconds later, "mute", the last report may still say `muted` while the screen plays. So a report from before a change proves nothing, and when the last report fits the new setting already, neither does the next one (`soundProvenFrom` in `apps/portal/src/lib/screenSound.ts`). A page that is open during the change knows this, also when the answer to the change was lost; one that is opened or reloaded in those seconds shows the player's last report.
 
 ## 4. Several zones
 
