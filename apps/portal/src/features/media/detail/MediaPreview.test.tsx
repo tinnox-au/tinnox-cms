@@ -57,3 +57,16 @@ describe('MediaPreview: a document (CMS-17)', () => {
     await expect.element(screen.getByTestId('media-detail-pages')).not.toBeInTheDocument();
   });
 });
+
+describe('MediaPreview: a video', () => {
+  it('says that screens play it without sound unless theirs is on', async () => {
+    const screen = await render(<MediaPreview media={media(2, 'video')} name="Welcome film" />);
+    await expect
+      .element(
+        screen.getByText(
+          'Starts muted. A screen plays video without sound unless sound is on for that screen.',
+        ),
+      )
+      .toBeVisible();
+  });
+});

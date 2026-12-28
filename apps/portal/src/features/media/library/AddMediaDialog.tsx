@@ -97,8 +97,8 @@ export function AddMediaDialog({
     <p className="tx-small tx-muted">
       JPEG and PNG images, MP4 video (H.264) and PDF documents of up to {maxDocumentPages} pages, up
       to {formatBytes(maxUploadBytes)} per file. Every file is inspected by the server before it can
-      be used, and each page of a PDF becomes an image; video plays muted. Uploads carry on while
-      you stay in the media library. A web page is not uploaded: it is added by its address under{' '}
+      be used, and each page of a PDF becomes an image. Uploads carry on while you stay in the media
+      library. A web page is not uploaded: it is added by its address under{' '}
       <Link to="/media/web-pages">Web pages</Link>.
     </p>
   );

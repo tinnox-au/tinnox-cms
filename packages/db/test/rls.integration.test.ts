@@ -20,6 +20,7 @@ import {
   type Pool,
   databaseOn,
 } from '../src/testing.ts';
+import { scratchDatabase } from '../../../tests/support/scratch-database.ts';
 import {
   actingAs,
   appPool,
@@ -391,7 +392,7 @@ describe('createPool serves tinnox_app only (AG-1.2)', () => {
     // superuser session would act as tinnox_app. The check reads the session only, so any
     // database serves. The administrator connects to another database, where the default does
     // not apply, and first drops what a killed run left.
-    const scratch = 'tinnox_roledefault_test';
+    const scratch = scratchDatabase('tinnox_roledefault_test');
     const admin = new pg.Client({ connectionString: superuserUrl('postgres') });
     await admin.connect();
     try {

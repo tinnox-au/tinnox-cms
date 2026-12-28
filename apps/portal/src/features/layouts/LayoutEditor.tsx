@@ -5,6 +5,7 @@ import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { guidanceText, LAYOUT_ZONES_INTRO } from '../../lib/guidance.ts';
 import { BAND_PERCENT, zoneOverlapLine, zoneSizeLine } from '../../lib/layouts.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
+import { ONE_ZONE_HEARD } from '../../lib/screenSound.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Redo2, Trash, Undo2 } from '../../ui/icons.ts';
@@ -465,6 +466,9 @@ export function LayoutEditor({
               <p className="tx-layout-editor__help" data-testid="layout-main-fact">
                 The main zone speaks for the screen: the screen reports its status from it, and
                 shows Waiting or a fault over the whole screen when it has nothing to play.
+              </p>
+              <p className="tx-layout-editor__help" data-testid="layout-sound-fact">
+                {ONE_ZONE_HEARD}
               </p>
               <p className="tx-layout-editor__help" data-testid="layout-player-fact">
                 Screens need player 0.5.0 or later to show a layout. Reload the player page on each

@@ -116,6 +116,7 @@ function playlist(items: PlaylistDto['items']): PlaylistDto {
 describe('tabs', () => {
   it('opens a known tab from ?tab= and falls back to the overview', () => {
     expect(screenDetailTabOf('canvas')).toBe('canvas');
+    expect(screenDetailTabOf('sound')).toBe('sound');
     expect(screenDetailTabOf('pairing')).toBe('pairing');
     expect(screenDetailTabOf('tags')).toBe('tags');
     expect(screenDetailTabOf(null)).toBe('overview');

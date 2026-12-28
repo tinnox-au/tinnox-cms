@@ -537,7 +537,7 @@ export function durationRuleText(
 ): string {
   return `Images stay on screen for ${secondsText(limits.minImageItemDurationMs)} to ${secondsText(
     limits.maxImageItemDurationMs,
-  )} seconds each, and so do apps, web pages and each page of a document. Videos play muted for their own length.`;
+  )} seconds each, and so do apps, web pages and each page of a document. Videos play for their own length.`;
 }
 
 /** Bounds of the seconds stepper, in whole seconds inside the configured limits. */

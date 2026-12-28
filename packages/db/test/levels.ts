@@ -12,7 +12,8 @@
  * `atLevel` builds a database at a level in its own database, created here and dropped by
  * `drop()`, never the development database or the shared integration-test database: a test that
  * starts from an old level can then never leave the shared database behind. Integration files run
- * one at a time (vitest.config.ts), so they share the one name.
+ * one at a time (vitest.config.ts), so they share the one name, which is each run's own
+ * (tests/support/scratch-database.ts).
  */
 import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -20,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import pg from 'pg';
 import { MIGRATION_FILE_PATTERN, runMigrations, type MigrationResult } from '../src/migrate.ts';
+import { scratchDatabase } from '../../../tests/support/scratch-database.ts';
 import type { Seeder } from './levels/sql.ts';
 import { superuserUrl } from './support.ts';
 
@@ -34,7 +36,10 @@ export const MIGRATIONS = join(
 export const SEEDERS = join(dirname(fileURLToPath(import.meta.url)), 'levels');
 /** The first level main stood at: 0001 to 0004 were merged together in 1c30f10 (D13). */
 export const FIRST_RELEASED_LEVEL = '0004';
-/** The database `atLevel` builds; its name ends in _test, so resetTestDatabase would take it. */
+/**
+ * The database `atLevel` builds, under this run's name for it (scratchDatabase); that ends in _test
+ * too, so resetTestDatabase would take it.
+ */
 export const LEVEL_DATABASE = 'tinnox_migrate_test';
 
 const SEEDER_FILE = /^seed-([0-9]{4})\.ts$/;
@@ -153,14 +158,12 @@ export interface LevelDatabase {
 }
 
 /**
- * Creates `database` afresh (dropping what a crashed run left), with the settings of tinnox_test
- * in infra/postgres/init/01-roles.sh, as tests/e2e/support/database.ts and tests/integration/
- * seed.test.ts create theirs. Nothing is applied yet.
+ * Creates this run's `name` afresh (dropping what a crashed run left), with the settings of
+ * tinnox_test in infra/postgres/init/01-roles.sh, as tests/e2e/support/database.ts and
+ * tests/integration/seed.test.ts create theirs. Nothing is applied yet.
  */
-export async function createLevelDatabase(database = LEVEL_DATABASE): Promise<LevelDatabase> {
-  if (!/^tinnox_[a-z_]+_test$/.test(database)) {
-    throw new Error(`a level database is named tinnox_<purpose>_test, not ${database}`);
-  }
+export async function createLevelDatabase(name = LEVEL_DATABASE): Promise<LevelDatabase> {
+  const database = scratchDatabase(name);
   await asAdministrator(
     `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`,
     `CREATE DATABASE ${database} OWNER tinnox_migrator ENCODING 'UTF8'`,

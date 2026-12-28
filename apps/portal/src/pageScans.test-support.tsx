@@ -1135,6 +1135,8 @@ export const PAGE_SCAN_NAMES: readonly string[] = [
   ...MID_WIDTH_PAGES.flatMap((path) =>
     SCHEMES.map((scheme) => pageScanName(scanOf(path), scheme, { width: MID_WIDTH })),
   ),
+  // The screen page's Sound tab with sound on and refused (pages.a11y.test.tsx).
+  ...SCHEMES.map((scheme) => `page screen, Sound tab (${scheme})`),
   // The licence states (LICENCE_SCANS).
   ...LICENCE_SCANS.flatMap((scan) => SCHEMES.map((scheme) => `page ${scan.name} (${scheme})`)),
   // A Directory in the app editor (DIRECTORY_PAGE_SCANS).

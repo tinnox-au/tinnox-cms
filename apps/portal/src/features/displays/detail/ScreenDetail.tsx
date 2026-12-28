@@ -1,5 +1,5 @@
 import type { DeliveryStatusView, DisplayDto, PairingClaimResponse } from '@tinnox/contracts';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { releaseAll } from '../../../hooks/useDraftSave.ts';
@@ -15,6 +15,7 @@ import {
 } from '../../../lib/screenDetail.ts';
 import { pairAfterwardsText, pairAgainLimit } from '../../../lib/licence.ts';
 import { playbackReportPathFor } from '../../../lib/playbackReport.ts';
+import { muteWords, soundCaseOf, soundIsOn } from '../../../lib/screenSound.ts';
 import {
   useCan,
   useCanOnceGiven,
@@ -23,12 +24,19 @@ import {
 } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { ChartColumn } from '../../../ui/icons.ts';
-import { ButtonLink, ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
+import {
+  ButtonLink,
+  ConfirmDialog,
+  ErrorNotice,
+  useToast,
+  WriteErrorNotice,
+} from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import { useNewTag, useTags } from '../../shared/index.ts';
 import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.tsx';
 import { ContentCard } from './ContentCard.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
+import { MuteButton } from './MuteButton.tsx';
 import { ScreenTabs } from './ScreenTabs.tsx';
 import { SummaryCard } from './SummaryCard.tsx';
 import type { RevokeOrigin, RevokeState, ScreenDetailData } from './types.ts';
@@ -66,9 +74,15 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   // may still make; licence spec 6.1; MIXED_KEY_REMOVALS['screen.pair']): the code form follows
   // `pairing`, revoking `canRevoke`.
   const canRevoke = useCan('screen.pair', 'remove');
+  // Muting is never refused for a licence: `POST /api/displays/:id/mute` of
+  // MIXED_KEY_REMOVALS['screen.setup']. Turning sound on and the volume are changes.
+  const canMute = useCan('screen.setup', 'remove');
+  const canSetUp = useCanOnceGiven('screen.setup');
   const readOnly = {
     details: !useCanOnceGiven('screen.details'),
-    canvas: !useCanOnceGiven('screen.setup'),
+    canvas: !canSetUp,
+    mute: !canSetUp && !canMute,
+    volume: !canSetUp,
     pairing: !useCanOnceGiven('screen.pair'),
     // Putting tags on a screen is part of its details; creating one needs screen.setup.
     tags: !useCanOnceGiven('screen.details'),
@@ -94,9 +108,13 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   );
   const status = useLoad(loadStatus, SCREEN_STATUS_POLL_MS);
   const reloadStatus = status.reload;
+  const reported = status.state.status === 'ready' ? status.state.data : null;
 
   const changed = (next: DisplayDto) => {
-    onChanged({ display: next, site });
+    // Two forms can be on their way at once, and their answers can cross: an older one would put
+    // back what the newer change replaced (a screen shown as muted that is on).
+    if (Date.parse(next.updatedAt) < Date.parse(display.updatedAt)) onReload();
+    else onChanged({ display: next, site });
   };
 
   // ---- Pairing and revoking change the player, so the status is read at once ----
@@ -119,6 +137,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   // ---- Drafts and their saves, kept here so switching tabs keeps both (FCX-03) ----
   const drafts = useScreenDrafts({
     display,
+    status: reported,
     onChanged: changed,
     onTagsStale: tags.reload,
     onPaired: (answer) => {
@@ -128,11 +147,25 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     onReread: afterPlayerChange,
     readOnly,
   });
+
+  // The status is read every 5 s, the screen itself is not. When the player starts to report
+  // something other than the setting shown here, somebody else may have changed it, so the screen
+  // is read again: else this page would wait for a report that never comes, and offer no Mute for
+  // a screen that somebody else turned on.
+  const reportedSound = reported?.reportedSound ?? null;
+  const reportIsStale = reported?.stale ?? true;
+  const rereadIfOther = useEffectEvent(() => {
+    if (reported !== null && soundCaseOf(display.sound, reported, null) === 'waiting') onReload();
+  });
+  useEffect(() => {
+    rereadIfOther();
+  }, [reportedSound, reportIsStale]);
+
   const dirty = drafts.forms.some((draft) => draft.dirty);
   // A tag created in the Tags tab's picker joins the tags draft. Kept here with the other drafts:
   // the tab unmounts when another opens, and the create's answer must still land (FCX-03).
   const newTag = useNewTag(tags, {
-    readOnly: !useCanOnceGiven('screen.setup'),
+    readOnly: !canSetUp,
     onCreated: (created) => {
       if (!drafts.tags.draft.includes(created.id)) {
         drafts.tags.edit([...drafts.tags.draft, created.id]);
@@ -176,6 +209,9 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
 
   const [deleting, setDeleting] = useState<ScreenToDelete | null>(null);
   const canReadReport = useCan('report.read');
+  // Also while it is not known whether sound was turned on: a mute may be repeated at will.
+  const offersMute =
+    canMute && (soundIsOn(display.sound) || drafts.mute.failure?.kind === 'unconfirmed');
 
   return (
     <EditorPage
@@ -183,16 +219,24 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
       back={back}
       drafts={allDrafts}
       actions={
-        // The playback report filtered to this screen (CMS-16, section 8.1).
-        canReadReport ? (
-          <ButtonLink
-            variant="ghost"
-            icon={ChartColumn}
-            to={playbackReportPathFor(display.id)}
-            data-testid="screen-detail-playback-report"
-          >
-            Playback report
-          </ButtonLink>
+        offersMute || canReadReport ? (
+          <>
+            {offersMute && <MuteButton form={drafts.mute} />}
+            {/* The playback report filtered to this screen (CMS-16, section 8.1). */}
+            {canReadReport && (
+              <ButtonLink
+                variant="ghost"
+                icon={ChartColumn}
+                to={playbackReportPathFor(display.id)}
+                data-testid="screen-detail-playback-report"
+              >
+                {/* Beside Mute, a phone has no room for both names and "Unsaved changes". */}
+                <span className={offersMute ? 'tx-visually-hidden-phone' : undefined}>
+                  Playback report
+                </span>
+              </ButtonLink>
+            )}
+          </>
         ) : undefined
       }
       status={
@@ -205,7 +249,19 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     >
       <div className="tx-stack">
         {refreshError !== null && (
-          <ErrorNotice error={refreshError} title="The screen could not be refreshed" />
+          <ErrorNotice
+            error={refreshError}
+            title="The screen could not be refreshed"
+            onRetry={onReload}
+          />
+        )}
+        {/* The header's Mute works on every tab; the Sound tab shows its failure itself. */}
+        {tab !== 'sound' && (
+          <WriteErrorNotice
+            failure={drafts.mute.failure}
+            {...muteWords(drafts.mute.draft)}
+            onDismiss={drafts.mute.dismissFailure}
+          />
         )}
         <div className="tx-editor tx-editor--even tx-screen-detail" data-testid="screen-detail">
           <div className="tx-screen-detail__aside">
@@ -262,6 +318,8 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               revoke={revoke?.origin === 'pairing' ? revoke : null}
               onDismissRevoke={dismissRevoke}
               pairingReadOnly={readOnly.pairing}
+              soundReadOnly={!canSetUp}
+              canMute={canMute}
               canRevoke={canRevoke}
             />
           </div>
