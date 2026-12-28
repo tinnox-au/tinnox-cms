@@ -241,6 +241,40 @@ describe('MediaLibrary: Add to playlist', () => {
     await expect.element(screen.getByRole('heading', { name: 'Playlist editor' })).toBeVisible();
   });
 
+  it.each(['list', 'grid'])(
+    'keeps the place in a long %s, reads the list again and leaves a hidden file ticked',
+    async (view) => {
+      const posters = Array.from({ length: 8 }, (_, index) =>
+        media(index, 'image', {
+          id: `bbbbbbb${index}-1111-4111-8111-111111111111`,
+          name: `Poster ${index}`,
+        }),
+      );
+      const { screen, box, bar, save } = await selectFiles([image, video, ...posters]);
+      if (view === 'grid') await screen.getByRole('radio', { name: 'Grid' }).click();
+      const last = box(posters.at(-1)!);
+      await last.click();
+      await expect.element(bar).toMatchTextContent('3 selected');
+      // The search hides Ad: it is not in the count or the save, and stays ticked.
+      await screen.getByTestId('media-library-search').fill('r');
+      await expect.element(bar).toMatchTextContent('2 selected');
+      const page = document.querySelector('main')!;
+      page.style.paddingBlockEnd = '2000px';
+      last.element().scrollIntoView({ block: 'start' });
+      const place = window.scrollY;
+      expect(place).toBeGreaterThan(0);
+      const reads = listMedia.mock.calls.length;
+      await save();
+      await expect.element(bar).not.toBeInTheDocument();
+      await expect.element(last).toHaveFocus();
+      expect(window.scrollY).toBe(place);
+      await expect.poll(() => listMedia.mock.calls.length).toBeGreaterThan(reads);
+      await screen.getByTestId('media-library-search').fill('');
+      await expect.element(bar).toMatchTextContent('1 selected');
+      await expect.element(box(video)).toBeChecked();
+    },
+  );
+
   it('explains how many files block the entire selection on the focusable button', async () => {
     const checking = media(4, 'image', { status: 'processing' });
     const failed = media(5, 'video', { status: 'failed' });

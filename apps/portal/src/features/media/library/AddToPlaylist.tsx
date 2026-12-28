@@ -108,14 +108,17 @@ export function AddToPlaylist({ target, onClose, onAdded, onReread }: AddToPlayl
       open={target !== null}
       onClose={onClose}
       returnFocus={() => {
-        // The bar goes away on success. Find an added file on this page of the list or grid.
-        for (const file of files) {
-          const box = libraryRow(file.id)?.querySelector<HTMLInputElement>(
-            'input[type="checkbox"]',
-          );
-          if (box) return box;
-        }
-        return elementByTestId('media-library-add')();
+        // The bar goes away on success. Keep the person's place, as its Clear does: the last
+        // added file on view, else the last one on this page of the list or grid.
+        const boxes = files.flatMap(
+          (file) => libraryRow(file.id)?.querySelector('input[type="checkbox"]') ?? [],
+        );
+        const onView = boxes.filter((box) => {
+          const { top, bottom } = box.getBoundingClientRect();
+          return top >= 0 && bottom <= window.innerHeight;
+        });
+        const box = onView.at(-1) ?? boxes.at(-1);
+        return box instanceof HTMLElement ? box : elementByTestId('media-library-add')();
       }}
       title="Add to playlist"
       description={
