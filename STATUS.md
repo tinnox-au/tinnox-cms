@@ -331,7 +331,7 @@ from: CMS-4
 - 7 Dec: 7 Dec, seen from CMS-14 CI: apps/player-supervisor/src/launcher/launcher.test.ts has a flaky timing test that failed the quality job on PR 113 (which does not touch it) and passed on rerun; reported as also failing on main at times.
 
 ### CMS-45
-due: 19 Dec 2026
+due: 9 Jan 2027
 from: CMS-32
 
 **Notes**
