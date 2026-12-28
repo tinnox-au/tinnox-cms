@@ -125,7 +125,9 @@ export function MediaPreview({ media, name }: MediaPreviewProps) {
           <StatusPill tone={status.tone}>{status.label}</StatusPill>
         </span>
         {media.status === 'ready' && media.kind === 'video' && (
-          <span>Starts muted. Screens always play video without sound.</span>
+          <span>
+            Starts muted. A screen plays video without sound unless sound is on for that screen.
+          </span>
         )}
         {media.status === 'processing' &&
           (media.kind === 'document' ? (

@@ -18,6 +18,7 @@ import { AlertsTab } from './AlertsTab.tsx';
 import { CanvasTab } from './CanvasTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
 import { PairingTab } from './PairingTab.tsx';
+import { SoundTab } from './SoundTab.tsx';
 import type { RevokeState } from './types.ts';
 import { TagsTab } from './TagsTab.tsx';
 import type { ScreenDrafts } from './useScreenDrafts.ts';
@@ -44,10 +45,20 @@ export interface ScreenTabsProps {
   readonly onReloadStatus: () => void;
   readonly tags: TagsResource;
   /**
-   * The drafts of the Canvas, Pairing, Tags, Working hours and Alerts tabs with their saves,
+   * The drafts of the Canvas, Sound, Pairing, Tags, Working hours and Alerts tabs with their saves,
    * kept by the page (FCX-03). Each is read-only for a role that may not change it.
    */
-  readonly drafts: Pick<ScreenDrafts, 'canvas' | 'pairing' | 'tags' | 'workingHours' | 'alerts'>;
+  readonly drafts: Pick<
+    ScreenDrafts,
+    | 'canvas'
+    | 'mute'
+    | 'volume'
+    | 'soundProvenFrom'
+    | 'pairing'
+    | 'tags'
+    | 'workingHours'
+    | 'alerts'
+  >;
   /** A tag being created in the Tags tab's picker, kept by the page with the drafts. */
   readonly newTag: NewTagForm;
   /** The answer of the last pairing claim that went through, kept by the page. */
@@ -60,6 +71,10 @@ export interface ScreenTabsProps {
    * the Pairing tab shows no code form.
    */
   readonly pairingReadOnly: boolean;
+  /** The member may not turn sound on or change the volume (`screen.setup`; `useCanOnceGiven`). */
+  readonly soundReadOnly: boolean;
+  /** The member may mute the screen, which a read-only organisation still may. */
+  readonly canMute: boolean;
   /** The member may revoke the player or cancel a pending pairing (a removal). */
   readonly canRevoke: boolean;
 }
@@ -110,6 +125,19 @@ function TabContent(props: ScreenTabsProps) {
       );
     case 'canvas':
       return <CanvasTab display={props.display} form={props.drafts.canvas} />;
+    case 'sound':
+      return (
+        <SoundTab
+          sound={props.display.sound}
+          provenFrom={props.drafts.soundProvenFrom}
+          status={props.status}
+          onReloadStatus={props.onReloadStatus}
+          mute={props.drafts.mute}
+          volume={props.drafts.volume}
+          readOnly={props.soundReadOnly}
+          canMute={props.canMute}
+        />
+      );
     case 'pairing':
       return (
         <PairingTab

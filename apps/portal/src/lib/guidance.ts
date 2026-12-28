@@ -241,6 +241,18 @@ export const SCREEN_ALERT_ADDRESSES: Guided = {
   otherwise: 'An Admin or Owner chooses who receives them.',
 };
 
+/** The Sound tab: the player reports that sound is on, which is no proof that anybody hears it. */
+export const SOUND_REPORTED_ON: Guided = {
+  fact: 'TINNOX CMS cannot tell whether anybody hears it.',
+  action: 'Check the screen’s speakers and its own volume.',
+};
+
+/** The Sound tab: a Linux device whose image has no sound (docs/sound-on-screens-design.md 9). */
+export const DEVICE_WITHOUT_SOUND: Guided = {
+  fact: 'This device’s system image cannot play sound yet.',
+  action: 'Contact TINNOX.',
+};
+
 /** The playlist editor's Details card, after when it was saved. */
 export const PLAYLIST_SAVE_REPLACES: Guided = {
   fact: '',

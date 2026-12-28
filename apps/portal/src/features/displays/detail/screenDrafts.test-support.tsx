@@ -25,6 +25,7 @@ export function WithScreenDrafts({
 }) {
   const drafts = useScreenDrafts({
     display,
+    status: null,
     onChanged,
     onTagsStale: () => undefined,
     onPaired: () => undefined,
@@ -36,6 +37,8 @@ export function WithScreenDrafts({
       tags: readOnly,
       workingHours: readOnly,
       alerts: readOnly,
+      mute: readOnly,
+      volume: readOnly,
     },
   });
   return <>{children(drafts)}</>;

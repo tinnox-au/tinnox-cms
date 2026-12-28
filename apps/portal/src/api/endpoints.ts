@@ -65,6 +65,7 @@ import {
   type DisplayCreateInput,
   type DisplayDto,
   type DisplayPatch,
+  type DisplaySound,
   type EmergencyDetail,
   type EmergencyListResponse,
   type EmergencyTriggerRequest,
@@ -218,6 +219,10 @@ export interface Endpoints {
     from: Pick<DisplayDto, 'id' | 'workingHours'>,
     patch: ChangedFields<Pick<DisplayPatch, 'workingHours'>>,
   ): Promise<DisplayDto>;
+  /** The screen's sound: `muted`, `volume` or both. No push: the player takes it as it reports. */
+  patchDisplaySound(id: string, patch: ChangedFields<DisplaySound>): Promise<DisplayDto>;
+  /** Mutes the screen. Its own route, because it works after the licence has lapsed too. */
+  muteDisplay(id: string): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -547,6 +552,15 @@ export function createEndpoints(client: ApiClient): Endpoints {
         { method: 'PATCH', path: ROUTES.display(from.id), body },
         DisplayDtoSchema,
       );
+    },
+    patchDisplaySound(id, patch) {
+      return client.request(
+        { method: 'PATCH', path: ROUTES.displaySound(id), body: patch },
+        DisplayDtoSchema,
+      );
+    },
+    muteDisplay(id) {
+      return client.request({ method: 'POST', path: ROUTES.displayMute(id) }, DisplayDtoSchema);
     },
     claimPairing(displayId, code) {
       return client.request(

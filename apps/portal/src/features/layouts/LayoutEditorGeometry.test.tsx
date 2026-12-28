@@ -75,6 +75,11 @@ describe('LayoutEditor: zone edges, zone actions and Undo (layout canvas editor 
       expect(under(screen.getByTestId('layout-zone-0').element(), top.element())).toBe(true);
       const band = screen.getByTestId('layout-band-percent').element();
       expect(under(screen.getByTestId('layout-main-fact').element(), band)).toBe(true);
+      const sound = screen.getByTestId('layout-sound-fact');
+      expect(under(sound.element(), band)).toBe(true);
+      expect(sound.element().textContent).toMatch(
+        /^On a screen with sound on, one zone .* is heard/,
+      );
       expect(under(screen.getByTestId('layout-player-fact').element(), band)).toBe(true);
     },
   );

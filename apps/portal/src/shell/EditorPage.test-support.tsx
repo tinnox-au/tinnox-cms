@@ -28,7 +28,9 @@ export function EditorPageFrame({
       {status !== undefined && <div data-testid="editor-page-status">{status as ReactNode}</div>}
       {actions !== undefined && <div data-testid="editor-page-actions">{actions as ReactNode}</div>}
       <InsideEditorPage value>
-        <main>{children}</main>
+        <main id="main" tabIndex={-1}>
+          {children}
+        </main>
       </InsideEditorPage>
       {guarded.length > 0 && <DraftLeaveGuard drafts={guarded} />}
     </>

@@ -1,4 +1,12 @@
-import type { DisplayDto, PairingClaimResponse, Rotation, WorkingHours } from '@tinnox/contracts';
+import type {
+  DeliveryStatusView,
+  DisplayDto,
+  DisplaySound,
+  PairingClaimResponse,
+  Rotation,
+  WorkingHours,
+} from '@tinnox/contracts';
+import { useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { assignedContent, assignmentPatch, type ContentRef } from '../../../lib/assignedContent.ts';
@@ -23,6 +31,7 @@ import {
   storedCanvasFields,
   type CanvasFields,
 } from '../../../lib/screenDetailCanvas.ts';
+import { soundProvenFrom, soundReport, soundSavedText } from '../../../lib/screenSound.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
 import { tagDeltaBetween } from '../../../lib/tagColours.ts';
 import { useRefreshSession } from '../../../session/AuthenticatedSession.tsx';
@@ -50,6 +59,12 @@ export type ContentForm = DraftSave<ContentRef | null>;
 /** The Pairing tab: the code as typed, sent as the normalised code. */
 export type PairingForm = DraftSave<string, string>;
 
+/** Whether the screen is muted: set and sent in one press, by the header's Mute or the Sound tab. */
+export type MuteForm = DraftSave<boolean>;
+
+/** The Sound tab's volume, 0 to 100: sent when the slider is let go. */
+export type VolumeForm = DraftSave<number>;
+
 /** The drafts of the screen page. */
 export interface ScreenDrafts {
   readonly details: DetailsForm;
@@ -59,6 +74,11 @@ export interface ScreenDrafts {
   readonly alerts: DraftSave<AlertsDraft>;
   readonly content: ContentForm;
   readonly pairing: PairingForm;
+  /** Two forms, so that a volume on its way never holds back a mute. */
+  readonly mute: MuteForm;
+  readonly volume: VolumeForm;
+  /** From when on a report proves the last change of the sound shown here (lib/screenSound.ts). */
+  readonly soundProvenFrom: number | null;
   /**
    * The five forms with a Save of their own: the ones the header calls "Unsaved changes". A
    * picked content or a typed code is not, as before: leaving asks only while it is being sent.
@@ -79,11 +99,15 @@ export interface ScreenDrafts {
     DraftSave<AlertsDraft>,
     ContentForm,
     PairingForm,
+    MuteForm,
+    VolumeForm,
   ];
 }
 
 export interface ScreenDraftsOptions {
   readonly display: DisplayDto;
+  /** What the player last reported, or null while that is not known: said with a saved sound. */
+  readonly status: DeliveryStatusView | null;
   /** Puts a save's answer in the page's data, from where `display` comes. */
   readonly onChanged: (display: DisplayDto) => void;
   /** Reads the organisation's screen tags again: a save may have met a deleted tag. */
@@ -104,6 +128,9 @@ export interface ScreenDraftsOptions {
     readonly tags: boolean;
     readonly workingHours: boolean;
     readonly alerts: boolean;
+    /** The member may neither turn sound on nor mute. */
+    readonly mute: boolean;
+    readonly volume: boolean;
   };
 }
 
@@ -131,6 +158,11 @@ const contentDiffers = (draft: ContentRef | null, display: DisplayDto) => {
   const now = assignedContent(display);
   return draft?.kind !== now?.kind || draft?.id !== now?.id;
 };
+const mutedOf = (display: DisplayDto): boolean => display.sound.muted;
+const mutedDiffers = (muted: boolean, display: DisplayDto) => muted !== display.sound.muted;
+const volumeOf = (display: DisplayDto): number => display.sound.volume;
+const volumeDiffers = (volume: number, display: DisplayDto) => volume !== display.sound.volume;
+
 // A pairing code is not part of the screen: nothing is stored, and a claim that went through
 // leaves the field empty again.
 const NO_CODE = '';
@@ -146,6 +178,7 @@ const codeTyped = (code: string) => code.trim() !== '';
  */
 export function useScreenDrafts({
   display,
+  status,
   onChanged,
   onTagsStale,
   onPaired,
@@ -318,6 +351,75 @@ export function useScreenDrafts({
     },
   });
 
+  // Kept from the screen as it is shown, not from the answer of a save: after a lost answer the
+  // change comes with the next read of the screen.
+  const [previous, setPrevious] = useState(display);
+  const [provenFrom, setProvenFrom] = useState<number | null>(null);
+  if (previous !== display) {
+    setPrevious(display);
+    const from = soundProvenFrom(previous.sound, display, status);
+    if (from !== null) setProvenFrom(from);
+  }
+  /** Says what was stored, and beside it what the player does: it may not follow, or not yet. */
+  const soundSaved = (message: string, saved: DisplayDto, before: DisplaySound) => {
+    const from = soundProvenFrom(before, saved, status) ?? provenFrom;
+    toast.success(
+      message,
+      status === null
+        ? undefined
+        : {
+            detail: `${soundReport(saved.sound, status, { provenFrom: from, mayAct: true }).title}.`,
+          },
+    );
+  };
+
+  // The sound is no part of a publication, so neither form refreshes the push plan. Each is a pick
+  // sent as it is made, compared with what the page showed (`base`), and what is shown after a
+  // failure is what is stored.
+  const mute = useDraftSave({
+    name,
+    saved: display,
+    draftOf: mutedOf,
+    isDirty: mutedDiffers,
+    readOnly: readOnly.mute,
+    guard: 'pending',
+    save: ({ base, draft }: Submitted<DisplayDto, boolean, void>) =>
+      // Muting has a route of its own, which a lapsed licence does not refuse.
+      draft
+        ? api.muteDisplay(base.id)
+        : sendChanges(
+            patchOf({ muted: base.sound.muted }, { muted: draft }),
+            (patch) => api.patchDisplaySound(base.id, patch),
+            base,
+          ),
+    onSaved: (saved, { base }) => {
+      onChanged(saved);
+      soundSaved(soundSavedText(saved.sound), saved, base.sound);
+    },
+    reread: onReread,
+  });
+
+  const volume = useDraftSave({
+    name,
+    saved: display,
+    draftOf: volumeOf,
+    isDirty: volumeDiffers,
+    readOnly: readOnly.volume,
+    guard: 'pending',
+    save: ({ base, draft }: Submitted<DisplayDto, number, void>) =>
+      sendChanges(
+        patchOf({ volume: base.sound.volume }, { volume: draft }),
+        (patch) => api.patchDisplaySound(base.id, patch),
+        base,
+      ),
+    onSaved: (saved, { base }) => {
+      onChanged(saved);
+      // The volume can turn sound on too, from 0, so this says what the player does as well.
+      soundSaved(`Volume saved: ${String(saved.sound.volume)}`, saved, base.sound);
+    },
+    reread: onReread,
+  });
+
   return {
     details,
     canvas,
@@ -326,7 +428,10 @@ export function useScreenDrafts({
     alerts,
     content,
     pairing,
+    mute,
+    volume,
+    soundProvenFrom: provenFrom,
     forms: [details, canvas, tags, workingHours, alerts],
-    all: [details, canvas, tags, workingHours, alerts, content, pairing],
+    all: [details, canvas, tags, workingHours, alerts, content, pairing, mute, volume],
   };
 }

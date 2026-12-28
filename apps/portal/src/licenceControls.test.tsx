@@ -299,6 +299,7 @@ const NOTHING_EDITED = 'This organisation is read-only, so nothing here can be e
 const DETAILS_NOTE = 'Editors change the screen’s name and description.';
 const TAB_NOTES = [
   ['Canvas', 'Editors change the canvas.'],
+  ['Sound', 'Editors change this screen’s sound.'],
   ['Pairing', 'Editors pair and revoke players.'],
   ['Tags', 'Editors change this screen’s tags.'],
   ['Working hours', 'Editors change working hours.'],
