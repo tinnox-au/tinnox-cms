@@ -260,6 +260,7 @@ from: CMS-1
 - 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
 - 28 Dec: Agreed for the outside agent's part: check the portal by accessibility tree and keyboard, at most 10 small fixes (branch outsource/cms-6-screen-reader-check). A person's VoiceOver or NVDA pass stays open here.
 - 28 Dec: Review of pull request 425: ten keyboard and live-message fixes hold. Clear on the lists now keeps the person's place, on Playlists too. 37 smaller observations are listed in the pull request. A person's VoiceOver or NVDA pass stays open.
+- 28 Dec: Keyboard and live-message fixes merged in pull request 425. What is left: a person's VoiceOver or NVDA pass, and the open observations listed there.
 
 ### CMS-17
 
