@@ -10,7 +10,7 @@ import type { DeepReadonly } from './wayfinding-checked.ts';
 import { inPolygon } from './wayfinding-metres.ts';
 
 /** Areas that hold many places: standing in one does not make it the place's own room. */
-const SHARED_AREAS: readonly WayfindingAreaKindV2[] = [
+export const WAYFINDING_SHARED_AREAS: readonly WayfindingAreaKindV2[] = [
   'corridor',
   'lobby',
   'building',
@@ -136,7 +136,7 @@ export function wayfindingRoomsLeftPublic(
     const drawn = nameOf(room);
     const ofName = drawn === null ? undefined : named.get(onLevel(level, drawn));
     if (ofName?.findIn(room, ({ properties }) => properties.audience === 'public')) return [];
-    const holds = !SHARED_AREAS.includes(kind);
+    const holds = !WAYFINDING_SHARED_AREAS.includes(kind);
     const place =
       ofName?.findIn(room, (one) => changed.has(one)) ??
       (holds ? here.findIn(room, (one) => changed.get(one)?.oldName === drawn) : undefined) ??
@@ -294,7 +294,7 @@ export function wayfindingRoomsFollowing(
     const { level, kind } = room.properties;
     const drawn = nameOf(room);
     const found = { place, room, inside: inside(place, room) };
-    const shared = SHARED_AREAS.includes(kind);
+    const shared = WAYFINDING_SHARED_AREAS.includes(kind);
     const [places, areas] = [
       placesNamed.get(onLevel(level, drawn)) ?? 0,
       roomsNamed.get(onLevel(level, drawn)) ?? 0,
@@ -323,7 +323,7 @@ export function wayfindingRoomsFollowing(
 
   for (const room of shown.size + addedOn.size === 0 ? [] : after.areas.features) {
     const { level, audience, kind } = room.properties;
-    if (audience !== 'hidden' || SHARED_AREAS.includes(kind)) continue;
+    if (audience !== 'hidden' || WAYFINDING_SHARED_AREAS.includes(kind)) continue;
     const here = shownOn.get(level);
     const drawn = nameOf(room);
     const place =

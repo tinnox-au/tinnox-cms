@@ -2653,7 +2653,7 @@ The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift,
 
 **Known limits.**
 
-- **Until the second pull request of CMS-244, a place is judged by its point, not by its shape.** A shop that wraps a corner, or stands on both sides of a path, can be said to be on one side when part of it is on another. The graph the directions read holds no outlines; the second pull request brings them. CMS-244 stays open until both are in, and both go in before the next player release and before any customer's map. In the two invented centres no sentence is wrong for this: of 23,127 public sentences, 21,793 name a place with a room, and each of those rooms lies wholly on the side that is said.
+- In this first pull request a place is judged by its point, not by its shape. 14.68, the second pull request of CMS-244, reads the shape. Both go in before the next player release and before any customer's map.
 - A door that is not for everyone is known by hiding it, or by English words in its name. One called only "Door 7" is taken for an exit.
 - It is as true as the map: a place drawn on the wrong side of a path gives the wrong side.
 - A fork 1 to 5 m on, and a path drawn near but not joined, are treated as directions already treat them: the fork is said when the person comes to it, and the path is not a way out.
@@ -2663,6 +2663,96 @@ The demo centre's 2,665 walking steps were 2,048 after stairs, 255 after a lift,
 **On kiosks** the sentence shows after the next player release. No version number is changed here.
 
 **Not verified:** a person who follows the directions without the map, a screen reader, and a real building's map.
+
+No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
+
+### 14.68 The way to set off reads a shop's shape (CMS-244, second part, 28 December 2026)
+
+**Asked for.** The review of 14.67: a shop that wraps a corner, or stands on both sides of a path, could be said to be on one side by its point while part of it is on another. Built by Opus 5.6.
+
+**What changed.** Where the map draws rooms that could be the place's own, all of every one of them is judged, not only the place's point:
+
+- on the route's way, all of each room must be on the hand that is said, or no wider than "ahead" and "behind" are (30 degrees each way);
+- on every other visible way out, no part of any wall of any of them may be where a person could say the same.
+
+For one thing at one step, a room can only take the sentence away: the point must have told the way first. The next thing near is then tried, by the order of 14.67, and if none fits the step keeps `needsMap` and its old sentence. For the directions as a whole that is not so: a name that is not said at one step is free at a later one. When a room takes Hats from step 1, step 3 may say Hats Outlet, which 14.67 left out as too like it; that sentence is judged by itself and is true. The way itself, its distance and its turns never depend on a room.
+
+**Which rooms could be a place's own.** The format does not say, so it is worked out. These are judged together, so that a match in doubt makes the directions more careful, never less:
+
+1. of the rooms it stands in, those with its name; where none has it, all of them, whoever else stands there;
+2. every room of its name that comes within 25 m of the person (`setOffAloneM`), wherever the place's point is. The 25 m are measured from where the person sets off on that level, which is the first point of the route there, to the nearest point of the room's bounds, a box drawn north to south: never further than the room itself;
+3. for a place with none by rule 1, the only room of its name on the level at any distance, when no other place there has that name (a shop whose point is in the corridor, at its door).
+
+A room of the name elsewhere never takes the place of the room the place stands in: a shop Shoes that stands in a room Hall is judged by Hall, with a room Shoes far away or without it. Before the review of this part only one sure room was judged. One shop drawn as two rooms, and a shop whose point stood in a kiosk, a niche or an atrium inside it, were then judged by the point or by the wrong room, and could be said of the wrong way. The second review found one more: a room was passed over when another place stood in it too, so that a cash machine in a shop's unnamed room, or a neighbour 3 cm behind a wall, brought back a sentence that was false of the room.
+
+A place within 5 cm of a wall stands in the room, also of the wall of a hole. Corridors, lobbies, buildings, yards and car parks are never a place's own room. Of a room with a hole, the outer edge is judged.
+
+**When no room could be its own, the place is judged by its point, as in 14.67.** How often that is, for what the public sees:
+
+| Map | Places | With a room | No room, on a level that has rooms | No room, on a level with none but shared areas |
+|---|---|---|---|---|
+| Demo centre | 120 | 56 | 33 | 31 |
+| Older centre | 147 | 83 | 33 | 31 |
+| Yard | 6 | 0 | 0 | 6 |
+| Building fixture | 7 | 1 | 1 | 5 |
+| Two-level test map | 7 | 0 | 0 | 7 |
+
+No place stands in a room without its name that another place stands in too. The 33 are 25 parking places, 3 entrances, 2 cash machines, an information desk, a defibrillator and a first aid point.
+
+**Leaving the sentence out where the level has rooms and the place matched none** was considered and is not done. For places it would change nothing in the five maps: every place a sentence names has a room. In a real map it would silence cash machines and desks, which have no room to draw. For "the exit", a door and not a place, it would take away 2,678 of the 46,531 sentences.
+
+**What the public may not see** does not exist for a public answer: a hidden room is no outline, and a hidden room or place does not change which other rooms are judged, nor what is left of the limits below. 71,544 routes gave the same steps from the whole map and from the map with everything hidden taken out.
+
+**Routes and steps are the same.** On every route of the five maps, for the public and the organisation, on foot, step-free and by car (158,512 routes, 1,129,606 steps), every step is equal to 14.67's. No sentence was dropped: the invented centres have no shop that wraps a corner beside a path.
+
+**The work on rooms is bounded, whatever the map.** The limits are counts, not time, so the same route reads the same on every device, and the second time as the first. Past a limit the thing is left out as a way to set off; no turn is lost.
+
+| Limit | Value |
+|---|---|
+| Rooms whose bounds hold the place | 32 |
+| For all directions of one route: 25,000 for each thing looked closer at, and 1 for each corner of its rooms from each point it is judged from | 500,000 |
+
+So one route looks closer at 20 things at most. That is also how often it reads walls to find the rooms a place stands in: each corner of the level a few times for each place, of the 100,000 the format allows, and only the first time, for the answer is kept with the graph. A thing is paid for before it is compared with the paths of its level, which is what costs most where many shops are near.
+
+Processor time for one route's directions, on maps the checker accepts, on this computer:
+
+| Map | 14.67 | One sure room, first / later | Now, first / later |
+|---|---|---|---|
+| A U-shaped room of 5,000 corners, 2,000 places in its yard, 50 shops near | 9 ms | 43,700 / 7 ms | 58 / 42 ms |
+| The same room and one shop | 0.4 ms | 34 / 27 ms | 36 / 24 ms |
+| A room of 90,000 corners and one shop | 0.3 ms | 388 / 384 ms | 12 / 0.3 ms |
+| A room of 90,000 corners, 5,000 places, 50 shops near | 10 ms | not finished in minutes | 79 / 11 ms |
+| 1,000 shops within 5 m, each in a room that does not fit, 60,000 path points on the level | 350 ms | 590 / 340 ms | 450 / 420 ms |
+
+Tests hold the limits by counting the corners read, the angles and the distances worked out, not by time.
+
+**Time and memory on a large ordinary map.** Worked out when directions first need it, and kept with the graph; building the graph does none of it. Measured on one floor of 9,000 shops with 8 corners each (19,906 features, just under the format's 20,000), medians of three runs on a busy computer:
+
+| | Node | Chromium |
+|---|---|---|
+| Building the graph | 13 to 14 ms | 9 to 10 ms |
+| Directions as in 14.67 | 3.4 to 4.2 ms | 2.4 ms |
+| The first directions on a graph | 13 to 15 ms | 12 ms |
+| Later directions | 3.3 to 4.0 ms | 2.5 to 2.6 ms |
+| Memory kept after the first | 3.2 MB | 1.2 to 1.5 MB |
+
+**Tests.** Fixed examples for a long front, a shop round a corner, one on both sides of a path, a shop drawn as two rooms, a shop whose point stands in another area (with no name, with another name, with another place in it), a shape with a hole, a set-off point inside a shape, a wall another way goes in through, a room shared with others and a hidden room. The judge of 14.67 draws rooms too, with the thing's name, another or none, and a second room of the name now and then; it reads their walls every 25 cm. With the rules as they are now 120,000 drawings passed, and 60,000 more turned, mirrored or without what is hidden. It found two faults while this was built, both corrected: a place exactly on a wall was in the room on one side and not on the other, and a long wall could pass between two of its corners.
+
+Each rule and limit of this part was taken out or changed in turn, 82 faults, and a fixed example failed for each. That was not so before the reviews: which rooms count, the 30 degrees, the first metres, the view from the path, the 5 cm, a hole's wall, the second of two rooms, a hidden place of the same name, and what is paid for and when were held only by the drawn maps, or by nothing. With rooms drawn fewer sentences are said, so the property test's floors are lower than 14.67's: 60 judged, 3 with a room and 25 turned, against means of 112, 21 and 60 over 300 runs.
+
+**Known limits.**
+
+- A place with no room is still judged by its point.
+- A kiosk or a cash machine in a hall that is drawn as a room, and not as a lobby or a corridor, is judged by the whole hall, and so is rarely named: the step keeps the map. A map maker who draws the hall as a lobby gets the sentence back.
+- Where a room with the shop's name stands inside a room without it, only the named one is judged.
+- A lift or stairs drawn as a room that touches or surrounds the point where the person steps out loses its own sentence, because a wall underfoot is on every side. That is never false. But "with the lift behind you" is the main sentence of 14.67, and on a real or an imported map it may then be rare. To be looked at on the first real map.
+- A room with more corners than the limits allow silences its shop.
+- The limits are for the work on rooms. Finding what is near compares names pair by pair, as in 14.67: with 2,000 shops within 10 m that is about a second for each route. Not changed here.
+- The room is as true as the map. The other limits of 14.67 stand.
+
+**On kiosks** this shows after the next player release, with 14.67. No version number is changed here.
+
+**Not verified:** a real building's map, and the time and memory on a phone or a kiosk's own computer.
 
 No migration, grant, route of the API, residual, allow-list entry, shortcut, dependency, manifest or format field.
 
@@ -2682,3 +2772,21 @@ No migration, grant, route of the API, residual, allow-list entry, shortcut, dep
 **Tests.** The matching as a function of its own, and the editor in Chromium with invented plans: the controls by keyboard, touch as the browser emulates it, and accessibility scans in light and dark. One test holds that choosing, moving and turning a picture sends nothing, stores nothing and changes nothing, and that a save after it holds only the place that was moved; it failed with each of four faults put in on purpose.
 
 **Not tested:** a real phone, a screen reader, Safari, Firefox, and a picture of the full 8192 by 8192 pixels.
+
+### 14.70 How often a map's links are opened, by day (CMS-219, 28 December 2026)
+
+**What a member does.** "Opens by day", from Links on a map: the opens of each link for each day, most recent day first, for a range the member chooses, and the same as a CSV file. It starts with today and the 29 days before it. Only days with opens are listed. A revoked link keeps the opens it had. Pull request 418.
+
+**Nothing new is collected.** It reads the daily counts there were (W8 b, section 6.3), a day being the site's day, or UTC for a map without a site. No link's token, no address, and nothing about who opened it. Reading writes no audit row.
+
+**Who.** Every signed-in member who may see the list of links, Viewers too, also when editing Wayfinding is switched off. Another organisation's map gives the same 404 as a map that was never there.
+
+| Limit | Value |
+|---|---|
+| Range | 92 days, both dates included |
+| Rows | 5,000; past it the report is refused whole, so that a file is always complete |
+| Requests, for each member and each of the two addresses | 30 a minute, and two at the same time in one API process |
+
+**Tests.** Isolation between organisations, the roles, the limits of days and rows, a revoked link, a label that a spreadsheet would read as a formula, and the page in its states in light and dark.
+
+**Not tested:** a real phone, a screen reader, the file in a spreadsheet program, and load, also across several API processes.
