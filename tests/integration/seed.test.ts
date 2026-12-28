@@ -8,9 +8,9 @@
  * audit row (docs/licence-phase-1-build-spec.md section 8): the development_seed exemption does
  * not cover licences.
  *
- * Each case uses its own database, tinnox_seedcheck_test, never the shared integration-test
- * database: the seed's organisation ids are fixed and membership.oidc_sub is unique, so its
- * rows would outlive this file there. The subjects are fresh for each run.
+ * Each case uses this run's own tinnox_seedcheck_test (scratchDatabase), never the shared
+ * integration-test database: the seed's organisation ids are fixed and membership.oidc_sub is
+ * unique, so its rows would outlive this file there. The subjects are fresh for each run.
  */
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -26,9 +26,10 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { IdpDirectory } from '../../scripts/lib/idp.ts';
 import { licenceEnd } from '../../scripts/lib/provision.ts';
+import { scratchDatabase } from '../support/scratch-database.ts';
 import { repoRoot } from './support.ts';
 
-const SEED_DB = 'tinnox_seedcheck_test';
+const SEED_DB = scratchDatabase('tinnox_seedcheck_test');
 /** The seed's fixed organisation ids (scripts/seed.ts, SEED). */
 const PRIMARY_ORG = '10000000-0000-4000-8000-000000000001';
 const SECOND_ORG = '20000000-0000-4000-8000-000000000001';
