@@ -7,7 +7,7 @@ import { HEADERS, type WayfindingVersionDto } from '@tinnox/contracts';
 import { wayfindingMapMetres } from '@tinnox/domain';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { userEvent, type Locator } from 'vitest/browser';
+import { page as browserPage, userEvent, type Locator } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import {
   emulateColorScheme,
@@ -1237,6 +1237,25 @@ describe('a floor plan under the drawing', () => {
     expect(image.getAttribute('transform')).toBe(original);
     await expect.element(right).toHaveValue('0');
     await expect.element(screen.getByTestId('places-no-changes')).toBeVisible();
+  });
+
+  it('keeps the opacity control inside the card with wider text on a narrow phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+      await browserPage.viewport(320, innerHeight);
+      serve([[DRAFT, yard()]]);
+      const screen = await open();
+      await loadPlan(screen);
+      const slider = screen.getByRole('slider', { name: /Opacity/ });
+      await userEvent.type(slider, '{End}');
+      const label = slider.element().closest('label');
+      const controls = label?.closest('.tx-places-plan');
+      if (!label || !controls) throw new Error('missing floor plan controls');
+      label.style.letterSpacing = '0.12em';
+      expect(controls.scrollWidth).toBeLessThanOrEqual(controls.clientWidth);
+    } finally {
+      await browserPage.viewport(innerWidth, innerHeight);
+    }
   });
 
   it('matches picture, map, picture, map with the mouse, even over a place', async () => {
