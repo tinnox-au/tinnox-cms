@@ -1419,10 +1419,8 @@ export function noRouteWords(
   return partsText(noRouteParts(reason, end, context));
 }
 
-/** Said when a vehicle's height is asked for; and, with what is said at its field, when it is wrong. */
+/** Said while a vehicle's height is needed. What is wrong with one is said at its field, once. */
 const HEIGHT_ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
-const heightAsked = ({ heightFault: fault }: SessionState): string =>
-  fault === null || fault === 'blank' ? HEIGHT_ASKED : 'Check the height of your vehicle.';
 /** Said at the field. Never that another height would do: a route for it would be a wrong one. */
 const HEIGHT_FAULTS: Readonly<Record<HeightFault, string>> = {
   blank: 'Enter the height of your vehicle in metres, for example 4.2.',
@@ -1458,7 +1456,7 @@ function nearestParts(
       state.start === null
         ? 'Choose where you are.'
         : profileOf(state.mode, state.heightM) === null
-          ? heightAsked(state)
+          ? HEIGHT_ASKED
           : origin !== null
             ? // A place was named from a position, and none can be for these ways: not a wait.
               POSITION_NOT_USED
@@ -1561,7 +1559,7 @@ function planParts(state: SessionState, now: number): { status: Parts; detail: P
     case 'needs_height':
       return {
         status: routeTo,
-        detail: P(heightAsked(state)),
+        detail: P(HEIGHT_ASKED),
       };
     case 'needs_position':
       return {
@@ -1671,32 +1669,42 @@ function planParts(state: SessionState, now: number): { status: Parts; detail: P
   }
 }
 
-/** The dot in words, for who does not see it. Only a distance: a way there is the route's to say. */
-function nearWords(site: Site, marker: MarkerView, level: LevelEntry): Parts | null {
-  if (marker.stale || marker.indoors || marker.accuracyM > SESSION_LIMITS.weakAccuracyM)
-    return null;
+/**
+ * The dot in words, for who does not see it. Only a distance: a way there is the route's to say. By
+ * the deciding fix, so that one borderline fix does not take the words away.
+ */
+function nearWords(
+  site: Site,
+  { fix: newest, decidingFix }: SessionState,
+  level: LevelEntry,
+  now: number,
+): Parts | null {
+  if (newest === null || isStale(newest, now) || isIndoors(site, newest, level.ref)) return null;
+  const fix = decidingFix ?? newest;
+  if (fix.accuracyM > SESSION_LIMITS.weakAccuracyM) return null;
   const key = wayfindingRefKey(level.ref);
   const [nearest] = site.places
     .filter((place) => wayfindingRefKey(place.levelRef) === key)
     .map(({ name, lon, lat }) => ({
       name,
-      awayM: distanceBetweenM([lon, lat], [marker.lon, marker.lat]),
+      awayM: distanceBetweenM([lon, lat], [fix.lon, fix.lat]),
     }))
     .sort((a, b) => a.awayM - b.awayM);
   if (nearest === undefined || nearest.awayM > SESSION_LIMITS.nearPlaceM) return null;
   return P(
-    nearest.awayM <= marker.accuracyM
+    nearest.awayM <= fix.accuracyM
       ? 'Your position is at or near '
       : `Your position is about ${formatMetres(nearest.awayM)} from `,
     N(nearest.name),
-    `, give or take ${formatMetres(marker.accuracyM)}.`,
+    `, give or take ${formatMetres(fix.accuracyM)}.`,
     ...(site.levels.length > 1 ? [' GPS does not show which level you are on.'] : []),
   );
 }
 
 const NO_DRAWING: LevelDrawing = Object.freeze({ routeLines: [], changePoints: [], step: null });
 
-export function viewSession(state: SessionState, now: number): SessionView {
+/** `mapDrawn` is false where the page has no map: no level is then on screen, and no dot. */
+export function viewSession(state: SessionState, now: number, mapDrawn = true): SessionView {
   const { status, detail } = statusParts(state, now);
   const position = positionLines(state, now);
   const site = state.site;
@@ -1715,6 +1723,7 @@ export function viewSession(state: SessionState, now: number): SessionView {
     wayfindingRefKey(shown.ref) === wayfindingRefKey(positionLevel)
       ? state.fix
       : null;
+  const wordsLevel = mapDrawn && fix === null ? null : levelOf(site, positionLevel ?? null);
   const indoors =
     site !== null && state.fix !== null && isIndoors(site, state.fix, positionLevel ?? null);
   const marker: MarkerView | null =
@@ -1749,7 +1758,9 @@ export function viewSession(state: SessionState, now: number): SessionView {
     heightError: state.heightFault === null ? null : HEIGHT_FAULTS[state.heightFault],
     positionDetail: position.detail,
     positionNear:
-      site === null || shown === null || marker === null ? null : nearWords(site, marker, shown),
+      site === null || wordsLevel === null || state.tracking !== 'on'
+        ? null
+        : nearWords(site, state, wordsLevel, now),
     wakeLockNote: wakeLockNote(state),
     startRef: startPlace?.ref ?? null,
     startName: start?.kind === 'gps' ? 'Your position' : (startPlace?.name ?? null),

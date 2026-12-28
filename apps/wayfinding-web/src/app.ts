@@ -374,7 +374,7 @@ export function startApp(deps: AppDependencies): void {
   };
 
   const render = () => {
-    const view: SessionView = viewSession(state, deps.clock());
+    const view: SessionView = viewSession(state, deps.clock(), mapView !== null);
     setParts(status, view.statusParts);
     setParts(statusDetail, view.statusDetailParts);
     setLine(emergencyCall, view.emergencyCall);
@@ -464,6 +464,8 @@ export function startApp(deps: AppDependencies): void {
     const next = MODES.find((candidate) => candidate === chosen);
     if (next === undefined) return;
     dispatch({ type: 'mode_chosen', mode: next, at: deps.clock() });
+    // The field comes back with what was typed in it, and with what is wrong with that.
+    if (next === 'vehicle' && height.value.trim() !== '') leaveHeight();
   });
   // The height is asked once and kept for the visit; it is read from the field as it is typed.
   height.addEventListener('input', () => {
@@ -480,9 +482,13 @@ export function startApp(deps: AppDependencies): void {
       if (document.activeElement === height || state.mode !== 'vehicle') return;
       dispatch({ type: 'height_left', fault: heightFault(height.value) });
     });
-  height.addEventListener('blur', () => {
+  const leaveHeight = () => {
     heightLeft = true;
     sayHeight();
+  };
+  height.addEventListener('blur', leaveHeight);
+  height.addEventListener('keydown', ({ key }) => {
+    if (key === 'Enter') dispatch({ type: 'height_left', fault: heightFault(height.value) });
   });
   for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
     document.addEventListener(

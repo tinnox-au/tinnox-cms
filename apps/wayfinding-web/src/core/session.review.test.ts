@@ -325,7 +325,6 @@ describe("a height that is not a vehicle's", () => {
     return [view.heightError, view.statusDetail];
   };
   const ASKED = 'Enter the height of your vehicle in metres, to find roads it fits under.';
-  const CHECK = 'Check the height of your vehicle.';
 
   it('is told apart: nothing, no number, and one this map has no routes for', () => {
     expect(left('')).toEqual([
@@ -335,12 +334,12 @@ describe("a height that is not a vehicle's", () => {
     for (const text of ['abc', '4.2m', '-3', '4.2.1', '1e1'])
       expect(left(text), text).toEqual([
         'That is not a height in metres. Write only a number, for example 4.2.',
-        CHECK,
+        ASKED,
       ]);
     for (const text of ['0', '0.42', '1.49', '10.01', '11', '100', '420'])
       expect(left(text), text).toEqual([
         'This map has routes only for vehicles from 1.5 to 10 m high. Check that the height is in metres. For any other vehicle, ask the staff before you drive.',
-        CHECK,
+        ASKED,
       ]);
     for (const text of ['1.5', '4,2', '10']) expect(left(text)[0], text).toBeNull();
   });

@@ -98,7 +98,10 @@
               autocomplete="off"
               aria-describedby="height-error"
             />
-            <p id="height-error" class="height-error" hidden></p>
+            <!-- Here from the start, and empty: what is wrong with the height is announced once. -->
+            <div aria-live="polite">
+              <p id="height-error" class="height-error" hidden></p>
+            </div>
             <p class="picker-note">
               For example 4.2. The route keeps clear of anything lower. Set your destination before
               you drive.
@@ -155,8 +158,11 @@
           </p>
           <p id="position-alert" class="position-alert" aria-live="polite" hidden></p>
           <p id="position-detail" class="position-detail" hidden></p>
-          <!-- Where the dot on the map is, in words. Not announced: it changes with every step. -->
-          <p id="position-near" class="position-detail" hidden></p>
+          <!--
+            Where the dot on the map is, in words, for who does not see it: it takes no room, since
+            it changes with every step and buttons follow it. Nor is it announced.
+          -->
+          <p id="position-near" class="visually-hidden" hidden></p>
           <!-- Here from the start, and empty: a screen reader reads what comes into it, each alone. -->
           <div role="status" aria-atomic="false">
             <p id="map-message" class="map-message" hidden></p>

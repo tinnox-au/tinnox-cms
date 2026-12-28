@@ -293,7 +293,9 @@ describe('following the position', () => {
     const state = run([map.load, HEIGHT, track, fix(88, 5)]);
     const near = (event: SessionEvent) => viewSession(reduceSession(state, event), 0).positionNear;
     expect(near(fix(88, 5, 0, 30))).not.toBeNull();
-    expect(near(fix(88, 5, 0, 31))).toBeNull();
+    // One weak fix after a good one does not take the words away; weak ones for longer do.
+    expect(near(fix(88, 5, 1000, 31))?.[2]?.text).toContain('give or take 5 m');
+    expect(near(fix(88, 5, SESSION_LIMITS.keepBetterFixMs + 1, 31))).toBeNull();
     expect(near(fix(60, 0))).toBeNull();
     expect(near({ type: 'position_failed', reason: 'denied' })).toBeNull();
     expect(viewSession(state, SESSION_LIMITS.staleAfterMs + 1).positionNear).toBeNull();
@@ -321,6 +323,8 @@ describe('following the position', () => {
     const inside = reduceSession(state, { type: 'level_shown', ref: 'g' });
     expect(viewSession(inside, 0).marker).toBeNull();
     expect(viewSession(inside, 0).positionNear).toBeNull();
+    // With no map there is no dot and no level on screen: the words are all there is.
+    expect(viewSession(inside, 0, false).positionNear).toEqual(viewSession(state, 0).positionNear);
   });
 
   it('says "No route to <place>" and never guesses one', () => {
