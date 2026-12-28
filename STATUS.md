@@ -340,6 +340,7 @@ from: CMS-32
 - 23 Dec: 23 Dec: green first-attempt nightlies since the 19 Dec failure (all four copies failed): 20 and 21 Dec; no scheduled End-to-end run on 22 Dec. Before it, 13 green nights 6-18 Dec. Twenty in a row is not met yet.
 - 28 Dec: 8 of 20 scheduled runs in a row green at first attempt since the failure of 19 Dec (UTC). If every night passes, the twentieth is on the morning of 9 Jan 2027 (Melbourne). The slowest job in those runs took about 22 minutes.
 - 28 Dec: Corrects the 23 Dec note: on 19 Dec one Clock test failed in one nightly copy, which turned all three nightly copies red; the End-to-end job itself passed. No night was missed on 22 Dec, that run started late.
+- 28 Dec: The 19 Dec failure came after the split into parts, so whether earlier runs count no longer matters. Still to settle before the switch: a pinned actionlint step, or the recorded residual instead (CI-5, RES-51).
 
 ### CMS-59
 from: CMS-42
