@@ -1363,3 +1363,8 @@ Customer user guide in docs/user-guide on main: eleven pages with pictures of in
 
 **Notes**
 - 28 Dec: Scope: portal only, the list's row menu, with the existing read and create routes. No new route, permission, audit action or migration. Branch outsource/cms-248-duplicate-schedule.
+
+### CMS-249
+
+**Notes**
+- 28 Dec: Scope: portal only, the library's selection bar, one save of the playlist, all files or none. No new route, permission, audit action or migration. Branch outsource/cms-249-add-files-to-playlist.
