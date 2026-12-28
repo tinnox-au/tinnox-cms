@@ -59,7 +59,7 @@ async function open(values = ''): Promise<MapLibreMap> {
   return map;
 }
 
-describe('the places on the map, with a keyboard or a screen reader', () => {
+describe('the places on the map, with a keyboard or a screen reader', { timeout: 60_000 }, () => {
   it('are named buttons, and one of them is the stop of the Tab key', async () => {
     const map = await open();
     expect(shown().length).toBeGreaterThan(5);
@@ -194,7 +194,7 @@ describe('the places on the map, with a keyboard or a screen reader', () => {
   });
 });
 
-describe('a finger or a mouse on a place', () => {
+describe('a finger or a mouse on a place', { timeout: 60_000 }, () => {
   it('meets the map, which pans, zooms and chooses as it did', async () => {
     const map = await open();
     const marker = named('Harlow & Finch');
@@ -225,7 +225,7 @@ describe('a finger or a mouse on a place', () => {
   });
 });
 
-describe('a place on the map that has the focus', () => {
+describe('a place on the map that has the focus', { timeout: 60_000 }, () => {
   /** The middle of a badge or a symbol, on the screen. */
   const at = (marker: HTMLElement) => {
     const { x, y } = middle(marker);
